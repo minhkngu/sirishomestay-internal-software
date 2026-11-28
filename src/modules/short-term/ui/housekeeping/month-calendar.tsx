@@ -16,12 +16,15 @@ import {
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { AlertTriangle, CheckCircle2, Plus, XCircle } from 'lucide-react'
-import { todayVN } from '@/domain/dates'
+import { FormDialog } from '@/components/form-dialog'
+import { Button } from '@/components/ui/button'
+import { formatDateVN, todayVN } from '@/domain/dates'
 import { cn } from '@/lib/utils'
 import { HOUSEKEEPING_STATUS_LABELS, type HousekeepingStatus } from '../../domain/constants'
 import type { HousekeepingTaskItem } from '../../index'
 
 const WEEKDAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']
+const MAX_VISIBLE_PER_DAY = 4
 
 const STATUS_STYLE: Record<HousekeepingStatus, string> = {
   pending: 'border-amber-200/90 bg-amber-50/80 text-amber-950',
@@ -58,7 +61,7 @@ function TaskCardBody({ task, facilityColor }: { task: HousekeepingTaskItem; fac
   return (
     <div className="flex items-center gap-1.5">
       <span
-        className={cn('shrink-0 rounded border px-1 py-px text-[10px] font-semibold leading-none', facilityColor)}
+        className={cn('shrink-0 rounded border px-1 py-px text-[10px] leading-none font-semibold', facilityColor)}
         title={task.facilityName}
       >
         {task.facilityCode}
@@ -129,6 +132,7 @@ function DayCell({
   canDrag,
   onSelectTask,
   onQuickAdd,
+  onOpenDay,
 }: {
   date: string
   inMonth: boolean
@@ -138,21 +142,31 @@ function DayCell({
   canDrag: boolean
   onSelectTask: (t: HousekeepingTaskItem) => void
   onQuickAdd?: (date: string) => void
+  onOpenDay: (date: string) => void
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: `day:${date}` })
   const dayNum = Number(date.slice(8))
+  const visible = tasks.slice(0, MAX_VISIBLE_PER_DAY)
+  const hiddenCount = tasks.length - visible.length
 
   return (
     <div
       ref={setNodeRef}
       className={cn(
-        'group/cell min-h-36 border-b border-r border-border/60 p-2 transition',
+        'group/cell min-h-36 border-r border-b border-border/60 p-2 transition',
         !inMonth && 'bg-muted/25 text-muted-foreground',
-        isOver && 'bg-primary/5 ring-1 ring-inset ring-primary/40',
+        isOver && 'bg-primary/5 ring-1 ring-primary/40 ring-inset',
       )}
     >
       <div className="mb-1.5 flex items-center justify-between gap-1">
-        <div className="flex items-center gap-1">
+        <button
+          type="button"
+          onClick={() => tasks.length > 0 && onOpenDay(date)}
+          className={cn(
+            'flex items-center gap-1',
+            tasks.length > 0 ? 'cursor-pointer hover:opacity-80' : 'cursor-default',
+          )}
+        >
           <span
             className={cn(
               'inline-flex size-6 items-center justify-center rounded-full text-xs font-medium tabular-nums',
@@ -162,21 +176,21 @@ function DayCell({
             {dayNum}
           </span>
           {tasks.length > 0 && <span className="text-[11px] text-muted-foreground tabular-nums">{tasks.length}</span>}
-        </div>
+        </button>
         {canDrag && onQuickAdd && (
           <button
             type="button"
             aria-label={`Thêm lượt dọn ngày ${date}`}
             onClick={() => onQuickAdd(date)}
-            className="inline-flex size-5 items-center justify-center rounded text-muted-foreground opacity-0 transition hover:bg-muted hover:text-foreground group-hover/cell:opacity-100 focus-visible:opacity-100"
+            className="inline-flex size-5 items-center justify-center rounded text-muted-foreground opacity-0 transition group-hover/cell:opacity-100 hover:bg-muted hover:text-foreground focus-visible:opacity-100"
           >
             <Plus className="size-3.5" />
           </button>
         )}
       </div>
-      <SortableContext items={tasks.map((t) => t.id)} strategy={verticalListSortingStrategy}>
+      <SortableContext items={visible.map((t) => t.id)} strategy={verticalListSortingStrategy}>
         <div className="space-y-1">
-          {tasks.map((t) => (
+          {visible.map((t) => (
             <SortableTaskCard
               key={t.id}
               task={t}
@@ -185,6 +199,15 @@ function DayCell({
               onClick={() => onSelectTask(t)}
             />
           ))}
+          {hiddenCount > 0 && (
+            <button
+              type="button"
+              onClick={() => onOpenDay(date)}
+              className="w-full rounded-md px-1.5 py-0.5 text-left text-[11px] font-medium text-primary hover:bg-primary/10"
+            >
+              +{hiddenCount} lịch khác
+            </button>
+          )}
         </div>
       </SortableContext>
     </div>
@@ -211,6 +234,7 @@ export function MonthCalendar({
   const today = todayVN()
   const cells = buildMonthGrid(month)
   const [mobileSelectedDate, setMobileSelectedDate] = useState(today.startsWith(month) ? today : `${month}-01`)
+  const [expandedDate, setExpandedDate] = useState<string | null>(null)
   const [activeId, setActiveId] = useState<string | null>(null)
 
   const facilityColors = useMemo(() => {
@@ -271,6 +295,7 @@ export function MonthCalendar({
 
   const activeTask = activeId ? (tasks.find((t) => t.id === activeId) ?? null) : null
   const mobileTasks = tasksByDate.get(mobileSelectedDate) ?? []
+  const expandedTasks = expandedDate ? (tasksByDate.get(expandedDate) ?? []) : []
 
   return (
     <div className="space-y-2.5">
@@ -281,7 +306,7 @@ export function MonthCalendar({
             <span key={f.id} className="inline-flex items-center gap-1.5">
               <span
                 className={cn(
-                  'rounded border px-1.5 py-0.5 text-[10px] font-semibold leading-none',
+                  'rounded border px-1.5 py-0.5 text-[10px] leading-none font-semibold',
                   facilityColors.get(f.id) ?? FACILITY_COLORS[0],
                 )}
               >
@@ -324,6 +349,7 @@ export function MonthCalendar({
                 canDrag={canDrag}
                 onSelectTask={onSelectTask}
                 onQuickAdd={onQuickAdd}
+                onOpenDay={setExpandedDate}
               />
             ))}
           </div>
@@ -420,6 +446,76 @@ export function MonthCalendar({
           )}
         </div>
       </div>
+
+      <FormDialog
+        title={expandedDate ? `Lịch dọn ngày ${formatDateVN(expandedDate)} (${expandedTasks.length})` : ''}
+        open={Boolean(expandedDate)}
+        onOpenChange={(o) => {
+          if (!o) setExpandedDate(null)
+        }}
+        size="md"
+      >
+        <div className="space-y-2">
+          {expandedTasks.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => {
+                setExpandedDate(null)
+                onSelectTask(t)
+              }}
+              className={cn(
+                'flex w-full items-center justify-between gap-3 rounded-xl border p-3 text-left text-sm transition hover:ring-1 hover:ring-primary/40',
+                STATUS_STYLE[t.status],
+              )}
+            >
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <div className="flex items-center gap-2 font-semibold">
+                  <span
+                    className={cn(
+                      'rounded border px-1.5 py-0.5 text-[10px] leading-none font-semibold',
+                      facilityColors.get(t.facilityId) ?? FACILITY_COLORS[0],
+                    )}
+                  >
+                    {t.facilityCode}
+                  </span>
+                  <span>Phòng {t.roomCode}</span>
+                  {t.guestName && <span className="truncate font-normal opacity-85">· {t.guestName}</span>}
+                </div>
+                {(t.assignedName || t.note) && (
+                  <div className="truncate text-xs opacity-75">
+                    {[t.assignedName ? `NV: ${t.assignedName}` : null, t.note || null].filter(Boolean).join(' · ')}
+                  </div>
+                )}
+                {t.staleRoomChangeWarning && (
+                  <div className="flex items-center gap-1 text-xs font-medium text-rose-700">
+                    <AlertTriangle className="size-3.5" />
+                    Khách đã đổi sang P.{t.staleRoomChangeWarning.newRoomCode}
+                  </div>
+                )}
+              </div>
+              <span className="shrink-0 text-xs font-medium">{HOUSEKEEPING_STATUS_LABELS[t.status]}</span>
+            </button>
+          ))}
+
+          {canDrag && onQuickAdd && expandedDate && (
+            <div className="flex justify-end pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  const d = expandedDate
+                  setExpandedDate(null)
+                  onQuickAdd(d)
+                }}
+              >
+                <Plus className="mr-1 size-4" /> Thêm lượt dọn ngày này
+              </Button>
+            </div>
+          )}
+        </div>
+      </FormDialog>
     </div>
   )
 }
