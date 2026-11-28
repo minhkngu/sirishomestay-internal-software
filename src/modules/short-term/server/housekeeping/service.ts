@@ -592,8 +592,11 @@ export async function generateAutoHousekeepingTasks(db: DB, ctx: AccessContext, 
     facilityId = stay.facilityId
     roomId = stay.roomId
     roomCode = stay.roomCode
-    checkInDate = stay.checkInDate
-    checkOutDate = stay.checkOutDate
+    checkInDate = input.checkInDate ?? stay.checkInDate
+    checkOutDate = input.checkOutDate ?? stay.checkOutDate
+    if (checkOutDate <= checkInDate) {
+      throw new ValidationError('Ngày kết thúc phải sau ngày bắt đầu', { checkOutDate: 'Ngày kết thúc không hợp lệ' })
+    }
   } else {
     facilityId = input.facilityId!
     roomId = input.roomId!

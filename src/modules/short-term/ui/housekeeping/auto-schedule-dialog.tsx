@@ -31,7 +31,7 @@ export function AutoScheduleDialog({
   const { pending, error, run } = useRun()
   const today = todayVN()
 
-  const [stayId, setStayId] = useState('manual')
+  const [stayId, setStayId] = useState('none')
   const [facilityId, setFacilityId] = useState(facilities[0]?.id ?? '')
   const facRooms = useMemo(() => rooms.filter((r) => r.facilityId === facilityId), [rooms, facilityId])
   const [roomId, setRoomId] = useState(facRooms[0]?.id ?? '')
@@ -41,21 +41,15 @@ export function AutoScheduleDialog({
   const [note, setNote] = useState('')
 
   const selectedStay = useMemo(
-    () => (stayId !== 'manual' ? (activeStays.find((s) => s.id === stayId) ?? null) : null),
+    () => (stayId !== 'none' ? (activeStays.find((s) => s.id === stayId) ?? null) : null),
     [activeStays, stayId],
   )
 
   const previewDates = useMemo(() => {
-    if (selectedStay) {
-      return selectedStay.existingCleaningDates.length > 0
-        ? generateExtensionCleaningDates(
-            selectedStay.existingCleaningDates,
-            selectedStay.checkInDate,
-            selectedStay.checkOutDate,
-          )
-        : generateInitialCleaningDates(selectedStay.checkInDate, selectedStay.checkOutDate)
-    }
     if (!checkInDate || !checkOutDate || checkOutDate <= checkInDate) return []
+    if (selectedStay && selectedStay.existingCleaningDates.length > 0) {
+      return generateExtensionCleaningDates(selectedStay.existingCleaningDates, checkInDate, checkOutDate)
+    }
     return generateInitialCleaningDates(checkInDate, checkOutDate)
   }, [selectedStay, checkInDate, checkOutDate])
 
@@ -71,7 +65,7 @@ export function AutoScheduleDialog({
   }
 
   function handleFacilityChange(fid: string) {
-    setStayId('manual')
+    setStayId('none')
     setFacilityId(fid)
     const first = rooms.find((r) => r.facilityId === fid)
     setRoomId(first?.id ?? '')
@@ -103,31 +97,29 @@ export function AutoScheduleDialog({
   return (
     <FormDialog title="Tạo lịch dọn tự động (4 ngày)" open={open} onOpenChange={onOpenChange} size="md">
       <form onSubmit={onSubmit} className="space-y-4">
-        {activeStays.length > 0 && (
-          <div className="space-y-1.5">
-            <Label>Chọn nhanh từ khách ngắn hạn (tuỳ chọn)</Label>
-            <Select
-              value={stayId}
-              items={[
-                { value: 'manual', label: 'Tự chọn phòng & ngày' },
-                ...activeStays.map((s) => ({ value: s.id, label: stayLabel(s) })),
-              ]}
-              onValueChange={(v) => v && handleSelectStay(v)}
-            >
-              <SelectTrigger className="h-9 w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="manual">Tự chọn phòng & ngày</SelectItem>
-                {activeStays.map((s) => (
-                  <SelectItem key={s.id} value={s.id}>
-                    {stayLabel(s)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        )}
+        <div className="space-y-1.5">
+          <Label>Gắn khách ngắn hạn (tuỳ chọn)</Label>
+          <Select
+            value={stayId}
+            items={[
+              { value: 'none', label: 'Không gắn khách' },
+              ...activeStays.map((s) => ({ value: s.id, label: stayLabel(s) })),
+            ]}
+            onValueChange={(v) => v && handleSelectStay(v)}
+          >
+            <SelectTrigger className="h-9 w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="none">Không gắn khách</SelectItem>
+              {activeStays.map((s) => (
+                <SelectItem key={s.id} value={s.id}>
+                  {stayLabel(s)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
@@ -157,7 +149,7 @@ export function AutoScheduleDialog({
               items={facRooms.map((r) => ({ value: r.id, label: `Phòng ${r.code}` }))}
               onValueChange={(v) => {
                 if (!v) return
-                setStayId('manual')
+                setStayId('none')
                 setRoomId(v)
               }}
             >
@@ -178,19 +170,13 @@ export function AutoScheduleDialog({
             id="auto-checkin"
             label="Ngày nhận phòng / bắt đầu"
             value={checkInDate}
-            onValueChange={(v) => {
-              setStayId('manual')
-              setCheckInDate(v)
-            }}
+            onValueChange={setCheckInDate}
           />
           <DateField
             id="auto-checkout"
             label="Ngày trả phòng / kết thúc"
             value={checkOutDate}
-            onValueChange={(v) => {
-              setStayId('manual')
-              setCheckOutDate(v)
-            }}
+            onValueChange={setCheckOutDate}
           />
         </div>
 
