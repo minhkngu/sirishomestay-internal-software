@@ -6,7 +6,6 @@ import { assertCan, facilityScope, type AccessContext } from '@/domain/access'
 import { todayVN } from '@/domain/dates'
 import { NotFoundError, ValidationError } from '@/domain/errors'
 import { recordAudit, registerOwnerResolver } from '@/modules/platform'
-import { generateExtensionCleaningDates, generateInitialCleaningDates } from '../../domain/housekeeping-schedule'
 import {
   cancelStaySchema,
   changeStayRoomSchema,
@@ -255,20 +254,6 @@ export async function createShortTermStay(db: DB, ctx: AccessContext, rawInput: 
       )
       .returning()
 
-    const dates = generateInitialCleaningDates(input.checkInDate, input.checkOutDate)
-    if (dates.length > 0) {
-      await tx.insert(housekeepingTasks).values(
-        dates.map((d) => ({
-          facilityId: input.facilityId,
-          roomId: input.roomId,
-          stayId: stay.id,
-          scheduledDate: d,
-          source: 'auto' as const,
-          status: 'pending' as const,
-        })),
-      )
-    }
-
     await recordAudit(tx, ctx, {
       action: 'create',
       entity: 'short_term_stay',
@@ -295,8 +280,6 @@ export async function updateShortTermStayDates(db: DB, ctx: AccessContext, rawIn
   }
 
   return db.transaction(async (tx) => {
-    const existingTasks = await tx.select().from(housekeepingTasks).where(eq(housekeepingTasks.stayId, stay.id))
-
     const [updated] = await tx
       .update(shortTermStays)
       .set({
@@ -306,37 +289,6 @@ export async function updateShortTermStayDates(db: DB, ctx: AccessContext, rawIn
       })
       .where(eq(shortTermStays.id, stay.id))
       .returning()
-
-    if (input.checkOutDate > stay.checkOutDate) {
-      const nextDates = generateExtensionCleaningDates(
-        existingTasks.map((t) => t.scheduledDate),
-        newCheckIn,
-        input.checkOutDate,
-      )
-      if (nextDates.length > 0) {
-        await tx.insert(housekeepingTasks).values(
-          nextDates.map((d) => ({
-            facilityId: stay.facilityId,
-            roomId: stay.roomId,
-            stayId: stay.id,
-            scheduledDate: d,
-            source: 'auto' as const,
-            status: 'pending' as const,
-          })),
-        )
-      }
-    } else if (input.checkOutDate < stay.checkOutDate) {
-      await tx
-        .delete(housekeepingTasks)
-        .where(
-          and(
-            eq(housekeepingTasks.stayId, stay.id),
-            eq(housekeepingTasks.source, 'auto'),
-            eq(housekeepingTasks.status, 'pending'),
-            gte(housekeepingTasks.scheduledDate, input.checkOutDate),
-          ),
-        )
-    }
 
     await recordAudit(tx, ctx, {
       action: 'update',

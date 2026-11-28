@@ -351,7 +351,7 @@ export function StayDetail({
 
       <div className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-semibold">Lịch dọn phòng ({tasks.length})</h2>
+          <h2 className="text-base font-semibold">Lịch sử dọn phòng ({tasks.length})</h2>
           <Link href="/housekeeping" className="text-sm text-primary hover:underline">
             Mở Lịch dọn phòng
           </Link>
@@ -401,7 +401,6 @@ export function StayDetail({
         stayId={stay.id}
         checkInDate={stay.checkInDate}
         checkOutDate={stay.checkOutDate}
-        existingCleaningDates={tasks.map((t) => t.scheduledDate)}
       />
 
       <FormDialog

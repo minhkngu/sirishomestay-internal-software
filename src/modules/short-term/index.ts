@@ -17,10 +17,13 @@ export {
   listHousekeepingMonth,
   listTomorrowHousekeeping,
   listHousekeepingStaff,
+  listActiveStaysForHousekeeping,
   getTomorrowUnnotifiedCount,
   createManualHousekeepingTask,
+  generateAutoHousekeepingTasks,
   moveHousekeepingTask,
   updateHousekeepingTask,
   deleteHousekeepingTask,
+  type ActiveStayForHousekeeping,
   type HousekeepingTaskItem,
 } from './server/housekeeping/service'

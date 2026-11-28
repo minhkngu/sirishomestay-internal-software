@@ -12,6 +12,7 @@ export {
 
 export {
   createManualHousekeepingTaskAction,
+  generateAutoHousekeepingTasksAction,
   moveHousekeepingTaskAction,
   updateHousekeepingTaskAction,
   deleteHousekeepingTaskAction,

@@ -4,11 +4,13 @@ import { facilities, housekeepingTasks, rooms, userFacilities, userPermissions, 
 import type { DB } from '@/db/client'
 import { ForbiddenError, type AccessContext } from '@/domain/access'
 import { ValidationError } from '@/domain/errors'
-import { createShortTermStay } from '@/modules/short-term/server/stays/service'
+import { createShortTermStay, updateShortTermStayDates } from '@/modules/short-term/server/stays/service'
 import {
   createManualHousekeepingTask,
   deleteHousekeepingTask,
+  generateAutoHousekeepingTasks,
   getTomorrowUnnotifiedCount,
+  listActiveStaysForHousekeeping,
   listHousekeepingMonth,
   listTomorrowHousekeeping,
   moveHousekeepingTask,
@@ -54,8 +56,31 @@ describe('housekeeping integration', () => {
     await db.insert(userPermissions).values({ userId: hkId, permission: 'housekeeping' })
   })
 
+  it('tạo lịch dọn tự động 4 ngày và tạo bổ sung khi gia hạn bên phần dọn phòng', async () => {
+    const stay = await createShortTermStay(db, guestOnlyCtx(f1), {
+      facilityId: f1,
+      roomId: r1,
+      checkInDate: '2026-11-01',
+      checkOutDate: '2026-11-10',
+      guests: [{ fullName: 'Auto Guest', idNumber: 'SECRET-ID' }],
+    })
+
+    const active = await listActiveStaysForHousekeeping(db, hkOnlyCtx(f1))
+    expect(active).toHaveLength(1)
+    expect('idNumber' in active[0]).toBe(false)
+
+    await generateAutoHousekeepingTasks(db, hkOnlyCtx(f1), { stayId: stay.id })
+    let tasks = await db.select().from(housekeepingTasks).where(eq(housekeepingTasks.stayId, stay.id))
+    expect(tasks.map((t) => t.scheduledDate).sort()).toEqual(['2026-11-05', '2026-11-09'])
+
+    await updateShortTermStayDates(db, guestOnlyCtx(f1), { stayId: stay.id, checkOutDate: '2026-11-15' })
+    await generateAutoHousekeepingTasks(db, hkOnlyCtx(f1), { stayId: stay.id })
+    tasks = await db.select().from(housekeepingTasks).where(eq(housekeepingTasks.stayId, stay.id))
+    expect(tasks.map((t) => t.scheduledDate).sort()).toEqual(['2026-11-05', '2026-11-09', '2026-11-13'])
+  })
+
   it('người chỉ có quyền housekeeping không nhận idNumber, visaExpiry, files và có canViewGuest = false', async () => {
-    await createShortTermStay(db, guestOnlyCtx(f1), {
+    const stay = await createShortTermStay(db, guestOnlyCtx(f1), {
       facilityId: f1,
       roomId: r1,
       checkInDate: '2026-11-01',
@@ -64,6 +89,7 @@ describe('housekeeping integration', () => {
       contactHandle: '+84901234567',
       guests: [{ fullName: 'Alice', idNumber: 'PASS-SECRET-999', visaExpiry: '2026-12-30' }],
     })
+    await generateAutoHousekeepingTasks(db, hkOnlyCtx(f1), { stayId: stay.id })
 
     const monthRes = await listHousekeepingMonth(db, hkOnlyCtx(f1), { month: '2026-11' })
     expect(monthRes.tasks.length).toBeGreaterThan(0)
@@ -81,7 +107,7 @@ describe('housekeeping integration', () => {
     expect('idNumber' in tomorrowRes.items[0]).toBe(false)
   })
 
-  it('người chỉ có short_term_guests cập nhật guestNotified / declined / note được nhưng bị ForbiddenError khi done, kéo thả hoặc xoá', async () => {
+  it('người chỉ có short_term_guests cập nhật guestNotified / declined / note được nhưng bị ForbiddenError khi done, kéo thả, tạo tự động hoặc xoá', async () => {
     const stay = await createShortTermStay(db, guestOnlyCtx(f1), {
       facilityId: f1,
       roomId: r1,
@@ -89,6 +115,10 @@ describe('housekeeping integration', () => {
       checkOutDate: '2026-11-06',
       guests: [{ fullName: 'Bob' }],
     })
+    await expect(generateAutoHousekeepingTasks(db, guestOnlyCtx(f1), { stayId: stay.id })).rejects.toThrow(
+      ForbiddenError,
+    )
+    await generateAutoHousekeepingTasks(db, hkOnlyCtx(f1), { stayId: stay.id })
     const [task] = await db.select().from(housekeepingTasks).where(eq(housekeepingTasks.stayId, stay.id))
 
     const updated = await updateHousekeepingTask(db, guestOnlyCtx(f1), {
@@ -117,6 +147,7 @@ describe('housekeeping integration', () => {
       checkOutDate: '2026-11-10',
       guests: [{ fullName: 'Carl' }],
     })
+    await generateAutoHousekeepingTasks(db, hkOnlyCtx(f1), { stayId: stay.id })
     const [task] = await db.select().from(housekeepingTasks).where(eq(housekeepingTasks.stayId, stay.id))
 
     const moved = await moveHousekeepingTask(db, hkOnlyCtx(f1), {
@@ -153,7 +184,7 @@ describe('housekeeping integration', () => {
   })
 
   it('phát hiện và xoá nhanh lượt dọn cũ khi khách đổi phòng, đồng thời đếm đúng lượt ngày mai chưa báo', async () => {
-    await createShortTermStay(db, guestOnlyCtx(f1), {
+    const stay1 = await createShortTermStay(db, guestOnlyCtx(f1), {
       facilityId: f1,
       roomId: r1,
       checkInDate: '2026-11-01',
@@ -161,6 +192,8 @@ describe('housekeeping integration', () => {
       contactHandle: 'zalo-999',
       guests: [{ fullName: 'Eva' }],
     })
+    await generateAutoHousekeepingTasks(db, hkOnlyCtx(f1), { stayId: stay1.id })
+
     await createShortTermStay(db, guestOnlyCtx(f1), {
       facilityId: f1,
       roomId: r2,
@@ -190,6 +223,7 @@ describe('housekeeping integration', () => {
       checkOutDate: '2026-11-06',
       guests: [{ fullName: 'Frank' }],
     })
+    await generateAutoHousekeepingTasks(db, hkOnlyCtx(f1), { stayId: stay.id })
     const [task] = await db.select().from(housekeepingTasks).where(eq(housekeepingTasks.stayId, stay.id))
     await updateHousekeepingTask(db, hkOnlyCtx(f1), { taskId: task.id, status: 'done' })
 

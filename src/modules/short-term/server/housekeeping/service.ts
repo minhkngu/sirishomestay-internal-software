@@ -17,6 +17,8 @@ import { getSettings, recordAudit } from '@/modules/platform'
 import type { HousekeepingStatus } from '../../domain/constants'
 import {
   detectStaleRoomChangeTasks,
+  generateExtensionCleaningDates,
+  generateInitialCleaningDates,
   type StaleCheckStay,
   type StaleRoomChangeWarning,
 } from '../../domain/housekeeping-schedule'
@@ -24,6 +26,7 @@ import { parseWithValidation } from '../stays/schemas'
 import {
   createManualTaskSchema,
   deleteTaskSchema,
+  generateAutoTasksSchema,
   listMonthSchema,
   listTomorrowSchema,
   moveTaskSchema,
@@ -474,5 +477,153 @@ export async function deleteHousekeepingTask(db: DB, ctx: AccessContext, rawInpu
       facilityId: task.facilityId,
       summary: `Xoá lượt dọn ngày ${task.scheduledDate}`,
     })
+  })
+}
+
+export type ActiveStayForHousekeeping = {
+  id: string
+  facilityId: string
+  facilityName: string
+  roomId: string
+  roomCode: string
+  checkInDate: string
+  checkOutDate: string
+  guestName: string
+  existingCleaningDates: string[]
+}
+
+export async function listActiveStaysForHousekeeping(db: DB, ctx: AccessContext): Promise<ActiveStayForHousekeeping[]> {
+  assertCanAccessHousekeeping(ctx)
+  const scope = facilityScope(ctx)
+  if (scope !== 'all' && scope.length === 0) return []
+
+  const stays = await db
+    .select({
+      id: shortTermStays.id,
+      facilityId: shortTermStays.facilityId,
+      facilityName: facilities.name,
+      roomId: shortTermStays.roomId,
+      roomCode: rooms.code,
+      checkInDate: shortTermStays.checkInDate,
+      checkOutDate: shortTermStays.checkOutDate,
+    })
+    .from(shortTermStays)
+    .innerJoin(facilities, eq(facilities.id, shortTermStays.facilityId))
+    .innerJoin(rooms, eq(rooms.id, shortTermStays.roomId))
+    .where(
+      and(
+        eq(shortTermStays.status, 'checked_in'),
+        scope === 'all' ? undefined : inArray(shortTermStays.facilityId, scope),
+      ),
+    )
+    .orderBy(asc(facilities.name), asc(rooms.code))
+
+  if (stays.length === 0) return []
+  const stayIds = stays.map((s) => s.id)
+
+  const [guests, tasks] = await Promise.all([
+    db
+      .select({
+        stayId: shortTermGuests.stayId,
+        fullName: shortTermGuests.fullName,
+        isPrimary: shortTermGuests.isPrimary,
+        createdAt: shortTermGuests.createdAt,
+      })
+      .from(shortTermGuests)
+      .where(inArray(shortTermGuests.stayId, stayIds))
+      .orderBy(desc(shortTermGuests.isPrimary), asc(shortTermGuests.createdAt)),
+    db
+      .select({ stayId: housekeepingTasks.stayId, scheduledDate: housekeepingTasks.scheduledDate })
+      .from(housekeepingTasks)
+      .where(inArray(housekeepingTasks.stayId, stayIds)),
+  ])
+
+  const guestByStay = new Map<string, string>()
+  for (const g of guests) {
+    if (!guestByStay.has(g.stayId)) guestByStay.set(g.stayId, g.fullName)
+  }
+
+  const datesByStay = new Map<string, string[]>()
+  for (const t of tasks) {
+    if (!t.stayId) continue
+    const arr = datesByStay.get(t.stayId) ?? []
+    arr.push(t.scheduledDate)
+    datesByStay.set(t.stayId, arr)
+  }
+
+  return stays.map((s) => ({
+    ...s,
+    guestName: guestByStay.get(s.id) ?? '—',
+    existingCleaningDates: datesByStay.get(s.id) ?? [],
+  }))
+}
+
+export async function generateAutoHousekeepingTasks(db: DB, ctx: AccessContext, rawInput: unknown) {
+  const input = parseWithValidation(generateAutoTasksSchema, rawInput)
+  const [stay] = await db
+    .select({
+      id: shortTermStays.id,
+      facilityId: shortTermStays.facilityId,
+      roomId: shortTermStays.roomId,
+      roomCode: rooms.code,
+      checkInDate: shortTermStays.checkInDate,
+      checkOutDate: shortTermStays.checkOutDate,
+      status: shortTermStays.status,
+    })
+    .from(shortTermStays)
+    .innerJoin(rooms, eq(rooms.id, shortTermStays.roomId))
+    .where(eq(shortTermStays.id, input.stayId))
+
+  if (!stay) throw new NotFoundError()
+  assertCan(ctx, 'housekeeping', stay.facilityId)
+  await assertValidAssignee(db, input.assignedTo)
+
+  if (stay.status !== 'checked_in') {
+    throw new ValidationError('Chỉ tạo lịch dọn tự động cho lượt khách đang ở')
+  }
+
+  const existing = await db
+    .select({ scheduledDate: housekeepingTasks.scheduledDate })
+    .from(housekeepingTasks)
+    .where(eq(housekeepingTasks.stayId, stay.id))
+
+  const dates =
+    existing.length > 0
+      ? generateExtensionCleaningDates(
+          existing.map((t) => t.scheduledDate),
+          stay.checkInDate,
+          stay.checkOutDate,
+        )
+      : generateInitialCleaningDates(stay.checkInDate, stay.checkOutDate)
+
+  if (dates.length === 0) {
+    throw new ValidationError('Không có ngày dọn mới nào cần tạo (đã đủ lịch hoặc thời gian ở ≤ 4 ngày)')
+  }
+
+  return db.transaction(async (tx) => {
+    const inserted = await tx
+      .insert(housekeepingTasks)
+      .values(
+        dates.map((d) => ({
+          facilityId: stay.facilityId,
+          roomId: stay.roomId,
+          stayId: stay.id,
+          scheduledDate: d,
+          source: 'auto' as const,
+          status: 'pending' as const,
+          assignedTo: input.assignedTo ?? null,
+          note: input.note,
+        })),
+      )
+      .returning()
+
+    await recordAudit(tx, ctx, {
+      action: 'create',
+      entity: 'housekeeping_task',
+      entityId: stay.id,
+      facilityId: stay.facilityId,
+      summary: `Tạo ${inserted.length} lượt dọn tự động (4 ngày) cho phòng ${stay.roomCode}`,
+    })
+    return inserted
   })
 }

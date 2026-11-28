@@ -9,6 +9,7 @@ import { getAccessContext } from '@/modules/platform'
 import {
   createManualHousekeepingTask,
   deleteHousekeepingTask,
+  generateAutoHousekeepingTasks,
   moveHousekeepingTask,
   updateHousekeepingTask,
 } from './service'
@@ -49,5 +50,16 @@ export async function deleteHousekeepingTaskAction(input: unknown) {
     await deleteHousekeepingTask(db, ctx, input)
     revalidatePath('/housekeeping')
     revalidatePath('/')
+  })
+}
+
+export async function generateAutoHousekeepingTasksAction(input: unknown) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    const res = await generateAutoHousekeepingTasks(db, ctx, input)
+    revalidatePath('/housekeeping')
+    revalidatePath('/short-term-guests')
+    revalidatePath('/')
+    return res
   })
 }

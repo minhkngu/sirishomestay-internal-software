@@ -11,7 +11,7 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { Msg } from '@/components/use-run'
-import { addDays, formatDateVN, todayVN } from '@/domain/dates'
+import { addDays, todayVN } from '@/domain/dates'
 import { uploadOne } from '@/modules/platform/ui'
 import { createShortTermStayAction } from '../../actions'
 import {
@@ -22,7 +22,6 @@ import {
   type ContactChannel,
   type GuestIdType,
 } from '../../domain/constants'
-import { generateInitialCleaningDates } from '../../domain/housekeeping-schedule'
 
 type GuestDraft = {
   key: string
@@ -79,11 +78,6 @@ export function NewStayForm({
 
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
-
-  const previewDates = useMemo(() => {
-    if (!checkInDate || !checkOutDate || checkOutDate <= checkInDate) return []
-    return generateInitialCleaningDates(checkInDate, checkOutDate)
-  }, [checkInDate, checkOutDate])
 
   function handleFacilityChange(fid: string) {
     setFacilityId(fid)
@@ -237,17 +231,6 @@ export function NewStayForm({
             placeholder="Ví dụ: 0901234567 hoặc @username"
           />
         </div>
-      </div>
-
-      <div className="rounded-xl border border-border/70 bg-muted/20 px-3 py-2 text-xs text-muted-foreground">
-        {previewDates.length > 0 ? (
-          <span>
-            Lịch dọn tự động dự kiến (mỗi 4 ngày):{' '}
-            <strong className="text-foreground">{previewDates.map((d) => formatDateVN(d)).join(', ')}</strong>
-          </span>
-        ) : (
-          <span>Lưu trú ≤ 4 ngày: không tự sinh lượt dọn định kỳ (có thể thêm thủ công ở Lịch dọn phòng).</span>
-        )}
       </div>
 
       <div className="space-y-3">

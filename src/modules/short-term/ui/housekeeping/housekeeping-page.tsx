@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { AlertTriangle, ChevronLeft, ChevronRight, Plus } from 'lucide-react'
+import { AlertTriangle, CalendarPlus, ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -10,7 +10,8 @@ import { Msg, useRun } from '@/components/use-run'
 import { addMonths, todayVN } from '@/domain/dates'
 import { moveHousekeepingTaskAction } from '../../actions'
 import { HOUSEKEEPING_STATUS_LABELS, HOUSEKEEPING_STATUSES, type HousekeepingStatus } from '../../domain/constants'
-import type { HousekeepingTaskItem } from '../../index'
+import type { ActiveStayForHousekeeping, HousekeepingTaskItem } from '../../index'
+import { AutoScheduleDialog } from './auto-schedule-dialog'
 import { ManualTaskDialog } from './manual-task-dialog'
 import { MonthCalendar } from './month-calendar'
 import { TaskDetailDialog } from './task-detail-dialog'
@@ -26,6 +27,7 @@ export function HousekeepingPage({
   facilities,
   rooms,
   assignees,
+  activeStays,
   canClean,
 }: {
   month: string
@@ -37,6 +39,7 @@ export function HousekeepingPage({
   facilities: { id: string; name: string }[]
   rooms: { id: string; facilityId: string; code: string }[]
   assignees: { id: string; fullName: string }[]
+  activeStays: ActiveStayForHousekeeping[]
   canClean: boolean
 }) {
   const router = useRouter()
@@ -66,6 +69,7 @@ export function HousekeepingPage({
   const [assignedTo, setAssignedTo] = useState('all')
   const [selectedTask, setSelectedTask] = useState<HousekeepingTaskItem | null>(null)
   const [manualOpen, setManualOpen] = useState(false)
+  const [autoOpen, setAutoOpen] = useState(false)
 
   const filteredTasks = useMemo(() => {
     return localTasks.filter((t) => {
@@ -110,9 +114,14 @@ export function HousekeepingPage({
           </p>
         </div>
         {canClean && (
-          <Button onClick={() => setManualOpen(true)}>
-            <Plus className="mr-1 size-4" /> Thêm lượt dọn
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => setAutoOpen(true)}>
+              <CalendarPlus className="mr-1 size-4" /> Tạo lịch tự động
+            </Button>
+            <Button onClick={() => setManualOpen(true)}>
+              <Plus className="mr-1 size-4" /> Thêm lượt dọn
+            </Button>
+          </div>
         )}
       </div>
 
@@ -290,6 +299,14 @@ export function HousekeepingPage({
         onOpenChange={setManualOpen}
         facilities={facilities}
         rooms={rooms}
+        assignees={assignees}
+      />
+
+      <AutoScheduleDialog
+        key={autoOpen ? 'open' : 'closed'}
+        open={autoOpen}
+        onOpenChange={setAutoOpen}
+        activeStays={activeStays}
         assignees={assignees}
       />
     </div>

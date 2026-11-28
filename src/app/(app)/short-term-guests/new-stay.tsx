@@ -21,9 +21,7 @@ export async function NewStay({ showHeading = true }: { showHeading?: boolean })
       {showHeading && (
         <div>
           <h1 className="text-xl font-semibold">Thêm khách ngắn hạn</h1>
-          <p className="text-sm text-muted-foreground">
-            Lưu thông tin khách lưu trú ngắn hạn và tự động tạo lịch dọn phòng mỗi 4 ngày.
-          </p>
+          <p className="text-sm text-muted-foreground">Lưu thông tin khách lưu trú ngắn hạn.</p>
         </div>
       )}
       <NewStayForm facilities={activeFacilities} rooms={activeRooms} />

@@ -47,3 +47,9 @@ export const updateTaskSchema = z.object({
 export const deleteTaskSchema = z.object({
   taskId: z.string().uuid(),
 })
+
+export const generateAutoTasksSchema = z.object({
+  stayId: z.string().uuid('Chọn lượt khách ngắn hạn'),
+  assignedTo: z.string().uuid().nullable().optional(),
+  note: z.string().trim().default(''),
+})

@@ -4,6 +4,7 @@ import { facilities, files, housekeepingTasks, leases, rooms, shortTermGuests, s
 import type { DB } from '@/db/client'
 import { ForbiddenError, NotFoundError, type AccessContext } from '@/domain/access'
 import { ValidationError } from '@/domain/errors'
+import { generateAutoHousekeepingTasks } from '@/modules/short-term/server/housekeeping/service'
 import {
   cancelShortTermStay,
   changeShortTermStayRoom,
@@ -61,7 +62,7 @@ describe('short-term stays integration', () => {
     r2 = rm2.id
   })
 
-  it('tạo lượt ở chỉ với trường tối thiểu, sinh lịch dọn 4 ngày và không chặn phòng đang có lease active', async () => {
+  it('tạo lượt ở chỉ với trường tối thiểu, không chặn lease active và không tự tạo lịch dọn', async () => {
     const [t] = await db
       .insert(tenants)
       .values({ kind: 'vietnamese', fullName: 'Khách dài hạn', phone: '0909999999', idNumber: '079099000111' })
@@ -86,7 +87,7 @@ describe('short-term stays integration', () => {
     })
 
     const tasks = await db.select().from(housekeepingTasks).where(eq(housekeepingTasks.stayId, stay.id))
-    expect(tasks.map((x) => x.scheduledDate).sort()).toEqual(['2026-11-05', '2026-11-09'])
+    expect(tasks).toHaveLength(0)
   })
 
   it('lưu nhiều khách cùng lượt ở; tick Visa-free tự ép visaExpiry = null', async () => {
@@ -120,7 +121,7 @@ describe('short-term stays integration', () => {
     expect(updatedG2.visaExpiry).toBeNull()
   })
 
-  it('gia hạn từ 4 đêm lên 7 đêm sinh thêm lượt D+4; gia hạn tiếp cộng +4 từ lượt gần nhất', async () => {
+  it('cập nhật ngày ở chỉ đổi ngày trên lượt lưu trú, không tự sinh lịch dọn', async () => {
     const stay = await createShortTermStay(db, guestStaffCtx(f1), {
       facilityId: f1,
       roomId: r1,
@@ -128,25 +129,17 @@ describe('short-term stays integration', () => {
       checkOutDate: '2026-11-05',
       guests: [{ fullName: 'A' }],
     })
-    let tasks = await db.select().from(housekeepingTasks).where(eq(housekeepingTasks.stayId, stay.id))
-    expect(tasks).toHaveLength(0)
 
-    await updateShortTermStayDates(db, guestStaffCtx(f1), {
-      stayId: stay.id,
-      checkOutDate: '2026-11-08',
-    })
-    tasks = await db.select().from(housekeepingTasks).where(eq(housekeepingTasks.stayId, stay.id))
-    expect(tasks.map((t) => t.scheduledDate)).toEqual(['2026-11-05'])
-
-    await updateShortTermStayDates(db, guestStaffCtx(f1), {
+    const updated = await updateShortTermStayDates(db, guestStaffCtx(f1), {
       stayId: stay.id,
       checkOutDate: '2026-11-12',
     })
-    tasks = await db.select().from(housekeepingTasks).where(eq(housekeepingTasks.stayId, stay.id))
-    expect(tasks.map((t) => t.scheduledDate).sort()).toEqual(['2026-11-05', '2026-11-09'])
+    expect(updated.checkOutDate).toBe('2026-11-12')
+    const tasks = await db.select().from(housekeepingTasks).where(eq(housekeepingTasks.stayId, stay.id))
+    expect(tasks).toHaveLength(0)
   })
 
-  it('rút ngắn ngày ở / check-out sớm / huỷ chỉ xoá lượt auto pending tương lai, giữ nguyên lượt done và manual', async () => {
+  it('check-out sớm / huỷ chỉ xoá lượt auto pending tương lai, giữ nguyên lượt done và manual', async () => {
     const stay = await createShortTermStay(db, guestStaffCtx(f1), {
       facilityId: f1,
       roomId: r1,
@@ -154,6 +147,8 @@ describe('short-term stays integration', () => {
       checkOutDate: '2026-11-15',
       guests: [{ fullName: 'B' }],
     })
+    await generateAutoHousekeepingTasks(db, adminCtx, { stayId: stay.id })
+
     const autoTasks = await db.select().from(housekeepingTasks).where(eq(housekeepingTasks.stayId, stay.id))
     const first = autoTasks.find((t) => t.scheduledDate === '2026-11-05')!
     await db.update(housekeepingTasks).set({ status: 'done' }).where(eq(housekeepingTasks.id, first.id))
@@ -186,6 +181,7 @@ describe('short-term stays integration', () => {
       checkOutDate: '2026-11-10',
       guests: [{ fullName: 'C' }],
     })
+    await generateAutoHousekeepingTasks(db, adminCtx, { stayId: stay.id })
 
     await changeShortTermStayRoom(db, guestStaffCtx(f1), {
       stayId: stay.id,
