@@ -5,11 +5,9 @@ import { NewStayForm } from '@/modules/short-term/ui'
 
 export async function NewStay({ showHeading = true }: { showHeading?: boolean }) {
   const ctx = await getAccessContext()
-  const [facilities, rooms] = await Promise.all([listFacilities(db, ctx), listRooms(db, ctx)])
+  const [facilities, rooms] = await Promise.all([listFacilities(db, ctx), listRooms(db, ctx, {})])
   const activeFacilities = facilities.filter((f) => f.isActive).map((f) => ({ id: f.id, name: f.name }))
-  const activeRooms = rooms
-    .filter((r) => r.isActive)
-    .map((r) => ({ id: r.id, facilityId: r.facilityId, code: r.code }))
+  const activeRooms = rooms.map((r) => ({ id: r.id, facilityId: r.facilityId, code: r.code }))
 
   return (
     <div className="space-y-4">

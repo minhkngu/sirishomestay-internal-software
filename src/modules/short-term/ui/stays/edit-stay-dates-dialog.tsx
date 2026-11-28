@@ -1,7 +1,6 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { DateField } from '@/components/date-field'
 import { FormDialog } from '@/components/form-dialog'
 import { Button } from '@/components/ui/button'
@@ -25,7 +24,6 @@ export function EditStayDatesDialog({
   checkOutDate: string
   existingCleaningDates: string[]
 }) {
-  const router = useRouter()
   const { pending, error, run } = useRun()
   const [newCheckIn, setNewCheckIn] = useState(checkInDate)
   const [newCheckOut, setNewCheckOut] = useState(checkOutDate)
@@ -35,15 +33,13 @@ export function EditStayDatesDialog({
     return generateExtensionCleaningDates(existingCleaningDates, newCheckIn, newCheckOut)
   }, [existingCleaningDates, newCheckIn, newCheckOut, checkOutDate])
 
-  async function onSubmit(e: React.FormEvent) {
+  function onSubmit(e: React.FormEvent) {
     e.preventDefault()
-    const res = await run(() =>
-      updateShortTermStayDatesAction({ stayId, checkInDate: newCheckIn, checkOutDate: newCheckOut }),
-    )
-    if (res.ok) {
-      onOpenChange(false)
-      router.refresh()
-    }
+    run(async () => {
+      const res = await updateShortTermStayDatesAction({ stayId, checkInDate: newCheckIn, checkOutDate: newCheckOut })
+      if (res.ok) onOpenChange(false)
+      return res
+    })
   }
 
   return (
@@ -64,7 +60,7 @@ export function EditStayDatesDialog({
           </div>
         )}
 
-        <Msg error={error} ok={false} />
+        <Msg error={error} ok={null} />
         <div className="flex justify-end gap-2">
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             Đóng

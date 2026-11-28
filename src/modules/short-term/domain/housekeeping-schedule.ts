@@ -81,7 +81,7 @@ function sameGuestIdentity(a: StaleCheckStay, b: StaleCheckStay): boolean {
 }
 
 function datesOverlap(a: StaleCheckStay, b: StaleCheckStay): boolean {
-  return a.checkInDate < b.checkOutDate && b.checkOutDate > a.checkInDate
+  return a.checkInDate < b.checkOutDate && b.checkInDate < a.checkOutDate
 }
 
 /**

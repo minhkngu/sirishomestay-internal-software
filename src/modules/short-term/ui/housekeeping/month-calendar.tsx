@@ -40,15 +40,7 @@ function buildMonthGrid(month: string): { date: string; inMonth: boolean }[] {
   return cells
 }
 
-function TaskCard({
-  task,
-  canDrag,
-  onClick,
-}: {
-  task: HousekeepingTaskItem
-  canDrag: boolean
-  onClick: () => void
-}) {
+function TaskCard({ task, canDrag, onClick }: { task: HousekeepingTaskItem; canDrag: boolean; onClick: () => void }) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: task.id,
     disabled: !canDrag,
@@ -147,10 +139,8 @@ export function MonthCalendar({
   onMoveTask: (taskId: string, targetDate: string, sortOrder: number) => void
 }) {
   const today = todayVN()
-  const cells = useMemo(() => buildMonthGrid(month), [month])
-  const [mobileSelectedDate, setMobileSelectedDate] = useState(
-    today.startsWith(month) ? today : `${month}-01`,
-  )
+  const cells = buildMonthGrid(month)
+  const [mobileSelectedDate, setMobileSelectedDate] = useState(today.startsWith(month) ? today : `${month}-01`)
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -179,7 +169,7 @@ export function MonthCalendar({
     const targetDate = overId.slice(4)
     const currentTask = tasks.find((t) => t.id === taskId)
     if (!currentTask || currentTask.scheduledDate === targetDate) return
-    const nextOrder = (tasksByDate.get(targetDate)?.length ?? 0)
+    const nextOrder = tasksByDate.get(targetDate)?.length ?? 0
     onMoveTask(taskId, targetDate, nextOrder)
   }
 
@@ -190,7 +180,10 @@ export function MonthCalendar({
       <div className="hidden overflow-hidden rounded-2xl border border-border/70 bg-card lg:block">
         <div className="grid grid-cols-7 border-b border-border/70 bg-muted/30">
           {WEEKDAYS.map((d) => (
-            <div key={d} className="border-r border-border/60 px-2 py-2 text-center text-xs font-medium text-muted-foreground last:border-r-0">
+            <div
+              key={d}
+              className="border-r border-border/60 px-2 py-2 text-center text-xs font-medium text-muted-foreground last:border-r-0"
+            >
               {d}
             </div>
           ))}
@@ -235,7 +228,10 @@ export function MonthCalendar({
                   )}
                 >
                   <span className="tabular-nums">{Number(c.date.slice(8))}</span>
-                  <span className="mt-0.5 h-1.5 w-1.5 rounded-full bg-current opacity-60" style={{ visibility: count > 0 ? 'visible' : 'hidden' }} />
+                  <span
+                    className="mt-0.5 h-1.5 w-1.5 rounded-full bg-current opacity-60"
+                    style={{ visibility: count > 0 ? 'visible' : 'hidden' }}
+                  />
                 </button>
               )
             })}

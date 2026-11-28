@@ -98,6 +98,37 @@ describe('cảnh báo lịch cũ khi khách đổi phòng', () => {
     expect(warnings.get('t-old')).toEqual({ newRoomCode: '205', newStayId: 's-new' })
     expect(warnings.has('t-done')).toBe(false)
   })
+
+  it('không cảnh báo nếu khách ở hai lượt không giao ngày nhau', () => {
+    const warnings = detectStaleRoomChangeTasks(
+      [{ id: 't1', facilityId: 'f1', roomId: 'r1', stayId: 's1', status: 'pending' }],
+      [
+        {
+          id: 's1',
+          facilityId: 'f1',
+          roomId: 'r1',
+          roomCode: '101',
+          checkInDate: '2026-11-01',
+          checkOutDate: '2026-11-05',
+          contactHandle: 'zalo-123',
+          createdAt: '2026-11-01T00:00:00Z',
+          primaryGuest: { fullName: 'John Doe', idNumber: '' },
+        },
+        {
+          id: 's2',
+          facilityId: 'f1',
+          roomId: 'r2',
+          roomCode: '205',
+          checkInDate: '2026-11-10',
+          checkOutDate: '2026-11-15',
+          contactHandle: 'zalo-123',
+          createdAt: '2026-11-10T00:00:00Z',
+          primaryGuest: { fullName: 'John Doe', idNumber: '' },
+        },
+      ],
+    )
+    expect(warnings.size).toBe(0)
+  })
 })
 
 describe('mẫu tin nhắn báo lịch dọn', () => {

@@ -84,10 +84,7 @@ describe('short-term stays integration', () => {
       guests: [{ fullName: 'Nguyen Van A' }],
     })
 
-    const tasks = await db
-      .select()
-      .from(housekeepingTasks)
-      .where(eq(housekeepingTasks.stayId, stay.id))
+    const tasks = await db.select().from(housekeepingTasks).where(eq(housekeepingTasks.stayId, stay.id))
     expect(tasks.map((x) => x.scheduledDate).sort()).toEqual(['2026-11-05', '2026-11-09'])
   })
 

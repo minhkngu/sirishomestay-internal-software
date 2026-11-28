@@ -143,7 +143,8 @@ function GeneralTab({ s }: { s: Settings }) {
         <Label htmlFor="hk-template">Mẫu tin nhắn báo lịch dọn ngày mai</Label>
         <Textarea id="hk-template" rows={4} value={hkTemplate} onChange={(e) => setHkTemplate(e.target.value)} />
         <p className="text-xs text-muted-foreground">
-          Biến hỗ trợ: <code>{'{{room_code}}'}</code>, <code>{'{{guest_name}}'}</code>, <code>{'{{cleaning_date}}'}</code>
+          Biến hỗ trợ: <code>{'{{room_code}}'}</code>, <code>{'{{guest_name}}'}</code>,{' '}
+          <code>{'{{cleaning_date}}'}</code>
         </p>
       </div>
       <Msg error={error} ok={ok} />

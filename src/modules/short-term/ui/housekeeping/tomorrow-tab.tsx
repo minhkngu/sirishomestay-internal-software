@@ -2,7 +2,6 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 import { AlertTriangle, Check, Copy, ExternalLink } from 'lucide-react'
 import { EmptyState } from '@/components/list/empty-state'
 import { Button } from '@/components/ui/button'
@@ -25,7 +24,6 @@ export function TomorrowTab({
   items: HousekeepingTaskItem[]
   canClean: boolean
 }) {
-  const router = useRouter()
   const { pending, error, run } = useRun()
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const [notes, setNotes] = useState<Record<string, string>>({})
@@ -50,10 +48,10 @@ export function TomorrowTab({
         <span>{items.length} phòng</span>
       </div>
 
-      <Msg error={error} ok={false} />
+      <Msg error={error} ok={null} />
 
       {items.length === 0 ? (
-        <EmptyState title="Không có lịch dọn ngày mai" description="Các phòng có lịch dọn vào ngày mai sẽ tự động hiện tại đây." />
+        <EmptyState title="Không có lịch dọn ngày mai" />
       ) : (
         <div className="space-y-3">
           {items.map((item) => {
@@ -70,7 +68,10 @@ export function TomorrowTab({
                         <span className="text-sm text-muted-foreground">
                           ·{' '}
                           {item.canViewGuest && item.stayId ? (
-                            <Link href={`/short-term-guests/${item.stayId}`} className="inline-flex items-center gap-1 text-primary hover:underline">
+                            <Link
+                              href={`/short-term-guests/${item.stayId}`}
+                              className="inline-flex items-center gap-1 text-primary hover:underline"
+                            >
                               {item.guestName} <ExternalLink className="size-3" />
                             </Link>
                           ) : (
@@ -98,10 +99,7 @@ export function TomorrowTab({
                         size="sm"
                         variant="destructive"
                         disabled={pending}
-                        onClick={async () => {
-                          const res = await run(() => deleteHousekeepingTaskAction({ taskId: item.id }))
-                          if (res.ok) router.refresh()
-                        }}
+                        onClick={() => run(() => deleteHousekeepingTaskAction({ taskId: item.id }))}
                       >
                         <AlertTriangle className="mr-1 size-3.5" />
                         Đổi sang P.{item.staleRoomChangeWarning.newRoomCode} · Xoá lịch cũ
@@ -116,12 +114,9 @@ export function TomorrowTab({
                       type="checkbox"
                       checked={Boolean(item.guestNotifiedAt)}
                       disabled={pending}
-                      onChange={async (e) => {
-                        const res = await run(() =>
-                          updateHousekeepingTaskAction({ taskId: item.id, guestNotified: e.target.checked }),
-                        )
-                        if (res.ok) router.refresh()
-                      }}
+                      onChange={(e) =>
+                        run(() => updateHousekeepingTaskAction({ taskId: item.id, guestNotified: e.target.checked }))
+                      }
                     />
                     Đã thông báo khách
                   </label>
@@ -130,15 +125,14 @@ export function TomorrowTab({
                       type="checkbox"
                       checked={item.status === 'declined'}
                       disabled={pending}
-                      onChange={async (e) => {
-                        const res = await run(() =>
+                      onChange={(e) =>
+                        run(() =>
                           updateHousekeepingTaskAction({
                             taskId: item.id,
                             status: e.target.checked ? 'declined' : 'pending',
                           }),
                         )
-                        if (res.ok) router.refresh()
-                      }}
+                      }
                     />
                     Khách báo không dọn
                   </label>
@@ -156,10 +150,7 @@ export function TomorrowTab({
                     size="sm"
                     variant="outline"
                     disabled={pending || noteValue === item.note}
-                    onClick={async () => {
-                      const res = await run(() => updateHousekeepingTaskAction({ taskId: item.id, note: noteValue }))
-                      if (res.ok) router.refresh()
-                    }}
+                    onClick={() => run(() => updateHousekeepingTaskAction({ taskId: item.id, note: noteValue }))}
                   >
                     Lưu ghi chú
                   </Button>

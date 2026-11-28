@@ -25,7 +25,7 @@ export default async function HousekeepingRoutePage({
     listHousekeepingMonth(db, ctx, { month }),
     listTomorrowHousekeeping(db, ctx),
     listFacilities(db, ctx),
-    listRooms(db, ctx),
+    listRooms(db, ctx, {}),
   ])
 
   return (
@@ -37,7 +37,7 @@ export default async function HousekeepingRoutePage({
       tomorrowTemplate={tomorrowData.template}
       tomorrowItems={tomorrowData.items}
       facilities={facilities.filter((f) => f.isActive).map((f) => ({ id: f.id, name: f.name }))}
-      rooms={rooms.filter((r) => r.isActive).map((r) => ({ id: r.id, facilityId: r.facilityId, code: r.code }))}
+      rooms={rooms.map((r) => ({ id: r.id, facilityId: r.facilityId, code: r.code }))}
       assignees={monthData.assignees.map((a) => ({ id: a.id, fullName: a.fullName }))}
       canClean={can(ctx, 'housekeeping')}
     />

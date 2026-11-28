@@ -436,11 +436,7 @@ export async function updateHousekeepingTask(db: DB, ctx: AccessContext, rawInpu
     patch.guestNotifiedBy = input.guestNotified ? ctx.userId : null
   }
 
-  const [updated] = await db
-    .update(housekeepingTasks)
-    .set(patch)
-    .where(eq(housekeepingTasks.id, task.id))
-    .returning()
+  const [updated] = await db.update(housekeepingTasks).set(patch).where(eq(housekeepingTasks.id, task.id)).returning()
   return updated
 }
 

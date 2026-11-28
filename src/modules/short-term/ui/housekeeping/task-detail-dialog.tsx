@@ -1,8 +1,7 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 import { AlertTriangle, ExternalLink, Trash2 } from 'lucide-react'
 import { FormDialog } from '@/components/form-dialog'
 import { Button } from '@/components/ui/button'
@@ -28,22 +27,14 @@ export function TaskDetailDialog({
   assignees: { id: string; fullName: string }[]
   canClean: boolean
 }) {
-  const router = useRouter()
   const { pending, error, run } = useRun()
   const [status, setStatus] = useState<HousekeepingStatus>(task?.status ?? 'pending')
   const [assignedTo, setAssignedTo] = useState<string>(task?.assignedTo ?? 'unassigned')
   const [note, setNote] = useState(task?.note ?? '')
 
-  useEffect(() => {
-    if (!task) return
-    setStatus(task.status)
-    setAssignedTo(task.assignedTo ?? 'unassigned')
-    setNote(task.note)
-  }, [task])
-
   if (!task) return null
 
-  async function save() {
+  function save() {
     if (!task) return
     const payload: Record<string, unknown> = { taskId: task.id, note }
     if (canClean) {
@@ -52,20 +43,20 @@ export function TaskDetailDialog({
     } else if (status !== 'done') {
       payload.status = status
     }
-    const res = await run(() => updateHousekeepingTaskAction(payload))
-    if (res.ok) {
-      onOpenChange(false)
-      router.refresh()
-    }
+    run(async () => {
+      const res = await updateHousekeepingTaskAction(payload)
+      if (res.ok) onOpenChange(false)
+      return res
+    })
   }
 
-  async function quickDelete() {
+  function quickDelete() {
     if (!task) return
-    const res = await run(() => deleteHousekeepingTaskAction({ taskId: task.id }))
-    if (res.ok) {
-      onOpenChange(false)
-      router.refresh()
-    }
+    run(async () => {
+      const res = await deleteHousekeepingTaskAction({ taskId: task.id })
+      if (res.ok) onOpenChange(false)
+      return res
+    })
   }
 
   return (
@@ -82,7 +73,8 @@ export function TaskDetailDialog({
             <div className="flex items-start gap-2">
               <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />
               <span>
-                Khách đã chuyển sang <strong>Phòng {task.staleRoomChangeWarning.newRoomCode}</strong>. Lượt dọn cũ này có thể đã bị quên xoá.
+                Khách đã chuyển sang <strong>Phòng {task.staleRoomChangeWarning.newRoomCode}</strong>. Lượt dọn cũ này
+                có thể đã bị quên xoá.
               </span>
             </div>
             {canClean && (
@@ -155,10 +147,15 @@ export function TaskDetailDialog({
 
         <div className="space-y-1.5">
           <Label>Ghi chú</Label>
-          <Textarea value={note} onChange={(e) => setNote(e.target.value)} rows={3} placeholder="Ghi chú dọn phòng..." />
+          <Textarea
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            rows={3}
+            placeholder="Ghi chú dọn phòng..."
+          />
         </div>
 
-        <Msg error={error} ok={false} />
+        <Msg error={error} ok={null} />
 
         <div className="flex items-center justify-between gap-2">
           {canClean ? (

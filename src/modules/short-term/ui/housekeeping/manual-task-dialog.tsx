@@ -1,7 +1,6 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { DateField } from '@/components/date-field'
 import { FormDialog } from '@/components/form-dialog'
 import { Button } from '@/components/ui/button'
@@ -25,7 +24,6 @@ export function ManualTaskDialog({
   rooms: { id: string; facilityId: string; code: string }[]
   assignees: { id: string; fullName: string }[]
 }) {
-  const router = useRouter()
   const { pending, error, run } = useRun()
   const [facilityId, setFacilityId] = useState(facilities[0]?.id ?? '')
   const facRooms = useMemo(() => rooms.filter((r) => r.facilityId === facilityId), [rooms, facilityId])
@@ -40,22 +38,22 @@ export function ManualTaskDialog({
     setRoomId(first?.id ?? '')
   }
 
-  async function onSubmit(e: React.FormEvent) {
+  function onSubmit(e: React.FormEvent) {
     e.preventDefault()
-    const res = await run(() =>
-      createManualHousekeepingTaskAction({
+    run(async () => {
+      const res = await createManualHousekeepingTaskAction({
         facilityId,
         roomId,
         scheduledDate,
         assignedTo: assignedTo === 'unassigned' ? null : assignedTo,
         note,
-      }),
-    )
-    if (res.ok) {
-      setNote('')
-      onOpenChange(false)
-      router.refresh()
-    }
+      })
+      if (res.ok) {
+        setNote('')
+        onOpenChange(false)
+      }
+      return res
+    })
   }
 
   return (
@@ -117,7 +115,7 @@ export function ManualTaskDialog({
           <Textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} />
         </div>
 
-        <Msg error={error} ok={false} />
+        <Msg error={error} ok={null} />
         <div className="flex justify-end gap-2">
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             Huỷ

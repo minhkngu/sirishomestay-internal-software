@@ -7,7 +7,12 @@ import { Pager } from '@/components/list/pager'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { formatDateVN, todayVN } from '@/domain/dates'
-import { CONTACT_CHANNEL_LABELS, STAY_STATUS_LABELS, type ContactChannel, type StayStatus } from '../../domain/constants'
+import {
+  CONTACT_CHANNEL_LABELS,
+  STAY_STATUS_LABELS,
+  type ContactChannel,
+  type StayStatus,
+} from '../../domain/constants'
 import type { ShortTermStayListItem } from '../../index'
 
 const STATUS_BADGE: Record<StayStatus, string> = {
@@ -59,7 +64,9 @@ export function StaysList({
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
   const currentPage = Math.min(page, totalPages)
-  const paged = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize)
+  const start = (currentPage - 1) * pageSize
+  const paged = filtered.slice(start, start + pageSize)
+  const end = start + paged.length
 
   return (
     <div className="space-y-4">
@@ -129,10 +136,7 @@ export function StaysList({
       </div>
 
       {paged.length === 0 ? (
-        <EmptyState
-          title="Chưa có lượt khách ngắn hạn nào"
-          description="Nhấn “Thêm khách ngắn hạn” để ghi nhận lượt khách và tự động tạo lịch dọn phòng."
-        />
+        <EmptyState title="Chưa có lượt khách ngắn hạn nào" />
       ) : (
         <div className="overflow-hidden rounded-2xl border border-border/70 bg-card">
           <div className="hidden lg:block">
@@ -212,10 +216,13 @@ export function StaysList({
 
       <Pager
         page={currentPage}
-        pageSize={pageSize}
+        pageCount={totalPages}
+        size={pageSize}
         total={filtered.length}
-        onPageChange={setPage}
-        onPageSizeChange={(n) => {
+        start={start}
+        end={end}
+        onPage={setPage}
+        onSize={(n) => {
           setPageSize(n)
           setPage(1)
         }}

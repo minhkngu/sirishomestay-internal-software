@@ -2,7 +2,6 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 import { ExternalLink, Plus, Trash2 } from 'lucide-react'
 import { DateField } from '@/components/date-field'
 import { FormDialog } from '@/components/form-dialog'
@@ -88,7 +87,6 @@ export function StayDetail({
   detail: StayDetailData
   facilityRooms: { id: string; code: string }[]
 }) {
-  const router = useRouter()
   const { pending, error, ok, run } = useRun()
   const { stay, guests, tasks } = detail
 
@@ -122,10 +120,10 @@ export function StayDetail({
     setGuestDialogOpen(true)
   }
 
-  async function saveGuest(e: React.FormEvent) {
+  function saveGuest(e: React.FormEvent) {
     e.preventDefault()
-    const res = await run(() =>
-      upsertShortTermGuestAction({
+    run(async () => {
+      const res = await upsertShortTermGuestAction({
         id: editingGuestId,
         stayId: stay.id,
         fullName: gName,
@@ -136,12 +134,10 @@ export function StayDetail({
         idNumber: gIdNum,
         isVisaFree: gVisaFree,
         visaExpiry: gVisaFree ? null : gVisaExp || null,
-      }),
-    )
-    if (res.ok) {
-      setGuestDialogOpen(false)
-      router.refresh()
-    }
+      })
+      if (res.ok) setGuestDialogOpen(false)
+      return res
+    })
   }
 
   return (
@@ -172,21 +168,12 @@ export function StayDetail({
               <Button variant="outline" onClick={() => setEditDatesOpen(true)} disabled={pending}>
                 Sửa ngày / Gia hạn
               </Button>
-              <Button
-                onClick={async () => {
-                  const res = await run(() => checkoutShortTermStayAction({ stayId: stay.id }))
-                  if (res.ok) router.refresh()
-                }}
-                disabled={pending}
-              >
+              <Button onClick={() => run(() => checkoutShortTermStayAction({ stayId: stay.id }))} disabled={pending}>
                 Đã trả phòng
               </Button>
               <Button
                 variant="destructive"
-                onClick={async () => {
-                  const res = await run(() => cancelShortTermStayAction({ stayId: stay.id }))
-                  if (res.ok) router.refresh()
-                }}
+                onClick={() => run(() => cancelShortTermStayAction({ stayId: stay.id }))}
                 disabled={pending}
               >
                 Huỷ lượt ở
@@ -230,12 +217,9 @@ export function StayDetail({
             size="sm"
             variant="outline"
             disabled={pending}
-            onClick={async () => {
-              const res = await run(() =>
-                updateShortTermStayContactAction({ stayId: stay.id, contactChannel, contactHandle, note }),
-              )
-              if (res.ok) router.refresh()
-            }}
+            onClick={() =>
+              run(() => updateShortTermStayContactAction({ stayId: stay.id, contactChannel, contactHandle, note }))
+            }
           >
             Lưu liên hệ
           </Button>
@@ -273,10 +257,7 @@ export function StayDetail({
                     <Button
                       size="sm"
                       variant="ghost"
-                      onClick={async () => {
-                        const res = await run(() => removeShortTermGuestAction({ stayId: stay.id, guestId: g.id }))
-                        if (res.ok) router.refresh()
-                      }}
+                      onClick={() => run(() => removeShortTermGuestAction({ stayId: stay.id, guestId: g.id }))}
                     >
                       <Trash2 className="size-4 text-destructive" />
                     </Button>

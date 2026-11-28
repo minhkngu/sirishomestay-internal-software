@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Plus, Trash2 } from 'lucide-react'
 import { DateField } from '@/components/date-field'
-import { useRouteModal } from '@/components/route-modal-context'
+import { useInRouteModal } from '@/components/route-modal-context'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -62,7 +62,7 @@ export function NewStayForm({
   rooms: { id: string; facilityId: string; code: string }[]
 }) {
   const router = useRouter()
-  const modal = useRouteModal()
+  const inModal = useInRouteModal()
 
   const today = todayVN()
   const [facilityId, setFacilityId] = useState(facilities[0]?.id ?? '')
@@ -130,19 +130,27 @@ export function NewStayForm({
         const guestId = res.data.guestIds[idx]
         if (!guestId) return
         if (g.idFrontFile) {
-          uploadJobs.push(uploadOne(g.idFrontFile, 'short_term_guest_document', guestId, g.idFrontFile.name, { docKind: 'id_front' }))
+          uploadJobs.push(
+            uploadOne(g.idFrontFile, 'short_term_guest_document', guestId, g.idFrontFile.name, { docKind: 'id_front' }),
+          )
         }
         if (g.entryStampFile) {
-          uploadJobs.push(uploadOne(g.entryStampFile, 'short_term_guest_document', guestId, g.entryStampFile.name, { docKind: 'entry_stamp' }))
+          uploadJobs.push(
+            uploadOne(g.entryStampFile, 'short_term_guest_document', guestId, g.entryStampFile.name, {
+              docKind: 'entry_stamp',
+            }),
+          )
         }
         if (!g.isVisaFree && g.visaFile) {
-          uploadJobs.push(uploadOne(g.visaFile, 'short_term_guest_document', guestId, g.visaFile.name, { docKind: 'visa' }))
+          uploadJobs.push(
+            uploadOne(g.visaFile, 'short_term_guest_document', guestId, g.visaFile.name, { docKind: 'visa' }),
+          )
         }
       })
       if (uploadJobs.length > 0) await Promise.all(uploadJobs)
 
       router.refresh()
-      if (modal?.close) modal.close()
+      if (inModal) router.back()
       else router.push(`/short-term-guests/${res.data.id}`)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không thể lưu hồ sơ khách ngắn hạn')
@@ -367,11 +375,11 @@ export function NewStayForm({
         <Textarea id="st-note" value={note} onChange={(e) => setNote(e.target.value)} rows={2} />
       </div>
 
-      <Msg error={error} ok={false} />
+      <Msg error={error} ok={null} />
 
       <div className="flex justify-end gap-2">
-        {modal?.close && (
-          <Button type="button" variant="outline" onClick={modal.close} disabled={pending}>
+        {inModal && (
+          <Button type="button" variant="outline" onClick={() => router.back()} disabled={pending}>
             Huỷ
           </Button>
         )}

@@ -199,10 +199,7 @@ export function buildReminders(s: Snapshot, ctx: AccessContext, today: string, s
           }))
       : [],
   )
-  if (
-    (s.housekeepingTomorrowUnnotified ?? 0) > 0 &&
-    (can(ctx, 'housekeeping') || can(ctx, 'short_term_guests'))
-  ) {
+  if ((s.housekeepingTomorrowUnnotified ?? 0) > 0 && (can(ctx, 'housekeeping') || can(ctx, 'short_term_guests'))) {
     const cnt = s.housekeepingTomorrowUnnotified!
     out.push({
       kind: 'housekeeping_tomorrow',

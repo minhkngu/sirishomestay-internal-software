@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { AlertTriangle, ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -42,10 +42,22 @@ export function HousekeepingPage({
   const router = useRouter()
   const { error, run } = useRun()
   const [tab, setTab] = useState<'calendar' | 'tomorrow'>(initialTab)
-  const [localTasks, setLocalTasks] = useState(tasks)
-  useEffect(() => {
-    setLocalTasks(tasks)
-  }, [tasks])
+  const [optimisticMove, setOptimisticMove] = useState<{
+    taskId: string
+    scheduledDate: string
+    sortOrder: number
+  } | null>(null)
+  const localTasks = useMemo(
+    () =>
+      optimisticMove
+        ? tasks.map((t) =>
+            t.id === optimisticMove.taskId
+              ? { ...t, scheduledDate: optimisticMove.scheduledDate, sortOrder: optimisticMove.sortOrder }
+              : t,
+          )
+        : tasks,
+    [tasks, optimisticMove],
+  )
 
   const [facilityId, setFacilityId] = useState('all')
   const [status, setStatus] = useState<'all' | HousekeepingStatus>('all')
@@ -75,17 +87,13 @@ export function HousekeepingPage({
     router.push(`/housekeeping?month=${nextMonth}`)
   }
 
-  async function handleMoveTask(taskId: string, targetDate: string, sortOrder: number) {
-    const prev = localTasks
-    setLocalTasks((cur) =>
-      cur.map((t) => (t.id === taskId ? { ...t, scheduledDate: targetDate, sortOrder } : t)),
-    )
-    const res = await run(() => moveHousekeepingTaskAction({ taskId, scheduledDate: targetDate, sortOrder }))
-    if (!res.ok) {
-      setLocalTasks(prev)
-    } else {
-      router.refresh()
-    }
+  function handleMoveTask(taskId: string, targetDate: string, sortOrder: number) {
+    setOptimisticMove({ taskId, scheduledDate: targetDate, sortOrder })
+    run(async () => {
+      const res = await moveHousekeepingTaskAction({ taskId, scheduledDate: targetDate, sortOrder })
+      setOptimisticMove(null)
+      return res
+    })
   }
 
   const [y, m] = month.split('-')
@@ -106,7 +114,7 @@ export function HousekeepingPage({
         )}
       </div>
 
-      <Msg error={error} ok={false} />
+      <Msg error={error} ok={null} />
 
       <Tabs value={tab} onValueChange={(v) => setTab(v as 'calendar' | 'tomorrow')}>
         <TabsList>
@@ -198,7 +206,8 @@ export function HousekeepingPage({
             <div className="flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
               <AlertTriangle className="size-4 shrink-0 text-amber-600" />
               <span>
-                Có <strong>{staleCount}</strong> lượt dọn cũ ở phòng khách đã chuyển đi. Bấm vào thẻ có nhãn đỏ để xoá nhanh lịch cũ.
+                Có <strong>{staleCount}</strong> lượt dọn cũ ở phòng khách đã chuyển đi. Bấm vào thẻ có nhãn đỏ để xoá
+                nhanh lịch cũ.
               </span>
             </div>
           )}
@@ -234,6 +243,7 @@ export function HousekeepingPage({
       </Tabs>
 
       <TaskDetailDialog
+        key={selectedTask?.id ?? 'none'}
         task={selectedTask}
         open={Boolean(selectedTask)}
         onOpenChange={(o) => {

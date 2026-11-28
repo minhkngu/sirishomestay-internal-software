@@ -39,12 +39,11 @@ export const createStaySchema = z
     path: ['checkOutDate'],
   })
 
-export const updateStayDatesSchema = z
-  .object({
-    stayId: z.string().uuid(),
-    checkInDate: isoDate.optional(),
-    checkOutDate: isoDate,
-  })
+export const updateStayDatesSchema = z.object({
+  stayId: z.string().uuid(),
+  checkInDate: isoDate.optional(),
+  checkOutDate: isoDate,
+})
 
 export const changeStayRoomSchema = z.object({
   stayId: z.string().uuid(),

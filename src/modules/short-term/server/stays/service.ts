@@ -1,22 +1,11 @@
-import { and, asc, desc, eq, gte, inArray, ne } from 'drizzle-orm'
-import {
-  facilities,
-  files,
-  housekeepingTasks,
-  rooms,
-  shortTermGuests,
-  shortTermStays,
-  userProfiles,
-} from '@/db'
+import { and, asc, desc, eq, gte, inArray } from 'drizzle-orm'
+import { facilities, files, housekeepingTasks, rooms, shortTermGuests, shortTermStays, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
 import { assertCan, facilityScope, type AccessContext } from '@/domain/access'
 import { todayVN } from '@/domain/dates'
 import { NotFoundError, ValidationError } from '@/domain/errors'
 import { recordAudit, registerOwnerResolver } from '@/modules/platform'
-import {
-  generateExtensionCleaningDates,
-  generateInitialCleaningDates,
-} from '../../domain/housekeeping-schedule'
+import { generateExtensionCleaningDates, generateInitialCleaningDates } from '../../domain/housekeeping-schedule'
 import {
   cancelStaySchema,
   changeStayRoomSchema,
@@ -292,14 +281,13 @@ export async function updateShortTermStayDates(db: DB, ctx: AccessContext, rawIn
 
   const newCheckIn = input.checkInDate ?? stay.checkInDate
   if (input.checkOutDate <= newCheckIn) {
-    throw new ValidationError('Ngày trả phòng phải sau ngày nhận phòng', { checkOutDate: 'Ngày trả phòng không hợp lệ' })
+    throw new ValidationError('Ngày trả phòng phải sau ngày nhận phòng', {
+      checkOutDate: 'Ngày trả phòng không hợp lệ',
+    })
   }
 
   return db.transaction(async (tx) => {
-    const existingTasks = await tx
-      .select()
-      .from(housekeepingTasks)
-      .where(eq(housekeepingTasks.stayId, stay.id))
+    const existingTasks = await tx.select().from(housekeepingTasks).where(eq(housekeepingTasks.stayId, stay.id))
 
     const [updated] = await tx
       .update(shortTermStays)
