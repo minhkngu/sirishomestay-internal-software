@@ -43,10 +43,13 @@ export function UseGuestCreditDialog({
 
   if (!credit) return null
 
-  const facilityStays = stays.filter((s) => s.facilityId === credit.facilityId)
+  const facilityStays = stays.filter((s) => s.facilityId === null || s.facilityId === credit.facilityId)
   const stayItems = [
-    { value: '__none__', label: 'Không gắn lượt lưu trú' },
-    ...facilityStays.map((s) => ({ value: s.id, label: `${s.roomCode} — ${s.guestName}` })),
+    { value: '__none__', label: 'Không gắn hồ sơ khách' },
+    ...facilityStays.map((s) => ({
+      value: s.id,
+      label: `${s.guestName}${s.guestContact ? ` · ${s.guestContact}` : ''}`,
+    })),
   ]
 
   function handleSubmit() {

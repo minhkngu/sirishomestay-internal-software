@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation'
 import { db } from '@/db/client'
-import { assertCan, can } from '@/domain/access'
+import { assertCan } from '@/domain/access'
 import { todayVN } from '@/domain/dates'
 import { listFacilities, listRooms } from '@/modules/facilities'
 import { getAccessContext } from '@/modules/platform'
@@ -24,14 +24,13 @@ export default async function ShortTermCashPage({ searchParams }: { searchParams
   const sp = await searchParams
   const month = sp.month === 'all' ? 'all' : /^\d{4}-\d{2}$/.test(sp.month ?? '') ? sp.month! : todayVN().slice(0, 7)
 
-  const canSeeStays = can(ctx, 'housekeeping') || can(ctx, 'short_term_guests')
   const [overview, credits, categories, facs, rooms, stays, staff] = await Promise.all([
     listCashFundOverview(db, ctx, { month }),
     listGuestCredits(db, ctx),
     listCashCategories(db, ctx, { includeInactive: true }),
     listFacilities(db, ctx),
     listRooms(db, ctx, {}),
-    canSeeStays ? listActiveStaysForHousekeeping(db, ctx) : Promise.resolve([]),
+    listActiveStaysForHousekeeping(db, ctx),
     listCashFundStaff(db, ctx),
   ])
 

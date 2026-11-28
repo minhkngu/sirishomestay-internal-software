@@ -964,6 +964,7 @@ export function CashFundPage({
         onOpenChange={(open) => setChangeTarget((prev) => ({ ...prev, open }))}
         tx={changeTarget.tx}
         staff={staff}
+        stays={stays}
         currentUserId={currentUserId}
       />
 

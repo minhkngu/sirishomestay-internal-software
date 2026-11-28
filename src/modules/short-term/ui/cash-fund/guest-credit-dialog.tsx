@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { DateField } from '@/components/date-field'
 import { Button } from '@/components/ui/button'
 import {
@@ -11,7 +12,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { MoneyInput } from '@/components/ui/money-input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -37,43 +37,30 @@ export function GuestCreditDialog({
 }) {
   const { pending, error, ok, run } = useRun()
   const [facilityId, setFacilityId] = useState<string>(() => facilities[0]?.id ?? '')
-  const [stayId, setStayId] = useState<string>('')
-  const [guestName, setGuestName] = useState('')
-  const [guestContact, setGuestContact] = useState('')
+  const [stayId, setStayId] = useState<string>(() => stays[0]?.id ?? '')
   const [source, setSource] = useState<GuestCreditSource>('bank_transfer')
   const [amount, setAmount] = useState('')
   const [occurredOn, setOccurredOn] = useState(() => todayVN())
   const [note, setNote] = useState('')
 
-  const facilityStays = stays.filter((s) => s.facilityId === facilityId)
+  const availableStays = stays.filter((s) => s.facilityId === null || s.facilityId === facilityId)
+  const effectiveStay = availableStays.find((s) => s.id === stayId) ?? availableStays[0] ?? null
+
   const facilityItems = facilities.map((f) => ({ value: f.id, label: `${f.code} — ${f.name}` }))
-  const stayItems = [
-    { value: '__none__', label: 'Không gắn lượt lưu trú' },
-    ...facilityStays.map((s) => ({ value: s.id, label: `${s.roomCode} — ${s.guestName}` })),
-  ]
-
-  function handleFacilityChange(nextId: string) {
-    setFacilityId(nextId)
-    setStayId('')
-  }
-
-  function handleStayChange(nextStayId: string) {
-    const resolved = nextStayId === '__none__' ? '' : nextStayId
-    setStayId(resolved)
-    if (resolved) {
-      const st = facilityStays.find((s) => s.id === resolved)
-      if (st && !guestName.trim()) setGuestName(st.guestName)
-    }
-  }
+  const stayItems = availableStays.map((s) => ({
+    value: s.id,
+    label: `${s.guestName}${s.guestContact ? ` · ${s.guestContact}` : ''}`,
+  }))
 
   function handleSubmit() {
+    if (!effectiveStay) return
     const parsed = Number(amount)
     run(async () => {
       const res = await createGuestCreditAction({
         facilityId,
-        stayId: stayId || null,
-        guestName,
-        guestContact,
+        stayId: effectiveStay.id,
+        guestName: effectiveStay.guestName,
+        guestContact: effectiveStay.guestContact,
         source,
         originalAmount: Number.isFinite(parsed) ? parsed : 0,
         occurredOn,
@@ -90,8 +77,7 @@ export function GuestCreditDialog({
         <DialogHeader>
           <DialogTitle>Ghi nhận tiền dư của khách</DialogTitle>
           <DialogDescription>
-            Theo dõi tiền khách chuyển khoản dư hoặc tiền mặt gửi lại để dùng cho lần sau. Không cộng vào tồn quỹ tiền
-            mặt.
+            Chọn khách từ danh sách Khách ngắn hạn. Không cộng vào tồn quỹ tiền mặt.
           </DialogDescription>
         </DialogHeader>
 
@@ -118,28 +104,37 @@ export function GuestCreditDialog({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="credit-facility">Toà / cơ sở</Label>
-              <Select value={facilityId} onValueChange={(v) => v && handleFacilityChange(v)} items={facilityItems}>
-                <SelectTrigger id="credit-facility" className="w-full">
-                  <SelectValue placeholder="Chọn toà" />
-                </SelectTrigger>
-                <SelectContent>
-                  {facilityItems.map((it) => (
-                    <SelectItem key={it.value} value={it.value}>
-                      {it.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="credit-facility">Toà / cơ sở</Label>
+            <Select value={facilityId} onValueChange={(v) => v && setFacilityId(v)} items={facilityItems}>
+              <SelectTrigger id="credit-facility" className="w-full">
+                <SelectValue placeholder="Chọn toà" />
+              </SelectTrigger>
+              <SelectContent>
+                {facilityItems.map((it) => (
+                  <SelectItem key={it.value} value={it.value}>
+                    {it.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="credit-stay">Khách ngắn hạn (tuỳ chọn)</Label>
-              <Select value={stayId || '__none__'} onValueChange={(v) => v && handleStayChange(v)} items={stayItems}>
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor="credit-stay">Khách ngắn hạn</Label>
+              <Link href="/short-term-guests/new" className="text-xs text-primary hover:underline">
+                + Thêm ở Khách ngắn hạn
+              </Link>
+            </div>
+            {stayItems.length === 0 ? (
+              <p className="rounded-lg border border-dashed p-3 text-xs text-muted-foreground">
+                Chưa có khách nào trong danh sách Khách ngắn hạn. Vui lòng thêm khách ở mục Khách ngắn hạn trước.
+              </p>
+            ) : (
+              <Select value={effectiveStay?.id ?? ''} onValueChange={(v) => v && setStayId(v)} items={stayItems}>
                 <SelectTrigger id="credit-stay" className="w-full">
-                  <SelectValue />
+                  <SelectValue placeholder="Chọn khách ngắn hạn" />
                 </SelectTrigger>
                 <SelectContent>
                   {stayItems.map((it) => (
@@ -149,28 +144,7 @@ export function GuestCreditDialog({
                   ))}
                 </SelectContent>
               </Select>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="credit-guest-name">Tên khách</Label>
-              <Input
-                id="credit-guest-name"
-                placeholder="Ví dụ: Chị Hoa"
-                value={guestName}
-                onChange={(e) => setGuestName(e.target.value)}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="credit-guest-contact">SĐT / Zalo (tuỳ chọn)</Label>
-              <Input
-                id="credit-guest-contact"
-                placeholder="090..."
-                value={guestContact}
-                onChange={(e) => setGuestContact(e.target.value)}
-              />
-            </div>
+            )}
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -202,7 +176,7 @@ export function GuestCreditDialog({
           <Button type="button" variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>
             Huỷ
           </Button>
-          <Button type="button" disabled={pending} onClick={handleSubmit}>
+          <Button type="button" disabled={pending || !effectiveStay} onClick={handleSubmit}>
             Lưu tiền dư
           </Button>
         </DialogFooter>

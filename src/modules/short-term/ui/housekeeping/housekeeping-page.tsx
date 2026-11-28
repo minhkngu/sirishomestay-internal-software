@@ -310,6 +310,7 @@ export function HousekeepingPage({
         onOpenChange={setManualOpen}
         facilities={facilities}
         rooms={rooms}
+        activeStays={activeStays}
         assignees={assignees}
         defaultDate={manualDefaultDate}
         defaultFacilityId={facilityId !== 'all' ? facilityId : undefined}

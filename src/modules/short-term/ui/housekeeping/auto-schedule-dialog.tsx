@@ -57,22 +57,21 @@ export function AutoScheduleDialog({
     setStayId(nextStayId)
     const st = activeStays.find((s) => s.id === nextStayId)
     if (st) {
-      setFacilityId(st.facilityId)
-      setRoomId(st.roomId)
-      setCheckInDate(st.checkInDate)
-      setCheckOutDate(st.checkOutDate)
+      if (st.facilityId) setFacilityId(st.facilityId)
+      if (st.roomId) setRoomId(st.roomId)
+      if (st.checkInDate) setCheckInDate(st.checkInDate)
+      if (st.checkOutDate) setCheckOutDate(st.checkOutDate)
     }
   }
 
   function handleFacilityChange(fid: string) {
-    setStayId('none')
     setFacilityId(fid)
     const first = rooms.find((r) => r.facilityId === fid)
     setRoomId(first?.id ?? '')
   }
 
   const stayLabel = (s: ActiveStayForHousekeeping) =>
-    `Phòng ${s.roomCode} · ${s.facilityName} · ${s.guestName} (${formatDateVN(s.checkInDate)} → ${formatDateVN(s.checkOutDate)})`
+    `${s.guestName}${s.guestContact ? ` · ${s.guestContact}` : ''}${s.roomCode ? ` (P.${s.roomCode})` : ''}`
 
   function onSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -149,7 +148,6 @@ export function AutoScheduleDialog({
               items={facRooms.map((r) => ({ value: r.id, label: `Phòng ${r.code}` }))}
               onValueChange={(v) => {
                 if (!v) return
-                setStayId('none')
                 setRoomId(v)
               }}
             >

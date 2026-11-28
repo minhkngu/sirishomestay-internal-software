@@ -25,6 +25,7 @@ export const listTomorrowSchema = z
 export const createManualTaskSchema = z.object({
   facilityId: z.string().uuid('Chọn cơ sở'),
   roomId: z.string().uuid('Chọn phòng'),
+  stayId: z.string().uuid().nullable().optional(),
   scheduledDate: isoDate,
   assignedTo: z.string().uuid().nullable().optional(),
   note: z.string().trim().default(''),

@@ -90,7 +90,7 @@ export function TransactionDialog({
     : (availableCategories[0]?.id ?? '')
 
   const facilityRooms = rooms.filter((r) => r.facilityId === facilityId)
-  const facilityStays = stays.filter((s) => s.facilityId === facilityId)
+  const facilityStays = stays.filter((s) => s.facilityId === null || s.facilityId === facilityId)
 
   const facilityItems = [
     ...(isFundOp ? [{ value: '__none__', label: 'Quỹ chung (không gắn toà)' }] : []),
@@ -104,7 +104,7 @@ export function TransactionDialog({
     { value: '__none__', label: 'Không gắn khách' },
     ...facilityStays.map((s) => ({
       value: s.id,
-      label: `${s.roomCode} — ${s.guestName}`,
+      label: `${s.guestName}${s.guestContact ? ` · ${s.guestContact}` : ''}`,
     })),
   ]
   const categoryItems = availableCategories.map((c) => ({
@@ -128,7 +128,10 @@ export function TransactionDialog({
     const resolved = nextId === '__none__' ? '' : nextId
     setFacilityId(resolved)
     setRoomId('')
-    setStayId('')
+    const currentStay = stays.find((s) => s.id === stayId)
+    if (currentStay && currentStay.facilityId !== null && currentStay.facilityId !== resolved) {
+      setStayId('')
+    }
   }
 
   function handleStayChange(nextStayId: string) {
@@ -136,7 +139,7 @@ export function TransactionDialog({
     setStayId(resolved)
     if (resolved) {
       const st = facilityStays.find((s) => s.id === resolved)
-      if (st) setRoomId(st.roomId)
+      if (st?.roomId && st.facilityId === facilityId) setRoomId(st.roomId)
     }
   }
 

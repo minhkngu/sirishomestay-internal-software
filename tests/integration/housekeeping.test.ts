@@ -246,4 +246,31 @@ describe('housekeeping integration', () => {
       }),
     ).rejects.toThrow(ValidationError)
   })
+
+  it('chọn được khách ngắn hạn độc lập (không có cơ sở/phòng/ngày) khi tạo lịch dọn tự động và thủ công', async () => {
+    const guestProfile = await createShortTermStay(db, guestOnlyCtx(f1), {
+      contactChannel: 'zalo',
+      contactHandle: '0909888777',
+      guests: [{ fullName: 'Khách Độc Lập', phone: '0909888777' }],
+    })
+
+    const list = await listActiveStaysForHousekeeping(db, hkOnlyCtx(f1))
+    expect(list.some((s) => s.id === guestProfile.id && s.guestName === 'Khách Độc Lập')).toBe(true)
+
+    await generateAutoHousekeepingTasks(db, hkOnlyCtx(f1), {
+      stayId: guestProfile.id,
+      facilityId: f1,
+      roomId: r1,
+      checkInDate: '2026-11-01',
+      checkOutDate: '2026-11-10',
+    })
+
+    const manual = await createManualHousekeepingTask(db, hkOnlyCtx(f1), {
+      facilityId: f1,
+      roomId: r1,
+      stayId: guestProfile.id,
+      scheduledDate: '2026-11-03',
+    })
+    expect(manual.stayId).toBe(guestProfile.id)
+  })
 })

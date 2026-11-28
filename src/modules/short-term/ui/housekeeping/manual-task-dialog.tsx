@@ -10,12 +10,14 @@ import { Textarea } from '@/components/ui/textarea'
 import { Msg, useRun } from '@/components/use-run'
 import { todayVN } from '@/domain/dates'
 import { createManualHousekeepingTaskAction } from '../../actions'
+import type { ActiveStayForHousekeeping } from '../../index'
 
 export function ManualTaskDialog({
   open,
   onOpenChange,
   facilities,
   rooms,
+  activeStays,
   assignees,
   defaultDate,
   defaultFacilityId,
@@ -24,18 +26,22 @@ export function ManualTaskDialog({
   onOpenChange: (open: boolean) => void
   facilities: { id: string; name: string }[]
   rooms: { id: string; facilityId: string; code: string }[]
+  activeStays: ActiveStayForHousekeeping[]
   assignees: { id: string; fullName: string }[]
   defaultDate?: string
   defaultFacilityId?: string
 }) {
   const { pending, error, run } = useRun()
   const initialFacilityId = defaultFacilityId ?? facilities[0]?.id ?? ''
+  const [stayId, setStayId] = useState('none')
   const [facilityId, setFacilityId] = useState(initialFacilityId)
   const facRooms = useMemo(() => rooms.filter((r) => r.facilityId === facilityId), [rooms, facilityId])
   const [roomId, setRoomId] = useState(() => rooms.find((r) => r.facilityId === initialFacilityId)?.id ?? '')
   const [scheduledDate, setScheduledDate] = useState(defaultDate ?? todayVN())
   const [assignedTo, setAssignedTo] = useState('unassigned')
   const [note, setNote] = useState('')
+
+  const stayLabel = (s: ActiveStayForHousekeeping) => `${s.guestName}${s.guestContact ? ` · ${s.guestContact}` : ''}`
 
   function handleFacility(fid: string) {
     setFacilityId(fid)
@@ -49,6 +55,7 @@ export function ManualTaskDialog({
       const res = await createManualHousekeepingTaskAction({
         facilityId,
         roomId,
+        stayId: stayId === 'none' ? null : stayId,
         scheduledDate,
         assignedTo: assignedTo === 'unassigned' ? null : assignedTo,
         note,
@@ -105,6 +112,30 @@ export function ManualTaskDialog({
         </div>
 
         <DateField id="manual-hk-date" label="Ngày dọn" value={scheduledDate} onValueChange={setScheduledDate} />
+
+        <div className="space-y-1.5">
+          <Label>Gắn khách ngắn hạn (tuỳ chọn)</Label>
+          <Select
+            value={stayId}
+            items={[
+              { value: 'none', label: 'Không gắn khách' },
+              ...activeStays.map((s) => ({ value: s.id, label: stayLabel(s) })),
+            ]}
+            onValueChange={(v) => setStayId(v ?? 'none')}
+          >
+            <SelectTrigger className="h-9 w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="none">Không gắn khách</SelectItem>
+              {activeStays.map((s) => (
+                <SelectItem key={s.id} value={s.id}>
+                  {stayLabel(s)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
 
         <div className="space-y-1.5">
           <Label>Nhân viên phụ trách</Label>

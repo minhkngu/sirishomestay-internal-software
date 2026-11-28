@@ -389,12 +389,26 @@ export async function createManualHousekeepingTask(db: DB, ctx: AccessContext, r
     .where(and(eq(rooms.id, input.roomId), eq(rooms.facilityId, input.facilityId)))
   if (!room) throw new ValidationError('Phòng không thuộc cơ sở đã chọn', { roomId: 'Phòng không hợp lệ' })
 
-  const [activeStay] = await db
-    .select({ id: shortTermStays.id })
-    .from(shortTermStays)
-    .where(and(eq(shortTermStays.roomId, room.id), eq(shortTermStays.status, 'checked_in')))
-    .orderBy(desc(shortTermStays.createdAt))
-    .limit(1)
+  let resolvedStayId: string | null = null
+  if (input.stayId) {
+    const [st] = await db
+      .select({ id: shortTermStays.id, facilityId: shortTermStays.facilityId })
+      .from(shortTermStays)
+      .where(eq(shortTermStays.id, input.stayId))
+    if (!st) throw new ValidationError('Khách ngắn hạn không tồn tại', { stayId: 'Khách không hợp lệ' })
+    if (st.facilityId && st.facilityId !== input.facilityId) {
+      throw new ValidationError('Khách ngắn hạn không thuộc cơ sở đã chọn', { stayId: 'Khách không hợp lệ' })
+    }
+    resolvedStayId = st.id
+  } else {
+    const [activeStay] = await db
+      .select({ id: shortTermStays.id })
+      .from(shortTermStays)
+      .where(and(eq(shortTermStays.roomId, room.id), eq(shortTermStays.status, 'checked_in')))
+      .orderBy(desc(shortTermStays.createdAt))
+      .limit(1)
+    resolvedStayId = activeStay?.id ?? null
+  }
 
   const [created] = await db.transaction(async (tx) => {
     const [task] = await tx
@@ -402,7 +416,7 @@ export async function createManualHousekeepingTask(db: DB, ctx: AccessContext, r
       .values({
         facilityId: input.facilityId,
         roomId: room.id,
-        stayId: activeStay?.id ?? null,
+        stayId: resolvedStayId,
         scheduledDate: input.scheduledDate,
         source: 'manual',
         status: 'pending',
@@ -502,20 +516,29 @@ export async function deleteHousekeepingTask(db: DB, ctx: AccessContext, rawInpu
 
 export type ActiveStayForHousekeeping = {
   id: string
-  facilityId: string
-  facilityName: string
-  roomId: string
-  roomCode: string
-  checkInDate: string
-  checkOutDate: string
+  facilityId: string | null
+  facilityName: string | null
+  roomId: string | null
+  roomCode: string | null
+  checkInDate: string | null
+  checkOutDate: string | null
   guestName: string
+  guestContact: string
   existingCleaningDates: string[]
 }
 
 export async function listActiveStaysForHousekeeping(db: DB, ctx: AccessContext): Promise<ActiveStayForHousekeeping[]> {
-  assertCanAccessHousekeeping(ctx)
+  if (!can(ctx, 'housekeeping') && !can(ctx, 'short_term_guests') && !can(ctx, 'short_term_cash')) {
+    throw new ForbiddenError()
+  }
   const scope = facilityScope(ctx)
-  if (scope !== 'all' && scope.length === 0) return []
+
+  const scopeCond =
+    scope === 'all'
+      ? undefined
+      : scope.length === 0
+        ? isNull(shortTermStays.facilityId)
+        : or(isNull(shortTermStays.facilityId), inArray(shortTermStays.facilityId, scope))
 
   const stays = await db
     .select({
@@ -526,21 +549,13 @@ export async function listActiveStaysForHousekeeping(db: DB, ctx: AccessContext)
       roomCode: rooms.code,
       checkInDate: shortTermStays.checkInDate,
       checkOutDate: shortTermStays.checkOutDate,
+      contactHandle: shortTermStays.contactHandle,
     })
     .from(shortTermStays)
-    .innerJoin(facilities, eq(facilities.id, shortTermStays.facilityId))
-    .innerJoin(rooms, eq(rooms.id, shortTermStays.roomId))
-    .where(
-      and(
-        eq(shortTermStays.status, 'checked_in'),
-        isNotNull(shortTermStays.facilityId),
-        isNotNull(shortTermStays.roomId),
-        isNotNull(shortTermStays.checkInDate),
-        isNotNull(shortTermStays.checkOutDate),
-        scope === 'all' ? undefined : inArray(shortTermStays.facilityId, scope),
-      ),
-    )
-    .orderBy(asc(facilities.name), asc(rooms.code))
+    .leftJoin(facilities, eq(facilities.id, shortTermStays.facilityId))
+    .leftJoin(rooms, eq(rooms.id, shortTermStays.roomId))
+    .where(and(eq(shortTermStays.status, 'checked_in'), scopeCond))
+    .orderBy(desc(shortTermStays.createdAt))
 
   if (stays.length === 0) return []
   const stayIds = stays.map((s) => s.id)
@@ -550,6 +565,7 @@ export async function listActiveStaysForHousekeeping(db: DB, ctx: AccessContext)
       .select({
         stayId: shortTermGuests.stayId,
         fullName: shortTermGuests.fullName,
+        phone: shortTermGuests.phone,
         isPrimary: shortTermGuests.isPrimary,
         createdAt: shortTermGuests.createdAt,
       })
@@ -562,9 +578,9 @@ export async function listActiveStaysForHousekeeping(db: DB, ctx: AccessContext)
       .where(inArray(housekeepingTasks.stayId, stayIds)),
   ])
 
-  const guestByStay = new Map<string, string>()
+  const guestByStay = new Map<string, { fullName: string; phone: string }>()
   for (const g of guests) {
-    if (!guestByStay.has(g.stayId)) guestByStay.set(g.stayId, g.fullName)
+    if (!guestByStay.has(g.stayId)) guestByStay.set(g.stayId, { fullName: g.fullName, phone: g.phone })
   }
 
   const datesByStay = new Map<string, string[]>()
@@ -576,16 +592,22 @@ export async function listActiveStaysForHousekeeping(db: DB, ctx: AccessContext)
   }
 
   return stays
-    .filter((s) => Boolean(s.facilityId && s.roomId && s.checkInDate && s.checkOutDate))
-    .map((s) => ({
-      ...s,
-      facilityId: s.facilityId!,
-      roomId: s.roomId!,
-      checkInDate: s.checkInDate!,
-      checkOutDate: s.checkOutDate!,
-      guestName: guestByStay.get(s.id) ?? '—',
-      existingCleaningDates: datesByStay.get(s.id) ?? [],
-    }))
+    .map((s) => {
+      const g = guestByStay.get(s.id)
+      return {
+        id: s.id,
+        facilityId: s.facilityId,
+        facilityName: s.facilityName ?? null,
+        roomId: s.roomId,
+        roomCode: s.roomCode ?? null,
+        checkInDate: s.checkInDate,
+        checkOutDate: s.checkOutDate,
+        guestName: g?.fullName ?? '—',
+        guestContact: s.contactHandle || g?.phone || '',
+        existingCleaningDates: datesByStay.get(s.id) ?? [],
+      }
+    })
+    .sort((a, b) => a.guestName.localeCompare(b.guestName, 'vi'))
 }
 
 export async function generateAutoHousekeepingTasks(db: DB, ctx: AccessContext, rawInput: unknown) {
@@ -605,28 +627,37 @@ export async function generateAutoHousekeepingTasks(db: DB, ctx: AccessContext, 
         id: shortTermStays.id,
         facilityId: shortTermStays.facilityId,
         roomId: shortTermStays.roomId,
-        roomCode: rooms.code,
         checkInDate: shortTermStays.checkInDate,
         checkOutDate: shortTermStays.checkOutDate,
         status: shortTermStays.status,
       })
       .from(shortTermStays)
-      .innerJoin(rooms, eq(rooms.id, shortTermStays.roomId))
       .where(eq(shortTermStays.id, stayId))
 
     if (!stay) throw new NotFoundError()
-    if (!stay.facilityId || !stay.roomId || !stay.checkInDate || !stay.checkOutDate) {
-      throw new ValidationError('Hồ sơ khách chưa gắn đủ cơ sở, phòng và ngày lưu trú')
-    }
-    assertCan(ctx, 'housekeeping', stay.facilityId)
     if (stay.status !== 'checked_in') {
-      throw new ValidationError('Chỉ tạo lịch dọn tự động cho lượt khách đang ở')
+      throw new ValidationError('Chỉ tạo lịch dọn tự động cho khách đang hoạt động')
     }
-    facilityId = stay.facilityId
-    roomId = stay.roomId
-    roomCode = stay.roomCode
-    checkInDate = input.checkInDate ?? stay.checkInDate
-    checkOutDate = input.checkOutDate ?? stay.checkOutDate
+
+    const resolvedFacilityId = input.facilityId ?? stay.facilityId
+    const resolvedRoomId = input.roomId ?? stay.roomId
+    const resolvedCheckIn = input.checkInDate ?? stay.checkInDate
+    const resolvedCheckOut = input.checkOutDate ?? stay.checkOutDate
+    if (!resolvedFacilityId || !resolvedRoomId || !resolvedCheckIn || !resolvedCheckOut) {
+      throw new ValidationError('Chọn cơ sở, phòng và ngày nhận/trả để tạo lịch dọn')
+    }
+    assertCan(ctx, 'housekeeping', resolvedFacilityId)
+    const [room] = await db
+      .select({ id: rooms.id, code: rooms.code })
+      .from(rooms)
+      .where(and(eq(rooms.id, resolvedRoomId), eq(rooms.facilityId, resolvedFacilityId)))
+    if (!room) throw new ValidationError('Phòng không thuộc cơ sở đã chọn', { roomId: 'Phòng không hợp lệ' })
+
+    facilityId = resolvedFacilityId
+    roomId = resolvedRoomId
+    roomCode = room.code
+    checkInDate = resolvedCheckIn
+    checkOutDate = resolvedCheckOut
     if (checkOutDate <= checkInDate) {
       throw new ValidationError('Ngày kết thúc phải sau ngày bắt đầu', { checkOutDate: 'Ngày kết thúc không hợp lệ' })
     }
