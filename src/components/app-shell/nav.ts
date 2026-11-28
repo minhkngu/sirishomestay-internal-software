@@ -3,6 +3,7 @@ import {
   BellRing,
   Boxes,
   Building2,
+  CalendarCheck,
   ClipboardList,
   DoorOpen,
   FileText,
@@ -11,6 +12,7 @@ import {
   History,
   Receipt,
   Settings,
+  UserCheck,
   Users,
   UserCog,
   Wallet,
@@ -18,7 +20,7 @@ import {
 } from 'lucide-react'
 import type { Permission } from '@/domain/access'
 
-export type NavItem = { href: string; label: string; icon: LucideIcon; requires?: Permission }
+export type NavItem = { href: string; label: string; icon: LucideIcon; requires?: Permission | Permission[] }
 
 export const NAV_ITEMS: NavItem[] = [
   { href: '/', label: 'Nhắc việc', icon: BellRing },
@@ -26,6 +28,13 @@ export const NAV_ITEMS: NavItem[] = [
   { href: '/rooms', label: 'Phòng', icon: DoorOpen },
   { href: '/tenants', label: 'Khách thuê', icon: Users, requires: 'tenants_contracts' },
   { href: '/contracts', label: 'Hợp đồng', icon: FileText, requires: 'tenants_contracts' },
+  { href: '/short-term-guests', label: 'Khách ngắn hạn', icon: UserCheck, requires: 'short_term_guests' },
+  {
+    href: '/housekeeping',
+    label: 'Dọn phòng',
+    icon: CalendarCheck,
+    requires: ['housekeeping', 'short_term_guests'],
+  },
   { href: '/meters', label: 'Chỉ số', icon: Gauge, requires: 'meters' },
   { href: '/invoices', label: 'Hoá đơn', icon: Receipt, requires: 'billing' },
   { href: '/cashbook', label: 'Thu chi', icon: Wallet, requires: 'billing' },

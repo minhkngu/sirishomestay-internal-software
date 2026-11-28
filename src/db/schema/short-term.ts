@@ -1,0 +1,90 @@
+import { sql } from 'drizzle-orm'
+import { boolean, check, date, index, integer, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
+import { facilities, rooms } from './facilities'
+import { userProfiles } from './users'
+
+export const shortTermStays = pgTable(
+  'short_term_stays',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    facilityId: uuid('facility_id')
+      .notNull()
+      .references(() => facilities.id),
+    roomId: uuid('room_id')
+      .notNull()
+      .references(() => rooms.id),
+    checkInDate: date('check_in_date', { mode: 'string' }).notNull(),
+    checkOutDate: date('check_out_date', { mode: 'string' }).notNull(),
+    status: text('status').$type<'checked_in' | 'checked_out' | 'cancelled'>().notNull().default('checked_in'),
+    contactChannel: text('contact_channel')
+      .$type<'zalo' | 'whatsapp' | 'kakaotalk' | 'line' | 'telegram' | 'messenger' | 'ota' | 'other'>()
+      .notNull()
+      .default('zalo'),
+    contactHandle: text('contact_handle').notNull().default(''),
+    note: text('note').notNull().default(''),
+    checkedOutAt: timestamp('checked_out_at', { withTimezone: true }),
+    createdBy: uuid('created_by').notNull(),
+    isDemo: boolean('is_demo').notNull().default(false),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check('short_term_stays_dates', sql`${t.checkOutDate} > ${t.checkInDate}`),
+    index('short_term_stays_facility_status_idx').on(t.facilityId, t.status),
+    index('short_term_stays_room_status_idx').on(t.roomId, t.status),
+  ],
+)
+
+export const shortTermGuests = pgTable(
+  'short_term_guests',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    stayId: uuid('stay_id')
+      .notNull()
+      .references(() => shortTermStays.id, { onDelete: 'cascade' }),
+    isPrimary: boolean('is_primary').notNull().default(false),
+    fullName: text('full_name').notNull(),
+    nationality: text('nationality').notNull().default(''),
+    phone: text('phone').notNull().default(''),
+    email: text('email').notNull().default(''),
+    idType: text('id_type').$type<'passport' | 'cccd'>().notNull().default('passport'),
+    idNumber: text('id_number').notNull().default(''),
+    isVisaFree: boolean('is_visa_free').notNull().default(false),
+    visaExpiry: date('visa_expiry', { mode: 'string' }),
+    note: text('note').notNull().default(''),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('short_term_guests_stay_idx').on(t.stayId)],
+)
+
+export const housekeepingTasks = pgTable(
+  'housekeeping_tasks',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    facilityId: uuid('facility_id')
+      .notNull()
+      .references(() => facilities.id),
+    roomId: uuid('room_id')
+      .notNull()
+      .references(() => rooms.id),
+    stayId: uuid('stay_id').references(() => shortTermStays.id, { onDelete: 'set null' }),
+    scheduledDate: date('scheduled_date', { mode: 'string' }).notNull(),
+    sortOrder: integer('sort_order').notNull().default(0),
+    source: text('source').$type<'auto' | 'manual'>().notNull().default('auto'),
+    status: text('status').$type<'pending' | 'done' | 'declined'>().notNull().default('pending'),
+    assignedTo: uuid('assigned_to').references(() => userProfiles.id, { onDelete: 'set null' }),
+    completedBy: uuid('completed_by'),
+    completedAt: timestamp('completed_at', { withTimezone: true }),
+    guestNotifiedAt: timestamp('guest_notified_at', { withTimezone: true }),
+    guestNotifiedBy: uuid('guest_notified_by'),
+    note: text('note').notNull().default(''),
+    isDemo: boolean('is_demo').notNull().default(false),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('housekeeping_tasks_facility_date_idx').on(t.facilityId, t.scheduledDate),
+    index('housekeeping_tasks_stay_date_idx').on(t.stayId, t.scheduledDate),
+  ],
+)

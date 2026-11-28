@@ -15,6 +15,9 @@ export const SETTINGS_DEFAULTS = {
   proration: 'actual_days' as 'days_30' | 'actual_days',
   dueRule: { kind: 'day_of_invoice_month', day: 5 } as DueRule,
   photoRetentionDays: 30,
+  housekeepingMessageTemplate:
+    'Chào {{guest_name}}, phòng {{room_code}} có lịch dọn phòng định kỳ vào ngày mai ({{cleaning_date}}). Anh/chị có cần dọn phòng không ạ?\n\nHi {{guest_name}}, room {{room_code}} is scheduled for housekeeping tomorrow ({{cleaning_date}}). Please let us know if you would like us to clean the room.',
+  housekeepingReminderHour: 17,
 }
 export type Settings = typeof SETTINGS_DEFAULTS
 
@@ -41,6 +44,13 @@ const settingsPatch = z.object({
   photoRetentionDays: days.optional(),
   dueRule: dueRuleSchema.optional(),
   proration: z.enum(['days_30', 'actual_days']).optional(),
+  housekeepingMessageTemplate: z.string().trim().min(1, 'Nhập mẫu tin nhắn').max(2000).optional(),
+  housekeepingReminderHour: z
+    .number({ error: 'Giờ nhắc phải từ 0 đến 23' })
+    .int('Giờ nhắc phải từ 0 đến 23')
+    .min(0, 'Giờ nhắc phải từ 0 đến 23')
+    .max(23, 'Giờ nhắc phải từ 0 đến 23')
+    .optional(),
 })
 
 export async function getSettings(db: Pick<DB, 'select'>): Promise<Settings> {

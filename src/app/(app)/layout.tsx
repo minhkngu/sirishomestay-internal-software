@@ -7,7 +7,11 @@ import { logout } from '../login/actions'
 
 export default async function AppLayout({ children, modal }: { children: React.ReactNode; modal: React.ReactNode }) {
   const ctx = await getAccessContext()
-  const hrefs = NAV_ITEMS.filter((i) => !i.requires || can(ctx, i.requires)).map((i) => i.href)
+  const hrefs = NAV_ITEMS.filter((i) => {
+    if (!i.requires) return true
+    const reqs = Array.isArray(i.requires) ? i.requires : [i.requires]
+    return reqs.some((r) => can(ctx, r))
+  }).map((i) => i.href)
   return (
     <AppShell hrefs={hrefs} userName={ctx.fullName} logoutAction={logout}>
       {children}
