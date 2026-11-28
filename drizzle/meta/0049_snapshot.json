@@ -1,6 +1,6 @@
 {
-  "id": "59398a95-a18e-4696-a809-52262ccb72ed",
-  "prevId": "4a361ad0-0cf8-496a-9ce4-0559204327b9",
+  "id": "361304ff-bafd-4aaa-923c-5dbfa63454b1",
+  "prevId": "1a1515dd-b9d7-4a5d-bbd3-2f7d41cdde83",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -1689,6 +1689,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "transfer_from_lease_id": {
+          "name": "transfer_from_lease_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "status": {
           "name": "status",
           "type": "text",
@@ -1808,6 +1814,19 @@
           "tableTo": "deposit_contracts",
           "columnsFrom": [
             "from_deposit_contract_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "leases_transfer_from_lease_id_leases_id_fk": {
+          "name": "leases_transfer_from_lease_id_leases_id_fk",
+          "tableFrom": "leases",
+          "tableTo": "leases",
+          "columnsFrom": [
+            "transfer_from_lease_id"
           ],
           "columnsTo": [
             "id"
@@ -5016,25 +5035,25 @@
           "name": "facility_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "room_id": {
           "name": "room_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "check_in_date": {
           "name": "check_in_date",
           "type": "date",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "check_out_date": {
           "name": "check_out_date",
           "type": "date",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "status": {
           "name": "status",
@@ -5176,7 +5195,7 @@
       "checkConstraints": {
         "short_term_stays_dates": {
           "name": "short_term_stays_dates",
-          "value": "\"short_term_stays\".\"check_out_date\" > \"short_term_stays\".\"check_in_date\""
+          "value": "\"short_term_stays\".\"check_in_date\" is null or \"short_term_stays\".\"check_out_date\" is null or \"short_term_stays\".\"check_out_date\" > \"short_term_stays\".\"check_in_date\""
         }
       },
       "isRLSEnabled": false
@@ -5636,6 +5655,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'standard'"
+        },
         "is_default": {
           "name": "is_default",
           "type": "boolean",
@@ -5669,6 +5695,12 @@
         "invoice_templates_one_default": {
           "name": "invoice_templates_one_default",
           "columns": [
+            {
+              "expression": "kind",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
             {
               "expression": "is_default",
               "isExpression": false,
@@ -6126,6 +6158,184 @@
           "nullsNotDistinct": false,
           "columns": [
             "email"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.tenant_wallet_entries": {
+      "name": "tenant_wallet_entries",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "facility_id": {
+          "name": "facility_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount": {
+          "name": "amount",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "lease_id": {
+          "name": "lease_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "invoice_id": {
+          "name": "invoice_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "payment_id": {
+          "name": "payment_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "date": {
+          "name": "date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "source_key": {
+          "name": "source_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "tenant_wallet_entries_tenant_idx": {
+          "name": "tenant_wallet_entries_tenant_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "tenant_wallet_entries_tenant_id_tenants_id_fk": {
+          "name": "tenant_wallet_entries_tenant_id_tenants_id_fk",
+          "tableFrom": "tenant_wallet_entries",
+          "tableTo": "tenants",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "tenant_wallet_entries_facility_id_facilities_id_fk": {
+          "name": "tenant_wallet_entries_facility_id_facilities_id_fk",
+          "tableFrom": "tenant_wallet_entries",
+          "tableTo": "facilities",
+          "columnsFrom": [
+            "facility_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "tenant_wallet_entries_lease_id_leases_id_fk": {
+          "name": "tenant_wallet_entries_lease_id_leases_id_fk",
+          "tableFrom": "tenant_wallet_entries",
+          "tableTo": "leases",
+          "columnsFrom": [
+            "lease_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "tenant_wallet_entries_invoice_id_invoices_id_fk": {
+          "name": "tenant_wallet_entries_invoice_id_invoices_id_fk",
+          "tableFrom": "tenant_wallet_entries",
+          "tableTo": "invoices",
+          "columnsFrom": [
+            "invoice_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "tenant_wallet_entries_payment_id_payments_id_fk": {
+          "name": "tenant_wallet_entries_payment_id_payments_id_fk",
+          "tableFrom": "tenant_wallet_entries",
+          "tableTo": "payments",
+          "columnsFrom": [
+            "payment_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "tenant_wallet_entries_source_key_unique": {
+          "name": "tenant_wallet_entries_source_key_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "source_key"
           ]
         }
       },
