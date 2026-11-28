@@ -39,12 +39,12 @@ import { EditStayDatesDialog } from './edit-stay-dates-dialog'
 type StayDetailData = {
   stay: {
     id: string
-    facilityId: string
-    facilityName: string
-    roomId: string
-    roomCode: string
-    checkInDate: string
-    checkOutDate: string
+    facilityId: string | null
+    facilityName: string | null
+    roomId: string | null
+    roomCode: string | null
+    checkInDate: string | null
+    checkOutDate: string | null
     status: StayStatus
     contactChannel: ContactChannel
     contactHandle: string
@@ -152,10 +152,14 @@ export function StayDetail({
             / Chi tiết lượt lưu trú
           </div>
           <h1 className="mt-1 text-xl font-semibold">
-            Phòng {stay.roomCode} · {stay.facilityName}
+            {stay.roomCode && stay.facilityName
+              ? `Phòng ${stay.roomCode} · ${stay.facilityName}`
+              : (guests[0]?.fullName ?? 'Hồ sơ khách ngắn hạn')}
           </h1>
           <p className="text-sm text-muted-foreground tabular-nums">
-            {formatDateVN(stay.checkInDate)} → {formatDateVN(stay.checkOutDate)} ·{' '}
+            {stay.checkInDate && stay.checkOutDate
+              ? `${formatDateVN(stay.checkInDate)} → ${formatDateVN(stay.checkOutDate)} · `
+              : ''}
             <span className="font-medium text-foreground">{STAY_STATUS_LABELS[stay.status]}</span>
           </p>
         </div>
@@ -163,12 +167,16 @@ export function StayDetail({
         <div className="flex flex-wrap gap-2">
           {stay.status === 'checked_in' && (
             <>
-              <Button variant="outline" onClick={() => setChangeRoomOpen(true)} disabled={pending}>
-                Đổi phòng
-              </Button>
-              <Button variant="outline" onClick={() => setEditDatesOpen(true)} disabled={pending}>
-                Sửa ngày / Gia hạn
-              </Button>
+              {stay.facilityId && stay.roomId && (
+                <Button variant="outline" onClick={() => setChangeRoomOpen(true)} disabled={pending}>
+                  Đổi phòng
+                </Button>
+              )}
+              {stay.checkInDate && stay.checkOutDate && (
+                <Button variant="outline" onClick={() => setEditDatesOpen(true)} disabled={pending}>
+                  Sửa ngày / Gia hạn
+                </Button>
+              )}
               <Button onClick={() => run(() => checkoutShortTermStayAction({ stayId: stay.id }))} disabled={pending}>
                 Đã trả phòng
               </Button>
@@ -386,22 +394,26 @@ export function StayDetail({
         </div>
       </div>
 
-      <ChangeRoomDialog
-        key={stay.roomId}
-        open={changeRoomOpen}
-        onOpenChange={setChangeRoomOpen}
-        stayId={stay.id}
-        currentRoomId={stay.roomId}
-        rooms={facilityRooms}
-      />
-      <EditStayDatesDialog
-        key={`${stay.checkInDate}-${stay.checkOutDate}`}
-        open={editDatesOpen}
-        onOpenChange={setEditDatesOpen}
-        stayId={stay.id}
-        checkInDate={stay.checkInDate}
-        checkOutDate={stay.checkOutDate}
-      />
+      {stay.facilityId && stay.roomId && (
+        <ChangeRoomDialog
+          key={stay.roomId}
+          open={changeRoomOpen}
+          onOpenChange={setChangeRoomOpen}
+          stayId={stay.id}
+          currentRoomId={stay.roomId}
+          rooms={facilityRooms}
+        />
+      )}
+      {stay.checkInDate && stay.checkOutDate && (
+        <EditStayDatesDialog
+          key={`${stay.checkInDate}-${stay.checkOutDate}`}
+          open={editDatesOpen}
+          onOpenChange={setEditDatesOpen}
+          stayId={stay.id}
+          checkInDate={stay.checkInDate}
+          checkOutDate={stay.checkOutDate}
+        />
+      )}
 
       <FormDialog
         title={editingGuestId ? 'Sửa thông tin khách' : 'Thêm khách vào phòng'}

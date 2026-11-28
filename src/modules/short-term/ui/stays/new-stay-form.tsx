@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Plus, Trash2 } from 'lucide-react'
 import { DateField } from '@/components/date-field'
@@ -11,7 +11,6 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { Msg } from '@/components/use-run'
-import { addDays, todayVN } from '@/domain/dates'
 import { uploadOne } from '@/modules/platform/ui'
 import { createShortTermStayAction } from '../../actions'
 import {
@@ -53,22 +52,14 @@ const emptyGuest = (key: string): GuestDraft => ({
   visaFile: null,
 })
 
-export function NewStayForm({
-  facilities,
-  rooms,
-}: {
-  facilities: { id: string; name: string }[]
-  rooms: { id: string; facilityId: string; code: string }[]
+export function NewStayForm(_props?: {
+  facilities?: { id: string; name: string }[]
+  rooms?: { id: string; facilityId: string; code: string }[]
 }) {
+  void _props
   const router = useRouter()
   const inModal = useInRouteModal()
 
-  const today = todayVN()
-  const [facilityId, setFacilityId] = useState(facilities[0]?.id ?? '')
-  const facilityRooms = useMemo(() => rooms.filter((r) => r.facilityId === facilityId), [rooms, facilityId])
-  const [roomId, setRoomId] = useState(facilityRooms[0]?.id ?? '')
-  const [checkInDate, setCheckInDate] = useState(today)
-  const [checkOutDate, setCheckOutDate] = useState(addDays(today, 5))
   const [contactChannel, setContactChannel] = useState<ContactChannel>('zalo')
   const [contactHandle, setContactHandle] = useState('')
   const [note, setNote] = useState('')
@@ -78,12 +69,6 @@ export function NewStayForm({
 
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
-
-  function handleFacilityChange(fid: string) {
-    setFacilityId(fid)
-    const firstRoom = rooms.find((r) => r.facilityId === fid)
-    setRoomId(firstRoom?.id ?? '')
-  }
 
   function updateGuest(key: string, patch: Partial<GuestDraft>) {
     setGuests((prev) => prev.map((g) => (g.key === key ? { ...g, ...patch } : g)))
@@ -97,10 +82,6 @@ export function NewStayForm({
       let target = createdStay
       if (!target) {
         const res = await createShortTermStayAction({
-          facilityId,
-          roomId,
-          checkInDate,
-          checkOutDate,
           contactChannel,
           contactHandle,
           note,
@@ -163,46 +144,6 @@ export function NewStayForm({
   return (
     <form onSubmit={handleSubmit} className="space-y-5">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <Label>Cơ sở</Label>
-          <Select
-            value={facilityId}
-            items={facilities.map((f) => ({ value: f.id, label: f.name }))}
-            onValueChange={(v) => v && handleFacilityChange(v)}
-          >
-            <SelectTrigger className="h-9 w-full">
-              <SelectValue placeholder="Chọn cơ sở" />
-            </SelectTrigger>
-            <SelectContent>
-              {facilities.map((f) => (
-                <SelectItem key={f.id} value={f.id}>
-                  {f.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="space-y-1.5">
-          <Label>Phòng</Label>
-          <Select
-            value={roomId}
-            items={facilityRooms.map((r) => ({ value: r.id, label: `Phòng ${r.code}` }))}
-            onValueChange={(v) => v && setRoomId(v)}
-          >
-            <SelectTrigger className="h-9 w-full">
-              <SelectValue placeholder="Chọn phòng" />
-            </SelectTrigger>
-            <SelectContent>
-              {facilityRooms.map((r) => (
-                <SelectItem key={r.id} value={r.id}>
-                  Phòng {r.code}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <DateField id="st-checkin" label="Ngày nhận phòng" value={checkInDate} onValueChange={setCheckInDate} />
-        <DateField id="st-checkout" label="Ngày trả phòng" value={checkOutDate} onValueChange={setCheckOutDate} />
         <div className="space-y-1.5">
           <Label>Kênh nhắn tin</Label>
           <Select
@@ -392,7 +333,7 @@ export function NewStayForm({
             Huỷ
           </Button>
         )}
-        <Button type="submit" disabled={pending || !facilityId || !roomId}>
+        <Button type="submit" disabled={pending}>
           {pending ? 'Đang lưu…' : 'Lưu hồ sơ'}
         </Button>
       </div>

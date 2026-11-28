@@ -29,16 +29,16 @@ export const guestInputSchema = z.object({
 
 export const createStaySchema = z
   .object({
-    facilityId: z.string().uuid('Chọn cơ sở'),
-    roomId: z.string().uuid('Chọn phòng'),
-    checkInDate: isoDate,
-    checkOutDate: isoDate,
+    facilityId: z.string().uuid('Cơ sở không hợp lệ').nullable().optional().default(null),
+    roomId: z.string().uuid('Phòng không hợp lệ').nullable().optional().default(null),
+    checkInDate: optionalIsoDate,
+    checkOutDate: optionalIsoDate,
     contactChannel: z.enum(CONTACT_CHANNELS).default('zalo'),
     contactHandle: z.string().trim().default(''),
     note: z.string().trim().default(''),
     guests: z.array(guestInputSchema).min(1, 'Cần ít nhất 1 khách'),
   })
-  .refine((d) => d.checkOutDate > d.checkInDate, {
+  .refine((d) => !d.checkInDate || !d.checkOutDate || d.checkOutDate > d.checkInDate, {
     message: 'Ngày trả phòng phải sau ngày nhận phòng',
     path: ['checkOutDate'],
   })

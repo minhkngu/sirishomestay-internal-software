@@ -15,8 +15,12 @@ export default async function ShortTermStayDetailPage({ params }: { params: Prom
   try {
     assertCan(ctx, 'short_term_guests')
     detail = await getShortTermStayDetail(db, ctx, id)
-    const rooms = await listRooms(db, ctx, { facilityId: detail.stay.facilityId })
-    facilityRooms = rooms.map((r) => ({ id: r.id, code: r.code }))
+    if (detail.stay.facilityId) {
+      const rooms = await listRooms(db, ctx, { facilityId: detail.stay.facilityId })
+      facilityRooms = rooms.map((r) => ({ id: r.id, code: r.code }))
+    } else {
+      facilityRooms = []
+    }
   } catch (e) {
     if (e instanceof NotFoundError) notFound()
     throw e

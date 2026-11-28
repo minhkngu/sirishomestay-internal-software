@@ -531,12 +531,12 @@ async function validateAndNormalizeTx(
       .select({ id: shortTermStays.id, facilityId: shortTermStays.facilityId, roomId: shortTermStays.roomId })
       .from(shortTermStays)
       .where(eq(shortTermStays.id, stayId))
-    if (!st || st.facilityId !== data.facilityId) {
+    if (!st || (st.facilityId !== null && st.facilityId !== data.facilityId)) {
       throw new ValidationError('Khách ngắn hạn không thuộc cơ sở đã chọn', {
         stayId: 'Khách ngắn hạn không thuộc cơ sở đã chọn',
       })
     }
-    if (!roomId) roomId = st.roomId
+    if (!roomId && st.roomId) roomId = st.roomId
   }
 
   let advancedByUserId: string | null = null

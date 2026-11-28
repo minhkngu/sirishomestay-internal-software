@@ -7,14 +7,10 @@ export const shortTermStays = pgTable(
   'short_term_stays',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    facilityId: uuid('facility_id')
-      .notNull()
-      .references(() => facilities.id),
-    roomId: uuid('room_id')
-      .notNull()
-      .references(() => rooms.id),
-    checkInDate: date('check_in_date', { mode: 'string' }).notNull(),
-    checkOutDate: date('check_out_date', { mode: 'string' }).notNull(),
+    facilityId: uuid('facility_id').references(() => facilities.id),
+    roomId: uuid('room_id').references(() => rooms.id),
+    checkInDate: date('check_in_date', { mode: 'string' }),
+    checkOutDate: date('check_out_date', { mode: 'string' }),
     status: text('status').$type<'checked_in' | 'checked_out' | 'cancelled'>().notNull().default('checked_in'),
     contactChannel: text('contact_channel')
       .$type<'zalo' | 'whatsapp' | 'kakaotalk' | 'line' | 'telegram' | 'messenger' | 'ota' | 'other'>()
@@ -29,7 +25,10 @@ export const shortTermStays = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
-    check('short_term_stays_dates', sql`${t.checkOutDate} > ${t.checkInDate}`),
+    check(
+      'short_term_stays_dates',
+      sql`${t.checkInDate} is null or ${t.checkOutDate} is null or ${t.checkOutDate} > ${t.checkInDate}`,
+    ),
     index('short_term_stays_facility_status_idx').on(t.facilityId, t.status),
     index('short_term_stays_room_status_idx').on(t.roomId, t.status),
   ],

@@ -351,6 +351,13 @@
       "when": 1795861492048,
       "tag": "0049_purple_husk",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1795862156922,
+      "tag": "0050_fresh_jackpot",
+      "breakpoints": true
     }
   ]
 }

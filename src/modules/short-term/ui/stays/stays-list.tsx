@@ -44,8 +44,8 @@ export function StaysList({
       if (!q) return true
       return (
         s.primaryGuestName.toLowerCase().includes(q) ||
-        s.roomCode.toLowerCase().includes(q) ||
-        s.facilityName.toLowerCase().includes(q) ||
+        (s.roomCode ?? '').toLowerCase().includes(q) ||
+        (s.facilityName ?? '').toLowerCase().includes(q) ||
         s.contactHandle.toLowerCase().includes(q)
       )
     })
@@ -151,8 +151,8 @@ export function StaysList({
             <table className="w-full text-sm">
               <thead className="border-b border-border/70 bg-muted/30 text-left text-[13px] text-muted-foreground">
                 <tr>
-                  <th className="px-4 py-3 font-medium">Phòng · Cơ sở</th>
                   <th className="px-4 py-3 font-medium">Khách lưu trú</th>
+                  <th className="px-4 py-3 font-medium">Phòng · Cơ sở</th>
                   <th className="px-4 py-3 font-medium">Nhận – Trả phòng</th>
                   <th className="px-4 py-3 font-medium">Kênh nhắn tin</th>
                   <th className="px-4 py-3 font-medium">Trạng thái</th>
@@ -161,11 +161,6 @@ export function StaysList({
               <tbody className="divide-y divide-border/60">
                 {paged.map((s) => (
                   <tr key={s.id} className="hover:bg-muted/20">
-                    <td className="px-4 py-3 font-medium">
-                      <Link href={`/short-term-guests/${s.id}`} className="hover:underline">
-                        Phòng {s.roomCode} · {s.facilityName}
-                      </Link>
-                    </td>
                     <td className="px-4 py-3">
                       <Link href={`/short-term-guests/${s.id}`} className="font-medium hover:underline">
                         {s.primaryGuestName}
@@ -174,8 +169,15 @@ export function StaysList({
                         <span className="ml-2 text-xs text-muted-foreground">({s.guestCount} khách)</span>
                       )}
                     </td>
-                    <td className="px-4 py-3 tabular-nums">
-                      {formatDateVN(s.checkInDate)} → {formatDateVN(s.checkOutDate)}
+                    <td className="px-4 py-3 text-muted-foreground">
+                      <Link href={`/short-term-guests/${s.id}`} className="hover:underline">
+                        {s.roomCode && s.facilityName ? `Phòng ${s.roomCode} · ${s.facilityName}` : '—'}
+                      </Link>
+                    </td>
+                    <td className="px-4 py-3 tabular-nums text-muted-foreground">
+                      {s.checkInDate && s.checkOutDate
+                        ? `${formatDateVN(s.checkInDate)} → ${formatDateVN(s.checkOutDate)}`
+                        : '—'}
                     </td>
                     <td className="px-4 py-3 text-muted-foreground">
                       {CONTACT_CHANNEL_LABELS[s.contactChannel as ContactChannel] ?? s.contactChannel}
@@ -199,7 +201,8 @@ export function StaysList({
               <Link key={s.id} href={`/short-term-guests/${s.id}`} className="block space-y-1 p-4 hover:bg-muted/20">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-medium">
-                    Phòng {s.roomCode} · {s.facilityName}
+                    {s.primaryGuestName}
+                    {s.guestCount > 1 ? ` (${s.guestCount} khách)` : ''}
                   </span>
                   <span
                     className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium ${STATUS_BADGE[s.status]}`}
@@ -207,12 +210,15 @@ export function StaysList({
                     {STAY_STATUS_LABELS[s.status]}
                   </span>
                 </div>
-                <div className="text-sm">
-                  {s.primaryGuestName}
-                  {s.guestCount > 1 ? ` (${s.guestCount} khách)` : ''}
-                </div>
+                {s.roomCode && s.facilityName && (
+                  <div className="text-sm text-muted-foreground">
+                    Phòng {s.roomCode} · {s.facilityName}
+                  </div>
+                )}
                 <div className="text-xs text-muted-foreground tabular-nums">
-                  {formatDateVN(s.checkInDate)} → {formatDateVN(s.checkOutDate)} ·{' '}
+                  {s.checkInDate && s.checkOutDate
+                    ? `${formatDateVN(s.checkInDate)} → ${formatDateVN(s.checkOutDate)} · `
+                    : ''}
                   {CONTACT_CHANNEL_LABELS[s.contactChannel as ContactChannel] ?? s.contactChannel}
                   {s.contactHandle ? ` (${s.contactHandle})` : ''}
                 </div>

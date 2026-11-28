@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, isNull, lte, or } from 'drizzle-orm'
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, or } from 'drizzle-orm'
 import {
   facilities,
   housekeepingTasks,
@@ -81,7 +81,16 @@ async function loadActiveStaysForStaleCheck(db: DB, facilityIds: string[]): Prom
     })
     .from(shortTermStays)
     .innerJoin(rooms, eq(rooms.id, shortTermStays.roomId))
-    .where(and(inArray(shortTermStays.facilityId, facilityIds), eq(shortTermStays.status, 'checked_in')))
+    .where(
+      and(
+        inArray(shortTermStays.facilityId, facilityIds),
+        eq(shortTermStays.status, 'checked_in'),
+        isNotNull(shortTermStays.facilityId),
+        isNotNull(shortTermStays.roomId),
+        isNotNull(shortTermStays.checkInDate),
+        isNotNull(shortTermStays.checkOutDate),
+      ),
+    )
 
   if (stays.length === 0) return []
   const guests = await db
@@ -106,11 +115,17 @@ async function loadActiveStaysForStaleCheck(db: DB, facilityIds: string[]): Prom
     if (!primaryByStay.has(g.stayId)) primaryByStay.set(g.stayId, { fullName: g.fullName, idNumber: g.idNumber })
   }
 
-  return stays.map((s) => ({
-    ...s,
-    createdAt: s.createdAt.toISOString(),
-    primaryGuest: primaryByStay.get(s.id) ?? null,
-  }))
+  return stays
+    .filter((s) => Boolean(s.facilityId && s.roomId && s.checkInDate && s.checkOutDate))
+    .map((s) => ({
+      ...s,
+      facilityId: s.facilityId!,
+      roomId: s.roomId!,
+      checkInDate: s.checkInDate!,
+      checkOutDate: s.checkOutDate!,
+      createdAt: s.createdAt.toISOString(),
+      primaryGuest: primaryByStay.get(s.id) ?? null,
+    }))
 }
 
 async function hydrateTasks(
@@ -518,6 +533,10 @@ export async function listActiveStaysForHousekeeping(db: DB, ctx: AccessContext)
     .where(
       and(
         eq(shortTermStays.status, 'checked_in'),
+        isNotNull(shortTermStays.facilityId),
+        isNotNull(shortTermStays.roomId),
+        isNotNull(shortTermStays.checkInDate),
+        isNotNull(shortTermStays.checkOutDate),
         scope === 'all' ? undefined : inArray(shortTermStays.facilityId, scope),
       ),
     )
@@ -556,11 +575,17 @@ export async function listActiveStaysForHousekeeping(db: DB, ctx: AccessContext)
     datesByStay.set(t.stayId, arr)
   }
 
-  return stays.map((s) => ({
-    ...s,
-    guestName: guestByStay.get(s.id) ?? '—',
-    existingCleaningDates: datesByStay.get(s.id) ?? [],
-  }))
+  return stays
+    .filter((s) => Boolean(s.facilityId && s.roomId && s.checkInDate && s.checkOutDate))
+    .map((s) => ({
+      ...s,
+      facilityId: s.facilityId!,
+      roomId: s.roomId!,
+      checkInDate: s.checkInDate!,
+      checkOutDate: s.checkOutDate!,
+      guestName: guestByStay.get(s.id) ?? '—',
+      existingCleaningDates: datesByStay.get(s.id) ?? [],
+    }))
 }
 
 export async function generateAutoHousekeepingTasks(db: DB, ctx: AccessContext, rawInput: unknown) {
@@ -590,6 +615,9 @@ export async function generateAutoHousekeepingTasks(db: DB, ctx: AccessContext, 
       .where(eq(shortTermStays.id, stayId))
 
     if (!stay) throw new NotFoundError()
+    if (!stay.facilityId || !stay.roomId || !stay.checkInDate || !stay.checkOutDate) {
+      throw new ValidationError('Hồ sơ khách chưa gắn đủ cơ sở, phòng và ngày lưu trú')
+    }
     assertCan(ctx, 'housekeeping', stay.facilityId)
     if (stay.status !== 'checked_in') {
       throw new ValidationError('Chỉ tạo lịch dọn tự động cho lượt khách đang ở')

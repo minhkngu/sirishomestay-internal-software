@@ -11,6 +11,7 @@ import {
   checkoutShortTermStay,
   createShortTermStay,
   getShortTermStayDetail,
+  listShortTermStays,
   updateShortTermStayDates,
   upsertShortTermGuest,
 } from '@/modules/short-term/server/stays/service'
@@ -263,5 +264,26 @@ describe('short-term stays integration', () => {
 
     const detail = await getShortTermStayDetail(db, adminCtx, stay.id)
     expect(detail.guests[0].files).toHaveLength(1)
+  })
+
+  it('tạo và xem hồ sơ khách ngắn hạn không cần cơ sở, phòng, ngày nhận/trả', async () => {
+    const stay = await createShortTermStay(db, guestStaffCtx(f1), {
+      contactChannel: 'zalo',
+      contactHandle: '0909000111',
+      note: 'Khách đặt giữ chỗ trước',
+      guests: [{ fullName: 'Nguyễn Văn Không Phòng', phone: '0909000111' }],
+    })
+    expect(stay.facilityId).toBeNull()
+    expect(stay.roomId).toBeNull()
+    expect(stay.checkInDate).toBeNull()
+    expect(stay.checkOutDate).toBeNull()
+
+    const list = await listShortTermStays(db, guestStaffCtx(f1))
+    expect(list.some((s) => s.id === stay.id && s.primaryGuestName === 'Nguyễn Văn Không Phòng')).toBe(true)
+
+    const detail = await getShortTermStayDetail(db, guestStaffCtx(f1), stay.id)
+    expect(detail.stay.facilityName).toBeNull()
+    expect(detail.stay.roomCode).toBeNull()
+    expect(detail.guests[0].fullName).toBe('Nguyễn Văn Không Phòng')
   })
 })
