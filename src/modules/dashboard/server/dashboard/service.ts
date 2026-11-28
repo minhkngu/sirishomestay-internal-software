@@ -18,9 +18,10 @@ import {
 } from '@/db'
 import type { DB } from '@/db/client'
 import { can, facilityScope, type AccessContext } from '@/domain/access'
-import { addDays, todayVN } from '@/domain/dates'
+import { addDays, hourVN, todayVN } from '@/domain/dates'
 import { buildReminders, type Reminder, type Snapshot } from '../../domain/reminders'
 import { getSettings } from '@/modules/platform'
+import { getTomorrowUnnotifiedCount } from '@/modules/short-term'
 
 export type ExpiringVisa = {
   tenantId: string
@@ -326,6 +327,9 @@ export async function getDashboard(
       ).map((f) => ({ facilityId: f.facilityId ?? '', deleteAfter: f.deleteAfter!, name: f.name }))
     : []
 
+  const housekeepingTomorrowUnnotified =
+    hourVN() >= settings.housekeepingReminderHour ? await getTomorrowUnnotifiedCount(db, ctx, today) : 0
+
   const snapshot: Snapshot = {
     invoices: invoiceRows,
     visas,
@@ -334,6 +338,7 @@ export async function getDashboard(
     incidents: openIncidents,
     pendingDeposits,
     photos,
+    housekeepingTomorrowUnnotified,
     leases: wantTenants
       ? activeLeases.map((x) => ({
           id: x.l.id,

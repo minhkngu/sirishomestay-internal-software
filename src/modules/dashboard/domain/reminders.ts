@@ -13,6 +13,7 @@ export type ReminderKind =
   | 'open_incidents'
   | 'pending_deposits'
   | 'photos_expiring'
+  | 'housekeeping_tomorrow'
 export type ReminderItem = { label: string; sub: string; href: string; severity: Severity }
 export type Reminder = { kind: ReminderKind; title: string; count: number; href: string; items: ReminderItem[] }
 
@@ -43,6 +44,7 @@ export type Snapshot = {
   incidents: { id: string; title: string; facilityId: string; priority: string; status: string }[]
   pendingDeposits: { entryId: string; leaseId: string | null; label: string; facilityId: string; amount: number }[]
   photos: { facilityId: string; deleteAfter: string; name: string }[]
+  housekeepingTomorrowUnnotified?: number
 }
 export type ReminderSettings = { visaWarningDays: number; contractWarningDays: number }
 export const MAX_ITEMS = 8
@@ -197,5 +199,25 @@ export function buildReminders(s: Snapshot, ctx: AccessContext, today: string, s
           }))
       : [],
   )
+  if (
+    (s.housekeepingTomorrowUnnotified ?? 0) > 0 &&
+    (can(ctx, 'housekeeping') || can(ctx, 'short_term_guests'))
+  ) {
+    const cnt = s.housekeepingTomorrowUnnotified!
+    out.push({
+      kind: 'housekeeping_tomorrow',
+      title: 'Lịch dọn ngày mai chưa báo khách',
+      count: cnt,
+      href: '/housekeeping?tab=tomorrow',
+      items: [
+        {
+          label: `${cnt} phòng cần thông báo trước`,
+          sub: 'Mở tab Lịch dọn ngày mai để gửi tin nhắn cho khách',
+          href: '/housekeeping?tab=tomorrow',
+          severity: 'warning',
+        },
+      ],
+    })
+  }
   return out
 }
