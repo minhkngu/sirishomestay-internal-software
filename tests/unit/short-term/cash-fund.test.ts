@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   computeCashFundSummary,
+  computeGuestCreditRemaining,
+  computeGuestCreditTotals,
   fundDeltaForTransaction,
   type CashFundCalcRow,
 } from '@/modules/short-term/domain/cash-fund'
@@ -195,5 +197,25 @@ describe('computeCashFundSummary', () => {
     expect(s.inBoxCount).toBe(1)
     expect(s.pendingChangeTotal).toBe(150_000)
     expect(s.pendingChangeCount).toBe(2)
+  })
+
+  it('giữ lại tiền thối cho khách dùng lần sau không trừ quỹ tiền mặt và tính đúng số dư tiền dư', () => {
+    expect(
+      fundDeltaForTransaction(
+        baseRow({
+          kind: 'cash_in',
+          amount: 500_000,
+          fundStatus: 'in_fund',
+          changeDueAmount: 100_000,
+          changeReturnedAt: '2026-11-28T10:00:00Z',
+          changeReturnMethod: 'guest_credit',
+        }),
+      ),
+    ).toBe(500_000)
+
+    expect(computeGuestCreditRemaining(300_000, [{ amount: 120_000 }, { amount: 80_000 }])).toBe(100_000)
+    expect(
+      computeGuestCreditTotals([{ remainingAmount: 100_000 }, { remainingAmount: 0 }, { remainingAmount: 250_000 }]),
+    ).toEqual({ activeCreditTotal: 350_000, activeCreditCount: 2 })
   })
 })

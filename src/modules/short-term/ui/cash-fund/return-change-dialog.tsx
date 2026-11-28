@@ -11,6 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Msg, useRun } from '@/components/use-run'
@@ -39,6 +40,8 @@ export function ReturnChangeDialog({
   )
   const [returnedOn, setReturnedOn] = useState(() => todayVN())
   const [staffUserId, setStaffUserId] = useState(() => currentUserId)
+  const [guestName, setGuestName] = useState(() => tx?.guestName ?? '')
+  const [guestContact, setGuestContact] = useState('')
 
   if (!tx) return null
 
@@ -51,6 +54,8 @@ export function ReturnChangeDialog({
         method,
         returnedOn,
         staffUserId: method === 'staff_advance' ? staffUserId : null,
+        guestName: method === 'guest_credit' ? guestName : undefined,
+        guestContact: method === 'guest_credit' ? guestContact : undefined,
       })
       if (res.ok) onOpenChange(false)
       return res
@@ -119,7 +124,45 @@ export function ReturnChangeDialog({
                 </div>
               </div>
             </label>
+
+            <label className="flex cursor-pointer items-start gap-2 rounded-lg border p-2.5 text-sm">
+              <input
+                type="radio"
+                className="mt-0.5"
+                checked={method === 'guest_credit'}
+                onChange={() => setMethod('guest_credit')}
+              />
+              <div>
+                <div className="font-medium">Giữ lại cho khách dùng lần sau</div>
+                <div className="text-xs text-muted-foreground">
+                  Chuyển {formatVND(tx.changeDueAmount)}đ sang tab Tiền dư của khách (không trừ quỹ tiền mặt).
+                </div>
+              </div>
+            </label>
           </fieldset>
+
+          {method === 'guest_credit' && (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="change-guest-name">Tên khách</Label>
+                <Input
+                  id="change-guest-name"
+                  placeholder="Khách lẻ"
+                  value={guestName}
+                  onChange={(e) => setGuestName(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="change-guest-contact">SĐT / Zalo (tuỳ chọn)</Label>
+                <Input
+                  id="change-guest-contact"
+                  placeholder="090..."
+                  value={guestContact}
+                  onChange={(e) => setGuestContact(e.target.value)}
+                />
+              </div>
+            </div>
+          )}
 
           {method === 'staff_advance' && (
             <div className="space-y-1.5">

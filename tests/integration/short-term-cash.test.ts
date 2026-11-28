@@ -7,15 +7,19 @@ import {
   collectBoxCash,
   createCashCategory,
   createCashTransaction,
+  createGuestCredit,
   deleteCashTransaction,
+  deleteGuestCreditUsage,
   listCashCategories,
   listCashFundOverview,
+  listGuestCredits,
   reimburseStaffAdvance,
   returnCashChange,
   undoReimburseStaffAdvance,
   undoReturnCashChange,
   updateCashCategory,
   updateCashTransaction,
+  applyGuestCredit,
 } from '@/modules/short-term/server/cash-fund/service'
 import { createTestDb } from '../helpers/db'
 
@@ -290,5 +294,78 @@ describe('short-term cash fund integration', () => {
     ov = await listCashFundOverview(db, adminCtx(), { month: '2026-11' })
     expect(ov.summary.currentBalance).toBe(800_000)
     expect(ov.summary.pendingChangeTotal).toBe(0)
+  })
+
+  it('theo dõi tiền dư của khách (chuyển khoản dư & tiền thối giữ lại) và trừ nhiều lần', async () => {
+    const cats = await listCashCategories(db, adminCtx())
+    const inCat = cats.find((c) => c.direction === 'in')!
+
+    // 1. Khách chuyển khoản dư 300k -> quỹ tiền mặt giữ nguyên 0đ
+    const c1 = await createGuestCredit(db, staffCtx([f1]), {
+      facilityId: f1,
+      guestName: 'Chị Hoa',
+      guestContact: '0901234567',
+      source: 'bank_transfer',
+      originalAmount: 300_000,
+      occurredOn: '2026-11-28',
+      note: 'Chuyển khoản dư để dành lần sau',
+    })
+    let credits = await listGuestCredits(db, staffCtx([f1]))
+    expect(credits).toHaveLength(1)
+    expect(credits[0].remainingAmount).toBe(300_000)
+    let ov = await listCashFundOverview(db, adminCtx(), { month: '2026-11' })
+    expect(ov.summary.currentBalance).toBe(0)
+
+    // Dùng một phần 120k -> còn 180k, quỹ tiền mặt vẫn 0đ
+    await applyGuestCredit(db, staffCtx([f1]), c1.id, {
+      kind: 'apply',
+      amount: 120_000,
+      usedOn: '2026-11-28',
+      note: 'Trừ tiền phòng đợt 2',
+    })
+    credits = await listGuestCredits(db, staffCtx([f1]))
+    expect(credits[0].remainingAmount).toBe(180_000)
+
+    // Hoàn 180k còn lại bằng tiền mặt từ quỹ -> còn 0đ, quỹ -180k
+    const u2 = await applyGuestCredit(db, staffCtx([f1]), c1.id, {
+      kind: 'refund_cash',
+      amount: 180_000,
+      usedOn: '2026-11-28',
+    })
+    credits = await listGuestCredits(db, staffCtx([f1]))
+    expect(credits[0].remainingAmount).toBe(0)
+    ov = await listCashFundOverview(db, adminCtx(), { month: '2026-11' })
+    expect(ov.summary.currentBalance).toBe(-180_000)
+
+    // Xoá lần hoàn tiền mặt -> trả lại 180k số dư khách & xoá phiếu chi quỹ
+    await deleteGuestCreditUsage(db, adminCtx(), u2.id)
+    credits = await listGuestCredits(db, staffCtx([f1]))
+    expect(credits[0].remainingAmount).toBe(180_000)
+    ov = await listCashFundOverview(db, adminCtx(), { month: '2026-11' })
+    expect(ov.summary.currentBalance).toBe(0)
+
+    // 2. Thu tiền mặt 500k (đã vào quỹ), tiền thối 100k giữ lại cho khách
+    const tx = await createCashTransaction(db, staffCtx([f1]), {
+      kind: 'cash_in',
+      amount: 500_000,
+      occurredOn: '2026-11-28',
+      facilityId: f1,
+      categoryId: inCat.id,
+      fundStatus: 'in_fund',
+      changeDueAmount: 100_000,
+    })
+    const ret = await returnCashChange(db, staffCtx([f1]), tx.id, {
+      method: 'guest_credit',
+      guestName: 'Anh Nam',
+      returnedOn: '2026-11-28',
+    })
+    expect(ret.changeReturnCreditId).toBeTruthy()
+    ov = await listCashFundOverview(db, adminCtx(), { month: '2026-11' })
+    expect(ov.summary.currentBalance).toBe(500_000)
+
+    // Huỷ thối -> xoá luôn khoản tiền dư liên kết
+    await undoReturnCashChange(db, adminCtx(), tx.id)
+    credits = await listGuestCredits(db, staffCtx([f1]))
+    expect(credits.some((c) => c.id === ret.changeReturnCreditId)).toBe(false)
   })
 })

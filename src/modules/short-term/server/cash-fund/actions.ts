@@ -7,10 +7,14 @@ import { db } from '@/db/client'
 import { toActionResult } from '@/lib/action-result'
 import { getAccessContext } from '@/modules/platform'
 import {
+  applyGuestCredit,
   collectBoxCash,
   createCashCategory,
   createCashTransaction,
+  createGuestCredit,
   deleteCashTransaction,
+  deleteGuestCredit,
+  deleteGuestCreditUsage,
   reimburseStaffAdvance,
   returnCashChange,
   undoReimburseStaffAdvance,
@@ -107,5 +111,39 @@ export async function undoReturnCashChangeAction(id: string) {
     const res = await undoReturnCashChange(db, ctx, id)
     revalidatePath('/short-term-cash')
     return res
+  })
+}
+
+export async function createGuestCreditAction(input: unknown) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    const res = await createGuestCredit(db, ctx, input)
+    revalidatePath('/short-term-cash')
+    return res
+  })
+}
+
+export async function applyGuestCreditAction(creditId: string, input: unknown) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    const res = await applyGuestCredit(db, ctx, creditId, input)
+    revalidatePath('/short-term-cash')
+    return res
+  })
+}
+
+export async function deleteGuestCreditUsageAction(usageId: string) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    await deleteGuestCreditUsage(db, ctx, usageId)
+    revalidatePath('/short-term-cash')
+  })
+}
+
+export async function deleteGuestCreditAction(creditId: string) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    await deleteGuestCredit(db, ctx, creditId)
+    revalidatePath('/short-term-cash')
   })
 }

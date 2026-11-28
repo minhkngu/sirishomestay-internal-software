@@ -84,11 +84,29 @@ export const CASH_FUND_STATUS_LABELS: Record<CashFundStatus, string> = {
   in_box: 'Đang trong hộp',
 }
 
-export const CHANGE_RETURN_METHODS = ['cash_fund', 'staff_advance', 'from_box'] as const
+export const CHANGE_RETURN_METHODS = ['cash_fund', 'staff_advance', 'from_box', 'guest_credit'] as const
 export type ChangeReturnMethod = (typeof CHANGE_RETURN_METHODS)[number]
 
 export const CHANGE_RETURN_METHOD_LABELS: Record<ChangeReturnMethod, string> = {
   cash_fund: 'Lấy từ quỹ tiền mặt',
   staff_advance: 'Nhân viên ứng tiền túi',
   from_box: 'Trừ trực tiếp từ tiền trong hộp',
+  guest_credit: 'Giữ lại cho khách dùng lần sau',
+}
+
+export const GUEST_CREDIT_SOURCES = ['bank_transfer', 'cash_change'] as const
+export type GuestCreditSource = (typeof GUEST_CREDIT_SOURCES)[number]
+
+export const GUEST_CREDIT_SOURCE_LABELS: Record<GuestCreditSource, string> = {
+  bank_transfer: 'Chuyển khoản dư',
+  cash_change: 'Tiền mặt giữ lại',
+}
+
+export const GUEST_CREDIT_USAGE_KINDS = ['apply', 'refund_transfer', 'refund_cash'] as const
+export type GuestCreditUsageKind = (typeof GUEST_CREDIT_USAGE_KINDS)[number]
+
+export const GUEST_CREDIT_USAGE_KIND_LABELS: Record<GuestCreditUsageKind, string> = {
+  apply: 'Khách dùng lần sau',
+  refund_transfer: 'Hoàn chuyển khoản',
+  refund_cash: 'Hoàn tiền mặt từ quỹ',
 }

@@ -132,9 +132,12 @@ export const shortTermCashTransactions = pgTable(
     changeReturnedAt: timestamp('change_returned_at', { withTimezone: true }),
     changeReturnedOn: date('change_returned_on', { mode: 'string' }),
     changeReturnedBy: uuid('change_returned_by').references(() => userProfiles.id, { onDelete: 'set null' }),
-    changeReturnMethod: text('change_return_method').$type<'cash_fund' | 'staff_advance' | 'from_box'>(),
+    changeReturnMethod: text('change_return_method').$type<
+      'cash_fund' | 'staff_advance' | 'from_box' | 'guest_credit'
+    >(),
     changeReturnStaffId: uuid('change_return_staff_id').references(() => userProfiles.id, { onDelete: 'set null' }),
     changeReturnAdvanceTxId: uuid('change_return_advance_tx_id'),
+    changeReturnCreditId: uuid('change_return_credit_id'),
     recordedBy: uuid('recorded_by')
       .notNull()
       .references(() => userProfiles.id, { onDelete: 'restrict' }),
@@ -156,10 +159,68 @@ export const shortTermCashTransactions = pgTable(
     check('short_term_cash_tx_change_due_check', sql`${t.changeDueAmount} >= 0 and ${t.changeDueAmount} < ${t.amount}`),
     check(
       'short_term_cash_tx_change_method_check',
-      sql`${t.changeReturnMethod} is null or ${t.changeReturnMethod} in ('cash_fund','staff_advance','from_box')`,
+      sql`${t.changeReturnMethod} is null or ${t.changeReturnMethod} in ('cash_fund','staff_advance','from_box','guest_credit')`,
     ),
     index('short_term_cash_tx_occurred_idx').on(t.occurredOn),
     index('short_term_cash_tx_facility_occurred_idx').on(t.facilityId, t.occurredOn),
     index('short_term_cash_tx_kind_reimbursed_idx').on(t.kind, t.reimbursedAt),
+  ],
+)
+
+export const shortTermGuestCredits = pgTable(
+  'short_term_guest_credits',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    facilityId: uuid('facility_id')
+      .notNull()
+      .references(() => facilities.id, { onDelete: 'restrict' }),
+    stayId: uuid('stay_id').references(() => shortTermStays.id, { onDelete: 'set null' }),
+    guestName: text('guest_name').notNull(),
+    guestContact: text('guest_contact').notNull().default(''),
+    source: text('source').$type<'bank_transfer' | 'cash_change'>().notNull().default('bank_transfer'),
+    sourceTransactionId: uuid('source_transaction_id').references(() => shortTermCashTransactions.id, {
+      onDelete: 'set null',
+    }),
+    originalAmount: integer('original_amount').notNull(),
+    occurredOn: date('occurred_on', { mode: 'string' }).notNull(),
+    note: text('note').notNull().default(''),
+    recordedBy: uuid('recorded_by')
+      .notNull()
+      .references(() => userProfiles.id, { onDelete: 'restrict' }),
+    isDemo: boolean('is_demo').notNull().default(false),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check('short_term_guest_credits_amount_check', sql`${t.originalAmount} > 0`),
+    check('short_term_guest_credits_source_check', sql`${t.source} in ('bank_transfer','cash_change')`),
+    index('short_term_guest_credits_facility_occurred_idx').on(t.facilityId, t.occurredOn),
+  ],
+)
+
+export const shortTermGuestCreditUsages = pgTable(
+  'short_term_guest_credit_usages',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    creditId: uuid('credit_id')
+      .notNull()
+      .references(() => shortTermGuestCredits.id, { onDelete: 'cascade' }),
+    kind: text('kind').$type<'apply' | 'refund_transfer' | 'refund_cash'>().notNull(),
+    amount: integer('amount').notNull(),
+    usedOn: date('used_on', { mode: 'string' }).notNull(),
+    stayId: uuid('stay_id').references(() => shortTermStays.id, { onDelete: 'set null' }),
+    cashTransactionId: uuid('cash_transaction_id').references(() => shortTermCashTransactions.id, {
+      onDelete: 'set null',
+    }),
+    note: text('note').notNull().default(''),
+    recordedBy: uuid('recorded_by')
+      .notNull()
+      .references(() => userProfiles.id, { onDelete: 'restrict' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check('short_term_guest_credit_usages_amount_check', sql`${t.amount} > 0`),
+    check('short_term_guest_credit_usages_kind_check', sql`${t.kind} in ('apply','refund_transfer','refund_cash')`),
+    index('short_term_guest_credit_usages_credit_idx').on(t.creditId),
   ],
 )

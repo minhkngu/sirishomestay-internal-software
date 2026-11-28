@@ -9,6 +9,7 @@ import {
   listCashCategories,
   listCashFundOverview,
   listCashFundStaff,
+  listGuestCredits,
 } from '@/modules/short-term'
 import { CashFundPage } from '@/modules/short-term/ui'
 
@@ -24,8 +25,9 @@ export default async function ShortTermCashPage({ searchParams }: { searchParams
   const month = sp.month === 'all' ? 'all' : /^\d{4}-\d{2}$/.test(sp.month ?? '') ? sp.month! : todayVN().slice(0, 7)
 
   const canSeeStays = can(ctx, 'housekeeping') || can(ctx, 'short_term_guests')
-  const [overview, categories, facs, rooms, stays, staff] = await Promise.all([
+  const [overview, credits, categories, facs, rooms, stays, staff] = await Promise.all([
     listCashFundOverview(db, ctx, { month }),
+    listGuestCredits(db, ctx),
     listCashCategories(db, ctx, { includeInactive: true }),
     listFacilities(db, ctx),
     listRooms(db, ctx, {}),
@@ -37,6 +39,7 @@ export default async function ShortTermCashPage({ searchParams }: { searchParams
     <CashFundPage
       month={month}
       overview={overview}
+      credits={credits}
       categories={categories}
       facilities={facs.map((f) => ({ id: f.id, code: f.code, name: f.name }))}
       rooms={rooms.map((r) => ({ id: r.id, code: r.code, facilityId: r.facilityId }))}

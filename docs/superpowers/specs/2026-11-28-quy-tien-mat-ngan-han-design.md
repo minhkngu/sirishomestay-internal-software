@@ -92,3 +92,10 @@
   - `cash_fund`: lấy tiền từ quỹ để thối (`-change_due_amount` vào quỹ).
   - `staff_advance`: nhân viên tự ứng tiền túi thối cho khách — hệ thống tự tạo 1 giao dịch `staff_advance` liên kết để theo dõi hoàn lại cho nhân viên đó.
   - `from_box`: trừ thẳng từ tiền trong hộp và nộp phần thực thu (`amount - change_due_amount`) vào quỹ.
+
+---
+
+## 7. Tiền dư của khách (`short_term_guest_credits` & `short_term_guest_credit_usages`)
+
+- Theo dõi các khoản khách **chuyển khoản dư để sử dụng lần sau** (`bank_transfer`, không cộng vào tồn quỹ tiền mặt) hoặc **tiền thừa từ giao dịch tiền mặt giữ lại cho khách** (`cash_change`, khi xử lý tiền thối chọn `guest_credit`).
+- Hỗ trợ trừ nhiều lần (`apply`: trừ số dư lần sau; `refund_transfer`: hoàn chuyển khoản, không ảnh hưởng quỹ tiền mặt; `refund_cash`: hoàn tiền mặt từ quỹ, tự động tạo phiếu `cash_out` trừ vào tồn quỹ).

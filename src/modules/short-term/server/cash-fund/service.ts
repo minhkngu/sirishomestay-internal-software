@@ -4,6 +4,8 @@ import {
   rooms,
   shortTermCashCategories,
   shortTermCashTransactions,
+  shortTermGuestCredits,
+  shortTermGuestCreditUsages,
   shortTermGuests,
   shortTermStays,
   userProfiles,
@@ -13,12 +15,19 @@ import { assertCan, can, facilityScope, ForbiddenError, NotFoundError, type Acce
 import { todayVN } from '@/domain/dates'
 import { ValidationError } from '@/domain/errors'
 import { recordAudit } from '@/modules/platform'
-import { computeCashFundSummary, type CashFundCalcRow, type CashFundSummary } from '../../domain/cash-fund'
+import {
+  computeCashFundSummary,
+  computeGuestCreditRemaining,
+  type CashFundCalcRow,
+  type CashFundSummary,
+} from '../../domain/cash-fund'
 import type {
   CashCategoryDirection,
   CashFundStatus,
   CashTransactionKind,
   ChangeReturnMethod,
+  GuestCreditSource,
+  GuestCreditUsageKind,
   ReimbursementMethod,
 } from '../../domain/constants'
 import { parseWithValidation } from '../stays/schemas'
@@ -26,10 +35,12 @@ import {
   collectBoxCashSchema,
   createCashCategorySchema,
   createCashTransactionSchema,
+  createGuestCreditSchema,
   reimburseStaffAdvanceSchema,
   returnCashChangeSchema,
   updateCashCategorySchema,
   updateCashTransactionSchema,
+  applyGuestCreditSchema,
 } from './schemas'
 
 export type CashCategoryRow = typeof shortTermCashCategories.$inferSelect
@@ -72,9 +83,45 @@ export type CashTransactionItem = {
   changeReturnStaffId: string | null
   changeReturnStaffName: string | null
   changeReturnAdvanceTxId: string | null
+  changeReturnCreditId: string | null
   recordedBy: string
   recordedByName: string
   createdAt: string
+}
+
+export type GuestCreditUsageItem = {
+  id: string
+  creditId: string
+  kind: GuestCreditUsageKind
+  amount: number
+  usedOn: string
+  stayId: string | null
+  cashTransactionId: string | null
+  note: string
+  recordedBy: string
+  recordedByName: string
+  createdAt: string
+}
+
+export type GuestCreditItem = {
+  id: string
+  facilityId: string
+  facilityCode: string
+  facilityName: string
+  stayId: string | null
+  guestName: string
+  guestContact: string
+  source: GuestCreditSource
+  sourceTransactionId: string | null
+  originalAmount: number
+  usedAmount: number
+  remainingAmount: number
+  occurredOn: string
+  note: string
+  recordedBy: string
+  recordedByName: string
+  createdAt: string
+  usages: GuestCreditUsageItem[]
 }
 
 export type CashFundStaffItem = {
@@ -262,6 +309,7 @@ export async function listCashFundOverview(
       changeReturnMethod: shortTermCashTransactions.changeReturnMethod,
       changeReturnStaffId: shortTermCashTransactions.changeReturnStaffId,
       changeReturnAdvanceTxId: shortTermCashTransactions.changeReturnAdvanceTxId,
+      changeReturnCreditId: shortTermCashTransactions.changeReturnCreditId,
       recordedBy: shortTermCashTransactions.recordedBy,
       createdAt: shortTermCashTransactions.createdAt,
     })
@@ -349,6 +397,7 @@ export async function listCashFundOverview(
     changeReturnStaffId: r.changeReturnStaffId,
     changeReturnStaffName: r.changeReturnStaffId ? (userNameMap.get(r.changeReturnStaffId) ?? null) : null,
     changeReturnAdvanceTxId: r.changeReturnAdvanceTxId,
+    changeReturnCreditId: r.changeReturnCreditId,
     recordedBy: r.recordedBy,
     recordedByName: userNameMap.get(r.recordedBy) ?? 'Nhân viên',
     createdAt: r.createdAt.toISOString(),
@@ -765,6 +814,7 @@ export async function returnCashChange(
     const now = new Date()
     let changeReturnStaffId: string | null = null
     let changeReturnAdvanceTxId: string | null = null
+    let changeReturnCreditId: string | null = null
 
     if (data.method === 'staff_advance') {
       const targetUserId = data.staffUserId ?? ctx.userId
@@ -805,6 +855,39 @@ export async function returnCashChange(
 
       changeReturnStaffId = staff.id
       changeReturnAdvanceTxId = advRow.id
+    } else if (data.method === 'guest_credit') {
+      if (!before.facilityId) {
+        throw new ValidationError('Giao dịch thu tiền mặt thiếu thông tin cơ sở')
+      }
+      let resolvedGuestName = data.guestName?.trim() || ''
+      if (!resolvedGuestName && before.stayId) {
+        const [g] = await tx
+          .select({ fullName: shortTermGuests.fullName })
+          .from(shortTermGuests)
+          .where(eq(shortTermGuests.stayId, before.stayId))
+          .orderBy(desc(shortTermGuests.isPrimary))
+          .limit(1)
+        resolvedGuestName = g?.fullName ?? ''
+      }
+      if (!resolvedGuestName) resolvedGuestName = 'Khách lẻ'
+
+      const [creditRow] = await tx
+        .insert(shortTermGuestCredits)
+        .values({
+          facilityId: before.facilityId,
+          stayId: before.stayId,
+          guestName: resolvedGuestName,
+          guestContact: data.guestContact?.trim() ?? '',
+          source: 'cash_change',
+          sourceTransactionId: before.id,
+          originalAmount: before.changeDueAmount,
+          occurredOn: returnedOn,
+          note: before.note ? `Tiền thối giữ lại: ${before.note}` : 'Tiền thối giữ lại cho khách dùng lần sau',
+          recordedBy: ctx.userId,
+        })
+        .returning()
+
+      changeReturnCreditId = creditRow.id
     }
 
     const [after] = await tx
@@ -824,6 +907,7 @@ export async function returnCashChange(
         changeReturnMethod: data.method,
         changeReturnStaffId,
         changeReturnAdvanceTxId,
+        changeReturnCreditId,
         updatedAt: now,
       })
       .where(eq(shortTermCashTransactions.id, id))
@@ -869,6 +953,18 @@ export async function undoReturnCashChange(
       }
     }
 
+    if (before.changeReturnMethod === 'guest_credit' && before.changeReturnCreditId) {
+      const [usage] = await tx
+        .select({ id: shortTermGuestCreditUsages.id })
+        .from(shortTermGuestCreditUsages)
+        .where(eq(shortTermGuestCreditUsages.creditId, before.changeReturnCreditId))
+        .limit(1)
+      if (usage) {
+        throw new ValidationError('Khách đã sử dụng/hoàn khoản tiền dư liên kết — hãy xoá lịch sử sử dụng trước')
+      }
+      await tx.delete(shortTermGuestCredits).where(eq(shortTermGuestCredits.id, before.changeReturnCreditId))
+    }
+
     const [after] = await tx
       .update(shortTermCashTransactions)
       .set({
@@ -878,6 +974,7 @@ export async function undoReturnCashChange(
         changeReturnMethod: null,
         changeReturnStaffId: null,
         changeReturnAdvanceTxId: null,
+        changeReturnCreditId: null,
         updatedAt: new Date(),
       })
       .where(eq(shortTermCashTransactions.id, id))
@@ -916,12 +1013,345 @@ export async function deleteCashTransaction(db: DB, ctx: AccessContext, id: stri
       }
     }
 
+    if (before.changeReturnCreditId) {
+      const [usage] = await tx
+        .select({ id: shortTermGuestCreditUsages.id })
+        .from(shortTermGuestCreditUsages)
+        .where(eq(shortTermGuestCreditUsages.creditId, before.changeReturnCreditId))
+        .limit(1)
+      if (usage) {
+        throw new ValidationError(
+          'Khách đã sử dụng/hoàn khoản tiền dư liên kết — hãy xoá lịch sử sử dụng trước khi xoá',
+        )
+      }
+      await tx.delete(shortTermGuestCredits).where(eq(shortTermGuestCredits.id, before.changeReturnCreditId))
+    }
+
     await tx.delete(shortTermCashTransactions).where(eq(shortTermCashTransactions.id, id))
     await recordAudit(tx, ctx, {
       action: 'delete',
       entity: 'short_term_cash_transaction',
       summary: 'Xoá giao dịch quỹ tiền mặt ngắn hạn',
       entityId: id,
+      before,
+    })
+  })
+}
+
+export async function listGuestCredits(db: DB, ctx: AccessContext): Promise<GuestCreditItem[]> {
+  assertCan(ctx, 'short_term_cash')
+  const scope = facilityScope(ctx)
+  if (scope !== 'all' && scope.length === 0) return []
+
+  const credits = await db
+    .select({
+      id: shortTermGuestCredits.id,
+      facilityId: shortTermGuestCredits.facilityId,
+      facilityCode: facilities.code,
+      facilityName: facilities.name,
+      stayId: shortTermGuestCredits.stayId,
+      guestName: shortTermGuestCredits.guestName,
+      guestContact: shortTermGuestCredits.guestContact,
+      source: shortTermGuestCredits.source,
+      sourceTransactionId: shortTermGuestCredits.sourceTransactionId,
+      originalAmount: shortTermGuestCredits.originalAmount,
+      occurredOn: shortTermGuestCredits.occurredOn,
+      note: shortTermGuestCredits.note,
+      recordedBy: shortTermGuestCredits.recordedBy,
+      createdAt: shortTermGuestCredits.createdAt,
+    })
+    .from(shortTermGuestCredits)
+    .innerJoin(facilities, eq(shortTermGuestCredits.facilityId, facilities.id))
+    .where(
+      and(
+        eq(shortTermGuestCredits.isDemo, false),
+        scope === 'all' ? undefined : inArray(shortTermGuestCredits.facilityId, scope),
+      ),
+    )
+    .orderBy(desc(shortTermGuestCredits.occurredOn), desc(shortTermGuestCredits.createdAt))
+
+  if (credits.length === 0) return []
+
+  const creditIds = credits.map((c) => c.id)
+  const usages = await db
+    .select()
+    .from(shortTermGuestCreditUsages)
+    .where(inArray(shortTermGuestCreditUsages.creditId, creditIds))
+    .orderBy(desc(shortTermGuestCreditUsages.usedOn), desc(shortTermGuestCreditUsages.createdAt))
+
+  const userIds = new Set<string>()
+  for (const c of credits) userIds.add(c.recordedBy)
+  for (const u of usages) userIds.add(u.recordedBy)
+
+  const users =
+    userIds.size > 0
+      ? await db
+          .select({ id: userProfiles.id, fullName: userProfiles.fullName })
+          .from(userProfiles)
+          .where(inArray(userProfiles.id, [...userIds]))
+      : []
+  const userMap = new Map(users.map((u) => [u.id, u.fullName]))
+
+  const usagesByCredit = new Map<string, GuestCreditUsageItem[]>()
+  for (const u of usages) {
+    const item: GuestCreditUsageItem = {
+      id: u.id,
+      creditId: u.creditId,
+      kind: u.kind,
+      amount: u.amount,
+      usedOn: u.usedOn,
+      stayId: u.stayId,
+      cashTransactionId: u.cashTransactionId,
+      note: u.note,
+      recordedBy: u.recordedBy,
+      recordedByName: userMap.get(u.recordedBy) ?? 'Nhân viên',
+      createdAt: u.createdAt.toISOString(),
+    }
+    const list = usagesByCredit.get(u.creditId)
+    if (list) list.push(item)
+    else usagesByCredit.set(u.creditId, [item])
+  }
+
+  return credits
+    .map((c) => {
+      const creditUsages = usagesByCredit.get(c.id) ?? []
+      const remainingAmount = computeGuestCreditRemaining(c.originalAmount, creditUsages)
+      return {
+        id: c.id,
+        facilityId: c.facilityId,
+        facilityCode: c.facilityCode,
+        facilityName: c.facilityName,
+        stayId: c.stayId,
+        guestName: c.guestName,
+        guestContact: c.guestContact,
+        source: c.source,
+        sourceTransactionId: c.sourceTransactionId,
+        originalAmount: c.originalAmount,
+        usedAmount: c.originalAmount - remainingAmount,
+        remainingAmount,
+        occurredOn: c.occurredOn,
+        note: c.note,
+        recordedBy: c.recordedBy,
+        recordedByName: userMap.get(c.recordedBy) ?? 'Nhân viên',
+        createdAt: c.createdAt.toISOString(),
+        usages: creditUsages,
+      }
+    })
+    .sort((a, b) => {
+      const aActive = a.remainingAmount > 0 ? 0 : 1
+      const bActive = b.remainingAmount > 0 ? 0 : 1
+      if (aActive !== bActive) return aActive - bActive
+      return b.occurredOn.localeCompare(a.occurredOn)
+    })
+}
+
+export async function createGuestCredit(
+  db: DB,
+  ctx: AccessContext,
+  input: unknown,
+): Promise<typeof shortTermGuestCredits.$inferSelect> {
+  const data = parseWithValidation(createGuestCreditSchema, input)
+  assertCan(ctx, 'short_term_cash', data.facilityId)
+  return db.transaction(async (tx) => {
+    const [fac] = await tx.select({ id: facilities.id }).from(facilities).where(eq(facilities.id, data.facilityId))
+    if (!fac) throw new NotFoundError()
+
+    if (data.stayId) {
+      const [st] = await tx
+        .select({ id: shortTermStays.id, facilityId: shortTermStays.facilityId })
+        .from(shortTermStays)
+        .where(eq(shortTermStays.id, data.stayId))
+      if (!st || st.facilityId !== data.facilityId) {
+        throw new ValidationError('Khách ngắn hạn không thuộc cơ sở đã chọn', {
+          stayId: 'Khách ngắn hạn không thuộc cơ sở đã chọn',
+        })
+      }
+    }
+
+    const [row] = await tx
+      .insert(shortTermGuestCredits)
+      .values({
+        facilityId: data.facilityId,
+        stayId: data.stayId ?? null,
+        guestName: data.guestName,
+        guestContact: data.guestContact,
+        source: data.source,
+        originalAmount: data.originalAmount,
+        occurredOn: data.occurredOn,
+        note: data.note,
+        recordedBy: ctx.userId,
+      })
+      .returning()
+
+    await recordAudit(tx, ctx, {
+      action: 'create',
+      entity: 'short_term_guest_credit',
+      summary: 'Ghi nhận tiền dư của khách ngắn hạn',
+      entityId: row.id,
+      after: row,
+    })
+    return row
+  })
+}
+
+export async function applyGuestCredit(
+  db: DB,
+  ctx: AccessContext,
+  creditId: string,
+  input: unknown,
+): Promise<typeof shortTermGuestCreditUsages.$inferSelect> {
+  assertCan(ctx, 'short_term_cash')
+  assertUuid(creditId)
+  const data = parseWithValidation(applyGuestCreditSchema, input)
+
+  return db.transaction(async (tx) => {
+    const [credit] = await tx.select().from(shortTermGuestCredits).where(eq(shortTermGuestCredits.id, creditId))
+    if (!credit) throw new NotFoundError()
+    assertCan(ctx, 'short_term_cash', credit.facilityId)
+
+    const existingUsages = await tx
+      .select({ amount: shortTermGuestCreditUsages.amount })
+      .from(shortTermGuestCreditUsages)
+      .where(eq(shortTermGuestCreditUsages.creditId, creditId))
+
+    const remaining = computeGuestCreditRemaining(credit.originalAmount, existingUsages)
+    if (data.amount > remaining) {
+      throw new ValidationError('Số tiền vượt quá số dư còn lại của khách', {
+        amount: 'Số tiền vượt quá số dư còn lại của khách',
+      })
+    }
+
+    if (data.stayId) {
+      const [st] = await tx
+        .select({ id: shortTermStays.id, facilityId: shortTermStays.facilityId })
+        .from(shortTermStays)
+        .where(eq(shortTermStays.id, data.stayId))
+      if (!st || st.facilityId !== credit.facilityId) {
+        throw new ValidationError('Khách ngắn hạn không thuộc cơ sở đã chọn', {
+          stayId: 'Khách ngắn hạn không thuộc cơ sở đã chọn',
+        })
+      }
+    }
+
+    let cashTransactionId: string | null = null
+    if (data.kind === 'refund_cash') {
+      const [outCat] = await tx
+        .select({ id: shortTermCashCategories.id })
+        .from(shortTermCashCategories)
+        .where(eq(shortTermCashCategories.direction, 'out'))
+        .orderBy(desc(shortTermCashCategories.isActive), asc(shortTermCashCategories.sortOrder))
+        .limit(1)
+      if (!outCat) {
+        throw new ValidationError('Chưa có danh mục chi tiền mặt để hoàn tiền từ quỹ')
+      }
+
+      const [cashTx] = await tx
+        .insert(shortTermCashTransactions)
+        .values({
+          kind: 'cash_out',
+          amount: data.amount,
+          occurredOn: data.usedOn,
+          facilityId: credit.facilityId,
+          stayId: data.stayId ?? credit.stayId,
+          categoryId: outCat.id,
+          note: data.note
+            ? `Hoàn tiền dư cho ${credit.guestName}: ${data.note}`
+            : `Hoàn tiền dư cho ${credit.guestName}`,
+          recordedBy: ctx.userId,
+        })
+        .returning()
+      cashTransactionId = cashTx.id
+    }
+
+    const [usage] = await tx
+      .insert(shortTermGuestCreditUsages)
+      .values({
+        creditId,
+        kind: data.kind,
+        amount: data.amount,
+        usedOn: data.usedOn,
+        stayId: data.stayId ?? null,
+        cashTransactionId,
+        note: data.note,
+        recordedBy: ctx.userId,
+      })
+      .returning()
+
+    await recordAudit(tx, ctx, {
+      action: 'create',
+      entity: 'short_term_guest_credit_usage',
+      summary: 'Sử dụng / hoàn tiền dư của khách',
+      entityId: usage.id,
+      after: usage,
+    })
+    return usage
+  })
+}
+
+export async function deleteGuestCreditUsage(db: DB, ctx: AccessContext, usageId: string): Promise<void> {
+  assertCan(ctx, 'short_term_cash')
+  assertUuid(usageId)
+  await db.transaction(async (tx) => {
+    const [usage] = await tx.select().from(shortTermGuestCreditUsages).where(eq(shortTermGuestCreditUsages.id, usageId))
+    if (!usage) throw new NotFoundError()
+
+    const [credit] = await tx.select().from(shortTermGuestCredits).where(eq(shortTermGuestCredits.id, usage.creditId))
+    if (!credit) throw new NotFoundError()
+    assertCan(ctx, 'short_term_cash', credit.facilityId)
+
+    await tx.delete(shortTermGuestCreditUsages).where(eq(shortTermGuestCreditUsages.id, usageId))
+    if (usage.cashTransactionId) {
+      await tx.delete(shortTermCashTransactions).where(eq(shortTermCashTransactions.id, usage.cashTransactionId))
+    }
+
+    await recordAudit(tx, ctx, {
+      action: 'delete',
+      entity: 'short_term_guest_credit_usage',
+      summary: 'Xoá lịch sử sử dụng / hoàn tiền dư của khách',
+      entityId: usageId,
+      before: usage,
+    })
+  })
+}
+
+export async function deleteGuestCredit(db: DB, ctx: AccessContext, creditId: string): Promise<void> {
+  assertCan(ctx, 'short_term_cash')
+  assertUuid(creditId)
+  await db.transaction(async (tx) => {
+    const [before] = await tx.select().from(shortTermGuestCredits).where(eq(shortTermGuestCredits.id, creditId))
+    if (!before) throw new NotFoundError()
+    assertCan(ctx, 'short_term_cash', before.facilityId)
+
+    const [usage] = await tx
+      .select({ id: shortTermGuestCreditUsages.id })
+      .from(shortTermGuestCreditUsages)
+      .where(eq(shortTermGuestCreditUsages.creditId, creditId))
+      .limit(1)
+    if (usage) {
+      throw new ValidationError('Hãy xoá lịch sử sử dụng/hoàn trước khi xoá khoản tiền dư')
+    }
+
+    if (before.sourceTransactionId) {
+      const [src] = await tx
+        .select({
+          id: shortTermCashTransactions.id,
+          changeReturnCreditId: shortTermCashTransactions.changeReturnCreditId,
+        })
+        .from(shortTermCashTransactions)
+        .where(eq(shortTermCashTransactions.id, before.sourceTransactionId))
+      if (src && src.changeReturnCreditId === creditId) {
+        throw new ValidationError(
+          'Khoản tiền dư này gắn với giao dịch thu tiền mặt — hãy dùng "Huỷ thối" ở giao dịch gốc',
+        )
+      }
+    }
+
+    await tx.delete(shortTermGuestCredits).where(eq(shortTermGuestCredits.id, creditId))
+    await recordAudit(tx, ctx, {
+      action: 'delete',
+      entity: 'short_term_guest_credit',
+      summary: 'Xoá khoản tiền dư của khách ngắn hạn',
+      entityId: creditId,
       before,
     })
   })

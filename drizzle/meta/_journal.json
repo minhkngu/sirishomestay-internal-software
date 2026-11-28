@@ -344,6 +344,13 @@
       "when": 1795860734874,
       "tag": "0048_spooky_gamora",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1795861492048,
+      "tag": "0049_purple_husk",
+      "breakpoints": true
     }
   ]
 }

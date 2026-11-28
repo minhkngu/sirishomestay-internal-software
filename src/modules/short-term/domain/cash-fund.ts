@@ -199,3 +199,26 @@ export function computeCashFundSummary(
     byFacility: [...facMap.values()].sort((a, b) => a.facilityCode.localeCompare(b.facilityCode)),
   }
 }
+
+/** Số dư còn lại của một khoản tiền dư khách gửi. */
+export function computeGuestCreditRemaining(originalAmount: number, usages: readonly { amount: number }[]): number {
+  let used = 0
+  for (const u of usages) used += u.amount
+  return Math.max(0, originalAmount - used)
+}
+
+/** Tổng số tiền dư của khách đang còn hiệu lực. */
+export function computeGuestCreditTotals(credits: readonly { remainingAmount: number }[]): {
+  activeCreditTotal: number
+  activeCreditCount: number
+} {
+  let activeCreditTotal = 0
+  let activeCreditCount = 0
+  for (const c of credits) {
+    if (c.remainingAmount > 0) {
+      activeCreditTotal += c.remainingAmount
+      activeCreditCount += 1
+    }
+  }
+  return { activeCreditTotal, activeCreditCount }
+}

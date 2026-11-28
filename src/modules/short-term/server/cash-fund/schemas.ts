@@ -6,6 +6,8 @@ import {
   CASH_FUND_STATUSES,
   CASH_TRANSACTION_KINDS,
   CHANGE_RETURN_METHODS,
+  GUEST_CREDIT_SOURCES,
+  GUEST_CREDIT_USAGE_KINDS,
   REIMBURSEMENT_METHODS,
 } from '../../domain/constants'
 
@@ -63,4 +65,25 @@ export const returnCashChangeSchema = z.object({
   method: z.enum(CHANGE_RETURN_METHODS),
   returnedOn: isoDate.optional(),
   staffUserId: z.string().uuid('Nhân viên thối tiền không hợp lệ').nullable().optional(),
+  guestName: z.string().trim().max(120, 'Tên khách tối đa 120 ký tự').optional(),
+  guestContact: z.string().trim().max(120, 'Liên hệ tối đa 120 ký tự').optional(),
+})
+
+export const createGuestCreditSchema = z.object({
+  facilityId: z.string().uuid('Chọn cơ sở / toà'),
+  stayId: z.string().uuid('Khách không hợp lệ').nullable().optional(),
+  guestName: z.string().trim().min(1, 'Nhập tên khách').max(120, 'Tên khách tối đa 120 ký tự'),
+  guestContact: z.string().trim().max(120, 'Liên hệ tối đa 120 ký tự').default(''),
+  source: z.enum(GUEST_CREDIT_SOURCES).default('bank_transfer'),
+  originalAmount: positiveMoney,
+  occurredOn: isoDate,
+  note: z.string().trim().max(500, 'Ghi chú tối đa 500 ký tự').default(''),
+})
+
+export const applyGuestCreditSchema = z.object({
+  kind: z.enum(GUEST_CREDIT_USAGE_KINDS),
+  amount: positiveMoney,
+  usedOn: isoDate,
+  stayId: z.string().uuid('Khách không hợp lệ').nullable().optional(),
+  note: z.string().trim().max(500, 'Ghi chú tối đa 500 ký tự').default(''),
 })
