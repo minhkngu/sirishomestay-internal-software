@@ -1,0 +1,255 @@
+'use client'
+
+import { useEffect, useMemo, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { AlertTriangle, ChevronLeft, ChevronRight, Plus } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Msg, useRun } from '@/components/use-run'
+import { addMonths, todayVN } from '@/domain/dates'
+import { moveHousekeepingTaskAction } from '../../actions'
+import { HOUSEKEEPING_STATUS_LABELS, HOUSEKEEPING_STATUSES, type HousekeepingStatus } from '../../domain/constants'
+import type { HousekeepingTaskItem } from '../../index'
+import { ManualTaskDialog } from './manual-task-dialog'
+import { MonthCalendar } from './month-calendar'
+import { TaskDetailDialog } from './task-detail-dialog'
+import { TomorrowTab } from './tomorrow-tab'
+
+export function HousekeepingPage({
+  month,
+  initialTab,
+  tasks,
+  tomorrowDate,
+  tomorrowTemplate,
+  tomorrowItems,
+  facilities,
+  rooms,
+  assignees,
+  canClean,
+}: {
+  month: string
+  initialTab: 'calendar' | 'tomorrow'
+  tasks: HousekeepingTaskItem[]
+  tomorrowDate: string
+  tomorrowTemplate: string
+  tomorrowItems: HousekeepingTaskItem[]
+  facilities: { id: string; name: string }[]
+  rooms: { id: string; facilityId: string; code: string }[]
+  assignees: { id: string; fullName: string }[]
+  canClean: boolean
+}) {
+  const router = useRouter()
+  const { error, run } = useRun()
+  const [tab, setTab] = useState<'calendar' | 'tomorrow'>(initialTab)
+  const [localTasks, setLocalTasks] = useState(tasks)
+  useEffect(() => {
+    setLocalTasks(tasks)
+  }, [tasks])
+
+  const [facilityId, setFacilityId] = useState('all')
+  const [status, setStatus] = useState<'all' | HousekeepingStatus>('all')
+  const [assignedTo, setAssignedTo] = useState('all')
+  const [selectedTask, setSelectedTask] = useState<HousekeepingTaskItem | null>(null)
+  const [manualOpen, setManualOpen] = useState(false)
+
+  const filteredTasks = useMemo(() => {
+    return localTasks.filter((t) => {
+      if (facilityId !== 'all' && t.facilityId !== facilityId) return false
+      if (status !== 'all' && t.status !== status) return false
+      if (assignedTo !== 'all' && t.assignedTo !== assignedTo) return false
+      return true
+    })
+  }, [localTasks, facilityId, status, assignedTo])
+
+  const filteredTomorrow = useMemo(() => {
+    return tomorrowItems.filter((t) => facilityId === 'all' || t.facilityId === facilityId)
+  }, [tomorrowItems, facilityId])
+
+  const staleCount = useMemo(
+    () => filteredTasks.filter((t) => Boolean(t.staleRoomChangeWarning)).length,
+    [filteredTasks],
+  )
+
+  function navigateMonth(nextMonth: string) {
+    router.push(`/housekeeping?month=${nextMonth}`)
+  }
+
+  async function handleMoveTask(taskId: string, targetDate: string, sortOrder: number) {
+    const prev = localTasks
+    setLocalTasks((cur) =>
+      cur.map((t) => (t.id === taskId ? { ...t, scheduledDate: targetDate, sortOrder } : t)),
+    )
+    const res = await run(() => moveHousekeepingTaskAction({ taskId, scheduledDate: targetDate, sortOrder }))
+    if (!res.ok) {
+      setLocalTasks(prev)
+    } else {
+      router.refresh()
+    }
+  }
+
+  const [y, m] = month.split('-')
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold">Lịch dọn phòng</h1>
+          <p className="text-sm text-muted-foreground">
+            Theo dõi lịch dọn định kỳ 4 ngày, kéo thả điều chỉnh ngày và nhắn báo khách trước 1 ngày.
+          </p>
+        </div>
+        {canClean && (
+          <Button onClick={() => setManualOpen(true)}>
+            <Plus className="mr-1 size-4" /> Thêm lượt dọn
+          </Button>
+        )}
+      </div>
+
+      <Msg error={error} ok={false} />
+
+      <Tabs value={tab} onValueChange={(v) => setTab(v as 'calendar' | 'tomorrow')}>
+        <TabsList>
+          <TabsTrigger value="calendar">Lịch dọn (Theo tháng)</TabsTrigger>
+          <TabsTrigger value="tomorrow">Lịch dọn ngày mai ({filteredTomorrow.length})</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="calendar" className="space-y-4 pt-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <Select value={facilityId} onValueChange={(v) => setFacilityId(v ?? 'all')}>
+                <SelectTrigger className="h-9 w-44">
+                  <SelectValue placeholder="Tất cả cơ sở" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Tất cả cơ sở</SelectItem>
+                  {facilities.map((f) => (
+                    <SelectItem key={f.id} value={f.id}>
+                      {f.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+
+              <Select value={status} onValueChange={(v) => setStatus((v ?? 'all') as 'all' | HousekeepingStatus)}>
+                <SelectTrigger className="h-9 w-36">
+                  <SelectValue placeholder="Trạng thái" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Tất cả trạng thái</SelectItem>
+                  {HOUSEKEEPING_STATUSES.map((s) => (
+                    <SelectItem key={s} value={s}>
+                      {HOUSEKEEPING_STATUS_LABELS[s]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+
+              <Select value={assignedTo} onValueChange={(v) => setAssignedTo(v ?? 'all')}>
+                <SelectTrigger className="h-9 w-44">
+                  <SelectValue placeholder="Tất cả nhân viên" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Tất cả nhân viên</SelectItem>
+                  {assignees.map((u) => (
+                    <SelectItem key={u.id} value={u.id}>
+                      {u.fullName}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className="h-9 w-9"
+                onClick={() => navigateMonth(addMonths(`${month}-01`, -1).slice(0, 7))}
+              >
+                <ChevronLeft className="size-4" />
+              </Button>
+              <span className="min-w-28 text-center text-sm font-semibold tabular-nums">
+                Tháng {m}/{y}
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className="h-9 w-9"
+                onClick={() => navigateMonth(addMonths(`${month}-01`, 1).slice(0, 7))}
+              >
+                <ChevronRight className="size-4" />
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-9"
+                onClick={() => navigateMonth(todayVN().slice(0, 7))}
+              >
+                Hôm nay
+              </Button>
+            </div>
+          </div>
+
+          {staleCount > 0 && (
+            <div className="flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+              <AlertTriangle className="size-4 shrink-0 text-amber-600" />
+              <span>
+                Có <strong>{staleCount}</strong> lượt dọn cũ ở phòng khách đã chuyển đi. Bấm vào thẻ có nhãn đỏ để xoá nhanh lịch cũ.
+              </span>
+            </div>
+          )}
+
+          <MonthCalendar
+            month={month}
+            tasks={filteredTasks}
+            canDrag={canClean}
+            onSelectTask={setSelectedTask}
+            onMoveTask={handleMoveTask}
+          />
+        </TabsContent>
+
+        <TabsContent value="tomorrow" className="space-y-4 pt-2">
+          <div className="flex items-center gap-2">
+            <Select value={facilityId} onValueChange={(v) => setFacilityId(v ?? 'all')}>
+              <SelectTrigger className="h-9 w-48">
+                <SelectValue placeholder="Tất cả cơ sở" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Tất cả cơ sở</SelectItem>
+                {facilities.map((f) => (
+                  <SelectItem key={f.id} value={f.id}>
+                    {f.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <TomorrowTab date={tomorrowDate} template={tomorrowTemplate} items={filteredTomorrow} canClean={canClean} />
+        </TabsContent>
+      </Tabs>
+
+      <TaskDetailDialog
+        task={selectedTask}
+        open={Boolean(selectedTask)}
+        onOpenChange={(o) => {
+          if (!o) setSelectedTask(null)
+        }}
+        assignees={assignees}
+        canClean={canClean}
+      />
+
+      <ManualTaskDialog
+        open={manualOpen}
+        onOpenChange={setManualOpen}
+        facilities={facilities}
+        rooms={rooms}
+        assignees={assignees}
+      />
+    </div>
+  )
+}

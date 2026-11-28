@@ -1,0 +1,132 @@
+'use client'
+
+import { useMemo, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { DateField } from '@/components/date-field'
+import { FormDialog } from '@/components/form-dialog'
+import { Button } from '@/components/ui/button'
+import { Label } from '@/components/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Textarea } from '@/components/ui/textarea'
+import { Msg, useRun } from '@/components/use-run'
+import { todayVN } from '@/domain/dates'
+import { createManualHousekeepingTaskAction } from '../../actions'
+
+export function ManualTaskDialog({
+  open,
+  onOpenChange,
+  facilities,
+  rooms,
+  assignees,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  facilities: { id: string; name: string }[]
+  rooms: { id: string; facilityId: string; code: string }[]
+  assignees: { id: string; fullName: string }[]
+}) {
+  const router = useRouter()
+  const { pending, error, run } = useRun()
+  const [facilityId, setFacilityId] = useState(facilities[0]?.id ?? '')
+  const facRooms = useMemo(() => rooms.filter((r) => r.facilityId === facilityId), [rooms, facilityId])
+  const [roomId, setRoomId] = useState(facRooms[0]?.id ?? '')
+  const [scheduledDate, setScheduledDate] = useState(todayVN())
+  const [assignedTo, setAssignedTo] = useState('unassigned')
+  const [note, setNote] = useState('')
+
+  function handleFacility(fid: string) {
+    setFacilityId(fid)
+    const first = rooms.find((r) => r.facilityId === fid)
+    setRoomId(first?.id ?? '')
+  }
+
+  async function onSubmit(e: React.FormEvent) {
+    e.preventDefault()
+    const res = await run(() =>
+      createManualHousekeepingTaskAction({
+        facilityId,
+        roomId,
+        scheduledDate,
+        assignedTo: assignedTo === 'unassigned' ? null : assignedTo,
+        note,
+      }),
+    )
+    if (res.ok) {
+      setNote('')
+      onOpenChange(false)
+      router.refresh()
+    }
+  }
+
+  return (
+    <FormDialog title="Thêm lượt dọn thủ công" open={open} onOpenChange={onOpenChange} size="sm">
+      <form onSubmit={onSubmit} className="space-y-4">
+        <div className="space-y-1.5">
+          <Label>Cơ sở</Label>
+          <Select value={facilityId} onValueChange={(v) => v && handleFacility(v)}>
+            <SelectTrigger className="h-9 w-full">
+              <SelectValue placeholder="Chọn cơ sở" />
+            </SelectTrigger>
+            <SelectContent>
+              {facilities.map((f) => (
+                <SelectItem key={f.id} value={f.id}>
+                  {f.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="space-y-1.5">
+          <Label>Phòng</Label>
+          <Select value={roomId} onValueChange={(v) => v && setRoomId(v)}>
+            <SelectTrigger className="h-9 w-full">
+              <SelectValue placeholder="Chọn phòng" />
+            </SelectTrigger>
+            <SelectContent>
+              {facRooms.map((r) => (
+                <SelectItem key={r.id} value={r.id}>
+                  Phòng {r.code}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <DateField id="manual-hk-date" label="Ngày dọn" value={scheduledDate} onValueChange={setScheduledDate} />
+
+        <div className="space-y-1.5">
+          <Label>Nhân viên phụ trách</Label>
+          <Select value={assignedTo} onValueChange={(v) => setAssignedTo(v ?? 'unassigned')}>
+            <SelectTrigger className="h-9 w-full">
+              <SelectValue placeholder="Chưa phân công" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="unassigned">Chưa phân công</SelectItem>
+              {assignees.map((u) => (
+                <SelectItem key={u.id} value={u.id}>
+                  {u.fullName}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="space-y-1.5">
+          <Label>Ghi chú</Label>
+          <Textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} />
+        </div>
+
+        <Msg error={error} ok={false} />
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+            Huỷ
+          </Button>
+          <Button type="submit" disabled={pending || !facilityId || !roomId}>
+            {pending ? 'Đang lưu…' : 'Thêm lượt dọn'}
+          </Button>
+        </div>
+      </form>
+    </FormDialog>
+  )
+}
