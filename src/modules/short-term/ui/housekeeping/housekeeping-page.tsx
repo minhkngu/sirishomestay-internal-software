@@ -294,7 +294,7 @@ export function HousekeepingPage({
       />
 
       <ManualTaskDialog
-        key={manualOpen ? 'open' : 'closed'}
+        key={manualOpen ? 'manual-open' : 'manual-closed'}
         open={manualOpen}
         onOpenChange={setManualOpen}
         facilities={facilities}
@@ -303,9 +303,11 @@ export function HousekeepingPage({
       />
 
       <AutoScheduleDialog
-        key={autoOpen ? 'open' : 'closed'}
+        key={autoOpen ? 'auto-open' : 'auto-closed'}
         open={autoOpen}
         onOpenChange={setAutoOpen}
+        facilities={facilities}
+        rooms={rooms}
         activeStays={activeStays}
         assignees={assignees}
       />

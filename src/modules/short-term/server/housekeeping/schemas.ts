@@ -48,8 +48,17 @@ export const deleteTaskSchema = z.object({
   taskId: z.string().uuid(),
 })
 
-export const generateAutoTasksSchema = z.object({
-  stayId: z.string().uuid('Chọn lượt khách ngắn hạn'),
-  assignedTo: z.string().uuid().nullable().optional(),
-  note: z.string().trim().default(''),
-})
+export const generateAutoTasksSchema = z
+  .object({
+    stayId: z.string().uuid().nullable().optional(),
+    facilityId: z.string().uuid().optional(),
+    roomId: z.string().uuid().optional(),
+    checkInDate: isoDate.optional(),
+    checkOutDate: isoDate.optional(),
+    assignedTo: z.string().uuid().nullable().optional(),
+    note: z.string().trim().default(''),
+  })
+  .refine(
+    (d) => Boolean(d.stayId) || Boolean(d.facilityId && d.roomId && d.checkInDate && d.checkOutDate),
+    'Chọn lượt khách hoặc nhập đủ cơ sở, phòng và ngày đến/đi',
+  )

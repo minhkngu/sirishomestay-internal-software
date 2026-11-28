@@ -560,41 +560,80 @@ export async function listActiveStaysForHousekeeping(db: DB, ctx: AccessContext)
 
 export async function generateAutoHousekeepingTasks(db: DB, ctx: AccessContext, rawInput: unknown) {
   const input = parseWithValidation(generateAutoTasksSchema, rawInput)
-  const [stay] = await db
-    .select({
-      id: shortTermStays.id,
-      facilityId: shortTermStays.facilityId,
-      roomId: shortTermStays.roomId,
-      roomCode: rooms.code,
-      checkInDate: shortTermStays.checkInDate,
-      checkOutDate: shortTermStays.checkOutDate,
-      status: shortTermStays.status,
-    })
-    .from(shortTermStays)
-    .innerJoin(rooms, eq(rooms.id, shortTermStays.roomId))
-    .where(eq(shortTermStays.id, input.stayId))
-
-  if (!stay) throw new NotFoundError()
-  assertCan(ctx, 'housekeeping', stay.facilityId)
   await assertValidAssignee(db, input.assignedTo)
 
-  if (stay.status !== 'checked_in') {
-    throw new ValidationError('Chỉ tạo lịch dọn tự động cho lượt khách đang ở')
+  let facilityId: string
+  let roomId: string
+  let roomCode: string
+  let stayId: string | null = input.stayId ?? null
+  let checkInDate: string
+  let checkOutDate: string
+
+  if (stayId) {
+    const [stay] = await db
+      .select({
+        id: shortTermStays.id,
+        facilityId: shortTermStays.facilityId,
+        roomId: shortTermStays.roomId,
+        roomCode: rooms.code,
+        checkInDate: shortTermStays.checkInDate,
+        checkOutDate: shortTermStays.checkOutDate,
+        status: shortTermStays.status,
+      })
+      .from(shortTermStays)
+      .innerJoin(rooms, eq(rooms.id, shortTermStays.roomId))
+      .where(eq(shortTermStays.id, stayId))
+
+    if (!stay) throw new NotFoundError()
+    assertCan(ctx, 'housekeeping', stay.facilityId)
+    if (stay.status !== 'checked_in') {
+      throw new ValidationError('Chỉ tạo lịch dọn tự động cho lượt khách đang ở')
+    }
+    facilityId = stay.facilityId
+    roomId = stay.roomId
+    roomCode = stay.roomCode
+    checkInDate = stay.checkInDate
+    checkOutDate = stay.checkOutDate
+  } else {
+    facilityId = input.facilityId!
+    roomId = input.roomId!
+    checkInDate = input.checkInDate!
+    checkOutDate = input.checkOutDate!
+    assertCan(ctx, 'housekeeping', facilityId)
+    if (checkOutDate <= checkInDate) {
+      throw new ValidationError('Ngày kết thúc phải sau ngày bắt đầu', { checkOutDate: 'Ngày kết thúc không hợp lệ' })
+    }
+    const [room] = await db
+      .select({ id: rooms.id, code: rooms.code })
+      .from(rooms)
+      .where(and(eq(rooms.id, roomId), eq(rooms.facilityId, facilityId)))
+    if (!room) throw new ValidationError('Phòng không thuộc cơ sở đã chọn', { roomId: 'Phòng không hợp lệ' })
+    roomCode = room.code
+
+    const [activeStay] = await db
+      .select({ id: shortTermStays.id })
+      .from(shortTermStays)
+      .where(and(eq(shortTermStays.roomId, room.id), eq(shortTermStays.status, 'checked_in')))
+      .orderBy(desc(shortTermStays.createdAt))
+      .limit(1)
+    stayId = activeStay?.id ?? null
   }
 
-  const existing = await db
-    .select({ scheduledDate: housekeepingTasks.scheduledDate })
-    .from(housekeepingTasks)
-    .where(eq(housekeepingTasks.stayId, stay.id))
+  const existing = stayId
+    ? await db
+        .select({ scheduledDate: housekeepingTasks.scheduledDate })
+        .from(housekeepingTasks)
+        .where(eq(housekeepingTasks.stayId, stayId))
+    : []
 
   const dates =
     existing.length > 0
       ? generateExtensionCleaningDates(
           existing.map((t) => t.scheduledDate),
-          stay.checkInDate,
-          stay.checkOutDate,
+          checkInDate,
+          checkOutDate,
         )
-      : generateInitialCleaningDates(stay.checkInDate, stay.checkOutDate)
+      : generateInitialCleaningDates(checkInDate, checkOutDate)
 
   if (dates.length === 0) {
     throw new ValidationError('Không có ngày dọn mới nào cần tạo (đã đủ lịch hoặc thời gian ở ≤ 4 ngày)')
@@ -605,9 +644,9 @@ export async function generateAutoHousekeepingTasks(db: DB, ctx: AccessContext, 
       .insert(housekeepingTasks)
       .values(
         dates.map((d) => ({
-          facilityId: stay.facilityId,
-          roomId: stay.roomId,
-          stayId: stay.id,
+          facilityId,
+          roomId,
+          stayId,
           scheduledDate: d,
           source: 'auto' as const,
           status: 'pending' as const,
@@ -620,9 +659,9 @@ export async function generateAutoHousekeepingTasks(db: DB, ctx: AccessContext, 
     await recordAudit(tx, ctx, {
       action: 'create',
       entity: 'housekeeping_task',
-      entityId: stay.id,
-      facilityId: stay.facilityId,
-      summary: `Tạo ${inserted.length} lượt dọn tự động (4 ngày) cho phòng ${stay.roomCode}`,
+      entityId: stayId ?? roomId,
+      facilityId,
+      summary: `Tạo ${inserted.length} lượt dọn tự động (4 ngày) cho phòng ${roomCode}`,
     })
     return inserted
   })

@@ -77,6 +77,14 @@ describe('housekeeping integration', () => {
     await generateAutoHousekeepingTasks(db, hkOnlyCtx(f1), { stayId: stay.id })
     tasks = await db.select().from(housekeepingTasks).where(eq(housekeepingTasks.stayId, stay.id))
     expect(tasks.map((t) => t.scheduledDate).sort()).toEqual(['2026-11-05', '2026-11-09', '2026-11-13'])
+
+    const directTasks = await generateAutoHousekeepingTasks(db, hkOnlyCtx(f1), {
+      facilityId: f1,
+      roomId: r2,
+      checkInDate: '2026-11-01',
+      checkOutDate: '2026-11-10',
+    })
+    expect(directTasks.map((t) => t.scheduledDate).sort()).toEqual(['2026-11-05', '2026-11-09'])
   })
 
   it('người chỉ có quyền housekeeping không nhận idNumber, visaExpiry, files và có canViewGuest = false', async () => {
