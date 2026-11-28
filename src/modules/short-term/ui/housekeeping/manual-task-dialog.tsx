@@ -17,18 +17,23 @@ export function ManualTaskDialog({
   facilities,
   rooms,
   assignees,
+  defaultDate,
+  defaultFacilityId,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   facilities: { id: string; name: string }[]
   rooms: { id: string; facilityId: string; code: string }[]
   assignees: { id: string; fullName: string }[]
+  defaultDate?: string
+  defaultFacilityId?: string
 }) {
   const { pending, error, run } = useRun()
-  const [facilityId, setFacilityId] = useState(facilities[0]?.id ?? '')
+  const initialFacilityId = defaultFacilityId ?? facilities[0]?.id ?? ''
+  const [facilityId, setFacilityId] = useState(initialFacilityId)
   const facRooms = useMemo(() => rooms.filter((r) => r.facilityId === facilityId), [rooms, facilityId])
-  const [roomId, setRoomId] = useState(facRooms[0]?.id ?? '')
-  const [scheduledDate, setScheduledDate] = useState(todayVN())
+  const [roomId, setRoomId] = useState(() => rooms.find((r) => r.facilityId === initialFacilityId)?.id ?? '')
+  const [scheduledDate, setScheduledDate] = useState(defaultDate ?? todayVN())
   const [assignedTo, setAssignedTo] = useState('unassigned')
   const [note, setNote] = useState('')
 

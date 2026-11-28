@@ -36,6 +36,7 @@ import {
 export type HousekeepingTaskItem = {
   id: string
   facilityId: string
+  facilityCode: string
   facilityName: string
   roomId: string
   roomCode: string
@@ -117,6 +118,7 @@ async function hydrateTasks(
   rows: {
     id: string
     facilityId: string
+    facilityCode: string
     facilityName: string
     roomId: string
     roomCode: string
@@ -169,6 +171,7 @@ async function hydrateTasks(
   return rows.map((r) => ({
     id: r.id,
     facilityId: r.facilityId,
+    facilityCode: r.facilityCode,
     facilityName: r.facilityName,
     roomId: r.roomId,
     roomCode: r.roomCode,
@@ -249,6 +252,7 @@ export async function listHousekeepingMonth(db: DB, ctx: AccessContext, rawInput
     .select({
       id: housekeepingTasks.id,
       facilityId: housekeepingTasks.facilityId,
+      facilityCode: facilities.code,
       facilityName: facilities.name,
       roomId: housekeepingTasks.roomId,
       roomCode: rooms.code,
@@ -298,6 +302,7 @@ export async function listTomorrowHousekeeping(db: DB, ctx: AccessContext, rawIn
     .select({
       id: housekeepingTasks.id,
       facilityId: housekeepingTasks.facilityId,
+      facilityCode: facilities.code,
       facilityName: facilities.name,
       roomId: housekeepingTasks.roomId,
       roomCode: rooms.code,

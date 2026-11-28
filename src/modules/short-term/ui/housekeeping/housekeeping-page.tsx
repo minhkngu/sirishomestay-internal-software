@@ -36,7 +36,7 @@ export function HousekeepingPage({
   tomorrowDate: string
   tomorrowTemplate: string
   tomorrowItems: HousekeepingTaskItem[]
-  facilities: { id: string; name: string }[]
+  facilities: { id: string; code: string; name: string }[]
   rooms: { id: string; facilityId: string; code: string }[]
   assignees: { id: string; fullName: string }[]
   activeStays: ActiveStayForHousekeeping[]
@@ -69,6 +69,7 @@ export function HousekeepingPage({
   const [assignedTo, setAssignedTo] = useState('all')
   const [selectedTask, setSelectedTask] = useState<HousekeepingTaskItem | null>(null)
   const [manualOpen, setManualOpen] = useState(false)
+  const [manualDefaultDate, setManualDefaultDate] = useState<string | undefined>(undefined)
   const [autoOpen, setAutoOpen] = useState(false)
 
   const filteredTasks = useMemo(() => {
@@ -118,7 +119,12 @@ export function HousekeepingPage({
             <Button variant="outline" onClick={() => setAutoOpen(true)}>
               <CalendarPlus className="mr-1 size-4" /> Tạo lịch tự động
             </Button>
-            <Button onClick={() => setManualOpen(true)}>
+            <Button
+              onClick={() => {
+                setManualDefaultDate(undefined)
+                setManualOpen(true)
+              }}
+            >
               <Plus className="mr-1 size-4" /> Thêm lượt dọn
             </Button>
           </div>
@@ -248,9 +254,14 @@ export function HousekeepingPage({
             key={month}
             month={month}
             tasks={filteredTasks}
+            facilities={facilities}
             canDrag={canClean}
             onSelectTask={setSelectedTask}
             onMoveTask={handleMoveTask}
+            onQuickAdd={(date) => {
+              setManualDefaultDate(date)
+              setManualOpen(true)
+            }}
           />
         </TabsContent>
 
@@ -294,12 +305,14 @@ export function HousekeepingPage({
       />
 
       <ManualTaskDialog
-        key={manualOpen ? 'manual-open' : 'manual-closed'}
+        key={manualOpen ? `manual-${manualDefaultDate ?? 'today'}` : 'manual-closed'}
         open={manualOpen}
         onOpenChange={setManualOpen}
         facilities={facilities}
         rooms={rooms}
         assignees={assignees}
+        defaultDate={manualDefaultDate}
+        defaultFacilityId={facilityId !== 'all' ? facilityId : undefined}
       />
 
       <AutoScheduleDialog
