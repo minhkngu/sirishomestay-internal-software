@@ -186,7 +186,7 @@ export function NewStayForm(_props?: {
               setGuests((prev) => [...prev, emptyGuest(id)])
             }}
           >
-            <Plus className="mr-1 size-4" /> Thêm khách
+            <Plus className="mr-1 size-4" /> Thêm người đi cùng
           </Button>
         </div>
 
@@ -321,7 +321,7 @@ export function NewStayForm(_props?: {
       </div>
 
       <div className="space-y-1.5">
-        <Label htmlFor="st-note">Ghi chú lượt ở</Label>
+        <Label htmlFor="st-note">Ghi chú</Label>
         <Textarea id="st-note" value={note} onChange={(e) => setNote(e.target.value)} rows={2} />
       </div>
 
@@ -334,7 +334,7 @@ export function NewStayForm(_props?: {
           </Button>
         )}
         <Button type="submit" disabled={pending}>
-          {pending ? 'Đang lưu…' : 'Lưu hồ sơ'}
+          {pending ? 'Đang lưu…' : 'Lưu hồ sơ khách'}
         </Button>
       </div>
     </form>

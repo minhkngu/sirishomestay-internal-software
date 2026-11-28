@@ -64,6 +64,10 @@ export const cancelStaySchema = z.object({
   stayId: z.string().uuid(),
 })
 
+export const deleteStaySchema = z.object({
+  stayId: z.string().uuid(),
+})
+
 export const upsertGuestSchema = guestInputSchema.extend({
   stayId: z.string().uuid(),
 })

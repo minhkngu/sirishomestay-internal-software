@@ -11,6 +11,7 @@ import {
   changeStayRoomSchema,
   checkoutStaySchema,
   createStaySchema,
+  deleteStaySchema,
   parseWithValidation,
   removeGuestSchema,
   stayListFilterSchema,
@@ -533,5 +534,23 @@ export async function removeShortTermGuest(db: DB, ctx: AccessContext, rawInput:
         await tx.update(shortTermGuests).set({ isPrimary: true }).where(eq(shortTermGuests.id, remaining.id))
       }
     }
+  })
+}
+
+export async function deleteShortTermStay(db: DB, ctx: AccessContext, rawInput: unknown) {
+  const input = parseWithValidation(deleteStaySchema, rawInput)
+  const [stay] = await db.select().from(shortTermStays).where(eq(shortTermStays.id, input.stayId))
+  if (!stay) throw new NotFoundError()
+  assertCan(ctx, 'short_term_guests', stay.facilityId ?? undefined)
+
+  await db.transaction(async (tx) => {
+    await tx.delete(shortTermStays).where(eq(shortTermStays.id, stay.id))
+    await recordAudit(tx, ctx, {
+      action: 'delete',
+      entity: 'short_term_stay',
+      entityId: stay.id,
+      facilityId: stay.facilityId ?? undefined,
+      summary: 'Xoá hồ sơ khách ngắn hạn',
+    })
   })
 }

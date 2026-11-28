@@ -11,6 +11,7 @@ import {
   changeShortTermStayRoom,
   checkoutShortTermStay,
   createShortTermStay,
+  deleteShortTermStay,
   removeShortTermGuest,
   updateShortTermStayContact,
   updateShortTermStayDates,
@@ -96,6 +97,15 @@ export async function removeShortTermGuestAction(input: unknown) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
     await removeShortTermGuest(db, ctx, input)
+    revalidatePath('/short-term-guests')
+    revalidatePath('/housekeeping')
+  })
+}
+
+export async function deleteShortTermStayAction(input: unknown) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    await deleteShortTermStay(db, ctx, input)
     revalidatePath('/short-term-guests')
     revalidatePath('/housekeeping')
   })

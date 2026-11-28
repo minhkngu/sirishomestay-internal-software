@@ -10,6 +10,7 @@ import {
   changeShortTermStayRoom,
   checkoutShortTermStay,
   createShortTermStay,
+  deleteShortTermStay,
   getShortTermStayDetail,
   listShortTermStays,
   updateShortTermStayDates,
@@ -285,5 +286,8 @@ describe('short-term stays integration', () => {
     expect(detail.stay.facilityName).toBeNull()
     expect(detail.stay.roomCode).toBeNull()
     expect(detail.guests[0].fullName).toBe('Nguyễn Văn Không Phòng')
+
+    await deleteShortTermStay(db, guestStaffCtx(f1), { stayId: stay.id })
+    await expect(getShortTermStayDetail(db, guestStaffCtx(f1), stay.id)).rejects.toThrow(NotFoundError)
   })
 })

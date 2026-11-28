@@ -10,6 +10,7 @@ export {
   updateShortTermStayContact,
   upsertShortTermGuest,
   removeShortTermGuest,
+  deleteShortTermStay,
   type ShortTermStayListItem,
 } from './server/stays/service'
 

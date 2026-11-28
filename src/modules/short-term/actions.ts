@@ -8,6 +8,7 @@ export {
   updateShortTermStayContactAction,
   upsertShortTermGuestAction,
   removeShortTermGuestAction,
+  deleteShortTermStayAction,
 } from './server/stays/actions'
 
 export {

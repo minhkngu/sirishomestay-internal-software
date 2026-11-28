@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { ExternalLink, Plus, Trash2, X } from 'lucide-react'
 import { DateField } from '@/components/date-field'
 import { FormDialog } from '@/components/form-dialog'
@@ -15,8 +16,7 @@ import { formatDateVN } from '@/domain/dates'
 import { deleteFileAction } from '@/modules/platform/actions'
 import { FileUpload } from '@/modules/platform/ui'
 import {
-  cancelShortTermStayAction,
-  checkoutShortTermStayAction,
+  deleteShortTermStayAction,
   removeShortTermGuestAction,
   updateShortTermStayContactAction,
   upsertShortTermGuestAction,
@@ -27,14 +27,11 @@ import {
   GUEST_ID_TYPE_LABELS,
   GUEST_ID_TYPES,
   HOUSEKEEPING_STATUS_LABELS,
-  STAY_STATUS_LABELS,
   type ContactChannel,
   type GuestIdType,
   type HousekeepingStatus,
   type StayStatus,
 } from '../../domain/constants'
-import { ChangeRoomDialog } from './change-room-dialog'
-import { EditStayDatesDialog } from './edit-stay-dates-dialog'
 
 type StayDetailData = {
   stay: {
@@ -83,16 +80,16 @@ const DOC_KIND_LABELS: Record<string, string> = {
 
 export function StayDetail({
   detail,
-  facilityRooms,
+  facilityRooms: _facilityRooms,
 }: {
   detail: StayDetailData
-  facilityRooms: { id: string; code: string }[]
+  facilityRooms?: { id: string; code: string }[]
 }) {
+  void _facilityRooms
+  const router = useRouter()
   const { pending, error, ok, run } = useRun()
   const { stay, guests, tasks } = detail
 
-  const [changeRoomOpen, setChangeRoomOpen] = useState(false)
-  const [editDatesOpen, setEditDatesOpen] = useState(false)
   const [guestDialogOpen, setGuestDialogOpen] = useState(false)
   const [editingGuestId, setEditingGuestId] = useState<string | undefined>(undefined)
   const [gName, setGName] = useState('')
@@ -149,47 +146,28 @@ export function StayDetail({
             <Link href="/short-term-guests" className="hover:underline">
               Khách ngắn hạn
             </Link>{' '}
-            / Chi tiết lượt lưu trú
+            / Hồ sơ khách
           </div>
-          <h1 className="mt-1 text-xl font-semibold">
-            {stay.roomCode && stay.facilityName
-              ? `Phòng ${stay.roomCode} · ${stay.facilityName}`
-              : (guests[0]?.fullName ?? 'Hồ sơ khách ngắn hạn')}
-          </h1>
-          <p className="text-sm text-muted-foreground tabular-nums">
-            {stay.checkInDate && stay.checkOutDate
-              ? `${formatDateVN(stay.checkInDate)} → ${formatDateVN(stay.checkOutDate)} · `
-              : ''}
-            <span className="font-medium text-foreground">{STAY_STATUS_LABELS[stay.status]}</span>
-          </p>
+          <h1 className="mt-1 text-xl font-semibold">{guests[0]?.fullName ?? 'Hồ sơ khách ngắn hạn'}</h1>
         </div>
 
-        <div className="flex flex-wrap gap-2">
-          {stay.status === 'checked_in' && (
-            <>
-              {stay.facilityId && stay.roomId && (
-                <Button variant="outline" onClick={() => setChangeRoomOpen(true)} disabled={pending}>
-                  Đổi phòng
-                </Button>
-              )}
-              {stay.checkInDate && stay.checkOutDate && (
-                <Button variant="outline" onClick={() => setEditDatesOpen(true)} disabled={pending}>
-                  Sửa ngày / Gia hạn
-                </Button>
-              )}
-              <Button onClick={() => run(() => checkoutShortTermStayAction({ stayId: stay.id }))} disabled={pending}>
-                Đã trả phòng
-              </Button>
-              <Button
-                variant="destructive"
-                onClick={() => run(() => cancelShortTermStayAction({ stayId: stay.id }))}
-                disabled={pending}
-              >
-                Huỷ lượt ở
-              </Button>
-            </>
-          )}
-        </div>
+        <Button
+          type="button"
+          variant="destructive"
+          size="sm"
+          disabled={pending}
+          onClick={() => {
+            if (!window.confirm('Xoá hồ sơ khách ngắn hạn này?')) return
+            run(async () => {
+              const res = await deleteShortTermStayAction({ stayId: stay.id })
+              if (res.ok) router.push('/short-term-guests')
+              return res
+            })
+          }}
+        >
+          <Trash2 className="mr-1.5 size-4" />
+          Xoá hồ sơ
+        </Button>
       </div>
 
       <Msg error={error} ok={ok} />
@@ -241,9 +219,9 @@ export function StayDetail({
 
       <div className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-semibold">Khách trong phòng ({guests.length})</h2>
+          <h2 className="text-base font-semibold">Thông tin khách &amp; giấy tờ ({guests.length})</h2>
           <Button size="sm" variant="outline" onClick={() => openGuestModal()}>
-            <Plus className="mr-1 size-4" /> Thêm khách
+            <Plus className="mr-1 size-4" /> Thêm người đi cùng
           </Button>
         </div>
 
@@ -263,8 +241,8 @@ export function StayDetail({
                   </div>
                 </div>
                 <div className="flex items-center gap-1">
-                  <Button size="sm" variant="ghost" onClick={() => openGuestModal(g)}>
-                    Sửa
+                  <Button size="sm" variant="outline" onClick={() => openGuestModal(g)}>
+                    Chỉnh sửa
                   </Button>
                   {guests.length > 1 && (
                     <Button
@@ -357,17 +335,15 @@ export function StayDetail({
         </div>
       </div>
 
-      <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-base font-semibold">Lịch sử dọn phòng ({tasks.length})</h2>
-          <Link href="/housekeeping" className="text-sm text-primary hover:underline">
-            Mở Lịch dọn phòng
-          </Link>
-        </div>
-        <div className="overflow-hidden rounded-2xl border border-border/70 bg-card">
-          {tasks.length === 0 ? (
-            <div className="p-4 text-sm text-muted-foreground">Chưa có lượt dọn nào cho lượt lưu trú này.</div>
-          ) : (
+      {tasks.length > 0 && (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-semibold">Lịch sử dọn phòng ({tasks.length})</h2>
+            <Link href="/housekeeping" className="text-sm text-primary hover:underline">
+              Mở Lịch dọn phòng
+            </Link>
+          </div>
+          <div className="overflow-hidden rounded-2xl border border-border/70 bg-card">
             <table className="w-full text-sm">
               <thead className="border-b border-border/70 bg-muted/30 text-left text-[13px] text-muted-foreground">
                 <tr>
@@ -390,29 +366,8 @@ export function StayDetail({
                 ))}
               </tbody>
             </table>
-          )}
+          </div>
         </div>
-      </div>
-
-      {stay.facilityId && stay.roomId && (
-        <ChangeRoomDialog
-          key={stay.roomId}
-          open={changeRoomOpen}
-          onOpenChange={setChangeRoomOpen}
-          stayId={stay.id}
-          currentRoomId={stay.roomId}
-          rooms={facilityRooms}
-        />
-      )}
-      {stay.checkInDate && stay.checkOutDate && (
-        <EditStayDatesDialog
-          key={`${stay.checkInDate}-${stay.checkOutDate}`}
-          open={editDatesOpen}
-          onOpenChange={setEditDatesOpen}
-          stayId={stay.id}
-          checkInDate={stay.checkInDate}
-          checkOutDate={stay.checkOutDate}
-        />
       )}
 
       <FormDialog
