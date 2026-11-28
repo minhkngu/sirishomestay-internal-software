@@ -1,0 +1,463 @@
+import { and, asc, desc, eq, gte, inArray, isNull, lte, or } from 'drizzle-orm'
+import {
+  facilities,
+  housekeepingTasks,
+  rooms,
+  shortTermGuests,
+  shortTermStays,
+  userFacilities,
+  userPermissions,
+  userProfiles,
+} from '@/db'
+import type { DB } from '@/db/client'
+import { assertCan, can, facilityScope, ForbiddenError, NotFoundError, type AccessContext } from '@/domain/access'
+import { addDays, daysInMonth, todayVN } from '@/domain/dates'
+import { ValidationError } from '@/domain/errors'
+import { getSettings, recordAudit } from '@/modules/platform'
+import type { HousekeepingStatus } from '../../domain/constants'
+import {
+  detectStaleRoomChangeTasks,
+  type StaleCheckStay,
+  type StaleRoomChangeWarning,
+} from '../../domain/housekeeping-schedule'
+import { parseWithValidation } from '../stays/schemas'
+import {
+  createManualTaskSchema,
+  deleteTaskSchema,
+  listMonthSchema,
+  listTomorrowSchema,
+  moveTaskSchema,
+  updateTaskSchema,
+} from './schemas'
+
+export type HousekeepingTaskItem = {
+  id: string
+  facilityId: string
+  facilityName: string
+  roomId: string
+  roomCode: string
+  stayId: string | null
+  scheduledDate: string
+  sortOrder: number
+  source: 'auto' | 'manual'
+  status: HousekeepingStatus
+  assignedTo: string | null
+  assignedName: string | null
+  guestNotifiedAt: string | null
+  note: string
+  guestName: string | null
+  contactChannel: string | null
+  contactHandle: string | null
+  canViewGuest: boolean
+  staleRoomChangeWarning: StaleRoomChangeWarning | null
+}
+
+function assertCanAccessHousekeeping(ctx: AccessContext, facilityId?: string) {
+  if (facilityId !== undefined && !ctx.isAdmin && !ctx.facilityIds.has(facilityId)) {
+    throw new NotFoundError()
+  }
+  if (!can(ctx, 'housekeeping') && !can(ctx, 'short_term_guests')) {
+    throw new ForbiddenError()
+  }
+}
+
+async function loadActiveStaysForStaleCheck(db: DB, facilityIds: string[]): Promise<StaleCheckStay[]> {
+  if (facilityIds.length === 0) return []
+  const stays = await db
+    .select({
+      id: shortTermStays.id,
+      facilityId: shortTermStays.facilityId,
+      roomId: shortTermStays.roomId,
+      roomCode: rooms.code,
+      checkInDate: shortTermStays.checkInDate,
+      checkOutDate: shortTermStays.checkOutDate,
+      contactHandle: shortTermStays.contactHandle,
+      createdAt: shortTermStays.createdAt,
+    })
+    .from(shortTermStays)
+    .innerJoin(rooms, eq(rooms.id, shortTermStays.roomId))
+    .where(and(inArray(shortTermStays.facilityId, facilityIds), eq(shortTermStays.status, 'checked_in')))
+
+  if (stays.length === 0) return []
+  const guests = await db
+    .select({
+      stayId: shortTermGuests.stayId,
+      fullName: shortTermGuests.fullName,
+      idNumber: shortTermGuests.idNumber,
+      isPrimary: shortTermGuests.isPrimary,
+      createdAt: shortTermGuests.createdAt,
+    })
+    .from(shortTermGuests)
+    .where(
+      inArray(
+        shortTermGuests.stayId,
+        stays.map((s) => s.id),
+      ),
+    )
+    .orderBy(desc(shortTermGuests.isPrimary), asc(shortTermGuests.createdAt))
+
+  const primaryByStay = new Map<string, { fullName: string; idNumber: string }>()
+  for (const g of guests) {
+    if (!primaryByStay.has(g.stayId)) primaryByStay.set(g.stayId, { fullName: g.fullName, idNumber: g.idNumber })
+  }
+
+  return stays.map((s) => ({
+    ...s,
+    createdAt: s.createdAt.toISOString(),
+    primaryGuest: primaryByStay.get(s.id) ?? null,
+  }))
+}
+
+async function hydrateTasks(
+  db: DB,
+  ctx: AccessContext,
+  rows: {
+    id: string
+    facilityId: string
+    facilityName: string
+    roomId: string
+    roomCode: string
+    stayId: string | null
+    scheduledDate: string
+    sortOrder: number
+    source: 'auto' | 'manual'
+    status: HousekeepingStatus
+    assignedTo: string | null
+    assignedName: string | null
+    guestNotifiedAt: Date | null
+    note: string
+    contactChannel: string | null
+    contactHandle: string | null
+  }[],
+): Promise<HousekeepingTaskItem[]> {
+  if (rows.length === 0) return []
+
+  const stayIds = [...new Set(rows.map((r) => r.stayId).filter((x): x is string => Boolean(x)))]
+  const guestNameByStay = new Map<string, string>()
+  if (stayIds.length > 0) {
+    const guests = await db
+      .select({
+        stayId: shortTermGuests.stayId,
+        fullName: shortTermGuests.fullName,
+        isPrimary: shortTermGuests.isPrimary,
+        createdAt: shortTermGuests.createdAt,
+      })
+      .from(shortTermGuests)
+      .where(inArray(shortTermGuests.stayId, stayIds))
+      .orderBy(desc(shortTermGuests.isPrimary), asc(shortTermGuests.createdAt))
+    for (const g of guests) {
+      if (!guestNameByStay.has(g.stayId)) guestNameByStay.set(g.stayId, g.fullName)
+    }
+  }
+
+  const facilityIds = [...new Set(rows.map((r) => r.facilityId))]
+  const activeStays = await loadActiveStaysForStaleCheck(db, facilityIds)
+  const warnings = detectStaleRoomChangeTasks(
+    rows.map((r) => ({
+      id: r.id,
+      facilityId: r.facilityId,
+      roomId: r.roomId,
+      stayId: r.stayId,
+      status: r.status,
+    })),
+    activeStays,
+  )
+
+  return rows.map((r) => ({
+    id: r.id,
+    facilityId: r.facilityId,
+    facilityName: r.facilityName,
+    roomId: r.roomId,
+    roomCode: r.roomCode,
+    stayId: r.stayId,
+    scheduledDate: r.scheduledDate,
+    sortOrder: r.sortOrder,
+    source: r.source,
+    status: r.status,
+    assignedTo: r.assignedTo,
+    assignedName: r.assignedName,
+    guestNotifiedAt: r.guestNotifiedAt ? r.guestNotifiedAt.toISOString() : null,
+    note: r.note,
+    guestName: r.stayId ? (guestNameByStay.get(r.stayId) ?? null) : null,
+    contactChannel: r.contactChannel,
+    contactHandle: r.contactHandle,
+    canViewGuest: can(ctx, 'short_term_guests', r.facilityId),
+    staleRoomChangeWarning: warnings.get(r.id) ?? null,
+  }))
+}
+
+export async function listHousekeepingStaff(db: DB, ctx: AccessContext) {
+  assertCanAccessHousekeeping(ctx)
+  const scope = facilityScope(ctx)
+  if (scope !== 'all' && scope.length === 0) return []
+
+  const rows = await db
+    .select({
+      id: userProfiles.id,
+      fullName: userProfiles.fullName,
+      facilityId: userFacilities.facilityId,
+      permission: userPermissions.permission,
+    })
+    .from(userProfiles)
+    .innerJoin(userPermissions, eq(userPermissions.userId, userProfiles.id))
+    .leftJoin(userFacilities, eq(userFacilities.userId, userProfiles.id))
+    .where(
+      and(
+        eq(userProfiles.isActive, true),
+        or(eq(userPermissions.permission, 'housekeeping'), eq(userPermissions.permission, 'settings')),
+      ),
+    )
+
+  const map = new Map<string, { id: string; fullName: string; facilityIds: string[]; isAdmin: boolean }>()
+  for (const r of rows) {
+    const cur = map.get(r.id) ?? { id: r.id, fullName: r.fullName, facilityIds: [], isAdmin: false }
+    if (r.permission === 'settings') cur.isAdmin = true
+    if (r.facilityId && !cur.facilityIds.includes(r.facilityId)) cur.facilityIds.push(r.facilityId)
+    map.set(r.id, cur)
+  }
+
+  return [...map.values()].filter((u) => {
+    if (scope === 'all' || u.isAdmin) return true
+    return u.facilityIds.some((fid) => scope.includes(fid))
+  })
+}
+
+export async function listHousekeepingMonth(db: DB, ctx: AccessContext, rawInput: unknown) {
+  assertCanAccessHousekeeping(ctx)
+  const input = parseWithValidation(listMonthSchema, rawInput)
+  if (input.facilityId) assertCanAccessHousekeeping(ctx, input.facilityId)
+
+  const scope = facilityScope(ctx)
+  if (scope !== 'all' && scope.length === 0) return { tasks: [], assignees: [] }
+
+  const start = `${input.month}-01`
+  const end = `${input.month}-${String(daysInMonth(input.month)).padStart(2, '0')}`
+
+  const conds = [
+    gte(housekeepingTasks.scheduledDate, start),
+    lte(housekeepingTasks.scheduledDate, end),
+    scope === 'all' ? undefined : inArray(housekeepingTasks.facilityId, scope),
+    input.facilityId ? eq(housekeepingTasks.facilityId, input.facilityId) : undefined,
+    input.status ? eq(housekeepingTasks.status, input.status) : undefined,
+    input.assignedTo ? eq(housekeepingTasks.assignedTo, input.assignedTo) : undefined,
+  ].filter(Boolean)
+
+  const rows = await db
+    .select({
+      id: housekeepingTasks.id,
+      facilityId: housekeepingTasks.facilityId,
+      facilityName: facilities.name,
+      roomId: housekeepingTasks.roomId,
+      roomCode: rooms.code,
+      stayId: housekeepingTasks.stayId,
+      scheduledDate: housekeepingTasks.scheduledDate,
+      sortOrder: housekeepingTasks.sortOrder,
+      source: housekeepingTasks.source,
+      status: housekeepingTasks.status,
+      assignedTo: housekeepingTasks.assignedTo,
+      assignedName: userProfiles.fullName,
+      guestNotifiedAt: housekeepingTasks.guestNotifiedAt,
+      note: housekeepingTasks.note,
+      contactChannel: shortTermStays.contactChannel,
+      contactHandle: shortTermStays.contactHandle,
+    })
+    .from(housekeepingTasks)
+    .innerJoin(facilities, eq(facilities.id, housekeepingTasks.facilityId))
+    .innerJoin(rooms, eq(rooms.id, housekeepingTasks.roomId))
+    .leftJoin(shortTermStays, eq(shortTermStays.id, housekeepingTasks.stayId))
+    .leftJoin(userProfiles, eq(userProfiles.id, housekeepingTasks.assignedTo))
+    .where(and(...conds))
+    .orderBy(asc(housekeepingTasks.scheduledDate), asc(housekeepingTasks.sortOrder), asc(rooms.code))
+
+  const [tasks, assignees] = await Promise.all([hydrateTasks(db, ctx, rows), listHousekeepingStaff(db, ctx)])
+  return { tasks, assignees }
+}
+
+export async function listTomorrowHousekeeping(db: DB, ctx: AccessContext, rawInput?: unknown) {
+  assertCanAccessHousekeeping(ctx)
+  const input = parseWithValidation(listTomorrowSchema, rawInput)
+  if (input?.facilityId) assertCanAccessHousekeeping(ctx, input.facilityId)
+
+  const scope = facilityScope(ctx)
+  const tomorrow = addDays(input?.today ?? todayVN(), 1)
+  const settings = await getSettings(db)
+  if (scope !== 'all' && scope.length === 0) {
+    return { date: tomorrow, template: settings.housekeepingMessageTemplate, items: [] }
+  }
+
+  const conds = [
+    eq(housekeepingTasks.scheduledDate, tomorrow),
+    scope === 'all' ? undefined : inArray(housekeepingTasks.facilityId, scope),
+    input?.facilityId ? eq(housekeepingTasks.facilityId, input.facilityId) : undefined,
+  ].filter(Boolean)
+
+  const rows = await db
+    .select({
+      id: housekeepingTasks.id,
+      facilityId: housekeepingTasks.facilityId,
+      facilityName: facilities.name,
+      roomId: housekeepingTasks.roomId,
+      roomCode: rooms.code,
+      stayId: housekeepingTasks.stayId,
+      scheduledDate: housekeepingTasks.scheduledDate,
+      sortOrder: housekeepingTasks.sortOrder,
+      source: housekeepingTasks.source,
+      status: housekeepingTasks.status,
+      assignedTo: housekeepingTasks.assignedTo,
+      assignedName: userProfiles.fullName,
+      guestNotifiedAt: housekeepingTasks.guestNotifiedAt,
+      note: housekeepingTasks.note,
+      contactChannel: shortTermStays.contactChannel,
+      contactHandle: shortTermStays.contactHandle,
+    })
+    .from(housekeepingTasks)
+    .innerJoin(facilities, eq(facilities.id, housekeepingTasks.facilityId))
+    .innerJoin(rooms, eq(rooms.id, housekeepingTasks.roomId))
+    .leftJoin(shortTermStays, eq(shortTermStays.id, housekeepingTasks.stayId))
+    .leftJoin(userProfiles, eq(userProfiles.id, housekeepingTasks.assignedTo))
+    .where(and(...conds))
+    .orderBy(asc(facilities.name), asc(housekeepingTasks.sortOrder), asc(rooms.code))
+
+  const items = await hydrateTasks(db, ctx, rows)
+  return { date: tomorrow, template: settings.housekeepingMessageTemplate, items }
+}
+
+export async function getTomorrowUnnotifiedCount(db: DB, ctx: AccessContext, today = todayVN()): Promise<number> {
+  if (!can(ctx, 'housekeeping') && !can(ctx, 'short_term_guests')) return 0
+  const scope = facilityScope(ctx)
+  if (scope !== 'all' && scope.length === 0) return 0
+
+  const tomorrow = addDays(today, 1)
+  const rows = await db
+    .select({ id: housekeepingTasks.id })
+    .from(housekeepingTasks)
+    .where(
+      and(
+        eq(housekeepingTasks.scheduledDate, tomorrow),
+        eq(housekeepingTasks.status, 'pending'),
+        isNull(housekeepingTasks.guestNotifiedAt),
+        scope === 'all' ? undefined : inArray(housekeepingTasks.facilityId, scope),
+      ),
+    )
+  return rows.length
+}
+
+export async function createManualHousekeepingTask(db: DB, ctx: AccessContext, rawInput: unknown) {
+  const input = parseWithValidation(createManualTaskSchema, rawInput)
+  assertCan(ctx, 'housekeeping', input.facilityId)
+
+  const [room] = await db
+    .select({ id: rooms.id, code: rooms.code })
+    .from(rooms)
+    .where(and(eq(rooms.id, input.roomId), eq(rooms.facilityId, input.facilityId)))
+  if (!room) throw new ValidationError('Phòng không thuộc cơ sở đã chọn', { roomId: 'Phòng không hợp lệ' })
+
+  const [activeStay] = await db
+    .select({ id: shortTermStays.id })
+    .from(shortTermStays)
+    .where(and(eq(shortTermStays.roomId, room.id), eq(shortTermStays.status, 'checked_in')))
+    .orderBy(desc(shortTermStays.createdAt))
+    .limit(1)
+
+  const [created] = await db.transaction(async (tx) => {
+    const [task] = await tx
+      .insert(housekeepingTasks)
+      .values({
+        facilityId: input.facilityId,
+        roomId: room.id,
+        stayId: activeStay?.id ?? null,
+        scheduledDate: input.scheduledDate,
+        source: 'manual',
+        status: 'pending',
+        assignedTo: input.assignedTo ?? null,
+        note: input.note,
+      })
+      .returning()
+
+    await recordAudit(tx, ctx, {
+      action: 'create',
+      entity: 'housekeeping_task',
+      entityId: task.id,
+      facilityId: input.facilityId,
+      summary: `Thêm lượt dọn phòng ${room.code} ngày ${input.scheduledDate}`,
+    })
+    return [task]
+  })
+  return created
+}
+
+export async function moveHousekeepingTask(db: DB, ctx: AccessContext, rawInput: unknown) {
+  const input = parseWithValidation(moveTaskSchema, rawInput)
+  const [task] = await db.select().from(housekeepingTasks).where(eq(housekeepingTasks.id, input.taskId))
+  if (!task) throw new NotFoundError()
+  assertCan(ctx, 'housekeeping', task.facilityId)
+
+  const [updated] = await db
+    .update(housekeepingTasks)
+    .set({
+      scheduledDate: input.scheduledDate,
+      sortOrder: input.sortOrder,
+      updatedAt: new Date(),
+    })
+    .where(eq(housekeepingTasks.id, task.id))
+    .returning()
+  return updated
+}
+
+export async function updateHousekeepingTask(db: DB, ctx: AccessContext, rawInput: unknown) {
+  const input = parseWithValidation(updateTaskSchema, rawInput)
+  const [task] = await db.select().from(housekeepingTasks).where(eq(housekeepingTasks.id, input.taskId))
+  if (!task) throw new NotFoundError()
+
+  if (input.status === 'done' || input.assignedTo !== undefined) {
+    assertCan(ctx, 'housekeeping', task.facilityId)
+  } else {
+    assertCanAccessHousekeeping(ctx, task.facilityId)
+  }
+
+  const patch: Partial<typeof housekeepingTasks.$inferInsert> = {
+    updatedAt: new Date(),
+  }
+
+  if (input.status !== undefined) {
+    patch.status = input.status
+    if (input.status === 'done') {
+      patch.completedBy = ctx.userId
+      patch.completedAt = new Date()
+    } else {
+      patch.completedBy = null
+      patch.completedAt = null
+    }
+  }
+  if (input.assignedTo !== undefined) patch.assignedTo = input.assignedTo
+  if (input.note !== undefined) patch.note = input.note
+  if (input.guestNotified !== undefined) {
+    patch.guestNotifiedAt = input.guestNotified ? new Date() : null
+    patch.guestNotifiedBy = input.guestNotified ? ctx.userId : null
+  }
+
+  const [updated] = await db
+    .update(housekeepingTasks)
+    .set(patch)
+    .where(eq(housekeepingTasks.id, task.id))
+    .returning()
+  return updated
+}
+
+export async function deleteHousekeepingTask(db: DB, ctx: AccessContext, rawInput: unknown) {
+  const input = parseWithValidation(deleteTaskSchema, rawInput)
+  const [task] = await db.select().from(housekeepingTasks).where(eq(housekeepingTasks.id, input.taskId))
+  if (!task) throw new NotFoundError()
+  assertCan(ctx, 'housekeeping', task.facilityId)
+
+  await db.transaction(async (tx) => {
+    await tx.delete(housekeepingTasks).where(eq(housekeepingTasks.id, task.id))
+    await recordAudit(tx, ctx, {
+      action: 'delete',
+      entity: 'housekeeping_task',
+      entityId: task.id,
+      facilityId: task.facilityId,
+      summary: `Xoá lượt dọn ngày ${task.scheduledDate}`,
+    })
+  })
+}
