@@ -73,11 +73,6 @@ export function StaysList({
                       <Link href={`/short-term-guests/${s.id}`} className="font-medium hover:underline">
                         {s.primaryGuestName}
                       </Link>
-                      {s.guestCount > 1 && (
-                        <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
-                          +{s.guestCount - 1} người đi cùng
-                        </span>
-                      )}
                     </td>
                     <td className="px-4 py-3 text-muted-foreground">
                       {CONTACT_CHANNEL_LABELS[s.contactChannel as ContactChannel] ?? s.contactChannel}
@@ -103,11 +98,6 @@ export function StaysList({
               <Link key={s.id} href={`/short-term-guests/${s.id}`} className="block space-y-1 p-4 hover:bg-muted/20">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-medium">{s.primaryGuestName}</span>
-                  {s.guestCount > 1 && (
-                    <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
-                      +{s.guestCount - 1} người đi cùng
-                    </span>
-                  )}
                 </div>
                 <div className="text-xs text-muted-foreground">
                   {CONTACT_CHANNEL_LABELS[s.contactChannel as ContactChannel] ?? s.contactChannel}

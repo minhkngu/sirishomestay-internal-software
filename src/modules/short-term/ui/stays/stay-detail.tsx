@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ExternalLink, Plus, Trash2, X } from 'lucide-react'
+import { ExternalLink, Trash2, X } from 'lucide-react'
 import { DateField } from '@/components/date-field'
 import { FormDialog } from '@/components/form-dialog'
 import { Button } from '@/components/ui/button'
@@ -15,12 +15,7 @@ import { Msg, useRun } from '@/components/use-run'
 import { formatDateVN } from '@/domain/dates'
 import { deleteFileAction } from '@/modules/platform/actions'
 import { FileUpload } from '@/modules/platform/ui'
-import {
-  deleteShortTermStayAction,
-  removeShortTermGuestAction,
-  updateShortTermStayContactAction,
-  upsertShortTermGuestAction,
-} from '../../actions'
+import { deleteShortTermStayAction, updateShortTermStayContactAction, upsertShortTermGuestAction } from '../../actions'
 import {
   CONTACT_CHANNEL_LABELS,
   CONTACT_CHANNELS,
@@ -89,9 +84,9 @@ export function StayDetail({
   const router = useRouter()
   const { pending, error, ok, run } = useRun()
   const { stay, guests, tasks } = detail
+  const guest = guests[0]
 
   const [guestDialogOpen, setGuestDialogOpen] = useState(false)
-  const [editingGuestId, setEditingGuestId] = useState<string | undefined>(undefined)
   const [gName, setGName] = useState('')
   const [gNat, setGNat] = useState('')
   const [gPhone, setGPhone] = useState('')
@@ -105,24 +100,25 @@ export function StayDetail({
   const [contactHandle, setContactHandle] = useState(stay.contactHandle)
   const [note, setNote] = useState(stay.note)
 
-  function openGuestModal(g?: StayDetailData['guests'][number]) {
-    setEditingGuestId(g?.id)
-    setGName(g?.fullName ?? '')
-    setGNat(g?.nationality ?? '')
-    setGPhone(g?.phone ?? '')
-    setGEmail(g?.email ?? '')
-    setGIdType(g?.idType ?? 'passport')
-    setGIdNum(g?.idNumber ?? '')
-    setGVisaFree(g?.isVisaFree ?? false)
-    setGVisaExp(g?.visaExpiry ?? '')
+  function openEditGuest() {
+    if (!guest) return
+    setGName(guest.fullName)
+    setGNat(guest.nationality)
+    setGPhone(guest.phone)
+    setGEmail(guest.email)
+    setGIdType(guest.idType)
+    setGIdNum(guest.idNumber)
+    setGVisaFree(guest.isVisaFree)
+    setGVisaExp(guest.visaExpiry ?? '')
     setGuestDialogOpen(true)
   }
 
   function saveGuest(e: React.FormEvent) {
     e.preventDefault()
+    if (!guest) return
     run(async () => {
       const res = await upsertShortTermGuestAction({
-        id: editingGuestId,
+        id: guest.id,
         stayId: stay.id,
         fullName: gName,
         nationality: gNat,
@@ -148,7 +144,7 @@ export function StayDetail({
             </Link>{' '}
             / Hồ sơ khách
           </div>
-          <h1 className="mt-1 text-xl font-semibold">{guests[0]?.fullName ?? 'Hồ sơ khách ngắn hạn'}</h1>
+          <h1 className="mt-1 text-xl font-semibold">{guest?.fullName ?? 'Hồ sơ khách ngắn hạn'}</h1>
         </div>
 
         <Button
@@ -172,8 +168,100 @@ export function StayDetail({
 
       <Msg error={error} ok={ok} />
 
+      {guest && (
+        <div className="space-y-4 rounded-2xl border border-border/70 bg-card p-4">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h2 className="text-base font-semibold">Thông tin cá nhân &amp; giấy tờ</h2>
+              <div className="mt-0.5 text-xs text-muted-foreground">
+                {[guest.nationality, guest.phone, guest.email].filter(Boolean).join(' · ') ||
+                  'Chưa bổ sung quốc tịch / SĐT / email'}
+              </div>
+            </div>
+            <Button size="sm" variant="outline" onClick={openEditGuest}>
+              Chỉnh sửa
+            </Button>
+          </div>
+
+          <div className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
+            <div>
+              <span className="text-muted-foreground">{GUEST_ID_TYPE_LABELS[guest.idType]}:</span>{' '}
+              <span className="font-medium">{guest.idNumber || '—'}</span>
+            </div>
+            <div>
+              <span className="text-muted-foreground">Visa:</span>{' '}
+              <span className="font-medium">
+                {guest.isVisaFree ? 'Miễn thị thực' : guest.visaExpiry ? `HSD ${formatDateVN(guest.visaExpiry)}` : '—'}
+              </span>
+            </div>
+          </div>
+
+          <div className="space-y-2 border-t border-border/60 pt-3">
+            <div className="text-xs font-medium text-muted-foreground">Giấy tờ đính kèm</div>
+            <div className="flex flex-wrap gap-2">
+              <FileUpload
+                ownerType="short_term_guest_document"
+                ownerId={guest.id}
+                accept="image/*"
+                label="Tải ảnh Passport / CCCD"
+                meta={{ docKind: 'id_front' }}
+              />
+              <FileUpload
+                ownerType="short_term_guest_document"
+                ownerId={guest.id}
+                accept="image/*"
+                label="Tải dấu nhập cảnh"
+                meta={{ docKind: 'entry_stamp' }}
+              />
+              {!guest.isVisaFree && (
+                <FileUpload
+                  ownerType="short_term_guest_document"
+                  ownerId={guest.id}
+                  accept="image/*"
+                  label="Tải ảnh Visa"
+                  meta={{ docKind: 'visa' }}
+                />
+              )}
+            </div>
+
+            {guest.files.length > 0 && (
+              <div className="flex flex-wrap gap-2 pt-1">
+                {guest.files.map((f) => {
+                  const kind = (f.meta as { docKind?: string } | null)?.docKind
+                  return (
+                    <div
+                      key={f.id}
+                      className="inline-flex items-center gap-1 rounded-lg border border-border/70 px-2.5 py-1 text-xs"
+                    >
+                      <a
+                        href={`/api/files/${f.id}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 hover:underline"
+                      >
+                        {DOC_KIND_LABELS[kind ?? ''] ?? f.name}
+                        <ExternalLink className="size-3" />
+                      </a>
+                      <button
+                        type="button"
+                        aria-label="Xoá ảnh"
+                        disabled={pending}
+                        onClick={() => run(() => deleteFileAction(f.id))}
+                        className="ml-0.5 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-destructive"
+                      >
+                        <X className="size-3" />
+                      </button>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       <div className="rounded-2xl border border-border/70 bg-card p-4">
-        <h2 className="mb-3 text-sm font-semibold">Thông tin liên hệ & Ghi chú</h2>
+        <h2 className="mb-3 text-sm font-semibold">Kênh nhắn tin &amp; Ghi chú</h2>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div className="space-y-1.5">
             <Label>Kênh nhắn tin</Label>
@@ -217,124 +305,6 @@ export function StayDetail({
         </div>
       </div>
 
-      <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-base font-semibold">Thông tin khách &amp; giấy tờ ({guests.length})</h2>
-          <Button size="sm" variant="outline" onClick={() => openGuestModal()}>
-            <Plus className="mr-1 size-4" /> Thêm người đi cùng
-          </Button>
-        </div>
-
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          {guests.map((g) => (
-            <div key={g.id} className="space-y-3 rounded-2xl border border-border/70 bg-card p-4">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <div className="font-semibold">
-                    {g.fullName}{' '}
-                    {g.isPrimary && (
-                      <span className="ml-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs text-primary">Đại diện</span>
-                    )}
-                  </div>
-                  <div className="text-xs text-muted-foreground">
-                    {[g.nationality, g.phone, g.email].filter(Boolean).join(' · ') || 'Chưa bổ sung liên hệ'}
-                  </div>
-                </div>
-                <div className="flex items-center gap-1">
-                  <Button size="sm" variant="outline" onClick={() => openGuestModal(g)}>
-                    Chỉnh sửa
-                  </Button>
-                  {guests.length > 1 && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => run(() => removeShortTermGuestAction({ stayId: stay.id, guestId: g.id }))}
-                    >
-                      <Trash2 className="size-4 text-destructive" />
-                    </Button>
-                  )}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2 text-xs">
-                <div>
-                  <span className="text-muted-foreground">{GUEST_ID_TYPE_LABELS[g.idType]}:</span>{' '}
-                  <span className="font-medium">{g.idNumber || '—'}</span>
-                </div>
-                <div>
-                  <span className="text-muted-foreground">Visa:</span>{' '}
-                  <span className="font-medium">
-                    {g.isVisaFree ? 'Miễn thị thực (Visa-free)' : g.visaExpiry ? formatDateVN(g.visaExpiry) : '—'}
-                  </span>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap gap-2">
-                <FileUpload
-                  ownerType="short_term_guest_document"
-                  ownerId={g.id}
-                  meta={{ docKind: 'id_front' }}
-                  label="+ Passport/CCCD"
-                  size="xs"
-                  variant="outline"
-                />
-                <FileUpload
-                  ownerType="short_term_guest_document"
-                  ownerId={g.id}
-                  meta={{ docKind: 'entry_stamp' }}
-                  label="+ Dấu nhập cảnh"
-                  size="xs"
-                  variant="outline"
-                />
-                {!g.isVisaFree && (
-                  <FileUpload
-                    ownerType="short_term_guest_document"
-                    ownerId={g.id}
-                    meta={{ docKind: 'visa' }}
-                    label="+ Ảnh Visa"
-                    size="xs"
-                    variant="outline"
-                  />
-                )}
-              </div>
-
-              {g.files.length > 0 && (
-                <div className="flex flex-wrap gap-2 pt-1">
-                  {g.files.map((f) => {
-                    const kind = (f.meta as { docKind?: string } | null)?.docKind
-                    return (
-                      <div
-                        key={f.id}
-                        className="inline-flex items-center gap-1 rounded-lg border border-border/70 px-2 py-1 text-xs"
-                      >
-                        <a
-                          href={`/api/files/${f.id}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1 hover:underline"
-                        >
-                          {DOC_KIND_LABELS[kind ?? ''] ?? f.name}
-                          <ExternalLink className="size-3" />
-                        </a>
-                        <button
-                          type="button"
-                          aria-label="Xoá ảnh"
-                          disabled={pending}
-                          onClick={() => run(() => deleteFileAction(f.id))}
-                          className="ml-0.5 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-destructive"
-                        >
-                          <X className="size-3" />
-                        </button>
-                      </div>
-                    )
-                  })}
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
-      </div>
-
       {tasks.length > 0 && (
         <div className="space-y-3">
           <div className="flex items-center justify-between">
@@ -370,13 +340,8 @@ export function StayDetail({
         </div>
       )}
 
-      <FormDialog
-        title={editingGuestId ? 'Sửa thông tin khách' : 'Thêm khách vào phòng'}
-        open={guestDialogOpen}
-        onOpenChange={setGuestDialogOpen}
-        size="md"
-      >
-        <form onSubmit={saveGuest} className="space-y-4">
+      <FormDialog open={guestDialogOpen} onOpenChange={setGuestDialogOpen} title="Cập nhật thông tin khách">
+        <form onSubmit={saveGuest} className="space-y-3">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label>Họ tên *</Label>
