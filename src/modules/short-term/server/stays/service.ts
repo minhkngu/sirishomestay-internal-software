@@ -1,4 +1,5 @@
-import { and, asc, desc, eq, gte, inArray } from 'drizzle-orm'
+import { and, asc, desc, eq, gte, inArray, isNotNull } from 'drizzle-orm'
+import { z } from 'zod'
 import { facilities, files, housekeepingTasks, rooms, shortTermGuests, shortTermStays, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
 import { assertCan, facilityScope, type AccessContext } from '@/domain/access'
@@ -125,6 +126,7 @@ export async function listShortTermStays(db: DB, ctx: AccessContext, rawFilter?:
 }
 
 export async function getShortTermStayDetail(db: DB, ctx: AccessContext, stayId: string) {
+  if (!z.string().uuid().safeParse(stayId).success) throw new NotFoundError()
   const [stay] = await db
     .select({
       id: shortTermStays.id,
@@ -167,7 +169,13 @@ export async function getShortTermStayDetail(db: DB, ctx: AccessContext, stayId:
             createdAt: files.createdAt,
           })
           .from(files)
-          .where(and(eq(files.ownerType, 'short_term_guest_document'), inArray(files.ownerId, guestIds)))
+          .where(
+            and(
+              eq(files.ownerType, 'short_term_guest_document'),
+              inArray(files.ownerId, guestIds),
+              isNotNull(files.confirmedAt),
+            ),
+          )
       : []
 
   const tasks = await db

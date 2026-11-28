@@ -124,7 +124,7 @@ export function TomorrowTab({
                     <input
                       type="checkbox"
                       checked={item.status === 'declined'}
-                      disabled={pending}
+                      disabled={pending || (!canClean && item.status === 'done')}
                       onChange={(e) =>
                         run(() =>
                           updateHousekeepingTaskAction({

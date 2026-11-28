@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm'
 import { facilities, housekeepingTasks, rooms, userFacilities, userPermissions, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
 import { ForbiddenError, type AccessContext } from '@/domain/access'
+import { ValidationError } from '@/domain/errors'
 import { createShortTermStay } from '@/modules/short-term/server/stays/service'
 import {
   createManualHousekeepingTask,
@@ -179,5 +180,28 @@ describe('housekeeping integration', () => {
     await deleteHousekeepingTask(db, hkOnlyCtx(f1), { taskId: staleTask.id })
     const after = await listHousekeepingMonth(db, hkOnlyCtx(f1), { month: '2026-11' })
     expect(after.tasks.some((t) => t.id === staleTask.id)).toBe(false)
+  })
+
+  it('người chỉ có short_term_guests không được ghi đè lượt đã done; assignedTo không tồn tại báo ValidationError', async () => {
+    const stay = await createShortTermStay(db, guestOnlyCtx(f1), {
+      facilityId: f1,
+      roomId: r1,
+      checkInDate: '2026-11-01',
+      checkOutDate: '2026-11-06',
+      guests: [{ fullName: 'Frank' }],
+    })
+    const [task] = await db.select().from(housekeepingTasks).where(eq(housekeepingTasks.stayId, stay.id))
+    await updateHousekeepingTask(db, hkOnlyCtx(f1), { taskId: task.id, status: 'done' })
+
+    await expect(updateHousekeepingTask(db, guestOnlyCtx(f1), { taskId: task.id, status: 'declined' })).rejects.toThrow(
+      ForbiddenError,
+    )
+
+    await expect(
+      updateHousekeepingTask(db, hkOnlyCtx(f1), {
+        taskId: task.id,
+        assignedTo: '00000000-0000-0000-0000-999999999999',
+      }),
+    ).rejects.toThrow(ValidationError)
   })
 })

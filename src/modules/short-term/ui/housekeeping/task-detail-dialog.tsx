@@ -120,6 +120,7 @@ export function TaskDetailDialog({
             <input
               type="checkbox"
               checked={status === 'declined'}
+              disabled={!canClean && task.status === 'done'}
               onChange={(e) => setStatus(e.target.checked ? 'declined' : 'pending')}
             />
             Báo không dọn
@@ -129,7 +130,14 @@ export function TaskDetailDialog({
         {canClean && (
           <div className="space-y-1.5">
             <Label>Nhân viên phụ trách</Label>
-            <Select value={assignedTo} onValueChange={(v) => setAssignedTo(v ?? 'unassigned')}>
+            <Select
+              value={assignedTo}
+              items={[
+                { value: 'unassigned', label: 'Chưa phân công' },
+                ...assignees.map((u) => ({ value: u.id, label: u.fullName })),
+              ]}
+              onValueChange={(v) => setAssignedTo(v ?? 'unassigned')}
+            >
               <SelectTrigger className="h-9 w-full">
                 <SelectValue placeholder="Chưa phân công" />
               </SelectTrigger>

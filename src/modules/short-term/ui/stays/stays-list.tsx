@@ -97,6 +97,7 @@ export function StaysList({
         />
         <Select
           value={facilityId}
+          items={[{ value: 'all', label: 'Tất cả cơ sở' }, ...facilities.map((f) => ({ value: f.id, label: f.name }))]}
           onValueChange={(v) => {
             setFacilityId(v ?? 'all')
             setPage(1)
@@ -116,6 +117,13 @@ export function StaysList({
         </Select>
         <Select
           value={status}
+          items={[
+            { value: 'all', label: 'Tất cả trạng thái' },
+            ...(['checked_in', 'checked_out', 'cancelled'] as const).map((k) => ({
+              value: k,
+              label: STAY_STATUS_LABELS[k],
+            })),
+          ]}
           onValueChange={(v) => {
             setStatus((v ?? 'all') as 'all' | StayStatus)
             setPage(1)

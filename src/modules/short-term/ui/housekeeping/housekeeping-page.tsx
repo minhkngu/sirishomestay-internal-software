@@ -43,20 +43,22 @@ export function HousekeepingPage({
   const { error, run } = useRun()
   const [tab, setTab] = useState<'calendar' | 'tomorrow'>(initialTab)
   const [optimisticMove, setOptimisticMove] = useState<{
+    tasksRef: HousekeepingTaskItem[]
     taskId: string
     scheduledDate: string
     sortOrder: number
   } | null>(null)
+  const activeOptimistic = optimisticMove && optimisticMove.tasksRef === tasks ? optimisticMove : null
   const localTasks = useMemo(
     () =>
-      optimisticMove
+      activeOptimistic
         ? tasks.map((t) =>
-            t.id === optimisticMove.taskId
-              ? { ...t, scheduledDate: optimisticMove.scheduledDate, sortOrder: optimisticMove.sortOrder }
+            t.id === activeOptimistic.taskId
+              ? { ...t, scheduledDate: activeOptimistic.scheduledDate, sortOrder: activeOptimistic.sortOrder }
               : t,
           )
         : tasks,
-    [tasks, optimisticMove],
+    [tasks, activeOptimistic],
   )
 
   const [facilityId, setFacilityId] = useState('all')
@@ -88,10 +90,10 @@ export function HousekeepingPage({
   }
 
   function handleMoveTask(taskId: string, targetDate: string, sortOrder: number) {
-    setOptimisticMove({ taskId, scheduledDate: targetDate, sortOrder })
+    setOptimisticMove({ tasksRef: tasks, taskId, scheduledDate: targetDate, sortOrder })
     run(async () => {
       const res = await moveHousekeepingTaskAction({ taskId, scheduledDate: targetDate, sortOrder })
-      setOptimisticMove(null)
+      if (!res.ok) setOptimisticMove(null)
       return res
     })
   }
@@ -125,7 +127,14 @@ export function HousekeepingPage({
         <TabsContent value="calendar" className="space-y-4 pt-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
-              <Select value={facilityId} onValueChange={(v) => setFacilityId(v ?? 'all')}>
+              <Select
+                value={facilityId}
+                items={[
+                  { value: 'all', label: 'Tất cả cơ sở' },
+                  ...facilities.map((f) => ({ value: f.id, label: f.name })),
+                ]}
+                onValueChange={(v) => setFacilityId(v ?? 'all')}
+              >
                 <SelectTrigger className="h-9 w-44">
                   <SelectValue placeholder="Tất cả cơ sở" />
                 </SelectTrigger>
@@ -139,7 +148,14 @@ export function HousekeepingPage({
                 </SelectContent>
               </Select>
 
-              <Select value={status} onValueChange={(v) => setStatus((v ?? 'all') as 'all' | HousekeepingStatus)}>
+              <Select
+                value={status}
+                items={[
+                  { value: 'all', label: 'Tất cả trạng thái' },
+                  ...HOUSEKEEPING_STATUSES.map((s) => ({ value: s, label: HOUSEKEEPING_STATUS_LABELS[s] })),
+                ]}
+                onValueChange={(v) => setStatus((v ?? 'all') as 'all' | HousekeepingStatus)}
+              >
                 <SelectTrigger className="h-9 w-36">
                   <SelectValue placeholder="Trạng thái" />
                 </SelectTrigger>
@@ -153,7 +169,14 @@ export function HousekeepingPage({
                 </SelectContent>
               </Select>
 
-              <Select value={assignedTo} onValueChange={(v) => setAssignedTo(v ?? 'all')}>
+              <Select
+                value={assignedTo}
+                items={[
+                  { value: 'all', label: 'Tất cả nhân viên' },
+                  ...assignees.map((u) => ({ value: u.id, label: u.fullName })),
+                ]}
+                onValueChange={(v) => setAssignedTo(v ?? 'all')}
+              >
                 <SelectTrigger className="h-9 w-44">
                   <SelectValue placeholder="Tất cả nhân viên" />
                 </SelectTrigger>
@@ -213,6 +236,7 @@ export function HousekeepingPage({
           )}
 
           <MonthCalendar
+            key={month}
             month={month}
             tasks={filteredTasks}
             canDrag={canClean}
@@ -223,7 +247,14 @@ export function HousekeepingPage({
 
         <TabsContent value="tomorrow" className="space-y-4 pt-2">
           <div className="flex items-center gap-2">
-            <Select value={facilityId} onValueChange={(v) => setFacilityId(v ?? 'all')}>
+            <Select
+              value={facilityId}
+              items={[
+                { value: 'all', label: 'Tất cả cơ sở' },
+                ...facilities.map((f) => ({ value: f.id, label: f.name })),
+              ]}
+              onValueChange={(v) => setFacilityId(v ?? 'all')}
+            >
               <SelectTrigger className="h-9 w-48">
                 <SelectValue placeholder="Tất cả cơ sở" />
               </SelectTrigger>
@@ -254,6 +285,7 @@ export function HousekeepingPage({
       />
 
       <ManualTaskDialog
+        key={manualOpen ? 'open' : 'closed'}
         open={manualOpen}
         onOpenChange={setManualOpen}
         facilities={facilities}

@@ -61,7 +61,11 @@ export function ManualTaskDialog({
       <form onSubmit={onSubmit} className="space-y-4">
         <div className="space-y-1.5">
           <Label>Cơ sở</Label>
-          <Select value={facilityId} onValueChange={(v) => v && handleFacility(v)}>
+          <Select
+            value={facilityId}
+            items={facilities.map((f) => ({ value: f.id, label: f.name }))}
+            onValueChange={(v) => v && handleFacility(v)}
+          >
             <SelectTrigger className="h-9 w-full">
               <SelectValue placeholder="Chọn cơ sở" />
             </SelectTrigger>
@@ -77,7 +81,11 @@ export function ManualTaskDialog({
 
         <div className="space-y-1.5">
           <Label>Phòng</Label>
-          <Select value={roomId} onValueChange={(v) => v && setRoomId(v)}>
+          <Select
+            value={roomId}
+            items={facRooms.map((r) => ({ value: r.id, label: `Phòng ${r.code}` }))}
+            onValueChange={(v) => v && setRoomId(v)}
+          >
             <SelectTrigger className="h-9 w-full">
               <SelectValue placeholder="Chọn phòng" />
             </SelectTrigger>
@@ -95,7 +103,14 @@ export function ManualTaskDialog({
 
         <div className="space-y-1.5">
           <Label>Nhân viên phụ trách</Label>
-          <Select value={assignedTo} onValueChange={(v) => setAssignedTo(v ?? 'unassigned')}>
+          <Select
+            value={assignedTo}
+            items={[
+              { value: 'unassigned', label: 'Chưa phân công' },
+              ...assignees.map((u) => ({ value: u.id, label: u.fullName })),
+            ]}
+            onValueChange={(v) => setAssignedTo(v ?? 'unassigned')}
+          >
             <SelectTrigger className="h-9 w-full">
               <SelectValue placeholder="Chưa phân công" />
             </SelectTrigger>

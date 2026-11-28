@@ -1,8 +1,12 @@
 import { z } from 'zod'
+import { parseFlexibleDate } from '@/domain/dates'
 import { HOUSEKEEPING_STATUSES } from '../../domain/constants'
 
-const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Ngày không hợp lệ')
-const monthStr = z.string().regex(/^\d{4}-\d{2}$/, 'Tháng không hợp lệ (YYYY-MM)')
+const isoDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Ngày không hợp lệ')
+  .refine((v) => parseFlexibleDate(v) === v, 'Ngày không tồn tại')
+const monthStr = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Tháng không hợp lệ (YYYY-MM)')
 
 export const listMonthSchema = z.object({
   month: monthStr,

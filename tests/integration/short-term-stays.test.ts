@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { eq } from 'drizzle-orm'
-import { facilities, housekeepingTasks, leases, rooms, shortTermGuests, shortTermStays, tenants } from '@/db'
+import { facilities, files, housekeepingTasks, leases, rooms, shortTermGuests, shortTermStays, tenants } from '@/db'
 import type { DB } from '@/db/client'
 import { ForbiddenError, NotFoundError, type AccessContext } from '@/domain/access'
+import { ValidationError } from '@/domain/errors'
 import {
   cancelShortTermStay,
   changeShortTermStayRoom,
@@ -222,5 +223,49 @@ describe('short-term stays integration', () => {
         guests: [{ fullName: 'E' }],
       }),
     ).rejects.toThrow(ForbiddenError)
+  })
+
+  it('chặn ngày không tồn tại, trả NotFoundError khi id không phải UUID và ẩn tệp chưa xác nhận', async () => {
+    await expect(getShortTermStayDetail(db, adminCtx, 'not-a-uuid')).rejects.toThrow(NotFoundError)
+
+    await expect(
+      createShortTermStay(db, guestStaffCtx(f1), {
+        facilityId: f1,
+        roomId: r1,
+        checkInDate: '2026-02-31',
+        checkOutDate: '2026-03-05',
+        guests: [{ fullName: 'F' }],
+      }),
+    ).rejects.toThrow(ValidationError)
+
+    const stay = await createShortTermStay(db, guestStaffCtx(f1), {
+      facilityId: f1,
+      roomId: r1,
+      checkInDate: '2026-11-01',
+      checkOutDate: '2026-11-05',
+      guests: [{ fullName: 'G' }],
+    })
+    const guestId = stay.guests[0].id
+    await db.insert(files).values([
+      {
+        storageKey: 'k1',
+        contentType: 'image/png',
+        ownerType: 'short_term_guest_document',
+        ownerId: guestId,
+        facilityId: f1,
+        confirmedAt: null,
+      },
+      {
+        storageKey: 'k2',
+        contentType: 'image/png',
+        ownerType: 'short_term_guest_document',
+        ownerId: guestId,
+        facilityId: f1,
+        confirmedAt: new Date(),
+      },
+    ])
+
+    const detail = await getShortTermStayDetail(db, adminCtx, stay.id)
+    expect(detail.guests[0].files).toHaveLength(1)
   })
 })

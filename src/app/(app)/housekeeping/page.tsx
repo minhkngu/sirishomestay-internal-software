@@ -18,7 +18,7 @@ export default async function HousekeepingRoutePage({
   }
 
   const sp = await searchParams
-  const month = sp.month && /^\d{4}-\d{2}$/.test(sp.month) ? sp.month : todayVN().slice(0, 7)
+  const month = sp.month && /^\d{4}-(0[1-9]|1[0-2])$/.test(sp.month) ? sp.month : todayVN().slice(0, 7)
   const initialTab = sp.tab === 'tomorrow' ? 'tomorrow' : 'calendar'
 
   const [monthData, tomorrowData, facilities, rooms] = await Promise.all([

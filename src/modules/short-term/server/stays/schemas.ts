@@ -1,8 +1,12 @@
 import { z } from 'zod'
+import { parseFlexibleDate } from '@/domain/dates'
 import { ValidationError } from '@/domain/errors'
 import { CONTACT_CHANNELS, GUEST_ID_TYPES, STAY_STATUSES } from '../../domain/constants'
 
-const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Ngày không hợp lệ')
+const isoDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Ngày không hợp lệ')
+  .refine((v) => parseFlexibleDate(v) === v, 'Ngày không tồn tại')
 const optionalIsoDate = z
   .union([isoDate, z.literal(''), z.null(), z.undefined()])
   .transform((v) => (v ? v : null))

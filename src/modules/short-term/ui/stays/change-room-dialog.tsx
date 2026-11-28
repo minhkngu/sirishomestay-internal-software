@@ -40,7 +40,11 @@ export function ChangeRoomDialog({
       <form onSubmit={onSubmit} className="space-y-4">
         <div className="space-y-1.5">
           <Label>Phòng mới</Label>
-          <Select value={newRoomId} onValueChange={(v) => v && setNewRoomId(v)}>
+          <Select
+            value={newRoomId}
+            items={otherRooms.map((r) => ({ value: r.id, label: `Phòng ${r.code}` }))}
+            onValueChange={(v) => v && setNewRoomId(v)}
+          >
             <SelectTrigger className="h-9 w-full">
               <SelectValue placeholder="Chọn phòng mới" />
             </SelectTrigger>

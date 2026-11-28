@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { ExternalLink, Plus, Trash2 } from 'lucide-react'
+import { ExternalLink, Plus, Trash2, X } from 'lucide-react'
 import { DateField } from '@/components/date-field'
 import { FormDialog } from '@/components/form-dialog'
 import { Button } from '@/components/ui/button'
@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea'
 import { Msg, useRun } from '@/components/use-run'
 import { formatDateVN } from '@/domain/dates'
+import { deleteFileAction } from '@/modules/platform/actions'
 import { FileUpload } from '@/modules/platform/ui'
 import {
   cancelShortTermStayAction,
@@ -190,7 +191,11 @@ export function StayDetail({
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div className="space-y-1.5">
             <Label>Kênh nhắn tin</Label>
-            <Select value={contactChannel} onValueChange={(v) => v && setContactChannel(v as ContactChannel)}>
+            <Select
+              value={contactChannel}
+              items={CONTACT_CHANNELS.map((c) => ({ value: c, label: CONTACT_CHANNEL_LABELS[c] }))}
+              onValueChange={(v) => v && setContactChannel(v as ContactChannel)}
+            >
               <SelectTrigger className="h-9 w-full">
                 <SelectValue />
               </SelectTrigger>
@@ -312,16 +317,29 @@ export function StayDetail({
                   {g.files.map((f) => {
                     const kind = (f.meta as { docKind?: string } | null)?.docKind
                     return (
-                      <a
+                      <div
                         key={f.id}
-                        href={`/api/files/${f.id}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 rounded-lg border border-border/70 px-2.5 py-1 text-xs hover:bg-muted/30"
+                        className="inline-flex items-center gap-1 rounded-lg border border-border/70 px-2 py-1 text-xs"
                       >
-                        {DOC_KIND_LABELS[kind ?? ''] ?? f.name}
-                        <ExternalLink className="size-3" />
-                      </a>
+                        <a
+                          href={`/api/files/${f.id}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 hover:underline"
+                        >
+                          {DOC_KIND_LABELS[kind ?? ''] ?? f.name}
+                          <ExternalLink className="size-3" />
+                        </a>
+                        <button
+                          type="button"
+                          aria-label="Xoá ảnh"
+                          disabled={pending}
+                          onClick={() => run(() => deleteFileAction(f.id))}
+                          className="ml-0.5 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-destructive"
+                        >
+                          <X className="size-3" />
+                        </button>
+                      </div>
                     )
                   })}
                 </div>
@@ -369,6 +387,7 @@ export function StayDetail({
       </div>
 
       <ChangeRoomDialog
+        key={stay.roomId}
         open={changeRoomOpen}
         onOpenChange={setChangeRoomOpen}
         stayId={stay.id}
@@ -376,6 +395,7 @@ export function StayDetail({
         rooms={facilityRooms}
       />
       <EditStayDatesDialog
+        key={`${stay.checkInDate}-${stay.checkOutDate}`}
         open={editDatesOpen}
         onOpenChange={setEditDatesOpen}
         stayId={stay.id}
@@ -402,7 +422,11 @@ export function StayDetail({
             </div>
             <div className="space-y-1.5">
               <Label>Loại giấy tờ</Label>
-              <Select value={gIdType} onValueChange={(v) => v && setGIdType(v as GuestIdType)}>
+              <Select
+                value={gIdType}
+                items={GUEST_ID_TYPES.map((t) => ({ value: t, label: GUEST_ID_TYPE_LABELS[t] }))}
+                onValueChange={(v) => v && setGIdType(v as GuestIdType)}
+              >
                 <SelectTrigger className="h-9 w-full">
                   <SelectValue />
                 </SelectTrigger>

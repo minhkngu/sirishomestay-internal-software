@@ -342,9 +342,23 @@ export async function getTomorrowUnnotifiedCount(db: DB, ctx: AccessContext, tod
   return rows.length
 }
 
+async function assertValidAssignee(db: DB, assignedTo: string | null | undefined) {
+  if (!assignedTo) return
+  const [user] = await db
+    .select({ id: userProfiles.id })
+    .from(userProfiles)
+    .where(and(eq(userProfiles.id, assignedTo), eq(userProfiles.isActive, true)))
+  if (!user) {
+    throw new ValidationError('Nhân viên phụ trách không hợp lệ', {
+      assignedTo: 'Nhân viên không tồn tại hoặc đã bị khoá',
+    })
+  }
+}
+
 export async function createManualHousekeepingTask(db: DB, ctx: AccessContext, rawInput: unknown) {
   const input = parseWithValidation(createManualTaskSchema, rawInput)
   assertCan(ctx, 'housekeeping', input.facilityId)
+  await assertValidAssignee(db, input.assignedTo)
 
   const [room] = await db
     .select({ id: rooms.id, code: rooms.code })
@@ -409,11 +423,16 @@ export async function updateHousekeepingTask(db: DB, ctx: AccessContext, rawInpu
   const [task] = await db.select().from(housekeepingTasks).where(eq(housekeepingTasks.id, input.taskId))
   if (!task) throw new NotFoundError()
 
-  if (input.status === 'done' || input.assignedTo !== undefined) {
+  if (
+    input.status === 'done' ||
+    (task.status === 'done' && input.status !== undefined) ||
+    input.assignedTo !== undefined
+  ) {
     assertCan(ctx, 'housekeeping', task.facilityId)
   } else {
     assertCanAccessHousekeeping(ctx, task.facilityId)
   }
+  await assertValidAssignee(db, input.assignedTo)
 
   const patch: Partial<typeof housekeepingTasks.$inferInsert> = {
     updatedAt: new Date(),

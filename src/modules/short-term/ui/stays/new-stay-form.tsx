@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Plus, Trash2 } from 'lucide-react'
 import { DateField } from '@/components/date-field'
@@ -39,8 +39,8 @@ type GuestDraft = {
   visaFile: File | null
 }
 
-const emptyGuest = (idx: number): GuestDraft => ({
-  key: `g-${idx}-${Date.now()}`,
+const emptyGuest = (key: string): GuestDraft => ({
+  key,
   fullName: '',
   nationality: '',
   phone: '',
@@ -73,7 +73,9 @@ export function NewStayForm({
   const [contactChannel, setContactChannel] = useState<ContactChannel>('zalo')
   const [contactHandle, setContactHandle] = useState('')
   const [note, setNote] = useState('')
-  const [guests, setGuests] = useState<GuestDraft[]>([emptyGuest(0)])
+  const nextGuestId = useRef(1)
+  const [guests, setGuests] = useState<GuestDraft[]>(() => [emptyGuest('g-0')])
+  const [createdStay, setCreatedStay] = useState<{ id: string; guestIds: string[] } | null>(null)
 
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -98,36 +100,41 @@ export function NewStayForm({
     setPending(true)
     setError(null)
     try {
-      const res = await createShortTermStayAction({
-        facilityId,
-        roomId,
-        checkInDate,
-        checkOutDate,
-        contactChannel,
-        contactHandle,
-        note,
-        guests: guests.map((g, idx) => ({
-          isPrimary: idx === 0,
-          fullName: g.fullName,
-          nationality: g.nationality,
-          phone: g.phone,
-          email: g.email,
-          idType: g.idType,
-          idNumber: g.idNumber,
-          isVisaFree: g.isVisaFree,
-          visaExpiry: g.isVisaFree ? null : g.visaExpiry || null,
-        })),
-      })
+      let target = createdStay
+      if (!target) {
+        const res = await createShortTermStayAction({
+          facilityId,
+          roomId,
+          checkInDate,
+          checkOutDate,
+          contactChannel,
+          contactHandle,
+          note,
+          guests: guests.map((g, idx) => ({
+            isPrimary: idx === 0,
+            fullName: g.fullName,
+            nationality: g.nationality,
+            phone: g.phone,
+            email: g.email,
+            idType: g.idType,
+            idNumber: g.idNumber,
+            isVisaFree: g.isVisaFree,
+            visaExpiry: g.isVisaFree ? null : g.visaExpiry || null,
+          })),
+        })
 
-      if (!res.ok) {
-        setError(res.error)
-        setPending(false)
-        return
+        if (!res.ok) {
+          setError(res.error)
+          setPending(false)
+          return
+        }
+        target = res.data
+        setCreatedStay(target)
       }
 
       const uploadJobs: Promise<unknown>[] = []
       guests.forEach((g, idx) => {
-        const guestId = res.data.guestIds[idx]
+        const guestId = target.guestIds[idx]
         if (!guestId) return
         if (g.idFrontFile) {
           uploadJobs.push(
@@ -151,7 +158,7 @@ export function NewStayForm({
 
       router.refresh()
       if (inModal) router.back()
-      else router.push(`/short-term-guests/${res.data.id}`)
+      else router.push(`/short-term-guests/${target.id}`)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không thể lưu hồ sơ khách ngắn hạn')
     } finally {
@@ -164,7 +171,11 @@ export function NewStayForm({
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="space-y-1.5">
           <Label>Cơ sở</Label>
-          <Select value={facilityId} onValueChange={(v) => v && handleFacilityChange(v)}>
+          <Select
+            value={facilityId}
+            items={facilities.map((f) => ({ value: f.id, label: f.name }))}
+            onValueChange={(v) => v && handleFacilityChange(v)}
+          >
             <SelectTrigger className="h-9 w-full">
               <SelectValue placeholder="Chọn cơ sở" />
             </SelectTrigger>
@@ -179,7 +190,11 @@ export function NewStayForm({
         </div>
         <div className="space-y-1.5">
           <Label>Phòng</Label>
-          <Select value={roomId} onValueChange={(v) => v && setRoomId(v)}>
+          <Select
+            value={roomId}
+            items={facilityRooms.map((r) => ({ value: r.id, label: `Phòng ${r.code}` }))}
+            onValueChange={(v) => v && setRoomId(v)}
+          >
             <SelectTrigger className="h-9 w-full">
               <SelectValue placeholder="Chọn phòng" />
             </SelectTrigger>
@@ -196,7 +211,11 @@ export function NewStayForm({
         <DateField id="st-checkout" label="Ngày trả phòng" value={checkOutDate} onValueChange={setCheckOutDate} />
         <div className="space-y-1.5">
           <Label>Kênh nhắn tin</Label>
-          <Select value={contactChannel} onValueChange={(v) => v && setContactChannel(v as ContactChannel)}>
+          <Select
+            value={contactChannel}
+            items={CONTACT_CHANNELS.map((c) => ({ value: c, label: CONTACT_CHANNEL_LABELS[c] }))}
+            onValueChange={(v) => v && setContactChannel(v as ContactChannel)}
+          >
             <SelectTrigger className="h-9 w-full">
               <SelectValue />
             </SelectTrigger>
@@ -238,7 +257,10 @@ export function NewStayForm({
             type="button"
             variant="outline"
             size="sm"
-            onClick={() => setGuests((prev) => [...prev, emptyGuest(prev.length)])}
+            onClick={() => {
+              const id = `g-${nextGuestId.current++}`
+              setGuests((prev) => [...prev, emptyGuest(id)])
+            }}
           >
             <Plus className="mr-1 size-4" /> Thêm khách
           </Button>
@@ -282,7 +304,11 @@ export function NewStayForm({
               </div>
               <div className="space-y-1.5">
                 <Label>Loại giấy tờ</Label>
-                <Select value={g.idType} onValueChange={(v) => v && updateGuest(g.key, { idType: v as GuestIdType })}>
+                <Select
+                  value={g.idType}
+                  items={GUEST_ID_TYPES.map((t) => ({ value: t, label: GUEST_ID_TYPE_LABELS[t] }))}
+                  onValueChange={(v) => v && updateGuest(g.key, { idType: v as GuestIdType })}
+                >
                   <SelectTrigger className="h-9 w-full">
                     <SelectValue />
                   </SelectTrigger>

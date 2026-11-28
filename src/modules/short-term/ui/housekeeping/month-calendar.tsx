@@ -3,15 +3,18 @@
 import { useMemo, useState } from 'react'
 import {
   DndContext,
+  DragOverlay,
   PointerSensor,
   TouchSensor,
   closestCenter,
-  useDraggable,
   useDroppable,
   useSensor,
   useSensors,
   type DragEndEvent,
+  type DragStartEvent,
 } from '@dnd-kit/core'
+import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
 import { AlertTriangle, CheckCircle2, XCircle } from 'lucide-react'
 import { todayVN } from '@/domain/dates'
 import { cn } from '@/lib/utils'
@@ -40,27 +43,9 @@ function buildMonthGrid(month: string): { date: string; inMonth: boolean }[] {
   return cells
 }
 
-function TaskCard({ task, canDrag, onClick }: { task: HousekeepingTaskItem; canDrag: boolean; onClick: () => void }) {
-  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
-    id: task.id,
-    disabled: !canDrag,
-    data: { task },
-  })
-
-  const style = transform ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)` } : undefined
-
+function TaskCardBody({ task }: { task: HousekeepingTaskItem }) {
   return (
-    <div
-      ref={setNodeRef}
-      style={style}
-      {...(canDrag ? { ...attributes, ...listeners } : {})}
-      onClick={onClick}
-      className={cn(
-        'cursor-pointer rounded-lg border px-2 py-1.5 text-left text-xs transition hover:ring-1 hover:ring-primary/40',
-        STATUS_STYLE[task.status],
-        isDragging && 'opacity-50 ring-2 ring-primary',
-      )}
-    >
+    <>
       <div className="flex items-center justify-between gap-1 font-semibold">
         <span>P.{task.roomCode}</span>
         {task.status === 'done' && <CheckCircle2 className="size-3.5 shrink-0 text-emerald-600" />}
@@ -74,6 +59,43 @@ function TaskCard({ task, canDrag, onClick }: { task: HousekeepingTaskItem; canD
           <span>Đổi P.{task.staleRoomChangeWarning.newRoomCode}</span>
         </div>
       )}
+    </>
+  )
+}
+
+function SortableTaskCard({
+  task,
+  canDrag,
+  onClick,
+}: {
+  task: HousekeepingTaskItem
+  canDrag: boolean
+  onClick: () => void
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: task.id,
+    disabled: !canDrag,
+    data: { task },
+  })
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+  }
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      {...(canDrag ? { ...attributes, ...listeners } : {})}
+      onClick={onClick}
+      className={cn(
+        'cursor-pointer rounded-lg border px-2 py-1.5 text-left text-xs transition hover:ring-1 hover:ring-primary/40',
+        STATUS_STYLE[task.status],
+        isDragging && 'opacity-30',
+      )}
+    >
+      <TaskCardBody task={task} />
     </div>
   )
 }
@@ -116,11 +138,13 @@ function DayCell({
         </span>
         {tasks.length > 0 && <span className="text-[11px] text-muted-foreground tabular-nums">{tasks.length}</span>}
       </div>
-      <div className="space-y-1">
-        {tasks.map((t) => (
-          <TaskCard key={t.id} task={t} canDrag={canDrag} onClick={() => onSelectTask(t)} />
-        ))}
-      </div>
+      <SortableContext items={tasks.map((t) => t.id)} strategy={verticalListSortingStrategy}>
+        <div className="space-y-1">
+          {tasks.map((t) => (
+            <SortableTaskCard key={t.id} task={t} canDrag={canDrag} onClick={() => onSelectTask(t)} />
+          ))}
+        </div>
+      </SortableContext>
     </div>
   )
 }
@@ -141,6 +165,7 @@ export function MonthCalendar({
   const today = todayVN()
   const cells = buildMonthGrid(month)
   const [mobileSelectedDate, setMobileSelectedDate] = useState(today.startsWith(month) ? today : `${month}-01`)
+  const [activeId, setActiveId] = useState<string | null>(null)
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -160,25 +185,43 @@ export function MonthCalendar({
     return map
   }, [tasks])
 
+  function handleDragStart(event: DragStartEvent) {
+    setActiveId(String(event.active.id))
+  }
+
   function handleDragEnd(event: DragEndEvent) {
+    setActiveId(null)
     const { active, over } = event
     if (!over) return
     const taskId = String(active.id)
     const overId = String(over.id)
-    if (!overId.startsWith('day:')) return
-    const targetDate = overId.slice(4)
     const currentTask = tasks.find((t) => t.id === taskId)
-    if (!currentTask || currentTask.scheduledDate === targetDate) return
-    const nextOrder = tasksByDate.get(targetDate)?.length ?? 0
-    onMoveTask(taskId, targetDate, nextOrder)
+    if (!currentTask) return
+
+    if (overId.startsWith('day:')) {
+      const targetDate = overId.slice(4)
+      if (currentTask.scheduledDate === targetDate) return
+      const nextOrder = tasksByDate.get(targetDate)?.length ?? 0
+      onMoveTask(taskId, targetDate, nextOrder)
+      return
+    }
+
+    const overTask = tasks.find((t) => t.id === overId)
+    if (!overTask || overTask.id === currentTask.id) return
+    const targetList = tasksByDate.get(overTask.scheduledDate) ?? []
+    const overIdx = targetList.findIndex((t) => t.id === overTask.id)
+    const nextOrder = overIdx >= 0 ? overIdx : targetList.length
+    if (currentTask.scheduledDate === overTask.scheduledDate && currentTask.sortOrder === nextOrder) return
+    onMoveTask(taskId, overTask.scheduledDate, nextOrder)
   }
 
+  const activeTask = activeId ? (tasks.find((t) => t.id === activeId) ?? null) : null
   const mobileTasks = tasksByDate.get(mobileSelectedDate) ?? []
 
   return (
     <>
-      <div className="hidden overflow-hidden rounded-2xl border border-border/70 bg-card lg:block">
-        <div className="grid grid-cols-7 border-b border-border/70 bg-muted/30">
+      <div className="hidden rounded-2xl border border-border/70 bg-card lg:block">
+        <div className="grid grid-cols-7 rounded-t-2xl border-b border-border/70 bg-muted/30">
           {WEEKDAYS.map((d) => (
             <div
               key={d}
@@ -188,7 +231,14 @@ export function MonthCalendar({
             </div>
           ))}
         </div>
-        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+        <DndContext
+          id="housekeeping-calendar"
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          onDragStart={handleDragStart}
+          onDragEnd={handleDragEnd}
+          onDragCancel={() => setActiveId(null)}
+        >
           <div className="grid grid-cols-7">
             {cells.map((c) => (
               <DayCell
@@ -202,6 +252,18 @@ export function MonthCalendar({
               />
             ))}
           </div>
+          <DragOverlay>
+            {activeTask ? (
+              <div
+                className={cn(
+                  'w-36 rounded-lg border px-2 py-1.5 text-left text-xs shadow-lg',
+                  STATUS_STYLE[activeTask.status],
+                )}
+              >
+                <TaskCardBody task={activeTask} />
+              </div>
+            ) : null}
+          </DragOverlay>
         </DndContext>
       </div>
 
