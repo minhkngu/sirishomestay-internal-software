@@ -3,6 +3,7 @@ import {
   detectStaleRoomChangeTasks,
   generateExtensionCleaningDates,
   generateInitialCleaningDates,
+  monthGridRange,
   renderHousekeepingMessage,
 } from '@/modules/short-term/domain/housekeeping-schedule'
 
@@ -139,5 +140,11 @@ describe('mẫu tin nhắn báo lịch dọn', () => {
       cleaningDate: '2026-11-29',
     })
     expect(msg).toBe('Phòng 201 - Minh ngày 29/11/2026')
+  })
+})
+
+describe('lưới lịch tháng', () => {
+  it('trả về đủ ngày đầu/cuối tuần chứa ngày 1 và ngày cuối tháng', () => {
+    expect(monthGridRange('2026-11')).toEqual({ start: '2026-10-26', end: '2026-12-06' })
   })
 })

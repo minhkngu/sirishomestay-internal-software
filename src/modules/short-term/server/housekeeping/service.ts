@@ -11,7 +11,7 @@ import {
 } from '@/db'
 import type { DB } from '@/db/client'
 import { assertCan, can, facilityScope, ForbiddenError, NotFoundError, type AccessContext } from '@/domain/access'
-import { addDays, daysInMonth, todayVN } from '@/domain/dates'
+import { addDays, todayVN } from '@/domain/dates'
 import { ValidationError } from '@/domain/errors'
 import { getSettings, recordAudit } from '@/modules/platform'
 import type { HousekeepingStatus } from '../../domain/constants'
@@ -19,6 +19,7 @@ import {
   detectStaleRoomChangeTasks,
   generateExtensionCleaningDates,
   generateInitialCleaningDates,
+  monthGridRange,
   type StaleCheckStay,
   type StaleRoomChangeWarning,
 } from '../../domain/housekeeping-schedule'
@@ -236,8 +237,7 @@ export async function listHousekeepingMonth(db: DB, ctx: AccessContext, rawInput
   const scope = facilityScope(ctx)
   if (scope !== 'all' && scope.length === 0) return { tasks: [], assignees: [] }
 
-  const start = `${input.month}-01`
-  const end = `${input.month}-${String(daysInMonth(input.month)).padStart(2, '0')}`
+  const { start, end } = monthGridRange(input.month)
 
   const conds = [
     gte(housekeepingTasks.scheduledDate, start),

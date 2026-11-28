@@ -1,6 +1,19 @@
 import { addDays, formatDateVN } from '@/domain/dates'
 import { HOUSEKEEPING_INTERVAL_DAYS, type HousekeepingStatus } from './constants'
 
+/** Trả về ngày đầu (Thứ 2) và ngày cuối (Chủ nhật) của lưới 42 ô lịch tháng `YYYY-MM`. */
+export function monthGridRange(month: string): { start: string; end: string } {
+  const [y, m] = month.split('-').map(Number)
+  const first = new Date(Date.UTC(y, m - 1, 1))
+  const startDow = (first.getUTCDay() + 6) % 7 // T2 = 0 .. CN = 6
+  const startDt = new Date(Date.UTC(y, m - 1, 1 - startDow))
+  const endDt = new Date(startDt.getTime() + 41 * 86400000)
+  return {
+    start: startDt.toISOString().slice(0, 10),
+    end: endDt.toISOString().slice(0, 10),
+  }
+}
+
 /** Sinh các ngày dọn phòng định kỳ (mỗi 4 ngày từ check-in, không tạo vào ngày check-out). */
 export function generateInitialCleaningDates(checkInDate: string, checkOutDate: string): string[] {
   const dates: string[] = []
