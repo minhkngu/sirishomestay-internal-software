@@ -18,7 +18,7 @@ Repo là **Modular monolith**: mỗi mảng nghiệp vụ là một module ở `
 | 3 | `assets` | tài sản, kho, chuyển tài sản |
 | 3 | `meters` | đồng hồ (mỗi phòng có sẵn điện, nước — mục 4), loại đồng hồ, chỉ số và lịch sử chỉ số |
 | 4 | `leasing` | cọc, hợp đồng, phụ lục, bàn giao, sổ cọc, phí phát sinh, hoá đơn (hàng loạt, hoá đơn lẻ, hoá đơn đầu giữ chỉ số riêng), thu tiền, sự cố |
-| 4 | `short-term` | lượt lưu trú ngắn hạn, hồ sơ khách ngắn hạn (tách riêng với `tenants`), lịch dọn phòng chu kỳ 4 ngày, lịch dọn ngày mai |
+| 4 | `short-term` | lượt lưu trú ngắn hạn, hồ sơ khách ngắn hạn (tách riêng với `tenants`), lịch dọn phòng chu kỳ 4 ngày, lịch dọn ngày mai, quỹ tiền mặt ngắn hạn & hoàn ứng nhân viên |
 | 5 | `import` | nhập Excel |
 | 5 | `dashboard` | nhắc việc |
 | 5 | `cashbook` | sổ Thu chi (sở hữu bảng `expenses`) |

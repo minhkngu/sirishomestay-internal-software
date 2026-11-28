@@ -10,6 +10,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { AmenitySettings, FeeSettings, type AmenityRow } from '@/modules/facilities/ui'
 import { MeterTypeSettings, type MeterTypeRow } from '@/modules/meters/ui'
+import type { CashCategoryRow } from '@/modules/short-term'
+import { CashCategorySettings } from '@/modules/short-term/ui'
 import { Msg, useRun } from '@/components/use-run'
 import { updateSettingsAction } from '@/modules/platform/actions'
 import type { Settings } from '@/modules/platform'
@@ -35,6 +37,7 @@ type Props = {
   feeTypes: FeeT[]
   amenities: AmenityRow[]
   meterTypes: MeterTypeRow[]
+  cashCategories: CashCategoryRow[]
 }
 
 function GeneralTab({ s }: { s: Settings }) {
@@ -198,6 +201,7 @@ export function SettingsTabs({
   defaults,
   amenities,
   meterTypes,
+  cashCategories,
 }: Props) {
   return (
     <Tabs defaultValue="general">
@@ -206,6 +210,7 @@ export function SettingsTabs({
         <TabsTrigger value="fees">Phí dịch vụ</TabsTrigger>
         <TabsTrigger value="meter-types">Loại đồng hồ</TabsTrigger>
         <TabsTrigger value="amenities">Tiện ích</TabsTrigger>
+        <TabsTrigger value="short-term-cash">Quỹ ngắn hạn</TabsTrigger>
         <TabsTrigger value="bank">Tài khoản nhận tiền</TabsTrigger>
       </TabsList>
       <TabsContent value="general">
@@ -216,6 +221,9 @@ export function SettingsTabs({
       </TabsContent>
       <TabsContent value="amenities">
         <AmenitySettings amenities={amenities} />
+      </TabsContent>
+      <TabsContent value="short-term-cash">
+        <CashCategorySettings categories={cashCategories} />
       </TabsContent>
       <TabsContent value="bank">
         <BankAccountTab settings={settings} />

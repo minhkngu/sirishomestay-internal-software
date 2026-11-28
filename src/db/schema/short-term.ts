@@ -88,3 +88,61 @@ export const housekeepingTasks = pgTable(
     index('housekeeping_tasks_stay_date_idx').on(t.stayId, t.scheduledDate),
   ],
 )
+
+export const shortTermCashCategories = pgTable(
+  'short_term_cash_categories',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    direction: text('direction').$type<'in' | 'out'>().notNull(),
+    name: text('name').notNull(),
+    sortOrder: integer('sort_order').notNull().default(0),
+    isActive: boolean('is_active').notNull().default(true),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check('short_term_cash_categories_direction_check', sql`${t.direction} in ('in','out')`),
+    index('short_term_cash_categories_dir_sort_idx').on(t.direction, t.sortOrder),
+  ],
+)
+
+export const shortTermCashTransactions = pgTable(
+  'short_term_cash_transactions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    kind: text('kind').$type<'cash_in' | 'cash_out' | 'staff_advance' | 'fund_topup' | 'fund_withdraw'>().notNull(),
+    amount: integer('amount').notNull(),
+    occurredOn: date('occurred_on', { mode: 'string' }).notNull(),
+    facilityId: uuid('facility_id').references(() => facilities.id, { onDelete: 'restrict' }),
+    roomId: uuid('room_id').references(() => rooms.id, { onDelete: 'set null' }),
+    stayId: uuid('stay_id').references(() => shortTermStays.id, { onDelete: 'set null' }),
+    categoryId: uuid('category_id').references(() => shortTermCashCategories.id, { onDelete: 'restrict' }),
+    note: text('note').notNull().default(''),
+    advancedByUserId: uuid('advanced_by_user_id').references(() => userProfiles.id, { onDelete: 'set null' }),
+    reimbursedAt: timestamp('reimbursed_at', { withTimezone: true }),
+    reimbursedOn: date('reimbursed_on', { mode: 'string' }),
+    reimbursedBy: uuid('reimbursed_by').references(() => userProfiles.id, { onDelete: 'set null' }),
+    reimbursementMethod: text('reimbursement_method').$type<'external' | 'cash_fund'>(),
+    reimbursementNote: text('reimbursement_note').notNull().default(''),
+    recordedBy: uuid('recorded_by')
+      .notNull()
+      .references(() => userProfiles.id, { onDelete: 'restrict' }),
+    isDemo: boolean('is_demo').notNull().default(false),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check('short_term_cash_transactions_amount_check', sql`${t.amount} > 0`),
+    check(
+      'short_term_cash_transactions_kind_check',
+      sql`${t.kind} in ('cash_in','cash_out','staff_advance','fund_topup','fund_withdraw')`,
+    ),
+    check(
+      'short_term_cash_transactions_reimburse_method_check',
+      sql`${t.reimbursementMethod} is null or ${t.reimbursementMethod} in ('external','cash_fund')`,
+    ),
+    index('short_term_cash_tx_occurred_idx').on(t.occurredOn),
+    index('short_term_cash_tx_facility_occurred_idx').on(t.facilityId, t.occurredOn),
+    index('short_term_cash_tx_kind_reimbursed_idx').on(t.kind, t.reimbursedAt),
+  ],
+)

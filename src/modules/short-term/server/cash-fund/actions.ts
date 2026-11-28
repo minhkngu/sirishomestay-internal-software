@@ -1,0 +1,81 @@
+'use server'
+
+import '@/modules/registrations'
+
+import { revalidatePath } from 'next/cache'
+import { db } from '@/db/client'
+import { toActionResult } from '@/lib/action-result'
+import { getAccessContext } from '@/modules/platform'
+import {
+  createCashCategory,
+  createCashTransaction,
+  deleteCashTransaction,
+  reimburseStaffAdvance,
+  undoReimburseStaffAdvance,
+  updateCashCategory,
+  updateCashTransaction,
+} from './service'
+
+export async function createCashCategoryAction(input: unknown) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    const res = await createCashCategory(db, ctx, input)
+    revalidatePath('/settings')
+    revalidatePath('/short-term-cash')
+    return res
+  })
+}
+
+export async function updateCashCategoryAction(id: string, input: unknown) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    const res = await updateCashCategory(db, ctx, id, input)
+    revalidatePath('/settings')
+    revalidatePath('/short-term-cash')
+    return res
+  })
+}
+
+export async function createCashTransactionAction(input: unknown) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    const res = await createCashTransaction(db, ctx, input)
+    revalidatePath('/short-term-cash')
+    return res
+  })
+}
+
+export async function updateCashTransactionAction(id: string, input: unknown) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    const res = await updateCashTransaction(db, ctx, id, input)
+    revalidatePath('/short-term-cash')
+    return res
+  })
+}
+
+export async function reimburseStaffAdvanceAction(id: string, input: unknown) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    const res = await reimburseStaffAdvance(db, ctx, id, input)
+    revalidatePath('/short-term-cash')
+    return res
+  })
+}
+
+export async function undoReimburseStaffAdvanceAction(id: string) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    const res = await undoReimburseStaffAdvance(db, ctx, id)
+    revalidatePath('/short-term-cash')
+    return res
+  })
+}
+
+export async function deleteCashTransactionAction(id: string) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    await deleteCashTransaction(db, ctx, id)
+    revalidatePath('/short-term-cash')
+  })
+}

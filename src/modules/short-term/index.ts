@@ -27,3 +27,20 @@ export {
   type ActiveStayForHousekeeping,
   type HousekeepingTaskItem,
 } from './server/housekeeping/service'
+
+export {
+  listCashCategories,
+  createCashCategory,
+  updateCashCategory,
+  listCashFundStaff,
+  listCashFundOverview,
+  createCashTransaction,
+  updateCashTransaction,
+  reimburseStaffAdvance,
+  undoReimburseStaffAdvance,
+  deleteCashTransaction,
+  type CashCategoryRow,
+  type CashTransactionItem,
+  type CashFundStaffItem,
+  type CashFundOverview,
+} from './server/cash-fund/service'

@@ -9,6 +9,7 @@ import {
   listFeeTypePrices,
 } from '@/modules/facilities'
 import { listMeterTypes } from '@/modules/meters'
+import { listCashCategories } from '@/modules/short-term'
 import { SettingsTabs } from './settings-tabs'
 
 export default async function SettingsPage() {
@@ -21,16 +22,18 @@ export default async function SettingsPage() {
 }
 
 async function Settings({ ctx }: { ctx: Awaited<ReturnType<typeof getAccessContext>> }) {
-  const [settings, facilities, units, feeTypes, prices, defaults, amenities, meterTypes] = await Promise.all([
-    getSettings(db),
-    listFacilities(db, ctx),
-    listFeeUnits(db),
-    listFeeTypes(db, ctx, { includeArchived: true }),
-    listFeeTypePrices(db, ctx),
-    listFeeDefaults(db, ctx),
-    listAmenities(db, ctx, { includeArchived: true }),
-    listMeterTypes(db),
-  ])
+  const [settings, facilities, units, feeTypes, prices, defaults, amenities, meterTypes, cashCategories] =
+    await Promise.all([
+      getSettings(db),
+      listFacilities(db, ctx),
+      listFeeUnits(db),
+      listFeeTypes(db, ctx, { includeArchived: true }),
+      listFeeTypePrices(db, ctx),
+      listFeeDefaults(db, ctx),
+      listAmenities(db, ctx, { includeArchived: true }),
+      listMeterTypes(db),
+      listCashCategories(db, ctx, { includeInactive: true }),
+    ])
   return (
     <div className="space-y-4">
       <h1 className="text-xl font-semibold">Cài đặt</h1>
@@ -43,6 +46,7 @@ async function Settings({ ctx }: { ctx: Awaited<ReturnType<typeof getAccessConte
         feeTypes={feeTypes}
         prices={prices}
         facilities={facilities.map((f) => ({ id: f.id, name: f.name }))}
+        cashCategories={cashCategories}
       />
     </div>
   )

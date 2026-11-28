@@ -330,6 +330,13 @@
       "when": 1795845454357,
       "tag": "0046_busy_power_man",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1795853466349,
+      "tag": "0047_absurd_vermin",
+      "breakpoints": true
     }
   ]
 }

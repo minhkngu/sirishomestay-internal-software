@@ -48,3 +48,30 @@ export const HOUSEKEEPING_STATUS_LABELS: Record<HousekeepingStatus, string> = {
   done: 'Đã dọn',
   declined: 'Không dọn',
 }
+
+export const CASH_CATEGORY_DIRECTIONS = ['in', 'out'] as const
+export type CashCategoryDirection = (typeof CASH_CATEGORY_DIRECTIONS)[number]
+
+export const CASH_CATEGORY_DIRECTION_LABELS: Record<CashCategoryDirection, string> = {
+  in: 'Thu tiền mặt',
+  out: 'Chi tiền mặt',
+}
+
+export const CASH_TRANSACTION_KINDS = ['cash_in', 'cash_out', 'staff_advance', 'fund_topup', 'fund_withdraw'] as const
+export type CashTransactionKind = (typeof CASH_TRANSACTION_KINDS)[number]
+
+export const CASH_TRANSACTION_KIND_LABELS: Record<CashTransactionKind, string> = {
+  cash_in: 'Thu tiền mặt',
+  cash_out: 'Chi từ quỹ',
+  staff_advance: 'NV ứng tiền',
+  fund_topup: 'Nạp quỹ',
+  fund_withdraw: 'Rút / nộp quỹ',
+}
+
+export const REIMBURSEMENT_METHODS = ['external', 'cash_fund'] as const
+export type ReimbursementMethod = (typeof REIMBURSEMENT_METHODS)[number]
+
+export const REIMBURSEMENT_METHOD_LABELS: Record<ReimbursementMethod, string> = {
+  external: 'Hoàn ngoài quỹ / chuyển khoản',
+  cash_fund: 'Hoàn từ quỹ tiền mặt',
+}

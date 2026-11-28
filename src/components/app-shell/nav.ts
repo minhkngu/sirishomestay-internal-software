@@ -1,5 +1,6 @@
 import {
   AlertTriangle,
+  Banknote,
   BellRing,
   Boxes,
   Building2,
@@ -65,6 +66,13 @@ export const NAV_ITEMS: NavItem[] = [
     icon: CalendarCheck,
     section: 'short_term',
     requires: ['housekeeping', 'short_term_guests'],
+  },
+  {
+    href: '/short-term-cash',
+    label: 'Quỹ tiền mặt',
+    icon: Banknote,
+    section: 'short_term',
+    requires: 'short_term_cash',
   },
 
   { href: '/users', label: 'Người dùng', icon: UserCog, section: 'system', requires: 'settings' },
