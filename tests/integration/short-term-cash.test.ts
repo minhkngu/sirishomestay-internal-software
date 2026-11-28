@@ -4,13 +4,16 @@ import type { DB } from '@/db/client'
 import { ForbiddenError, NotFoundError, type AccessContext } from '@/domain/access'
 import { ValidationError } from '@/domain/errors'
 import {
+  collectBoxCash,
   createCashCategory,
   createCashTransaction,
   deleteCashTransaction,
   listCashCategories,
   listCashFundOverview,
   reimburseStaffAdvance,
+  returnCashChange,
   undoReimburseStaffAdvance,
+  undoReturnCashChange,
   updateCashCategory,
   updateCashTransaction,
 } from '@/modules/short-term/server/cash-fund/service'
@@ -214,5 +217,78 @@ describe('short-term cash fund integration', () => {
     await deleteCashTransaction(db, adminCtx(), withdraw.id)
     ov = await listCashFundOverview(db, adminCtx(), { month: '2026-11' })
     expect(ov.summary.currentBalance).toBe(5_550_000)
+  })
+
+  it('xử lý tiền trong hộp (in_box) và thối tiền cho khách (từ hộp / từ quỹ / NV ứng)', async () => {
+    const cats = await listCashCategories(db, adminCtx())
+    const inCat = cats.find((c) => c.direction === 'in')!
+
+    // 1. Khách bỏ 500k vào hộp, cần thối 100k -> quỹ chưa đổi, hộp = 500k, chờ thối = 100k
+    const tx1 = await createCashTransaction(db, staffCtx([f1]), {
+      kind: 'cash_in',
+      amount: 500_000,
+      occurredOn: '2026-11-28',
+      facilityId: f1,
+      categoryId: inCat.id,
+      fundStatus: 'in_box',
+      changeDueAmount: 100_000,
+    })
+
+    let ov = await listCashFundOverview(db, adminCtx(), { month: '2026-11' })
+    expect(ov.summary.currentBalance).toBe(0)
+    expect(ov.summary.inBoxTotal).toBe(500_000)
+    expect(ov.summary.pendingChangeTotal).toBe(100_000)
+
+    // Nộp từ hộp vào quỹ & trừ luôn tiền thối -> quỹ +400k, hộp 0, chờ thối 0
+    await collectBoxCash(db, adminCtx(), tx1.id, {
+      collectedOn: '2026-11-28',
+      deductChangeFromBox: true,
+    })
+    ov = await listCashFundOverview(db, adminCtx(), { month: '2026-11' })
+    expect(ov.summary.currentBalance).toBe(400_000)
+    expect(ov.summary.inBoxTotal).toBe(0)
+    expect(ov.summary.pendingChangeTotal).toBe(0)
+
+    // 2. Khách bỏ 500k vào hộp, cần thối 100k -> NV ứng tiền thối -> tự tạo khoản staff_advance
+    const tx2 = await createCashTransaction(db, staffCtx([f1]), {
+      kind: 'cash_in',
+      amount: 500_000,
+      occurredOn: '2026-11-28',
+      facilityId: f1,
+      categoryId: inCat.id,
+      fundStatus: 'in_box',
+      changeDueAmount: 100_000,
+    })
+
+    const returned = await returnCashChange(db, staffCtx([f1]), tx2.id, {
+      method: 'staff_advance',
+      staffUserId: STAFF_ID,
+      returnedOn: '2026-11-28',
+    })
+    expect(returned.changeReturnAdvanceTxId).toBeTruthy()
+
+    ov = await listCashFundOverview(db, adminCtx(), { month: '2026-11' })
+    expect(ov.summary.pendingAdvanceTotal).toBe(100_000)
+    expect(ov.summary.pendingChangeTotal).toBe(0)
+
+    // Nộp 500k từ hộp vào quỹ -> quỹ +500k = 900k
+    await collectBoxCash(db, adminCtx(), tx2.id, { collectedOn: '2026-11-28' })
+    ov = await listCashFundOverview(db, adminCtx(), { month: '2026-11' })
+    expect(ov.summary.currentBalance).toBe(900_000)
+
+    // Huỷ thối -> xoá luôn khoản staff_advance liên kết
+    await undoReturnCashChange(db, adminCtx(), tx2.id)
+    ov = await listCashFundOverview(db, adminCtx(), { month: '2026-11' })
+    expect(ov.summary.pendingAdvanceTotal).toBe(0)
+    expect(ov.summary.pendingChangeTotal).toBe(100_000)
+
+    // Thối từ quỹ tiền mặt -> trừ 100k còn 800k
+    await returnCashChange(db, adminCtx(), tx2.id, {
+      method: 'cash_fund',
+      returnedOn: '2026-11-28',
+    })
+    ov = await listCashFundOverview(db, adminCtx(), { month: '2026-11' })
+    expect(ov.summary.currentBalance).toBe(800_000)
+    expect(ov.summary.pendingChangeTotal).toBe(0)
   })
 })

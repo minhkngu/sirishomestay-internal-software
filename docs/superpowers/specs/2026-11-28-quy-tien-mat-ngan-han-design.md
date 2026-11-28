@@ -80,3 +80,15 @@
 - **2 tab:**
   - **Sổ giao dịch:** Lọc theo tháng / tất cả, toà, loại giao dịch; bảng tổng hợp Thu / Chi / Ứng theo từng toà; bảng giao dịch kèm Sửa / Xoá / Hoàn tiền nhanh.
   - **Nhân viên ứng tiền:** Tổng hợp số tiền đang chờ hoàn theo từng nhân viên + danh sách lọc *Chờ hoàn* / *Đã hoàn* / *Tất cả*.
+
+---
+
+## 6. Tiền trong hộp (`in_box`) & tiền thối khách (`change_due_amount`)
+
+- Giao dịch `cash_in` có thêm:
+  - `fund_status`: `'in_fund'` (mặc định, cộng quỹ ngay) | `'in_box'` (khách bỏ hộp tại toà — chưa cộng vào tồn quỹ cho đến khi nhân viên xác nhận **Nộp vào quỹ**).
+  - `change_due_amount`: số tiền cần thối lại khách (`>= 0` và `< amount`).
+- Khi xác nhận **Đã thối tiền**:
+  - `cash_fund`: lấy tiền từ quỹ để thối (`-change_due_amount` vào quỹ).
+  - `staff_advance`: nhân viên tự ứng tiền túi thối cho khách — hệ thống tự tạo 1 giao dịch `staff_advance` liên kết để theo dõi hoàn lại cho nhân viên đó.
+  - `from_box`: trừ thẳng từ tiền trong hộp và nộp phần thực thu (`amount - change_due_amount`) vào quỹ.

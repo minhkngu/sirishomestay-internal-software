@@ -2,7 +2,17 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArrowDownLeft, ArrowUpRight, Banknote, CheckCircle2, Pencil, RotateCcw, Trash2, Wallet } from 'lucide-react'
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  Banknote,
+  CheckCircle2,
+  Inbox,
+  Pencil,
+  RotateCcw,
+  Trash2,
+  Wallet,
+} from 'lucide-react'
 import { MonthField } from '@/components/month-field'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -14,11 +24,16 @@ import { formatVND } from '@/domain/money'
 import {
   CASH_TRANSACTION_KINDS,
   CASH_TRANSACTION_KIND_LABELS,
+  CHANGE_RETURN_METHOD_LABELS,
   REIMBURSEMENT_METHOD_LABELS,
   type CashTransactionKind,
 } from '../../domain/constants'
 import { fundDeltaForTransaction } from '../../domain/cash-fund'
-import { deleteCashTransactionAction, undoReimburseStaffAdvanceAction } from '../../server/cash-fund/actions'
+import {
+  deleteCashTransactionAction,
+  undoReimburseStaffAdvanceAction,
+  undoReturnCashChangeAction,
+} from '../../server/cash-fund/actions'
 import type {
   CashCategoryRow,
   CashFundOverview,
@@ -26,7 +41,9 @@ import type {
   CashTransactionItem,
 } from '../../server/cash-fund/service'
 import type { ActiveStayForHousekeeping } from '../../server/housekeeping/service'
+import { CollectBoxDialog } from './collect-box-dialog'
 import { ReimburseDialog } from './reimburse-dialog'
+import { ReturnChangeDialog } from './return-change-dialog'
 import { TransactionDialog, type CashDialogMode } from './transaction-dialog'
 
 type FacilityOpt = { id: string; code: string; name: string }
@@ -77,6 +94,18 @@ export function CashFundPage({
     key: number
   }>({ open: false, advance: null, key: 0 })
 
+  const [collectTarget, setCollectTarget] = useState<{
+    open: boolean
+    tx: CashTransactionItem | null
+    key: number
+  }>({ open: false, tx: null, key: 0 })
+
+  const [changeTarget, setChangeTarget] = useState<{
+    open: boolean
+    tx: CashTransactionItem | null
+    key: number
+  }>({ open: false, tx: null, key: 0 })
+
   function openCreate(mode: CashDialogMode) {
     setTxDialog((prev) => ({ open: true, mode, editing: null, key: prev.key + 1 }))
   }
@@ -87,6 +116,14 @@ export function CashFundPage({
 
   function openReimburse(tx: CashTransactionItem) {
     setReimburseTarget((prev) => ({ open: true, advance: tx, key: prev.key + 1 }))
+  }
+
+  function openCollectBox(tx: CashTransactionItem) {
+    setCollectTarget((prev) => ({ open: true, tx, key: prev.key + 1 }))
+  }
+
+  function openReturnChange(tx: CashTransactionItem) {
+    setChangeTarget((prev) => ({ open: true, tx, key: prev.key + 1 }))
   }
 
   function handleMonthChange(nextMonth: string) {
@@ -116,6 +153,7 @@ export function CashFundPage({
   ]
 
   const { summary } = overview
+  const boxOrChangeCount = overview.pendingBoxOrChange.length
 
   return (
     <div className="space-y-5">
@@ -123,7 +161,7 @@ export function CashFundPage({
         <div>
           <h1 className="text-xl font-semibold">Quỹ tiền mặt ngắn hạn</h1>
           <p className="text-sm text-muted-foreground">
-            Quỹ chung mảng ngắn hạn — ghi nhận thu/chi theo từng toà và theo dõi nhân viên ứng tiền.
+            Quỹ chung mảng ngắn hạn — ghi nhận thu/chi theo từng toà, tiền trong hộp và nhân viên ứng tiền.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -150,11 +188,11 @@ export function CashFundPage({
             <Banknote className="size-4" />
           </div>
           <div className="mt-1.5 text-2xl font-semibold tabular-nums">{formatVND(summary.currentBalance)}đ</div>
-          <div className="mt-1 text-xs text-muted-foreground">Tính toàn thời gian</div>
+          <div className="mt-1 text-xs text-muted-foreground">Tiền thực có trong quỹ chung</div>
         </div>
 
         <div className="rounded-2xl border border-border/80 bg-card p-4">
-          <div className="text-xs font-medium text-muted-foreground">Thu tiền mặt</div>
+          <div className="text-xs font-medium text-muted-foreground">Thu đã vào quỹ</div>
           <div className="mt-1.5 text-2xl font-semibold text-emerald-600 tabular-nums dark:text-emerald-400">
             +{formatVND(summary.periodCashIn)}đ
           </div>
@@ -186,11 +224,42 @@ export function CashFundPage({
         </div>
       </div>
 
+      {/* Nhắc tiền trong hộp & tiền thối khách */}
+      {(summary.inBoxCount > 0 || summary.pendingChangeCount > 0) && (
+        <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-sky-300/80 bg-sky-50/70 px-4 py-2.5 text-sm dark:border-sky-800 dark:bg-sky-950/30">
+          <Inbox className="size-4 shrink-0 text-sky-600 dark:text-sky-400" />
+          {summary.inBoxCount > 0 && (
+            <span>
+              Đang trong hộp (chưa vào quỹ): <strong className="tabular-nums">{formatVND(summary.inBoxTotal)}đ</strong>{' '}
+              ({summary.inBoxCount} khoản)
+            </span>
+          )}
+          {summary.inBoxCount > 0 && summary.pendingChangeCount > 0 && <span className="text-muted-foreground">·</span>}
+          {summary.pendingChangeCount > 0 && (
+            <span>
+              Chưa thối lại khách:{' '}
+              <strong className="text-amber-700 tabular-nums dark:text-amber-400">
+                {formatVND(summary.pendingChangeTotal)}đ
+              </strong>{' '}
+              ({summary.pendingChangeCount} khoản)
+            </span>
+          )}
+        </div>
+      )}
+
       <Msg error={error} ok={ok} />
 
       <Tabs defaultValue="ledger">
         <TabsList>
           <TabsTrigger value="ledger">Sổ giao dịch</TabsTrigger>
+          <TabsTrigger value="box-change">
+            Hộp tiền &amp; Tiền thối
+            {boxOrChangeCount > 0 && (
+              <Badge variant="secondary" className="ml-1.5">
+                {boxOrChangeCount}
+              </Badge>
+            )}
+          </TabsTrigger>
           <TabsTrigger value="advances">
             Nhân viên ứng tiền
             {summary.pendingAdvanceCount > 0 && (
@@ -254,7 +323,7 @@ export function CashFundPage({
                 <thead className="border-b border-border/70 text-left">
                   <tr>
                     <th className="px-4 py-2 font-medium text-muted-foreground">Toà / cơ sở</th>
-                    <th className="px-4 py-2 text-right font-medium text-muted-foreground">Thu tiền mặt</th>
+                    <th className="px-4 py-2 text-right font-medium text-muted-foreground">Thu đã vào quỹ</th>
                     <th className="px-4 py-2 text-right font-medium text-muted-foreground">Chi từ quỹ</th>
                     <th className="px-4 py-2 text-right font-medium text-muted-foreground">NV ứng</th>
                     <th className="px-4 py-2 text-right font-medium text-muted-foreground">Chênh lệch quỹ</th>
@@ -292,9 +361,9 @@ export function CashFundPage({
               <thead className="border-b border-border/70 text-left">
                 <tr>
                   <th className="px-3 py-2.5 font-medium text-muted-foreground">Ngày</th>
-                  <th className="px-3 py-2.5 font-medium text-muted-foreground">Loại</th>
+                  <th className="px-3 py-2.5 font-medium text-muted-foreground">Loại &amp; trạng thái</th>
                   <th className="px-3 py-2.5 font-medium text-muted-foreground">Toà / Phòng / Khách</th>
-                  <th className="px-3 py-2.5 font-medium text-muted-foreground">Nội dung & ghi chú</th>
+                  <th className="px-3 py-2.5 font-medium text-muted-foreground">Nội dung &amp; ghi chú</th>
                   <th className="px-3 py-2.5 text-right font-medium text-muted-foreground">Số tiền</th>
                   <th className="px-3 py-2.5 text-right font-medium text-muted-foreground">Tác động quỹ</th>
                   <th className="px-3 py-2.5" />
@@ -313,12 +382,26 @@ export function CashFundPage({
                     return (
                       <tr key={t.id} className="border-t align-top">
                         <td className="px-3 py-2.5 whitespace-nowrap tabular-nums">{formatDateVN(t.occurredOn)}</td>
-                        <td className="px-3 py-2.5 whitespace-nowrap">
-                          <Badge variant={t.kind === 'staff_advance' && !t.reimbursedAt ? 'secondary' : 'outline'}>
-                            {CASH_TRANSACTION_KIND_LABELS[t.kind]}
-                          </Badge>
+                        <td className="px-3 py-2.5 space-y-1">
+                          <div className="flex flex-wrap gap-1">
+                            <Badge variant={t.kind === 'staff_advance' && !t.reimbursedAt ? 'secondary' : 'outline'}>
+                              {CASH_TRANSACTION_KIND_LABELS[t.kind]}
+                            </Badge>
+                            {t.kind === 'cash_in' && t.fundStatus === 'in_box' && (
+                              <Badge variant="secondary">Đang trong hộp</Badge>
+                            )}
+                            {t.kind === 'cash_in' && t.changeDueAmount > 0 && !t.changeReturnedAt && (
+                              <Badge variant="secondary">Chưa thối {formatVND(t.changeDueAmount)}đ</Badge>
+                            )}
+                          </div>
+                          {t.kind === 'cash_in' && t.changeDueAmount > 0 && t.changeReturnedAt && (
+                            <div className="text-xs text-muted-foreground">
+                              Đã thối {formatVND(t.changeDueAmount)}đ (
+                              {t.changeReturnMethod ? CHANGE_RETURN_METHOD_LABELS[t.changeReturnMethod] : ''})
+                            </div>
+                          )}
                           {t.kind === 'staff_advance' && (
-                            <div className="mt-1 text-xs text-muted-foreground">
+                            <div className="text-xs text-muted-foreground">
                               {t.reimbursedAt
                                 ? `Đã hoàn (${t.reimbursementMethod === 'cash_fund' ? 'Từ quỹ' : 'Ngoài quỹ'})`
                                 : `Chờ hoàn: ${t.advancedByName ?? 'NV'}`}
@@ -352,6 +435,39 @@ export function CashFundPage({
                         </td>
                         <td className="px-3 py-2.5 text-right whitespace-nowrap">
                           <div className="inline-flex items-center gap-1">
+                            {t.kind === 'cash_in' && t.fundStatus === 'in_box' && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                disabled={pending}
+                                onClick={() => openCollectBox(t)}
+                              >
+                                Nộp quỹ
+                              </Button>
+                            )}
+                            {t.kind === 'cash_in' && t.changeDueAmount > 0 && !t.changeReturnedAt && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                disabled={pending}
+                                onClick={() => openReturnChange(t)}
+                              >
+                                Thối tiền
+                              </Button>
+                            )}
+                            {t.kind === 'cash_in' && t.changeDueAmount > 0 && t.changeReturnedAt && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                disabled={pending}
+                                onClick={() => run(() => undoReturnCashChangeAction(t.id), 'Đã huỷ trạng thái đã thối')}
+                              >
+                                Huỷ thối
+                              </Button>
+                            )}
                             {t.kind === 'staff_advance' && !t.reimbursedAt && (
                               <Button
                                 type="button"
@@ -391,6 +507,87 @@ export function CashFundPage({
                       </tr>
                     )
                   })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </TabsContent>
+
+        <TabsContent value="box-change" className="space-y-4">
+          <div className="overflow-x-auto rounded-2xl border border-border/80 bg-card">
+            <table className="w-full text-[13px]">
+              <thead className="border-b border-border/70 text-left">
+                <tr>
+                  <th className="px-3 py-2.5 font-medium text-muted-foreground">Ngày</th>
+                  <th className="px-3 py-2.5 font-medium text-muted-foreground">Toà / Phòng / Khách</th>
+                  <th className="px-3 py-2.5 font-medium text-muted-foreground">Nội dung</th>
+                  <th className="px-3 py-2.5 text-right font-medium text-muted-foreground">Khách đưa</th>
+                  <th className="px-3 py-2.5 text-right font-medium text-muted-foreground">Cần thối</th>
+                  <th className="px-3 py-2.5 font-medium text-muted-foreground">Tình trạng</th>
+                  <th className="px-3 py-2.5" />
+                </tr>
+              </thead>
+              <tbody>
+                {overview.pendingBoxOrChange.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="px-4 py-8 text-center text-muted-foreground">
+                      Không có khoản nào đang trong hộp hoặc chưa thối tiền.
+                    </td>
+                  </tr>
+                ) : (
+                  overview.pendingBoxOrChange.map((t) => (
+                    <tr key={t.id} className="border-t align-top">
+                      <td className="px-3 py-2.5 whitespace-nowrap tabular-nums">{formatDateVN(t.occurredOn)}</td>
+                      <td className="px-3 py-2.5">
+                        <div className="font-medium">
+                          {t.facilityCode ? `${t.facilityCode}${t.roomCode ? ` · P.${t.roomCode}` : ''}` : 'Quỹ chung'}
+                        </div>
+                        {t.guestName && <div className="text-xs text-muted-foreground">{t.guestName}</div>}
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <div className="font-medium">{t.categoryName ?? 'Thu tiền mặt'}</div>
+                        {t.note && <div className="text-xs text-muted-foreground">{t.note}</div>}
+                      </td>
+                      <td className="px-3 py-2.5 text-right font-medium whitespace-nowrap tabular-nums">
+                        {formatVND(t.amount)}đ
+                      </td>
+                      <td className="px-3 py-2.5 text-right whitespace-nowrap tabular-nums">
+                        {t.changeDueAmount > 0 ? `${formatVND(t.changeDueAmount)}đ` : '—'}
+                      </td>
+                      <td className="px-3 py-2.5 space-y-1">
+                        {t.fundStatus === 'in_box' ? (
+                          <Badge variant="secondary">Chưa nộp vào quỹ</Badge>
+                        ) : (
+                          <Badge variant="outline">Đã vào quỹ</Badge>
+                        )}
+                        {t.changeDueAmount > 0 && !t.changeReturnedAt && (
+                          <div>
+                            <Badge variant="secondary">Chưa thối khách</Badge>
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                        <div className="inline-flex gap-1.5">
+                          {t.fundStatus === 'in_box' && (
+                            <Button type="button" size="sm" disabled={pending} onClick={() => openCollectBox(t)}>
+                              Nộp vào quỹ
+                            </Button>
+                          )}
+                          {t.changeDueAmount > 0 && !t.changeReturnedAt && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={pending}
+                              onClick={() => openReturnChange(t)}
+                            >
+                              Thối tiền
+                            </Button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))
                 )}
               </tbody>
             </table>
@@ -448,7 +645,7 @@ export function CashFundPage({
                   <th className="px-3 py-2.5 font-medium text-muted-foreground">Ngày ứng</th>
                   <th className="px-3 py-2.5 font-medium text-muted-foreground">Nhân viên</th>
                   <th className="px-3 py-2.5 font-medium text-muted-foreground">Toà / Phòng</th>
-                  <th className="px-3 py-2.5 font-medium text-muted-foreground">Nội dung & ghi chú</th>
+                  <th className="px-3 py-2.5 font-medium text-muted-foreground">Nội dung &amp; ghi chú</th>
                   <th className="px-3 py-2.5 text-right font-medium text-muted-foreground">Số tiền</th>
                   <th className="px-3 py-2.5 font-medium text-muted-foreground">Trạng thái</th>
                   <th className="px-3 py-2.5" />
@@ -541,6 +738,22 @@ export function CashFundPage({
         open={reimburseTarget.open}
         onOpenChange={(open) => setReimburseTarget((prev) => ({ ...prev, open }))}
         advance={reimburseTarget.advance}
+      />
+
+      <CollectBoxDialog
+        key={`collect-${collectTarget.key}`}
+        open={collectTarget.open}
+        onOpenChange={(open) => setCollectTarget((prev) => ({ ...prev, open }))}
+        tx={collectTarget.tx}
+      />
+
+      <ReturnChangeDialog
+        key={`change-${changeTarget.key}`}
+        open={changeTarget.open}
+        onOpenChange={(open) => setChangeTarget((prev) => ({ ...prev, open }))}
+        tx={changeTarget.tx}
+        staff={staff}
+        currentUserId={currentUserId}
       />
     </div>
   )

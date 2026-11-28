@@ -25,5 +25,8 @@ export {
   updateCashTransactionAction,
   reimburseStaffAdvanceAction,
   undoReimburseStaffAdvanceAction,
+  collectBoxCashAction,
+  returnCashChangeAction,
+  undoReturnCashChangeAction,
   deleteCashTransactionAction,
 } from './server/cash-fund/actions'

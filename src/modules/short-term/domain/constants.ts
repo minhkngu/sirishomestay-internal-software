@@ -75,3 +75,20 @@ export const REIMBURSEMENT_METHOD_LABELS: Record<ReimbursementMethod, string> = 
   external: 'Hoàn ngoài quỹ / chuyển khoản',
   cash_fund: 'Hoàn từ quỹ tiền mặt',
 }
+
+export const CASH_FUND_STATUSES = ['in_fund', 'in_box'] as const
+export type CashFundStatus = (typeof CASH_FUND_STATUSES)[number]
+
+export const CASH_FUND_STATUS_LABELS: Record<CashFundStatus, string> = {
+  in_fund: 'Đã vào quỹ',
+  in_box: 'Đang trong hộp',
+}
+
+export const CHANGE_RETURN_METHODS = ['cash_fund', 'staff_advance', 'from_box'] as const
+export type ChangeReturnMethod = (typeof CHANGE_RETURN_METHODS)[number]
+
+export const CHANGE_RETURN_METHOD_LABELS: Record<ChangeReturnMethod, string> = {
+  cash_fund: 'Lấy từ quỹ tiền mặt',
+  staff_advance: 'Nhân viên ứng tiền túi',
+  from_box: 'Trừ trực tiếp từ tiền trong hộp',
+}

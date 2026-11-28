@@ -17,7 +17,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea'
 import { Msg, useRun } from '@/components/use-run'
 import { todayVN } from '@/domain/dates'
-import type { CashTransactionKind } from '../../domain/constants'
+import { formatVND } from '@/domain/money'
+import type { CashFundStatus, CashTransactionKind } from '../../domain/constants'
 import { createCashTransactionAction, updateCashTransactionAction } from '../../server/cash-fund/actions'
 import type { CashCategoryRow, CashFundStaffItem, CashTransactionItem } from '../../server/cash-fund/service'
 import type { ActiveStayForHousekeeping } from '../../server/housekeeping/service'
@@ -72,6 +73,10 @@ export function TransactionDialog({
   const [stayId, setStayId] = useState<string>(() => editing?.stayId ?? '')
   const [categoryId, setCategoryId] = useState<string>(() => editing?.categoryId ?? '')
   const [advancedByUserId, setAdvancedByUserId] = useState<string>(() => editing?.advancedByUserId ?? currentUserId)
+  const [fundStatus, setFundStatus] = useState<CashFundStatus>(() => editing?.fundStatus ?? 'in_fund')
+  const [changeDueAmount, setChangeDueAmount] = useState<string>(() =>
+    editing && editing.changeDueAmount > 0 ? String(editing.changeDueAmount) : '',
+  )
   const [note, setNote] = useState(() => editing?.note ?? '')
 
   const isFundOp = kind === 'fund_topup' || kind === 'fund_withdraw'
@@ -137,6 +142,7 @@ export function TransactionDialog({
 
   function handleSubmit() {
     const parsedAmount = Number(amount)
+    const parsedChange = Number(changeDueAmount)
     const payload = {
       kind,
       amount: Number.isFinite(parsedAmount) ? parsedAmount : 0,
@@ -146,6 +152,8 @@ export function TransactionDialog({
       stayId: isFundOp ? null : stayId || null,
       categoryId: isFundOp ? null : effectiveCategoryId || null,
       advancedByUserId: kind === 'staff_advance' ? advancedByUserId || currentUserId : null,
+      fundStatus: kind === 'cash_in' ? fundStatus : 'in_fund',
+      changeDueAmount: kind === 'cash_in' && Number.isFinite(parsedChange) ? parsedChange : 0,
       note,
     }
     run(async () => {
@@ -192,6 +200,53 @@ export function TransactionDialog({
                   Nhân viên ứng tiền
                 </Button>
               </div>
+              {kind === 'cash_in' && (
+                <div className="space-y-3 rounded-xl border border-border/70 bg-muted/30 p-3">
+                  <div className="space-y-1.5">
+                    <Label>Tiền đang ở đâu</Label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={fundStatus === 'in_fund' ? 'default' : 'outline'}
+                        onClick={() => setFundStatus('in_fund')}
+                      >
+                        Đã bỏ vào quỹ
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={fundStatus === 'in_box' ? 'default' : 'outline'}
+                        onClick={() => setFundStatus('in_box')}
+                      >
+                        Đang trong hộp
+                      </Button>
+                    </div>
+                    {fundStatus === 'in_box' && (
+                      <p className="text-xs text-muted-foreground">
+                        Khách đã thanh toán nhưng chưa cộng vào tồn quỹ cho đến khi nhân viên xác nhận Nộp vào quỹ.
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="cash-change-due">Tiền cần thối lại khách (tuỳ chọn)</Label>
+                    <MoneyInput
+                      id="cash-change-due"
+                      placeholder="0 (để trống nếu khách đưa đủ)"
+                      disabled={!!editing?.changeReturnedAt}
+                      value={changeDueAmount}
+                      onValueChange={setChangeDueAmount}
+                    />
+                    {Number(changeDueAmount) > 0 && Number(amount) > Number(changeDueAmount) && (
+                      <p className="text-xs text-muted-foreground">
+                        Thực thu dự kiến sau khi thối: {formatVND(Number(amount) - Number(changeDueAmount))}đ
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )}
+
               {kind === 'staff_advance' && (
                 <p className="text-xs text-muted-foreground">
                   Khoản ứng không trừ vào số dư quỹ lúc phát sinh và sẽ vào danh sách Chờ hoàn cho nhân viên.
@@ -272,6 +327,53 @@ export function TransactionDialog({
                   </SelectContent>
                 </Select>
               </div>
+
+              {kind === 'cash_in' && (
+                <div className="space-y-3 rounded-xl border border-border/70 bg-muted/30 p-3">
+                  <div className="space-y-1.5">
+                    <Label>Tiền đang ở đâu</Label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={fundStatus === 'in_fund' ? 'default' : 'outline'}
+                        onClick={() => setFundStatus('in_fund')}
+                      >
+                        Đã bỏ vào quỹ
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={fundStatus === 'in_box' ? 'default' : 'outline'}
+                        onClick={() => setFundStatus('in_box')}
+                      >
+                        Đang trong hộp
+                      </Button>
+                    </div>
+                    {fundStatus === 'in_box' && (
+                      <p className="text-xs text-muted-foreground">
+                        Khách đã thanh toán nhưng chưa cộng vào tồn quỹ cho đến khi nhân viên xác nhận Nộp vào quỹ.
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="cash-change-due">Tiền cần thối lại khách (tuỳ chọn)</Label>
+                    <MoneyInput
+                      id="cash-change-due"
+                      placeholder="0 (để trống nếu khách đưa đủ)"
+                      disabled={!!editing?.changeReturnedAt}
+                      value={changeDueAmount}
+                      onValueChange={setChangeDueAmount}
+                    />
+                    {Number(changeDueAmount) > 0 && Number(amount) > Number(changeDueAmount) && (
+                      <p className="text-xs text-muted-foreground">
+                        Thực thu dự kiến sau khi thối: {formatVND(Number(amount) - Number(changeDueAmount))}đ
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )}
 
               {kind === 'staff_advance' && (
                 <div className="space-y-1.5">

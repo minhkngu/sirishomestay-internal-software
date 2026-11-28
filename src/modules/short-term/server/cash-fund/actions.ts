@@ -7,11 +7,14 @@ import { db } from '@/db/client'
 import { toActionResult } from '@/lib/action-result'
 import { getAccessContext } from '@/modules/platform'
 import {
+  collectBoxCash,
   createCashCategory,
   createCashTransaction,
   deleteCashTransaction,
   reimburseStaffAdvance,
+  returnCashChange,
   undoReimburseStaffAdvance,
+  undoReturnCashChange,
   updateCashCategory,
   updateCashTransaction,
 } from './service'
@@ -77,5 +80,32 @@ export async function deleteCashTransactionAction(id: string) {
   return toActionResult(async () => {
     await deleteCashTransaction(db, ctx, id)
     revalidatePath('/short-term-cash')
+  })
+}
+
+export async function collectBoxCashAction(id: string, input: unknown) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    const res = await collectBoxCash(db, ctx, id, input)
+    revalidatePath('/short-term-cash')
+    return res
+  })
+}
+
+export async function returnCashChangeAction(id: string, input: unknown) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    const res = await returnCashChange(db, ctx, id, input)
+    revalidatePath('/short-term-cash')
+    return res
+  })
+}
+
+export async function undoReturnCashChangeAction(id: string) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    const res = await undoReturnCashChange(db, ctx, id)
+    revalidatePath('/short-term-cash')
+    return res
   })
 }

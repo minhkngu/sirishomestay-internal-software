@@ -1,7 +1,13 @@
 import { z } from 'zod'
 import { parseFlexibleDate } from '@/domain/dates'
 import { MAX_MONEY } from '@/domain/money'
-import { CASH_CATEGORY_DIRECTIONS, CASH_TRANSACTION_KINDS, REIMBURSEMENT_METHODS } from '../../domain/constants'
+import {
+  CASH_CATEGORY_DIRECTIONS,
+  CASH_FUND_STATUSES,
+  CASH_TRANSACTION_KINDS,
+  CHANGE_RETURN_METHODS,
+  REIMBURSEMENT_METHODS,
+} from '../../domain/constants'
 
 const isoDate = z
   .string()
@@ -36,6 +42,8 @@ export const createCashTransactionSchema = z.object({
   categoryId: z.string().uuid('Nội dung không hợp lệ').nullable().optional(),
   note: z.string().trim().max(500, 'Ghi chú tối đa 500 ký tự').default(''),
   advancedByUserId: z.string().uuid('Nhân viên ứng không hợp lệ').nullable().optional(),
+  fundStatus: z.enum(CASH_FUND_STATUSES).default('in_fund'),
+  changeDueAmount: z.number().int('Tiền thối phải là số nguyên').min(0, 'Tiền thối không âm').max(MAX_MONEY).default(0),
 })
 
 export const updateCashTransactionSchema = createCashTransactionSchema
@@ -44,4 +52,15 @@ export const reimburseStaffAdvanceSchema = z.object({
   reimbursedOn: isoDate.optional(),
   reimbursementMethod: z.enum(REIMBURSEMENT_METHODS).default('external'),
   reimbursementNote: z.string().trim().max(500, 'Ghi chú tối đa 500 ký tự').default(''),
+})
+
+export const collectBoxCashSchema = z.object({
+  collectedOn: isoDate.optional(),
+  deductChangeFromBox: z.boolean().default(false),
+})
+
+export const returnCashChangeSchema = z.object({
+  method: z.enum(CHANGE_RETURN_METHODS),
+  returnedOn: isoDate.optional(),
+  staffUserId: z.string().uuid('Nhân viên thối tiền không hợp lệ').nullable().optional(),
 })

@@ -49,6 +49,54 @@ describe('fundDeltaForTransaction', () => {
       ),
     ).toBe(-300_000)
   })
+
+  it('tính đúng tiền đang trong hộp (in_box) và tiền thối khách', () => {
+    // Trong hộp, chưa nộp quỹ, chưa thối -> 0
+    expect(
+      fundDeltaForTransaction(
+        baseRow({ kind: 'cash_in', amount: 500_000, fundStatus: 'in_box', changeDueAmount: 100_000 }),
+      ),
+    ).toBe(0)
+    // Trong hộp, đã thối từ quỹ trước khi nộp hộp -> -100k
+    expect(
+      fundDeltaForTransaction(
+        baseRow({
+          kind: 'cash_in',
+          amount: 500_000,
+          fundStatus: 'in_box',
+          changeDueAmount: 100_000,
+          changeReturnedAt: '2026-11-28T10:00:00Z',
+          changeReturnMethod: 'cash_fund',
+        }),
+      ),
+    ).toBe(-100_000)
+    // Đã nộp quỹ và trừ thẳng tiền thối từ hộp -> +400k
+    expect(
+      fundDeltaForTransaction(
+        baseRow({
+          kind: 'cash_in',
+          amount: 500_000,
+          fundStatus: 'in_fund',
+          changeDueAmount: 100_000,
+          changeReturnedAt: '2026-11-28T10:00:00Z',
+          changeReturnMethod: 'from_box',
+        }),
+      ),
+    ).toBe(400_000)
+    // Đã nộp quỹ, tiền thối do NV ứng -> +500k (khoản ứng xử lý riêng ở dòng staff_advance)
+    expect(
+      fundDeltaForTransaction(
+        baseRow({
+          kind: 'cash_in',
+          amount: 500_000,
+          fundStatus: 'in_fund',
+          changeDueAmount: 100_000,
+          changeReturnedAt: '2026-11-28T10:00:00Z',
+          changeReturnMethod: 'staff_advance',
+        }),
+      ),
+    ).toBe(500_000)
+  })
 })
 
 describe('computeCashFundSummary', () => {
@@ -124,5 +172,28 @@ describe('computeCashFundSummary', () => {
         netCash: 0,
       },
     ])
+  })
+
+  it('tổng hợp đúng tiền đang trong hộp và tiền thối chờ trả', () => {
+    const txs: CashFundCalcRow[] = [
+      baseRow({
+        kind: 'cash_in',
+        amount: 500_000,
+        fundStatus: 'in_box',
+        changeDueAmount: 100_000,
+      }),
+      baseRow({
+        kind: 'cash_in',
+        amount: 300_000,
+        fundStatus: 'in_fund',
+        changeDueAmount: 50_000,
+      }),
+    ]
+    const s = computeCashFundSummary(txs, txs)
+    expect(s.currentBalance).toBe(300_000)
+    expect(s.inBoxTotal).toBe(500_000)
+    expect(s.inBoxCount).toBe(1)
+    expect(s.pendingChangeTotal).toBe(150_000)
+    expect(s.pendingChangeCount).toBe(2)
   })
 })

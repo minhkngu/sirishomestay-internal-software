@@ -14,12 +14,20 @@ import { todayVN } from '@/domain/dates'
 import { ValidationError } from '@/domain/errors'
 import { recordAudit } from '@/modules/platform'
 import { computeCashFundSummary, type CashFundCalcRow, type CashFundSummary } from '../../domain/cash-fund'
-import type { CashCategoryDirection, CashTransactionKind, ReimbursementMethod } from '../../domain/constants'
+import type {
+  CashCategoryDirection,
+  CashFundStatus,
+  CashTransactionKind,
+  ChangeReturnMethod,
+  ReimbursementMethod,
+} from '../../domain/constants'
 import { parseWithValidation } from '../stays/schemas'
 import {
+  collectBoxCashSchema,
   createCashCategorySchema,
   createCashTransactionSchema,
   reimburseStaffAdvanceSchema,
+  returnCashChangeSchema,
   updateCashCategorySchema,
   updateCashTransactionSchema,
 } from './schemas'
@@ -50,6 +58,20 @@ export type CashTransactionItem = {
   reimbursedByName: string | null
   reimbursementMethod: ReimbursementMethod | null
   reimbursementNote: string
+  fundStatus: CashFundStatus
+  collectedAt: string | null
+  collectedOn: string | null
+  collectedBy: string | null
+  collectedByName: string | null
+  changeDueAmount: number
+  changeReturnedAt: string | null
+  changeReturnedOn: string | null
+  changeReturnedBy: string | null
+  changeReturnedByName: string | null
+  changeReturnMethod: ChangeReturnMethod | null
+  changeReturnStaffId: string | null
+  changeReturnStaffName: string | null
+  changeReturnAdvanceTxId: string | null
   recordedBy: string
   recordedByName: string
   createdAt: string
@@ -65,6 +87,7 @@ export type CashFundOverview = {
   summary: CashFundSummary
   transactions: CashTransactionItem[]
   advances: CashTransactionItem[]
+  pendingBoxOrChange: CashTransactionItem[]
 }
 
 const DUP_CATEGORY = 'Nội dung thu/chi này đã tồn tại'
@@ -228,6 +251,17 @@ export async function listCashFundOverview(
       reimbursedBy: shortTermCashTransactions.reimbursedBy,
       reimbursementMethod: shortTermCashTransactions.reimbursementMethod,
       reimbursementNote: shortTermCashTransactions.reimbursementNote,
+      fundStatus: shortTermCashTransactions.fundStatus,
+      collectedAt: shortTermCashTransactions.collectedAt,
+      collectedOn: shortTermCashTransactions.collectedOn,
+      collectedBy: shortTermCashTransactions.collectedBy,
+      changeDueAmount: shortTermCashTransactions.changeDueAmount,
+      changeReturnedAt: shortTermCashTransactions.changeReturnedAt,
+      changeReturnedOn: shortTermCashTransactions.changeReturnedOn,
+      changeReturnedBy: shortTermCashTransactions.changeReturnedBy,
+      changeReturnMethod: shortTermCashTransactions.changeReturnMethod,
+      changeReturnStaffId: shortTermCashTransactions.changeReturnStaffId,
+      changeReturnAdvanceTxId: shortTermCashTransactions.changeReturnAdvanceTxId,
       recordedBy: shortTermCashTransactions.recordedBy,
       createdAt: shortTermCashTransactions.createdAt,
     })
@@ -244,6 +278,9 @@ export async function listCashFundOverview(
     userIds.add(r.recordedBy)
     if (r.advancedByUserId) userIds.add(r.advancedByUserId)
     if (r.reimbursedBy) userIds.add(r.reimbursedBy)
+    if (r.collectedBy) userIds.add(r.collectedBy)
+    if (r.changeReturnedBy) userIds.add(r.changeReturnedBy)
+    if (r.changeReturnStaffId) userIds.add(r.changeReturnStaffId)
     if (r.stayId) stayIds.add(r.stayId)
   }
 
@@ -298,6 +335,20 @@ export async function listCashFundOverview(
     reimbursedByName: r.reimbursedBy ? (userNameMap.get(r.reimbursedBy) ?? null) : null,
     reimbursementMethod: r.reimbursementMethod ?? null,
     reimbursementNote: r.reimbursementNote,
+    fundStatus: r.fundStatus,
+    collectedAt: r.collectedAt ? r.collectedAt.toISOString() : null,
+    collectedOn: r.collectedOn,
+    collectedBy: r.collectedBy,
+    collectedByName: r.collectedBy ? (userNameMap.get(r.collectedBy) ?? null) : null,
+    changeDueAmount: r.changeDueAmount,
+    changeReturnedAt: r.changeReturnedAt ? r.changeReturnedAt.toISOString() : null,
+    changeReturnedOn: r.changeReturnedOn,
+    changeReturnedBy: r.changeReturnedBy,
+    changeReturnedByName: r.changeReturnedBy ? (userNameMap.get(r.changeReturnedBy) ?? null) : null,
+    changeReturnMethod: r.changeReturnMethod ?? null,
+    changeReturnStaffId: r.changeReturnStaffId,
+    changeReturnStaffName: r.changeReturnStaffId ? (userNameMap.get(r.changeReturnStaffId) ?? null) : null,
+    changeReturnAdvanceTxId: r.changeReturnAdvanceTxId,
     recordedBy: r.recordedBy,
     recordedByName: userNameMap.get(r.recordedBy) ?? 'Nhân viên',
     createdAt: r.createdAt.toISOString(),
@@ -320,6 +371,10 @@ export async function listCashFundOverview(
     advancedByName: t.advancedByName,
     reimbursedAt: t.reimbursedAt,
     reimbursementMethod: t.reimbursementMethod,
+    fundStatus: t.fundStatus,
+    changeDueAmount: t.changeDueAmount,
+    changeReturnedAt: t.changeReturnedAt,
+    changeReturnMethod: t.changeReturnMethod,
   })
 
   const summary = computeCashFundSummary(allItems.map(toCalc), filteredItems.map(toCalc))
@@ -333,10 +388,16 @@ export async function listCashFundOverview(
       return b.occurredOn.localeCompare(a.occurredOn)
     })
 
+  const pendingBoxOrChange = allItems.filter(
+    (t) =>
+      t.kind === 'cash_in' && (t.fundStatus === 'in_box' || (t.changeDueAmount > 0 && t.changeReturnedAt === null)),
+  )
+
   return {
     summary,
     transactions: filteredItems,
     advances,
+    pendingBoxOrChange,
   }
 }
 
@@ -350,6 +411,8 @@ type NormalizedTxPayload = {
   categoryId: string | null
   note: string
   advancedByUserId: string | null
+  fundStatus: CashFundStatus
+  changeDueAmount: number
 }
 
 async function validateAndNormalizeTx(
@@ -376,6 +439,8 @@ async function validateAndNormalizeTx(
       categoryId: null,
       note: data.note,
       advancedByUserId: null,
+      fundStatus: 'in_fund',
+      changeDueAmount: 0,
     }
   }
 
@@ -440,6 +505,14 @@ async function validateAndNormalizeTx(
     advancedByUserId = staff.id
   }
 
+  const fundStatus: CashFundStatus = data.kind === 'cash_in' ? data.fundStatus : 'in_fund'
+  const changeDueAmount = data.kind === 'cash_in' ? data.changeDueAmount : 0
+  if (data.kind === 'cash_in' && changeDueAmount >= data.amount) {
+    throw new ValidationError('Tiền cần thối phải nhỏ hơn số tiền khách đưa', {
+      changeDueAmount: 'Tiền cần thối phải nhỏ hơn số tiền khách đưa',
+    })
+  }
+
   return {
     kind: data.kind,
     amount: data.amount,
@@ -450,6 +523,8 @@ async function validateAndNormalizeTx(
     categoryId: cat.id,
     note: data.note,
     advancedByUserId,
+    fundStatus,
+    changeDueAmount,
   }
 }
 
@@ -497,12 +572,22 @@ export async function updateCashTransaction(
     if (before.kind === 'staff_advance' && before.reimbursedAt && data.kind !== 'staff_advance') {
       throw new ValidationError('Cần huỷ trạng thái đã hoàn trước khi đổi loại giao dịch')
     }
+    if (before.kind === 'cash_in' && before.changeReturnedAt && data.kind !== 'cash_in') {
+      throw new ValidationError('Cần huỷ trạng thái đã thối tiền trước khi đổi loại giao dịch')
+    }
+    if (before.changeReturnedAt && data.changeDueAmount !== before.changeDueAmount) {
+      throw new ValidationError('Cần huỷ trạng thái đã thối tiền trước khi sửa số tiền thối')
+    }
 
     const payload = await validateAndNormalizeTx(tx, ctx, data, before.categoryId)
+    const clearCollected =
+      payload.fundStatus === 'in_box' ? { collectedAt: null, collectedOn: null, collectedBy: null } : {}
+
     const [after] = await tx
       .update(shortTermCashTransactions)
       .set({
         ...payload,
+        ...clearCollected,
         updatedAt: new Date(),
       })
       .where(eq(shortTermCashTransactions.id, id))
@@ -600,6 +685,216 @@ export async function undoReimburseStaffAdvance(
   })
 }
 
+export async function collectBoxCash(
+  db: DB,
+  ctx: AccessContext,
+  id: string,
+  input: unknown,
+): Promise<typeof shortTermCashTransactions.$inferSelect> {
+  assertCan(ctx, 'short_term_cash')
+  assertUuid(id)
+  const data = parseWithValidation(collectBoxCashSchema, input)
+  return db.transaction(async (tx) => {
+    const [before] = await tx.select().from(shortTermCashTransactions).where(eq(shortTermCashTransactions.id, id))
+    if (!before) throw new NotFoundError()
+    assertCan(ctx, 'short_term_cash', before.facilityId ?? undefined)
+    if (before.kind !== 'cash_in' || before.fundStatus !== 'in_box') {
+      throw new ValidationError('Khoản thu này không ở trạng thái đang trong hộp')
+    }
+
+    const collectedOn = data.collectedOn ?? todayVN()
+    const now = new Date()
+    const deductChange = data.deductChangeFromBox && before.changeDueAmount > 0 && !before.changeReturnedAt
+
+    const [after] = await tx
+      .update(shortTermCashTransactions)
+      .set({
+        fundStatus: 'in_fund',
+        collectedAt: now,
+        collectedOn,
+        collectedBy: ctx.userId,
+        ...(deductChange
+          ? {
+              changeReturnedAt: now,
+              changeReturnedOn: collectedOn,
+              changeReturnedBy: ctx.userId,
+              changeReturnMethod: 'from_box' as const,
+            }
+          : {}),
+        updatedAt: now,
+      })
+      .where(eq(shortTermCashTransactions.id, id))
+      .returning()
+
+    await recordAudit(tx, ctx, {
+      action: 'update',
+      entity: 'short_term_cash_transaction',
+      summary: deductChange ? 'Nộp tiền từ hộp vào quỹ (đã trừ tiền thối)' : 'Nộp tiền từ hộp vào quỹ',
+      entityId: id,
+      before,
+      after,
+    })
+    return after
+  })
+}
+
+export async function returnCashChange(
+  db: DB,
+  ctx: AccessContext,
+  id: string,
+  input: unknown,
+): Promise<typeof shortTermCashTransactions.$inferSelect> {
+  assertCan(ctx, 'short_term_cash')
+  assertUuid(id)
+  const data = parseWithValidation(returnCashChangeSchema, input)
+  return db.transaction(async (tx) => {
+    const [before] = await tx.select().from(shortTermCashTransactions).where(eq(shortTermCashTransactions.id, id))
+    if (!before) throw new NotFoundError()
+    assertCan(ctx, 'short_term_cash', before.facilityId ?? undefined)
+    if (before.kind !== 'cash_in' || before.changeDueAmount <= 0) {
+      throw new ValidationError('Giao dịch này không có tiền cần thối cho khách')
+    }
+    if (before.changeReturnedAt) {
+      throw new ValidationError('Khoản tiền thối này đã được xử lý trước đó')
+    }
+    if (data.method === 'from_box' && before.fundStatus !== 'in_box') {
+      throw new ValidationError('Chỉ trừ trực tiếp từ hộp khi tiền đang trong hộp')
+    }
+
+    const returnedOn = data.returnedOn ?? todayVN()
+    const now = new Date()
+    let changeReturnStaffId: string | null = null
+    let changeReturnAdvanceTxId: string | null = null
+
+    if (data.method === 'staff_advance') {
+      const targetUserId = data.staffUserId ?? ctx.userId
+      const [staff] = await tx
+        .select({ id: userProfiles.id, isActive: userProfiles.isActive })
+        .from(userProfiles)
+        .where(eq(userProfiles.id, targetUserId))
+      if (!staff || !staff.isActive) {
+        throw new ValidationError('Nhân viên thối tiền không hợp lệ', {
+          staffUserId: 'Nhân viên thối tiền không hợp lệ',
+        })
+      }
+      const [outCat] = await tx
+        .select({ id: shortTermCashCategories.id })
+        .from(shortTermCashCategories)
+        .where(eq(shortTermCashCategories.direction, 'out'))
+        .orderBy(desc(shortTermCashCategories.isActive), asc(shortTermCashCategories.sortOrder))
+        .limit(1)
+      if (!outCat) {
+        throw new ValidationError('Chưa có danh mục chi tiền mặt để tạo khoản ứng')
+      }
+
+      const [advRow] = await tx
+        .insert(shortTermCashTransactions)
+        .values({
+          kind: 'staff_advance',
+          amount: before.changeDueAmount,
+          occurredOn: returnedOn,
+          facilityId: before.facilityId,
+          roomId: before.roomId,
+          stayId: before.stayId,
+          categoryId: outCat.id,
+          note: before.note ? `Thối tiền thừa: ${before.note}` : 'Thối tiền thừa cho khách',
+          advancedByUserId: staff.id,
+          recordedBy: ctx.userId,
+        })
+        .returning()
+
+      changeReturnStaffId = staff.id
+      changeReturnAdvanceTxId = advRow.id
+    }
+
+    const [after] = await tx
+      .update(shortTermCashTransactions)
+      .set({
+        ...(data.method === 'from_box'
+          ? {
+              fundStatus: 'in_fund' as const,
+              collectedAt: now,
+              collectedOn: returnedOn,
+              collectedBy: ctx.userId,
+            }
+          : {}),
+        changeReturnedAt: now,
+        changeReturnedOn: returnedOn,
+        changeReturnedBy: ctx.userId,
+        changeReturnMethod: data.method,
+        changeReturnStaffId,
+        changeReturnAdvanceTxId,
+        updatedAt: now,
+      })
+      .where(eq(shortTermCashTransactions.id, id))
+      .returning()
+
+    await recordAudit(tx, ctx, {
+      action: 'update',
+      entity: 'short_term_cash_transaction',
+      summary: 'Xác nhận đã thối tiền thừa cho khách',
+      entityId: id,
+      before,
+      after,
+    })
+    return after
+  })
+}
+
+export async function undoReturnCashChange(
+  db: DB,
+  ctx: AccessContext,
+  id: string,
+): Promise<typeof shortTermCashTransactions.$inferSelect> {
+  assertCan(ctx, 'short_term_cash')
+  assertUuid(id)
+  return db.transaction(async (tx) => {
+    const [before] = await tx.select().from(shortTermCashTransactions).where(eq(shortTermCashTransactions.id, id))
+    if (!before) throw new NotFoundError()
+    assertCan(ctx, 'short_term_cash', before.facilityId ?? undefined)
+    if (before.kind !== 'cash_in' || !before.changeReturnedAt) {
+      throw new ValidationError('Khoản tiền thối này chưa được đánh dấu đã thối')
+    }
+
+    if (before.changeReturnMethod === 'staff_advance' && before.changeReturnAdvanceTxId) {
+      const [adv] = await tx
+        .select()
+        .from(shortTermCashTransactions)
+        .where(eq(shortTermCashTransactions.id, before.changeReturnAdvanceTxId))
+      if (adv) {
+        if (adv.reimbursedAt) {
+          throw new ValidationError('Khoản ứng tiền thối đã được hoàn — hãy huỷ hoàn tiền nhân viên trước')
+        }
+        await tx.delete(shortTermCashTransactions).where(eq(shortTermCashTransactions.id, adv.id))
+      }
+    }
+
+    const [after] = await tx
+      .update(shortTermCashTransactions)
+      .set({
+        changeReturnedAt: null,
+        changeReturnedOn: null,
+        changeReturnedBy: null,
+        changeReturnMethod: null,
+        changeReturnStaffId: null,
+        changeReturnAdvanceTxId: null,
+        updatedAt: new Date(),
+      })
+      .where(eq(shortTermCashTransactions.id, id))
+      .returning()
+
+    await recordAudit(tx, ctx, {
+      action: 'update',
+      entity: 'short_term_cash_transaction',
+      summary: 'Huỷ trạng thái đã thối tiền khách',
+      entityId: id,
+      before,
+      after,
+    })
+    return after
+  })
+}
+
 export async function deleteCashTransaction(db: DB, ctx: AccessContext, id: string): Promise<void> {
   assertCan(ctx, 'short_term_cash')
   assertUuid(id)
@@ -607,6 +902,20 @@ export async function deleteCashTransaction(db: DB, ctx: AccessContext, id: stri
     const [before] = await tx.select().from(shortTermCashTransactions).where(eq(shortTermCashTransactions.id, id))
     if (!before) throw new NotFoundError()
     assertCan(ctx, 'short_term_cash', before.facilityId ?? undefined)
+
+    if (before.changeReturnAdvanceTxId) {
+      const [adv] = await tx
+        .select()
+        .from(shortTermCashTransactions)
+        .where(eq(shortTermCashTransactions.id, before.changeReturnAdvanceTxId))
+      if (adv) {
+        if (adv.reimbursedAt) {
+          throw new ValidationError('Khoản ứng tiền thối liên kết đã được hoàn — hãy huỷ hoàn trước khi xoá')
+        }
+        await tx.delete(shortTermCashTransactions).where(eq(shortTermCashTransactions.id, adv.id))
+      }
+    }
+
     await tx.delete(shortTermCashTransactions).where(eq(shortTermCashTransactions.id, id))
     await recordAudit(tx, ctx, {
       action: 'delete',

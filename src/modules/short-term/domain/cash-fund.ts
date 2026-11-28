@@ -1,4 +1,4 @@
-import type { CashTransactionKind, ReimbursementMethod } from './constants'
+import type { CashFundStatus, CashTransactionKind, ChangeReturnMethod, ReimbursementMethod } from './constants'
 
 export type CashFundCalcRow = {
   kind: CashTransactionKind
@@ -10,6 +10,10 @@ export type CashFundCalcRow = {
   advancedByName: string | null
   reimbursedAt: Date | string | null
   reimbursementMethod: ReimbursementMethod | null
+  fundStatus?: CashFundStatus
+  changeDueAmount?: number
+  changeReturnedAt?: Date | string | null
+  changeReturnMethod?: ChangeReturnMethod | null
 }
 
 export type PendingAdvanceByStaff = {
@@ -34,6 +38,10 @@ export type CashFundSummary = {
   pendingAdvanceTotal: number
   pendingAdvanceCount: number
   pendingByStaff: PendingAdvanceByStaff[]
+  inBoxTotal: number
+  inBoxCount: number
+  pendingChangeTotal: number
+  pendingChangeCount: number
   periodCashIn: number
   periodCashOut: number
   periodTopup: number
@@ -44,10 +52,27 @@ export type CashFundSummary = {
 
 /** Biến động tồn quỹ tiền mặt của một giao dịch. */
 export function fundDeltaForTransaction(
-  tx: Pick<CashFundCalcRow, 'kind' | 'amount' | 'reimbursedAt' | 'reimbursementMethod'>,
+  tx: Pick<
+    CashFundCalcRow,
+    | 'kind'
+    | 'amount'
+    | 'reimbursedAt'
+    | 'reimbursementMethod'
+    | 'fundStatus'
+    | 'changeDueAmount'
+    | 'changeReturnedAt'
+    | 'changeReturnMethod'
+  >,
 ): number {
   switch (tx.kind) {
-    case 'cash_in':
+    case 'cash_in': {
+      const inPart = tx.fundStatus === 'in_box' ? 0 : tx.amount
+      const changePart =
+        tx.changeReturnedAt != null && (tx.changeReturnMethod === 'cash_fund' || tx.changeReturnMethod === 'from_box')
+          ? -(tx.changeDueAmount ?? 0)
+          : 0
+      return inPart + changePart
+    }
     case 'fund_topup':
       return tx.amount
     case 'cash_out':
@@ -58,7 +83,16 @@ export function fundDeltaForTransaction(
   }
 }
 
-/** Tính tồn quỹ toàn thời gian, công nợ NV ứng, và tổng hợp theo kỳ + theo toà. */
+function collectedCashInAmount(tx: CashFundCalcRow): number {
+  if (tx.kind !== 'cash_in' || tx.fundStatus === 'in_box') return 0
+  const changeDeducted =
+    tx.changeReturnedAt != null && (tx.changeReturnMethod === 'cash_fund' || tx.changeReturnMethod === 'from_box')
+      ? (tx.changeDueAmount ?? 0)
+      : 0
+  return tx.amount - changeDeducted
+}
+
+/** Tính tồn quỹ toàn thời gian, tiền hộp, tiền thối, công nợ NV ứng, và tổng hợp theo kỳ + theo toà. */
 export function computeCashFundSummary(
   allTxs: readonly CashFundCalcRow[],
   filteredTxs: readonly CashFundCalcRow[],
@@ -66,10 +100,24 @@ export function computeCashFundSummary(
   let currentBalance = 0
   let pendingAdvanceTotal = 0
   let pendingAdvanceCount = 0
+  let inBoxTotal = 0
+  let inBoxCount = 0
+  let pendingChangeTotal = 0
+  let pendingChangeCount = 0
   const staffMap = new Map<string, PendingAdvanceByStaff>()
 
   for (const tx of allTxs) {
     currentBalance += fundDeltaForTransaction(tx)
+    if (tx.kind === 'cash_in') {
+      if (tx.fundStatus === 'in_box') {
+        inBoxTotal += tx.amount
+        inBoxCount += 1
+      }
+      if ((tx.changeDueAmount ?? 0) > 0 && tx.changeReturnedAt == null) {
+        pendingChangeTotal += tx.changeDueAmount ?? 0
+        pendingChangeCount += 1
+      }
+    }
     if (tx.kind === 'staff_advance' && tx.reimbursedAt == null) {
       pendingAdvanceTotal += tx.amount
       pendingAdvanceCount += 1
@@ -97,7 +145,7 @@ export function computeCashFundSummary(
   const facMap = new Map<string, FacilityCashSummary>()
 
   for (const tx of filteredTxs) {
-    if (tx.kind === 'cash_in') periodCashIn += tx.amount
+    if (tx.kind === 'cash_in') periodCashIn += collectedCashInAmount(tx)
     else if (tx.kind === 'cash_out') periodCashOut += tx.amount
     else if (tx.kind === 'fund_topup') periodTopup += tx.amount
     else if (tx.kind === 'fund_withdraw') periodWithdraw += tx.amount
@@ -122,7 +170,7 @@ export function computeCashFundSummary(
         }
         facMap.set(tx.facilityId, fac)
       }
-      if (tx.kind === 'cash_in') fac.cashIn += tx.amount
+      if (tx.kind === 'cash_in') fac.cashIn += collectedCashInAmount(tx)
       else if (tx.kind === 'cash_out') fac.cashOut += tx.amount
       else if (tx.kind === 'staff_advance') {
         fac.staffAdvance += tx.amount
@@ -139,6 +187,10 @@ export function computeCashFundSummary(
     pendingAdvanceTotal,
     pendingAdvanceCount,
     pendingByStaff: [...staffMap.values()].sort((a, b) => b.amount - a.amount),
+    inBoxTotal,
+    inBoxCount,
+    pendingChangeTotal,
+    pendingChangeCount,
     periodCashIn,
     periodCashOut,
     periodTopup,

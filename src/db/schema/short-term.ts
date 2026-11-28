@@ -124,6 +124,17 @@ export const shortTermCashTransactions = pgTable(
     reimbursedBy: uuid('reimbursed_by').references(() => userProfiles.id, { onDelete: 'set null' }),
     reimbursementMethod: text('reimbursement_method').$type<'external' | 'cash_fund'>(),
     reimbursementNote: text('reimbursement_note').notNull().default(''),
+    fundStatus: text('fund_status').$type<'in_fund' | 'in_box'>().notNull().default('in_fund'),
+    collectedAt: timestamp('collected_at', { withTimezone: true }),
+    collectedOn: date('collected_on', { mode: 'string' }),
+    collectedBy: uuid('collected_by').references(() => userProfiles.id, { onDelete: 'set null' }),
+    changeDueAmount: integer('change_due_amount').notNull().default(0),
+    changeReturnedAt: timestamp('change_returned_at', { withTimezone: true }),
+    changeReturnedOn: date('change_returned_on', { mode: 'string' }),
+    changeReturnedBy: uuid('change_returned_by').references(() => userProfiles.id, { onDelete: 'set null' }),
+    changeReturnMethod: text('change_return_method').$type<'cash_fund' | 'staff_advance' | 'from_box'>(),
+    changeReturnStaffId: uuid('change_return_staff_id').references(() => userProfiles.id, { onDelete: 'set null' }),
+    changeReturnAdvanceTxId: uuid('change_return_advance_tx_id'),
     recordedBy: uuid('recorded_by')
       .notNull()
       .references(() => userProfiles.id, { onDelete: 'restrict' }),
@@ -140,6 +151,12 @@ export const shortTermCashTransactions = pgTable(
     check(
       'short_term_cash_transactions_reimburse_method_check',
       sql`${t.reimbursementMethod} is null or ${t.reimbursementMethod} in ('external','cash_fund')`,
+    ),
+    check('short_term_cash_tx_fund_status_check', sql`${t.fundStatus} in ('in_fund','in_box')`),
+    check('short_term_cash_tx_change_due_check', sql`${t.changeDueAmount} >= 0 and ${t.changeDueAmount} < ${t.amount}`),
+    check(
+      'short_term_cash_tx_change_method_check',
+      sql`${t.changeReturnMethod} is null or ${t.changeReturnMethod} in ('cash_fund','staff_advance','from_box')`,
     ),
     index('short_term_cash_tx_occurred_idx').on(t.occurredOn),
     index('short_term_cash_tx_facility_occurred_idx').on(t.facilityId, t.occurredOn),
