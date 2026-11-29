@@ -400,6 +400,13 @@
       "when": 1795959683254,
       "tag": "0056_normal_onslaught",
       "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1795959809327,
+      "tag": "0057_curved_raider",
+      "breakpoints": true
     }
   ]
 }

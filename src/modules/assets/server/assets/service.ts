@@ -241,6 +241,26 @@ export async function setAssetStatus(db: DB, ctx: AccessContext, id: string, sta
   await db.transaction((tx) => setAssetStatusInTransaction(tx as unknown as DB, ctx, id, status))
 }
 
+/** Xoá một tài sản chưa dùng ở đâu (chưa vào biên bản bàn giao). Dùng khi huỷ món hàng mua nhầm. */
+export async function deleteAssetInTransaction(tx: DB, ctx: AccessContext, id: string): Promise<void> {
+  const a = await loadAsset(tx, ctx, id)
+  const [used] = await tx
+    .select({ id: handoverItems.id })
+    .from(handoverItems)
+    .where(eq(handoverItems.assetId, id))
+    .limit(1)
+  if (used) throw new ValidationError('Tài sản đã nằm trong biên bản bàn giao, không xoá được')
+  await tx.delete(assets).where(eq(assets.id, id))
+  await recordAudit(tx, ctx, {
+    action: 'delete',
+    entity: 'asset',
+    entityId: id,
+    facilityId: a.facilityId,
+    summary: `Xoá tài sản ${a.code} — ${a.name}`,
+    before: a,
+  })
+}
+
 export async function setAssetStatusInTransaction(
   tx: DB,
   ctx: AccessContext,

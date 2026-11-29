@@ -10,5 +10,6 @@ export {
   createAssetInTransaction,
   moveAssetsInTransaction,
   setAssetStatusInTransaction,
+  deleteAssetInTransaction,
 } from './server/assets/service'
 export { listStock } from './server/stock/service'
