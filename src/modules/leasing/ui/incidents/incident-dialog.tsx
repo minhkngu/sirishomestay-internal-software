@@ -26,6 +26,7 @@ import {
   setIncidentStatusAction,
   updateIncidentAction,
 } from '../../server/incidents/actions'
+import { ContactChip, ContactField, type ContactOption } from '@/modules/contacts/ui'
 import { IncidentPeek } from './incident-peek'
 
 type Data = {
@@ -49,6 +50,7 @@ type Data = {
   assigneeName: string | null
   photos: { id: string; name: string }[]
   links: { id: string; title: string; status: string }[]
+  contacts: { id: string; name: string; phone: string; group: string }[]
 }
 
 type EditOptions = {
@@ -66,6 +68,8 @@ type EditOptions = {
     place: string
   }[]
   relatedIds: string[]
+  contactIds: string[]
+  contactOptions: ContactOption[]
 }
 
 const NEXT: Record<string, ['in_progress' | 'done', string]> = {
@@ -114,6 +118,7 @@ export function IncidentDialog({
   const [roomId, setRoomId] = useState('')
   const [assetId, setAssetId] = useState('')
   const [relatedIds, setRelatedIds] = useState<string[]>([])
+  const [contactIds, setContactIds] = useState<string[]>([])
   const [pickingAsset, setPickingAsset] = useState(false)
   const [pickingLinks, setPickingLinks] = useState(false)
 
@@ -163,6 +168,7 @@ export function IncidentDialog({
         const o = r.data as EditOptions
         setOpts(o)
         setRelatedIds(o.relatedIds)
+        setContactIds(o.contactIds)
       } else setFieldError(r.error)
     })
     return () => {
@@ -241,6 +247,7 @@ export function IncidentDialog({
         roomId: roomId || null,
         assetId: assetId || null,
         relatedIds,
+        ...(opts && opts.contactOptions.length + contactIds.length > 0 ? { contactIds } : {}),
         ...(done ? {} : { cost: cost.trim() === '' ? null : Number(cost), chargeToTenant: charge }),
       })
       if (!r.ok) {
@@ -361,6 +368,18 @@ export function IncidentDialog({
                 Tính cho khách thuê
               </label>
             </div>
+            {opts && opts.contactOptions.length > 0 && (
+              <div className="space-y-1.5">
+                <span className="text-[13px] font-medium">Thợ, nhà cung cấp</span>
+                <ContactField
+                  options={opts.contactOptions}
+                  value={contactIds}
+                  onChange={setContactIds}
+                  facilities={opts.facilities}
+                  label="Chọn người xử lý bên ngoài"
+                />
+              </div>
+            )}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[13px] font-medium">Sự cố cũ để tham khảo</span>
@@ -484,6 +503,16 @@ export function IncidentDialog({
                   </a>
                 ))}
               </p>
+            )}
+            {data.contacts.length > 0 && (
+              <div className="space-y-1">
+                <p className="text-[13px] font-medium">Thợ, nhà cung cấp</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {data.contacts.map((c) => (
+                    <ContactChip key={c.id} contact={c} />
+                  ))}
+                </div>
+              </div>
             )}
             <div className="space-y-1">
               <p className="text-[13px] font-medium">Sự cố cũ để tham khảo</p>

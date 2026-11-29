@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation'
 import { db } from '@/db/client'
-import { assertCan } from '@/domain/access'
+import { assertCan, can } from '@/domain/access'
+import { listContacts } from '@/modules/contacts'
 import { IncidentForm } from '@/modules/leasing/ui'
 import { listAssignees, listIncidents, getRoomDetail } from '@/modules/leasing'
 import { listAssets } from '@/modules/assets'
@@ -28,6 +29,9 @@ export async function NewIncident({ sp, showHeading = true }: { sp: NewIncidentS
     listAssets(db, ctx, {}).catch(() => []),
     listIncidents(db, ctx, {}),
   ])
+  const contactOptions = can(ctx, 'contacts')
+    ? (await listContacts(db, ctx, {})).map((c) => ({ id: c.id, name: c.name, phone: c.phone, group: c.group }))
+    : null
   const roomFacility = room ? (await getRoomDetail(db, ctx, room).catch(() => null))?.room.facilityId : undefined
   const preAsset = asset ? assets.find((a) => a.id === asset) : undefined
   const initialRoom = room ?? (preAsset?.locationKind === 'room' ? preAsset.locationId : undefined)
@@ -49,6 +53,7 @@ export async function NewIncident({ sp, showHeading = true }: { sp: NewIncidentS
           roomId: a.locationKind === 'room' ? a.locationId : null,
         }))}
         assigneesByFacility={assignees}
+        contactOptions={contactOptions}
         pastIncidents={past.slice(0, 300).map((i) => {
           const status = INCIDENT_STATUS_LABELS[i.status as IncidentStatus] ?? i.status
           const room = rooms.find((r) => r.id === i.roomId)

@@ -1,5 +1,6 @@
 'use client'
 
+import { IncidentContacts } from './incident-contacts'
 import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
@@ -31,6 +32,8 @@ export type BoardItem = {
   relatedCount: number
   /** Sự cố cũ gắn kèm (đã có tiêu đề, trạng thái) để mở ngay không cần tải. */
   related: { id: string; title: string; status: string }[]
+  /** Thợ, nhà cung cấp đã gắn. */
+  contacts: { id: string; name: string; phone: string }[]
 }
 
 const COLS = [
@@ -109,6 +112,7 @@ export function IncidentBoard({
                         <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{i.reportedOn}</span>
                       </div>
                       {meta && <p className="truncate text-xs text-muted-foreground">{meta}</p>}
+                      <IncidentContacts items={i.contacts} />
                       {(NEXT[i.status] || (prio && i.priority !== 'normal') || i.relatedCount > 0) && (
                         <div className="flex items-center justify-between gap-2 pt-0.5">
                           {NEXT[i.status] ? (

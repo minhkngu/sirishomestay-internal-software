@@ -1,5 +1,6 @@
 'use client'
 
+import { IncidentContacts } from './incident-contacts'
 import { useRouter } from 'next/navigation'
 import { useTransition } from 'react'
 import { Pencil } from 'lucide-react'
@@ -86,6 +87,11 @@ export function IncidentRows({
                           .join(' · ')}
                       </span>
                     </p>
+                    {i.contacts.length > 0 && (
+                      <div className="mt-1">
+                        <IncidentContacts items={i.contacts} />
+                      </div>
+                    )}
                   </div>
                   <span
                     className={cn(

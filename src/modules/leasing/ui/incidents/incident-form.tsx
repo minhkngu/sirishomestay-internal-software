@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { useInRouteModal } from '@/components/route-modal-context'
+import { ContactField, type ContactOption } from '@/modules/contacts/ui'
 import { createIncidentAction } from '../../server/incidents/actions'
 import { IncidentPeek } from './incident-peek'
 
@@ -46,6 +47,7 @@ export function IncidentForm({
   rooms,
   assets,
   assigneesByFacility,
+  contactOptions,
   pastIncidents,
   initial,
 }: {
@@ -53,6 +55,8 @@ export function IncidentForm({
   rooms: RoomOption[]
   assets: AssetOption[]
   assigneesByFacility: Record<string, { id: string; name: string }[]>
+  /** null: người dùng không có quyền Liên hệ, ẩn ô thợ / nhà cung cấp. */
+  contactOptions: ContactOption[] | null
   pastIncidents: PastIncident[]
   initial: { facilityId?: string; roomId?: string; assetId?: string }
 }) {
@@ -68,6 +72,7 @@ export function IncidentForm({
   const [pickingAsset, setPickingAsset] = useState(false)
   const [pickingLinks, setPickingLinks] = useState(false)
   const [relatedIds, setRelatedIds] = useState<string[]>([])
+  const [contactIds, setContactIds] = useState<string[]>([])
 
   const roomsOfFacility = rooms.filter((r) => r.facilityId === facilityId)
   // Tài sản của toà; đã chọn phòng thì chỉ hiện tài sản đang ở phòng đó
@@ -125,6 +130,7 @@ export function IncidentForm({
             roomId: roomId || undefined,
             assetId: assetId || undefined,
             relatedIds,
+            contactIds,
             title: String(f.get('title')),
             description: String(f.get('description') ?? ''),
             priority,
@@ -243,6 +249,18 @@ export function IncidentForm({
           </Select>
         </div>
       </div>
+      {contactOptions && (
+        <div className="space-y-1.5">
+          <span className="text-[13px] font-medium">Thợ, nhà cung cấp</span>
+          <ContactField
+            options={contactOptions}
+            value={contactIds}
+            onChange={setContactIds}
+            facilities={facilities}
+            label="Chọn người xử lý bên ngoài"
+          />
+        </div>
+      )}
       <div className="space-y-1.5">
         <div className="flex items-center justify-between gap-2">
           <span className="text-[13px] font-medium">Sự cố cũ để tham khảo</span>

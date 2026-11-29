@@ -13,9 +13,16 @@ import {
   userProfiles,
 } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, facilityScope, type AccessContext } from '@/domain/access'
+import { assertCan, can, facilityScope, type AccessContext } from '@/domain/access'
 import { todayVN } from '@/domain/dates'
 import { ForbiddenError, NotFoundError, ValidationError } from '@/domain/errors'
+import {
+  listContactLinks,
+  listContacts,
+  registerContactEntityResolver,
+  setContactLinks,
+  type ContactChipData,
+} from '@/modules/contacts'
 import { listFiles, recordAudit, registerOwnerResolver } from '@/modules/platform'
 
 export type Incident = typeof incidents.$inferSelect
@@ -36,6 +43,8 @@ const createSchema = z.object({
   assetId: z.uuid().nullable().optional(),
   /** Sự cố cũ gắn vào để tham khảo. */
   relatedIds: z.array(z.uuid()).max(10, 'Gắn tối đa 10 sự cố').default([]),
+  /** Người xử lý: thợ, nhà cung cấp từ danh bạ Liên hệ. */
+  contactIds: z.array(z.uuid()).max(20, 'Tối đa 20 liên hệ').default([]),
 })
 const updateSchema = z
   .object({
@@ -44,6 +53,7 @@ const updateSchema = z
     roomId: z.uuid().nullable().optional(),
     assetId: z.uuid().nullable().optional(),
     relatedIds: z.array(z.uuid()).max(10, 'Gắn tối đa 10 sự cố').optional(),
+    contactIds: z.array(z.uuid()).max(20, 'Tối đa 20 liên hệ').optional(),
   })
   .partial()
 function parse<T>(schema: z.ZodType<T>, input: unknown): T {
@@ -202,6 +212,7 @@ export async function getIncidentPeek(db: DB, ctx: AccessContext, id: string) {
     assigneeName: assignee?.name ?? null,
     photos: photos.map((p) => ({ id: p.id, name: p.name })),
     links: (await listIncidentLinks(db, ctx, id)).map((l) => ({ id: l.id, title: l.title, status: l.status })),
+    contacts: ((await listContactLinks(db, 'incident', [id])).get(id) ?? []) as ContactChipData[],
   }
 }
 
@@ -272,6 +283,10 @@ export async function getIncidentEditOptions(db: DB, ctx: AccessContext, id: str
           .join(' · '),
       })),
     relatedIds: links.map((l) => l.id),
+    contactIds: ((await listContactLinks(db, 'incident', [id])).get(id) ?? []).map((c) => c.id),
+    contactOptions: can(ctx, 'contacts')
+      ? (await listContacts(db, ctx, {})).map((c) => ({ id: c.id, name: c.name, phone: c.phone, group: c.group }))
+      : [],
   }
 }
 
@@ -313,6 +328,7 @@ export async function incidentBoardExtras(db: DB, ctx: AccessContext, rows: Inci
   return {
     assetLabels: new Map(assetRows.map((a) => [a.id, `${a.code} · ${a.name}`])),
     related,
+    contacts: await listContactLinks(db, 'incident', ids),
   }
 }
 
@@ -352,6 +368,13 @@ export async function createIncident(db: DB, ctx: AccessContext, input: unknown)
       })
       .returning()
     await replaceLinks(tx, ctx, row.id, data.relatedIds)
+    if (data.contactIds.length)
+      await setContactLinks(tx as unknown as DB, ctx, {
+        entityType: 'incident',
+        entityId: row.id,
+        contactIds: data.contactIds,
+        role: 'Người xử lý',
+      })
     await recordAudit(tx, ctx, {
       action: 'create',
       entity: 'incident',
@@ -369,7 +392,7 @@ export async function updateIncident(db: DB, ctx: AccessContext, id: string, inp
     const before = await load(tx as unknown as DB, ctx, id)
     if (before.status === 'done' && (data.cost !== undefined || data.chargeToTenant !== undefined))
       throw new ValidationError('Sự cố đã xong, không sửa chi phí hoặc tính phí')
-    const { relatedIds, facilityId: wantFacility, ...fields } = data
+    const { relatedIds, contactIds, facilityId: wantFacility, ...fields } = data
     // Đổi vị trí: tính lại toà từ tài sản/phòng như lúc báo mới
     let patch: Partial<typeof incidents.$inferInsert> = { ...fields }
     if (wantFacility !== undefined || data.roomId !== undefined || data.assetId !== undefined) {
@@ -398,6 +421,13 @@ export async function updateIncident(db: DB, ctx: AccessContext, id: string, inp
       .where(eq(incidents.id, id))
       .returning()
     if (relatedIds !== undefined) await replaceLinks(tx, ctx, id, relatedIds)
+    if (contactIds !== undefined)
+      await setContactLinks(tx as unknown as DB, ctx, {
+        entityType: 'incident',
+        entityId: id,
+        contactIds,
+        role: 'Người xử lý',
+      })
     await recordAudit(tx, ctx, {
       action: 'update',
       entity: 'incident',
@@ -419,6 +449,7 @@ export async function deleteIncident(db: DB, ctx: AccessContext, id: string): Pr
     const before = await load(tx as unknown as DB, ctx, id)
     if (before.chargedOneOffId) throw new ValidationError('Sự cố đã tính phí cho khách, không xoá được')
     if (!canDeleteIncident(ctx, before)) throw new ForbiddenError('Chỉ admin hoặc người báo sự cố được xoá')
+    await setContactLinks(tx as unknown as DB, ctx, { entityType: 'incident', entityId: id, contactIds: [] })
     await tx.delete(incidents).where(eq(incidents.id, id))
     await recordAudit(tx, ctx, {
       action: 'delete',
@@ -514,4 +545,17 @@ registerOwnerResolver('incident_photo', async (db, id) => {
   const [row] = await db.select({ f: incidents.facilityId }).from(incidents).where(eq(incidents.id, id))
   if (!row) throw new NotFoundError()
   return { facilityId: row.f }
+})
+
+registerContactEntityResolver('incident', async (db, ids) => {
+  const rows = await db
+    .select({ id: incidents.id, title: incidents.title, createdAt: incidents.createdAt })
+    .from(incidents)
+    .where(inArray(incidents.id, ids))
+  return new Map(
+    rows.map((r) => [
+      r.id,
+      { title: r.title, sub: r.createdAt.toISOString().slice(0, 10), href: `/incidents/${r.id}` },
+    ]),
+  )
 })

@@ -61,6 +61,7 @@ export default async function IncidentsPage() {
             assetLabel: (i.assetId ? extras.assetLabels.get(i.assetId) : undefined) ?? null,
             reportedOn: formatDateVN(i.createdAt.toISOString().slice(0, 10)),
             related: extras.related.get(i.id) ?? [],
+            contacts: extras.contacts.get(i.id) ?? [],
             relatedCount: extras.related.get(i.id)?.length ?? 0,
           }))}
       />
