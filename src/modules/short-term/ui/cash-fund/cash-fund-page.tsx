@@ -28,7 +28,6 @@ import {
   CASH_TRANSACTION_KIND_LABELS,
   CHANGE_RETURN_METHOD_LABELS,
   GUEST_CREDIT_SOURCE_LABELS,
-  GUEST_CREDIT_USAGE_KIND_LABELS,
   REIMBURSEMENT_METHOD_LABELS,
   type CashTransactionKind,
 } from '../../domain/constants'
@@ -864,7 +863,7 @@ export function CashFundPage({
                             {c.usages.map((u) => (
                               <div key={u.id} className="flex items-center justify-between gap-2 text-xs">
                                 <span>
-                                  {formatDateVN(u.usedOn)} · {GUEST_CREDIT_USAGE_KIND_LABELS[u.kind]}:{' '}
+                                  {formatDateVN(u.usedOn)} · Trừ{' '}
                                   <strong className="tabular-nums">{formatVND(u.amount)}đ</strong>
                                   {u.note ? ` (${u.note})` : ''}
                                 </span>
@@ -876,7 +875,7 @@ export function CashFundPage({
                                   aria-label="Xoá lần sử dụng"
                                   disabled={pending}
                                   onClick={() => {
-                                    if (!window.confirm('Xoá lần sử dụng / hoàn tiền dư này?')) return
+                                    if (!window.confirm('Xoá lần sử dụng tiền dư này?')) return
                                     run(() => deleteGuestCreditUsageAction(u.id), 'Đã xoá lịch sử sử dụng')
                                   }}
                                 >
@@ -898,7 +897,7 @@ export function CashFundPage({
                                 setUseCreditTarget((prev) => ({ open: true, credit: c, key: prev.key + 1 }))
                               }
                             >
-                              Dùng / Hoàn
+                              Sử dụng
                             </Button>
                           )}
                           {c.usages.length === 0 && !c.sourceTransactionId && (
