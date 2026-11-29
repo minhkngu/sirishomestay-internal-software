@@ -10,6 +10,7 @@ export {
   deleteLog,
   listDueMaintenance,
   listJobStaff,
+  maintenanceMonthStats,
   type JobItem,
   type JobLogItem,
   type DueMaintenanceItem,

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, ilike, inArray, lte, sql, type SQL } from 'drizzle-orm'
+import { and, asc, desc, eq, gte, ilike, inArray, lte, sql, type SQL } from 'drizzle-orm'
 import { maintenanceJobs, maintenanceLogs, rooms, userPermissions, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
 import {
@@ -361,11 +361,38 @@ export async function listDueMaintenance(
   }))
 }
 
+/** Số lần đã làm và tổng chi trong tháng của `today` (yyyy-mm-dd), trong phạm vi cơ sở người dùng. */
+export async function maintenanceMonthStats(
+  db: DB,
+  ctx: AccessContext,
+  today: string,
+): Promise<{ done: number; cost: number }> {
+  assertCan(ctx, 'maintenance')
+  const scope = facilityScope(ctx)
+  const start = `${today.slice(0, 7)}-01`
+  const conds: (SQL | undefined)[] = [
+    gte(maintenanceLogs.doneOn, start),
+    lte(maintenanceLogs.doneOn, today),
+    scope === 'all' ? undefined : scope.length ? inArray(maintenanceJobs.facilityId, scope) : sql`false`,
+  ]
+  const [row] = await db
+    .select({ n: sql<number>`count(*)::int`, cost: sql<number>`coalesce(sum(${maintenanceLogs.cost}), 0)::int` })
+    .from(maintenanceLogs)
+    .innerJoin(maintenanceJobs, eq(maintenanceJobs.id, maintenanceLogs.jobId))
+    .where(and(...conds))
+  return { done: row.n, cost: row.cost }
+}
+
 /** Nhân viên có thể ghi là người làm: người dùng đang hoạt động có quyền Bảo trì (hoặc admin). */
 export async function listJobStaff(db: DB, ctx: AccessContext): Promise<{ id: string; name: string }[]> {
   assertCan(ctx, 'maintenance')
   const rows = await db
-    .select({ id: userProfiles.id, name: userProfiles.fullName, isAdmin: userProfiles.isAdmin, perm: userPermissions.permission })
+    .select({
+      id: userProfiles.id,
+      name: userProfiles.fullName,
+      isAdmin: userProfiles.isAdmin,
+      perm: userPermissions.permission,
+    })
     .from(userProfiles)
     .leftJoin(
       userPermissions,
