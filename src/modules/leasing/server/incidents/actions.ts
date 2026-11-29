@@ -9,6 +9,7 @@ import { getAccessContext } from '@/modules/platform'
 import {
   createIncident,
   deleteIncident,
+  getIncidentEditOptions,
   getIncidentPeek,
   setIncidentLinks,
   setIncidentStatus,
@@ -67,4 +68,10 @@ export async function deleteIncidentAction(id: string) {
     refresh()
     return {}
   })
+}
+
+/** Dữ liệu cho form sửa sự cố; chỉ đọc. */
+export async function getIncidentEditOptionsAction(id: string) {
+  const ctx = await getAccessContext()
+  return toActionResult(() => getIncidentEditOptions(db, ctx, id))
 }

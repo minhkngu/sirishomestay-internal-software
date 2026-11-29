@@ -54,6 +54,8 @@ export default async function IncidentsPage() {
             status: i.status,
             assigneeName: (i.assigneeId ? people.get(i.assigneeId) : undefined) ?? null,
             place: `${facilities.find((f) => f.id === i.facilityId)?.name ?? ''}${i.roomId ? ` · Phòng ${roomCodes.get(i.roomId) ?? ''}` : ''}`,
+            facilityName: facilities.find((f) => f.id === i.facilityId)?.name ?? '',
+            roomCode: i.roomId ? (roomCodes.get(i.roomId) ?? null) : null,
             facilityId: i.facilityId,
             assigneeId: i.assigneeId,
             assetLabel: (i.assetId ? extras.assetLabels.get(i.assetId) : undefined) ?? null,

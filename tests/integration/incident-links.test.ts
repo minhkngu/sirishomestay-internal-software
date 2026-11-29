@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { facilities } from '@/db'
+import { facilities, rooms } from '@/db'
 import type { DB } from '@/db/client'
 import type { AccessContext } from '@/domain/access'
 import { ForbiddenError, NotFoundError, ValidationError } from '@/domain/errors'
@@ -9,6 +9,7 @@ import {
   getIncident,
   listIncidentLinks,
   setIncidentLinks,
+  updateIncident,
 } from '@/modules/leasing/server/incidents/service'
 import { createTestDb } from '../helpers/db'
 
@@ -74,5 +75,17 @@ describe('gắn sự cố cũ để tham khảo', () => {
     const c = await createIncident(db, reporter, { title: 'C', facilityId: fa })
     await deleteIncident(db, { ...ctxOf([fa]), isAdmin: true }, c.id)
     await expect(getIncident(db, reporter, c.id)).rejects.toThrow(NotFoundError)
+  })
+
+  it('sửa sự cố đổi được vị trí (toà, phòng) và danh sách sự cố cũ trong một lần', async () => {
+    const ctx = ctxOf([fa, fb])
+    const [roomB] = await db.insert(rooms).values({ facilityId: fb, code: '201' }).returning()
+    const old = await createIncident(db, ctx, { title: 'Cũ', facilityId: fa })
+    const inc = await createIncident(db, ctx, { title: 'Mới', facilityId: fa })
+    const after = await updateIncident(db, ctx, inc.id, { roomId: roomB.id, relatedIds: [old.id], title: 'Mới sửa' })
+    expect(after).toMatchObject({ facilityId: fb, roomId: roomB.id, title: 'Mới sửa' })
+    expect((await listIncidentLinks(db, ctx, inc.id)).map((l) => l.id)).toEqual([old.id])
+    // chuyển sang toà ngoài phạm vi thì bị chặn
+    await expect(updateIncident(db, ctxOf([fa]), inc.id, { facilityId: fa })).rejects.toThrow()
   })
 })

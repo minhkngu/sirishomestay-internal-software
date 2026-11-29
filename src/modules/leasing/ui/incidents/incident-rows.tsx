@@ -72,7 +72,10 @@ export function IncidentRows({ items, onOpen }: { items: BoardItem[]; onOpen: (i
                       {i.title}
                     </button>
                     <p className="truncate text-xs text-muted-foreground">
-                      {[i.place, i.assetLabel, i.relatedCount > 0 ? `${i.relatedCount} sự cố cũ` : null]
+                      <span className="text-[13px] font-semibold text-foreground">
+                        {i.roomCode ? `Phòng ${i.roomCode}` : 'Khu chung'}
+                      </span>{' '}
+                      {[i.facilityName, i.assetLabel, i.relatedCount > 0 ? `${i.relatedCount} sự cố cũ` : null]
                         .filter(Boolean)
                         .join(' · ')}
                     </p>

@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, ne, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import {
   assets,
@@ -37,7 +37,15 @@ const createSchema = z.object({
   /** Sự cố cũ gắn vào để tham khảo. */
   relatedIds: z.array(z.uuid()).max(10, 'Gắn tối đa 10 sự cố').default([]),
 })
-const updateSchema = z.object(base).partial()
+const updateSchema = z
+  .object({
+    ...base,
+    facilityId: z.uuid().optional(),
+    roomId: z.uuid().nullable().optional(),
+    assetId: z.uuid().nullable().optional(),
+    relatedIds: z.array(z.uuid()).max(10, 'Gắn tối đa 10 sự cố').optional(),
+  })
+  .partial()
 function parse<T>(schema: z.ZodType<T>, input: unknown): T {
   const r = schema.safeParse(input)
   if (!r.success)
@@ -176,6 +184,8 @@ export async function getIncidentPeek(db: DB, ctx: AccessContext, id: string) {
   return {
     id: inc.id,
     facilityId: inc.facilityId,
+    roomId: inc.roomId,
+    assetId: inc.assetId,
     assigneeId: inc.assigneeId,
     assignees: await listAssignees(db, ctx, inc.facilityId).catch(() => []),
     canDelete: canDeleteIncident(ctx, inc),
@@ -192,6 +202,76 @@ export async function getIncidentPeek(db: DB, ctx: AccessContext, id: string) {
     assigneeName: assignee?.name ?? null,
     photos: photos.map((p) => ({ id: p.id, name: p.name })),
     links: (await listIncidentLinks(db, ctx, id)).map((l) => ({ id: l.id, title: l.title, status: l.status })),
+  }
+}
+
+/** Dữ liệu cho form sửa sự cố trong popup: toà, phòng, tài sản, người xử lý theo toà và sự cố cũ có thể gắn. */
+export async function getIncidentEditOptions(db: DB, ctx: AccessContext, id: string) {
+  await load(db, ctx, id)
+  const scope = facilityScope(ctx)
+  const inScope = <T extends { facilityId: string }>(rows: T[]) =>
+    scope === 'all' ? rows : rows.filter((r) => scope.includes(r.facilityId))
+  const [facs, roomRows, assetRows, past] = await Promise.all([
+    db.select({ id: facilities.id, name: facilities.name }).from(facilities).orderBy(facilities.name),
+    db.select({ id: rooms.id, code: rooms.code, facilityId: rooms.facilityId }).from(rooms).orderBy(rooms.code),
+    ctx.isAdmin || ctx.permissions.has('assets')
+      ? db
+          .select({
+            id: assets.id,
+            code: assets.code,
+            name: assets.name,
+            category: assets.category,
+            facilityId: assets.facilityId,
+            locationKind: assets.locationKind,
+            locationId: assets.locationId,
+          })
+          .from(assets)
+          .where(ne(assets.status, 'disposed'))
+          .orderBy(assets.code)
+      : Promise.resolve([]),
+    db.select().from(incidents).orderBy(desc(incidents.createdAt)).limit(300),
+  ])
+  const facilityRows = scope === 'all' ? facs : facs.filter((f) => scope.includes(f.id))
+  const roomCode = new Map(roomRows.map((r) => [r.id, r.code]))
+  const facName = new Map(facs.map((f) => [f.id, f.name]))
+  const links = await db
+    .select({ id: incidentLinks.relatedIncidentId })
+    .from(incidentLinks)
+    .where(eq(incidentLinks.incidentId, id))
+  return {
+    facilities: facilityRows,
+    rooms: inScope(roomRows),
+    assets: inScope(assetRows).map((a) => ({
+      id: a.id,
+      code: a.code,
+      name: a.name,
+      category: a.category,
+      facilityId: a.facilityId,
+      roomId: a.locationKind === 'room' ? a.locationId : null,
+    })),
+    assigneesByFacility: Object.fromEntries(
+      await Promise.all(
+        facilityRows.map(async (f) => [f.id, await listAssignees(db, ctx, f.id).catch(() => [])] as const),
+      ),
+    ),
+    pastIncidents: inScope(past)
+      .filter((i) => i.id !== id)
+      .map((i) => ({
+        id: i.id,
+        title: i.title,
+        status: i.status,
+        facilityId: i.facilityId,
+        roomId: i.roomId,
+        assetId: i.assetId,
+        place: [
+          facName.get(i.facilityId),
+          i.roomId ? `Phòng ${roomCode.get(i.roomId) ?? ''}` : undefined,
+          i.createdAt.toISOString().slice(0, 10),
+        ]
+          .filter(Boolean)
+          .join(' · '),
+      })),
+    relatedIds: links.map((l) => l.id),
   }
 }
 
@@ -273,12 +353,35 @@ export async function updateIncident(db: DB, ctx: AccessContext, id: string, inp
     const before = await load(tx as unknown as DB, ctx, id)
     if (before.status === 'done' && (data.cost !== undefined || data.chargeToTenant !== undefined))
       throw new ValidationError('Sự cố đã xong, không sửa chi phí hoặc tính phí')
-    if (data.assigneeId !== undefined) await assigneeOk(tx, before.facilityId, data.assigneeId)
+    const { relatedIds, facilityId: wantFacility, ...fields } = data
+    // Đổi vị trí: tính lại toà từ tài sản/phòng như lúc báo mới
+    let patch: Partial<typeof incidents.$inferInsert> = { ...fields }
+    if (wantFacility !== undefined || data.roomId !== undefined || data.assetId !== undefined) {
+      let facilityId = wantFacility ?? before.facilityId
+      let roomId = data.roomId !== undefined ? data.roomId : before.roomId
+      const assetId = data.assetId !== undefined ? data.assetId : before.assetId
+      if (assetId && data.assetId !== undefined) {
+        const [a] = await tx.select().from(assets).where(eq(assets.id, assetId))
+        if (!a) throw new NotFoundError()
+        facilityId = a.facilityId
+        if (!roomId && a.locationKind === 'room') roomId = a.locationId
+      }
+      if (roomId) {
+        const [r] = await tx.select().from(rooms).where(eq(rooms.id, roomId))
+        if (!r) throw new NotFoundError()
+        facilityId = r.facilityId
+      }
+      assertCan(ctx, 'incidents', facilityId)
+      patch = { ...patch, facilityId, roomId, assetId }
+    }
+    if (data.assigneeId !== undefined)
+      await assigneeOk(tx, (patch.facilityId as string) ?? before.facilityId, data.assigneeId)
     const [row] = await tx
       .update(incidents)
-      .set({ ...data, updatedAt: new Date() })
+      .set({ ...patch, updatedAt: new Date() })
       .where(eq(incidents.id, id))
       .returning()
+    if (relatedIds !== undefined) await replaceLinks(tx, ctx, id, relatedIds)
     await recordAudit(tx, ctx, {
       action: 'update',
       entity: 'incident',

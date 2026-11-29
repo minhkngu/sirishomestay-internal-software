@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
-import { CheckCircle2, Link2, Pencil, Wrench } from 'lucide-react'
+import { CheckCircle2, Link2, MapPin, Pencil, Wrench } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { IconTip, IconTipGroup } from '@/components/ui/tooltip'
 import { INCIDENT_PRIORITY_LABELS, INCIDENT_STATUS_LABELS } from '@/domain/incident-labels'
@@ -17,6 +17,9 @@ export type BoardItem = {
   priority: string
   status: string
   place: string
+  /** Toà và phòng tách riêng để thẻ nhấn mạnh vị trí. */
+  facilityName: string
+  roomCode: string | null
   assigneeName: string | null
   /** Tài sản liên quan, nếu có. */
   assetLabel: string | null
@@ -64,7 +67,7 @@ export function IncidentBoard({ items, onOpen }: { items: BoardItem[]; onOpen: (
               <div className="space-y-2.5">
                 {colItems.map((i) => {
                   const prio = PRIORITY_CONFIG[i.priority]
-                  const meta = [i.place, i.assetLabel, i.assigneeName, i.reportedOn].filter(Boolean).join(' · ')
+                  const meta = [i.assetLabel, i.assigneeName, i.reportedOn].filter(Boolean).join(' · ')
                   return (
                     <div
                       key={i.id}
@@ -91,6 +94,13 @@ export function IncidentBoard({ items, onOpen }: { items: BoardItem[]; onOpen: (
                           </Button>
                         </IconTip>
                       </div>
+                      <p className="flex items-center gap-1.5 text-sm">
+                        <MapPin className="size-3.5 shrink-0 text-primary" />
+                        <span className="font-semibold text-foreground">
+                          {i.roomCode ? `Phòng ${i.roomCode}` : 'Khu chung'}
+                        </span>
+                        <span className="truncate text-muted-foreground">{i.facilityName}</span>
+                      </p>
                       <p className="text-xs text-muted-foreground">{meta}</p>
                       {(i.priority !== 'normal' || i.relatedCount > 0) && (
                         <div className="flex flex-wrap items-center gap-1.5">
