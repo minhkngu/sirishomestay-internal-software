@@ -40,6 +40,7 @@ import { depositBalance, depositDiffEntry } from '@/domain/deposit'
 import { NotFoundError, ValidationError } from '@/domain/errors'
 import type { DocEntities } from '@/domain/template-fields'
 import { meterFeeUsage } from '../../domain/meter-fee-usage'
+import { meterPriceAt } from '../../domain/meter-price'
 import { buildTerminationInvoice, RENT_REFUND_MODES } from '../../domain/liquidation'
 import type {
   ContractFee,
@@ -899,7 +900,14 @@ export async function createTermination(
             : [...segments, { meterId: r.meterId, start: opening, end: r.value }]
       }
       const usage = segments.reduce((n, x) => n + Math.max(x.end - x.start, 0), 0)
-      meterFees.push({ leaseFeeId: f.leaseFeeId!, name: f.name, unit: f.unit, usage, unitPrice: f.unitPrice, segments })
+      meterFees.push({
+        leaseFeeId: f.leaseFeeId!,
+        name: f.name,
+        unit: f.unit,
+        usage,
+        unitPrice: meterPriceAt(f, all, utilStart),
+        segments,
+      })
     }
     const built = buildTerminationInvoice({
       terms,
