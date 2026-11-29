@@ -300,9 +300,8 @@ describe('short-term cash fund integration', () => {
     const cats = await listCashCategories(db, adminCtx())
     const inCat = cats.find((c) => c.direction === 'in')!
 
-    // 1. Khách chuyển khoản dư 300k -> quỹ tiền mặt giữ nguyên 0đ
+    // 1. Khách chuyển khoản dư 300k (không cần gắn toà) -> quỹ tiền mặt giữ nguyên 0đ
     const c1 = await createGuestCredit(db, staffCtx([f1]), {
-      facilityId: f1,
       guestName: 'Chị Hoa',
       guestContact: '0901234567',
       source: 'bank_transfer',

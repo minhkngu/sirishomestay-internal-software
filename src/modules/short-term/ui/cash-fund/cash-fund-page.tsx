@@ -818,7 +818,7 @@ export function CashFundPage({
                 <tr>
                   <th className="px-3 py-2.5 font-medium text-muted-foreground">Ngày</th>
                   <th className="px-3 py-2.5 font-medium text-muted-foreground">Khách &amp; liên hệ</th>
-                  <th className="px-3 py-2.5 font-medium text-muted-foreground">Toà &amp; nguồn</th>
+                  <th className="px-3 py-2.5 font-medium text-muted-foreground">Nguồn</th>
                   <th className="px-3 py-2.5 text-right font-medium text-muted-foreground">Ban đầu</th>
                   <th className="px-3 py-2.5 text-right font-medium text-muted-foreground">Còn lại</th>
                   <th className="px-3 py-2.5 font-medium text-muted-foreground">Lịch sử sử dụng</th>
@@ -842,10 +842,7 @@ export function CashFundPage({
                         {c.note && <div className="text-xs text-muted-foreground">{c.note}</div>}
                       </td>
                       <td className="px-3 py-2.5">
-                        <div className="font-medium">{c.facilityCode}</div>
-                        <Badge variant="outline" className="mt-1">
-                          {GUEST_CREDIT_SOURCE_LABELS[c.source]}
-                        </Badge>
+                        <Badge variant="outline">{GUEST_CREDIT_SOURCE_LABELS[c.source]}</Badge>
                       </td>
                       <td className="px-3 py-2.5 text-right whitespace-nowrap tabular-nums">
                         {formatVND(c.originalAmount)}đ

@@ -105,9 +105,9 @@ export type GuestCreditUsageItem = {
 
 export type GuestCreditItem = {
   id: string
-  facilityId: string
-  facilityCode: string
-  facilityName: string
+  facilityId: string | null
+  facilityCode: string | null
+  facilityName: string | null
   stayId: string | null
   guestName: string
   guestContact: string
@@ -856,9 +856,6 @@ export async function returnCashChange(
       changeReturnStaffId = staff.id
       changeReturnAdvanceTxId = advRow.id
     } else if (data.method === 'guest_credit') {
-      if (!before.facilityId) {
-        throw new ValidationError('Giao dịch thu tiền mặt thiếu thông tin cơ sở')
-      }
       let resolvedGuestName = data.guestName?.trim() || ''
       if (!resolvedGuestName && before.stayId) {
         const [g] = await tx
@@ -874,7 +871,7 @@ export async function returnCashChange(
       const [creditRow] = await tx
         .insert(shortTermGuestCredits)
         .values({
-          facilityId: before.facilityId,
+          facilityId: before.facilityId ?? null,
           stayId: before.stayId,
           guestName: resolvedGuestName,
           guestContact: data.guestContact?.trim() ?? '',
@@ -1041,7 +1038,12 @@ export async function deleteCashTransaction(db: DB, ctx: AccessContext, id: stri
 export async function listGuestCredits(db: DB, ctx: AccessContext): Promise<GuestCreditItem[]> {
   assertCan(ctx, 'short_term_cash')
   const scope = facilityScope(ctx)
-  if (scope !== 'all' && scope.length === 0) return []
+  const scopeCond =
+    scope === 'all'
+      ? undefined
+      : scope.length === 0
+        ? isNull(shortTermGuestCredits.facilityId)
+        : or(isNull(shortTermGuestCredits.facilityId), inArray(shortTermGuestCredits.facilityId, scope))
 
   const credits = await db
     .select({
@@ -1061,13 +1063,8 @@ export async function listGuestCredits(db: DB, ctx: AccessContext): Promise<Gues
       createdAt: shortTermGuestCredits.createdAt,
     })
     .from(shortTermGuestCredits)
-    .innerJoin(facilities, eq(shortTermGuestCredits.facilityId, facilities.id))
-    .where(
-      and(
-        eq(shortTermGuestCredits.isDemo, false),
-        scope === 'all' ? undefined : inArray(shortTermGuestCredits.facilityId, scope),
-      ),
-    )
+    .leftJoin(facilities, eq(shortTermGuestCredits.facilityId, facilities.id))
+    .where(and(eq(shortTermGuestCredits.isDemo, false), scopeCond))
     .orderBy(desc(shortTermGuestCredits.occurredOn), desc(shortTermGuestCredits.createdAt))
 
   if (credits.length === 0) return []
@@ -1119,8 +1116,8 @@ export async function listGuestCredits(db: DB, ctx: AccessContext): Promise<Gues
       return {
         id: c.id,
         facilityId: c.facilityId,
-        facilityCode: c.facilityCode,
-        facilityName: c.facilityName,
+        facilityCode: c.facilityCode ?? null,
+        facilityName: c.facilityName ?? null,
         stayId: c.stayId,
         guestName: c.guestName,
         guestContact: c.guestContact,
@@ -1151,17 +1148,19 @@ export async function createGuestCredit(
   input: unknown,
 ): Promise<typeof shortTermGuestCredits.$inferSelect> {
   const data = parseWithValidation(createGuestCreditSchema, input)
-  assertCan(ctx, 'short_term_cash', data.facilityId)
+  assertCan(ctx, 'short_term_cash', data.facilityId ?? undefined)
   return db.transaction(async (tx) => {
-    const [fac] = await tx.select({ id: facilities.id }).from(facilities).where(eq(facilities.id, data.facilityId))
-    if (!fac) throw new NotFoundError()
+    if (data.facilityId) {
+      const [fac] = await tx.select({ id: facilities.id }).from(facilities).where(eq(facilities.id, data.facilityId))
+      if (!fac) throw new NotFoundError()
+    }
 
     if (data.stayId) {
       const [st] = await tx
         .select({ id: shortTermStays.id, facilityId: shortTermStays.facilityId })
         .from(shortTermStays)
         .where(eq(shortTermStays.id, data.stayId))
-      if (!st || st.facilityId !== data.facilityId) {
+      if (!st || (data.facilityId && st.facilityId && st.facilityId !== data.facilityId)) {
         throw new ValidationError('Khách ngắn hạn không thuộc cơ sở đã chọn', {
           stayId: 'Khách ngắn hạn không thuộc cơ sở đã chọn',
         })
@@ -1171,7 +1170,7 @@ export async function createGuestCredit(
     const [row] = await tx
       .insert(shortTermGuestCredits)
       .values({
-        facilityId: data.facilityId,
+        facilityId: data.facilityId ?? null,
         stayId: data.stayId ?? null,
         guestName: data.guestName,
         guestContact: data.guestContact,
@@ -1207,7 +1206,7 @@ export async function applyGuestCredit(
   return db.transaction(async (tx) => {
     const [credit] = await tx.select().from(shortTermGuestCredits).where(eq(shortTermGuestCredits.id, creditId))
     if (!credit) throw new NotFoundError()
-    assertCan(ctx, 'short_term_cash', credit.facilityId)
+    assertCan(ctx, 'short_term_cash', credit.facilityId ?? undefined)
 
     const existingUsages = await tx
       .select({ amount: shortTermGuestCreditUsages.amount })
@@ -1226,7 +1225,7 @@ export async function applyGuestCredit(
         .select({ id: shortTermStays.id, facilityId: shortTermStays.facilityId })
         .from(shortTermStays)
         .where(eq(shortTermStays.id, data.stayId))
-      if (!st || st.facilityId !== credit.facilityId) {
+      if (!st || (credit.facilityId && st.facilityId && st.facilityId !== credit.facilityId)) {
         throw new ValidationError('Khách ngắn hạn không thuộc cơ sở đã chọn', {
           stayId: 'Khách ngắn hạn không thuộc cơ sở đã chọn',
         })
@@ -1297,7 +1296,7 @@ export async function deleteGuestCreditUsage(db: DB, ctx: AccessContext, usageId
 
     const [credit] = await tx.select().from(shortTermGuestCredits).where(eq(shortTermGuestCredits.id, usage.creditId))
     if (!credit) throw new NotFoundError()
-    assertCan(ctx, 'short_term_cash', credit.facilityId)
+    assertCan(ctx, 'short_term_cash', credit.facilityId ?? undefined)
 
     await tx.delete(shortTermGuestCreditUsages).where(eq(shortTermGuestCreditUsages.id, usageId))
     if (usage.cashTransactionId) {
@@ -1320,7 +1319,7 @@ export async function deleteGuestCredit(db: DB, ctx: AccessContext, creditId: st
   await db.transaction(async (tx) => {
     const [before] = await tx.select().from(shortTermGuestCredits).where(eq(shortTermGuestCredits.id, creditId))
     if (!before) throw new NotFoundError()
-    assertCan(ctx, 'short_term_cash', before.facilityId)
+    assertCan(ctx, 'short_term_cash', before.facilityId ?? undefined)
 
     const [usage] = await tx
       .select({ id: shortTermGuestCreditUsages.id })

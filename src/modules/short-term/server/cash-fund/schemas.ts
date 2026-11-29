@@ -70,7 +70,7 @@ export const returnCashChangeSchema = z.object({
 })
 
 export const createGuestCreditSchema = z.object({
-  facilityId: z.string().uuid('Chọn cơ sở / toà'),
+  facilityId: z.string().uuid('Cơ sở không hợp lệ').nullable().optional().default(null),
   stayId: z.string().uuid('Khách không hợp lệ').nullable().optional(),
   guestName: z.string().trim().min(1, 'Nhập tên khách').max(120, 'Tên khách tối đa 120 ký tự'),
   guestContact: z.string().trim().max(120, 'Liên hệ tối đa 120 ký tự').default(''),

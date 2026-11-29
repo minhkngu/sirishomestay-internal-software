@@ -170,9 +170,7 @@ export const shortTermGuestCredits = pgTable(
   'short_term_guest_credits',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    facilityId: uuid('facility_id')
-      .notNull()
-      .references(() => facilities.id, { onDelete: 'restrict' }),
+    facilityId: uuid('facility_id').references(() => facilities.id, { onDelete: 'restrict' }),
     stayId: uuid('stay_id').references(() => shortTermStays.id, { onDelete: 'set null' }),
     guestName: text('guest_name').notNull(),
     guestContact: text('guest_contact').notNull().default(''),

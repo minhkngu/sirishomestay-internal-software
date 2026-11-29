@@ -351,6 +351,13 @@
       "when": 1795867687068,
       "tag": "0049_daffy_bushwacker",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1795929962346,
+      "tag": "0050_wakeful_grey_gargoyle",
+      "breakpoints": true
     }
   ]
 }

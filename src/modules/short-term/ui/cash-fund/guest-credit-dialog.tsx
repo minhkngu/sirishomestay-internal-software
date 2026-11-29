@@ -22,32 +22,25 @@ import type { GuestCreditSource } from '../../domain/constants'
 import { createGuestCreditAction } from '../../server/cash-fund/actions'
 import type { ActiveStayForHousekeeping } from '../../server/housekeeping/service'
 
-type FacilityOpt = { id: string; code: string; name: string }
-
 export function GuestCreditDialog({
   open,
   onOpenChange,
-  facilities,
   stays,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
-  facilities: FacilityOpt[]
+  facilities?: { id: string; code: string; name: string }[]
   stays: ActiveStayForHousekeeping[]
 }) {
   const { pending, error, ok, run } = useRun()
-  const [facilityId, setFacilityId] = useState<string>(() => facilities[0]?.id ?? '')
   const [stayId, setStayId] = useState<string>(() => stays[0]?.id ?? '')
   const [source, setSource] = useState<GuestCreditSource>('bank_transfer')
   const [amount, setAmount] = useState('')
   const [occurredOn, setOccurredOn] = useState(() => todayVN())
   const [note, setNote] = useState('')
 
-  const availableStays = stays.filter((s) => s.facilityId === null || s.facilityId === facilityId)
-  const effectiveStay = availableStays.find((s) => s.id === stayId) ?? availableStays[0] ?? null
-
-  const facilityItems = facilities.map((f) => ({ value: f.id, label: `${f.code} — ${f.name}` }))
-  const stayItems = availableStays.map((s) => ({
+  const effectiveStay = stays.find((s) => s.id === stayId) ?? stays[0] ?? null
+  const stayItems = stays.map((s) => ({
     value: s.id,
     label: `${s.guestName}${s.guestContact ? ` · ${s.guestContact}` : ''}`,
   }))
@@ -57,7 +50,6 @@ export function GuestCreditDialog({
     const parsed = Number(amount)
     run(async () => {
       const res = await createGuestCreditAction({
-        facilityId,
         stayId: effectiveStay.id,
         guestName: effectiveStay.guestName,
         guestContact: effectiveStay.guestContact,
@@ -102,22 +94,6 @@ export function GuestCreditDialog({
                 Tiền mặt gửi giữ lại
               </Button>
             </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="credit-facility">Toà / cơ sở</Label>
-            <Select value={facilityId} onValueChange={(v) => v && setFacilityId(v)} items={facilityItems}>
-              <SelectTrigger id="credit-facility" className="w-full">
-                <SelectValue placeholder="Chọn toà" />
-              </SelectTrigger>
-              <SelectContent>
-                {facilityItems.map((it) => (
-                  <SelectItem key={it.value} value={it.value}>
-                    {it.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
           </div>
 
           <div className="space-y-1.5">
