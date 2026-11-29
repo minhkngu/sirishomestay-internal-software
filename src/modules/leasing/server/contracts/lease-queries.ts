@@ -130,7 +130,8 @@ export async function listLeaseOccupants(
     })
     .from(tenants)
     .where(inArray(tenants.id, ids))
-  return rows.map((r) => maskTenant(r, ctx))
+  return rows
+    .map((r) => maskTenant(r, ctx))
     .map((r) => ({
       id: r.id,
       name: r.fullName ?? r.companyName ?? '',

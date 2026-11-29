@@ -307,7 +307,14 @@ describe('sửa và xoá hợp đồng', () => {
       ),
     ).rejects.toThrow()
     await expect(
-      contracts.deleteContract(db, context(['contracts', 'contracts_delete'], []), 'lease', lease.id, true, new MemoryStorage()),
+      contracts.deleteContract(
+        db,
+        context(['contracts', 'contracts_delete'], []),
+        'lease',
+        lease.id,
+        true,
+        new MemoryStorage(),
+      ),
     ).rejects.toThrow()
     await expect(contracts.deleteContract(db, allowed, 'lease', lease.id, false, new MemoryStorage())).rejects.toThrow()
     await contracts.deleteContract(db, allowed, 'lease', lease.id, true, new MemoryStorage())

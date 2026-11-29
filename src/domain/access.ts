@@ -1,32 +1,80 @@
 export const USE_PERMISSIONS = [
-  'tenants', 'contracts', 'meters', 'invoices', 'cashbook', 'assets', 'incidents',
-  'short_term_guests', 'housekeeping', 'short_term_cash', 'users', 'templates', 'import', 'settings', 'audit',
+  'tenants',
+  'contracts',
+  'meters',
+  'invoices',
+  'cashbook',
+  'assets',
+  'incidents',
+  'short_term_guests',
+  'housekeeping',
+  'short_term_cash',
+  'users',
+  'templates',
+  'import',
+  'settings',
+  'audit',
 ] as const
 export type UsePermission = (typeof USE_PERMISSIONS)[number]
 export const DELETE_PERMISSIONS = [
-  'tenants_delete', 'contracts_delete', 'meters_delete', 'invoices_delete', 'cashbook_delete',
-  'short_term_guests_delete', 'housekeeping_delete', 'short_term_cash_delete',
+  'tenants_delete',
+  'contracts_delete',
+  'meters_delete',
+  'invoices_delete',
+  'cashbook_delete',
+  'short_term_guests_delete',
+  'housekeeping_delete',
+  'short_term_cash_delete',
 ] as const
 export type DeletePermission = (typeof DELETE_PERMISSIONS)[number]
 export const PERMISSIONS = [...USE_PERMISSIONS, ...DELETE_PERMISSIONS] as const
 export type Permission = (typeof PERMISSIONS)[number]
 export const DELETE_PERMISSION_OF: Partial<Record<UsePermission, DeletePermission>> = {
-  tenants: 'tenants_delete', contracts: 'contracts_delete', meters: 'meters_delete',
-  invoices: 'invoices_delete', cashbook: 'cashbook_delete', short_term_guests: 'short_term_guests_delete',
-  housekeeping: 'housekeeping_delete', short_term_cash: 'short_term_cash_delete',
+  tenants: 'tenants_delete',
+  contracts: 'contracts_delete',
+  meters: 'meters_delete',
+  invoices: 'invoices_delete',
+  cashbook: 'cashbook_delete',
+  short_term_guests: 'short_term_guests_delete',
+  housekeeping: 'housekeeping_delete',
+  short_term_cash: 'short_term_cash_delete',
 }
-export const PERMISSION_GROUPS: { section: 'long_term' | 'short_term' | 'system'; label: string; items: UsePermission[] }[] = [
-  { section: 'long_term', label: 'Khách dài hạn', items: ['tenants', 'contracts', 'meters', 'invoices', 'cashbook', 'assets', 'incidents'] },
+export const PERMISSION_GROUPS: {
+  section: 'long_term' | 'short_term' | 'system'
+  label: string
+  items: UsePermission[]
+}[] = [
+  {
+    section: 'long_term',
+    label: 'Khách dài hạn',
+    items: ['tenants', 'contracts', 'meters', 'invoices', 'cashbook', 'assets', 'incidents'],
+  },
   { section: 'short_term', label: 'Khách ngắn hạn', items: ['short_term_guests', 'housekeeping', 'short_term_cash'] },
   { section: 'system', label: 'Hệ thống', items: ['users', 'templates', 'import', 'settings', 'audit'] },
 ]
 export const PERMISSION_LABELS: Record<Permission, string> = {
-  tenants: 'Khách thuê', contracts: 'Hợp đồng', meters: 'Chỉ số', invoices: 'Hoá đơn', cashbook: 'Thu chi',
-  assets: 'Tài sản', incidents: 'Sự cố', short_term_guests: 'Khách ngắn hạn', housekeeping: 'Dọn phòng',
-  short_term_cash: 'Quỹ tiền mặt', users: 'Người dùng', templates: 'Mẫu giấy tờ', import: 'Nhập dữ liệu',
-  settings: 'Cài đặt', audit: 'Nhật ký', tenants_delete: 'Xoá khách thuê', contracts_delete: 'Xoá hợp đồng',
-  meters_delete: 'Xoá chỉ số', invoices_delete: 'Xoá hoá đơn', cashbook_delete: 'Xoá thu chi',
-  short_term_guests_delete: 'Xoá khách ngắn hạn', housekeeping_delete: 'Xoá lịch dọn phòng',
+  tenants: 'Khách thuê',
+  contracts: 'Hợp đồng',
+  meters: 'Chỉ số',
+  invoices: 'Hoá đơn',
+  cashbook: 'Thu chi',
+  assets: 'Tài sản',
+  incidents: 'Sự cố',
+  short_term_guests: 'Khách ngắn hạn',
+  housekeeping: 'Dọn phòng',
+  short_term_cash: 'Quỹ tiền mặt',
+  users: 'Người dùng',
+  templates: 'Mẫu giấy tờ',
+  import: 'Nhập dữ liệu',
+  settings: 'Cài đặt',
+  audit: 'Nhật ký',
+  tenants_delete: 'Xoá khách thuê',
+  contracts_delete: 'Xoá hợp đồng',
+  meters_delete: 'Xoá chỉ số',
+  invoices_delete: 'Xoá hoá đơn',
+  cashbook_delete: 'Xoá thu chi',
+  short_term_guests_delete: 'Xoá khách ngắn hạn',
+  housekeeping_delete: 'Xoá lịch dọn phòng',
   short_term_cash_delete: 'Xoá quỹ tiền mặt',
 }
 export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = { ...PERMISSION_LABELS }

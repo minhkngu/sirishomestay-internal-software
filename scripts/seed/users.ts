@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm'
-import { userFacilities, userPermissions, userProfiles } from '@/db'
+import { roles, userFacilities, userPermissions, userProfiles } from '@/db'
 import type { Permission } from '@/domain/access'
 import type { SeedModule } from './types'
 
@@ -42,6 +42,14 @@ export const userSeed: SeedModule = {
     )
   },
   async run({ db, auth, password, state }) {
+    // Vai trò mẫu; chạy lại không tạo trùng
+    await db
+      .insert(roles)
+      .values([
+        { name: 'Kế toán', permissions: ['invoices', 'cashbook', 'meters'] },
+        { name: 'Lễ tân ngắn hạn', permissions: ['short_term_guests', 'housekeeping', 'short_term_cash'] },
+      ])
+      .onConflictDoNothing({ target: roles.name })
     for (const u of USERS) {
       const id = await auth.createUser(u.email, password)
       state.userIds[u.email] = id

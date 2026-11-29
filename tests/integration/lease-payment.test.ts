@@ -29,7 +29,7 @@ const context = (permissions: Permission[], facilityId: string): AccessContext =
 
 describe('ghi thu theo hợp đồng', () => {
   let db: DB, facilityId: string, leaseId: string
-  const ctx = () => context(['invoices'], facilityId)
+  const ctx = () => context(['invoices', 'cashbook'], facilityId)
   const pay = (amount: number) => ({ paidOn: '2026-08-10', amount, method: 'cash' as const })
   const paidBy = async () =>
     Object.fromEntries((await listInvoices(db, ctx(), {})).map((i) => [i.periodStart.slice(0, 7), i.paid]))
@@ -199,7 +199,7 @@ describe('ghi thu theo hợp đồng', () => {
       expect(await totals()).toMatchObject({ income: 20000000, expense: 9000000 })
     })
     it('nhập nhầm: rút tiền dư của phiếu, dòng thu biến mất', async () => {
-      const me = context(['invoices', 'invoices_delete'], facilityId)
+      const me = context(['invoices', 'invoices_delete', 'cashbook'], facilityId)
       const { july, august } = await setup(me)
       await removePayment(db, me, july.id, { kind: 'mistake' })
       expect(await leaseWalletBalance(db, ctx(), leaseId)).toBe(2000000)

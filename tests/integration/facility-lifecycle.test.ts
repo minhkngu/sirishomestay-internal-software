@@ -92,7 +92,12 @@ describe('ngừng và xoá cơ sở, phòng', () => {
 
   it('chỉ nhóm settings được xoá', async () => {
     const r = await createRoom(db, admin, { facilityId: fid, code: '101' })
-    const staff: AccessContext = { ...admin, permissions: new Set(['meters']), isAdmin: false }
+    const staff: AccessContext = {
+      ...admin,
+      permissions: new Set(['meters']),
+      facilityIds: new Set([fid]),
+      isAdmin: false,
+    }
     await expect(deleteRoom(db, staff, r.id)).rejects.toBeInstanceOf(ForbiddenError)
     await expect(deleteFacility(db, staff, fid)).rejects.toBeInstanceOf(ForbiddenError)
   })

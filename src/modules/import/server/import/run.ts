@@ -21,7 +21,11 @@ const DUP_FIELD_MSG: Record<string, string> = {
 
 /** Báo các dòng khách trỏ tới mã cơ sở chưa tồn tại (dùng ở bước xem trước). */
 export async function findMissingFacilities(db: DB, ctx: AccessContext, rows: NormalizedRow[]): Promise<ImportError[]> {
-  const known = new Set((await db.select({ id: facilities.id, code: facilities.code }).from(facilities)).filter((f) => can(ctx, 'import', f.id)).map((f) => f.code))
+  const known = new Set(
+    (await db.select({ id: facilities.id, code: facilities.code }).from(facilities))
+      .filter((f) => can(ctx, 'import', f.id))
+      .map((f) => f.code),
+  )
   const out: ImportError[] = []
   for (const r of rows) {
     if ((r.target !== 'rooms' || !ctx.isAdmin) && !known.has(r.facilityCode)) {

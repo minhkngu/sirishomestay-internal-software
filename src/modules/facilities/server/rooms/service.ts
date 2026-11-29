@@ -79,9 +79,7 @@ export async function getRoom(db: DB, ctx: AccessContext, id: string): Promise<R
   if (!r) throw new NotFoundError()
   const scope = facilityScope(ctx)
   if (scope !== 'all' && !scope.includes(r.facilityId)) throw new NotFoundError()
-  return can(ctx, 'contracts', r.facilityId) || can(ctx, 'invoices', r.facilityId)
-    ? r
-    : { ...r, listPrice: null }
+  return can(ctx, 'contracts', r.facilityId) || can(ctx, 'invoices', r.facilityId) ? r : { ...r, listPrice: null }
 }
 
 export async function listRooms(

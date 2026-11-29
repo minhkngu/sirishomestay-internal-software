@@ -52,7 +52,13 @@ describe('quyền Xoá tách khỏi quyền Dùng', () => {
   it('khách thuê: thiếu quyền Xoá thì không xoá, kể cả khi xoá nhiều id', async () => {
     const [t] = await db
       .insert(tenants)
-      .values({ kind: 'vietnamese', fullName: 'Khách A', homeFacilityId: facilityId })
+      .values({
+        kind: 'vietnamese',
+        fullName: 'Khách A',
+        phone: '0909999222',
+        idNumber: '079099000222',
+        homeFacilityId: facilityId,
+      })
       .returning()
     await expect(deleteTenants(db, context(['tenants'], [facilityId]), [t.id])).rejects.toThrow(ForbiddenError)
     expect(await db.select().from(tenants).where(eq(tenants.id, t.id))).toHaveLength(1)

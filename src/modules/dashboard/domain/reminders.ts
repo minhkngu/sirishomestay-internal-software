@@ -104,9 +104,7 @@ export function buildReminders(s: Snapshot, ctx: AccessContext, today: string, s
     s.leases
       .filter(
         (l) =>
-          ok('contracts', l.facilityId) &&
-          !l.followedUp &&
-          l.endDate <= addDays(today, settings.contractWarningDays),
+          ok('contracts', l.facilityId) && !l.followedUp && l.endDate <= addDays(today, settings.contractWarningDays),
       )
       .sort((a, b) => a.endDate.localeCompare(b.endDate))
       .map((l) => ({

@@ -936,7 +936,9 @@ describe('thanh lý nối ví và chuyển phòng', () => {
 
     it('huỷ chuyển phòng thiếu quyền xoá hợp đồng thì từ chối trước khi làm gì', async () => {
       await change()
-      await expect(cancelRoomChange(db, context(['tenants', 'contracts'], facilityId), leaseId, storage)).rejects.toThrow()
+      await expect(
+        cancelRoomChange(db, context(['tenants', 'contracts'], facilityId), leaseId, storage),
+      ).rejects.toThrow()
       expect((await db.select().from(leases).where(eq(leases.id, leaseId)))[0].status).toBe('ended')
     })
   })

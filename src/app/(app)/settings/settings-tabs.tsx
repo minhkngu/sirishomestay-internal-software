@@ -211,9 +211,11 @@ export function SettingsTabs({
       <TabsContent value="amenities">
         <AmenitySettings amenities={amenities} />
       </TabsContent>
-      {cashCategories && <TabsContent value="short-term-cash">
-        <CashCategorySettings categories={cashCategories} />
-      </TabsContent>}
+      {cashCategories && (
+        <TabsContent value="short-term-cash">
+          <CashCategorySettings categories={cashCategories} />
+        </TabsContent>
+      )}
       <TabsContent value="bank">
         <BankAccountTab settings={settings} />
       </TabsContent>

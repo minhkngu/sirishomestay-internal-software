@@ -11,7 +11,7 @@ Repo là **Modular monolith**: mỗi mảng nghiệp vụ là một module ở `
 | Tầng | Module | Phụ trách |
 |---|---|---|
 | 1 | `platform` | phiên đăng nhập, nhật ký, tệp và lưu trữ, cài đặt chung |
-| 2 | `users` | người dùng, nhóm quyền, cơ sở được cấp |
+| 2 | `users` | người dùng, vai trò mẫu, quyền theo menu, cơ sở được cấp |
 | 2 | `tenants` | khách thuê, giấy tờ tuỳ thân |
 | 2 | `facilities` | cơ sở, phòng, tiện ích, loại phí và giá |
 | 2 | `documents` | mẫu giấy tờ, mẫu hoá đơn, xem sẵn mẫu, dựng PDF/Word/PNG |
@@ -66,7 +66,7 @@ Luật:
 
 ## 4. Quy tắc nghiệp vụ cần biết trước khi sửa
 
-- **Quyền:** 7 nhóm (`src/domain/access.ts`). Có `settings` là admin, thấy mọi cơ sở. Người khác chỉ thấy cơ sở được cấp. `assertCan` ném `NotFoundError` khi ngoài phạm vi cơ sở (không lộ sự tồn tại), `ForbiddenError` khi thiếu nhóm quyền. Khách mất cơ sở dùng `NO_FACILITY` (chỉ admin thấy). Số passport/CCCD bị che (`maskId`) với người không có `tenants_contracts`.
+- **Quyền:** mỗi trang menu có quyền Dùng, trang có thao tác xoá có thêm quyền Xoá riêng (`*_delete`, cần quyền Dùng tương ứng); danh mục, nhóm theo menu và `canDelete`/`assertCanDelete` ở `src/domain/access.ts`. Admin là cột `user_profiles.is_admin` (có mọi quyền, thấy mọi cơ sở), không còn là quyền `settings`; `settings` chỉ là quyền trang Cài đặt. Vai trò (`roles`, module `users`) là mẫu tick sẵn: gán vai trò chỉ chép quyền sang người dùng, không giữ liên kết; vai trò Admin là vai trò hệ thống, không sửa hoặc xoá được. Người không phải admin không cấp được quyền mình không có và không sửa được admin. Mật khẩu do admin tự đặt (không lưu, không ghi nhật ký). Người khác chỉ thấy cơ sở được cấp. `assertCan` ném `NotFoundError` khi ngoài phạm vi cơ sở (không lộ sự tồn tại), `ForbiddenError` khi thiếu quyền. Khách mất cơ sở dùng `NO_FACILITY` (chỉ admin thấy). Số passport/CCCD bị che (`maskId`) với người không có quyền `tenants` ở cơ sở đó.
 - **Hoá đơn tháng N** (`src/modules/leasing/domain/invoice-builder.ts`): tiền phòng + phí cố định của kỳ N (trả trước); điện, nước, phí theo lần của tháng N−1 (trả sau). Có chia ngày lẻ (`proration.ts`) và hệ số kỳ.
 - **Phí hợp đồng:** lưu ở `lease_fee_snapshots` (chụp giá lúc ký). Điện, nước là dòng phí gắn đúng một đồng hồ của phòng (bảng `lease_fee_meters`; mức dùng tính ở `src/modules/leasing/domain/meter-fee-usage.ts`), đơn giá lấy từ hợp đồng; không còn kiểu cũ (`lease_fees`, `feeModel`, bảng giá cơ sở `utility_rates`).
 - **Hợp đồng cọc → hợp đồng thuê:** mỗi phòng tối đa 1 hợp đồng cọc `pending` và 1 hợp đồng `active` (unique index có điều kiện trong `src/db/schema/contracts.ts`).

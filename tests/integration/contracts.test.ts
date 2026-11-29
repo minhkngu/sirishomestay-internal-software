@@ -1080,6 +1080,8 @@ describe('contracts', () => {
     expect(await listDepositContracts(db, ctxOf(['tenants', 'contracts'], [fb]), {})).toEqual([])
     const detail = await getDepositContract(db, lan(), contract.id)
     expect(detail.entries).toHaveLength(1)
-    await expect(getDepositContract(db, ctxOf(['tenants', 'contracts'], [fb]), contract.id)).rejects.toThrow(NotFoundError)
+    await expect(getDepositContract(db, ctxOf(['tenants', 'contracts'], [fb]), contract.id)).rejects.toThrow(
+      NotFoundError,
+    )
   })
 })

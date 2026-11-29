@@ -93,7 +93,12 @@ describe('buildReminders', () => {
       'contracts_ending',
     ])
     expect(
-      buildReminders({ ...empty, leases: [{ ...l, followedUp: true }] }, ctx(['tenants', 'contracts'], ['TD']), TODAY, S),
+      buildReminders(
+        { ...empty, leases: [{ ...l, followedUp: true }] },
+        ctx(['tenants', 'contracts'], ['TD']),
+        TODAY,
+        S,
+      ),
     ).toEqual([])
     expect(
       buildReminders(
