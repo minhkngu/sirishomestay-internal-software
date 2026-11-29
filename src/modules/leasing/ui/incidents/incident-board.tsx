@@ -69,7 +69,7 @@ export function IncidentBoard({ items, onOpen }: { items: BoardItem[]; onOpen: (
               <div className="space-y-2.5">
                 {colItems.map((i) => {
                   const prio = PRIORITY_CONFIG[i.priority]
-                  const meta = [i.assetLabel, i.assigneeName, i.reportedOn].filter(Boolean).join(' · ')
+                  const meta = [i.assetLabel, i.assigneeName].filter(Boolean).join(' · ')
                   return (
                     <div
                       key={i.id}
@@ -96,41 +96,52 @@ export function IncidentBoard({ items, onOpen }: { items: BoardItem[]; onOpen: (
                           </Button>
                         </IconTip>
                       </div>
-                      <LocationChip facilityId={i.facilityId} facilityName={i.facilityName} roomCode={i.roomCode} />
-                      <p className="text-xs text-muted-foreground">{meta}</p>
-                      {(i.priority !== 'normal' || i.relatedCount > 0) && (
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          {prio && i.priority !== 'normal' && (
-                            <span
-                              className={cn(
-                                'inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-medium',
-                                prio.badge,
-                              )}
+                      <div className="flex items-center justify-between gap-2">
+                        <LocationChip facilityId={i.facilityId} facilityName={i.facilityName} roomCode={i.roomCode} />
+                        <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{i.reportedOn}</span>
+                      </div>
+                      {meta && <p className="truncate text-xs text-muted-foreground">{meta}</p>}
+                      {(NEXT[i.status] || (prio && i.priority !== 'normal') || i.relatedCount > 0) && (
+                        <div className="flex items-center justify-between gap-2 pt-0.5">
+                          {NEXT[i.status] ? (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              disabled={pending}
+                              className="-ml-2 text-primary hover:bg-primary/10 hover:text-primary"
+                              onClick={() =>
+                                start(async () => {
+                                  const r = await setIncidentStatusAction(i.id, NEXT[i.status][0])
+                                  if (!r.ok) toast.error(r.error)
+                                  else router.refresh()
+                                })
+                              }
                             >
-                              {prio.label}
-                            </span>
+                              {i.status === 'new' ? (
+                                <Wrench className="size-3.5" />
+                              ) : (
+                                <CheckCircle2 className="size-3.5" />
+                              )}
+                              {NEXT[i.status][1]}
+                            </Button>
+                          ) : (
+                            <span />
                           )}
-                          {i.relatedCount > 0 && <RelatedBadge id={i.id} count={i.relatedCount} onOpen={onOpen} />}
+                          <div className="flex items-center gap-1.5">
+                            {prio && i.priority !== 'normal' && (
+                              <span
+                                className={cn(
+                                  'inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-medium',
+                                  prio.badge,
+                                )}
+                              >
+                                {prio.label}
+                              </span>
+                            )}
+                            {i.relatedCount > 0 && <RelatedBadge id={i.id} count={i.relatedCount} onOpen={onOpen} />}
+                          </div>
                         </div>
-                      )}
-                      {NEXT[i.status] && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          disabled={pending}
-                          className="-ml-2 text-primary hover:bg-primary/10 hover:text-primary"
-                          onClick={() =>
-                            start(async () => {
-                              const r = await setIncidentStatusAction(i.id, NEXT[i.status][0])
-                              if (!r.ok) toast.error(r.error)
-                              else router.refresh()
-                            })
-                          }
-                        >
-                          {i.status === 'new' ? <Wrench className="size-3.5" /> : <CheckCircle2 className="size-3.5" />}
-                          {NEXT[i.status][1]}
-                        </Button>
                       )}
                     </div>
                   )
