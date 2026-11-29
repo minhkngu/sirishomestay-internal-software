@@ -8,6 +8,7 @@ import { formatDateVN } from '@/domain/dates'
 import { formatVND } from '@/domain/money'
 import { orNotFound } from '@/lib/or-not-found'
 import { getAccessContext } from '@/modules/platform'
+import { MaintenanceSection } from '../../maintenance-section'
 import { listAmenities } from '@/modules/facilities'
 import { RoomEditForm, RoomLifecycle, RoomIncidentList } from '@/modules/facilities/ui'
 import { getRoomDetail, listIncidents, getPendingDepositContract, listLeases } from '@/modules/leasing'
@@ -275,6 +276,7 @@ export default async function RoomPage({ params }: { params: Promise<{ id: strin
           />
         </section>
       )}
+      <MaintenanceSection ctx={ctx} facilityId={r.facilityId} roomId={id} />
     </div>
   )
 }

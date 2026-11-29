@@ -1,3 +1,4 @@
+import { MaintenanceSection } from '../../maintenance-section'
 import { db } from '@/db/client'
 import { orNotFound } from '@/lib/or-not-found'
 import { ROOM_STATUS_LABELS, type RoomStatus } from '@/domain/room-status'
@@ -78,6 +79,7 @@ export default async function FacilityPage({ params }: { params: Promise<{ id: s
           }),
         }))}
       />
+      <MaintenanceSection ctx={ctx} facilityId={id} />
     </div>
   )
 }
