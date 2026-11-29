@@ -1,3 +1,4 @@
+import { listDueMaintenance } from '@/modules/maintenance'
 import { and, asc, eq, gte, inArray, isNotNull, lte, ne, sql } from 'drizzle-orm'
 import {
   addenda,
@@ -339,6 +340,7 @@ export async function getDashboard(
     pendingDeposits,
     photos,
     housekeepingTomorrowUnnotified,
+    maintenance: await listDueMaintenance(db, ctx, { withinDays: 7, today }),
     leases: can(ctx, 'contracts')
       ? activeLeases.map((x) => ({
           id: x.l.id,

@@ -10,6 +10,7 @@ import {
   Gauge,
   Receipt,
   UserCheck,
+  Wrench,
 } from 'lucide-react'
 import { db } from '@/db/client'
 import { can } from '@/domain/access'
@@ -45,6 +46,7 @@ const KIND_ICON: Record<string, React.ComponentType<{ className?: string }>> = {
   open_incidents: AlertTriangle,
   pending_deposits: CreditCard,
   photos_expiring: Clock,
+  maintenance_due: Wrench,
 }
 
 export default async function HomePage() {

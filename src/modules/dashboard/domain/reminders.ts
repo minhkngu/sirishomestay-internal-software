@@ -14,6 +14,7 @@ export type ReminderKind =
   | 'pending_deposits'
   | 'photos_expiring'
   | 'housekeeping_tomorrow'
+  | 'maintenance_due'
 export type ReminderItem = { label: string; sub: string; href: string; severity: Severity }
 export type Reminder = { kind: ReminderKind; title: string; count: number; href: string; items: ReminderItem[] }
 
@@ -45,6 +46,14 @@ export type Snapshot = {
   pendingDeposits: { entryId: string; leaseId: string | null; label: string; facilityId: string; amount: number }[]
   photos: { facilityId: string; deleteAfter: string; name: string }[]
   housekeepingTomorrowUnnotified?: number
+  maintenance?: {
+    jobId: string
+    name: string
+    facilityId: string
+    roomCode: string | null
+    nextDueOn: string
+    status: 'overdue' | 'soon'
+  }[]
 }
 export type ReminderSettings = { visaWarningDays: number; contractWarningDays: number }
 export const MAX_ITEMS = 8
@@ -196,6 +205,24 @@ export function buildReminders(s: Snapshot, ctx: AccessContext, today: string, s
             severity: 'warning' as const,
           }))
       : [],
+  )
+  add(
+    'maintenance_due',
+    'Bảo trì định kỳ đến hạn',
+    '/maintenance',
+    (s.maintenance ?? [])
+      .filter((m) => ok('maintenance', m.facilityId))
+      .sort((a, b) => a.nextDueOn.localeCompare(b.nextDueOn))
+      .map((m) => ({
+        label: m.name,
+        sub: `${m.roomCode ? `Phòng ${m.roomCode} · ` : 'Cả toà '}${facilityName(m.facilityId)} · ${
+          m.status === 'overdue'
+            ? `quá hạn ${-daysBetween(today, m.nextDueOn)} ngày`
+            : `hạn ${formatDateVN(m.nextDueOn)}`
+        }`,
+        href: `/maintenance?open=${m.jobId}`,
+        severity: m.status === 'overdue' ? ('danger' as const) : ('warning' as const),
+      })),
   )
   if ((s.housekeepingTomorrowUnnotified ?? 0) > 0 && (can(ctx, 'housekeeping') || can(ctx, 'short_term_guests'))) {
     const cnt = s.housekeepingTomorrowUnnotified!
