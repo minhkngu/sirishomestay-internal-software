@@ -5,6 +5,7 @@ import {
   Boxes,
   Building2,
   CalendarCheck,
+  Contact,
   ClipboardList,
   DoorOpen,
   FileText,
@@ -13,10 +14,12 @@ import {
   History,
   Receipt,
   Settings,
+  ShoppingCart,
   UserCheck,
   Users,
   UserCog,
   Wallet,
+  Wrench,
   type LucideIcon,
 } from 'lucide-react'
 import type { Permission } from '@/domain/access'
@@ -28,7 +31,7 @@ export const NAV_SECTION_ORDER: NavSection[] = ['general', 'long_term', 'assets_
 export const NAV_SECTION_LABELS: Record<NavSection, string | null> = {
   general: null,
   long_term: 'Khách dài hạn',
-  assets_incidents: 'Tài sản & sự cố',
+  assets_incidents: 'Tài sản, sự cố & vận hành',
   short_term: 'Khách ngắn hạn',
   system: 'Hệ thống',
 }
@@ -53,6 +56,9 @@ export const NAV_ITEMS: NavItem[] = [
   { href: '/cashbook', label: 'Thu chi', icon: Wallet, section: 'long_term', requires: 'cashbook' },
   { href: '/assets', label: 'Tài sản', icon: Boxes, section: 'assets_incidents', requires: 'assets' },
   { href: '/incidents', label: 'Sự cố', icon: AlertTriangle, section: 'assets_incidents', requires: 'incidents' },
+  { href: '/purchasing', label: 'Mua hàng', icon: ShoppingCart, section: 'assets_incidents', requires: 'assets' },
+  { href: '/maintenance', label: 'Bảo trì định kỳ', icon: Wrench, section: 'assets_incidents', requires: 'maintenance' },
+  { href: '/contacts', label: 'Liên hệ', icon: Contact, section: 'assets_incidents', requires: 'contacts' },
 
   {
     href: '/short-term-guests',

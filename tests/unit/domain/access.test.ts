@@ -37,6 +37,13 @@ describe('access', () => {
   it('has a Vietnamese label for each permission', () => {
     for (const p of PERMISSIONS) expect(PERMISSION_LABELS[p]).toBeTruthy()
   })
+  it('quyền Liên hệ, Bảo trì, Tài sản có bản Xoá riêng và nằm trong nhóm vận hành', () => {
+    expect(DELETE_PERMISSION_OF.contacts).toBe('contacts_delete')
+    expect(DELETE_PERMISSION_OF.maintenance).toBe('maintenance_delete')
+    expect(DELETE_PERMISSION_OF.assets).toBe('assets_delete')
+    const group = PERMISSION_GROUPS.find((g) => g.section === 'assets_incidents')
+    expect(group?.items).toEqual(expect.arrayContaining(['contacts', 'maintenance']))
+  })
   it('can: cần đúng nhóm quyền và đúng cơ sở', () => {
     const c = ctx(['meters'], [A])
     expect(can(c, 'meters', A)).toBe(true)

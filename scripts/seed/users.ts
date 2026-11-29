@@ -23,7 +23,7 @@ const USERS: { email: string; name: string; facilities: string[] | 'none'; perms
       email: 'hung@siris.demo',
       name: 'Hùng — Kỹ thuật Bình Thạnh',
       facilities: ['BT'],
-      perms: ['meters', 'assets', 'incidents'],
+      perms: ['meters', 'assets', 'incidents', 'contacts', 'maintenance'],
     },
     {
       email: 'vy@siris.demo',
