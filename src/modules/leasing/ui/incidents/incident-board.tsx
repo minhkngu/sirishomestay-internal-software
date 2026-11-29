@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useTransition } from 'react'
 import { toast } from 'sonner'
-import { CheckCircle2, Home, User, Wrench } from 'lucide-react'
+import { Boxes, CheckCircle2, Home, Link2, User, Wrench } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { INCIDENT_PRIORITY_LABELS, INCIDENT_STATUS_LABELS } from '@/domain/incident-labels'
 import { cn } from '@/lib/utils'
@@ -17,6 +17,12 @@ export type BoardItem = {
   status: string
   place: string
   assigneeName: string | null
+  /** Tài sản liên quan, nếu có. */
+  assetLabel: string | null
+  /** Ngày báo, đã định dạng. */
+  reportedOn: string
+  /** Số sự cố cũ đã gắn để tham khảo. */
+  relatedCount: number
 }
 
 const COLS = [
@@ -86,6 +92,20 @@ export function IncidentBoard({ items }: { items: BoardItem[] }) {
                           </span>
                         )}
 
+                        {i.assetLabel && (
+                          <span className="inline-flex items-center gap-1 rounded-md bg-muted/60 px-2 py-0.5 text-[11px] font-medium text-foreground">
+                            <Boxes className="size-3 text-muted-foreground" />
+                            <span>{i.assetLabel}</span>
+                          </span>
+                        )}
+
+                        {i.relatedCount > 0 && (
+                          <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+                            <Link2 className="size-3" />
+                            <span>{i.relatedCount} sự cố cũ</span>
+                          </span>
+                        )}
+
                         {i.assigneeName && (
                           <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
                             <User className="size-3" />
@@ -93,6 +113,7 @@ export function IncidentBoard({ items }: { items: BoardItem[] }) {
                           </span>
                         )}
                       </div>
+                      <p className="mt-1.5 text-[11px] text-muted-foreground">Báo ngày {i.reportedOn}</p>
                     </div>
 
                     {NEXT[i.status] && (

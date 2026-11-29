@@ -1,12 +1,12 @@
 'use client'
 
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { PickerDialog, type PickerItem } from '@/components/picker-dialog'
 import { Button } from '@/components/ui/button'
 import { setIncidentLinksAction } from '../../server/incidents/actions'
+import { IncidentPeek } from './incident-peek'
 
 export type LinkCandidate = { id: string; title: string; place: string; status: string }
 
@@ -47,9 +47,7 @@ export function IncidentLinks({
         <ul className="divide-y divide-border/60">
           {linked.map((c) => (
             <li key={c.id} className="py-2">
-              <Link href={`/incidents/${c.id}`} className="text-sm font-medium underline">
-                {c.title}
-              </Link>
+              <IncidentPeek id={c.id} title={c.title} className="text-left text-sm font-medium underline" />
               <p className="text-xs text-muted-foreground">
                 {c.place} · {c.status}
               </p>

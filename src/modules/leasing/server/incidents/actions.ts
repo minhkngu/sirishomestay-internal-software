@@ -6,7 +6,14 @@ import { revalidatePath } from 'next/cache'
 import { db } from '@/db/client'
 import { toActionResult } from '@/lib/action-result'
 import { getAccessContext } from '@/modules/platform'
-import { createIncident, setIncidentLinks, setIncidentStatus, updateIncident, type IncidentStatus } from './service'
+import {
+  createIncident,
+  getIncidentPeek,
+  setIncidentLinks,
+  setIncidentStatus,
+  updateIncident,
+  type IncidentStatus,
+} from './service'
 
 const refresh = () => {
   revalidatePath('/incidents', 'layout')
@@ -44,4 +51,10 @@ export async function setIncidentLinksAction(id: string, ids: unknown) {
     refresh()
     return {}
   })
+}
+
+/** Đọc nhanh một sự cố để xem trong ô nhỏ; không ghi gì nên không revalidate. */
+export async function getIncidentPeekAction(id: string) {
+  const ctx = await getAccessContext()
+  return toActionResult(() => getIncidentPeek(db, ctx, id))
 }

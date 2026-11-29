@@ -20,7 +20,9 @@ test('báo sự cố từ trang phòng, chuyển sang Xong', async ({ page }) =>
   const title = `Sự cố thử ${Date.now()}`
   await page.getByLabel('Tiêu đề').fill(title)
   await page.getByRole('button', { name: 'Báo sự cố' }).click()
-  await expect(page.getByRole('heading', { name: title })).toBeVisible()
+  // Báo xong không chuyển sang trang chi tiết: popup đóng, hiện thông báo
+  await expect(page.getByText('Đã báo sự cố')).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await page.goto('/incidents')
   const card = page
     .locator('div')

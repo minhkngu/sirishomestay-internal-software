@@ -1,0 +1,100 @@
+'use client'
+
+import Link from 'next/link'
+import { useState } from 'react'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { formatDateVN } from '@/domain/dates'
+import { INCIDENT_PRIORITY_LABELS, INCIDENT_STATUS_LABELS } from '@/domain/incident-labels'
+import type { IncidentStatus } from '@/domain/statuses'
+import { formatVND } from '@/domain/money'
+import { getIncidentPeekAction } from '../../server/incidents/actions'
+
+type Peek = {
+  id: string
+  title: string
+  description: string
+  status: string
+  priority: string
+  cost: number | null
+  chargeToTenant: boolean
+  createdAt: string
+  facilityName: string | null
+  roomCode: string | null
+  assetLabel: string | null
+  assigneeName: string | null
+  photos: { id: string; name: string }[]
+}
+
+/** Tiêu đề sự cố cũ; bấm vào hiện ô nhỏ bên cạnh với đủ thông tin để tham khảo, không rời trang đang làm. */
+export function IncidentPeek({ id, title, className }: { id: string; title: string; className?: string }) {
+  const [data, setData] = useState<Peek | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  async function load() {
+    if (data) return
+    setError(null)
+    const r = await getIncidentPeekAction(id)
+    if (r.ok) setData(r.data as Peek)
+    else setError(r.error)
+  }
+
+  const rows: [string, string][] = data
+    ? [
+        ['Trạng thái', INCIDENT_STATUS_LABELS[data.status as IncidentStatus] ?? data.status],
+        ['Mức độ', INCIDENT_PRIORITY_LABELS[data.priority as keyof typeof INCIDENT_PRIORITY_LABELS] ?? data.priority],
+        ['Toà', data.facilityName ?? '—'],
+        ['Phòng', data.roomCode ?? 'Khu chung'],
+        ['Tài sản', data.assetLabel ?? '—'],
+        ['Người xử lý', data.assigneeName ?? 'Chưa giao'],
+        ['Báo ngày', formatDateVN(data.createdAt.slice(0, 10))],
+        [
+          'Chi phí',
+          data.cost != null ? `${formatVND(data.cost)} đ${data.chargeToTenant ? ' (tính cho khách)' : ''}` : '—',
+        ],
+      ]
+    : []
+
+  return (
+    <Popover onOpenChange={(open) => open && void load()}>
+      <PopoverTrigger render={<button type="button" className={className ?? 'text-left text-sm underline'} />}>
+        {title}
+      </PopoverTrigger>
+      <PopoverContent side="right" align="start" sideOffset={10} className="w-80 gap-3 p-3.5">
+        {!data && !error && <p className="text-sm text-muted-foreground">Đang tải…</p>}
+        {error && <p className="text-sm text-destructive">{error}</p>}
+        {data && (
+          <>
+            <p className="font-semibold leading-snug">{data.title}</p>
+            <dl className="grid grid-cols-[5.5rem_1fr] gap-x-2 gap-y-1 text-[13px]">
+              {rows.map(([k, v]) => (
+                <div key={k} className="contents">
+                  <dt className="text-muted-foreground">{k}</dt>
+                  <dd className="break-words font-medium">{v}</dd>
+                </div>
+              ))}
+            </dl>
+            {data.description && (
+              <p className="max-h-32 overflow-y-auto whitespace-pre-wrap rounded-lg bg-muted/40 p-2 text-[13px]">
+                {data.description}
+              </p>
+            )}
+            {data.photos.length > 0 && (
+              <p className="text-[13px] text-muted-foreground">
+                {data.photos.length} ảnh:{' '}
+                {data.photos.map((p, i) => (
+                  <a key={p.id} href={`/api/files/${p.id}`} target="_blank" rel="noreferrer" className="underline">
+                    {p.name || `Ảnh ${i + 1}`}
+                    {i < data.photos.length - 1 ? ', ' : ''}
+                  </a>
+                ))}
+              </p>
+            )}
+            <Link href={`/incidents/${data.id}`} className="text-[13px] font-medium text-primary underline">
+              Mở trang chi tiết
+            </Link>
+          </>
+        )}
+      </PopoverContent>
+    </Popover>
+  )
+}

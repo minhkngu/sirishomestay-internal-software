@@ -22,6 +22,7 @@ export {
   listAssignees,
   listIncidents,
   listIncidentLinks,
+  incidentBoardExtras,
 } from './server/incidents/service'
 export {
   getInvoiceDetail,

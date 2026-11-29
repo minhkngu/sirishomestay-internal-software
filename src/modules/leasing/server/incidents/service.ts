@@ -1,7 +1,8 @@
-import { and, desc, eq, inArray } from 'drizzle-orm'
+import { and, desc, eq, inArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import {
   assets,
+  facilities,
   incidentLinks,
   incidents,
   leases,
@@ -15,7 +16,7 @@ import type { DB } from '@/db/client'
 import { assertCan, facilityScope, type AccessContext } from '@/domain/access'
 import { todayVN } from '@/domain/dates'
 import { NotFoundError, ValidationError } from '@/domain/errors'
-import { recordAudit, registerOwnerResolver } from '@/modules/platform'
+import { listFiles, recordAudit, registerOwnerResolver } from '@/modules/platform'
 
 export type Incident = typeof incidents.$inferSelect
 import type { IncidentStatus } from '@/domain/statuses'
@@ -156,6 +157,62 @@ export async function listIncidentLinks(db: DB, ctx: AccessContext, id: string) 
     .orderBy(desc(incidents.createdAt))
   const scope = facilityScope(ctx)
   return scope === 'all' ? rows : rows.filter((r) => scope.includes(r.facilityId))
+}
+
+/** Thông tin đủ để xem nhanh một sự cố trong ô nhỏ bên cạnh (không cần mở trang chi tiết). */
+export async function getIncidentPeek(db: DB, ctx: AccessContext, id: string) {
+  const inc = await load(db, ctx, id)
+  const [[fac], [room], [asset], [assignee], photos] = await Promise.all([
+    db.select({ name: facilities.name }).from(facilities).where(eq(facilities.id, inc.facilityId)),
+    inc.roomId ? db.select({ code: rooms.code }).from(rooms).where(eq(rooms.id, inc.roomId)) : Promise.resolve([]),
+    inc.assetId
+      ? db.select({ code: assets.code, name: assets.name }).from(assets).where(eq(assets.id, inc.assetId))
+      : Promise.resolve([]),
+    inc.assigneeId
+      ? db.select({ name: userProfiles.fullName }).from(userProfiles).where(eq(userProfiles.id, inc.assigneeId))
+      : Promise.resolve([]),
+    listFiles(db, ctx, 'incident_photo', id).catch(() => []),
+  ])
+  return {
+    id: inc.id,
+    title: inc.title,
+    description: inc.description,
+    status: inc.status,
+    priority: inc.priority,
+    cost: inc.cost,
+    chargeToTenant: inc.chargeToTenant,
+    createdAt: inc.createdAt.toISOString(),
+    facilityName: fac?.name ?? null,
+    roomCode: room?.code ?? null,
+    assetLabel: asset ? `${asset.code} · ${asset.name}` : null,
+    assigneeName: assignee?.name ?? null,
+    photos: photos.map((p) => ({ id: p.id, name: p.name })),
+  }
+}
+
+/** Tên tài sản và số sự cố cũ đã gắn của từng sự cố, để thẻ trên bảng hiện đủ ngữ cảnh. */
+export async function incidentBoardExtras(db: DB, rows: Incident[]) {
+  const assetIds = [...new Set(rows.map((r) => r.assetId).filter((x): x is string => !!x))]
+  const ids = rows.map((r) => r.id)
+  const [assetRows, linkRows] = await Promise.all([
+    assetIds.length
+      ? db
+          .select({ id: assets.id, code: assets.code, name: assets.name })
+          .from(assets)
+          .where(inArray(assets.id, assetIds))
+      : Promise.resolve([]),
+    ids.length
+      ? db
+          .select({ id: incidentLinks.incidentId, n: sql<number>`count(*)::int` })
+          .from(incidentLinks)
+          .where(inArray(incidentLinks.incidentId, ids))
+          .groupBy(incidentLinks.incidentId)
+      : Promise.resolve([]),
+  ])
+  return {
+    assetLabels: new Map(assetRows.map((a) => [a.id, `${a.code} · ${a.name}`])),
+    linkCounts: new Map(linkRows.map((l) => [l.id, l.n])),
+  }
 }
 
 export async function createIncident(db: DB, ctx: AccessContext, input: unknown): Promise<Incident> {

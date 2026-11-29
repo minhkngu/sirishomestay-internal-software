@@ -3,7 +3,6 @@ import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { X } from 'lucide-react'
-import Link from 'next/link'
 import { OptionSelect } from '@/components/option-select'
 import { PickerDialog, type PickerItem } from '@/components/picker-dialog'
 import { Button } from '@/components/ui/button'
@@ -11,7 +10,9 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+import { useInRouteModal } from '@/components/route-modal-context'
 import { createIncidentAction } from '../../server/incidents/actions'
+import { IncidentPeek } from './incident-peek'
 
 const PRIORITY_OPTIONS = [
   { value: 'low', label: 'Thấp' },
@@ -56,6 +57,7 @@ export function IncidentForm({
   initial: { facilityId?: string; roomId?: string; assetId?: string }
 }) {
   const router = useRouter()
+  const inModal = useInRouteModal()
   const [pending, start] = useTransition()
   const [error, setError] = useState<string | null>(null)
   const [priority, setPriority] = useState('normal')
@@ -132,8 +134,15 @@ export function IncidentForm({
             setError(r.error)
             return
           }
-          toast.success('Đã báo sự cố — thêm ảnh ở trang chi tiết')
-          router.push(`/incidents/${r.data.id}`)
+          const id = r.data.id
+          toast.success('Đã báo sự cố', {
+            description: 'Thêm ảnh ở trang chi tiết nếu cần.',
+            action: { label: 'Xem', onClick: () => router.push(`/incidents/${id}`) },
+          })
+          // Không tải lại trang: popup thì đóng về danh sách, trang đầy đủ thì về danh sách; danh sách tự cập nhật
+          if (inModal) router.back()
+          else router.push('/incidents')
+          router.refresh()
         })
       }}
     >
@@ -258,9 +267,7 @@ export function IncidentForm({
                 key={i.id}
                 className="inline-flex max-w-full items-center gap-1 rounded-lg border border-border/70 py-0.5 pl-2.5 pr-0.5"
               >
-                <Link href={`/incidents/${i.id}`} target="_blank" className="truncate text-sm underline">
-                  {i.title}
-                </Link>
+                <IncidentPeek id={i.id} title={i.title} className="truncate text-left text-sm underline" />
                 <Button
                   type="button"
                   variant="ghost"
