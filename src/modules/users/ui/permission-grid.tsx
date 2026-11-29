@@ -9,12 +9,16 @@ export function PermissionGrid({
   value,
   onChange,
   disabled = false,
+  readOnly = false,
 }: {
   value: Permission[]
   onChange: (next: Permission[]) => void
+  /** Khoá mọi ô nhưng vẫn hiện đúng quyền đang có (khác `disabled`: hiện tất cả đã tick). */
+  readOnly?: boolean
   disabled?: boolean
 }) {
-  const has = (p: Permission) => disabled || value.includes(p)
+  const has = (p: Permission) => (disabled && !readOnly) || value.includes(p)
+  const locked = disabled || readOnly
   const setUse = (use: Permission, on: boolean) => {
     const del = DELETE_PERMISSION_OF[use as keyof typeof DELETE_PERMISSION_OF]
     const without = value.filter((p) => p !== use && p !== del)
@@ -51,7 +55,7 @@ export function PermissionGrid({
                       aria-label={`${PERMISSION_LABELS[use]}: Dùng`}
                       className="size-4 accent-primary"
                       checked={has(use)}
-                      disabled={disabled}
+                      disabled={locked}
                       onChange={(e) => setUse(use, e.target.checked)}
                     />
                   </td>
@@ -62,7 +66,7 @@ export function PermissionGrid({
                         aria-label={`${PERMISSION_LABELS[use]}: Xoá`}
                         className="size-4 accent-primary"
                         checked={has(del)}
-                        disabled={disabled || !value.includes(use)}
+                        disabled={locked || !value.includes(use)}
                         onChange={(e) => setDelete(del, e.target.checked)}
                       />
                     ) : (

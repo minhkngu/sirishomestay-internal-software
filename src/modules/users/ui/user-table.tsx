@@ -1,6 +1,5 @@
 'use client'
 
-import Link from 'next/link'
 import { Pencil } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { FormDialog } from '@/components/form-dialog'
@@ -8,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { OptionSelect } from '@/components/option-select'
 import { Input } from '@/components/ui/input'
 import type { UserRow } from '../server/users/queries'
+import { PermissionGrid } from './permission-grid'
 import { UserForm } from './user-form'
 
 type RoleOption = { id: string; name: string; permissions: UserRow['permissions']; isSystem: boolean }
@@ -23,6 +23,7 @@ export function UserTable({
 }) {
   const roleNames = roles.map((r) => r.name)
   const [editing, setEditing] = useState<UserRow | null>(null)
+  const [viewing, setViewing] = useState<UserRow | null>(null)
   const [q, setQ] = useState('')
   const [role, setRole] = useState('')
   const [status, setStatus] = useState('')
@@ -96,9 +97,9 @@ export function UserTable({
                   </Button>
                 </td>
                 <td className="p-2">
-                  <Link className="underline" href={`/users/${u.id}`}>
+                  <button type="button" className="underline" onClick={() => setViewing(u)}>
                     {u.fullName}
-                  </Link>
+                  </button>
                 </td>
                 <td className="p-2">{u.email}</td>
                 <td className="p-2">
@@ -127,6 +128,26 @@ export function UserTable({
             user={editing}
             onSaved={() => setEditing(null)}
           />
+        </FormDialog>
+      )}
+      {viewing && (
+        <FormDialog
+          title={viewing.fullName}
+          description={`${viewing.email} · ${viewing.roleName ?? 'Không vai trò'}`}
+          open
+          onOpenChange={(o) => !o && setViewing(null)}
+        >
+          <div className="space-y-3">
+            <p className="text-sm text-muted-foreground">
+              Cơ sở: {viewing.isAdmin ? 'Tất cả cơ sở' : viewing.facilityNames.join(', ') || '—'}
+            </p>
+            <PermissionGrid
+              value={viewing.permissions}
+              disabled={viewing.isAdmin}
+              readOnly={!viewing.isAdmin}
+              onChange={() => {}}
+            />
+          </div>
         </FormDialog>
       )}
     </div>
