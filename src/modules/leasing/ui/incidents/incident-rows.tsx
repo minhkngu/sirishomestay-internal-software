@@ -2,11 +2,12 @@
 
 import { useRouter } from 'next/navigation'
 import { useTransition } from 'react'
-import { Pencil } from 'lucide-react'
+import { MapPin, Pencil } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { IconTip, IconTipGroup } from '@/components/ui/tooltip'
 import { INCIDENT_PRIORITY_LABELS, INCIDENT_STATUS_LABELS } from '@/domain/incident-labels'
+import { facilityColor } from '@/lib/facility-color'
 import { cn } from '@/lib/utils'
 import { setIncidentStatusAction } from '../../server/incidents/actions'
 import type { BoardItem } from './incident-board'
@@ -71,13 +72,21 @@ export function IncidentRows({ items, onOpen }: { items: BoardItem[]; onOpen: (i
                     >
                       {i.title}
                     </button>
-                    <p className="truncate text-xs text-muted-foreground">
-                      <span className="text-[13px] font-semibold text-foreground">
-                        {i.roomCode ? `Phòng ${i.roomCode}` : 'Khu chung'}
-                      </span>{' '}
-                      {[i.facilityName, i.assetLabel, i.relatedCount > 0 ? `${i.relatedCount} sự cố cũ` : null]
-                        .filter(Boolean)
-                        .join(' · ')}
+                    <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                      <span
+                        className={cn(
+                          'inline-flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-semibold',
+                          facilityColor(i.facilityId),
+                        )}
+                      >
+                        <MapPin className="size-3" />
+                        {i.roomCode ? `Phòng ${i.roomCode}` : 'Khu chung'} · {i.facilityName}
+                      </span>
+                      <span className="truncate">
+                        {[i.assetLabel, i.relatedCount > 0 ? `${i.relatedCount} sự cố cũ` : null]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </span>
                     </p>
                   </div>
                   <span

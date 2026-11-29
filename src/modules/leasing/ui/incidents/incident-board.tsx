@@ -7,6 +7,7 @@ import { CheckCircle2, Link2, MapPin, Pencil, Wrench } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { IconTip, IconTipGroup } from '@/components/ui/tooltip'
 import { INCIDENT_PRIORITY_LABELS, INCIDENT_STATUS_LABELS } from '@/domain/incident-labels'
+import { facilityColor } from '@/lib/facility-color'
 import { cn } from '@/lib/utils'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { getIncidentPeekAction, setIncidentStatusAction } from '../../server/incidents/actions'
@@ -18,6 +19,7 @@ export type BoardItem = {
   status: string
   place: string
   /** Toà và phòng tách riêng để thẻ nhấn mạnh vị trí. */
+  facilityId: string
   facilityName: string
   roomCode: string | null
   assigneeName: string | null
@@ -94,12 +96,15 @@ export function IncidentBoard({ items, onOpen }: { items: BoardItem[]; onOpen: (
                           </Button>
                         </IconTip>
                       </div>
-                      <p className="flex items-center gap-1.5 text-sm">
-                        <MapPin className="size-3.5 shrink-0 text-primary" />
-                        <span className="font-semibold text-foreground">
-                          {i.roomCode ? `Phòng ${i.roomCode}` : 'Khu chung'}
-                        </span>
-                        <span className="truncate text-muted-foreground">{i.facilityName}</span>
+                      <p
+                        className={cn(
+                          'inline-flex max-w-full items-center gap-1.5 rounded-lg border px-2 py-1 text-sm',
+                          facilityColor(i.facilityId),
+                        )}
+                      >
+                        <MapPin className="size-3.5 shrink-0" />
+                        <span className="font-semibold">{i.roomCode ? `Phòng ${i.roomCode}` : 'Khu chung'}</span>
+                        <span className="truncate opacity-80">{i.facilityName}</span>
                       </p>
                       <p className="text-xs text-muted-foreground">{meta}</p>
                       {(i.priority !== 'normal' || i.relatedCount > 0) && (

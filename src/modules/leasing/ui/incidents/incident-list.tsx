@@ -10,7 +10,7 @@ import { IncidentBoard, type BoardItem } from './incident-board'
 import { IncidentDialog } from './incident-dialog'
 import { IncidentRows } from './incident-rows'
 
-export type IncidentItem = BoardItem & { facilityId: string; assigneeId: string | null }
+export type IncidentItem = BoardItem & { assigneeId: string | null }
 
 export function IncidentList({
   items,
