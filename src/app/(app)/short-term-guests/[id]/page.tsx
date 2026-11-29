@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation'
 import { db } from '@/db/client'
-import { assertCan } from '@/domain/access'
+import { assertCan, canDelete } from '@/domain/access'
 import { NotFoundError } from '@/domain/errors'
 import { listRooms } from '@/modules/facilities'
 import { getAccessContext } from '@/modules/platform'
@@ -25,5 +25,11 @@ export default async function ShortTermStayDetailPage({ params }: { params: Prom
     if (e instanceof NotFoundError) notFound()
     throw e
   }
-  return <StayDetail detail={detail} facilityRooms={facilityRooms} />
+  return (
+    <StayDetail
+      detail={detail}
+      facilityRooms={facilityRooms}
+      canDelete={canDelete(ctx, 'short_term_guests', detail.stay.facilityId ?? undefined)}
+    />
+  )
 }

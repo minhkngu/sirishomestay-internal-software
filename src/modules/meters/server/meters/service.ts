@@ -2,9 +2,9 @@ import { and, asc, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm'
 import { MAX_INT4 } from '@/domain/money'
 import { facilities, leaseFeeMeters, leaseFeeSnapshots, leases, meterReadings, meters, rooms } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, can, type AccessContext } from '@/domain/access'
+import { assertCan, assertCanDelete, can, type AccessContext } from '@/domain/access'
 import { daysInMonth } from '@/domain/dates'
-import { NotFoundError, ValidationError } from '@/domain/errors'
+import { ForbiddenError, NotFoundError, ValidationError } from '@/domain/errors'
 import { meterUsage, suggestFinalReading } from '@/domain/meters'
 import type { Meter, MeterReading, Utility } from '@/domain/types'
 import { registerRoomsCreatedHook } from '@/modules/facilities'
@@ -1064,6 +1064,7 @@ export async function deleteMeterReading(db: DB, ctx: AccessContext, id: string)
   await db.transaction(async (tx0) => {
     const tx = tx0 as unknown as DB
     const f = await readingForEdit(tx, ctx, id)
+    assertCanDelete(ctx, 'meters', f.facilityId)
     await tx.delete(meterReadings).where(eq(meterReadings.id, id))
     await recordAudit(tx, ctx, {
       action: 'delete',
@@ -1076,7 +1077,7 @@ export async function deleteMeterReading(db: DB, ctx: AccessContext, id: string)
   })
 }
 
-/** Xoá nhiều lần chốt một lúc: dòng không thuộc quyền hoặc không còn thì bỏ qua và đếm lại. */
+/** Xoá nhiều lần chốt một lúc: dòng không thuộc quyền (kể cả thiếu quyền Xoá) hoặc không còn thì bỏ qua và đếm lại. */
 export async function deleteMeterReadings(
   db: DB,
   ctx: AccessContext,
@@ -1089,7 +1090,7 @@ export async function deleteMeterReadings(
       await deleteMeterReading(db, ctx, id)
       deleted++
     } catch (e) {
-      if (e instanceof ValidationError || e instanceof NotFoundError) continue
+      if (e instanceof ValidationError || e instanceof NotFoundError || e instanceof ForbiddenError) continue
       throw e
     }
   }

@@ -24,11 +24,14 @@ export function ReadingHistory({
   facilityName,
   paged,
   total,
+  canDelete,
 }: {
   rows: ReadingHistoryRow[]
   facilityName: string
   /** Có phân trang (đã chọn năm hoặc Tất cả); không thì chỉ hiện các lần chốt mới nhất. */ paged: boolean
   total: number
+  /** Có quyền Xoá Chỉ số ở cơ sở này không (ẩn nút xoá và ô chọn khi false). */
+  canDelete: boolean
 }) {
   const router = useRouter()
   const { pageRows, pager } = usePager(allRows, 'meter-history', `${allRows.length}|${allRows[0]?.id ?? ''}`)
@@ -42,7 +45,7 @@ export function ReadingHistory({
   const [error, setError] = useState('')
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [bulkDeleting, setBulkDeleting] = useState(false)
-  const selectable = rows
+  const selectable = canDelete ? rows : []
   const chosen = selectable.filter((r) => selected.has(r.id))
   const allChosen = selectable.length > 0 && chosen.length === selectable.length
   const toggle = (id: string) =>
@@ -156,15 +159,17 @@ export function ReadingHistory({
       <Button size="sm" variant="outline" disabled={pending} onClick={() => openEdit(r)}>
         Sửa
       </Button>
-      <Button
-        size="sm"
-        variant="outline"
-        disabled={pending}
-        className="border-rose-200/80 text-rose-700 hover:bg-rose-50 hover:text-rose-800"
-        onClick={() => setDeleting(r)}
-      >
-        Xoá
-      </Button>
+      {canDelete && (
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={pending}
+          className="border-rose-200/80 text-rose-700 hover:bg-rose-50 hover:text-rose-800"
+          onClick={() => setDeleting(r)}
+        >
+          Xoá
+        </Button>
+      )}
     </div>
   )
 
@@ -190,17 +195,19 @@ export function ReadingHistory({
           <thead>
             <tr className="text-xs text-muted-foreground">
               <th className="w-10 px-4 py-2.5">
-                <input
-                  type="checkbox"
-                  aria-label="Chọn tất cả"
-                  className="size-3.5 rounded border-border text-primary focus:ring-primary/30"
-                  checked={allChosen}
-                  ref={(el) => {
-                    if (el) el.indeterminate = chosen.length > 0 && !allChosen
-                  }}
-                  onChange={toggleAll}
-                  disabled={selectable.length === 0}
-                />
+                {canDelete && (
+                  <input
+                    type="checkbox"
+                    aria-label="Chọn tất cả"
+                    className="size-3.5 rounded border-border text-primary focus:ring-primary/30"
+                    checked={allChosen}
+                    ref={(el) => {
+                      if (el) el.indeterminate = chosen.length > 0 && !allChosen
+                    }}
+                    onChange={toggleAll}
+                    disabled={selectable.length === 0}
+                  />
+                )}
               </th>
               <th className="px-4 py-2.5 text-left font-normal">Đồng hồ</th>
               <th className="px-4 py-2.5 text-left font-normal">Phòng · Toà</th>
@@ -214,13 +221,15 @@ export function ReadingHistory({
             {rows.map((r) => (
               <tr key={r.id} className="border-t border-border/60">
                 <td className="px-4 py-2.5">
-                  <input
-                    type="checkbox"
-                    aria-label={`Chọn ${r.meterName} phòng ${r.roomCode} tháng ${monthLabel(r.period)}`}
-                    className="size-3.5 rounded border-border text-primary focus:ring-primary/30"
-                    checked={selected.has(r.id)}
-                    onChange={() => toggle(r.id)}
-                  />
+                  {canDelete && (
+                    <input
+                      type="checkbox"
+                      aria-label={`Chọn ${r.meterName} phòng ${r.roomCode} tháng ${monthLabel(r.period)}`}
+                      className="size-3.5 rounded border-border text-primary focus:ring-primary/30"
+                      checked={selected.has(r.id)}
+                      onChange={() => toggle(r.id)}
+                    />
+                  )}
                 </td>
                 <td className="px-4 py-2.5">{meterCell(r)}</td>
                 <td className="px-4 py-2.5 text-foreground">{roomCell(r)}</td>
@@ -237,13 +246,15 @@ export function ReadingHistory({
         {rows.map((r) => (
           <li key={r.id} className="space-y-2 px-4 py-3">
             <div className="flex items-start gap-2">
-              <input
-                type="checkbox"
-                aria-label={`Chọn ${r.meterName} phòng ${r.roomCode} tháng ${monthLabel(r.period)}`}
-                className="mt-1 size-3.5 rounded border-border text-primary focus:ring-primary/30"
-                checked={selected.has(r.id)}
-                onChange={() => toggle(r.id)}
-              />
+              {canDelete && (
+                <input
+                  type="checkbox"
+                  aria-label={`Chọn ${r.meterName} phòng ${r.roomCode} tháng ${monthLabel(r.period)}`}
+                  className="mt-1 size-3.5 rounded border-border text-primary focus:ring-primary/30"
+                  checked={selected.has(r.id)}
+                  onChange={() => toggle(r.id)}
+                />
+              )}
               <div className="min-w-0 flex-1">
                 <div className="text-sm font-medium text-foreground">{r.meterName}</div>
                 <div className="mt-0.5 text-[11px] text-muted-foreground">

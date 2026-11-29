@@ -22,7 +22,7 @@ import {
   tenants,
 } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, type AccessContext } from '@/domain/access'
+import { assertCan, assertCanDelete, canDelete, type AccessContext } from '@/domain/access'
 import { syncDepositWithInvoice } from './deposit-sync'
 import { computeDueDate } from '../../domain/due-date'
 import { depositHeld } from '@/domain/cashbook'
@@ -1396,6 +1396,7 @@ export async function deleteInvoice(db: DB, ctx: AccessContext, id: string): Pro
   await db.transaction(async (tx0) => {
     const tx = tx0 as unknown as DB
     const inv = await getInvoice(tx, ctx, id)
+    assertCanDelete(ctx, 'invoices', inv.facilityId)
     if ((await tx.select({ id: payments.id }).from(payments).where(eq(payments.invoiceId, id))).length)
       throw new ValidationError('Gỡ các khoản đã thu trước khi xoá')
     if (inv.kind !== 'termination') await undoTransferSurplus(tx, id)
@@ -2097,6 +2098,8 @@ export async function removePayment(db: DB, ctx: AccessContext, paymentId: strin
     const [row] = await tx.select().from(payments).where(eq(payments.id, paymentId))
     if (!row) throw new NotFoundError()
     const inv = await getInvoice(tx, ctx, row.invoiceId)
+    // Nhập nhầm là xoá hẳn phiếu thu nên cần quyền Xoá; chuyển vào ví và trả lại khách chỉ cần quyền Dùng.
+    if (how.kind === 'mistake' && row.method !== 'wallet') assertCanDelete(ctx, 'invoices', inv.facilityId)
     if (how.kind === 'mistake' && row.method !== 'wallet' && !canDeleteAsMistake(ctx, row))
       throw new ForbiddenError('Chỉ admin hoặc người lập phiếu trong cùng ngày được xoá phiếu nhập nhầm')
     await settleRemovedPayments(tx, ctx, [paymentId], how, `Gỡ khoản thu của ${inv.code}`)
@@ -2129,7 +2132,7 @@ export async function previewPaymentRemoval(db: DB, ctx: AccessContext, paymentI
     method: row.method,
     walletBalance: lease ? await walletBalance(db, lease.tenantId) : 0,
     hasDeposit: !!deposit,
-    canMistake: canDeleteAsMistake(ctx, row),
+    canMistake: canDelete(ctx, 'invoices', inv.facilityId) && canDeleteAsMistake(ctx, row),
   }
 }
 export async function listInvoices(

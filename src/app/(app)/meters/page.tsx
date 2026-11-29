@@ -1,6 +1,7 @@
 import { PageHeader } from '@/components/list/page-header'
 import { RequirePermission, getAccessContext } from '@/modules/platform'
 import { db } from '@/db/client'
+import { canDelete } from '@/domain/access'
 import { todayVN } from '@/domain/dates'
 import { listFacilities } from '@/modules/facilities'
 import {
@@ -166,6 +167,7 @@ async function Meters({
               rows={shown}
               paged={year !== ''}
               total={filtered.length}
+              canDelete={facilityId ? canDelete(ctx, 'meters', facilityId) : false}
             />
           ) : (
             <EmptyData />

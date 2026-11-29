@@ -238,7 +238,7 @@ describe('hoá đơn và thu tiền', () => {
   })
 
   it('tạo nháp, tránh trùng, sửa kỳ ba tháng và theo dõi thu tiền', async () => {
-    const ctx = context(['invoices'], facilityId)
+    const ctx = context(['invoices', 'invoices_delete'], facilityId)
     const [meter] = await db
       .insert(meters)
       .values({ roomId, utility: 'electric', installedOn: '2026-01-01', startReading: 0 })

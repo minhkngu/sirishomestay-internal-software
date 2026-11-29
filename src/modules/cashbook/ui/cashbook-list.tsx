@@ -62,6 +62,8 @@ export function CashbookList({
   leases,
   expenses,
   month,
+  deleteExpenseFacilityIds,
+  deleteDepositFacilityIds,
 }: {
   rows: LedgerRow[]
   depositHeld: number
@@ -71,6 +73,10 @@ export function CashbookList({
   /** Chi tiết khoản chi theo id, để mở popup sửa. */
   expenses: Record<string, ExpenseDetail>
   month: string
+  /** Cơ sở có quyền Xoá Thu chi (xoá khoản chi). */
+  deleteExpenseFacilityIds: string[]
+  /** Cơ sở có quyền Xoá Hoá đơn (xoá dòng sổ cọc). */
+  deleteDepositFacilityIds: string[]
 }) {
   const router = useRouter()
   const kind = useListParam('loai') ?? 'all'
@@ -123,16 +129,18 @@ export function CashbookList({
         >
           <Pencil className="size-4" />
         </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Xoá khoản chi"
-          title="Xoá"
-          onClick={() => setRemoving(r)}
-        >
-          <Trash2 className="size-4" />
-        </Button>
+        {deleteExpenseFacilityIds.includes(r.facilityId) && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Xoá khoản chi"
+            title="Xoá"
+            onClick={() => setRemoving(r)}
+          >
+            <Trash2 className="size-4" />
+          </Button>
+        )}
       </div>
     ) : (
       <div className="flex justify-end gap-1">
@@ -146,16 +154,19 @@ export function CashbookList({
         >
           <Pencil className="size-4" />
         </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label={r.source === 'payment' ? 'Xoá khoản thu' : 'Xoá khoản cọc'}
-          title="Xoá"
-          onClick={() => setRemoving(r)}
-        >
-          <Trash2 className="size-4" />
-        </Button>
+        {/* Gỡ khoản thu luôn được (chuyển vào ví, trả lại khách); riêng "nhập nhầm" popup tự kiểm quyền Xoá. */}
+        {(r.source === 'payment' || deleteDepositFacilityIds.includes(r.facilityId)) && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={r.source === 'payment' ? 'Xoá khoản thu' : 'Xoá khoản cọc'}
+            title="Xoá"
+            onClick={() => setRemoving(r)}
+          >
+            <Trash2 className="size-4" />
+          </Button>
+        )}
       </div>
     )
   const amountCell = (r: LedgerRow) => (

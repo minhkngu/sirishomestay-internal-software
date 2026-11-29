@@ -10,7 +10,15 @@ import {
   userProfiles,
 } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, can, facilityScope, ForbiddenError, NotFoundError, type AccessContext } from '@/domain/access'
+import {
+  assertCan,
+  assertCanDelete,
+  can,
+  facilityScope,
+  ForbiddenError,
+  NotFoundError,
+  type AccessContext,
+} from '@/domain/access'
 import { addDays, todayVN } from '@/domain/dates'
 import { ValidationError } from '@/domain/errors'
 import { getSettings, recordAudit } from '@/modules/platform'
@@ -221,7 +229,10 @@ export async function listHousekeepingStaff(db: DB, ctx: AccessContext) {
       isAdmin: userProfiles.isAdmin,
     })
     .from(userProfiles)
-    .leftJoin(userPermissions, and(eq(userPermissions.userId, userProfiles.id), eq(userPermissions.permission, 'housekeeping')))
+    .leftJoin(
+      userPermissions,
+      and(eq(userPermissions.userId, userProfiles.id), eq(userPermissions.permission, 'housekeeping')),
+    )
     .leftJoin(userFacilities, eq(userFacilities.userId, userProfiles.id))
     .where(
       and(
@@ -500,6 +511,7 @@ export async function deleteHousekeepingTask(db: DB, ctx: AccessContext, rawInpu
   const [task] = await db.select().from(housekeepingTasks).where(eq(housekeepingTasks.id, input.taskId))
   if (!task) throw new NotFoundError()
   assertCan(ctx, 'housekeeping', task.facilityId)
+  assertCanDelete(ctx, 'housekeeping', task.facilityId)
 
   await db.transaction(async (tx) => {
     await tx.delete(housekeepingTasks).where(eq(housekeepingTasks.id, task.id))

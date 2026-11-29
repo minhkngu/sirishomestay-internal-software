@@ -63,6 +63,8 @@ export function CashFundPage({
   stays,
   staff,
   currentUserId,
+  deleteFacilityIds,
+  canDeleteGlobal,
 }: {
   month: string
   overview: CashFundOverview
@@ -73,8 +75,14 @@ export function CashFundPage({
   stays: ActiveStayForHousekeeping[]
   staff: CashFundStaffItem[]
   currentUserId: string
+  /** Cơ sở có quyền Xoá Quỹ tiền mặt. */
+  deleteFacilityIds: string[]
+  /** Quyền Xoá cho khoản không gắn cơ sở nào. */
+  canDeleteGlobal: boolean
 }) {
   const router = useRouter()
+  const mayDelete = (facilityId: string | null) =>
+    facilityId ? deleteFacilityIds.includes(facilityId) : canDeleteGlobal
   const { pending, error, ok, run } = useRun()
 
   const [facilityFilter, setFacilityFilter] = useState<string>('all')
@@ -503,19 +511,21 @@ export function CashFundPage({
                               >
                                 <Pencil className="size-3.5" />
                               </Button>
-                              <Button
-                                type="button"
-                                size="icon"
-                                variant="ghost"
-                                aria-label="Xoá giao dịch"
-                                disabled={pending}
-                                onClick={() => {
-                                  if (!window.confirm('Xoá giao dịch này?')) return
-                                  run(() => deleteCashTransactionAction(t.id), 'Đã xoá giao dịch')
-                                }}
-                              >
-                                <Trash2 className="size-3.5 text-destructive" />
-                              </Button>
+                              {mayDelete(t.facilityId) && (
+                                <Button
+                                  type="button"
+                                  size="icon"
+                                  variant="ghost"
+                                  aria-label="Xoá giao dịch"
+                                  disabled={pending}
+                                  onClick={() => {
+                                    if (!window.confirm('Xoá giao dịch này?')) return
+                                    run(() => deleteCashTransactionAction(t.id), 'Đã xoá giao dịch')
+                                  }}
+                                >
+                                  <Trash2 className="size-3.5 text-destructive" />
+                                </Button>
+                              )}
                             </div>
                           </td>
                         </tr>
@@ -1006,20 +1016,22 @@ export function CashFundPage({
                                     <strong className="tabular-nums">{formatVND(u.amount)}đ</strong>
                                     {u.note ? ` (${u.note})` : ''}
                                   </span>
-                                  <Button
-                                    type="button"
-                                    size="icon"
-                                    variant="ghost"
-                                    className="size-6"
-                                    aria-label="Xoá lần sử dụng"
-                                    disabled={pending}
-                                    onClick={() => {
-                                      if (!window.confirm('Xoá lần sử dụng tiền dư này?')) return
-                                      run(() => deleteGuestCreditUsageAction(u.id), 'Đã xoá lịch sử sử dụng')
-                                    }}
-                                  >
-                                    <Trash2 className="size-3 text-destructive" />
-                                  </Button>
+                                  {mayDelete(c.facilityId) && (
+                                    <Button
+                                      type="button"
+                                      size="icon"
+                                      variant="ghost"
+                                      className="size-6"
+                                      aria-label="Xoá lần sử dụng"
+                                      disabled={pending}
+                                      onClick={() => {
+                                        if (!window.confirm('Xoá lần sử dụng tiền dư này?')) return
+                                        run(() => deleteGuestCreditUsageAction(u.id), 'Đã xoá lịch sử sử dụng')
+                                      }}
+                                    >
+                                      <Trash2 className="size-3 text-destructive" />
+                                    </Button>
+                                  )}
                                 </div>
                               ))}
                             </div>
@@ -1039,7 +1051,7 @@ export function CashFundPage({
                                 Sử dụng
                               </Button>
                             )}
-                            {c.usages.length === 0 && !c.sourceTransactionId && (
+                            {c.usages.length === 0 && !c.sourceTransactionId && mayDelete(c.facilityId) && (
                               <Button
                                 type="button"
                                 size="icon"

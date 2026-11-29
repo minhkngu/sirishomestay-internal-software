@@ -31,7 +31,7 @@ const hkOnlyCtx = (facilityId: string): AccessContext => ({
   userId: '00000000-0000-0000-0000-000000000011',
   email: 'hk@siris.vn',
   fullName: 'Buồng phòng',
-  permissions: new Set(['housekeeping']),
+  permissions: new Set(['housekeeping', 'housekeeping_delete']),
   facilityIds: new Set([facilityId]),
   isAdmin: false,
 })

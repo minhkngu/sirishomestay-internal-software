@@ -35,9 +35,12 @@ const VIEWS = [
 export function InvoiceList({
   invoices,
   facilities,
+  deleteFacilityIds,
 }: {
   invoices: InvoiceRow[]
   facilities: { id: string; name: string }[]
+  /** Cơ sở mà người dùng có quyền Xoá hoá đơn. */
+  deleteFacilityIds: string[]
 }) {
   const rawView = useListParam('view') ?? 'all'
   const view = (VIEWS.some(([k]) => k === rawView) ? rawView : 'all') as InvoiceView
@@ -119,7 +122,9 @@ export function InvoiceList({
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [bulkBusy, startBulk] = useTransition()
+  const deletable = useMemo(() => new Set(deleteFacilityIds), [deleteFacilityIds])
   const pickedDrafts = rows.filter((i) => picked.has(i.id) && i.state === 'draft')
+  const pickedDeletable = pickedDrafts.filter((i) => deletable.has(i.facilityId))
   const pageIds = pageRows.map((i) => i.id)
   const allPageChecked = pageIds.length > 0 && pageIds.every((id) => picked.has(id))
   const toggle = (ids: string[], on: boolean) =>
@@ -131,11 +136,11 @@ export function InvoiceList({
       }
       return next
     })
-  const runBulk = (fn: (id: string) => Promise<{ ok: boolean; error?: string }>, done: string) =>
+  const runBulk = (list: InvoiceRow[], fn: (id: string) => Promise<{ ok: boolean; error?: string }>, done: string) =>
     startBulk(async () => {
       let ok = 0
       const failed: string[] = []
-      for (const i of pickedDrafts) {
+      for (const i of list) {
         const r = await fn(i.id)
         if (r.ok) ok++
         else failed.push(`${i.code}: ${r.error ?? 'lỗi'}`)
@@ -216,18 +221,20 @@ export function InvoiceList({
             <Button
               size="sm"
               disabled={bulkBusy || pickedDrafts.length === 0}
-              onClick={() => runBulk((id) => approveInvoiceAction(id, {}), 'Đã duyệt')}
+              onClick={() => runBulk(pickedDrafts, (id) => approveInvoiceAction(id, {}), 'Đã duyệt')}
             >
               Duyệt nháp
             </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={bulkBusy || pickedDrafts.length === 0}
-              onClick={() => setConfirmDelete(true)}
-            >
-              Xoá nháp
-            </Button>
+            {deleteFacilityIds.length > 0 && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={bulkBusy || pickedDeletable.length === 0}
+                onClick={() => setConfirmDelete(true)}
+              >
+                Xoá nháp
+              </Button>
+            )}
             <Button size="sm" variant="ghost" disabled={bulkBusy} onClick={() => setPicked(new Set())}>
               Bỏ chọn
             </Button>
@@ -237,11 +244,11 @@ export function InvoiceList({
       <ConfirmDialog
         open={confirmDelete}
         onOpenChange={setConfirmDelete}
-        title={`Xoá ${pickedDrafts.length} hoá đơn nháp?`}
+        title={`Xoá ${pickedDeletable.length} hoá đơn nháp?`}
         description="Không thể hoàn tác."
         confirmLabel="Xoá"
         destructive
-        onConfirm={() => runBulk((id) => deleteInvoiceAction(id), 'Đã xoá')}
+        onConfirm={() => runBulk(pickedDeletable, (id) => deleteInvoiceAction(id), 'Đã xoá')}
       />
 
       {/* Invoices Table */}
@@ -292,6 +299,7 @@ export function InvoiceList({
                     id={i.id}
                     code={i.code}
                     draft={i.state === 'draft'}
+                    canDelete={deletable.has(i.facilityId)}
                     unapproveBlock={
                       i.paid > 0 ? 'Đã có khoản thu, xoá khoản thu ở tab Thu chi trước khi bỏ duyệt' : null
                     }

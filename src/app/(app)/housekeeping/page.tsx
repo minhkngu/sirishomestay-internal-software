@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation'
 import { db } from '@/db/client'
-import { can } from '@/domain/access'
+import { can, canDelete } from '@/domain/access'
 import { todayVN } from '@/domain/dates'
 import { listFacilities, listRooms } from '@/modules/facilities'
 import { getAccessContext } from '@/modules/platform'
@@ -42,6 +42,7 @@ export default async function HousekeepingRoutePage({
       assignees={monthData.assignees.map((a) => ({ id: a.id, fullName: a.fullName }))}
       activeStays={activeStays}
       canClean={can(ctx, 'housekeeping')}
+      deleteFacilityIds={facilities.filter((f) => canDelete(ctx, 'housekeeping', f.id)).map((f) => f.id)}
     />
   )
 }

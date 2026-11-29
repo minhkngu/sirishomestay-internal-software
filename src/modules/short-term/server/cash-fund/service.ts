@@ -11,7 +11,14 @@ import {
   userProfiles,
 } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, facilityScope, ForbiddenError, NotFoundError, type AccessContext } from '@/domain/access'
+import {
+  assertCan,
+  assertCanDelete,
+  facilityScope,
+  ForbiddenError,
+  NotFoundError,
+  type AccessContext,
+} from '@/domain/access'
 import { todayVN } from '@/domain/dates'
 import { ValidationError } from '@/domain/errors'
 import { recordAudit } from '@/modules/platform'
@@ -994,6 +1001,7 @@ export async function deleteCashTransaction(db: DB, ctx: AccessContext, id: stri
     const [before] = await tx.select().from(shortTermCashTransactions).where(eq(shortTermCashTransactions.id, id))
     if (!before) throw new NotFoundError()
     assertCan(ctx, 'short_term_cash', before.facilityId ?? undefined)
+    assertCanDelete(ctx, 'short_term_cash', before.facilityId ?? undefined)
 
     if (before.changeReturnAdvanceTxId) {
       const [adv] = await tx
@@ -1295,6 +1303,7 @@ export async function deleteGuestCreditUsage(db: DB, ctx: AccessContext, usageId
     const [credit] = await tx.select().from(shortTermGuestCredits).where(eq(shortTermGuestCredits.id, usage.creditId))
     if (!credit) throw new NotFoundError()
     assertCan(ctx, 'short_term_cash', credit.facilityId ?? undefined)
+    assertCanDelete(ctx, 'short_term_cash', credit.facilityId ?? undefined)
 
     await tx.delete(shortTermGuestCreditUsages).where(eq(shortTermGuestCreditUsages.id, usageId))
     if (usage.cashTransactionId) {
@@ -1318,6 +1327,7 @@ export async function deleteGuestCredit(db: DB, ctx: AccessContext, creditId: st
     const [before] = await tx.select().from(shortTermGuestCredits).where(eq(shortTermGuestCredits.id, creditId))
     if (!before) throw new NotFoundError()
     assertCan(ctx, 'short_term_cash', before.facilityId ?? undefined)
+    assertCanDelete(ctx, 'short_term_cash', before.facilityId ?? undefined)
 
     const [usage] = await tx
       .select({ id: shortTermGuestCreditUsages.id })

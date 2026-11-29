@@ -15,12 +15,16 @@ export function TenantList({
   visaWarningDays,
   roomsByTenant,
   depositsByTenant = {},
+  deleteFacilityIds,
+  canDeleteGlobal,
 }: {
   tenants: Tenant[]
   facilities: { id: string; name: string }[]
   visaWarningDays: number
   roomsByTenant: Record<string, { code: string; facilityId: string }[]>
   depositsByTenant?: Record<string, { code: string; facilityId: string }[]>
+  deleteFacilityIds: string[]
+  canDeleteGlobal: boolean
 }) {
   const q = useListParam('q') ?? ''
   const rawKind = useListParam('kind') ?? ''
@@ -66,6 +70,8 @@ export function TenantList({
         visaWarningDays={visaWarningDays}
         roomsByTenant={roomsByTenant}
         depositsByTenant={depositsByTenant}
+        deleteFacilityIds={deleteFacilityIds}
+        canDeleteGlobal={canDeleteGlobal}
       />
       <Pager {...pager} />
     </>

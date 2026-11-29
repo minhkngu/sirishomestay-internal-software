@@ -33,7 +33,7 @@ const context = (permissions: Permission[], facilityIds: string[]): AccessContex
 
 describe('sổ quỹ thu chi', () => {
   let db: DB, facilityId: string, otherId: string, roomId: string, leaseId: string
-  const ctx = () => context(['invoices', 'cashbook'], [facilityId])
+  const ctx = () => context(['invoices', 'invoices_delete', 'cashbook', 'cashbook_delete'], [facilityId])
   const expense = (over: Record<string, unknown> = {}) => ({
     facilityId,
     category: 'repair',
@@ -184,7 +184,11 @@ describe('sổ quỹ thu chi', () => {
     await expect(addExpense(db, ctx(), expense({ category: 'khac-la' }))).rejects.toThrow(ValidationError)
     await expect(addExpense(db, ctx(), expense({ facilityId: otherId }))).rejects.toThrow(NotFoundError)
     await expect(
-      addExpense(db, context(['invoices', 'cashbook'], [facilityId, otherId]), expense({ facilityId: otherId, roomId })),
+      addExpense(
+        db,
+        context(['invoices', 'cashbook'], [facilityId, otherId]),
+        expense({ facilityId: otherId, roomId }),
+      ),
     ).rejects.toThrow(ValidationError)
   })
   it('sửa và xoá khoản chi đều ghi nhật ký', async () => {
@@ -217,7 +221,7 @@ describe('sổ quỹ thu chi', () => {
 
 describe('sửa, xoá khoản thu và cọc ở sổ quỹ', () => {
   let db: DB, facilityId: string, otherId: string, leaseId: string, invoiceTotal: number
-  const ctx = () => context(['invoices', 'cashbook'], [facilityId])
+  const ctx = () => context(['invoices', 'invoices_delete', 'cashbook', 'cashbook_delete'], [facilityId])
   beforeEach(async () => {
     db = await createTestDb()
     const [a] = await db.insert(facilities).values({ code: 'TD', name: 'Thảo Điền' }).returning()

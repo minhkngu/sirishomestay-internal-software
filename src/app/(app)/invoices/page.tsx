@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { buttonVariants } from '@/components/ui/button'
 import { db } from '@/db/client'
-import { assertCan } from '@/domain/access'
+import { assertCan, canDelete } from '@/domain/access'
 import { listInvoices } from '@/modules/leasing'
 import { getAccessContext } from '@/modules/platform'
 import { InvoiceList } from '@/modules/leasing/ui'
@@ -33,7 +33,11 @@ export default async function InvoicesPage() {
           </>
         }
       />
-      <InvoiceList invoices={invoices} facilities={facs.map((f) => ({ id: f.id, name: f.name }))} />
+      <InvoiceList
+        invoices={invoices}
+        facilities={facs.map((f) => ({ id: f.id, name: f.name }))}
+        deleteFacilityIds={facs.filter((f) => canDelete(ctx, 'invoices', f.id)).map((f) => f.id)}
+      />
     </div>
   )
 }

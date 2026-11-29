@@ -27,6 +27,7 @@ export function HousekeepingPage({
   rooms,
   activeStays,
   canClean,
+  deleteFacilityIds,
 }: {
   month: string
   initialTab: 'calendar' | 'tomorrow'
@@ -39,6 +40,7 @@ export function HousekeepingPage({
   assignees?: { id: string; fullName: string }[]
   activeStays: ActiveStayForHousekeeping[]
   canClean: boolean
+  deleteFacilityIds: string[]
 }) {
   const router = useRouter()
   const { error, run } = useRun()
@@ -297,6 +299,7 @@ export function HousekeepingPage({
           if (!o) setSelectedTask(null)
         }}
         canClean={canClean}
+        deleteFacilityIds={deleteFacilityIds}
       />
 
       <ManualTaskDialog

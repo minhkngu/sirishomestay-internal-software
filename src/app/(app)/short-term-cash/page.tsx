@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation'
 import { db } from '@/db/client'
-import { assertCan } from '@/domain/access'
+import { assertCan, canDelete } from '@/domain/access'
 import { todayVN } from '@/domain/dates'
 import { listFacilities, listRooms } from '@/modules/facilities'
 import { getAccessContext } from '@/modules/platform'
@@ -45,6 +45,8 @@ export default async function ShortTermCashPage({ searchParams }: { searchParams
       stays={stays}
       staff={staff}
       currentUserId={ctx.userId}
+      deleteFacilityIds={facs.filter((f) => canDelete(ctx, 'short_term_cash', f.id)).map((f) => f.id)}
+      canDeleteGlobal={ctx.isAdmin || canDelete(ctx, 'short_term_cash')}
     />
   )
 }

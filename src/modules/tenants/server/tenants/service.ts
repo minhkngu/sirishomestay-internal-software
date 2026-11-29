@@ -1,7 +1,14 @@
 import { and, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm'
 import { addenda, depositContracts, files, leaseOccupants, leases, tenants } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, facilityKey, facilityScope, NotFoundError, type AccessContext } from '@/domain/access'
+import {
+  assertCan,
+  assertCanDelete,
+  facilityKey,
+  facilityScope,
+  NotFoundError,
+  type AccessContext,
+} from '@/domain/access'
 import { ValidationError } from '@/domain/errors'
 import { recordAudit } from '@/modules/platform'
 import { normalizePhone } from '@/domain/phone'
@@ -182,11 +189,20 @@ export async function listContractTenants(db: DB, ctx: AccessContext, limit: num
   assertCan(ctx, 'contracts')
   const scope = facilityScope(ctx)
   if (scope !== 'all' && !scope.length) return []
-  const query = db.select({
-    id: tenants.id, homeFacilityId: tenants.homeFacilityId, kind: tenants.kind, phone: tenants.phone,
-    fullName: tenants.fullName, companyName: tenants.companyName, taxCode: tenants.taxCode,
-    passportNumber: tenants.passportNumber, idNumber: tenants.idNumber,
-  }).from(tenants).where(scope === 'all' ? undefined : inArray(tenants.homeFacilityId, scope))
+  const query = db
+    .select({
+      id: tenants.id,
+      homeFacilityId: tenants.homeFacilityId,
+      kind: tenants.kind,
+      phone: tenants.phone,
+      fullName: tenants.fullName,
+      companyName: tenants.companyName,
+      taxCode: tenants.taxCode,
+      passportNumber: tenants.passportNumber,
+      idNumber: tenants.idNumber,
+    })
+    .from(tenants)
+    .where(scope === 'all' ? undefined : inArray(tenants.homeFacilityId, scope))
     .orderBy(desc(tenants.createdAt), tenants.id)
   const rows = await (limit === null ? query : query.limit(limit))
   return rows.map((row) => maskTenant(row, ctx))
@@ -252,6 +268,7 @@ export async function deleteTenants(db: DB, ctx: AccessContext, ids: string[]): 
     if (found.length === 0) throw new NotFoundError()
     for (const t of found) {
       assertCan(ctx, 'tenants', facilityKey(t.homeFacilityId))
+      assertCanDelete(ctx, 'tenants', facilityKey(t.homeFacilityId))
     }
     const foundIds = found.map((t) => t.id)
 

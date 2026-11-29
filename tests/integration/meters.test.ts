@@ -40,7 +40,7 @@ describe('meters', () => {
   let r102: string
   let r201: string
   const m: Record<string, string> = {}
-  const hung = () => ctxOf(['meters'], [fa])
+  const hung = () => ctxOf(['meters', 'meters_delete'], [fa])
 
   async function addMeter(roomId: string, utility: 'electric' | 'water', key: string, startReading = 0) {
     const [row] = await db

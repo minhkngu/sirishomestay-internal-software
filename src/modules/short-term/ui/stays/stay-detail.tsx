@@ -76,9 +76,12 @@ const DOC_KIND_LABELS: Record<string, string> = {
 export function StayDetail({
   detail,
   facilityRooms: _facilityRooms,
+  canDelete,
 }: {
   detail: StayDetailData
   facilityRooms?: { id: string; code: string }[]
+  /** Có quyền Xoá Khách ngắn hạn ở cơ sở của lượt này không. */
+  canDelete: boolean
 }) {
   void _facilityRooms
   const router = useRouter()
@@ -147,23 +150,25 @@ export function StayDetail({
           <h1 className="mt-1 text-xl font-semibold">{guest?.fullName ?? 'Hồ sơ khách ngắn hạn'}</h1>
         </div>
 
-        <Button
-          type="button"
-          variant="destructive"
-          size="sm"
-          disabled={pending}
-          onClick={() => {
-            if (!window.confirm('Xoá hồ sơ khách ngắn hạn này?')) return
-            run(async () => {
-              const res = await deleteShortTermStayAction({ stayId: stay.id })
-              if (res.ok) router.push('/short-term-guests')
-              return res
-            })
-          }}
-        >
-          <Trash2 className="mr-1.5 size-4" />
-          Xoá hồ sơ
-        </Button>
+        {canDelete && (
+          <Button
+            type="button"
+            variant="destructive"
+            size="sm"
+            disabled={pending}
+            onClick={() => {
+              if (!window.confirm('Xoá hồ sơ khách ngắn hạn này?')) return
+              run(async () => {
+                const res = await deleteShortTermStayAction({ stayId: stay.id })
+                if (res.ok) router.push('/short-term-guests')
+                return res
+              })
+            }}
+          >
+            <Trash2 className="mr-1.5 size-4" />
+            Xoá hồ sơ
+          </Button>
+        )}
       </div>
 
       <Msg error={error} ok={ok} />

@@ -1,7 +1,7 @@
 import { and, asc, eq, inArray, notInArray, sql, type SQL } from 'drizzle-orm'
 import { depositEntries, expenses, invoiceLines, invoices, leases, payments, rooms, tenants } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, can, type AccessContext } from '@/domain/access'
+import { assertCan, assertCanDelete, can, type AccessContext } from '@/domain/access'
 import { depositHeld, depositMovement, expenseLabel, type LedgerRow } from '@/domain/cashbook'
 import { splitPaymentsDepositFirst, transferCredit } from '@/domain/deposit'
 import { VN_TIME_ZONE } from '@/domain/dates'
@@ -318,6 +318,7 @@ export async function deleteExpense(db: DB, ctx: AccessContext, id: string): Pro
     const [before] = await tx.select().from(expenses).where(eq(expenses.id, id))
     if (!before) throw new NotFoundError()
     assertCan(ctx, 'cashbook', before.facilityId)
+    assertCanDelete(ctx, 'cashbook', before.facilityId)
     await tx.delete(expenses).where(eq(expenses.id, id))
     await recordAudit(tx, ctx, {
       action: 'delete',

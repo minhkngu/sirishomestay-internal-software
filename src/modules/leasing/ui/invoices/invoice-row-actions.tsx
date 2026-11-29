@@ -16,12 +16,15 @@ export function InvoiceRowActions({
   id,
   code,
   draft,
+  canDelete,
   unapproveBlock,
   collect,
 }: {
   id: string
   code: string
   draft: boolean
+  /** Có quyền Xoá hoá đơn ở cơ sở này không (ẩn nút xoá khi false). */
+  canDelete: boolean
   /** Lý do không bỏ duyệt được (null = bỏ duyệt được). */ unapproveBlock: string | null
   collect: { leaseId: string; roomCode: string; tenantName: string; debt: number; refundInvoiceId?: string } | null
 }) {
@@ -105,16 +108,18 @@ export function InvoiceRowActions({
       >
         <Pencil className="size-4" aria-hidden="true" />
       </Link>
-      <Button
-        size="icon-sm"
-        variant="ghost"
-        disabled={pending}
-        aria-label={`Xoá ${code}`}
-        title="Xoá"
-        onClick={() => setConfirm('delete')}
-      >
-        <Trash2 className="size-4 text-rose-600" aria-hidden="true" />
-      </Button>
+      {canDelete && (
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          disabled={pending}
+          aria-label={`Xoá ${code}`}
+          title="Xoá"
+          onClick={() => setConfirm('delete')}
+        >
+          <Trash2 className="size-4 text-rose-600" aria-hidden="true" />
+        </Button>
+      )}
       {dialog}
     </div>
   )

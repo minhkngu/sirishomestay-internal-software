@@ -2,7 +2,7 @@ import { PageHeader } from '@/components/list/page-header'
 import Link from 'next/link'
 import { buttonVariants } from '@/components/ui/button'
 import { db } from '@/db/client'
-import { assertCan } from '@/domain/access'
+import { assertCan, canDelete } from '@/domain/access'
 import { getAccessContext, getSettings } from '@/modules/platform'
 import { listFacilities } from '@/modules/facilities'
 import { listDepositContracts, listLeases } from '@/modules/leasing'
@@ -49,6 +49,8 @@ export default async function TenantsPage() {
         visaWarningDays={settings.visaWarningDays}
         roomsByTenant={roomsByTenant}
         depositsByTenant={depositsByTenant}
+        deleteFacilityIds={facs.filter((f) => canDelete(ctx, 'tenants', f.id)).map((f) => f.id)}
+        canDeleteGlobal={ctx.isAdmin || canDelete(ctx, 'tenants')}
       />
     </div>
   )

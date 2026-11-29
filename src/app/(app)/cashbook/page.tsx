@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation'
 import { db } from '@/db/client'
-import { assertCan } from '@/domain/access'
+import { assertCan, canDelete } from '@/domain/access'
 import { todayVN } from '@/domain/dates'
 import { listCashbook, listExpenseDetails, listLeaseTargets } from '@/modules/cashbook'
 import { listFacilities, listRooms } from '@/modules/facilities'
@@ -35,6 +35,8 @@ export default async function CashbookPage({ searchParams }: { searchParams: Pro
         leases={leases}
         expenses={expenses}
         month={month}
+        deleteExpenseFacilityIds={facs.filter((f) => canDelete(ctx, 'cashbook', f.id)).map((f) => f.id)}
+        deleteDepositFacilityIds={facs.filter((f) => canDelete(ctx, 'invoices', f.id)).map((f) => f.id)}
       />
     </div>
   )

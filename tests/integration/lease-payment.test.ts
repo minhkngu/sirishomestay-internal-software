@@ -199,7 +199,7 @@ describe('ghi thu theo hợp đồng', () => {
       expect(await totals()).toMatchObject({ income: 20000000, expense: 9000000 })
     })
     it('nhập nhầm: rút tiền dư của phiếu, dòng thu biến mất', async () => {
-      const me = ctx()
+      const me = context(['invoices', 'invoices_delete'], facilityId)
       const { july, august } = await setup(me)
       await removePayment(db, me, july.id, { kind: 'mistake' })
       expect(await leaseWalletBalance(db, ctx(), leaseId)).toBe(2000000)

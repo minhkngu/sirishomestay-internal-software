@@ -55,7 +55,7 @@ describe('phí phát sinh và sổ cọc', () => {
     leaseId = lease.id
   })
   it('thêm, liệt kê và gỡ phí chưa tính', async () => {
-    const ctx = context(['invoices'], [facilityId])
+    const ctx = context(['invoices', 'invoices_delete'], [facilityId])
     const charge = await addOneOff(db, ctx, leaseId, {
       kind: 'service',
       description: 'Giặt ủi',
@@ -95,7 +95,7 @@ describe('phí phát sinh và sổ cọc', () => {
     expect(await db.select().from(invoiceLines).where(eq(invoiceLines.invoiceId, inv.id))).toHaveLength(0)
   })
   it('ghi nhận cọc bổ sung và đánh dấu đã thu', async () => {
-    const ctx = context(['invoices'], [facilityId])
+    const ctx = context(['invoices', 'invoices_delete'], [facilityId])
     await db
       .insert(depositEntries)
       .values({ leaseId, date: '2026-01-01', type: 'collect', amount: 9000000, status: 'done' })
