@@ -82,7 +82,6 @@ describe('access', () => {
     expect(() => assertCanDelete(ctx(['invoices'], [A]), 'invoices', B)).toThrow(NotFoundError)
     expect(() => assertCanDelete(ctx(['invoices'], [A]), 'invoices', A)).toThrow(ForbiddenError)
     expect(missingUsePermissions(['cashbook_delete'])).toEqual(['cashbook'])
-    expect(DELETE_PERMISSION_OF.assets).toBeUndefined()
     expect(DELETE_PERMISSION_OF.incidents).toBeUndefined()
     expect(PERMISSION_GROUPS.flatMap((group) => group.items).sort()).toEqual([...USE_PERMISSIONS].sort())
   })

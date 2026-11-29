@@ -141,7 +141,7 @@ describe('runSeed', () => {
     expect(all.length).toBeGreaterThanOrEqual(110)
     expect(all.length).toBeLessThanOrEqual(170)
     expect(new Set(all.map((a) => a.code)).size).toBe(all.length)
-    expect(new Set(all.map((a) => a.locationKind))).toEqual(new Set(['room', 'common', 'warehouse']))
+    expect(new Set(all.map((a) => a.locationKind))).toEqual(new Set(['room', 'common', 'warehouse', 'unassigned']))
     const roomRows = await db.select().from(rooms)
     for (const a of all.filter((x) => x.locationKind === 'room')) {
       expect(roomRows.find((r) => r.id === a.locationId)?.facilityId).toBe(a.facilityId)

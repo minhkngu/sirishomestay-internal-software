@@ -4,6 +4,15 @@ import { expect, it } from 'vitest'
 import { PERMISSIONS } from '@/domain/access'
 import { migrateUntil } from '../helpers/db'
 
+/** Quyền thêm sau migration này (Liên hệ, Bảo trì, Xoá tài sản…): vai trò Admin được tạo lúc đó chưa có. */
+const AFTER_MIGRATION = new Set<string>([
+  'contacts',
+  'maintenance',
+  'assets_delete',
+  'contacts_delete',
+  'maintenance_delete',
+])
+
 it('chuyển đủ quyền cũ sang quyền theo menu và tạo vai trò Admin', async () => {
   const db = new PGlite()
   try {
@@ -55,7 +64,9 @@ it('chuyển đủ quyền cũ sang quyền theo menu và tạo vai trò Admin',
       is_system: boolean
       permissions: string[]
     }>('select name, is_system, permissions from roles')
-    expect(roles).toEqual([{ name: 'Admin', is_system: true, permissions: [...PERMISSIONS] }])
+    expect(roles).toEqual([
+      { name: 'Admin', is_system: true, permissions: PERMISSIONS.filter((p) => !AFTER_MIGRATION.has(p)) },
+    ])
   } finally {
     await db.close()
   }
