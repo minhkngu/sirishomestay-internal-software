@@ -20,7 +20,7 @@ const MAX_ROWS = 5000
 export async function parseWorkbookAction(formData: FormData) {
   const ctx = await getAccessContext()
   return toActionResult(async (): Promise<{ sheets: ParsedSheet[] }> => {
-    assertCan(ctx, 'settings')
+    assertCan(ctx, 'import')
     const file = formData.get('file')
     if (!(file instanceof File)) throw new ValidationError('Chọn một file .xlsx')
     if (file.size > MAX_FILE_BYTES) throw new ValidationError('File quá lớn (tối đa 10MB)')
@@ -40,15 +40,15 @@ export async function parseWorkbookAction(formData: FormData) {
 type Payload = { target: ImportTarget; rows: Record<string, unknown>[]; mapping: Record<string, string | null> }
 
 async function validateServerSide(ctx: Awaited<ReturnType<typeof getAccessContext>>, p: Payload) {
-  assertCan(ctx, 'settings')
+  assertCan(ctx, 'import')
   if (p.rows.length > MAX_ROWS) throw new ValidationError(`Tối đa ${MAX_ROWS} dòng`)
   const { valid, errors } = validateRows(p.target, p.rows, p.mapping)
-  const missing = await findMissingFacilities(db, valid)
+  const missing = await findMissingFacilities(db, ctx, valid)
   const missingRows = new Set(missing.map((m) => m.row))
   const present = valid.filter((v) => !missingRows.has(v.row))
   const conflicts = (OPS_TARGETS as string[]).includes(p.target)
     ? (await previewOpsRows(db, ctx, present as Extract<NormalizedRow, { target: OpsTarget }>[])).errors
-    : await findImportConflicts(db, present)
+    : await findImportConflicts(db, ctx, present)
   const badRows = new Set(conflicts.map((m) => m.row))
   return {
     valid: present.filter((v) => !badRows.has(v.row)),
@@ -78,7 +78,7 @@ export async function runImportAction(p: Payload) {
 export async function sampleWorkbookAction(target: ImportTarget) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
-    assertCan(ctx, 'settings')
+    assertCan(ctx, 'import')
     if (!(target in IMPORT_TARGETS)) throw new ValidationError('Loại dữ liệu không hợp lệ')
     const { headers, example } = templateColumns(target)
     const buf = await buildTemplateWorkbook(IMPORT_TARGETS[target].label, headers, example)

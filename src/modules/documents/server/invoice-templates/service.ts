@@ -52,7 +52,7 @@ function checked(input: TemplateInput) {
 }
 /** Xem mẫu chưa lưu bằng cùng bộ dựng PDF, không tạo hóa đơn hoặc tệp xuất. */
 export async function previewInvoiceTemplate(ctx: AccessContext, config: unknown): Promise<Uint8Array> {
-  assertCan(ctx, 'settings')
+  assertCan(ctx, 'templates')
   const validated = checked({ name: 'Xem trước', config }).config
   const { renderInvoicePdf } = await import('../pdf')
   return renderInvoicePdf(
@@ -132,7 +132,7 @@ export async function previewInvoiceTemplateHtml(
   ctx: AccessContext,
   input: { body: string; style: TemplateStyle; kind?: InvoiceTemplateKind },
 ): Promise<Uint8Array> {
-  assertCan(ctx, 'settings')
+  assertCan(ctx, 'templates')
   if (!input.body.trim()) throw new ValidationError('Nhập nội dung mẫu')
   if (input.body.length > 200_000) throw new ValidationError('Nội dung mẫu quá dài')
   const { renderInvoiceFromTemplate } = await import('../pdf')
@@ -207,7 +207,7 @@ export async function listInvoiceTemplates(db: Pick<DB, 'select'>, ctx: AccessCo
   return db.select(columns).from(invoiceTemplates).orderBy(asc(invoiceTemplates.createdAt))
 }
 export async function createInvoiceTemplate(db: DB, ctx: AccessContext, input: TemplateInput) {
-  assertCan(ctx, 'settings')
+  assertCan(ctx, 'templates')
   const data = checked(input)
   const created = await db.transaction(async (tx) => {
     const [row] = await tx.insert(invoiceTemplates).values(data).returning()
@@ -223,7 +223,7 @@ export async function createInvoiceTemplate(db: DB, ctx: AccessContext, input: T
   return created
 }
 export async function updateInvoiceTemplate(db: DB, ctx: AccessContext, id: string, input: TemplateInput) {
-  assertCan(ctx, 'settings')
+  assertCan(ctx, 'templates')
   const { kind: _kind, ...data } = checked(input)
   void _kind
   const updated = await db.transaction(async (tx) => {
@@ -245,7 +245,7 @@ export async function updateInvoiceTemplate(db: DB, ctx: AccessContext, id: stri
   return updated
 }
 export async function setDefaultInvoiceTemplate(db: DB, ctx: AccessContext, id: string) {
-  assertCan(ctx, 'settings')
+  assertCan(ctx, 'templates')
   await db.transaction(async (tx) => {
     const rows = await tx.select().from(invoiceTemplates).orderBy(asc(invoiceTemplates.id)).for('update')
     const target = rows.find((r) => r.id === id)
@@ -265,7 +265,7 @@ export async function setDefaultInvoiceTemplate(db: DB, ctx: AccessContext, id: 
   })
 }
 export async function deleteInvoiceTemplate(db: DB, ctx: AccessContext, id: string) {
-  assertCan(ctx, 'settings')
+  assertCan(ctx, 'templates')
   await db.transaction(async (tx) => {
     const [row] = await tx.select().from(invoiceTemplates).where(eq(invoiceTemplates.id, id)).for('update')
     if (!row) throw new NotFoundError()

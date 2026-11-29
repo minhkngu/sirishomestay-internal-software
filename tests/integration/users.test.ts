@@ -41,12 +41,12 @@ describe('saveUserAccess', () => {
     await saveUserAccess(db, admin, staffId, {
       fullName: 'Staff',
       facilityIds: [fa, fb],
-      permissions: ['billing', 'meters'],
+      permissions: ['invoices', 'meters'],
       isActive: true,
     })
     let c = await loadAccessContext(db, staffId)
     expect(c!.facilityIds).toEqual(new Set([fa, fb]))
-    expect(c!.permissions).toEqual(new Set(['billing', 'meters']))
+    expect(c!.permissions).toEqual(new Set(['invoices', 'meters']))
 
     await saveUserAccess(db, admin, staffId, {
       fullName: 'Staff',
@@ -61,10 +61,10 @@ describe('saveUserAccess', () => {
 
   it('người không phải admin → ForbiddenError', async () => {
     await expect(
-      saveUserAccess(db, ctxOf(staffId, ['billing']), staffId, {
+      saveUserAccess(db, ctxOf(staffId, ['invoices']), staffId, {
         fullName: 'S',
         facilityIds: [],
-        permissions: ['billing'],
+        permissions: ['invoices'],
         isActive: true,
       }),
     ).rejects.toThrow(ForbiddenError)
@@ -76,7 +76,7 @@ describe('saveUserAccess', () => {
       saveUserAccess(db, admin, adminId, {
         fullName: 'Admin',
         facilityIds: [],
-        permissions: ['billing'],
+        permissions: ['invoices'],
         isActive: true,
       }),
     ).rejects.toThrow('Không thể tự gỡ quyền quản trị của chính bạn')

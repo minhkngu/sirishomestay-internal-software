@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm'
 import { tenants } from '@/db'
 import type { DB } from '@/db/client'
-import type { Permission } from '@/domain/access'
+import type { UsePermission } from '@/domain/access'
 import { NotFoundError, ValidationError } from '@/domain/errors'
 import { MAX_DOCUMENT_BYTES, MAX_EXPORT_BYTES, MAX_IMAGE_BYTES } from '../../domain/upload-limits'
 
@@ -19,27 +19,31 @@ export const OWNER_TYPES = [
 export type OwnerType = (typeof OWNER_TYPES)[number]
 
 /** Nhóm quyền cần để thao tác với tệp của từng loại chủ sở hữu. `export` phụ thuộc loại giấy tờ gốc. */
-export function fileAccessPermission(ownerType: OwnerType, meta?: { docType?: string } | null): Permission {
+export function fileAccessPermission(ownerType: OwnerType, meta?: { docType?: string } | null): UsePermission {
   switch (ownerType) {
     case 'tenant_document':
+      return 'tenants'
     case 'lease_photo':
     case 'handover_photo':
     case 'signed_contract':
     case 'signed_addendum':
-      return 'tenants_contracts'
+      return 'contracts'
     case 'short_term_guest_document':
       return 'short_term_guests'
     case 'incident_photo':
       return 'incidents'
     case 'template':
-      return 'settings'
+      return 'templates'
     case 'export':
-      return meta?.docType?.startsWith('invoice') || meta?.docType === 'receipt' ? 'billing' : 'tenants_contracts'
+      return meta?.docType?.startsWith('invoice') || meta?.docType === 'receipt' ? 'invoices' : 'contracts'
   }
 }
 
 /** Cơ sở của chủ sở hữu (null = không thuộc cơ sở nào, vd. mẫu giấy tờ). Không tồn tại → NotFoundError. */
-export type OwnerResolver = (db: Pick<DB, 'select'>, ownerId: string) => Promise<{ facilityId: string | null }>
+export type OwnerResolver = (
+  db: Pick<DB, 'select'>,
+  ownerId: string,
+) => Promise<{ facilityId: string | null; permission?: UsePermission; isReceipt?: boolean }>
 
 const resolvers: Partial<Record<OwnerType, OwnerResolver>> = {
   tenant_document: async (db, id) => {
@@ -50,9 +54,9 @@ const resolvers: Partial<Record<OwnerType, OwnerResolver>> = {
   template: async () => ({ facilityId: null }),
   // bản xuất: thử lần lượt các resolver mà từng module đăng ký (hợp đồng, bàn giao, hoá đơn…)
   export: async (db, id) => {
-    for (const r of exportResolvers) {
+    for (const { resolver, permission } of exportResolvers) {
       try {
-        return await r(db, id)
+        return { ...(await resolver(db, id)), permission }
       } catch (e) {
         if (!(e instanceof NotFoundError)) throw e
       }
@@ -60,11 +64,11 @@ const resolvers: Partial<Record<OwnerType, OwnerResolver>> = {
     throw new NotFoundError()
   },
 }
-const exportResolvers: OwnerResolver[] = []
+const exportResolvers: { permission: UsePermission; resolver: OwnerResolver }[] = []
 
 /** Module nào xuất giấy tờ thì đăng ký cách tìm cơ sở của thực thể gốc (ownerId của bản xuất). */
-export function registerExportOwnerResolver(resolver: OwnerResolver) {
-  exportResolvers.push(resolver)
+export function registerExportOwnerResolver(permission: 'contracts' | 'invoices', resolver: OwnerResolver) {
+  exportResolvers.push({ permission, resolver })
 }
 
 /** Các module sau (hợp đồng, bàn giao, sự cố, xuất giấy tờ) đăng ký cách tìm cơ sở của chủ sở hữu tệp. */

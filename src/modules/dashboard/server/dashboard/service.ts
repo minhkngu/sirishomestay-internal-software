@@ -70,7 +70,7 @@ export async function getExpiringVisas(
   today?: string,
   now?: Date,
 ): Promise<ExpiringVisa[]> {
-  if (!can(ctx, 'tenants_contracts')) return []
+  if (!can(ctx, 'tenants')) return []
   const scope = facilityScope(ctx)
   if (scope !== 'all' && scope.length === 0) return []
   const base = today ?? todayVN(now)
@@ -125,8 +125,8 @@ export async function getDashboard(
       `${new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 1)).toISOString().slice(0, 7)}-01`,
       -1,
     )
-  const wantBilling = can(ctx, 'billing'),
-    wantTenants = can(ctx, 'tenants_contracts')
+  const wantBilling = can(ctx, 'invoices'),
+    wantTenants = can(ctx, 'tenants')
   const [settings, facilityRows, activeLeases, roomRows] = await Promise.all([
     getSettings(db),
     db.select().from(facilities).where(inScope(facilities.id)),
@@ -339,7 +339,7 @@ export async function getDashboard(
     pendingDeposits,
     photos,
     housekeepingTomorrowUnnotified,
-    leases: wantTenants
+    leases: can(ctx, 'contracts')
       ? activeLeases.map((x) => ({
           id: x.l.id,
           code: x.l.code,

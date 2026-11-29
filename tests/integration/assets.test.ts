@@ -14,14 +14,14 @@ import type { AccessContext, Permission } from '@/domain/access'
 import { createTestDb } from '../helpers/db'
 import type { DB } from '@/db/client'
 
-function ctxOf(perms: Permission[], facilityIds: string[] = []): AccessContext {
+function ctxOf(perms: Permission[], facilityIds: string[] = [], isAdmin = false): AccessContext {
   return {
     userId: crypto.randomUUID(),
     email: 'a@x.com',
     fullName: 'A',
     permissions: new Set(perms),
     facilityIds: new Set(facilityIds),
-    isAdmin: perms.includes('settings'),
+    isAdmin,
   }
 }
 
@@ -31,7 +31,7 @@ describe('assets', () => {
   let fb: string
   let r301: string
   let r302: string
-  const admin = ctxOf(['settings'])
+  const admin = ctxOf([], [], true)
   const hung = () => ctxOf(['assets'], [fb])
   const lan = () => ctxOf(['assets'], [fa])
 
@@ -127,7 +127,7 @@ describe('assets', () => {
     expect(await listAssets(db, lan(), {})).toHaveLength(0)
     await expect(getAsset(db, ctxOf(['meters'], [fb]), a.id)).rejects.toThrow(ForbiddenError)
     await expect(
-      createAsset(db, ctxOf(['billing'], [fb]), {
+      createAsset(db, ctxOf(['invoices'], [fb]), {
         code: 'X',
         name: 'X',
         category: 'c',

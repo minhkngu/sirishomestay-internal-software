@@ -59,7 +59,7 @@ export async function listRoomsWithStatus(
   const moneyLeaseIds = active
     .filter((a) => {
       const facilityId = list.find((r) => r.id === a.roomId)!.facilityId
-      return can(ctx, 'tenants_contracts', facilityId) || can(ctx, 'billing', facilityId)
+      return can(ctx, 'contracts', facilityId) || can(ctx, 'invoices', facilityId)
     })
     .map((a) => a.id)
   const deposits = moneyLeaseIds.length
@@ -75,7 +75,7 @@ export async function listRoomsWithStatus(
     : []
   return list.map((r) => {
     const lease = active.find((a) => a.roomId === r.id)
-    const showMoney = !!lease && (can(ctx, 'tenants_contracts', r.facilityId) || can(ctx, 'billing', r.facilityId))
+    const showMoney = !!lease && (can(ctx, 'contracts', r.facilityId) || can(ctx, 'invoices', r.facilityId))
     return {
       ...r,
       ...(showMoney
@@ -91,7 +91,7 @@ export async function listRoomsWithStatus(
         today,
         settings.contractWarningDays,
       ),
-      ...(can(ctx, 'tenants_contracts', r.facilityId)
+      ...(can(ctx, 'contracts', r.facilityId)
         ? { tenantName: lease ? (lease.fullName ?? lease.companyName) : null, leaseEndDate: lease?.endDate ?? null }
         : {}),
     }
@@ -118,7 +118,7 @@ export async function getRoomDetail(
   }
 }> {
   const room = await getRoom(db, ctx, id)
-  const showLease = can(ctx, 'tenants_contracts', room.facilityId)
+  const showLease = can(ctx, 'contracts', room.facilityId)
   // Các truy vấn không phụ thuộc nhau chạy song song để trang mở nhanh
   const [amenityList, [active], [pending], settings] = await Promise.all([
     roomAmenitiesOf(db, id),

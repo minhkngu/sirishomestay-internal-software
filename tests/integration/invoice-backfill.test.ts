@@ -27,7 +27,7 @@ const context = (permissions: Permission[], facilityId: string): AccessContext =
 
 describe('lập hoá đơn tháng cũ', () => {
   let db: DB, facilityId: string, leaseId: string
-  const ctx = () => context(['billing'], facilityId)
+  const ctx = () => context(['invoices'], facilityId)
   beforeEach(async () => {
     db = await createTestDb()
     const [facility] = await db.insert(facilities).values({ code: 'TD', name: 'Thảo Điền' }).returning()
@@ -137,7 +137,7 @@ describe('lập hoá đơn tháng cũ', () => {
 
 describe('tiền cọc còn thiếu trên hoá đơn', () => {
   let db: DB, facilityId: string, leaseId: string
-  const ctx = () => context(['billing'], facilityId)
+  const ctx = () => context(['invoices'], facilityId)
   beforeEach(async () => {
     db = await createTestDb()
     const [facility] = await db.insert(facilities).values({ code: 'TD', name: 'Thảo Điền' }).returning()
@@ -217,7 +217,7 @@ describe('tiền cọc còn thiếu trên hoá đơn', () => {
 
 describe('kỳ hoá đơn theo dòng tiền phòng', () => {
   let db: DB, facilityId: string, leaseId: string
-  const ctx = () => context(['billing'], facilityId)
+  const ctx = () => context(['invoices'], facilityId)
   beforeEach(async () => {
     db = await createTestDb()
     const [facility] = await db.insert(facilities).values({ code: 'TD', name: 'Thảo Điền' }).returning()

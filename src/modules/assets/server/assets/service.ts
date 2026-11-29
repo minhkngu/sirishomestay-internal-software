@@ -54,9 +54,14 @@ export async function createAsset(db: DB, ctx: AccessContext, input: unknown): P
   return db.transaction((tx) => createAssetInTransaction(tx as unknown as DB, ctx, input))
 }
 
-export async function createAssetInTransaction(tx: DB, ctx: AccessContext, input: unknown): Promise<Asset> {
+export async function createAssetInTransaction(
+  tx: DB,
+  ctx: AccessContext,
+  input: unknown,
+  permission: 'assets' | 'import' = 'assets',
+): Promise<Asset> {
   const data = parse(createInput, input)
-  assertCan(ctx, 'assets', data.facilityId)
+  assertCan(ctx, permission, data.facilityId)
   await tx.select({ id: facilities.id }).from(facilities).where(eq(facilities.id, data.facilityId)).for('update')
   if ((await locationFacility(tx, data.location)) !== data.facilityId)
     throw new ValidationError('Vị trí không thuộc cơ sở này')
@@ -83,19 +88,30 @@ export async function createAssetInTransaction(tx: DB, ctx: AccessContext, input
   return a
 }
 
-async function loadAsset(db: Pick<DB, 'select'>, ctx: AccessContext, id: string): Promise<Asset> {
+async function loadAsset(
+  db: Pick<DB, 'select'>,
+  ctx: AccessContext,
+  id: string,
+  permission: 'assets' | 'import' = 'assets',
+): Promise<Asset> {
   const [a] = await db.select().from(assets).where(eq(assets.id, id))
   if (!a) throw new NotFoundError()
-  assertCan(ctx, 'assets', a.facilityId)
+  assertCan(ctx, permission, a.facilityId)
   return a
 }
 
 export const getAsset = (db: DB, ctx: AccessContext, id: string) => loadAsset(db, ctx, id)
 
-export async function updateAsset(db: DB, ctx: AccessContext, id: string, input: unknown): Promise<Asset> {
+export async function updateAsset(
+  db: DB,
+  ctx: AccessContext,
+  id: string,
+  input: unknown,
+  permission: 'assets' | 'import' = 'assets',
+): Promise<Asset> {
   const data = parse(updateInput, input)
   return db.transaction(async (tx) => {
-    const before = await loadAsset(tx, ctx, id)
+    const before = await loadAsset(tx, ctx, id, permission)
     if (data.code && data.code !== before.code) {
       const [dup] = await tx.select({ id: assets.id }).from(assets).where(eq(assets.code, data.code))
       if (dup) throw new ValidationError('Mã tài sản đã tồn tại', { code: 'Mã tài sản đã tồn tại' })

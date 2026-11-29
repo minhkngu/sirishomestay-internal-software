@@ -14,7 +14,7 @@ import {
   tenantWalletEntries,
 } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, type AccessContext } from '@/domain/access'
+import { assertCan, assertCanDelete, type AccessContext } from '@/domain/access'
 import { NotFoundError, ValidationError } from '@/domain/errors'
 import type { StorageAdapter } from '@/modules/platform'
 import { deleteContract } from '../contracts/lifecycle'
@@ -102,7 +102,7 @@ export async function roomChangeMeters(db: DB, ctx: AccessContext, leaseId: stri
     .where(eq(leases.id, leaseId))
   const [room] = await db.select({ facilityId: rooms.facilityId }).from(rooms).where(eq(rooms.id, newRoomId))
   if (!old || !room || old.facilityId !== room.facilityId) throw new NotFoundError()
-  assertCan(ctx, 'tenants_contracts', old.facilityId)
+  assertCan(ctx, 'contracts', old.facilityId)
   const rows = await db
     .select()
     .from(meters)
@@ -131,7 +131,7 @@ export async function roomChangeBlockers(db: DB, ctx: AccessContext, leaseId: st
     .innerJoin(rooms, eq(rooms.id, leases.roomId))
     .where(eq(leases.id, leaseId))
   if (!row) throw new NotFoundError()
-  assertCan(ctx, 'tenants_contracts', row.facilityId)
+  assertCan(ctx, 'contracts', row.facilityId)
   return loadRoomChangeBlockers(db, leaseId)
 }
 
@@ -158,7 +158,7 @@ export async function createRoomChange(
     const [oldRoom] = await tx.select().from(rooms).where(eq(rooms.id, old.roomId))
     const [newRoom] = await tx.select().from(rooms).where(eq(rooms.id, data.newRoomId))
     if (!oldRoom || !newRoom) throw new NotFoundError()
-    assertCan(ctx, 'tenants_contracts', oldRoom.facilityId)
+    assertCan(ctx, 'contracts', oldRoom.facilityId)
     if (newRoom.facilityId !== oldRoom.facilityId) throw new ValidationError('Chỉ chuyển phòng trong cùng một cơ sở')
     if (newRoom.id === oldRoom.id) throw new ValidationError('Phòng mới trùng phòng hiện tại')
     if (data.moveDate <= old.startDate) throw new ValidationError('Ngày chuyển phải sau ngày bắt đầu hợp đồng cũ')
@@ -242,8 +242,8 @@ export async function cancelRoomChange(
       .innerJoin(rooms, eq(rooms.id, leases.roomId))
       .where(eq(leases.id, oldLeaseId))
     if (!oldRoom) throw new NotFoundError()
-    assertCan(ctx, 'tenants_contracts', oldRoom.facilityId)
-    assertCan(ctx, 'delete_contracts', oldRoom.facilityId)
+    assertCan(ctx, 'contracts', oldRoom.facilityId)
+    assertCanDelete(ctx, 'contracts', oldRoom.facilityId)
     // Đã duyệt hoặc đã phát sinh thu tiền: chỉ admin, và hoàn tác xoá cả dữ liệu đã chốt (sổ ví, khoản chuyển, thu tiền)
     const force = await roomChangeNeedsAdmin(tx, oldLeaseId, next.id)
     if (force && !ctx.isAdmin)

@@ -13,7 +13,7 @@ import { notFound } from 'next/navigation'
 export default async function TenantsPage() {
   const ctx = await getAccessContext()
   try {
-    assertCan(ctx, 'tenants_contracts')
+    assertCan(ctx, 'tenants')
   } catch {
     notFound()
   }

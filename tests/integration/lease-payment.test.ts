@@ -29,7 +29,7 @@ const context = (permissions: Permission[], facilityId: string): AccessContext =
 
 describe('ghi thu theo hợp đồng', () => {
   let db: DB, facilityId: string, leaseId: string
-  const ctx = () => context(['billing'], facilityId)
+  const ctx = () => context(['invoices'], facilityId)
   const pay = (amount: number) => ({ paidOn: '2026-08-10', amount, method: 'cash' as const })
   const paidBy = async () =>
     Object.fromEntries((await listInvoices(db, ctx(), {})).map((i) => [i.periodStart.slice(0, 7), i.paid]))
@@ -246,7 +246,7 @@ describe('ghi thu theo hợp đồng', () => {
         depositAmount: 0,
       })
       .returning()
-    const ctxB = context(['billing'], fB.id)
+    const ctxB = context(['invoices'], fB.id)
     const [inv] = await createDrafts(db, ctxB, { facilityId: fB.id, period: '2026-07' })
     await approveInvoice(db, ctxB, inv.id, {})
     return { tenantId: lease.tenantId, facilityB: fB.id, leaseB: l2.id, ctxB }

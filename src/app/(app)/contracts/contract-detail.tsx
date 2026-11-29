@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { ArrowLeft, Calendar, FileText } from 'lucide-react'
-import { can } from '@/domain/access'
+import { can, canDelete } from '@/domain/access'
 import {
   INVOICE_STATUS_LABELS,
   listHandovers,
@@ -227,7 +227,7 @@ export default async function ContractDetail({ id }: { id: string }) {
                 id={deposit.id}
                 kind="deposit"
                 active={false}
-                canDelete={can(ctx, 'delete_contracts', deposit.facilityId)}
+                canDelete={canDelete(ctx, 'contracts', deposit.facilityId)}
                 redirectAfterDelete="/contracts"
                 presentation="detail"
               />
@@ -352,7 +352,7 @@ export default async function ContractDetail({ id }: { id: string }) {
     )
   }
 
-  const billing = can(ctx, 'billing', lease.facilityId)
+  const billing = can(ctx, 'invoices', lease.facilityId)
   const contractInvoices = billing
     ? (await listInvoices(db, ctx, { facilityId: lease.facilityId })).filter((invoice) => invoice.leaseId === lease.id)
     : []
@@ -487,7 +487,7 @@ export default async function ContractDetail({ id }: { id: string }) {
             id={lease.id}
             kind="lease"
             active={isActive}
-            canDelete={can(ctx, 'delete_contracts', lease.facilityId)}
+            canDelete={canDelete(ctx, 'contracts', lease.facilityId)}
             redirectAfterDelete="/contracts"
             presentation="detail"
           />

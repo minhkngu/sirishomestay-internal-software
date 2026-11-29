@@ -101,7 +101,7 @@ export async function previewContractRestore(
   if (!contract) throw new NotFoundError()
   const [room] = await db.select().from(rooms).where(eq(rooms.id, contract.roomId))
   if (!room) throw new NotFoundError()
-  assertCan(ctx, 'tenants_contracts', room.facilityId)
+  assertCan(ctx, 'contracts', room.facilityId)
   const [version] = await db
     .select()
     .from(contractVersions)
@@ -112,7 +112,7 @@ export async function previewContractRestore(
   const snapshot = version.snapshot as Snapshot
   const [previousRoom] = await db.select().from(rooms).where(eq(rooms.id, snapshot.contract.roomId))
   if (!previousRoom) throw new ValidationError('Phòng trước đó không còn tồn tại')
-  assertCan(ctx, 'tenants_contracts', previousRoom.facilityId)
+  assertCan(ctx, 'contracts', previousRoom.facilityId)
   const restoredPeople = [
     ...new Set([snapshot.contract.tenantId, ...snapshot.occupants.map((person) => person.tenantId)]),
   ]
@@ -121,13 +121,13 @@ export async function previewContractRestore(
     .from(tenants)
     .where(inArray(tenants.id, restoredPeople))
   if (people.length !== restoredPeople.length) throw new NotFoundError()
-  for (const person of people) assertCan(ctx, 'tenants_contracts', facilityKey(person.facilityId))
+  for (const person of people) assertCan(ctx, 'contracts', facilityKey(person.facilityId))
   const entries = await db
     .select()
     .from(depositEntries)
     .where(kind === 'lease' ? eq(depositEntries.leaseId, id) : eq(depositEntries.depositContractId, id))
   const invoiceRows = kind === 'lease' ? await db.select().from(invoices).where(eq(invoices.leaseId, id)) : []
-  for (const invoice of invoiceRows) assertCan(ctx, 'tenants_contracts', invoice.facilityId)
+  for (const invoice of invoiceRows) assertCan(ctx, 'contracts', invoice.facilityId)
   const invoiceIds = invoiceRows.map((x) => x.id)
   const payRows = invoiceIds.length
     ? await db.select().from(payments).where(inArray(payments.invoiceId, invoiceIds))
@@ -243,7 +243,7 @@ export async function previewContractRestore(
         )
     : []
   for (const file of [...exportFiles, ...signedAddenda, ...photos]) {
-    if (file.facilityId) assertCan(ctx, 'tenants_contracts', file.facilityId)
+    if (file.facilityId) assertCan(ctx, 'contracts', file.facilityId)
     items.push({ type: 'file', id: file.id, label: file.name || 'Tệp đính kèm' })
   }
   const readingEffects = snapshot.terminationReadings ?? []
@@ -277,7 +277,7 @@ export async function previewContractRestore(
         )
     : []
   for (const item of retention) {
-    if (item.facilityId) assertCan(ctx, 'tenants_contracts', item.facilityId)
+    if (item.facilityId) assertCan(ctx, 'contracts', item.facilityId)
     items.push({ type: 'file_retention', id: item.id, label: `${item.name || 'Tệp'} · khôi phục hạn lưu` })
   }
   const oneOffIds = snapshot.terminationOneOffIds ?? []
@@ -484,7 +484,7 @@ export async function restoreContract(
             .from(files)
             .where(inArray(files.id, ids('file')))
         : []
-      for (const file of affectedFiles) if (file.facilityId) assertCan(ctx, 'tenants_contracts', file.facilityId)
+      for (const file of affectedFiles) if (file.facilityId) assertCan(ctx, 'contracts', file.facilityId)
       const [currentRoom] = await tx.select().from(rooms).where(eq(rooms.id, current.roomId))
       if (affectedFiles.length)
         await tx
@@ -597,11 +597,11 @@ export async function cleanupPendingRestoredFiles(
   ctx: AccessContext,
   storage: StorageAdapter,
 ): Promise<number> {
-  assertCan(ctx, 'tenants_contracts')
+  assertCan(ctx, 'contracts')
   const rows = await db.select().from(files).where(eq(files.ownerType, 'pending_contract_restore'))
   let pending = 0
   for (const file of rows) {
-    if (file.facilityId ? !can(ctx, 'tenants_contracts', file.facilityId) : !ctx.isAdmin) continue
+    if (file.facilityId ? !can(ctx, 'contracts', file.facilityId) : !ctx.isAdmin) continue
     try {
       await storage.delete(file.storageKey)
       if (file.thumbKey) await storage.delete(file.thumbKey)

@@ -47,7 +47,7 @@ describe('phân quyền thông tin phòng', () => {
     const list = await listRoomsWithStatus(db, meter, { facilityId: facility.id })
     expect(list[0]).not.toHaveProperty('tenantName')
     expect(list[0].listPrice).toBeNull()
-    const billing = await getRoomDetail(db, context(['billing'], facility.id), room.id)
+    const billing = await getRoomDetail(db, context(['invoices'], facility.id), room.id)
     expect(billing).not.toHaveProperty('lease')
     expect(billing).not.toHaveProperty('money')
   })
@@ -78,7 +78,7 @@ describe('phân quyền thông tin phòng', () => {
     await db
       .insert(depositEntries)
       .values({ depositContractId: contract.id, date: '2026-11-01', type: 'collect', amount: 5000000, status: 'done' })
-    for (const perms of [['billing'], ['tenants_contracts'], ['meters']] as Permission[][]) {
+    for (const perms of [['invoices'], ['tenants', 'contracts'], ['meters']] as Permission[][]) {
       const detail = await getRoomDetail(db, context(perms, facility.id), room.id)
       expect(detail.status).toBe('deposited')
       expect(detail).not.toHaveProperty('money')
@@ -108,10 +108,10 @@ describe('phân quyền thông tin phòng', () => {
       monthlyRent: 9000000,
       depositAmount: 18000000,
     })
-    const detail = await getRoomDetail(db, context(['tenants_contracts'], facility.id), room.id)
+    const detail = await getRoomDetail(db, context(['tenants', 'contracts'], facility.id), room.id)
     expect(detail.lease?.terms).toMatchObject({ monthlyRent: 9000000, depositAmount: 18000000, endDate: '2027-12-31' })
     expect(detail.lease?.terms.fees).toEqual([])
-    expect(await getRoomDetail(db, context(['billing'], facility.id), room.id)).not.toHaveProperty('lease')
+    expect(await getRoomDetail(db, context(['invoices'], facility.id), room.id)).not.toHaveProperty('lease')
   })
 
   describe('dữ liệu hover của danh sách phòng', () => {
@@ -168,7 +168,7 @@ describe('phân quyền thông tin phòng', () => {
 
     it('người có quyền tài chính thấy giá thuê và tiền cọc đã thu, không thấy tên khách', async () => {
       const { facility, rented, row } = await setup()
-      const r = await row(context(['billing'], facility.id), rented.id)
+      const r = await row(context(['invoices'], facility.id), rented.id)
       expect(r.monthlyRent).toBe(9000000)
       expect(r.depositBalance).toBe(9000000)
       expect(r).not.toHaveProperty('tenantName')
@@ -177,7 +177,7 @@ describe('phân quyền thông tin phòng', () => {
 
     it('người có quyền hợp đồng thấy cả khách, ngày hết hạn và tiền', async () => {
       const { facility, rented, row } = await setup()
-      const r = await row(context(['tenants_contracts'], facility.id), rented.id)
+      const r = await row(context(['tenants', 'contracts'], facility.id), rented.id)
       expect(r.tenantName).toBe('Khách riêng tư')
       expect(r.leaseEndDate).toBe('2027-12-31')
       expect(r.monthlyRent).toBe(9000000)
@@ -193,7 +193,7 @@ describe('phân quyền thông tin phòng', () => {
 
     it('hợp đồng chưa thu cọc hiện cọc 0; phòng trống không có hai trường tiền', async () => {
       const { facility, vacant, unpaid, row } = await setup()
-      const ctx = context(['billing'], facility.id)
+      const ctx = context(['invoices'], facility.id)
       const u = await row(ctx, unpaid.id)
       expect(u.monthlyRent).toBe(7000000)
       expect(u.depositBalance).toBe(0)

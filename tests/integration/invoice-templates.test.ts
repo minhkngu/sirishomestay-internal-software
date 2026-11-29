@@ -33,7 +33,7 @@ describe('quản lý và chọn mẫu hóa đơn', () => {
   const staff = (): AccessContext => ({
     ...admin,
     isAdmin: false,
-    permissions: new Set(['billing']),
+    permissions: new Set(['invoices']),
     facilityIds: new Set([facilityId]),
   })
   beforeEach(async () => {
@@ -94,7 +94,7 @@ describe('quản lý và chọn mẫu hóa đơn', () => {
     await setDefaultInvoiceTemplate(db, admin, a.id)
     expect((await listInvoiceTemplates(db, staff())).find((x) => x.id === a.id)?.isDefault).toBe(true)
     expect((await resolveInvoiceTemplate(db, invoiceId)).config.brand).toBe('A sửa')
-    await selectLeaseInvoiceTemplate(db, { ...staff(), permissions: new Set(['tenants_contracts']) }, leaseId, b.id)
+    await selectLeaseInvoiceTemplate(db, { ...staff(), permissions: new Set(['tenants', 'contracts']) }, leaseId, b.id)
     expect((await resolveInvoiceTemplate(db, invoiceId)).config.brand).toBe('B')
     await selectInvoiceTemplate(db, staff(), invoiceId, a.id)
     expect((await resolveInvoiceTemplate(db, invoiceId)).config.brand).toBe('A sửa')

@@ -28,7 +28,7 @@ function ctxOf(perms: Permission[], facilityIds: string[] = []): AccessContext {
     fullName: 'A',
     permissions: new Set(perms),
     facilityIds: new Set(facilityIds),
-    isAdmin: perms.includes('settings'),
+    isAdmin: false,
   }
 }
 
@@ -211,7 +211,7 @@ describe('meters', () => {
   })
 
   describe('gắn đồng hồ của phòng cho dòng phí', () => {
-    const contractCtx = () => ctxOf(['tenants_contracts', 'meters'], [fa])
+    const contractCtx = () => ctxOf(['tenants', 'contracts', 'meters'], [fa])
     async function leaseFee(roomId: string, code: string) {
       const [tenant] = await db
         .insert(tenants)
@@ -446,7 +446,7 @@ describe('meters', () => {
 
   it('người cơ sở khác → NotFoundError; thiếu nhóm quyền → ForbiddenError', async () => {
     await expect(listReadingSheet(db, ctxOf(['meters'], [fb]), fa, '2026-10')).rejects.toThrow(NotFoundError)
-    await expect(listReadingSheet(db, ctxOf(['billing'], [fa]), fa, '2026-10')).rejects.toThrow(ForbiddenError)
+    await expect(listReadingSheet(db, ctxOf(['invoices'], [fa]), fa, '2026-10')).rejects.toThrow(ForbiddenError)
     await expect(
       saveReadings(db, ctxOf(['meters'], [fb]), '2026-10', [{ meterId: m.E101, value: 1100, readOn: '2026-10-31' }]),
     ).rejects.toThrow(NotFoundError)
@@ -497,7 +497,7 @@ describe('meters', () => {
 
   it('người ngoài phạm vi cơ sở bị từ chối, người thiếu quyền meters bị từ chối', async () => {
     await expect(listMeterOverview(db, ctxOf(['meters'], [fb]), fa)).rejects.toThrow(NotFoundError)
-    await expect(listMeterOverview(db, ctxOf(['billing'], [fa]), fa)).rejects.toThrow(ForbiddenError)
+    await expect(listMeterOverview(db, ctxOf(['invoices'], [fa]), fa)).rejects.toThrow(ForbiddenError)
   })
 
   describe('thay công tơ ước tính', () => {
@@ -594,7 +594,7 @@ describe('meters', () => {
       await expect(suggestMeterFinalReading(db, ctxOf(['meters'], [fb]), r101, 'electric')).rejects.toThrow(
         NotFoundError,
       )
-      await expect(suggestMeterFinalReading(db, ctxOf(['billing'], [fa]), r101, 'electric')).rejects.toThrow(
+      await expect(suggestMeterFinalReading(db, ctxOf(['invoices'], [fa]), r101, 'electric')).rejects.toThrow(
         ForbiddenError,
       )
     })
@@ -644,7 +644,7 @@ describe('meters', () => {
       await expect(listReadingHistory(db, ctxOf(['meters'], [fb]), fa, '2026-09', '2026-10')).rejects.toThrow(
         NotFoundError,
       )
-      await expect(listReadingHistory(db, ctxOf(['billing'], [fa]), fa, '2026-09', '2026-10')).rejects.toThrow(
+      await expect(listReadingHistory(db, ctxOf(['invoices'], [fa]), fa, '2026-09', '2026-10')).rejects.toThrow(
         ForbiddenError,
       )
       await expect(listReadingHistory(db, hung(), fa, '2026-13', '2026-10')).rejects.toThrow(ValidationError)
@@ -714,7 +714,7 @@ describe('meters', () => {
 
     it('người không có quyền meters nhận rỗng', async () => {
       const { lease } = await feeLease('2026-10-15')
-      expect(await listLeaseMeterInitials(db, ctxOf(['tenants_contracts'], [fa]), lease.id)).toEqual({})
+      expect(await listLeaseMeterInitials(db, ctxOf(['tenants', 'contracts'], [fa]), lease.id)).toEqual({})
     })
   })
 

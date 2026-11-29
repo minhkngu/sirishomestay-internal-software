@@ -172,8 +172,8 @@ export async function deleteContractAction(
 export async function retryContractFileCleanupAction() {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
-    const { assertCan } = await import('@/domain/access')
-    assertCan(ctx, 'delete_contracts')
+    const { assertCanDelete } = await import('@/domain/access')
+    assertCanDelete(ctx, 'contracts')
     const pendingFiles = await cleanupPendingContractFiles(db, getStorage(), ctx)
     refresh()
     return { pendingFiles }
@@ -185,7 +185,7 @@ export async function quickContractDataAction(kind: 'lease' | 'deposit', id: str
   return toActionResult(async () => {
     const { getLease, getDepositContract } = await import('./service')
     const { listRooms } = await import('@/modules/facilities')
-    const { searchTenants, displayName } = await import('@/modules/tenants')
+    const { listContractTenants, displayName } = await import('@/modules/tenants')
     const { addendumFormData, getTerminationCheckoutAssets, listAddenda } = await import('../addenda/service')
     const { latestExtensionReference } = await import('../../domain/extension-reference')
     const { listLeaseOccupants } = await import('./service')
@@ -194,7 +194,7 @@ export async function quickContractDataAction(kind: 'lease' | 'deposit', id: str
     const isActiveLease = kind === 'lease' && 'status' in contract && contract.status === 'active'
     const [allRooms, allTenants, form, checkoutAssets] = await Promise.all([
       listRooms(db, ctx, { includeInactive: true }),
-      searchTenants(db, ctx, { limit: null }),
+      listContractTenants(db, ctx, null),
       isActiveLease ? addendumFormData(db, ctx, id) : null,
       isActiveLease ? getTerminationCheckoutAssets(db, ctx, id) : [],
     ])
@@ -263,7 +263,7 @@ export async function quickContractDataAction(kind: 'lease' | 'deposit', id: str
             const { can } = await import('@/domain/access')
             const { listInvoiceTemplates } = await import('@/modules/documents')
             const { listTemplates, isUsableTemplate } = await import('@/modules/documents')
-            const billing = can(ctx, 'billing', l.facilityId)
+            const billing = can(ctx, 'invoices', l.facilityId)
             const [templates, contractTemplates] = await Promise.all([
               listInvoiceTemplates(db, ctx),
               listTemplates(db, ctx, 'lease'),

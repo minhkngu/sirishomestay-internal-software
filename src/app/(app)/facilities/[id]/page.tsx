@@ -13,7 +13,7 @@ export default async function FacilityPage({ params }: { params: Promise<{ id: s
   const facility = await orNotFound(getFacility(db, ctx, id))
   const [rooms, amenities] = await Promise.all([
     listRoomsWithStatus(db, ctx, { facilityId: id, includeInactive: true }),
-    ctx.isAdmin ? listAmenities(db, ctx) : Promise.resolve([]),
+    can(ctx, 'settings') ? listAmenities(db, ctx) : Promise.resolve([]),
   ])
   const live = rooms.filter((r) => r.isActive)
   const count = (s: RoomStatus) => live.filter((r) => r.status === s).length
@@ -38,7 +38,7 @@ export default async function FacilityPage({ params }: { params: Promise<{ id: s
         </h1>
         <p className="text-sm text-muted-foreground">{facility.address}</p>
       </div>
-      {ctx.isAdmin && <FacilityLifecycle id={facility.id} name={facility.name} isActive={facility.isActive} />}
+      {can(ctx, 'settings') && <FacilityLifecycle id={facility.id} name={facility.name} isActive={facility.isActive} />}
       {can(ctx, 'settings') && <FacilityBankAccount id={facility.id} account={facility.bankAccount} />}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
         {stats.map(([label, n]) => (
@@ -48,7 +48,7 @@ export default async function FacilityPage({ params }: { params: Promise<{ id: s
           </div>
         ))}
       </div>
-      {ctx.isAdmin && (
+      {can(ctx, 'settings') && (
         <RoomPanels
           facilityId={id}
           facilities={[{ id, name: facility.name }]}
@@ -66,7 +66,7 @@ export default async function FacilityPage({ params }: { params: Promise<{ id: s
           depositBalance: r.depositBalance,
           leaseEndDate: r.leaseEndDate,
           isActive: r.isActive,
-          ...(ctx.isAdmin && {
+          ...(can(ctx, 'settings') && {
             manage: {
               floor: r.floor,
               roomType: r.roomType,

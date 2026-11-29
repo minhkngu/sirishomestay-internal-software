@@ -18,9 +18,9 @@ const NONE = ['00000000-0000-0000-0000-000000000000']
 
 /** Cơ sở người dùng được xem sổ quỹ (null = mọi cơ sở). */
 function scopeOf(ctx: AccessContext, facilityId?: string): string[] | null {
-  assertCan(ctx, 'billing')
+  assertCan(ctx, 'cashbook')
   if (facilityId) {
-    assertCan(ctx, 'billing', facilityId)
+    assertCan(ctx, 'cashbook', facilityId)
     return [facilityId]
   }
   return ctx.isAdmin ? null : [...ctx.facilityIds]
@@ -264,7 +264,7 @@ export async function addExpense(db: DB, ctx: AccessContext, input: unknown) {
       Object.fromEntries(parsed.error.issues.map((i) => [String(i.path[0] ?? '_'), i.message])),
     )
   const data = parsed.data
-  assertCan(ctx, 'billing', data.facilityId)
+  assertCan(ctx, 'cashbook', data.facilityId)
   await assertRoomInFacility(db, data.roomId ?? null, data.facilityId)
   return db.transaction(async (tx) => {
     const [row] = await tx
@@ -293,8 +293,8 @@ export async function updateExpense(db: DB, ctx: AccessContext, id: string, inpu
   return db.transaction(async (tx) => {
     const [before] = await tx.select().from(expenses).where(eq(expenses.id, id))
     if (!before) throw new NotFoundError()
-    assertCan(ctx, 'billing', before.facilityId)
-    assertCan(ctx, 'billing', data.facilityId)
+    assertCan(ctx, 'cashbook', before.facilityId)
+    assertCan(ctx, 'cashbook', data.facilityId)
     await assertRoomInFacility(tx as unknown as DB, data.roomId ?? null, data.facilityId)
     const [after] = await tx
       .update(expenses)
@@ -317,7 +317,7 @@ export async function deleteExpense(db: DB, ctx: AccessContext, id: string): Pro
   await db.transaction(async (tx) => {
     const [before] = await tx.select().from(expenses).where(eq(expenses.id, id))
     if (!before) throw new NotFoundError()
-    assertCan(ctx, 'billing', before.facilityId)
+    assertCan(ctx, 'cashbook', before.facilityId)
     await tx.delete(expenses).where(eq(expenses.id, id))
     await recordAudit(tx, ctx, {
       action: 'delete',
@@ -355,7 +355,7 @@ export async function listLeaseTargets(
     .innerJoin(tenants, eq(tenants.id, leases.tenantId))
     .where(and(eq(leases.status, 'active'), inScope(rooms.facilityId, scope)))
     .orderBy(asc(rooms.code))
-  const allowed = rows.filter((r) => can(ctx, 'billing', r.facilityId))
+  const allowed = rows.filter((r) => can(ctx, 'cashbook', r.facilityId))
   const leaseIds = allowed.map((r) => r.leaseId)
   const debt = new Map<string, number>()
   if (leaseIds.length) {

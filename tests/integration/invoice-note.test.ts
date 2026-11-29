@@ -23,7 +23,7 @@ const context = (permissions: Permission[], facilityId: string): AccessContext =
 
 describe('ghi chú cho khách trên hoá đơn', () => {
   let db: DB, facilityId: string, invoiceId: string
-  const ctx = () => context(['billing'], facilityId)
+  const ctx = () => context(['invoices'], facilityId)
   const note = async () => (await db.select().from(invoices).where(eq(invoices.id, invoiceId)))[0].note
   beforeEach(async () => {
     db = await createTestDb()

@@ -64,7 +64,7 @@ beforeEach(async () => {
     fullName: 'A',
     isAdmin: false,
     facilityIds: new Set(ids.slice(0, 2)),
-    permissions: new Set(['tenants_contracts', 'billing', 'assets', 'incidents']),
+    permissions: new Set(['tenants', 'contracts', 'invoices', 'cashbook', 'assets', 'incidents']),
   }
   admin = { ...ctx, isAdmin: true }
 })

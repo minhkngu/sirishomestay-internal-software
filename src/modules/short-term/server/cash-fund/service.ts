@@ -11,7 +11,7 @@ import {
   userProfiles,
 } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, can, facilityScope, ForbiddenError, NotFoundError, type AccessContext } from '@/domain/access'
+import { assertCan, facilityScope, ForbiddenError, NotFoundError, type AccessContext } from '@/domain/access'
 import { todayVN } from '@/domain/dates'
 import { ValidationError } from '@/domain/errors'
 import { recordAudit } from '@/modules/platform'
@@ -167,9 +167,7 @@ export async function listCashCategories(
   ctx: AccessContext,
   opts: { includeInactive?: boolean; direction?: CashCategoryDirection } = {},
 ): Promise<CashCategoryRow[]> {
-  if (!can(ctx, 'short_term_cash') && !can(ctx, 'settings')) {
-    throw new ForbiddenError()
-  }
+  assertCan(ctx, 'short_term_cash')
   const conditions = []
   if (!opts.includeInactive) conditions.push(eq(shortTermCashCategories.isActive, true))
   if (opts.direction) conditions.push(eq(shortTermCashCategories.direction, opts.direction))
@@ -182,7 +180,7 @@ export async function listCashCategories(
 }
 
 export async function createCashCategory(db: DB, ctx: AccessContext, input: unknown): Promise<CashCategoryRow> {
-  assertCan(ctx, 'settings')
+  if (!ctx.isAdmin) throw new ForbiddenError()
   const data = parseWithValidation(createCashCategorySchema, input)
   return db.transaction(async (tx) => {
     if (await categoryNameTaken(tx, data.direction, data.name)) {
@@ -214,7 +212,7 @@ export async function updateCashCategory(
   id: string,
   input: unknown,
 ): Promise<CashCategoryRow> {
-  assertCan(ctx, 'settings')
+  if (!ctx.isAdmin) throw new ForbiddenError()
   assertUuid(id)
   const data = parseWithValidation(updateCashCategorySchema, input)
   return db.transaction(async (tx) => {

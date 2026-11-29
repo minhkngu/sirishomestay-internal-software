@@ -18,14 +18,14 @@ import type { AccessContext, Permission } from '@/domain/access'
 import { createTestDb } from '../helpers/db'
 import type { DB } from '@/db/client'
 
-function ctxOf(perms: Permission[], facilityIds: string[] = []): AccessContext {
+function ctxOf(perms: Permission[], facilityIds: string[] = [], isAdmin = false): AccessContext {
   return {
     userId: crypto.randomUUID(),
     email: 'a@x.com',
     fullName: 'A',
     permissions: new Set(perms),
     facilityIds: new Set(facilityIds),
-    isAdmin: perms.includes('settings'),
+    isAdmin,
   }
 }
 
@@ -37,8 +37,8 @@ describe('handovers', () => {
   let r302: string
   let leaseId: string
   const ids: Record<string, string> = {}
-  const admin = ctxOf(['settings'])
-  const lan = () => ctxOf(['tenants_contracts'], [fa])
+  const admin = ctxOf([], [], true)
+  const lan = () => ctxOf(['tenants', 'contracts'], [fa])
 
   beforeEach(async () => {
     db = await createTestDb()
@@ -146,13 +146,13 @@ describe('handovers', () => {
     await confirmUpload(db, lan(), up.fileId)
     expect(await listFiles(db, lan(), 'handover_photo', item.id)).toHaveLength(1)
     expect((await getHandover(db, lan(), h.id)).items.find((i) => i.id === item.id)!.photoIds).toEqual([up.fileId])
-    const other = ctxOf(['tenants_contracts'], [fb])
+    const other = ctxOf(['tenants', 'contracts'], [fb])
     await expect(getHandover(db, other, h.id)).rejects.toThrow(NotFoundError)
     await expect(startHandover(db, other, leaseId, 'check_in')).rejects.toThrow(NotFoundError)
     await expect(
       requestUpload(db, other, storage, { ownerType: 'handover_photo', ownerId: item.id, contentType: 'image/webp' }),
     ).rejects.toThrow(NotFoundError)
-    await expect(getHandover(db, ctxOf(['billing'], [fa]), h.id)).rejects.toThrow(ForbiddenError)
+    await expect(getHandover(db, ctxOf(['invoices'], [fa]), h.id)).rejects.toThrow(ForbiddenError)
     await expect(
       startHandover(db, ctxOf(['meters', 'assets', 'incidents'], [fa]), leaseId, 'check_in'),
     ).rejects.toThrow(ForbiddenError)

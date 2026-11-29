@@ -14,7 +14,7 @@ export type UserRow = {
 }
 
 export async function listUsers(db: DB, ctx: AccessContext): Promise<UserRow[]> {
-  assertCan(ctx, 'settings')
+  assertCan(ctx, 'users')
   const [users, uf, up, facs] = await Promise.all([
     db.select().from(userProfiles).orderBy(asc(userProfiles.fullName)),
     db.select().from(userFacilities),

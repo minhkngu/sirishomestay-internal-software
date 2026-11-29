@@ -4,7 +4,7 @@ import QRCode from 'qrcode'
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { facilities, rooms, tenants, leases, invoices, invoiceLines, payments, files } from '@/db'
 import type { DB } from '@/db/client'
-import type { AccessContext } from '@/domain/access'
+import type { AccessContext, Permission } from '@/domain/access'
 import { ForbiddenError } from '@/domain/errors'
 import { getDownloadUrl } from '@/modules/platform'
 import { convertPdfToPng } from '@/modules/documents/server/convert'
@@ -74,7 +74,7 @@ beforeEach(async () => {
     fullName: 'An',
     isAdmin: false,
     facilityIds: new Set([facilityId]),
-    permissions: new Set(['billing']),
+    permissions: new Set(['invoices']),
   }
   const [p] = await db
     .insert(payments)
@@ -147,6 +147,29 @@ describe('xuất hoá đơn và phiếu thu', () => {
     expect(text).toContain('123 đến 456')
     expect(text).toContain('kWh')
   })
+  it('chỉ admin tải bản hoá đơn cũ khi chưa biết khách có giấy tờ đầy đủ', async () => {
+    const file = await exported('invoice_monthly', invoiceId)
+    await db.update(files).set({ meta: null }).where(eq(files.id, file.id))
+    const tenantViewer = { ...ctx, permissions: new Set<Permission>(['invoices', 'tenants']) }
+    const [other] = await db.insert(facilities).values({ code: 'B', name: 'B' }).returning()
+    await db.update(tenants).set({ homeFacilityId: other.id }).where(eq(tenants.homeFacilityId, facilityId))
+    await expect(getDownloadUrl(db, tenantViewer, storage, file.id, false)).rejects.toThrow(ForbiddenError)
+    await expect(getDownloadUrl(db, { ...ctx, isAdmin: true }, storage, file.id, false)).resolves.toBeTruthy()
+    await expect(
+      getDownloadUrl(db, { ...ctx, permissions: new Set(['contracts', 'tenants']) }, storage, file.id, false),
+    ).rejects.toThrow(ForbiddenError)
+  })
+
+  it('phiếu thu cũ không có metadata được nhận biết qua khoản thu và kiểm đúng cơ sở', async () => {
+    const file = await exported('receipt', paymentId)
+    await db.update(files).set({ meta: null }).where(eq(files.id, file.id))
+    await expect(getDownloadUrl(db, ctx, storage, file.id, false)).resolves.toBeTruthy()
+    await expect(getDownloadUrl(db, { ...ctx, facilityIds: new Set() }, storage, file.id, false)).rejects.toThrow()
+    await expect(
+      getDownloadUrl(db, { ...ctx, permissions: new Set(['contracts']) }, storage, file.id, false),
+    ).rejects.toThrow(ForbiddenError)
+  })
+
   it('liên kết tải dùng đúng tên tệp xuất', async () => {
     const row = await exported('invoice_monthly', invoiceId)
     const spy = vi.spyOn(storage, 'createDownloadUrl')

@@ -9,7 +9,7 @@ import { UserForm } from '@/modules/users/ui'
 export async function NewUser({ showHeading = true }: { showHeading?: boolean }) {
   const ctx = await getAccessContext()
   try {
-    assertCan(ctx, 'settings')
+    assertCan(ctx, 'users')
   } catch {
     notFound()
   }

@@ -21,7 +21,7 @@ export async function saveUserAccess(
   userId: string,
   input: UserAccessInput,
 ): Promise<void> {
-  assertCan(ctx, 'settings')
+  assertCan(ctx, 'users')
   if (userId === ctx.userId && (!input.permissions.includes('settings') || !input.isActive)) {
     throw new ValidationError(SELF_LOCK)
   }
@@ -67,7 +67,7 @@ export async function createUserProfile(
   authUserId: string,
   input: { email: string; fullName: string; facilityIds: string[]; permissions: Permission[] },
 ): Promise<void> {
-  assertCan(ctx, 'settings')
+  assertCan(ctx, 'users')
   await db.transaction(async (tx) => {
     await tx.insert(userProfiles).values({ id: authUserId, email: input.email, fullName: input.fullName })
     const facilityIds = [...new Set(input.facilityIds)]

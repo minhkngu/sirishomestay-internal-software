@@ -218,22 +218,21 @@ export async function listHousekeepingStaff(db: DB, ctx: AccessContext) {
       id: userProfiles.id,
       fullName: userProfiles.fullName,
       facilityId: userFacilities.facilityId,
-      permission: userPermissions.permission,
+      isAdmin: userProfiles.isAdmin,
     })
     .from(userProfiles)
-    .innerJoin(userPermissions, eq(userPermissions.userId, userProfiles.id))
+    .leftJoin(userPermissions, and(eq(userPermissions.userId, userProfiles.id), eq(userPermissions.permission, 'housekeeping')))
     .leftJoin(userFacilities, eq(userFacilities.userId, userProfiles.id))
     .where(
       and(
         eq(userProfiles.isActive, true),
-        or(eq(userPermissions.permission, 'housekeeping'), eq(userPermissions.permission, 'settings')),
+        or(eq(userPermissions.permission, 'housekeeping'), eq(userProfiles.isAdmin, true)),
       ),
     )
 
   const map = new Map<string, { id: string; fullName: string; facilityIds: string[]; isAdmin: boolean }>()
   for (const r of rows) {
-    const cur = map.get(r.id) ?? { id: r.id, fullName: r.fullName, facilityIds: [], isAdmin: false }
-    if (r.permission === 'settings') cur.isAdmin = true
+    const cur = map.get(r.id) ?? { id: r.id, fullName: r.fullName, facilityIds: [], isAdmin: r.isAdmin }
     if (r.facilityId && !cur.facilityIds.includes(r.facilityId)) cur.facilityIds.push(r.facilityId)
     map.set(r.id, cur)
   }

@@ -37,7 +37,7 @@ describe('nhắc việc lịch dọn ngày mai', () => {
     })
     expect(stReminders.some((r) => r.kind === 'housekeeping_tomorrow' && r.count === 3)).toBe(true)
 
-    const billingReminders = buildReminders(emptySnapshot, makeCtx(new Set(['billing'])), '2026-11-28', {
+    const billingReminders = buildReminders(emptySnapshot, makeCtx(new Set(['invoices'])), '2026-11-28', {
       visaWarningDays: 30,
       contractWarningDays: 30,
     })

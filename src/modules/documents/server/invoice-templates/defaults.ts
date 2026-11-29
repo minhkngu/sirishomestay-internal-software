@@ -11,7 +11,7 @@ import { INVOICE_TEMPLATE_KINDS, defaultInvoiceTemplate } from '../../domain/inv
  * Loại nào chưa có mẫu mặc định thì mẫu Trang trọng vừa tạo của loại đó thành mặc định. Trả số mẫu đã tạo.
  */
 export async function restoreDefaultInvoiceTemplates(db: DB, ctx: AccessContext): Promise<number> {
-  assertCan(ctx, 'settings')
+  assertCan(ctx, 'templates')
   const createdIds = await db.transaction(async (tx) => {
     const existing = new Set(
       (await tx.select({ name: invoiceTemplates.name }).from(invoiceTemplates)).map((r) => r.name),

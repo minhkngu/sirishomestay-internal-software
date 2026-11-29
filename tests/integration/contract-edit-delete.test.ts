@@ -295,11 +295,11 @@ describe('sửa và xoá hợp đồng', () => {
       .insert(incidents)
       .values({ facilityId, roomId, title: 'Sự cố', reportedBy: admin.userId, chargedOneOffId: charge.id })
       .returning()
-    const allowed = context(['tenants_contracts', 'delete_contracts'], [facilityId])
+    const allowed = context(['tenants', 'contracts', 'contracts_delete'], [facilityId])
     await expect(
       contracts.deleteContract(
         db,
-        context(['tenants_contracts'], [facilityId]),
+        context(['tenants', 'contracts'], [facilityId]),
         'lease',
         lease.id,
         true,
@@ -307,7 +307,7 @@ describe('sửa và xoá hợp đồng', () => {
       ),
     ).rejects.toThrow()
     await expect(
-      contracts.deleteContract(db, context(['delete_contracts'], []), 'lease', lease.id, true, new MemoryStorage()),
+      contracts.deleteContract(db, context(['contracts', 'contracts_delete'], []), 'lease', lease.id, true, new MemoryStorage()),
     ).rejects.toThrow()
     await expect(contracts.deleteContract(db, allowed, 'lease', lease.id, false, new MemoryStorage())).rejects.toThrow()
     await contracts.deleteContract(db, allowed, 'lease', lease.id, true, new MemoryStorage())
@@ -327,7 +327,7 @@ describe('sửa và xoá hợp đồng', () => {
       expectedMoveIn: '2026-01-01',
     })
     const { lease } = await contracts.convertDepositToLease(db, admin, contract.id, input())
-    const allowed = context(['tenants_contracts', 'delete_contracts'], [facilityId])
+    const allowed = context(['tenants', 'contracts', 'contracts_delete'], [facilityId])
     await contracts.deleteContract(db, allowed, 'deposit', contract.id, true, new MemoryStorage())
     expect((await db.select().from(leases).where(eq(leases.id, lease.id)))[0].fromDepositContractId).toBeNull()
     expect(
@@ -360,12 +360,12 @@ describe('sửa và xoá hợp đồng', () => {
     await saveUserAccess(db, admin, userId, {
       fullName: 'Nhân viên',
       facilityIds: [facilityId],
-      permissions: ['tenants_contracts', 'delete_contracts'],
+      permissions: ['tenants', 'contracts', 'contracts_delete'],
       isActive: true,
     })
     expect(
       (await db.select().from(userPermissions).where(eq(userPermissions.userId, userId))).map((x) => x.permission),
-    ).toContain('delete_contracts')
+    ).toContain('contracts_delete')
   })
 
   it('không xoá khi hoá đơn liên quan thuộc cơ sở ngoài phạm vi', async () => {
@@ -383,7 +383,7 @@ describe('sửa và xoá hợp đồng', () => {
     await expect(
       contracts.deleteContract(
         db,
-        context(['tenants_contracts', 'delete_contracts'], [facilityId]),
+        context(['tenants', 'contracts', 'contracts_delete'], [facilityId]),
         'lease',
         lease.id,
         true,
@@ -481,7 +481,7 @@ describe('sửa và xoá hợp đồng', () => {
     await expect(
       contracts.deleteContract(
         db,
-        context(['tenants_contracts', 'delete_contracts'], [facilityId]),
+        context(['tenants', 'contracts', 'contracts_delete'], [facilityId]),
         'lease',
         lease.id,
         true,
@@ -494,7 +494,7 @@ describe('sửa và xoá hợp đồng', () => {
   })
 
   describe('sửa đồng hồ và chỉ số đầu của phí theo đồng hồ', () => {
-    const feeCtx = () => context(['tenants_contracts', 'meters'], [facilityId])
+    const feeCtx = () => context(['tenants', 'contracts', 'meters'], [facilityId])
     const baseInput = (startDate = '2026-01-01') => ({ ...input(), startDate })
     async function setup(opts: { installedOn?: string; roomId?: string } = {}) {
       const targetRoom = opts.roomId ?? roomId
@@ -678,7 +678,7 @@ describe('sửa và xoá hợp đồng', () => {
 
     it('người chỉ có quyền hợp đồng sửa được đơn giá nhưng không gửi được đồng hồ, chỉ số', async () => {
       const { lease, fee, meter } = await setup()
-      const contractOnly = context(['tenants_contracts'], [facilityId])
+      const contractOnly = context(['tenants', 'contracts'], [facilityId])
       await contracts.updateLease(
         db,
         contractOnly,
@@ -737,8 +737,8 @@ describe('sửa và xoá hợp đồng', () => {
       })
       return lease
     }
-    const income = async () => summarize((await listCashbook(db, context(['billing'], [facilityId]), {})).rows).income
-    const allowed = () => context(['tenants_contracts', 'delete_contracts'], [facilityId])
+    const income = async () => summarize((await listCashbook(db, context(['cashbook'], [facilityId]), {})).rows).income
+    const allowed = () => context(['tenants', 'contracts', 'contracts_delete'], [facilityId])
 
     it('chuyển vào ví: ví nhận 9.000.000, sổ quỹ vẫn thu 9.000.000', async () => {
       const lease = await setup()

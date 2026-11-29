@@ -12,7 +12,7 @@ import { InvoiceList } from '@/modules/leasing/ui'
 export default async function InvoicesPage() {
   const ctx = await getAccessContext()
   try {
-    assertCan(ctx, 'billing')
+    assertCan(ctx, 'invoices')
   } catch {
     notFound()
   }

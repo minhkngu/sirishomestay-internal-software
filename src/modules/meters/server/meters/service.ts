@@ -287,6 +287,7 @@ export async function applyReadings(
   ctx: AccessContext,
   period: string,
   rows: ReadingInput[],
+  permission: 'meters' | 'import' = 'meters',
 ): Promise<{ saved: number; errors: ReadingError[] }> {
   const [start, end] = periodRange(period)
   {
@@ -299,7 +300,7 @@ export async function applyReadings(
           .where(inArray(meters.id, ids))
       : []
     if (found.length !== ids.length) throw new NotFoundError()
-    for (const f of found) assertCan(ctx, 'meters', f.facilityId)
+    for (const f of found) assertCan(ctx, permission, f.facilityId)
     const existing = ids.length ? await tx.select().from(meterReadings).where(inArray(meterReadings.meterId, ids)) : []
 
     const errors: ReadingError[] = []
@@ -569,7 +570,7 @@ export async function ensureFeeMeter(
 ): Promise<{ id: string }> {
   const [room] = await tx.select().from(rooms).where(eq(rooms.id, input.roomId)).for('update')
   if (!room) throw new NotFoundError()
-  assertCan(ctx, 'tenants_contracts', room.facilityId)
+  assertCan(ctx, 'contracts', room.facilityId)
   // Chỉ số ban đầu luôn bắt buộc: chỉ số bàn giao của đồng hồ đã chọn tại ngày bắt đầu
   if (!Number.isSafeInteger(input.initialReading) || input.initialReading! < 0 || input.initialReading! > MAX_INT4)
     throw new ValidationError('Nhập chỉ số ban đầu hợp lệ', { initialReading: 'Nhập chỉ số nguyên không âm' })

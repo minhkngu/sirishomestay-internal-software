@@ -64,7 +64,7 @@ describe('settleRemovedPayments', () => {
     userId: crypto.randomUUID(),
     email: 't@example.com',
     fullName: 'Test',
-    permissions: new Set(['billing']),
+    permissions: new Set(['invoices']),
     facilityIds: new Set([facilityId]),
     isAdmin: true,
   })

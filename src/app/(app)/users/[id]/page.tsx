@@ -10,7 +10,7 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
   const { id } = await params
   const ctx = await getAccessContext()
   try {
-    assertCan(ctx, 'settings')
+    assertCan(ctx, 'users')
   } catch {
     notFound()
   }

@@ -1,8 +1,16 @@
-import { and, asc, eq, isNotNull } from 'drizzle-orm'
-import { files } from '@/db'
+import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm'
+import { files, tenants } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, can, type AccessContext } from '@/domain/access'
-import { NotFoundError, ValidationError } from '@/domain/errors'
+import {
+  assertCan,
+  assertCanDelete,
+  DELETE_PERMISSION_OF,
+  facilityKey,
+  can,
+  canDelete,
+  type AccessContext,
+} from '@/domain/access'
+import { ForbiddenError, NotFoundError, ValidationError } from '@/domain/errors'
 import { recordAudit } from '../audit'
 import type { StorageAdapter } from '../storage/types'
 import { ALLOWED_TYPES, EXT, IMAGE_OWNERS, fileAccessPermission, resolveOwner, type OwnerType } from './owners'
@@ -20,8 +28,12 @@ export type UploadRequest = {
 
 /** Xin URL tải lên (ảnh có thêm URL cho thumbnail). Tệp chưa hiện ở danh sách cho tới khi `confirmUpload`. */
 export async function requestUpload(db: DB, ctx: AccessContext, storage: StorageAdapter, req: UploadRequest) {
-  const { facilityId } = await resolveOwner(db, req.ownerType, req.ownerId)
-  assertCan(ctx, fileAccessPermission(req.ownerType, req.meta), facilityId ?? undefined)
+  const { facilityId, permission } = await resolveOwner(db, req.ownerType, req.ownerId)
+  assertCan(
+    ctx,
+    permission ?? fileAccessPermission(req.ownerType, req.meta),
+    req.ownerType === 'template' ? undefined : facilityKey(facilityId),
+  )
   const rule = ALLOWED_TYPES[req.ownerType]
   if (!rule.types.includes(req.contentType)) throw new ValidationError(rule.message)
 
@@ -41,7 +53,8 @@ export async function requestUpload(db: DB, ctx: AccessContext, storage: Storage
     ownerId: req.ownerId,
     facilityId,
     uploadedBy: ctx.userId,
-    meta: req.meta ?? null,
+    // Bản xuất tải tay chưa qua renderer nên không thể xác nhận danh sách giấy tờ đã được che.
+    meta: req.ownerType === 'export' ? null : (req.meta ?? null),
   })
   return {
     fileId: id,
@@ -50,16 +63,37 @@ export async function requestUpload(db: DB, ctx: AccessContext, storage: Storage
   }
 }
 
-async function loadFile(db: Pick<DB, 'select'>, ctx: AccessContext, fileId: string): Promise<FileRow> {
+async function loadFile(db: Pick<DB, 'select'>, ctx: AccessContext, fileId: string) {
   const [f] = await db.select().from(files).where(eq(files.id, fileId))
   if (!f || f.ownerType === 'pending_contract_delete' || f.ownerType === 'pending_contract_restore')
     throw new NotFoundError()
-  assertCan(
-    ctx,
-    fileAccessPermission(f.ownerType as OwnerType, f.meta as { docType?: string } | null),
-    f.facilityId ?? undefined,
-  )
-  return f
+  const ownerType = f.ownerType as OwnerType
+  const meta = f.meta as { docType?: string; identityTenantIds?: string[] } | null
+  const resolved =
+    ownerType === 'tenant_document' ||
+    ownerType === 'short_term_guest_document' ||
+    (ownerType === 'export' && (!meta?.docType || (!ctx.isAdmin && !Array.isArray(meta.identityTenantIds))))
+      ? await resolveOwner(db, ownerType, f.ownerId)
+      : null
+  const facilityId = resolved ? resolved.facilityId : f.facilityId
+  const permission = resolved?.permission ?? fileAccessPermission(ownerType, meta)
+  assertCan(ctx, permission, ownerType === 'template' ? undefined : facilityKey(facilityId))
+  if (ownerType === 'export' && !ctx.isAdmin) {
+    if (!Array.isArray(meta?.identityTenantIds)) {
+      // Bản cũ chưa ghi danh sách khách: có thể chứa số giấy tờ đầy đủ.
+      if (!resolved?.isReceipt)
+        throw new ForbiddenError('Bản xuất cũ chưa xác định được khách có giấy tờ đầy đủ. Vui lòng xuất lại.')
+    } else if (meta.identityTenantIds.length) {
+      const ids = [...new Set(meta.identityTenantIds)]
+      const people = await db
+        .select({ facilityId: tenants.homeFacilityId })
+        .from(tenants)
+        .where(inArray(tenants.id, ids))
+      if (people.length !== ids.length) throw new NotFoundError()
+      for (const person of people) assertCan(ctx, 'tenants', facilityKey(person.facilityId))
+    }
+  }
+  return { row: { ...f, facilityId }, permission }
 }
 
 export async function confirmUpload(
@@ -69,7 +103,7 @@ export async function confirmUpload(
   storage?: StorageAdapter,
 ): Promise<FileRow> {
   return db.transaction(async (tx) => {
-    const f = await loadFile(tx, ctx, fileId)
+    const { row: f } = await loadFile(tx, ctx, fileId)
     if (f.confirmedAt) return f
     if (f.ownerType === 'lease_photo') {
       if (!storage) throw new ValidationError('Không thể kiểm tra ảnh')
@@ -97,8 +131,12 @@ export async function confirmUpload(
 }
 
 export async function listFiles(db: DB, ctx: AccessContext, ownerType: OwnerType, ownerId: string): Promise<FileRow[]> {
-  const { facilityId } = await resolveOwner(db, ownerType, ownerId)
-  assertCan(ctx, fileAccessPermission(ownerType), facilityId ?? undefined)
+  const { facilityId, permission } = await resolveOwner(db, ownerType, ownerId)
+  assertCan(
+    ctx,
+    permission ?? fileAccessPermission(ownerType),
+    ownerType === 'template' ? undefined : facilityKey(facilityId),
+  )
   return db
     .select()
     .from(files)
@@ -107,7 +145,8 @@ export async function listFiles(db: DB, ctx: AccessContext, ownerType: OwnerType
 }
 
 export async function deleteFile(db: DB, ctx: AccessContext, storage: StorageAdapter, fileId: string): Promise<void> {
-  const f = await loadFile(db, ctx, fileId)
+  const { row: f, permission } = await loadFile(db, ctx, fileId)
+  if (DELETE_PERMISSION_OF[permission]) assertCanDelete(ctx, permission, facilityKey(f.facilityId))
   await db.transaction(async (tx) => {
     await tx.delete(files).where(eq(files.id, fileId))
     await recordAudit(tx, ctx, {
@@ -132,7 +171,7 @@ export async function getDownloadUrl(
   thumb: boolean,
   inline = false,
 ): Promise<string> {
-  const f = await loadFile(db, ctx, fileId)
+  const { row: f } = await loadFile(db, ctx, fileId)
   if (!f.confirmedAt) throw new NotFoundError()
   return storage.createDownloadUrl(
     thumb && f.thumbKey ? f.thumbKey : f.storageKey,
@@ -146,16 +185,16 @@ export async function countPendingContractFiles(
   db: DB,
   ctx: AccessContext,
 ): Promise<{ deletes: number; restores: number }> {
-  const deletes = can(ctx, 'delete_contracts')
+  const deletes = canDelete(ctx, 'contracts')
     ? (
         await db
           .select({ facilityId: files.facilityId })
           .from(files)
           .where(eq(files.ownerType, 'pending_contract_delete'))
-      ).filter((f) => (f.facilityId ? can(ctx, 'delete_contracts', f.facilityId) : ctx.isAdmin)).length
+      ).filter((f) => (f.facilityId ? canDelete(ctx, 'contracts', f.facilityId) : ctx.isAdmin)).length
     : 0
   const restores = (
     await db.select({ facilityId: files.facilityId }).from(files).where(eq(files.ownerType, 'pending_contract_restore'))
-  ).filter((f) => (f.facilityId ? can(ctx, 'tenants_contracts', f.facilityId) : ctx.isAdmin)).length
+  ).filter((f) => (f.facilityId ? can(ctx, 'contracts', f.facilityId) : ctx.isAdmin)).length
   return { deletes, restores }
 }

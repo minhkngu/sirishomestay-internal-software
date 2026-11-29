@@ -73,7 +73,7 @@ export default async function HomePage() {
       </div>
 
       {/* KPI Overview Strip */}
-      <StatStrip {...stats} showDebt={can(ctx, 'billing')} />
+      <StatStrip {...stats} showDebt={can(ctx, 'invoices')} />
 
       {/* Master Overview Table: Bảng tổng hợp công việc trực quan */}
       {allTasks.length > 0 && (

@@ -9,7 +9,7 @@ import { getAccessContext } from '@/modules/platform'
 /** Thân trang tạo hoá đơn hàng loạt, dùng chung cho trang đầy đủ và popup (route chặn). */
 export async function GenerateInvoices({ showHeading = true }: { showHeading?: boolean }) {
   const ctx = await getAccessContext()
-  assertCan(ctx, 'billing')
+  assertCan(ctx, 'invoices')
   const facilities = (await listFacilities(db, ctx)).filter((f) => ctx.isAdmin || ctx.facilityIds.has(f.id))
   // Nhãn hợp đồng để hiển thị bước xem trước (chỉ người có quyền hợp đồng mới liệt kê được)
   let labels: Record<string, string> = {}

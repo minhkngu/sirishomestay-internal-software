@@ -2,8 +2,7 @@ import { notFound } from 'next/navigation'
 import { db } from '@/db/client'
 import { assertCan } from '@/domain/access'
 import { VN_TIME_ZONE } from '@/domain/dates'
-import { getAccessContext, listAuditLogs } from '@/modules/platform'
-import { listUsers } from '@/modules/users'
+import { getAccessContext, listAuditLogs, listAuditUsers } from '@/modules/platform'
 import { OptionSelect } from '@/components/option-select'
 
 export default async function AuditPage({
@@ -14,13 +13,13 @@ export default async function AuditPage({
   const sp = await searchParams
   const ctx = await getAccessContext()
   try {
-    assertCan(ctx, 'settings')
+    assertCan(ctx, 'audit')
   } catch {
     notFound()
   }
   const [logs, users] = await Promise.all([
     listAuditLogs(db, ctx, { userId: sp.user || undefined, entity: sp.entity || undefined }),
-    listUsers(db, ctx),
+    listAuditUsers(db, ctx),
   ])
   const name = new Map(users.map((u) => [u.id, u.fullName]))
   const entities = [...new Set(logs.map((l) => l.entity))].sort()

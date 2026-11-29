@@ -1,12 +1,13 @@
-import { and, desc, eq, ilike, inArray, isNull, or, sql } from 'drizzle-orm'
+import { and, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm'
 import { addenda, depositContracts, files, leaseOccupants, leases, tenants } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, facilityScope, NotFoundError, type AccessContext } from '@/domain/access'
+import { assertCan, facilityKey, facilityScope, NotFoundError, type AccessContext } from '@/domain/access'
 import { ValidationError } from '@/domain/errors'
 import { recordAudit } from '@/modules/platform'
 import { normalizePhone } from '@/domain/phone'
 import { buildSearchText, removeDiacritics } from '@/domain/text'
 import { fieldErrorsOf } from '@/lib/zod-errors'
+import { maskTenant } from './mask'
 import { displayName } from '../../domain/tenant-name'
 import { deleteTenantsInput, tenantInput, type TenantInput } from './schemas'
 
@@ -124,7 +125,7 @@ function dupError(field: keyof typeof DUP_MESSAGES) {
 
 export async function createTenant(db: DB, ctx: AccessContext, input: unknown): Promise<Tenant> {
   const data = parseTenantInput(input)
-  assertCan(ctx, 'tenants_contracts', data.homeFacilityId ?? undefined)
+  assertCan(ctx, 'tenants', data.homeFacilityId ?? undefined)
   const row = toTenantRow(data)
   return db.transaction(async (tx) => {
     const dup = await findDuplicateField(tx, row)
@@ -147,8 +148,8 @@ export async function updateTenant(db: DB, ctx: AccessContext, id: string, input
   return db.transaction(async (tx) => {
     const [before] = await tx.select().from(tenants).where(eq(tenants.id, id))
     if (!before) throw new NotFoundError()
-    assertCan(ctx, 'tenants_contracts', before.homeFacilityId ?? undefined)
-    assertCan(ctx, 'tenants_contracts', data.homeFacilityId ?? undefined)
+    assertCan(ctx, 'tenants', facilityKey(before.homeFacilityId))
+    assertCan(ctx, 'tenants', data.homeFacilityId ?? undefined)
     const row = toTenantRow(data)
     const dup = await findDuplicateField(tx, row, id)
     if (dup) throw dupError(dup)
@@ -173,8 +174,22 @@ export async function updateTenant(db: DB, ctx: AccessContext, id: string, input
 export async function getTenant(db: DB, ctx: AccessContext, id: string): Promise<Tenant> {
   const [t] = await db.select().from(tenants).where(eq(tenants.id, id))
   if (!t) throw new NotFoundError()
-  assertCan(ctx, 'tenants_contracts', t.homeFacilityId ?? undefined)
+  assertCan(ctx, 'tenants', facilityKey(t.homeFacilityId))
   return t
+}
+
+export async function listContractTenants(db: DB, ctx: AccessContext, limit: number | null) {
+  assertCan(ctx, 'contracts')
+  const scope = facilityScope(ctx)
+  if (scope !== 'all' && !scope.length) return []
+  const query = db.select({
+    id: tenants.id, homeFacilityId: tenants.homeFacilityId, kind: tenants.kind, phone: tenants.phone,
+    fullName: tenants.fullName, companyName: tenants.companyName, taxCode: tenants.taxCode,
+    passportNumber: tenants.passportNumber, idNumber: tenants.idNumber,
+  }).from(tenants).where(scope === 'all' ? undefined : inArray(tenants.homeFacilityId, scope))
+    .orderBy(desc(tenants.createdAt), tenants.id)
+  const rows = await (limit === null ? query : query.limit(limit))
+  return rows.map((row) => maskTenant(row, ctx))
 }
 
 export async function searchTenants(
@@ -189,12 +204,12 @@ export async function searchTenants(
     offset?: number
   },
 ): Promise<Tenant[]> {
-  assertCan(ctx, 'tenants_contracts', opts.facilityId)
+  assertCan(ctx, 'tenants', opts.facilityId)
   const conds = []
   const scope = facilityScope(ctx)
   if (scope !== 'all') {
     if (scope.length === 0) return []
-    conds.push(or(inArray(tenants.homeFacilityId, scope), isNull(tenants.homeFacilityId))!)
+    conds.push(inArray(tenants.homeFacilityId, scope))
   }
   if (opts.facilityId) conds.push(eq(tenants.homeFacilityId, opts.facilityId))
   if (opts.facilityIds?.length)
@@ -227,7 +242,7 @@ export async function searchTenants(
 
 /** Xoá một hoặc nhiều khách thuê (chặn nếu khách đang gắn hợp đồng, cọc chờ hoặc phụ lục). */
 export async function deleteTenants(db: DB, ctx: AccessContext, ids: string[]): Promise<number> {
-  assertCan(ctx, 'tenants_contracts')
+  assertCan(ctx, 'tenants')
   const parsed = deleteTenantsInput.safeParse({ ids })
   if (!parsed.success) throw new ValidationError(parsed.error.issues[0]?.message ?? 'Dữ liệu không hợp lệ')
   const uniqueIds = [...new Set(parsed.data.ids)]
@@ -236,7 +251,7 @@ export async function deleteTenants(db: DB, ctx: AccessContext, ids: string[]): 
     const found = await tx.select().from(tenants).where(inArray(tenants.id, uniqueIds))
     if (found.length === 0) throw new NotFoundError()
     for (const t of found) {
-      assertCan(ctx, 'tenants_contracts', t.homeFacilityId ?? undefined)
+      assertCan(ctx, 'tenants', facilityKey(t.homeFacilityId))
     }
     const foundIds = found.map((t) => t.id)
 

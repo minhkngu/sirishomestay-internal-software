@@ -79,7 +79,7 @@ describe('hoá đơn lẻ', () => {
     leaseId = l1.id
     otherLeaseId = l2.id
   })
-  const ctx = () => context(['billing'], facilityId)
+  const ctx = () => context(['invoices'], facilityId)
 
   it('liệt kê hợp đồng lập hoá đơn được theo toà', async () => {
     const rows = await listInvoiceableLeases(db, ctx(), facilityId)

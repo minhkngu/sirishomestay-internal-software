@@ -285,6 +285,7 @@ export async function listFeeTypePrices(
 export async function setFeeTypePrice(db: DB, ctx: AccessContext, input: unknown): Promise<void> {
   assertCan(ctx, 'settings')
   const data = parse(feePriceInput, input)
+  assertCan(ctx, 'settings', data.facilityId)
   await db.transaction(async (tx) => {
     const [before] = await tx
       .select()
@@ -312,6 +313,7 @@ export async function setFeeTypePrice(db: DB, ctx: AccessContext, input: unknown
 export async function removeFeeTypePrice(db: DB, ctx: AccessContext, input: unknown): Promise<void> {
   assertCan(ctx, 'settings')
   const data = parse(feePriceKey, input)
+  assertCan(ctx, 'settings', data.facilityId)
   await db.transaction(async (tx) => {
     const [before] = await tx
       .delete(feeTypePrices)
@@ -353,6 +355,7 @@ const feeFacilitiesInput = z.object({
 export async function saveFeeFacilities(db: DB, ctx: AccessContext, input: unknown): Promise<void> {
   assertCan(ctx, 'settings')
   const data = parse(feeFacilitiesInput, input)
+  for (const item of data.items) assertCan(ctx, 'settings', item.facilityId)
   await db.transaction(async (tx) => {
     const [fee] = await tx.select().from(feeTypes).where(eq(feeTypes.id, data.feeTypeId))
     if (!fee) throw new NotFoundError()
@@ -442,6 +445,7 @@ export async function setFeeDefault(
 ): Promise<void> {
   assertCan(ctx, 'settings')
   const data = parse(z.object({ facilityId: z.uuid(), feeTypeId: z.uuid(), enabled: z.boolean() }), input)
+  assertCan(ctx, 'settings', data.facilityId)
   await db.transaction(async (tx) => {
     const [facility] = await tx.select().from(facilities).where(eq(facilities.id, data.facilityId))
     const [fee] = await tx.select().from(feeTypes).where(eq(feeTypes.id, data.feeTypeId))

@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { buttonVariants } from '@/components/ui/button'
 import { db } from '@/db/client'
-import { assertCan, can } from '@/domain/access'
+import { assertCan, canDelete } from '@/domain/access'
 import { PendingFileCleanup } from '@/modules/leasing/ui'
 import { todayVN } from '@/domain/dates'
 import { getAccessContext, getSettings, countPendingContractFiles } from '@/modules/platform'
@@ -19,7 +19,7 @@ export default async function ContractsPage({ searchParams }: { searchParams: Pr
   const sp = await searchParams
   const ctx = await getAccessContext()
   try {
-    assertCan(ctx, 'tenants_contracts')
+    assertCan(ctx, 'contracts')
   } catch {
     notFound()
   }
@@ -63,7 +63,7 @@ export default async function ContractsPage({ searchParams }: { searchParams: Pr
         facilities={facs.map((f) => ({ id: f.id, name: f.name }))}
         today={todayVN()}
         warningDays={settings.contractWarningDays}
-        deleteFacilityIds={facs.filter((f) => can(ctx, 'delete_contracts', f.id)).map((f) => f.id)}
+        deleteFacilityIds={facs.filter((f) => canDelete(ctx, 'contracts', f.id)).map((f) => f.id)}
       />
       {modalKind && (
         <NewContractQueryModal kind={modalKind} closeHref={closeHref}>

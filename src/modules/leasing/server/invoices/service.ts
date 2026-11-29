@@ -27,7 +27,7 @@ import { syncDepositWithInvoice } from './deposit-sync'
 import { computeDueDate } from '../../domain/due-date'
 import { depositHeld } from '@/domain/cashbook'
 import { daysInMonth, formatDateVN, todayVN } from '@/domain/dates'
-import { displayName } from '@/modules/tenants'
+import { displayName, documentIdentity } from '@/modules/tenants'
 import { ForbiddenError, NotFoundError, ValidationError } from '@/domain/errors'
 import { midPeriodAdjustments } from '../../domain/adjustments'
 import { fullMonthCoefficient, monthsCoefficient } from '../../domain/proration'
@@ -91,7 +91,7 @@ type InvoiceRow = typeof invoices.$inferSelect
 async function getInvoice(db: Pick<DB, 'select'>, ctx: AccessContext, id: string): Promise<InvoiceRow> {
   const [row] = await db.select().from(invoices).where(eq(invoices.id, id))
   if (!row) throw new NotFoundError()
-  assertCan(ctx, 'billing', row.facilityId)
+  assertCan(ctx, 'invoices', row.facilityId)
   return row
 }
 /** Nạp hợp đồng ở trạng thái gốc (giá, cọc, phí, người ở không đổi theo phụ lục) cùng phụ lục, một lượt cho nhiều hợp đồng. */
@@ -351,7 +351,7 @@ async function calculate(
 }
 export async function previewBatch(db: DB, ctx: AccessContext, input: { facilityId: string; period: string }) {
   const { facilityId, period } = parse(batchSchema, input)
-  assertCan(ctx, 'billing', facilityId)
+  assertCan(ctx, 'invoices', facilityId)
   return previewCore(db, facilityId, period)
 }
 /** Tính hoá đơn cho các hợp đồng đang hiệu lực của cơ sở, hoặc chỉ một hợp đồng khi có `onlyLeaseId`; dùng chung cho sinh hàng loạt và hoá đơn lẻ. */
@@ -479,7 +479,7 @@ export async function nextInvoiceCode(
 }
 export async function createDrafts(db: DB, ctx: AccessContext, input: { facilityId: string; period: string }) {
   const data = parse(batchSchema, input)
-  assertCan(ctx, 'billing', data.facilityId)
+  assertCan(ctx, 'invoices', data.facilityId)
   return createDraftsCore(db, ctx, data)
 }
 async function createDraftsCore(
@@ -567,7 +567,7 @@ async function facilityOfLease(db: Pick<DB, 'select'>, ctx: AccessContext, lease
     .innerJoin(rooms, eq(rooms.id, leases.roomId))
     .where(eq(leases.id, leaseId))
   if (!row) throw new NotFoundError()
-  assertCan(ctx, 'billing', row.facilityId)
+  assertCan(ctx, 'invoices', row.facilityId)
   return row.facilityId
 }
 /** Hợp đồng đang hiệu lực của toà, để chọn phòng khi tạo hoá đơn lẻ. */
@@ -576,7 +576,7 @@ export async function listInvoiceableLeases(
   ctx: AccessContext,
   facilityId: string,
 ): Promise<Array<{ leaseId: string; roomCode: string; tenantName: string }>> {
-  assertCan(ctx, 'billing', facilityId)
+  assertCan(ctx, 'invoices', facilityId)
   const rows = await db
     .select({
       leaseId: leases.id,
@@ -2036,7 +2036,7 @@ export async function updatePayment(db: DB, ctx: AccessContext, id: string, inpu
       .from(invoices)
       .where(eq(invoices.id, before.invoiceId))
     if (!inv) throw new NotFoundError()
-    assertCan(ctx, 'billing', inv.facilityId)
+    assertCan(ctx, 'invoices', inv.facilityId)
     const [{ total }] = await tx
       .select({ total: sql<number>`coalesce(sum(${invoiceLines.amount}), 0)::float8` })
       .from(invoiceLines)
@@ -2152,7 +2152,7 @@ export async function listInvoices(
     : requested?.length
       ? requested.filter((id) => !scope || scope.includes(id))
       : scope
-  if (input.facilityId) assertCan(ctx, 'billing', input.facilityId)
+  if (input.facilityId) assertCan(ctx, 'invoices', input.facilityId)
   // Một truy vấn: tổng dòng và tổng đã thu tính bằng truy vấn con, không cộng dồn thêm lượt đi về DB
   const rows = await db
     .select({
@@ -2176,7 +2176,7 @@ export async function listInvoices(
     )
     .orderBy(desc(invoices.createdAt), asc(invoices.code))
   const allowed = rows.filter(
-    (r) => ctx.isAdmin || (ctx.permissions.has('billing') && ctx.facilityIds.has(r.inv.facilityId)),
+    (r) => ctx.isAdmin || (ctx.permissions.has('invoices') && ctx.facilityIds.has(r.inv.facilityId)),
   )
   const today = todayVN()
   const out = allowed.map((r) => ({
@@ -2208,7 +2208,7 @@ export async function tenantBalance(db: DB, ctx: AccessContext, tenantId: string
     .innerJoin(leases, eq(leases.id, invoices.leaseId))
     .where(and(eq(leases.tenantId, tenantId), eq(invoices.status, 'approved')))
   const ids = rows
-    .filter((r) => ctx.isAdmin || (ctx.permissions.has('billing') && ctx.facilityIds.has(r.facilityId)))
+    .filter((r) => ctx.isAdmin || (ctx.permissions.has('invoices') && ctx.facilityIds.has(r.facilityId)))
     .map((r) => r.id)
   if (!ids.length) {
     const [t] = await db.select({ id: tenants.id }).from(tenants).where(eq(tenants.id, tenantId))
@@ -2514,7 +2514,9 @@ for (const [docType, kind] of [
       .where(eq(leases.id, d.invoice.leaseId))
     const settings = await getSettings(db)
     const template = await resolveInvoiceTemplate(db, id)
+    const identity = documentIdentity(ctx)
     return {
+      identityTenantIds: identity.tenantIds,
       facilityId: d.invoice.facilityId,
       baseName: d.invoice.code,
       render: () => {
@@ -2531,7 +2533,7 @@ for (const [docType, kind] of [
             name: row.tenant.fullName || row.tenant.companyName || '',
             phone: row.tenant.phone,
             kind: row.tenant.kind,
-            idDocument: row.tenant.kind === 'foreign' ? row.tenant.passportNumber : row.tenant.idNumber,
+            idDocument: identity.number(row.tenant),
             taxCode: row.tenant.taxCode,
             email: row.tenant.email,
           },
@@ -2541,13 +2543,15 @@ for (const [docType, kind] of [
           bank: resolveBankAccount(row.facility.bankAccount, settings.bankAccount),
           note: d.invoice.note,
         }
-        return template.html ? renderInvoiceFromTemplate(data, template.html) : renderInvoicePdf(data, template.config)
+        return template.html
+          ? renderInvoiceFromTemplate(data, template.html, { onField: identity.onField })
+          : renderInvoicePdf(data, template.config)
       },
     }
   })
 }
 // Bản xuất hoá đơn / phiếu thu: tìm cơ sở theo hoá đơn hoặc khoản thu gốc
-registerExportOwnerResolver(async (db, id) => {
+registerExportOwnerResolver('invoices', async (db, id) => {
   const [inv] = await db.select({ f: invoices.facilityId }).from(invoices).where(eq(invoices.id, id))
   if (inv) return { facilityId: inv.f }
   const [pay] = await db
@@ -2556,5 +2560,5 @@ registerExportOwnerResolver(async (db, id) => {
     .innerJoin(invoices, eq(invoices.id, payments.invoiceId))
     .where(eq(payments.id, id))
   if (!pay) throw new NotFoundError()
-  return { facilityId: pay.f }
+  return { facilityId: pay.f, isReceipt: true }
 })

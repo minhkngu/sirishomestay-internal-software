@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll } from 'vitest'
-import { auditLogs } from '@/db'
-import { recordAudit, listAuditLogs } from '@/modules/platform'
+import { auditLogs, userProfiles } from '@/db'
+import { recordAudit, listAuditLogs, listAuditUsers } from '@/modules/platform'
 import { ForbiddenError } from '@/domain/errors'
 import type { AccessContext } from '@/domain/access'
 import { createTestDb } from '../helpers/db'
@@ -10,7 +10,7 @@ const ctx: AccessContext = {
   userId: crypto.randomUUID(),
   email: 'a@x.com',
   fullName: 'A',
-  permissions: new Set(['settings']),
+  permissions: new Set(['audit']),
   facilityIds: new Set(),
   isAdmin: true,
 }
@@ -56,7 +56,26 @@ describe('recordAudit', () => {
     })
   })
 
-  it('listAuditLogs lọc theo người và đối tượng, chỉ admin xem được', async () => {
+  it('nhân viên chỉ thấy nhật ký và người thao tác tại cơ sở được giao', async () => {
+    const a = crypto.randomUUID(),
+      b = crypto.randomUUID()
+    const actorA = crypto.randomUUID(),
+      actorB = crypto.randomUUID()
+    await db.insert(userProfiles).values([
+      { id: actorA, email: 'audit-a@example.com', fullName: 'A' },
+      { id: actorB, email: 'audit-b@example.com', fullName: 'B' },
+    ])
+    const entry = { action: 'update' as const, entity: 'scope', summary: 'Kiểm phạm vi' }
+    await recordAudit(db, { ...ctx, userId: actorA }, { ...entry, facilityId: a })
+    await recordAudit(db, { ...ctx, userId: actorB }, { ...entry, facilityId: b })
+    await recordAudit(db, ctx, entry)
+    const staff = { ...ctx, isAdmin: false, facilityIds: new Set([a]) }
+    expect((await listAuditLogs(db, staff, { entity: 'scope' })).map((r) => r.facilityId)).toEqual([a])
+    expect(await listAuditUsers(db, staff)).toEqual([{ id: actorA, fullName: 'A' }])
+    expect(await listAuditLogs(db, { ...staff, facilityIds: new Set() }, {})).toEqual([])
+  })
+
+  it('listAuditLogs lọc theo người và đối tượng, cần quyền nhật ký', async () => {
     const other = crypto.randomUUID()
     await db.transaction(async (tx) => {
       await recordAudit(tx, { ...ctx, userId: other }, { action: 'create', entity: 'room', summary: 'Tạo phòng 102' })
@@ -64,7 +83,7 @@ describe('recordAudit', () => {
     expect((await listAuditLogs(db, ctx, {})).length).toBeGreaterThanOrEqual(2)
     expect((await listAuditLogs(db, ctx, { userId: other })).map((l) => l.summary)).toEqual(['Tạo phòng 102'])
     expect((await listAuditLogs(db, ctx, { entity: 'tenant' })).every((l) => l.entity === 'tenant')).toBe(true)
-    await expect(listAuditLogs(db, { ...ctx, isAdmin: false, permissions: new Set(['billing']) }, {})).rejects.toThrow(
+    await expect(listAuditLogs(db, { ...ctx, isAdmin: false, permissions: new Set(['invoices']) }, {})).rejects.toThrow(
       ForbiddenError,
     )
   })

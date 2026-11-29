@@ -74,7 +74,7 @@ export function buildReminders(s: Snapshot, ctx: AccessContext, today: string, s
     'Hoá đơn quá hạn',
     '/invoices?view=overdue',
     s.invoices
-      .filter((i) => ok('billing', i.facilityId) && i.dueDate && i.dueDate < today && i.total > i.paid)
+      .filter((i) => ok('invoices', i.facilityId) && i.dueDate && i.dueDate < today && i.total > i.paid)
       .sort((a, b) => a.dueDate!.localeCompare(b.dueDate!))
       .map((i) => ({
         label: `${i.code} · ${i.tenantName}`,
@@ -88,7 +88,7 @@ export function buildReminders(s: Snapshot, ctx: AccessContext, today: string, s
     'Visa sắp hết hạn',
     '/tenants?kind=foreign',
     s.visas
-      .filter((v) => ok('tenants_contracts', v.facilityId) && v.visaExpiry <= addDays(today, settings.visaWarningDays))
+      .filter((v) => ok('tenants', v.facilityId) && v.visaExpiry <= addDays(today, settings.visaWarningDays))
       .sort((a, b) => a.visaExpiry.localeCompare(b.visaExpiry))
       .map((v) => ({
         label: v.name,
@@ -104,7 +104,7 @@ export function buildReminders(s: Snapshot, ctx: AccessContext, today: string, s
     s.leases
       .filter(
         (l) =>
-          ok('tenants_contracts', l.facilityId) &&
+          ok('contracts', l.facilityId) &&
           !l.followedUp &&
           l.endDate <= addDays(today, settings.contractWarningDays),
       )
@@ -121,7 +121,7 @@ export function buildReminders(s: Snapshot, ctx: AccessContext, today: string, s
     'Hợp đồng chưa ký',
     '/contracts?view=unsigned',
     s.leases
-      .filter((l) => ok('tenants_contracts', l.facilityId) && l.signStatus !== 'signed')
+      .filter((l) => ok('contracts', l.facilityId) && l.signStatus !== 'signed')
       .map((l) => ({
         label: `${l.code} · phòng ${l.roomCode}`,
         sub: l.tenantName,
@@ -148,7 +148,7 @@ export function buildReminders(s: Snapshot, ctx: AccessContext, today: string, s
     '/invoices/generate',
     s.facilities
       .filter(
-        (f) => ok('billing', f.id) && f.leasesWithoutInvoice > 0 && Number(today.slice(8)) >= f.expectedInvoiceDay,
+        (f) => ok('invoices', f.id) && f.leasesWithoutInvoice > 0 && Number(today.slice(8)) >= f.expectedInvoiceDay,
       )
       .map((f) => ({
         label: f.name,
@@ -176,7 +176,7 @@ export function buildReminders(s: Snapshot, ctx: AccessContext, today: string, s
     'Cọc chờ thu',
     '/contracts?view=deposits',
     s.pendingDeposits
-      .filter((d) => ok('billing', d.facilityId))
+      .filter((d) => ok('invoices', d.facilityId))
       .map((d) => ({
         label: d.label,
         sub: `${d.amount.toLocaleString('vi-VN')} đ`,

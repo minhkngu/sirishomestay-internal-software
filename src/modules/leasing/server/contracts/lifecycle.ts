@@ -1,3 +1,4 @@
+import { documentIdentity } from '@/modules/tenants'
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import {
   addenda,
@@ -18,7 +19,7 @@ import {
   tenants,
 } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, can, type AccessContext } from '@/domain/access'
+import { assertCanDelete, canDelete, type AccessContext } from '@/domain/access'
 import { NotFoundError, ValidationError } from '@/domain/errors'
 import { formatDateVN, todayVN } from '@/domain/dates'
 import { recordAudit, registerExportOwnerResolver, registerOwnerResolver } from '@/modules/platform'
@@ -50,7 +51,7 @@ export async function deleteContract(
     if (!before) throw new NotFoundError()
     const [room] = await tx.select().from(rooms).where(eq(rooms.id, before.roomId))
     if (!room) throw new NotFoundError()
-    assertCan(ctx, 'delete_contracts', room.facilityId)
+    assertCanDelete(ctx, 'contracts', room.facilityId)
     await tx.delete(contractVersions).where(and(eq(contractVersions.contractId, id), eq(contractVersions.kind, kind)))
     if (kind === 'deposit') {
       const linked = await tx
@@ -58,7 +59,7 @@ export async function deleteContract(
         .from(leases)
         .innerJoin(rooms, eq(rooms.id, leases.roomId))
         .where(eq(leases.fromDepositContractId, id))
-      for (const l of linked) assertCan(ctx, 'delete_contracts', l.facilityId)
+      for (const l of linked) assertCanDelete(ctx, 'contracts', l.facilityId)
       await tx
         .update(files)
         .set({
@@ -73,7 +74,7 @@ export async function deleteContract(
         .select({ facilityId: files.facilityId })
         .from(files)
         .where(and(eq(files.ownerType, 'pending_contract_delete'), eq(files.ownerId, id)))
-      for (const file of markedFiles) if (file.facilityId) assertCan(ctx, 'delete_contracts', file.facilityId)
+      for (const file of markedFiles) if (file.facilityId) assertCanDelete(ctx, 'contracts', file.facilityId)
       await tx
         .update(leases)
         .set({ fromDepositContractId: null, updatedAt: new Date() })
@@ -90,7 +91,7 @@ export async function deleteContract(
         .from(handovers)
         .innerJoin(rooms, eq(rooms.id, handovers.roomId))
         .where(eq(handovers.leaseId, id))
-      for (const item of [...invoiceRows, ...handoverRows]) assertCan(ctx, 'delete_contracts', item.facilityId)
+      for (const item of [...invoiceRows, ...handoverRows]) assertCanDelete(ctx, 'contracts', item.facilityId)
       const handoverIds = handoverRows.map((x) => x.id)
       const items = handoverIds.length
         ? await tx
@@ -177,7 +178,7 @@ export async function deleteContract(
             inArray(files.ownerId, [...relatedIds, ...items.map((x) => x.id)]),
           ),
         )
-      for (const file of markedFiles) if (file.facilityId) assertCan(ctx, 'delete_contracts', file.facilityId)
+      for (const file of markedFiles) if (file.facilityId) assertCanDelete(ctx, 'contracts', file.facilityId)
       const charges = await tx.select({ id: oneOffCharges.id }).from(oneOffCharges).where(eq(oneOffCharges.leaseId, id))
       if (charges.length)
         await tx
@@ -239,7 +240,7 @@ export async function cleanupPendingContractFiles(
   const rows = await db.select().from(files).where(eq(files.ownerType, 'pending_contract_delete'))
   let pending = 0
   for (const file of rows) {
-    if (ctx && (file.facilityId ? !can(ctx, 'delete_contracts', file.facilityId) : !ctx.isAdmin)) continue
+    if (ctx && (file.facilityId ? !canDelete(ctx, 'contracts', file.facilityId) : !ctx.isAdmin)) continue
     try {
       await storage.delete(file.storageKey)
       if (file.thumbKey) await storage.delete(file.thumbKey)
@@ -339,7 +340,7 @@ registerOwnerResolver('signed_contract', async (db, ownerId) => {
   throw new NotFoundError()
 })
 
-registerExportOwnerResolver(async (db, ownerId) => {
+registerExportOwnerResolver('contracts', async (db, ownerId) => {
   for (const t of [leases, depositContracts] as const) {
     const [row] = await db.select({ roomId: t.roomId }).from(t).where(eq(t.id, ownerId))
     if (row) {
@@ -350,7 +351,7 @@ registerExportOwnerResolver(async (db, ownerId) => {
   throw new NotFoundError()
 })
 
-async function tenantEntity(db: DB, tenantId: string) {
+async function tenantEntity(db: DB, tenantId: string, identity: ReturnType<typeof documentIdentity>) {
   const [t] = await db.select().from(tenants).where(eq(tenants.id, tenantId))
   if (!t) throw new NotFoundError()
   return {
@@ -358,28 +359,31 @@ async function tenantEntity(db: DB, tenantId: string) {
     fullName: t.fullName,
     companyName: t.companyName,
     taxCode: t.taxCode,
-    idDocument: t.kind === 'foreign' ? t.passportNumber : t.idNumber,
+    idDocument: identity.number(t),
     phone: t.phone,
     email: t.email,
   }
 }
 
 registerDocLoader('lease', async (db, ctx, id) => {
+  const identity = documentIdentity(ctx)
   const [l, meterInitials] = await Promise.all([getLease(db, ctx, id), listLeaseMeterInitials(db, ctx, id)])
   const [room] = await db.select().from(rooms).where(eq(rooms.id, l.roomId))
   const [fac] = await db.select().from(facilities).where(eq(facilities.id, room.facilityId))
   const occ = await Promise.all(
     l.occupantIds.map(async (oid) => {
-      const t = await tenantEntity(db, oid)
+      const t = await tenantEntity(db, oid, identity)
       return { fullName: t.fullName ?? t.companyName ?? '', idDocument: t.idDocument }
     }),
   )
   return {
     facilityId: room.facilityId,
+    identityTenantIds: identity.tenantIds,
+    onField: identity.onField,
     baseName: l.code,
     entities: {
       now: todayVN(),
-      tenant: await tenantEntity(db, l.tenantId),
+      tenant: await tenantEntity(db, l.tenantId, identity),
       occupants: occ,
       facility: { name: fac.name, address: fac.address },
       room: { code: room.code },
@@ -407,16 +411,19 @@ registerDocLoader('lease', async (db, ctx, id) => {
 })
 
 registerDocLoader('deposit_contract', async (db, ctx, id) => {
+  const identity = documentIdentity(ctx)
   const [c] = await db.select().from(depositContracts).where(eq(depositContracts.id, id))
   if (!c) throw new NotFoundError()
   const room = await loadRoom(db, ctx, c.roomId)
   const [fac] = await db.select().from(facilities).where(eq(facilities.id, room.facilityId))
   return {
     facilityId: room.facilityId,
+    identityTenantIds: identity.tenantIds,
+    onField: identity.onField,
     baseName: `coc-${room.code}-${c.expectedMoveIn}`,
     entities: {
       now: todayVN(),
-      tenant: await tenantEntity(db, c.tenantId),
+      tenant: await tenantEntity(db, c.tenantId, identity),
       facility: { name: fac.name, address: fac.address },
       room: { code: room.code },
       deposit: { depositAmount: c.depositAmount, agreedRent: c.agreedRent, expectedMoveIn: c.expectedMoveIn },

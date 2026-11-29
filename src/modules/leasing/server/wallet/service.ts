@@ -160,7 +160,7 @@ export async function listWalletEntries(db: DB, ctx: AccessContext, tenantId: st
     .innerJoin(rooms, eq(rooms.id, leases.roomId))
     .where(eq(leases.tenantId, tenantId))
   const facilityIds = [tenant.home, ...leaseFacilities.map((f) => f.id)].filter((x): x is string => !!x)
-  if (!facilityIds.some((id) => can(ctx, 'billing', id))) throw new ForbiddenError('Không có quyền xem ví khách')
+  if (!facilityIds.some((id) => can(ctx, 'invoices', id))) throw new ForbiddenError('Không có quyền xem ví khách')
   return db
     .select()
     .from(tenantWalletEntries)

@@ -85,7 +85,7 @@ describe('registrations', () => {
       fullName: 'An',
       isAdmin: false,
       facilityIds: new Set([facilityId]),
-      permissions: new Set(['billing']),
+      permissions: new Set(['invoices']),
     }
     const storage = new MemoryStorage()
     const out = await exportDocument(db, ctx, storage, { docType: 'invoice_monthly', entityId: i.id, format: 'pdf' })

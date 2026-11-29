@@ -10,7 +10,7 @@ import { CashbookList, type ExpenseDetail } from '@/modules/cashbook/ui'
 export default async function CashbookPage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
   const ctx = await getAccessContext()
   try {
-    assertCan(ctx, 'billing')
+    assertCan(ctx, 'cashbook')
   } catch {
     notFound()
   }

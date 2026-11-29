@@ -42,7 +42,7 @@ async function facilityForLease(db: Pick<DB, 'select'>, ctx: AccessContext, leas
     .innerJoin(rooms, eq(leases.roomId, rooms.id))
     .where(eq(leases.id, leaseId))
   if (!row) throw new NotFoundError()
-  assertCan(ctx, 'billing', row.facilityId)
+  assertCan(ctx, 'invoices', row.facilityId)
   return row.facilityId
 }
 export async function addOneOff(db: DB, ctx: AccessContext, leaseId: string, input: unknown) {
@@ -207,7 +207,7 @@ export async function deleteDepositEntry(db: DB, ctx: AccessContext, id: string)
 export async function activeLeaseForBilling(db: DB, ctx: AccessContext, roomId: string): Promise<string | null> {
   const [room] = await db.select({ facilityId: rooms.facilityId }).from(rooms).where(eq(rooms.id, roomId))
   if (!room) throw new NotFoundError()
-  assertCan(ctx, 'billing', room.facilityId)
+  assertCan(ctx, 'invoices', room.facilityId)
   const [lease] = await db
     .select({ id: leases.id })
     .from(leases)

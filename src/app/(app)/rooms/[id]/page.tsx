@@ -19,10 +19,10 @@ export default async function RoomPage({ params }: { params: Promise<{ id: strin
   const ctx = await getAccessContext()
   const detail = await orNotFound(getRoomDetail(db, ctx, id))
   const r = detail.room
-  const showContracts = can(ctx, 'tenants_contracts', r.facilityId)
+  const showContracts = can(ctx, 'contracts', r.facilityId)
   // Các phần không phụ thuộc nhau lấy song song, không chờ nối đuôi
   const [allAmenities, history, deposit, roomAssets, roomIncidents] = await Promise.all([
-    ctx.isAdmin ? listAmenities(db, ctx, { includeArchived: true }) : Promise.resolve([]),
+    can(ctx, 'settings') ? listAmenities(db, ctx, { includeArchived: true }) : Promise.resolve([]),
     showContracts ? listLeases(db, ctx, { roomId: id }) : Promise.resolve([]),
     showContracts ? getPendingDepositContract(db, ctx, id) : Promise.resolve(null),
     can(ctx, 'assets', r.facilityId) ? listAssets(db, ctx, { location: { kind: 'room', id } }) : Promise.resolve(null),
@@ -97,7 +97,7 @@ export default async function RoomPage({ params }: { params: Promise<{ id: strin
             </div>
           )}
         </dl>
-        {ctx.isAdmin && (
+        {can(ctx, 'settings') && (
           <div className="mt-3">
             <RoomEditForm
               room={{

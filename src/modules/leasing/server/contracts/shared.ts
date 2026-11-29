@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm'
 import { MAX_MONEY } from '@/domain/money'
 import { depositContracts, depositEntries, leases, rooms, tenants } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, type AccessContext } from '@/domain/access'
+import { assertCan, facilityKey, type AccessContext } from '@/domain/access'
 import { NotFoundError, ValidationError } from '@/domain/errors'
 import type { DepositEntry } from '@/domain/types'
 
@@ -15,14 +15,14 @@ export type { SignStatus } from '@/domain/statuses'
 export async function loadRoom(db: Pick<DB, 'select'>, ctx: AccessContext, roomId: string) {
   const [r] = await db.select().from(rooms).where(eq(rooms.id, roomId))
   if (!r) throw new NotFoundError()
-  assertCan(ctx, 'tenants_contracts', r.facilityId)
+  assertCan(ctx, 'contracts', r.facilityId)
   return r
 }
 
 export async function loadTenant(db: Pick<DB, 'select'>, ctx: AccessContext, tenantId: string) {
   const [t] = await db.select().from(tenants).where(eq(tenants.id, tenantId))
   if (!t) throw new NotFoundError()
-  assertCan(ctx, 'tenants_contracts', t.homeFacilityId ?? undefined)
+  assertCan(ctx, 'contracts', facilityKey(t.homeFacilityId))
   return t
 }
 

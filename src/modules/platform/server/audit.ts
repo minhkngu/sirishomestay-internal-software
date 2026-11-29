@@ -1,6 +1,6 @@
-import { and, desc, eq } from 'drizzle-orm'
-import { auditLogs } from '@/db'
-import { assertCan } from '@/domain/access'
+import { and, desc, eq, inArray } from 'drizzle-orm'
+import { auditLogs, userProfiles } from '@/db'
+import { assertCan, facilityScope } from '@/domain/access'
 import type { DB } from '@/db/client'
 import type { AccessContext } from '@/domain/access'
 
@@ -51,10 +51,24 @@ export async function recordAuditBatch(
 
 export type AuditFilter = { userId?: string; entity?: string; limit?: number }
 
-/** Nhật ký thao tác (mới nhất trước); chỉ nhóm `settings` xem được. */
+export async function listAuditUsers(db: Pick<DB, 'select'>, ctx: AccessContext) {
+  assertCan(ctx, 'audit')
+  const scope = facilityScope(ctx)
+  const actors = db.select({ id: auditLogs.userId }).from(auditLogs)
+  const condition =
+    scope === 'all' ? undefined : inArray(userProfiles.id, actors.where(inArray(auditLogs.facilityId, scope)))
+  return db
+    .select({ id: userProfiles.id, fullName: userProfiles.fullName })
+    .from(userProfiles)
+    .where(condition)
+    .orderBy(userProfiles.fullName)
+}
+
+/** Nhật ký thao tác (mới nhất trước); chỉ nhóm `audit` xem được. */
 export async function listAuditLogs(db: Pick<DB, 'select'>, ctx: AccessContext, f: AuditFilter) {
-  assertCan(ctx, 'settings')
-  const conds = []
+  assertCan(ctx, 'audit')
+  const scope = facilityScope(ctx)
+  const conds = scope === 'all' ? [] : [inArray(auditLogs.facilityId, scope)]
   if (f.userId) conds.push(eq(auditLogs.userId, f.userId))
   if (f.entity) conds.push(eq(auditLogs.entity, f.entity))
   return db

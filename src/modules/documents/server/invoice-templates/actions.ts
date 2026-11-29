@@ -89,7 +89,7 @@ export async function restoreDefaultInvoiceTemplatesAction() {
 export async function getInvoiceTemplatePreviewAction(id: string) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
-    assertCan(ctx, 'settings')
+    assertCan(ctx, 'templates')
     return { base64: await getInvoiceTemplatePreview(db, id) }
   })
 }

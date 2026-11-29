@@ -1,3 +1,4 @@
+import { documentIdentity } from '@/modules/tenants'
 import { and, asc, desc, eq, gte, inArray, isNull, ne, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { ASSET_CONDITION } from '@/domain/asset-labels'
@@ -194,7 +195,7 @@ async function lockLease(tx: DB, ctx: AccessContext, leaseId: string) {
     .innerJoin(facilities, eq(facilities.id, rooms.facilityId))
     .where(eq(leases.id, leaseId))
   if (!row) throw new NotFoundError()
-  assertCan(ctx, 'tenants_contracts', row.facilityId)
+  assertCan(ctx, 'contracts', row.facilityId)
   if (row.l.status !== 'active') throw new ValidationError('Hợp đồng đã kết thúc')
   return row
 }
@@ -1068,7 +1069,7 @@ export async function listAddenda(db: DB, ctx: AccessContext, leaseId: string) {
     .innerJoin(rooms, eq(rooms.id, leases.roomId))
     .where(eq(leases.id, leaseId))
   if (!row) throw new NotFoundError()
-  assertCan(ctx, 'tenants_contracts', row.facilityId)
+  assertCan(ctx, 'contracts', row.facilityId)
   return db
     .select()
     .from(addenda)
@@ -1085,7 +1086,7 @@ async function loadAddendum(db: DB, ctx: AccessContext, id: string) {
     .innerJoin(rooms, eq(rooms.id, leases.roomId))
     .where(eq(addenda.id, id))
   if (!row) throw new NotFoundError()
-  assertCan(ctx, 'tenants_contracts', row.facilityId)
+  assertCan(ctx, 'contracts', row.facilityId)
   return row
 }
 export async function setAddendumSignStatus(
@@ -1162,11 +1163,12 @@ for (const docType of Object.values(DOC)) {
     const [oldRoom] = a.oldRoomId ? await db.select().from(rooms).where(eq(rooms.id, a.oldRoomId)) : [null]
     const [oldTenant] = a.oldTenantId ? await db.select().from(tenants).where(eq(tenants.id, a.oldTenantId)) : [null]
     const [newTenant] = a.newTenantId ? await db.select().from(tenants).where(eq(tenants.id, a.newTenantId)) : [null]
+    const identity = documentIdentity(ctx)
     const person = (p: typeof tenants.$inferSelect | null) =>
       p
         ? {
             name: p.kind === 'company' ? (p.companyName ?? '') : (p.fullName ?? ''),
-            idDocument: p.kind === 'company' ? p.taxCode : p.kind === 'foreign' ? p.passportNumber : p.idNumber,
+            idDocument: p.kind === 'company' ? p.taxCode : identity.number(p),
           }
         : undefined
     const t = row.tenant
@@ -1180,7 +1182,7 @@ for (const docType of Object.values(DOC)) {
         fullName: t.fullName,
         companyName: t.companyName,
         taxCode: t.taxCode,
-        idDocument: t.kind === 'foreign' ? t.passportNumber : t.idNumber,
+        idDocument: identity.number(t),
         phone: t.phone,
         email: t.email,
       },
@@ -1201,10 +1203,16 @@ for (const docType of Object.values(DOC)) {
         newRoomCode: a.newRoomId ? row.room.code : null,
       },
     }
-    return { facilityId, baseName: `phu-luc-${row.l.code}-${a.effectiveDate}`, entities }
+    return {
+      facilityId,
+      identityTenantIds: identity.tenantIds,
+      onField: identity.onField,
+      baseName: `phu-luc-${row.l.code}-${a.effectiveDate}`,
+      entities,
+    }
   })
 }
-registerExportOwnerResolver(async (db, id) => {
+registerExportOwnerResolver('contracts', async (db, id) => {
   const [row] = await db
     .select({ f: rooms.facilityId })
     .from(addenda)
@@ -1233,7 +1241,7 @@ export async function addendumFormData(db: DB, ctx: AccessContext, leaseId: stri
     .innerJoin(rooms, eq(rooms.id, leases.roomId))
     .where(eq(leases.id, leaseId))
   if (!row) throw new NotFoundError()
-  assertCan(ctx, 'tenants_contracts', row.facilityId)
+  assertCan(ctx, 'contracts', row.facilityId)
   const roomRows = await db
     .select()
     .from(rooms)

@@ -1,3 +1,4 @@
+import { documentIdentity } from '@/modules/tenants'
 import { and, asc, desc, eq, inArray, isNotNull, ne } from 'drizzle-orm'
 import { ASSET_CONDITION } from '@/domain/asset-labels'
 import {
@@ -31,7 +32,7 @@ async function leaseRoom(db: Pick<DB, 'select'>, ctx: AccessContext, leaseId: st
     .innerJoin(rooms, eq(rooms.id, leases.roomId))
     .where(eq(leases.id, leaseId))
   if (!row) throw new NotFoundError()
-  assertCan(ctx, 'tenants_contracts', row.facilityId)
+  assertCan(ctx, 'contracts', row.facilityId)
   return row
 }
 
@@ -42,7 +43,7 @@ async function loadHandover(db: Pick<DB, 'select'>, ctx: AccessContext, id: stri
     .innerJoin(rooms, eq(rooms.id, handovers.roomId))
     .where(eq(handovers.id, id))
   if (!row) throw new NotFoundError()
-  assertCan(ctx, 'tenants_contracts', row.facilityId)
+  assertCan(ctx, 'contracts', row.facilityId)
   return row
 }
 
@@ -241,7 +242,7 @@ registerOwnerResolver('handover_photo', async (db, itemId) => {
   return { facilityId: row.f }
 })
 
-registerExportOwnerResolver(async (db, id) => {
+registerExportOwnerResolver('contracts', async (db, id) => {
   const [row] = await db
     .select({ f: rooms.facilityId })
     .from(handovers)
@@ -253,6 +254,7 @@ registerExportOwnerResolver(async (db, id) => {
 
 for (const docType of ['handover_check_in', 'handover_check_out'] as const) {
   registerDocLoader(docType, async (db, ctx, id) => {
+    const identity = documentIdentity(ctx)
     const h = await getHandover(db, ctx, id)
     const [lease] = await db.select().from(leases).where(eq(leases.id, h.leaseId))
     const [tenant] = await db.select().from(tenants).where(eq(tenants.id, lease.tenantId))
@@ -273,6 +275,8 @@ for (const docType of ['handover_check_in', 'handover_check_out'] as const) {
       .orderBy(asc(meters.utility), asc(meters.serial), asc(meterReadings.value))
     return {
       facilityId: room.facilityId,
+      identityTenantIds: identity.tenantIds,
+      onField: identity.onField,
       baseName: `${h.kind === 'check_in' ? 'check-in' : 'check-out'}-${room.code}-${h.date}`,
       entities: {
         now: todayVN(),
@@ -281,7 +285,7 @@ for (const docType of ['handover_check_in', 'handover_check_out'] as const) {
           fullName: tenant.fullName,
           companyName: tenant.companyName,
           taxCode: tenant.taxCode,
-          idDocument: tenant.kind === 'foreign' ? tenant.passportNumber : tenant.idNumber,
+          idDocument: identity.number(tenant),
           phone: tenant.phone,
           email: tenant.email,
         },

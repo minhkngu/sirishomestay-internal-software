@@ -193,7 +193,7 @@ describe('khôi phục hợp đồng', () => {
     await expect(
       previewContractRestore(
         db,
-        { ...ctx, isAdmin: false, permissions: new Set(['tenants_contracts']), facilityIds: new Set() },
+        { ...ctx, isAdmin: false, permissions: new Set(['tenants', 'contracts']), facilityIds: new Set() },
         'lease',
         lease.id,
       ),
@@ -493,7 +493,7 @@ describe('khôi phục hợp đồng', () => {
     const editor: AccessContext = {
       ...ctx,
       isAdmin: false,
-      permissions: new Set(['tenants_contracts']),
+      permissions: new Set(['tenants', 'contracts']),
       facilityIds: new Set([facilityId]),
     }
     const preview = await previewContractRestore(db, editor, 'lease', lease.id)
@@ -630,7 +630,7 @@ describe('khôi phục hợp đồng', () => {
     const editor: AccessContext = {
       ...ctx,
       isAdmin: false,
-      permissions: new Set(['tenants_contracts']),
+      permissions: new Set(['tenants', 'contracts']),
       facilityIds: new Set([facilityId]),
     }
     await expect(previewContractRestore(db, editor, 'lease', lease.id)).rejects.toThrow()

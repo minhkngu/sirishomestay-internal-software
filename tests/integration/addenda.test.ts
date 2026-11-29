@@ -57,7 +57,7 @@ const context = (permissions: Permission[], facilityId: string): AccessContext =
 })
 describe('phụ lục hợp đồng', () => {
   let db: DB, facilityId: string, leaseId: string, roomId: string, room2Id: string, tenantId: string, invoiceId: string
-  const ctx = () => context(['tenants_contracts', 'billing'], facilityId)
+  const ctx = () => context(['tenants', 'contracts', 'invoices'], facilityId)
   beforeEach(async () => {
     db = await createTestDb()
     const [facility] = await db.insert(facilities).values({ code: 'TD', name: 'Thảo Điền' }).returning()
@@ -605,7 +605,7 @@ describe('phụ lục hợp đồng', () => {
   it('sai cơ sở hoặc thiếu quyền → Không tìm thấy', async () => {
     const [other] = await db.insert(facilities).values({ code: 'BT', name: 'Bình Thạnh' }).returning()
     await expect(
-      createExtension(db, context(['tenants_contracts'], other.id), leaseId, {
+      createExtension(db, context(['tenants', 'contracts'], other.id), leaseId, {
         effectiveDate: '2026-11-16',
         newEndDate: '2027-06-30',
       }),
@@ -832,7 +832,7 @@ describe('phụ lục hợp đồng', () => {
   })
   it('người chỉ có billing tạo phụ lục → ForbiddenError', async () => {
     await expect(
-      createExtension(db, context(['billing'], facilityId), leaseId, {
+      createExtension(db, context(['invoices'], facilityId), leaseId, {
         effectiveDate: '2026-11-16',
         newEndDate: '2027-06-30',
       }),

@@ -24,14 +24,14 @@ import { ForbiddenError, NotFoundError, type AccessContext, type Permission } fr
 import { createTestDb } from '../helpers/db'
 import type { DB } from '@/db/client'
 
-function ctxOf(perms: Permission[], facilityIds: string[] = []): AccessContext {
+function ctxOf(perms: Permission[], facilityIds: string[] = [], isAdmin = false): AccessContext {
   return {
     userId: crypto.randomUUID(),
     email: 'a@x.com',
     fullName: 'A',
     permissions: new Set(perms),
     facilityIds: new Set(facilityIds),
-    isAdmin: perms.includes('settings'),
+    isAdmin,
   }
 }
 
@@ -42,7 +42,7 @@ describe('facilities & rooms', () => {
   let fb: string
   beforeEach(async () => {
     db = await createTestDb()
-    admin = ctxOf(['settings'])
+    admin = ctxOf([], [], true)
     fa = (await createFacility(db, admin, { code: 'A', name: 'Cơ sở A' })).id
     fb = (await createFacility(db, admin, { code: 'B', name: 'Cơ sở B' })).id
   })
@@ -75,7 +75,7 @@ describe('facilities & rooms', () => {
   })
 
   it('người không có settings không tạo/sửa được cơ sở và phòng', async () => {
-    const staff = ctxOf(['tenants_contracts'], [fa])
+    const staff = ctxOf(['tenants', 'contracts'], [fa])
     await expect(createRoom(db, staff, { facilityId: fa, code: '1' })).rejects.toThrow(ForbiddenError)
     await expect(createFacility(db, staff, { code: 'C', name: 'C' })).rejects.toThrow(ForbiddenError)
     await expect(updateFacility(db, staff, fa, { name: 'X' })).rejects.toThrow(ForbiddenError)
@@ -147,7 +147,7 @@ describe('facilities & rooms', () => {
     await createRoom(db, admin, { facilityId: fa, code: 'A01' })
     await createRoom(db, admin, { facilityId: fb, code: 'B01' })
     await createRoom(db, admin, { facilityId: fc, code: 'C01' })
-    const staff = ctxOf(['tenants_contracts'], [fa, fb])
+    const staff = ctxOf(['tenants', 'contracts'], [fa, fb])
     expect((await listRooms(db, staff, {})).map((r) => r.code)).toEqual(['A01', 'B01'])
     expect((await listRoomsWithStatus(db, staff, {})).map((r) => [r.code, r.facilityId, r.status])).toEqual([
       ['A01', fa, 'vacant'],
@@ -167,7 +167,7 @@ describe('phòng có diện tích, giường và tiện ích', () => {
   const names = async (roomId: string) => (await getRoomDetail(db, admin, roomId)).amenities.map((a) => a.name).sort()
   beforeEach(async () => {
     db = await createTestDb()
-    admin = ctxOf(['settings'])
+    admin = ctxOf([], [], true)
     fa = (await createFacility(db, admin, { code: 'A', name: 'Cơ sở A' })).id
     wifi = (await createAmenity(db, admin, { name: 'Wifi' })).id
     lanh = (await createAmenity(db, admin, { name: 'Máy lạnh' })).id
@@ -246,7 +246,7 @@ describe('thứ tự listFacilities', () => {
       { code: 'A', name: 'Zeta' },
       { code: 'B', name: 'Alpha' },
     ])
-    const admin = ctxOf(['settings'])
+    const admin = ctxOf([], [], true)
     admin.isAdmin = true
     expect((await listFacilities(db, admin)).map((f) => f.code)).toEqual(['A', 'B'])
     expect((await listFacilities(db, admin, { orderBy: 'name' })).map((f) => f.name)).toEqual(['Alpha', 'Zeta'])

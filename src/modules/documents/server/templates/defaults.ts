@@ -420,7 +420,7 @@ export async function ensureDefaultTemplate(db: DB, ctx: AccessContext, docType:
 
 /** Tạo lại mọi mẫu mặc định còn thiếu (theo tên); trả số mẫu đã tạo. Chỉ nhóm quyền `settings`. */
 export async function restoreDefaultTemplates(db: DB, ctx: AccessContext): Promise<number> {
-  assertCan(ctx, 'settings')
+  assertCan(ctx, 'templates')
   return db.transaction(async (tx) => {
     let n = 0
     for (const t of TEMPLATE_DOC_TYPES) n += await seed(tx, ctx, t, false)

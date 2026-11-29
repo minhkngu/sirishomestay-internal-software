@@ -8,7 +8,7 @@ import { HandoverForm } from '@/modules/leasing/ui'
 
 export default async function HandoverPage({ params }: { params: Promise<{ id: string }> }) {
   return (
-    <RequirePermission perm="tenants_contracts">
+    <RequirePermission perm="contracts">
       <Handover params={params} />
     </RequirePermission>
   )

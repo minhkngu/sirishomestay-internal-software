@@ -207,7 +207,7 @@ export async function listDepositContracts(
   ctx: AccessContext,
   opts: { status?: 'pending' | 'converted' | 'cancelled'; facilityId?: string; facilityIds?: string[] },
 ): Promise<DepositListItem[]> {
-  assertCan(ctx, 'tenants_contracts', opts.facilityId)
+  assertCan(ctx, 'contracts', opts.facilityId)
   const scope = facilityScope(ctx)
   if (scope !== 'all' && scope.length === 0) return []
   const conds = []
@@ -260,7 +260,7 @@ export async function getDepositContract(
     .innerJoin(tenants, eq(tenants.id, depositContracts.tenantId))
     .where(eq(depositContracts.id, id))
   if (!row) throw new NotFoundError()
-  assertCan(ctx, 'tenants_contracts', row.facilityId)
+  assertCan(ctx, 'contracts', row.facilityId)
   const entries = await db
     .select()
     .from(depositEntries)

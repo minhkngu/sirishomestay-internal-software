@@ -26,7 +26,7 @@ function fieldErrorsOf(error: import('zod').ZodError): Record<string, string> {
 export async function createUser(input: unknown): Promise<ActionResult<{ id: string; password: string }>> {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
-    assertCan(ctx, 'settings')
+    assertCan(ctx, 'users')
     const parsed = userInput.safeParse(input)
     if (!parsed.success) throw new ValidationError('Thông tin chưa hợp lệ', fieldErrorsOf(parsed.error))
     const password = tempPassword()
@@ -68,7 +68,7 @@ export async function updateUser(id: string, input: unknown): Promise<ActionResu
 export async function setUserActive(id: string, active: boolean): Promise<ActionResult> {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
-    assertCan(ctx, 'settings')
+    assertCan(ctx, 'users')
     const { listUsers } = await import('./queries')
     const user = (await listUsers(db, ctx)).find((u) => u.id === id)
     if (!user) throw new ValidationError('Không tìm thấy người dùng')
@@ -85,7 +85,7 @@ export async function setUserActive(id: string, active: boolean): Promise<Action
 export async function resetUserPassword(id: string): Promise<ActionResult<{ password: string }>> {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
-    assertCan(ctx, 'settings')
+    assertCan(ctx, 'users')
     const password = tempPassword()
     const { error } = await supabaseAdmin().auth.admin.updateUserById(id, { password })
     if (error) throw new ValidationError('Không đặt lại được mật khẩu')

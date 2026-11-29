@@ -10,7 +10,7 @@ import { UserTable } from '@/modules/users/ui'
 export default async function UsersPage() {
   const ctx = await getAccessContext()
   try {
-    assertCan(ctx, 'settings')
+    assertCan(ctx, 'users')
   } catch {
     notFound()
   }
