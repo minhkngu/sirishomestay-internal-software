@@ -348,6 +348,10 @@ test('phí mặc định theo cơ sở tự thêm và có thể xóa hoặc thê
     await page.goto('/settings')
     await page.getByRole('tab', { name: 'Phí dịch vụ' }).click()
     const card = page.getByRole('article', { name: feeName })
-    if (await card.count()) await card.getByRole('button', { name: 'Lưu trữ' }).click()
+    if (await card.count()) {
+      await card.getByRole('button', { name: `Thao tác nhanh phí ${feeName}` }).click()
+      await page.getByRole('menuitem', { name: 'Lưu trữ' }).click()
+      await page.getByRole('dialog').getByRole('button', { name: 'Lưu trữ' }).click()
+    }
   }
 })

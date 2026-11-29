@@ -16,9 +16,14 @@ import {
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { AlertTriangle, CheckCircle2, Plus, StickyNote, XCircle } from 'lucide-react'
-import { todayVN } from '@/domain/dates'
+import { formatDateVN, todayVN } from '@/domain/dates'
 import { cn } from '@/lib/utils'
-import { HOUSEKEEPING_STATUS_LABELS, type HousekeepingStatus } from '../../domain/constants'
+import {
+  CONTACT_CHANNEL_LABELS,
+  HOUSEKEEPING_STATUS_LABELS,
+  type ContactChannel,
+  type HousekeepingStatus,
+} from '../../domain/constants'
 import type { HousekeepingTaskItem } from '../../index'
 
 const WEEKDAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']
@@ -82,6 +87,51 @@ function TaskCardBody({ task, facilityColor }: { task: HousekeepingTaskItem; fac
   )
 }
 
+/** Mọi thông tin của lượt dọn hiện khi rê chuột vào thẻ, để khỏi mở chi tiết mới biết. */
+function TaskHoverDetails({ task }: { task: HousekeepingTaskItem }) {
+  const rows: [string, string][] = [
+    ['Toà', task.facilityName],
+    ['Phòng', `P.${task.roomCode}`],
+    ['Ngày dọn', formatDateVN(task.scheduledDate)],
+    ['Trạng thái', HOUSEKEEPING_STATUS_LABELS[task.status]],
+    ['Nguồn', task.source === 'auto' ? 'Tự động theo lượt ở' : 'Thêm tay'],
+  ]
+  if (task.guestName) rows.push(['Khách', task.guestName])
+  if (task.contactChannel)
+    rows.push([
+      'Liên hệ',
+      `${CONTACT_CHANNEL_LABELS[task.contactChannel as ContactChannel] ?? task.contactChannel}${task.contactHandle ? `: ${task.contactHandle}` : ''}`,
+    ])
+  if (task.assignedName) rows.push(['Người dọn', task.assignedName])
+  rows.push(['Báo khách', task.guestNotifiedAt ? 'Đã báo' : 'Chưa báo'])
+  return (
+    <div
+      role="tooltip"
+      className="pointer-events-none invisible absolute bottom-full left-0 z-40 mb-1.5 w-max max-w-64 space-y-1 rounded-lg border border-border bg-popover px-2.5 py-2 text-[11px] leading-snug text-popover-foreground opacity-0 shadow-sm transition-opacity group-hover:visible group-hover:opacity-100"
+    >
+      <dl className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5">
+        {rows.map(([k, v]) => (
+          <div key={k} className="contents">
+            <dt className="text-muted-foreground">{k}</dt>
+            <dd className="font-medium break-words">{v}</dd>
+          </div>
+        ))}
+      </dl>
+      {task.staleRoomChangeWarning && (
+        <p className="font-medium text-rose-600">
+          Khách đã đổi sang P.{task.staleRoomChangeWarning.newRoomCode}, lượt dọn này có thể thừa.
+        </p>
+      )}
+      {task.note && (
+        <div className="border-t border-border/70 pt-1">
+          <p className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">Ghi chú</p>
+          <p className="whitespace-pre-wrap">{task.note}</p>
+        </div>
+      )}
+    </div>
+  )
+}
+
 function SortableTaskCard({
   task,
   facilityColor,
@@ -110,7 +160,6 @@ function SortableTaskCard({
       style={style}
       {...(canDrag ? { ...attributes, ...listeners } : {})}
       onClick={onClick}
-      title={task.note ? `Ghi chú: ${task.note}` : undefined}
       className={cn(
         'group relative cursor-pointer rounded-md border px-1.5 py-1 text-left text-[11px] transition hover:ring-1 hover:ring-primary/40',
         STATUS_STYLE[task.status],
@@ -118,15 +167,7 @@ function SortableTaskCard({
       )}
     >
       <TaskCardBody task={task} facilityColor={facilityColor} />
-      {task.note && !isDragging && (
-        <div
-          role="tooltip"
-          className="pointer-events-none invisible absolute bottom-full left-0 z-40 mb-1.5 w-max max-w-60 rounded-lg border border-border bg-popover px-2.5 py-1.5 text-[11px] leading-snug whitespace-pre-wrap text-popover-foreground opacity-0 shadow-sm transition-opacity group-hover:visible group-hover:opacity-100"
-        >
-          <p className="mb-0.5 text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">Ghi chú</p>
-          <p>{task.note}</p>
-        </div>
-      )}
+      {!isDragging && <TaskHoverDetails task={task} />}
     </div>
   )
 }

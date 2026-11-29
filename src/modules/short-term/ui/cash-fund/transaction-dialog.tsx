@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { DateField } from '@/components/date-field'
 import { Button } from '@/components/ui/button'
 import {
@@ -205,32 +205,7 @@ export function TransactionDialog({
               </div>
               {kind === 'cash_in' && (
                 <div className="space-y-3 rounded-xl border border-border/70 bg-muted/30 p-3">
-                  <div className="space-y-1.5">
-                    <Label>Tiền đang ở đâu</Label>
-                    <div className="grid grid-cols-2 gap-2">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant={fundStatus === 'in_fund' ? 'default' : 'outline'}
-                        onClick={() => setFundStatus('in_fund')}
-                      >
-                        Đã bỏ vào quỹ
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant={fundStatus === 'in_box' ? 'default' : 'outline'}
-                        onClick={() => setFundStatus('in_box')}
-                      >
-                        Đang trong hộp
-                      </Button>
-                    </div>
-                    {fundStatus === 'in_box' && (
-                      <p className="text-xs text-muted-foreground">
-                        Khách đã thanh toán nhưng chưa cộng vào tồn quỹ cho đến khi nhân viên xác nhận Nộp vào quỹ.
-                      </p>
-                    )}
-                  </div>
+                  <FundStatusTicks value={fundStatus} onChange={setFundStatus} />
 
                   <div className="space-y-1.5">
                     <Label htmlFor="cash-change-due">Tiền cần thối lại khách (tuỳ chọn)</Label>
@@ -333,32 +308,7 @@ export function TransactionDialog({
 
               {kind === 'cash_in' && (
                 <div className="space-y-3 rounded-xl border border-border/70 bg-muted/30 p-3">
-                  <div className="space-y-1.5">
-                    <Label>Tiền đang ở đâu</Label>
-                    <div className="grid grid-cols-2 gap-2">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant={fundStatus === 'in_fund' ? 'default' : 'outline'}
-                        onClick={() => setFundStatus('in_fund')}
-                      >
-                        Đã bỏ vào quỹ
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant={fundStatus === 'in_box' ? 'default' : 'outline'}
-                        onClick={() => setFundStatus('in_box')}
-                      >
-                        Đang trong hộp
-                      </Button>
-                    </div>
-                    {fundStatus === 'in_box' && (
-                      <p className="text-xs text-muted-foreground">
-                        Khách đã thanh toán nhưng chưa cộng vào tồn quỹ cho đến khi nhân viên xác nhận Nộp vào quỹ.
-                      </p>
-                    )}
-                  </div>
+                  <FundStatusTicks value={fundStatus} onChange={setFundStatus} />
 
                   <div className="space-y-1.5">
                     <Label htmlFor="cash-change-due">Tiền cần thối lại khách (tuỳ chọn)</Label>
@@ -468,5 +418,43 @@ export function TransactionDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  )
+}
+
+/** Tiền đang ở đâu: hai lựa chọn dạng tick (chọn một), kèm giải thích ngắn để nhân viên không chọn nhầm. */
+function FundStatusTicks({ value, onChange }: { value: CashFundStatus; onChange: (v: CashFundStatus) => void }) {
+  const name = useId()
+  const options = [
+    { value: 'in_fund', label: 'Đã bỏ vào quỹ', hint: 'Cộng ngay vào tồn quỹ.' },
+    {
+      value: 'in_box',
+      label: 'Đang trong hộp',
+      hint: 'Chưa cộng vào tồn quỹ cho đến khi nhân viên xác nhận Nộp vào quỹ.',
+    },
+  ] as const
+  return (
+    <fieldset className="space-y-1.5">
+      <legend className="text-sm font-medium">Tiền đang ở đâu</legend>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {options.map((o) => (
+          <label
+            key={o.value}
+            className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-border/80 bg-card p-2.5 has-[:checked]:border-primary has-[:checked]:bg-primary/5"
+          >
+            <input
+              type="radio"
+              name={name}
+              className="mt-0.5 size-4 accent-primary"
+              checked={value === o.value}
+              onChange={() => onChange(o.value)}
+            />
+            <span className="space-y-0.5">
+              <span className="block text-sm font-medium">{o.label}</span>
+              <span className="block text-xs text-muted-foreground">{o.hint}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
   )
 }

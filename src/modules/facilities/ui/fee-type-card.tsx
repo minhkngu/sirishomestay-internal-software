@@ -1,14 +1,29 @@
 'use client'
 
 import { useState } from 'react'
-import { Button } from '@/components/ui/button'
+import { Copy, Ellipsis, Archive, Trash2 } from 'lucide-react'
+import { ConfirmDialog } from '@/components/confirm-dialog'
+import { Button, buttonVariants } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { cn } from '@/lib/utils'
 import { billingLabel, feeApplicationSummary, quantityLabel } from './fee-options'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { FeeFacilitiesDialog } from './fee-facilities-dialog'
 import { FeeTypeForm } from './fee-type-form'
 import { Msg, useRun } from '@/components/use-run'
 import { formatVND } from '@/domain/money'
-import { archiveFeeTypeAction, deleteFeeTypeAction, updateFeeTypeAction } from '../server/fees/actions'
+import {
+  archiveFeeTypeAction,
+  createFeeTypeAction,
+  deleteFeeTypeAction,
+  updateFeeTypeAction,
+} from '../server/fees/actions'
 
 type FacilityOption = { id: string; name: string }
 
@@ -30,19 +45,21 @@ export function FeeTypeCard({ fee, unitName, units, facilities, defaultFacilityI
   const appliedFacilities = facilities.filter((f) => selected[f.id])
   const priceEntries = appliedFacilities.filter((f) => prices[f.id] != null).map((f) => [f.name, prices[f.id]] as const)
 
-  function archive() {
-    if (!window.confirm(`Lưu trữ phí ${fee.name}?`)) return
-    run(() => archiveFeeTypeAction(fee.id), 'Đã lưu trữ')
-  }
+  const [ask, setAsk] = useState<'archive' | 'delete' | null>(null)
 
-  function remove() {
-    if (
-      !window.confirm(
-        `Xoá hẳn phí ${fee.name}? Không thể hoàn tác. Phí đang dùng trong hợp đồng còn hiệu lực thì chỉ có thể lưu trữ.`,
-      )
+  /** Nhân bản: tạo loại phí mới cùng đơn vị, đơn giá, kiểu phí, cách lấy số lượng; chưa áp dụng toà nào. */
+  function duplicate() {
+    run(
+      () =>
+        createFeeTypeAction({
+          name: `${fee.name} (bản sao)`,
+          unitId: fee.unitId,
+          defaultPrice: fee.defaultPrice,
+          billing: fee.billing,
+          quantityFrom: fee.quantityFrom,
+        }),
+      'Đã nhân bản loại phí',
     )
-      return
-    run(() => deleteFeeTypeAction(fee.id), 'Đã xoá')
   }
 
   return (
@@ -98,18 +115,30 @@ export function FeeTypeCard({ fee, unitName, units, facilities, defaultFacilityI
               <Button size="sm" variant="outline" aria-label={`Sửa phí ${fee.name}`} onClick={() => setEditing(true)}>
                 Sửa
               </Button>
-              <Button size="sm" variant="outline" disabled={pending} onClick={archive}>
-                Lưu trữ
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={pending}
-                aria-label={`Xoá phí ${fee.name}`}
-                onClick={remove}
-              >
-                Xoá
-              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  aria-label={`Thao tác nhanh phí ${fee.name}`}
+                  disabled={pending}
+                  className={cn(buttonVariants({ variant: 'outline', size: 'icon-sm' }))}
+                >
+                  <Ellipsis className="size-4" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-max min-w-44 [&_[role=menuitem]]:whitespace-nowrap">
+                  <DropdownMenuItem onClick={duplicate}>
+                    <Copy className="size-4" />
+                    Nhân bản
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setAsk('archive')}>
+                    <Archive className="size-4" />
+                    Lưu trữ
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem variant="destructive" onClick={() => setAsk('delete')}>
+                    <Trash2 className="size-4" />
+                    Xoá
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </>
           )}
         </div>
@@ -137,6 +166,24 @@ export function FeeTypeCard({ fee, unitName, units, facilities, defaultFacilityI
       ) : null}
 
       {!editing && <Msg error={error} ok={ok} />}
+
+      <ConfirmDialog
+        open={ask === 'archive'}
+        onOpenChange={(o) => !o && setAsk(null)}
+        title={`Lưu trữ phí ${fee.name}?`}
+        description="Loại phí ẩn khỏi danh sách chọn, hợp đồng đang dùng vẫn giữ. Khôi phục được ở mục Đã lưu trữ."
+        confirmLabel="Lưu trữ"
+        onConfirm={() => run(() => archiveFeeTypeAction(fee.id), 'Đã lưu trữ')}
+      />
+      <ConfirmDialog
+        open={ask === 'delete'}
+        onOpenChange={(o) => !o && setAsk(null)}
+        title={`Xoá hẳn phí ${fee.name}?`}
+        description="Không thể hoàn tác. Phí đang dùng trong hợp đồng còn hiệu lực thì chỉ có thể lưu trữ."
+        confirmLabel="Xoá"
+        destructive
+        onConfirm={() => run(() => deleteFeeTypeAction(fee.id), 'Đã xoá')}
+      />
     </article>
   )
 }
