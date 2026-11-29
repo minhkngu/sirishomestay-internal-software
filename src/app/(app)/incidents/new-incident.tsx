@@ -2,10 +2,13 @@ import { notFound } from 'next/navigation'
 import { db } from '@/db/client'
 import { assertCan } from '@/domain/access'
 import { IncidentForm } from '@/modules/leasing/ui'
-import { listAssignees, getRoomDetail } from '@/modules/leasing'
+import { listAssignees, listIncidents, getRoomDetail } from '@/modules/leasing'
 import { listAssets } from '@/modules/assets'
 import { getAccessContext } from '@/modules/platform'
 import { listFacilities, listRooms } from '@/modules/facilities'
+import { formatDateVN } from '@/domain/dates'
+import { INCIDENT_STATUS_LABELS } from '@/domain/incident-labels'
+import type { IncidentStatus } from '@/domain/statuses'
 
 export type NewIncidentSP = { room?: string; asset?: string }
 
@@ -18,11 +21,12 @@ export async function NewIncident({ sp, showHeading = true }: { sp: NewIncidentS
   } catch {
     notFound()
   }
-  const [facilities, rooms, assets] = await Promise.all([
+  const [facilities, rooms, assets, past] = await Promise.all([
     listFacilities(db, ctx),
     listRooms(db, ctx, {}),
     // Người chỉ có quyền Sự cố (không có Tài sản) vẫn báo được, chỉ không chọn được tài sản
     listAssets(db, ctx, {}).catch(() => []),
+    listIncidents(db, ctx, {}),
   ])
   const roomFacility = room ? (await getRoomDetail(db, ctx, room).catch(() => null))?.room.facilityId : undefined
   const preAsset = asset ? assets.find((a) => a.id === asset) : undefined
@@ -40,10 +44,30 @@ export async function NewIncident({ sp, showHeading = true }: { sp: NewIncidentS
           id: a.id,
           code: a.code,
           name: a.name,
+          category: a.category,
           facilityId: a.facilityId,
           roomId: a.locationKind === 'room' ? a.locationId : null,
         }))}
         assigneesByFacility={assignees}
+        pastIncidents={past.slice(0, 300).map((i) => {
+          const status = INCIDENT_STATUS_LABELS[i.status as IncidentStatus] ?? i.status
+          const room = rooms.find((r) => r.id === i.roomId)
+          return {
+            id: i.id,
+            title: i.title,
+            status,
+            place: [
+              facilities.find((f) => f.id === i.facilityId)?.name,
+              room ? `Phòng ${room.code}` : undefined,
+              formatDateVN(i.createdAt.toISOString().slice(0, 10)),
+            ]
+              .filter(Boolean)
+              .join(' · '),
+            facilityId: i.facilityId,
+            roomId: i.roomId,
+            assetId: i.assetId,
+          }
+        })}
         initial={{
           facilityId: roomFacility ?? preAsset?.facilityId,
           roomId: initialRoom,

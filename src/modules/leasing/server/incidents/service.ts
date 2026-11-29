@@ -1,6 +1,16 @@
 import { and, desc, eq, inArray } from 'drizzle-orm'
 import { z } from 'zod'
-import { assets, incidents, leases, oneOffCharges, rooms, userFacilities, userPermissions, userProfiles } from '@/db'
+import {
+  assets,
+  incidentLinks,
+  incidents,
+  leases,
+  oneOffCharges,
+  rooms,
+  userFacilities,
+  userPermissions,
+  userProfiles,
+} from '@/db'
 import type { DB } from '@/db/client'
 import { assertCan, facilityScope, type AccessContext } from '@/domain/access'
 import { todayVN } from '@/domain/dates'
@@ -23,6 +33,8 @@ const createSchema = z.object({
   facilityId: z.uuid().optional(),
   roomId: z.uuid().nullable().optional(),
   assetId: z.uuid().nullable().optional(),
+  /** Sự cố cũ gắn vào để tham khảo. */
+  relatedIds: z.array(z.uuid()).max(10, 'Gắn tối đa 10 sự cố').default([]),
 })
 const updateSchema = z.object(base).partial()
 function parse<T>(schema: z.ZodType<T>, input: unknown): T {
@@ -87,6 +99,65 @@ export async function getIncident(db: DB, ctx: AccessContext, id: string) {
   return load(db, ctx, id)
 }
 
+const linkIds = z.array(z.uuid()).max(10, 'Gắn tối đa 10 sự cố')
+
+/** Thay toàn bộ danh sách sự cố cũ gắn vào `incidentId`; mỗi sự cố gắn phải thuộc phạm vi của người dùng và không phải chính nó. */
+async function replaceLinks(
+  tx: Pick<DB, 'select' | 'insert' | 'delete'>,
+  ctx: AccessContext,
+  incidentId: string,
+  ids: string[],
+) {
+  const unique = [...new Set(ids)].filter((id) => id !== incidentId)
+  if (unique.length) {
+    const found = await tx
+      .select({ id: incidents.id, facilityId: incidents.facilityId })
+      .from(incidents)
+      .where(inArray(incidents.id, unique))
+    if (found.length !== unique.length) throw new NotFoundError()
+    for (const f of found) assertCan(ctx, 'incidents', f.facilityId)
+  }
+  await tx.delete(incidentLinks).where(eq(incidentLinks.incidentId, incidentId))
+  if (unique.length)
+    await tx.insert(incidentLinks).values(unique.map((relatedIncidentId) => ({ incidentId, relatedIncidentId })))
+}
+
+/** Gắn lại danh sách sự cố cũ để tham khảo cho một sự cố đã có. */
+export async function setIncidentLinks(db: DB, ctx: AccessContext, id: string, input: unknown): Promise<void> {
+  const ids = parse(linkIds, input)
+  await db.transaction(async (tx) => {
+    const row = await load(tx, ctx, id)
+    await replaceLinks(tx, ctx, id, ids)
+    await recordAudit(tx, ctx, {
+      action: 'update',
+      entity: 'incident',
+      entityId: id,
+      facilityId: row.facilityId,
+      summary: `Gắn ${ids.length} sự cố cũ vào: ${row.title}`,
+    })
+  })
+}
+
+/** Sự cố cũ đã gắn vào một sự cố (chỉ trả những sự cố trong phạm vi người dùng), mới nhất trước. */
+export async function listIncidentLinks(db: DB, ctx: AccessContext, id: string) {
+  await load(db, ctx, id)
+  const rows = await db
+    .select({
+      id: incidents.id,
+      title: incidents.title,
+      status: incidents.status,
+      facilityId: incidents.facilityId,
+      roomId: incidents.roomId,
+      createdAt: incidents.createdAt,
+    })
+    .from(incidentLinks)
+    .innerJoin(incidents, eq(incidents.id, incidentLinks.relatedIncidentId))
+    .where(eq(incidentLinks.incidentId, id))
+    .orderBy(desc(incidents.createdAt))
+  const scope = facilityScope(ctx)
+  return scope === 'all' ? rows : rows.filter((r) => scope.includes(r.facilityId))
+}
+
 export async function createIncident(db: DB, ctx: AccessContext, input: unknown): Promise<Incident> {
   const data = parse(createSchema, input)
   return db.transaction(async (tx) => {
@@ -122,6 +193,7 @@ export async function createIncident(db: DB, ctx: AccessContext, input: unknown)
         reportedBy: ctx.userId,
       })
       .returning()
+    await replaceLinks(tx, ctx, row.id, data.relatedIds)
     await recordAudit(tx, ctx, {
       action: 'create',
       entity: 'incident',

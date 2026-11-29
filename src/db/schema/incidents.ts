@@ -1,5 +1,5 @@
 import type { IncidentStatus } from '@/domain/statuses'
-import { boolean, index, integer, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
+import { boolean, index, integer, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 import { assets } from './assets'
 import { facilities, rooms } from './facilities'
 
@@ -26,4 +26,22 @@ export const incidents = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('incidents_facility_idx').on(t.facilityId), index('incidents_asset_idx').on(t.assetId)],
+)
+
+/** Sự cố cũ gắn vào một sự cố để tham khảo (không ràng buộc nghiệp vụ). Xoá sự cố nào thì liên kết theo sự cố đó mất. */
+export const incidentLinks = pgTable(
+  'incident_links',
+  {
+    incidentId: uuid('incident_id')
+      .notNull()
+      .references(() => incidents.id, { onDelete: 'cascade' }),
+    relatedIncidentId: uuid('related_incident_id')
+      .notNull()
+      .references(() => incidents.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.incidentId, t.relatedIncidentId] }),
+    index('incident_links_related_idx').on(t.relatedIncidentId),
+  ],
 )

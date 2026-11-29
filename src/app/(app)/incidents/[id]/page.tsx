@@ -6,8 +6,10 @@ import { formatVND } from '@/domain/money'
 import { FileUpload } from '@/modules/platform/ui'
 import { orNotFound } from '@/lib/or-not-found'
 import { listFiles, getAccessContext } from '@/modules/platform'
-import { getIncident } from '@/modules/leasing'
-import { roomCodesByIds } from '@/modules/facilities'
+import { getIncident, listIncidents, listIncidentLinks } from '@/modules/leasing'
+import { IncidentLinks } from '@/modules/leasing/ui'
+import { formatDateVN } from '@/domain/dates'
+import { listFacilities, roomCodesByIds } from '@/modules/facilities'
 import { userNamesByIds } from '@/modules/users'
 
 export default async function IncidentPage({ params }: { params: Promise<{ id: string }> }) {
@@ -16,6 +18,46 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
   const inc = await orNotFound(getIncident(db, ctx, id))
   const photos = await listFiles(db, ctx, 'incident_photo', id)
   const roomCode = inc.roomId ? (await roomCodesByIds(db, ctx, [inc.roomId])).get(inc.roomId) : undefined
+  const [facilities, all, links] = await Promise.all([
+    listFacilities(db, ctx),
+    listIncidents(db, ctx, {}),
+    listIncidentLinks(db, ctx, id),
+  ])
+  const roomCodes = await roomCodesByIds(
+    db,
+    ctx,
+    all.map((i) => i.roomId).filter((x): x is string => !!x),
+  )
+  const candidates = all
+    .filter((i) => i.id !== id)
+    .slice(0, 300)
+    .map((i) => ({
+      id: i.id,
+      title: i.title,
+      status: INCIDENT_STATUS_LABELS[i.status as IncidentStatus] ?? i.status,
+      place: [
+        facilities.find((f) => f.id === i.facilityId)?.name,
+        i.roomId ? `Phòng ${roomCodes.get(i.roomId) ?? ''}` : undefined,
+        formatDateVN(i.createdAt.toISOString().slice(0, 10)),
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    }))
+  // Sự cố đã gắn nhưng nằm ngoài 300 sự cố gần nhất vẫn phải hiện đúng trong danh sách
+  for (const l of links)
+    if (!candidates.some((c) => c.id === l.id))
+      candidates.push({
+        id: l.id,
+        title: l.title,
+        status: INCIDENT_STATUS_LABELS[l.status as IncidentStatus] ?? l.status,
+        place: [
+          facilities.find((f) => f.id === l.facilityId)?.name,
+          l.roomId ? `Phòng ${roomCodes.get(l.roomId) ?? ''}` : undefined,
+          formatDateVN(l.createdAt.toISOString().slice(0, 10)),
+        ]
+          .filter(Boolean)
+          .join(' · '),
+      })
   const assigneeName = inc.assigneeId
     ? (await userNamesByIds(db, ctx, [inc.assigneeId])).get(inc.assigneeId)
     : undefined
@@ -28,6 +70,8 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
       <dl className="grid grid-cols-2 gap-3 rounded-lg border bg-card p-4 text-sm">
         <dt className="text-muted-foreground">Trạng thái</dt>
         <dd>{INCIDENT_STATUS_LABELS[inc.status as IncidentStatus]}</dd>
+        <dt className="text-muted-foreground">Toà</dt>
+        <dd>{facilities.find((f) => f.id === inc.facilityId)?.name ?? '—'}</dd>
         <dt className="text-muted-foreground">Phòng</dt>
         <dd>{roomCode ?? '—'}</dd>
         <dt className="text-muted-foreground">Người xử lý</dt>
@@ -40,6 +84,7 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
         <dt className="text-muted-foreground">Mô tả</dt>
         <dd>{inc.description || '—'}</dd>
       </dl>
+      <IncidentLinks incidentId={id} linkedIds={links.map((l) => l.id)} candidates={candidates} />
       <div className="flex flex-wrap gap-2">
         {photos.map((p) => (
           <a key={p.id} href={`/api/files/${p.id}`} className="underline text-sm">
