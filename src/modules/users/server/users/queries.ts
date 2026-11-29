@@ -1,5 +1,5 @@
 import { asc, inArray } from 'drizzle-orm'
-import { userProfiles, userFacilities, userPermissions, facilities } from '@/db'
+import { roles, userProfiles, userFacilities, userPermissions, facilities } from '@/db'
 import type { DB } from '@/db/client'
 import { assertCan, type AccessContext, type Permission } from '@/domain/access'
 
@@ -11,19 +11,32 @@ export type UserRow = {
   facilityIds: string[]
   facilityNames: string[]
   permissions: Permission[]
+  isAdmin: boolean
+  roleId: string | null
+  roleName: string | null
+  /** Đã gán vai trò thường nhưng quyền hiện tại khác mẫu của vai trò. */
+  roleModified: boolean
 }
 
 export async function listUsers(db: DB, ctx: AccessContext): Promise<UserRow[]> {
   assertCan(ctx, 'users')
-  const [users, uf, up, facs] = await Promise.all([
+  const [users, uf, up, facs, roleRows] = await Promise.all([
     db.select().from(userProfiles).orderBy(asc(userProfiles.fullName)),
     db.select().from(userFacilities),
     db.select().from(userPermissions),
     db.select().from(facilities),
+    db.select().from(roles),
   ])
+  const roleById = new Map(roleRows.map((r) => [r.id, r]))
   const facName = new Map(facs.map((f) => [f.id, f.name]))
   return users.map((u) => {
     const facilityIds = uf.filter((x) => x.userId === u.id).map((x) => x.facilityId)
+    const permissions = up.filter((x) => x.userId === u.id).map((x) => x.permission as Permission)
+    const role = u.roleId ? roleById.get(u.roleId) : undefined
+    const sameSet =
+      role &&
+      role.permissions.length === permissions.length &&
+      role.permissions.every((p) => permissions.includes(p as Permission))
     return {
       id: u.id,
       email: u.email,
@@ -31,7 +44,11 @@ export async function listUsers(db: DB, ctx: AccessContext): Promise<UserRow[]> 
       isActive: u.isActive,
       facilityIds,
       facilityNames: facilityIds.map((id) => facName.get(id) ?? '?'),
-      permissions: up.filter((x) => x.userId === u.id).map((x) => x.permission as Permission),
+      permissions,
+      isAdmin: u.isAdmin,
+      roleId: u.roleId,
+      roleName: role?.name ?? null,
+      roleModified: !!role && !role.isSystem && !sameSet,
     }
   })
 }

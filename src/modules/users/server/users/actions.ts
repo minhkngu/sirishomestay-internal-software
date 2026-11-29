@@ -76,6 +76,8 @@ export async function setUserActive(id: string, active: boolean): Promise<Action
       fullName: user.fullName,
       facilityIds: user.facilityIds,
       permissions: user.permissions,
+      isAdmin: user.isAdmin,
+      roleId: user.roleId,
       isActive: active,
     })
     revalidatePath('/users')

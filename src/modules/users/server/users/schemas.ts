@@ -1,13 +1,28 @@
 import { z } from 'zod'
 import { PERMISSIONS } from '@/domain/access'
 
-export const userInput = z.object({
-  email: z.string().trim().toLowerCase().email('Email không hợp lệ'),
+const accessFields = {
   fullName: z.string().trim().min(1, 'Nhập họ tên'),
   facilityIds: z.array(z.string().uuid()),
-  permissions: z.array(z.enum(PERMISSIONS)).min(1, 'Chọn ít nhất một nhóm quyền'),
-})
+  permissions: z.array(z.enum(PERMISSIONS)),
+  isAdmin: z.boolean().default(false),
+  roleId: z.string().uuid().nullable().default(null),
+}
 
-export const userUpdateInput = userInput.omit({ email: true }).extend({ isActive: z.boolean() })
+/** Người không phải admin phải có ít nhất một quyền. */
+const needsPermission = (v: { isAdmin: boolean; permissions: unknown[] }) => v.isAdmin || v.permissions.length > 0
+const needsPermissionMessage = { message: 'Chọn ít nhất một quyền', path: ['permissions'] }
+
+export const userInput = z
+  .object({ email: z.string().trim().toLowerCase().email('Email không hợp lệ'), ...accessFields })
+  .refine(needsPermission, needsPermissionMessage)
+
+/** Dữ liệu lưu quyền truy cập của người dùng đã có. */
+export const userAccessInput = z
+  .object({ ...accessFields, isActive: z.boolean() })
+  .refine(needsPermission, needsPermissionMessage)
+
+export const userUpdateInput = userAccessInput
 
 export type UserInput = z.infer<typeof userInput>
+export type UserAccessInput = z.infer<typeof userAccessInput>

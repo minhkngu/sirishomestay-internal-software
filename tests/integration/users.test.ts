@@ -4,17 +4,18 @@ import { facilities, userProfiles, auditLogs } from '@/db'
 import { saveUserAccess, listDemoAccounts } from '@/modules/users/server/users/service'
 import { loadAccessContext } from '@/modules/platform'
 import { ForbiddenError, type AccessContext, type Permission } from '@/domain/access'
+import { ValidationError } from '@/domain/errors'
 import { createTestDb } from '../helpers/db'
 import type { DB } from '@/db/client'
 
-function ctxOf(userId: string, perms: Permission[]): AccessContext {
+function ctxOf(userId: string, perms: Permission[], isAdmin = false): AccessContext {
   return {
     userId,
     email: 'a@x.com',
     fullName: 'A',
     permissions: new Set(perms),
     facilityIds: new Set(),
-    isAdmin: perms.includes('settings'),
+    isAdmin,
   }
 }
 
@@ -37,7 +38,7 @@ describe('saveUserAccess', () => {
   })
 
   it('lưu cơ sở và quyền, rồi thay toàn bộ tập cũ', async () => {
-    const admin = ctxOf(adminId, ['settings'])
+    const admin = ctxOf(adminId, [], true)
     await saveUserAccess(db, admin, staffId, {
       fullName: 'Staff',
       facilityIds: [fa, fb],
@@ -70,8 +71,8 @@ describe('saveUserAccess', () => {
     ).rejects.toThrow(ForbiddenError)
   })
 
-  it('admin không tự gỡ quyền settings hoặc tự khoá mình', async () => {
-    const admin = ctxOf(adminId, ['settings'])
+  it('admin không tự bỏ quyền admin hoặc tự khoá mình', async () => {
+    const admin = ctxOf(adminId, [], true)
     await expect(
       saveUserAccess(db, admin, adminId, {
         fullName: 'Admin',
@@ -84,14 +85,15 @@ describe('saveUserAccess', () => {
       saveUserAccess(db, admin, adminId, {
         fullName: 'Admin',
         facilityIds: [],
-        permissions: ['settings'],
+        permissions: [],
+        isAdmin: true,
         isActive: false,
       }),
     ).rejects.toThrow('Không thể tự gỡ quyền quản trị của chính bạn')
   })
 
   it('cập nhật tên, trạng thái và ghi nhật ký', async () => {
-    await saveUserAccess(db, ctxOf(adminId, ['settings']), staffId, {
+    await saveUserAccess(db, ctxOf(adminId, [], true), staffId, {
       fullName: 'Tên Mới',
       facilityIds: [fa],
       permissions: ['meters'],
@@ -102,6 +104,62 @@ describe('saveUserAccess', () => {
     const logs = await db.select().from(auditLogs)
     expect(logs).toHaveLength(1)
     expect(logs[0]).toMatchObject({ action: 'update', entity: 'user', userId: adminId })
+  })
+
+  it('có quyền Xoá mà thiếu quyền Dùng thì bị từ chối', async () => {
+    await expect(
+      saveUserAccess(db, ctxOf(adminId, [], true), staffId, {
+        fullName: 'S',
+        facilityIds: [],
+        permissions: ['cashbook_delete'],
+        isActive: true,
+      }),
+    ).rejects.toThrow(ValidationError)
+  })
+
+  it('người có quyền users không cấp được quyền mình không có, không đặt được admin', async () => {
+    const manager = ctxOf(adminId, ['users', 'invoices'])
+    const base = { fullName: 'S', facilityIds: [], isActive: true }
+    await expect(
+      saveUserAccess(db, manager, staffId, { ...base, permissions: ['invoices', 'invoices_delete'] }),
+    ).rejects.toThrow(ForbiddenError)
+    await expect(saveUserAccess(db, manager, staffId, { ...base, permissions: ['invoices'] })).resolves.toBeUndefined()
+    await expect(
+      saveUserAccess(db, manager, staffId, { ...base, permissions: ['invoices'], isAdmin: true }),
+    ).rejects.toThrow(ForbiddenError)
+  })
+
+  it('người không phải admin không sửa được admin', async () => {
+    await db.update(userProfiles).set({ isAdmin: true }).where(eq(userProfiles.id, staffId))
+    await expect(
+      saveUserAccess(db, ctxOf(adminId, ['users', 'invoices']), staffId, {
+        fullName: 'S',
+        facilityIds: [],
+        permissions: ['invoices'],
+        isActive: true,
+      }),
+    ).rejects.toThrow(ForbiddenError)
+  })
+
+  it('đặt isAdmin thì xoá hết dòng quyền và cơ sở', async () => {
+    const admin = ctxOf(adminId, [], true)
+    await saveUserAccess(db, admin, staffId, {
+      fullName: 'S',
+      facilityIds: [fa],
+      permissions: ['invoices'],
+      isActive: true,
+    })
+    await saveUserAccess(db, admin, staffId, {
+      fullName: 'S',
+      facilityIds: [fa],
+      permissions: ['invoices'],
+      isAdmin: true,
+      isActive: true,
+    })
+    const c = await loadAccessContext(db, staffId)
+    expect(c!.isAdmin).toBe(true)
+    expect(c!.permissions.size).toBe(0)
+    expect(c!.facilityIds.size).toBe(0)
   })
 
   it('listDemoAccounts chỉ trả tài khoản mẫu đang hoạt động', async () => {
