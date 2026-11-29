@@ -4,7 +4,8 @@ import { useMemo, useState } from 'react'
 import { Input } from '@/components/ui/input'
 import { FacilityFilter } from '@/components/list/facility-filter'
 import { ParamChips } from '@/components/list/param-chips'
-import { useFacilitySelection, useListParam } from '@/components/list/use-list-params'
+import { setListParams, useFacilitySelection, useListParam } from '@/components/list/use-list-params'
+import { OptionSelect } from '@/components/option-select'
 import { IncidentBoard, type BoardItem } from './incident-board'
 
 export type IncidentItem = BoardItem & { facilityId: string; assigneeId: string | null }
@@ -49,32 +50,36 @@ export function IncidentList({
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
-        <ParamChips
-          param="mine"
-          defaultValue=""
-          items={[
-            { value: '', label: 'Tất cả' },
-            { value: '1', label: 'Việc của tôi' },
-          ]}
-        />
-        <FacilityFilter facilities={facilities} />
-        <ParamChips
-          param="prio"
-          defaultValue=""
-          items={[
-            { value: '', label: 'Mọi mức độ' },
-            { value: 'high', label: 'Cao' },
-            { value: 'normal', label: 'Bình thường' },
-            { value: 'low', label: 'Thấp' },
-          ]}
-        />
         <Input
           aria-label="Tìm sự cố"
           placeholder="Tìm tiêu đề, phòng, tài sản"
-          className="w-full sm:w-64"
+          className="order-first w-full sm:order-none sm:w-64"
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
+        <FacilityFilter facilities={facilities} />
+        <OptionSelect
+          ariaLabel="Lọc theo mức độ"
+          className="w-full sm:w-44"
+          value={prio}
+          onValueChange={(v) => setListParams({ prio: v || null })}
+          options={[
+            { value: '', label: 'Mọi mức độ' },
+            { value: 'high', label: 'Mức độ cao' },
+            { value: 'normal', label: 'Bình thường' },
+            { value: 'low', label: 'Mức độ thấp' },
+          ]}
+        />
+        <div className="sm:ml-auto">
+          <ParamChips
+            param="mine"
+            defaultValue=""
+            items={[
+              { value: '', label: 'Tất cả' },
+              { value: '1', label: 'Việc của tôi' },
+            ]}
+          />
+        </div>
       </div>
       <IncidentBoard items={shown} />
     </>

@@ -1,14 +1,14 @@
 'use client'
 
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useTransition } from 'react'
+import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { Boxes, CheckCircle2, Home, Link2, User, Wrench } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { INCIDENT_PRIORITY_LABELS, INCIDENT_STATUS_LABELS } from '@/domain/incident-labels'
 import { cn } from '@/lib/utils'
 import { setIncidentStatusAction } from '../../server/incidents/actions'
+import { IncidentDialog } from './incident-dialog'
 
 export type BoardItem = {
   id: string
@@ -45,6 +45,7 @@ const PRIORITY_CONFIG: Record<string, { label: string; badge: string }> = {
 export function IncidentBoard({ items }: { items: BoardItem[] }) {
   const router = useRouter()
   const [pending, start] = useTransition()
+  const [openId, setOpenId] = useState<string | null>(null)
 
   return (
     <div className="grid gap-4 md:grid-cols-3">
@@ -68,12 +69,13 @@ export function IncidentBoard({ items }: { items: BoardItem[] }) {
                     className="space-y-2.5 rounded-xl border border-border/80 bg-card p-3.5 transition-colors hover:border-border"
                   >
                     <div>
-                      <Link
-                        className="font-semibold text-sm text-foreground transition-colors hover:text-primary hover:underline underline-offset-4 decoration-primary/40 block"
-                        href={`/incidents/${i.id}`}
+                      <button
+                        type="button"
+                        className="font-semibold text-sm text-foreground transition-colors hover:text-primary hover:underline underline-offset-4 decoration-primary/40 block text-left"
+                        onClick={() => setOpenId(i.id)}
                       >
                         {i.title}
-                      </Link>
+                      </button>
 
                       <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                         <span className="inline-flex items-center gap-1 rounded-md bg-muted/60 px-2 py-0.5 text-[11px] font-medium text-foreground">
@@ -153,6 +155,7 @@ export function IncidentBoard({ items }: { items: BoardItem[] }) {
           </section>
         )
       })}
+      {openId && <IncidentDialog id={openId} onClose={() => setOpenId(null)} />}
     </div>
   )
 }

@@ -187,6 +187,7 @@ export async function getIncidentPeek(db: DB, ctx: AccessContext, id: string) {
     assetLabel: asset ? `${asset.code} · ${asset.name}` : null,
     assigneeName: assignee?.name ?? null,
     photos: photos.map((p) => ({ id: p.id, name: p.name })),
+    links: (await listIncidentLinks(db, ctx, id)).map((l) => ({ id: l.id, title: l.title, status: l.status })),
   }
 }
 
