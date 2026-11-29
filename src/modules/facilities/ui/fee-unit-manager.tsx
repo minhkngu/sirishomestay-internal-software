@@ -24,32 +24,24 @@ export function FeeUnitManager({ units, usage }: { units: Unit[]; usage: Record<
   const [deleting, setDeleting] = useState<Unit | null>(null)
 
   return (
-    <section aria-label="Đơn vị tính" className="space-y-2.5 rounded-xl border border-border/80 bg-card p-3.5">
-      <div className="flex items-center justify-between gap-2">
-        <div>
-          <h3 className="text-sm font-semibold">Đơn vị tính</h3>
-          <p className="text-xs text-muted-foreground">
-            Dùng cho loại phí bên dưới. Đơn vị đang được dùng thì không xoá được.
-          </p>
-        </div>
-        <Button type="button" variant="outline" size="sm" aria-haspopup="dialog" onClick={() => setAdding(true)}>
-          <Plus className="size-3.5" />
-          Thêm đơn vị
-        </Button>
-      </div>
+    <section
+      aria-label="Đơn vị tính"
+      className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-border/70 bg-card px-4 py-3"
+    >
+      <h3 className="w-full text-[13px] font-semibold sm:w-auto">Đơn vị tính</h3>
       {units.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Chưa có đơn vị tính.</p>
+        <span className="text-sm text-muted-foreground">Chưa có đơn vị. Thêm đơn vị trước khi tạo loại phí.</span>
       ) : (
-        <ul className="flex flex-wrap gap-2">
+        <ul className="flex w-full flex-wrap items-center gap-1.5 sm:w-auto sm:flex-1">
           {units.map((u) => {
             const used = usage[u.id] ?? 0
             return (
               <li
                 key={u.id}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-border/80 bg-muted/30 py-1 pl-2.5 pr-1 text-sm"
+                className="inline-flex items-center gap-1 rounded-lg border border-border/70 py-0.5 pl-2.5 pr-0.5 text-sm"
               >
                 <span className="font-medium">{u.name}</span>
-                <span className="text-xs tabular-nums text-muted-foreground">{used} loại phí</span>
+                <span className="text-xs tabular-nums text-muted-foreground">{used}</span>
                 <Button
                   type="button"
                   variant="ghost"
@@ -80,6 +72,10 @@ export function FeeUnitManager({ units, usage }: { units: Unit[]; usage: Record<
           })}
         </ul>
       )}
+      <Button type="button" variant="outline" size="sm" aria-haspopup="dialog" onClick={() => setAdding(true)}>
+        <Plus className="size-3.5" />
+        Thêm đơn vị
+      </Button>
       <Msg error={deleteRun.error} ok={deleteRun.ok ?? addRun.ok ?? editRun.ok} />
 
       <FormDialog

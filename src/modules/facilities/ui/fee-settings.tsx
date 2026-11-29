@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { FormDialog } from '@/components/form-dialog'
 import { Button } from '@/components/ui/button'
-import { FeeTypeCard } from './fee-type-card'
+import { FeeList } from './fee-list'
 import { FeeTypeForm } from './fee-type-form'
 import { FeeUnitManager } from './fee-unit-manager'
 import { Msg, useRun } from '@/components/use-run'
@@ -71,19 +71,7 @@ export function FeeSettings({ facilities, units, feeTypes, prices, defaults }: P
         />
       </FormDialog>
 
-      <div className="space-y-3">
-        {active.map((fee) => (
-          <FeeTypeCard
-            key={fee.id}
-            fee={fee}
-            unitName={unitNameById.get(fee.unitId) ?? ''}
-            units={units}
-            facilities={facilities}
-            defaultFacilityIds={facilities.filter((f) => defaults[f.id]?.includes(fee.id)).map((f) => f.id)}
-            prices={prices[fee.id] ?? {}}
-          />
-        ))}
-      </div>
+      <FeeList fees={active} units={units} facilities={facilities} defaults={defaults} prices={prices} />
 
       {archived.length > 0 && (
         <details className="rounded-md border bg-card p-3">
