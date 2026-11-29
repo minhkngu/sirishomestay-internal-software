@@ -18,7 +18,6 @@ export function ManualTaskDialog({
   facilities,
   rooms,
   activeStays,
-  assignees,
   defaultDate,
   defaultFacilityId,
 }: {
@@ -27,7 +26,6 @@ export function ManualTaskDialog({
   facilities: { id: string; name: string }[]
   rooms: { id: string; facilityId: string; code: string }[]
   activeStays: ActiveStayForHousekeeping[]
-  assignees: { id: string; fullName: string }[]
   defaultDate?: string
   defaultFacilityId?: string
 }) {
@@ -38,7 +36,6 @@ export function ManualTaskDialog({
   const facRooms = useMemo(() => rooms.filter((r) => r.facilityId === facilityId), [rooms, facilityId])
   const [roomId, setRoomId] = useState(() => rooms.find((r) => r.facilityId === initialFacilityId)?.id ?? '')
   const [scheduledDate, setScheduledDate] = useState(defaultDate ?? todayVN())
-  const [assignedTo, setAssignedTo] = useState('unassigned')
   const [note, setNote] = useState('')
 
   const stayLabel = (s: ActiveStayForHousekeeping) => `${s.guestName}${s.guestContact ? ` · ${s.guestContact}` : ''}`
@@ -57,7 +54,6 @@ export function ManualTaskDialog({
         roomId,
         stayId: stayId === 'none' ? null : stayId,
         scheduledDate,
-        assignedTo: assignedTo === 'unassigned' ? null : assignedTo,
         note,
       })
       if (res.ok) {
@@ -131,30 +127,6 @@ export function ManualTaskDialog({
               {activeStays.map((s) => (
                 <SelectItem key={s.id} value={s.id}>
                   {stayLabel(s)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
-        <div className="space-y-1.5">
-          <Label>Nhân viên phụ trách</Label>
-          <Select
-            value={assignedTo}
-            items={[
-              { value: 'unassigned', label: 'Chưa phân công' },
-              ...assignees.map((u) => ({ value: u.id, label: u.fullName })),
-            ]}
-            onValueChange={(v) => setAssignedTo(v ?? 'unassigned')}
-          >
-            <SelectTrigger className="h-9 w-full">
-              <SelectValue placeholder="Chưa phân công" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="unassigned">Chưa phân công</SelectItem>
-              {assignees.map((u) => (
-                <SelectItem key={u.id} value={u.id}>
-                  {u.fullName}
                 </SelectItem>
               ))}
             </SelectContent>

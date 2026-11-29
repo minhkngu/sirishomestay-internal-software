@@ -22,11 +22,9 @@ export function HousekeepingPage({
   initialTab,
   tasks,
   tomorrowDate,
-  tomorrowTemplate,
   tomorrowItems,
   facilities,
   rooms,
-  assignees,
   activeStays,
   canClean,
 }: {
@@ -34,11 +32,11 @@ export function HousekeepingPage({
   initialTab: 'calendar' | 'tomorrow'
   tasks: HousekeepingTaskItem[]
   tomorrowDate: string
-  tomorrowTemplate: string
+  tomorrowTemplate?: string
   tomorrowItems: HousekeepingTaskItem[]
   facilities: { id: string; code: string; name: string }[]
   rooms: { id: string; facilityId: string; code: string }[]
-  assignees: { id: string; fullName: string }[]
+  assignees?: { id: string; fullName: string }[]
   activeStays: ActiveStayForHousekeeping[]
   canClean: boolean
 }) {
@@ -66,7 +64,6 @@ export function HousekeepingPage({
 
   const [facilityId, setFacilityId] = useState('all')
   const [status, setStatus] = useState<'all' | HousekeepingStatus>('all')
-  const [assignedTo, setAssignedTo] = useState('all')
   const [selectedTask, setSelectedTask] = useState<HousekeepingTaskItem | null>(null)
   const [manualOpen, setManualOpen] = useState(false)
   const [manualDefaultDate, setManualDefaultDate] = useState<string | undefined>(undefined)
@@ -76,10 +73,9 @@ export function HousekeepingPage({
     return localTasks.filter((t) => {
       if (facilityId !== 'all' && t.facilityId !== facilityId) return false
       if (status !== 'all' && t.status !== status) return false
-      if (assignedTo !== 'all' && t.assignedTo !== assignedTo) return false
       return true
     })
-  }, [localTasks, facilityId, status, assignedTo])
+  }, [localTasks, facilityId, status])
 
   const filteredTomorrow = useMemo(() => {
     return tomorrowItems.filter((t) => facilityId === 'all' || t.facilityId === facilityId)
@@ -204,27 +200,6 @@ export function HousekeepingPage({
                   ))}
                 </SelectContent>
               </Select>
-
-              <Select
-                value={assignedTo}
-                items={[
-                  { value: 'all', label: 'Tất cả nhân viên' },
-                  ...assignees.map((u) => ({ value: u.id, label: u.fullName })),
-                ]}
-                onValueChange={(v) => setAssignedTo(v ?? 'all')}
-              >
-                <SelectTrigger className="h-9 w-44">
-                  <SelectValue placeholder="Tất cả nhân viên" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Tất cả nhân viên</SelectItem>
-                  {assignees.map((u) => (
-                    <SelectItem key={u.id} value={u.id}>
-                      {u.fullName}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
             </div>
 
             <div className="flex items-center gap-1.5">
@@ -310,7 +285,7 @@ export function HousekeepingPage({
             </Select>
           </div>
 
-          <TomorrowTab date={tomorrowDate} template={tomorrowTemplate} items={filteredTomorrow} canClean={canClean} />
+          <TomorrowTab date={tomorrowDate} items={filteredTomorrow} canClean={canClean} />
         </TabsContent>
       </Tabs>
 
@@ -321,7 +296,6 @@ export function HousekeepingPage({
         onOpenChange={(o) => {
           if (!o) setSelectedTask(null)
         }}
-        assignees={assignees}
         canClean={canClean}
       />
 
@@ -332,7 +306,6 @@ export function HousekeepingPage({
         facilities={facilities}
         rooms={rooms}
         activeStays={activeStays}
-        assignees={assignees}
         defaultDate={manualDefaultDate}
         defaultFacilityId={facilityId !== 'all' ? facilityId : undefined}
       />
@@ -344,7 +317,6 @@ export function HousekeepingPage({
         facilities={facilities}
         rooms={rooms}
         activeStays={activeStays}
-        assignees={assignees}
       />
     </div>
   )

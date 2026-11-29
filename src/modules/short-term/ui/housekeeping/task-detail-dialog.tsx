@@ -6,7 +6,6 @@ import { AlertTriangle, ExternalLink, Trash2 } from 'lucide-react'
 import { FormDialog } from '@/components/form-dialog'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { Msg, useRun } from '@/components/use-run'
 import { formatDateVN } from '@/domain/dates'
@@ -18,18 +17,15 @@ export function TaskDetailDialog({
   task,
   open,
   onOpenChange,
-  assignees,
   canClean,
 }: {
   task: HousekeepingTaskItem | null
   open: boolean
   onOpenChange: (open: boolean) => void
-  assignees: { id: string; fullName: string }[]
   canClean: boolean
 }) {
   const { pending, error, run } = useRun()
   const [status, setStatus] = useState<HousekeepingStatus>(task?.status ?? 'pending')
-  const [assignedTo, setAssignedTo] = useState<string>(task?.assignedTo ?? 'unassigned')
   const [note, setNote] = useState(task?.note ?? '')
 
   if (!task) return null
@@ -39,7 +35,6 @@ export function TaskDetailDialog({
     const payload: Record<string, unknown> = { taskId: task.id, note }
     if (canClean) {
       payload.status = status
-      payload.assignedTo = assignedTo === 'unassigned' ? null : assignedTo
     } else if (status !== 'done') {
       payload.status = status
     }
@@ -126,32 +121,6 @@ export function TaskDetailDialog({
             Báo không dọn
           </label>
         </div>
-
-        {canClean && (
-          <div className="space-y-1.5">
-            <Label>Nhân viên phụ trách</Label>
-            <Select
-              value={assignedTo}
-              items={[
-                { value: 'unassigned', label: 'Chưa phân công' },
-                ...assignees.map((u) => ({ value: u.id, label: u.fullName })),
-              ]}
-              onValueChange={(v) => setAssignedTo(v ?? 'unassigned')}
-            >
-              <SelectTrigger className="h-9 w-full">
-                <SelectValue placeholder="Chưa phân công" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="unassigned">Chưa phân công</SelectItem>
-                {assignees.map((u) => (
-                  <SelectItem key={u.id} value={u.id}>
-                    {u.fullName}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        )}
 
         <div className="space-y-1.5">
           <Label>Ghi chú</Label>

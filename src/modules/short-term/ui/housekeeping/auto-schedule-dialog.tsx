@@ -19,14 +19,12 @@ export function AutoScheduleDialog({
   facilities,
   rooms,
   activeStays,
-  assignees,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   facilities: { id: string; name: string }[]
   rooms: { id: string; facilityId: string; code: string }[]
   activeStays: ActiveStayForHousekeeping[]
-  assignees: { id: string; fullName: string }[]
 }) {
   const { pending, error, run } = useRun()
   const today = todayVN()
@@ -37,7 +35,6 @@ export function AutoScheduleDialog({
   const [roomId, setRoomId] = useState(facRooms[0]?.id ?? '')
   const [checkInDate, setCheckInDate] = useState(today)
   const [checkOutDate, setCheckOutDate] = useState(addDays(today, 9))
-  const [assignedTo, setAssignedTo] = useState('unassigned')
   const [note, setNote] = useState('')
 
   const selectedStay = useMemo(
@@ -82,7 +79,6 @@ export function AutoScheduleDialog({
         roomId,
         checkInDate,
         checkOutDate,
-        assignedTo: assignedTo === 'unassigned' ? null : assignedTo,
         note,
       })
       if (res.ok) {
@@ -187,30 +183,6 @@ export function AutoScheduleDialog({
           ) : (
             <span>Không có ngày dọn mới nào cần tạo (đã đủ lịch hoặc thời gian ở ≤ 4 ngày).</span>
           )}
-        </div>
-
-        <div className="space-y-1.5">
-          <Label>Nhân viên phụ trách</Label>
-          <Select
-            value={assignedTo}
-            items={[
-              { value: 'unassigned', label: 'Chưa phân công' },
-              ...assignees.map((u) => ({ value: u.id, label: u.fullName })),
-            ]}
-            onValueChange={(v) => setAssignedTo(v ?? 'unassigned')}
-          >
-            <SelectTrigger className="h-9 w-full">
-              <SelectValue placeholder="Chưa phân công" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="unassigned">Chưa phân công</SelectItem>
-              {assignees.map((u) => (
-                <SelectItem key={u.id} value={u.id}>
-                  {u.fullName}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
         </div>
 
         <div className="space-y-1.5">

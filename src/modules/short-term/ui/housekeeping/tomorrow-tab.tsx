@@ -1,164 +1,282 @@
 'use client'
 
 import { useState } from 'react'
-import Link from 'next/link'
-import { AlertTriangle, Check, Copy, ExternalLink } from 'lucide-react'
-import { EmptyState } from '@/components/list/empty-state'
-import { Button } from '@/components/ui/button'
+import { AlertTriangle, CalendarCheck2, CheckCircle2, Clock, XCircle } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { Msg, useRun } from '@/components/use-run'
 import { formatDateVN } from '@/domain/dates'
-import { deleteHousekeepingTaskAction, updateHousekeepingTaskAction } from '../../actions'
-import { CONTACT_CHANNEL_LABELS, type ContactChannel } from '../../domain/constants'
-import { renderHousekeepingMessage } from '../../domain/housekeeping-schedule'
+import { cn } from '@/lib/utils'
+import { updateHousekeepingTaskAction } from '../../actions'
+import { HOUSEKEEPING_STATUS_LABELS, type HousekeepingStatus } from '../../domain/constants'
 import type { HousekeepingTaskItem } from '../../index'
+
+const STATUS_BADGE_STYLE: Record<HousekeepingStatus, string> = {
+  pending: 'border-amber-200 bg-amber-50 text-amber-800',
+  done: 'border-emerald-200 bg-emerald-50 text-emerald-800',
+  declined: 'border-slate-200 bg-slate-100 text-slate-600',
+}
 
 export function TomorrowTab({
   date,
-  template,
   items,
   canClean,
 }: {
   date: string
-  template: string
   items: HousekeepingTaskItem[]
   canClean: boolean
 }) {
-  const { pending, error, run } = useRun()
-  const [copiedId, setCopiedId] = useState<string | null>(null)
-  const [notes, setNotes] = useState<Record<string, string>>({})
+  const { error, run } = useRun()
+  const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({})
 
-  async function copyMessage(item: HousekeepingTaskItem) {
-    const text = renderHousekeepingMessage(template, {
-      roomCode: item.roomCode,
-      guestName: item.guestName ?? '',
-      cleaningDate: date,
-    })
-    await navigator.clipboard.writeText(text)
-    setCopiedId(item.id)
-    setTimeout(() => setCopiedId((cur) => (cur === item.id ? null : cur)), 2000)
+  const pendingCount = items.filter((i) => i.status === 'pending').length
+  const doneCount = items.filter((i) => i.status === 'done').length
+  const declinedCount = items.filter((i) => i.status === 'declined').length
+
+  function getNoteValue(item: HousekeepingTaskItem) {
+    return noteDrafts[item.id] ?? item.note ?? ''
+  }
+
+  function saveNote(item: HousekeepingTaskItem) {
+    const next = getNoteValue(item).trim()
+    if (next === (item.note ?? '')) return
+    run(() => updateHousekeepingTaskAction({ taskId: item.id, note: next }))
+  }
+
+  function toggleDeclined(item: HousekeepingTaskItem, checked: boolean) {
+    run(() =>
+      updateHousekeepingTaskAction({
+        taskId: item.id,
+        status: checked ? 'declined' : 'pending',
+      }),
+    )
+  }
+
+  function toggleDone(item: HousekeepingTaskItem, checked: boolean) {
+    run(() =>
+      updateHousekeepingTaskAction({
+        taskId: item.id,
+        status: checked ? 'done' : 'pending',
+      }),
+    )
   }
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
-        <span>
-          Danh sách phòng có lịch dọn ngày mai (<strong className="text-foreground">{formatDateVN(date)}</strong>)
-        </span>
-        <span>{items.length} phòng</span>
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/70 bg-card px-4 py-3">
+        <div className="flex items-center gap-2.5">
+          <div className="flex size-9 items-center justify-center rounded-xl bg-muted/60 text-foreground">
+            <CalendarCheck2 className="size-4" />
+          </div>
+          <div>
+            <p className="text-sm font-semibold">Lịch dọn ngày mai · {formatDateVN(date)}</p>
+            <p className="text-xs text-muted-foreground">
+              {items.length > 0 ? `${items.length} phòng trong lịch dọn` : 'Không có phòng cần dọn'}
+            </p>
+          </div>
+        </div>
+
+        {items.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 font-medium text-amber-800">
+              <Clock className="size-3.5" />
+              Chờ dọn: {pendingCount}
+            </span>
+            <span className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 font-medium text-emerald-800">
+              <CheckCircle2 className="size-3.5" />
+              Đã dọn: {doneCount}
+            </span>
+            {declinedCount > 0 && (
+              <span className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-100 px-2.5 py-1 font-medium text-slate-600">
+                <XCircle className="size-3.5" />
+                Không dọn: {declinedCount}
+              </span>
+            )}
+          </div>
+        )}
       </div>
 
       <Msg error={error} ok={null} />
 
       {items.length === 0 ? (
-        <EmptyState title="Không có lịch dọn ngày mai" />
+        <div className="flex flex-col items-center justify-center rounded-2xl border border-border/70 bg-card px-6 py-12 text-center">
+          <CalendarCheck2 className="mb-2 size-8 text-muted-foreground/50" />
+          <p className="text-sm font-medium text-foreground">Ngày mai chưa có phòng nào cần dọn</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Tạo lịch dọn tự động hoặc thêm lịch dọn thủ công ở phía trên nếu cần.
+          </p>
+        </div>
       ) : (
-        <div className="space-y-3">
-          {items.map((item) => {
-            const noteValue = notes[item.id] ?? item.note
-            return (
-              <div key={item.id} className="space-y-3 rounded-2xl border border-border/70 bg-card p-4">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-semibold">
-                        Phòng {item.roomCode} · {item.facilityName}
-                      </span>
-                      {item.guestName && (
-                        <span className="text-sm text-muted-foreground">
-                          ·{' '}
-                          {item.canViewGuest && item.stayId ? (
-                            <Link
-                              href={`/short-term-guests/${item.stayId}`}
-                              className="inline-flex items-center gap-1 text-primary hover:underline"
-                            >
-                              {item.guestName} <ExternalLink className="size-3" />
-                            </Link>
-                          ) : (
-                            item.guestName
+        <>
+          {/* Desktop table */}
+          <div className="hidden overflow-hidden rounded-2xl border border-border/70 bg-card lg:block">
+            <table className="w-full text-sm">
+              <thead className="border-b border-border/70 bg-muted/30 text-left text-[13px] font-medium lowercase text-muted-foreground">
+                <tr>
+                  <th className="px-4 py-2.5 font-medium">phòng</th>
+                  <th className="px-4 py-2.5 font-medium">khách</th>
+                  <th className="px-4 py-2.5 font-medium">trạng thái</th>
+                  <th className="px-4 py-2.5 font-medium">ghi chú</th>
+                  {canClean && <th className="px-4 py-2.5 text-right font-medium">thao tác</th>}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/70">
+                {items.map((item) => (
+                  <tr
+                    key={item.id}
+                    className={cn(
+                      'transition-colors hover:bg-muted/20',
+                      item.status === 'declined' && 'bg-muted/10 text-muted-foreground',
+                    )}
+                  >
+                    <td className="px-4 py-3 align-middle">
+                      <div className="flex items-center gap-2">
+                        <Badge variant="outline" className="rounded-md font-medium">
+                          {item.facilityCode}
+                        </Badge>
+                        <span className="font-semibold text-foreground">P.{item.roomCode}</span>
+                        {item.staleRoomChangeWarning && (
+                          <span
+                            title={`Khách đã đổi sang P.${item.staleRoomChangeWarning.newRoomCode}`}
+                            className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-[11px] font-medium text-rose-700"
+                          >
+                            <AlertTriangle className="size-3" />
+                            Đổi sang P.{item.staleRoomChangeWarning.newRoomCode}
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 align-middle">
+                      {item.guestName ? (
+                        <div className="leading-snug">
+                          <p className="font-medium text-foreground">{item.guestName}</p>
+                          {item.contactHandle && (
+                            <p className="text-xs tabular-nums text-muted-foreground">{item.contactHandle}</p>
                           )}
+                        </div>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">Không gắn khách</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 align-middle">
+                      <Badge
+                        variant="outline"
+                        className={cn('rounded-md font-medium', STATUS_BADGE_STYLE[item.status])}
+                      >
+                        {HOUSEKEEPING_STATUS_LABELS[item.status]}
+                      </Badge>
+                    </td>
+                    <td className="w-[34%] px-4 py-3 align-middle">
+                      <Input
+                        value={getNoteValue(item)}
+                        onChange={(e) => setNoteDrafts((d) => ({ ...d, [item.id]: e.target.value }))}
+                        onBlur={() => saveNote(item)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.currentTarget.blur()
+                          }
+                        }}
+                        placeholder="Thêm ghi chú dọn phòng…"
+                        className="h-8 text-sm"
+                      />
+                    </td>
+                    {canClean && (
+                      <td className="px-4 py-3 align-middle">
+                        <div className="flex items-center justify-end gap-4">
+                          <Label className="flex cursor-pointer items-center gap-1.5 text-xs font-normal whitespace-nowrap">
+                            <Checkbox
+                              checked={item.status === 'declined'}
+                              onCheckedChange={(v) => toggleDeclined(item, Boolean(v))}
+                            />
+                            Không dọn
+                          </Label>
+                          <Label className="flex cursor-pointer items-center gap-1.5 text-xs font-normal whitespace-nowrap">
+                            <Checkbox
+                              checked={item.status === 'done'}
+                              onCheckedChange={(v) => toggleDone(item, Boolean(v))}
+                            />
+                            Đã dọn
+                          </Label>
+                        </div>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Mobile cards */}
+          <div className="divide-y divide-border/70 rounded-2xl border border-border/70 bg-card lg:hidden">
+            {items.map((item) => (
+              <div key={item.id} className={cn('space-y-2.5 p-3.5', item.status === 'declined' && 'bg-muted/10')}>
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Badge variant="outline" className="rounded-md font-medium">
+                        {item.facilityCode}
+                      </Badge>
+                      <span className="text-sm font-semibold">P.{item.roomCode}</span>
+                      {item.staleRoomChangeWarning && (
+                        <span className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-[11px] font-medium text-rose-700">
+                          <AlertTriangle className="size-3" />
+                          Đổi P.{item.staleRoomChangeWarning.newRoomCode}
                         </span>
                       )}
                     </div>
-                    {item.contactChannel && (
-                      <div className="mt-0.5 text-xs text-muted-foreground">
-                        {CONTACT_CHANNEL_LABELS[item.contactChannel as ContactChannel] ?? item.contactChannel}
-                        {item.contactHandle ? `: ${item.contactHandle}` : ''}
-                      </div>
-                    )}
+                    <p className="mt-1 truncate text-xs text-muted-foreground">
+                      {item.guestName ? (
+                        <>
+                          {item.guestName}
+                          {item.contactHandle ? ` · ${item.contactHandle}` : ''}
+                        </>
+                      ) : (
+                        'Không gắn khách'
+                      )}
+                    </p>
                   </div>
+                  <Badge variant="outline" className={cn('shrink-0 rounded-md', STATUS_BADGE_STYLE[item.status])}>
+                    {HOUSEKEEPING_STATUS_LABELS[item.status]}
+                  </Badge>
+                </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Button type="button" size="sm" variant="outline" onClick={() => copyMessage(item)}>
-                      {copiedId === item.id ? <Check className="mr-1 size-4" /> : <Copy className="mr-1 size-4" />}
-                      {copiedId === item.id ? 'Đã copy' : 'Copy tin nhắn'}
-                    </Button>
-                    {item.staleRoomChangeWarning && canClean && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="destructive"
-                        disabled={pending}
-                        onClick={() => run(() => deleteHousekeepingTaskAction({ taskId: item.id }))}
-                      >
-                        <AlertTriangle className="mr-1 size-3.5" />
-                        Đổi sang P.{item.staleRoomChangeWarning.newRoomCode} · Xoá lịch cũ
-                      </Button>
-                    )}
+                <Input
+                  value={getNoteValue(item)}
+                  onChange={(e) => setNoteDrafts((d) => ({ ...d, [item.id]: e.target.value }))}
+                  onBlur={() => saveNote(item)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.currentTarget.blur()
+                    }
+                  }}
+                  placeholder="Ghi chú dọn phòng…"
+                  className="h-8 text-sm"
+                />
+
+                {canClean && (
+                  <div className="flex flex-wrap items-center gap-4 pt-0.5">
+                    <Label className="flex cursor-pointer items-center gap-1.5 text-xs font-normal">
+                      <Checkbox
+                        checked={item.status === 'declined'}
+                        onCheckedChange={(v) => toggleDeclined(item, Boolean(v))}
+                      />
+                      Khách báo không dọn
+                    </Label>
+                    <Label className="flex cursor-pointer items-center gap-1.5 text-xs font-normal">
+                      <Checkbox
+                        checked={item.status === 'done'}
+                        onCheckedChange={(v) => toggleDone(item, Boolean(v))}
+                      />
+                      Đã dọn
+                    </Label>
                   </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-4">
-                  <label className="flex items-center gap-2 text-sm">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(item.guestNotifiedAt)}
-                      disabled={pending}
-                      onChange={(e) =>
-                        run(() => updateHousekeepingTaskAction({ taskId: item.id, guestNotified: e.target.checked }))
-                      }
-                    />
-                    Đã thông báo khách
-                  </label>
-                  <label className="flex items-center gap-2 text-sm">
-                    <input
-                      type="checkbox"
-                      checked={item.status === 'declined'}
-                      disabled={pending || (!canClean && item.status === 'done')}
-                      onChange={(e) =>
-                        run(() =>
-                          updateHousekeepingTaskAction({
-                            taskId: item.id,
-                            status: e.target.checked ? 'declined' : 'pending',
-                          }),
-                        )
-                      }
-                    />
-                    Khách báo không dọn
-                  </label>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <Input
-                    value={noteValue}
-                    onChange={(e) => setNotes((prev) => ({ ...prev, [item.id]: e.target.value }))}
-                    placeholder="Ghi chú cho bộ phận buồng phòng (vd: dọn sau 14h, thêm khăn...)"
-                    className="h-9"
-                  />
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={pending || noteValue === item.note}
-                    onClick={() => run(() => updateHousekeepingTaskAction({ taskId: item.id, note: noteValue }))}
-                  >
-                    Lưu ghi chú
-                  </Button>
-                </div>
+                )}
               </div>
-            )
-          })}
-        </div>
+            ))}
+          </div>
+        </>
       )}
     </div>
   )

@@ -7,7 +7,6 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Textarea } from '@/components/ui/textarea'
 import { AmenitySettings, FeeSettings, type AmenityRow } from '@/modules/facilities/ui'
 import { MeterTypeSettings, type MeterTypeRow } from '@/modules/meters/ui'
 import type { CashCategoryRow } from '@/modules/short-term'
@@ -51,7 +50,6 @@ function GeneralTab({ s }: { s: Settings }) {
   const [after, setAfter] = useState(String(s.dueRule.kind === 'days_after_approval' ? s.dueRule.days : 5))
   const [retention, setRetention] = useState(String(s.photoRetentionDays))
   const [hkHour, setHkHour] = useState(String(s.housekeepingReminderHour))
-  const [hkTemplate, setHkTemplate] = useState(s.housekeepingMessageTemplate)
   return (
     <div className="max-w-md space-y-4">
       <div className="space-y-1">
@@ -142,14 +140,6 @@ function GeneralTab({ s }: { s: Settings }) {
         <Label htmlFor="hk-hour">Giờ nhắc Lịch dọn ngày mai (0–23 giờ VN)</Label>
         <Input id="hk-hour" inputMode="numeric" value={hkHour} onChange={(e) => setHkHour(e.target.value)} />
       </div>
-      <div className="space-y-1">
-        <Label htmlFor="hk-template">Mẫu tin nhắn báo lịch dọn ngày mai</Label>
-        <Textarea id="hk-template" rows={4} value={hkTemplate} onChange={(e) => setHkTemplate(e.target.value)} />
-        <p className="text-xs text-muted-foreground">
-          Biến hỗ trợ: <code>{'{{room_code}}'}</code>, <code>{'{{guest_name}}'}</code>,{' '}
-          <code>{'{{cleaning_date}}'}</code>
-        </p>
-      </div>
       <Msg error={error} ok={ok} />
       <Button
         disabled={pending}
@@ -161,7 +151,6 @@ function GeneralTab({ s }: { s: Settings }) {
               proration,
               photoRetentionDays: Number(retention),
               housekeepingReminderHour: Number(hkHour),
-              housekeepingMessageTemplate: hkTemplate,
               dueRule:
                 ruleKind === 'day_of_invoice_month'
                   ? { kind: 'day_of_invoice_month', day: Number(invoiceDay) }

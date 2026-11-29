@@ -15,7 +15,7 @@ import {
 } from '@dnd-kit/core'
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { AlertTriangle, CheckCircle2, Plus, XCircle } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Plus, StickyNote, XCircle } from 'lucide-react'
 import { todayVN } from '@/domain/dates'
 import { cn } from '@/lib/utils'
 import { HOUSEKEEPING_STATUS_LABELS, type HousekeepingStatus } from '../../domain/constants'
@@ -75,6 +75,7 @@ function TaskCardBody({ task, facilityColor }: { task: HousekeepingTaskItem; fac
           <AlertTriangle className="size-3.5" />
         </span>
       )}
+      {task.note && <StickyNote className="size-3 shrink-0 opacity-70" aria-label="Có ghi chú" />}
       {task.status === 'done' && <CheckCircle2 className="size-3.5 shrink-0 text-emerald-600" />}
       {task.status === 'declined' && <XCircle className="size-3.5 shrink-0 text-slate-500" />}
     </div>
@@ -109,13 +110,23 @@ function SortableTaskCard({
       style={style}
       {...(canDrag ? { ...attributes, ...listeners } : {})}
       onClick={onClick}
+      title={task.note ? `Ghi chú: ${task.note}` : undefined}
       className={cn(
-        'cursor-pointer rounded-md border px-1.5 py-1 text-left text-[11px] transition hover:ring-1 hover:ring-primary/40',
+        'group relative cursor-pointer rounded-md border px-1.5 py-1 text-left text-[11px] transition hover:ring-1 hover:ring-primary/40',
         STATUS_STYLE[task.status],
         isDragging && 'opacity-30',
       )}
     >
       <TaskCardBody task={task} facilityColor={facilityColor} />
+      {task.note && !isDragging && (
+        <div
+          role="tooltip"
+          className="pointer-events-none invisible absolute bottom-full left-0 z-40 mb-1.5 w-max max-w-60 rounded-lg border border-border bg-popover px-2.5 py-1.5 text-[11px] leading-snug whitespace-pre-wrap text-popover-foreground opacity-0 shadow-sm transition-opacity group-hover:visible group-hover:opacity-100"
+        >
+          <p className="mb-0.5 text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">Ghi chú</p>
+          <p>{task.note}</p>
+        </div>
+      )}
     </div>
   )
 }
