@@ -25,6 +25,7 @@ export function IncidentList({
   const allowed = useMemo(() => facilities.map((f) => f.id), [facilities])
   const selected = useFacilitySelection(allowed)
   const prio = useListParam('prio') ?? ''
+  const status = useListParam('status') ?? ''
   const asRows = useListParam('view') === 'list'
   const [open, setOpen] = useState<{ id: string; edit: boolean } | null>(null)
   const [q, setQ] = useState('')
@@ -41,6 +42,7 @@ export function IncidentList({
           (!mine || i.assigneeId === userId) &&
           (selected.length === 0 || selected.includes(i.facilityId)) &&
           (!prio || i.priority === prio) &&
+          (!status || i.status === status) &&
           (!text ||
             `${i.title} ${i.place} ${i.assetLabel ?? ''}`
               .normalize('NFD')
@@ -49,7 +51,7 @@ export function IncidentList({
               .toLowerCase()
               .includes(text)),
       ),
-    [items, mine, userId, selected, prio, text],
+    [items, mine, userId, selected, prio, status, text],
   )
   return (
     <>
@@ -62,6 +64,18 @@ export function IncidentList({
           onChange={(e) => setQ(e.target.value)}
         />
         <FacilityFilter facilities={facilities} />
+        <OptionSelect
+          ariaLabel="Lọc theo trạng thái"
+          className="w-full sm:w-44"
+          value={status}
+          onValueChange={(v) => setListParams({ status: v || null })}
+          options={[
+            { value: '', label: 'Mọi trạng thái' },
+            { value: 'new', label: 'Mới' },
+            { value: 'in_progress', label: 'Đang xử lý' },
+            { value: 'done', label: 'Xong' },
+          ]}
+        />
         <OptionSelect
           ariaLabel="Lọc theo mức độ"
           className="w-full sm:w-44"
