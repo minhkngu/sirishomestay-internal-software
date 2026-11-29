@@ -1,12 +1,28 @@
 'use client'
 
 import Link from 'next/link'
+import { Pencil } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import { FormDialog } from '@/components/form-dialog'
+import { Button } from '@/components/ui/button'
 import { OptionSelect } from '@/components/option-select'
 import { Input } from '@/components/ui/input'
 import type { UserRow } from '../server/users/queries'
+import { UserForm } from './user-form'
 
-export function UserTable({ users, roleNames }: { users: UserRow[]; roleNames: string[] }) {
+type RoleOption = { id: string; name: string; permissions: UserRow['permissions']; isSystem: boolean }
+
+export function UserTable({
+  users,
+  roles,
+  facilities,
+}: {
+  users: UserRow[]
+  roles: RoleOption[]
+  facilities: { id: string; name: string }[]
+}) {
+  const roleNames = roles.map((r) => r.name)
+  const [editing, setEditing] = useState<UserRow | null>(null)
   const [q, setQ] = useState('')
   const [role, setRole] = useState('')
   const [status, setStatus] = useState('')
@@ -57,7 +73,7 @@ export function UserTable({ users, roleNames }: { users: UserRow[]; roleNames: s
         <table className="w-full text-[13px]">
           <thead className="border-b border-border/70 text-left">
             <tr>
-              {['Họ tên', 'Email', 'Vai trò', 'Cơ sở', 'Số quyền', 'Trạng thái'].map((h) => (
+              {['', 'Họ tên', 'Email', 'Vai trò', 'Cơ sở', 'Số quyền', 'Trạng thái'].map((h) => (
                 <th key={h} className="px-3.5 py-2.5 text-[13px] font-medium text-muted-foreground">
                   {h}
                 </th>
@@ -67,6 +83,18 @@ export function UserTable({ users, roleNames }: { users: UserRow[]; roleNames: s
           <tbody>
             {rows.map((u) => (
               <tr key={u.id} className="border-t">
+                <td className="w-10 p-2">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={`Chỉnh sửa nhanh ${u.fullName}`}
+                    title="Chỉnh sửa nhanh"
+                    onClick={() => setEditing(u)}
+                  >
+                    <Pencil className="size-4" />
+                  </Button>
+                </td>
                 <td className="p-2">
                   <Link className="underline" href={`/users/${u.id}`}>
                     {u.fullName}
@@ -85,6 +113,22 @@ export function UserTable({ users, roleNames }: { users: UserRow[]; roleNames: s
           </tbody>
         </table>
       </div>
+      {editing && (
+        <FormDialog
+          title="Chỉnh sửa người dùng"
+          description={editing.email}
+          open
+          onOpenChange={(o) => !o && setEditing(null)}
+        >
+          <UserForm
+            key={editing.id}
+            facilities={facilities}
+            roles={roles}
+            user={editing}
+            onSaved={() => setEditing(null)}
+          />
+        </FormDialog>
+      )}
     </div>
   )
 }

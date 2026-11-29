@@ -5,6 +5,7 @@ import { db } from '@/db/client'
 import { assertCan } from '@/domain/access'
 import { cn } from '@/lib/utils'
 import { getAccessContext } from '@/modules/platform'
+import { listFacilities } from '@/modules/facilities'
 import { listRoles, listUsers } from '@/modules/users'
 import { RoleTable, UserTable } from '@/modules/users/ui'
 
@@ -17,7 +18,11 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
   }
   const { tab } = await searchParams
   const isRoles = tab === 'roles'
-  const [users, roles] = await Promise.all([listUsers(db, ctx), listRoles(db, ctx)])
+  const [users, roles, facs] = await Promise.all([
+    listUsers(db, ctx),
+    listRoles(db, ctx),
+    listFacilities(db, ctx, { includeInactive: true, orderBy: 'name' }),
+  ])
   const tabClass = (on: boolean) =>
     cn(
       'border-b-2 px-3 py-2 text-sm font-medium',
@@ -41,7 +46,11 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
           Vai trò
         </Link>
       </nav>
-      {isRoles ? <RoleTable roles={roles} /> : <UserTable users={users} roleNames={roles.map((r) => r.name)} />}
+      {isRoles ? (
+        <RoleTable roles={roles} />
+      ) : (
+        <UserTable users={users} roles={roles} facilities={facs.map((f) => ({ id: f.id, name: f.name }))} />
+      )}
     </div>
   )
 }

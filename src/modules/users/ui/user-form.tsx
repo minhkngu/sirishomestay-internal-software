@@ -18,6 +18,8 @@ type RoleOption = { id: string; name: string; permissions: Permission[]; isSyste
 type Props = {
   facilities: { id: string; name: string }[]
   roles: RoleOption[]
+  /** Có thì gọi sau khi lưu xong (dùng trong popup) thay cho chuyển về /users. */
+  onSaved?: () => void
   user?: {
     id: string
     email: string
@@ -32,7 +34,7 @@ type Props = {
 
 const NO_ROLE = ''
 
-export function UserForm({ facilities, roles, user }: Props) {
+export function UserForm({ facilities, roles, user, onSaved }: Props) {
   const router = useRouter()
   const [pending, start] = useTransition()
   const [email, setEmail] = useState(user?.email ?? '')
@@ -85,7 +87,8 @@ export function UserForm({ facilities, roles, user }: Props) {
         setFieldErrors(r.fieldErrors ?? {})
         return
       }
-      router.push('/users')
+      if (onSaved) onSaved()
+      else router.push('/users')
       router.refresh()
     })
   }
