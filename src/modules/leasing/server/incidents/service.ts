@@ -15,7 +15,7 @@ import {
 import type { DB } from '@/db/client'
 import { assertCan, facilityScope, type AccessContext } from '@/domain/access'
 import { todayVN } from '@/domain/dates'
-import { NotFoundError, ValidationError } from '@/domain/errors'
+import { ForbiddenError, NotFoundError, ValidationError } from '@/domain/errors'
 import { listFiles, recordAudit, registerOwnerResolver } from '@/modules/platform'
 
 export type Incident = typeof incidents.$inferSelect
@@ -175,6 +175,10 @@ export async function getIncidentPeek(db: DB, ctx: AccessContext, id: string) {
   ])
   return {
     id: inc.id,
+    facilityId: inc.facilityId,
+    assigneeId: inc.assigneeId,
+    assignees: await listAssignees(db, ctx, inc.facilityId).catch(() => []),
+    canDelete: canDeleteIncident(ctx, inc),
     title: inc.title,
     description: inc.description,
     status: inc.status,
@@ -287,6 +291,27 @@ export async function updateIncident(db: DB, ctx: AccessContext, id: string, inp
     return row
   })
 }
+/** Chỉ admin hoặc người đã báo sự cố được xoá; sự cố đã tính phí cho khách thì không xoá (phí đã nằm trong hợp đồng). */
+const canDeleteIncident = (ctx: AccessContext, row: Pick<Incident, 'reportedBy' | 'chargedOneOffId'>) =>
+  !row.chargedOneOffId && (ctx.isAdmin || row.reportedBy === ctx.userId)
+
+export async function deleteIncident(db: DB, ctx: AccessContext, id: string): Promise<void> {
+  await db.transaction(async (tx) => {
+    const before = await load(tx as unknown as DB, ctx, id)
+    if (before.chargedOneOffId) throw new ValidationError('Sự cố đã tính phí cho khách, không xoá được')
+    if (!canDeleteIncident(ctx, before)) throw new ForbiddenError('Chỉ admin hoặc người báo sự cố được xoá')
+    await tx.delete(incidents).where(eq(incidents.id, id))
+    await recordAudit(tx, ctx, {
+      action: 'delete',
+      entity: 'incident',
+      entityId: id,
+      facilityId: before.facilityId,
+      summary: `Xoá sự cố: ${before.title}`,
+      before,
+    })
+  })
+}
+
 /** Chuyển `done` có `charge_to_tenant` và chi phí → phí phạt chưa tính cho hợp đồng đang ở phòng (chạy lại không tạo trùng). */
 export async function setIncidentStatus(
   db: DB,

@@ -3,7 +3,13 @@ import { facilities } from '@/db'
 import type { DB } from '@/db/client'
 import type { AccessContext } from '@/domain/access'
 import { ForbiddenError, NotFoundError, ValidationError } from '@/domain/errors'
-import { createIncident, listIncidentLinks, setIncidentLinks } from '@/modules/leasing/server/incidents/service'
+import {
+  createIncident,
+  deleteIncident,
+  getIncident,
+  listIncidentLinks,
+  setIncidentLinks,
+} from '@/modules/leasing/server/incidents/service'
 import { createTestDb } from '../helpers/db'
 
 const ctxOf = (facilityIds: string[], perms: AccessContext['permissions'] = new Set(['incidents'])): AccessContext => ({
@@ -55,5 +61,18 @@ describe('gắn sự cố cũ để tham khảo', () => {
   it('thiếu quyền Sự cố thì bị chặn', async () => {
     const mine = await createIncident(db, ctxOf([fa]), { title: 'A', facilityId: fa })
     await expect(setIncidentLinks(db, ctxOf([fa], new Set()), mine.id, [])).rejects.toThrow(ForbiddenError)
+  })
+
+  it('xoá sự cố: người báo hoặc admin xoá được, người khác không; liên kết đi theo', async () => {
+    const reporter = ctxOf([fa])
+    const a = await createIncident(db, reporter, { title: 'A', facilityId: fa })
+    const b = await createIncident(db, reporter, { title: 'B', facilityId: fa, relatedIds: [a.id] })
+    await expect(deleteIncident(db, ctxOf([fa]), a.id)).rejects.toThrow(ForbiddenError)
+    await deleteIncident(db, reporter, a.id)
+    await expect(getIncident(db, reporter, a.id)).rejects.toThrow(NotFoundError)
+    expect(await listIncidentLinks(db, reporter, b.id)).toHaveLength(0)
+    const c = await createIncident(db, reporter, { title: 'C', facilityId: fa })
+    await deleteIncident(db, { ...ctxOf([fa]), isAdmin: true }, c.id)
+    await expect(getIncident(db, reporter, c.id)).rejects.toThrow(NotFoundError)
   })
 })

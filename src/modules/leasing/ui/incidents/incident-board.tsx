@@ -1,14 +1,13 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { useState, useTransition } from 'react'
+import { useTransition } from 'react'
 import { toast } from 'sonner'
-import { Boxes, CheckCircle2, Home, Link2, User, Wrench } from 'lucide-react'
+import { Boxes, CheckCircle2, Home, Link2, Pencil, User, Wrench } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { INCIDENT_PRIORITY_LABELS, INCIDENT_STATUS_LABELS } from '@/domain/incident-labels'
 import { cn } from '@/lib/utils'
 import { setIncidentStatusAction } from '../../server/incidents/actions'
-import { IncidentDialog } from './incident-dialog'
 
 export type BoardItem = {
   id: string
@@ -42,10 +41,9 @@ const PRIORITY_CONFIG: Record<string, { label: string; badge: string }> = {
   low: { label: INCIDENT_PRIORITY_LABELS.low, badge: 'border-border/80 bg-muted/40 text-muted-foreground' },
 }
 
-export function IncidentBoard({ items }: { items: BoardItem[] }) {
+export function IncidentBoard({ items, onOpen }: { items: BoardItem[]; onOpen: (id: string, edit?: boolean) => void }) {
   const router = useRouter()
   const [pending, start] = useTransition()
-  const [openId, setOpenId] = useState<string | null>(null)
 
   return (
     <div className="grid gap-4 md:grid-cols-3">
@@ -72,7 +70,7 @@ export function IncidentBoard({ items }: { items: BoardItem[] }) {
                       <button
                         type="button"
                         className="font-semibold text-sm text-foreground transition-colors hover:text-primary hover:underline underline-offset-4 decoration-primary/40 block text-left"
-                        onClick={() => setOpenId(i.id)}
+                        onClick={() => onOpen(i.id)}
                       >
                         {i.title}
                       </button>
@@ -118,30 +116,42 @@ export function IncidentBoard({ items }: { items: BoardItem[] }) {
                       <p className="mt-1.5 text-[11px] text-muted-foreground">Báo ngày {i.reportedOn}</p>
                     </div>
 
-                    {NEXT[i.status] && (
-                      <div className="pt-1 border-t border-border/50">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={pending}
-                          onClick={() =>
-                            start(async () => {
-                              const r = await setIncidentStatusAction(i.id, NEXT[i.status][0])
-                              if (!r.ok) toast.error(r.error)
-                              else router.refresh()
-                            })
-                          }
-                          className="h-8 w-full gap-1.5 rounded-lg border-border/80 text-xs font-medium hover:border-primary/30 hover:bg-primary/5 hover:text-primary"
-                        >
-                          {i.status === 'new' ? (
-                            <Wrench className="size-3 text-primary" />
-                          ) : (
-                            <CheckCircle2 className="size-3 text-emerald-600" />
-                          )}
-                          <span>{NEXT[i.status][1]}</span>
-                        </Button>
-                      </div>
-                    )}
+                    <div className="flex items-center gap-2 border-t border-border/50 pt-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="shrink-0"
+                        onClick={() => onOpen(i.id, true)}
+                      >
+                        <Pencil className="size-3.5" />
+                        Sửa nhanh
+                      </Button>
+                      {NEXT[i.status] && (
+                        <div className="min-w-0 flex-1">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={pending}
+                            onClick={() =>
+                              start(async () => {
+                                const r = await setIncidentStatusAction(i.id, NEXT[i.status][0])
+                                if (!r.ok) toast.error(r.error)
+                                else router.refresh()
+                              })
+                            }
+                            className="h-8 w-full gap-1.5 rounded-lg border-border/80 text-xs font-medium hover:border-primary/30 hover:bg-primary/5 hover:text-primary"
+                          >
+                            {i.status === 'new' ? (
+                              <Wrench className="size-3 text-primary" />
+                            ) : (
+                              <CheckCircle2 className="size-3 text-emerald-600" />
+                            )}
+                            <span>{NEXT[i.status][1]}</span>
+                          </Button>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 )
               })}
@@ -155,7 +165,6 @@ export function IncidentBoard({ items }: { items: BoardItem[] }) {
           </section>
         )
       })}
-      {openId && <IncidentDialog id={openId} onClose={() => setOpenId(null)} />}
     </div>
   )
 }

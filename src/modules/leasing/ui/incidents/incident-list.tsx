@@ -7,6 +7,8 @@ import { ParamChips } from '@/components/list/param-chips'
 import { setListParams, useFacilitySelection, useListParam } from '@/components/list/use-list-params'
 import { OptionSelect } from '@/components/option-select'
 import { IncidentBoard, type BoardItem } from './incident-board'
+import { IncidentDialog } from './incident-dialog'
+import { IncidentRows } from './incident-rows'
 
 export type IncidentItem = BoardItem & { facilityId: string; assigneeId: string | null }
 
@@ -23,6 +25,8 @@ export function IncidentList({
   const allowed = useMemo(() => facilities.map((f) => f.id), [facilities])
   const selected = useFacilitySelection(allowed)
   const prio = useListParam('prio') ?? ''
+  const asRows = useListParam('view') === 'list'
+  const [open, setOpen] = useState<{ id: string; edit: boolean } | null>(null)
   const [q, setQ] = useState('')
   const text = q
     .normalize('NFD')
@@ -70,7 +74,7 @@ export function IncidentList({
             { value: 'low', label: 'Mức độ thấp' },
           ]}
         />
-        <div className="sm:ml-auto">
+        <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
           <ParamChips
             param="mine"
             defaultValue=""
@@ -79,9 +83,29 @@ export function IncidentList({
               { value: '1', label: 'Việc của tôi' },
             ]}
           />
+          <ParamChips
+            param="view"
+            defaultValue=""
+            items={[
+              { value: '', label: 'Dạng bảng' },
+              { value: 'list', label: 'Dạng dòng' },
+            ]}
+          />
         </div>
       </div>
-      <IncidentBoard items={shown} />
+      {asRows ? (
+        <IncidentRows items={shown} onOpen={(id, edit = false) => setOpen({ id, edit })} />
+      ) : (
+        <IncidentBoard items={shown} onOpen={(id, edit = false) => setOpen({ id, edit })} />
+      )}
+      {open && (
+        <IncidentDialog
+          key={`${open.id}-${open.edit}`}
+          id={open.id}
+          startEditing={open.edit}
+          onClose={() => setOpen(null)}
+        />
+      )}
     </>
   )
 }

@@ -8,6 +8,7 @@ import { toActionResult } from '@/lib/action-result'
 import { getAccessContext } from '@/modules/platform'
 import {
   createIncident,
+  deleteIncident,
   getIncidentPeek,
   setIncidentLinks,
   setIncidentStatus,
@@ -57,4 +58,13 @@ export async function setIncidentLinksAction(id: string, ids: unknown) {
 export async function getIncidentPeekAction(id: string) {
   const ctx = await getAccessContext()
   return toActionResult(() => getIncidentPeek(db, ctx, id))
+}
+
+export async function deleteIncidentAction(id: string) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    await deleteIncident(db, ctx, id)
+    refresh()
+    return {}
+  })
 }
