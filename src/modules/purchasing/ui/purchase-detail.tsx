@@ -1,7 +1,7 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { useCallback, useEffect, useState, useTransition } from 'react'
+import { useEffect, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { FormDialog } from '@/components/form-dialog'
@@ -45,16 +45,20 @@ export function PurchaseDetailDialog({
   const [deletingItem, setDeletingItem] = useState(false)
   const [pending, start] = useTransition()
 
-  const load = useCallback(async () => {
-    const r = await getPurchaseDetailAction(assetId)
-    if (r.ok) setDetail(r.data as Detail)
-    else setError(r.error)
-  }, [assetId])
+  const [tick, setTick] = useState(0)
   useEffect(() => {
-    void load()
-  }, [load])
+    let alive = true
+    void getPurchaseDetailAction(assetId).then((r) => {
+      if (!alive) return
+      if (r.ok) setDetail(r.data as Detail)
+      else setError(r.error)
+    })
+    return () => {
+      alive = false
+    }
+  }, [assetId, tick])
   const done = () => {
-    void load()
+    setTick((t) => t + 1)
     router.refresh()
   }
 

@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation'
 import { PageHeader } from '@/components/list/page-header'
 import { db } from '@/db/client'
 import { assertCan, canDelete } from '@/domain/access'
+import { addDays, todayVN } from '@/domain/dates'
 import { listContacts } from '@/modules/contacts'
 import { ContactList } from '@/modules/contacts/ui'
 import { listFacilities } from '@/modules/facilities'
@@ -14,12 +15,17 @@ export default async function ContactsPage() {
   } catch {
     notFound()
   }
-  const [items, facilities] = await Promise.all([listContacts(db, ctx, { includeArchived: true }), listFacilities(db, ctx)])
-  const since = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10)
+  const [items, facilities] = await Promise.all([
+    listContacts(db, ctx, { includeArchived: true }),
+    listFacilities(db, ctx),
+  ])
+  const since = addDays(todayVN(), -30)
   return (
     <div className="space-y-4">
       <PageHeader title="Liên hệ" />
-      <p className="-mt-2 text-sm text-muted-foreground">Thợ, nhà cung cấp, đối tác. Bấm một người để xem họ đã xử lý việc gì.</p>
+      <p className="-mt-2 text-sm text-muted-foreground">
+        Thợ, nhà cung cấp, đối tác. Bấm một người để xem họ đã xử lý việc gì.
+      </p>
       <ContactList
         items={items.map((c) => ({
           id: c.id,

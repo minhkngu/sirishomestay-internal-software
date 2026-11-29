@@ -26,7 +26,9 @@ const escapeLike = (q: string) => q.replace(/[%_\\]/g, '\\$&')
 function visibleTo(ctx: AccessContext): SQL | undefined {
   const scope = facilityScope(ctx)
   if (scope === 'all') return undefined
-  return scope.length ? or(isNull(contacts.facilityId), inArray(contacts.facilityId, scope)) : isNull(contacts.facilityId)
+  return scope.length
+    ? or(isNull(contacts.facilityId), inArray(contacts.facilityId, scope))
+    : isNull(contacts.facilityId)
 }
 
 async function loadContact(db: DB, ctx: AccessContext, id: string): Promise<Contact> {

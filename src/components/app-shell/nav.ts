@@ -57,7 +57,13 @@ export const NAV_ITEMS: NavItem[] = [
   { href: '/assets', label: 'Tài sản', icon: Boxes, section: 'assets_incidents', requires: 'assets' },
   { href: '/incidents', label: 'Sự cố', icon: AlertTriangle, section: 'assets_incidents', requires: 'incidents' },
   { href: '/purchasing', label: 'Mua hàng', icon: ShoppingCart, section: 'assets_incidents', requires: 'assets' },
-  { href: '/maintenance', label: 'Bảo trì định kỳ', icon: Wrench, section: 'assets_incidents', requires: 'maintenance' },
+  {
+    href: '/maintenance',
+    label: 'Bảo trì định kỳ',
+    icon: Wrench,
+    section: 'assets_incidents',
+    requires: 'maintenance',
+  },
   { href: '/contacts', label: 'Liên hệ', icon: Contact, section: 'assets_incidents', requires: 'contacts' },
 
   {

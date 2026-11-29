@@ -107,7 +107,10 @@ export function ContactFormDialog({
               id="contact-facility"
               value={form.facilityId}
               onValueChange={set('facilityId')}
-              options={[{ value: '', label: 'Tất cả cơ sở' }, ...facilities.map((f) => ({ value: f.id, label: f.name }))]}
+              options={[
+                { value: '', label: 'Tất cả cơ sở' },
+                ...facilities.map((f) => ({ value: f.id, label: f.name })),
+              ]}
             />
           </div>
         </div>

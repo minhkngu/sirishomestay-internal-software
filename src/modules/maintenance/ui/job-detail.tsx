@@ -1,7 +1,7 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { useCallback, useEffect, useState, useTransition } from 'react'
+import { useEffect, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { FormDialog } from '@/components/form-dialog'
@@ -51,14 +51,19 @@ export function JobDetailDialog({
   const [deletingJob, setDeletingJob] = useState(false)
   const [, start] = useTransition()
 
-  const load = useCallback(async () => {
-    const r = await getJobDetailAction(jobId)
-    if (r.ok) setDetail(r.data as Detail)
-    else setError(r.error)
-  }, [jobId])
+  const [tick, setTick] = useState(0)
+  const load = () => setTick((t) => t + 1)
   useEffect(() => {
-    void load()
-  }, [load])
+    let alive = true
+    void getJobDetailAction(jobId).then((r) => {
+      if (!alive) return
+      if (r.ok) setDetail(r.data as Detail)
+      else setError(r.error)
+    })
+    return () => {
+      alive = false
+    }
+  }, [jobId, tick])
 
   if (!detail)
     return (
@@ -155,7 +160,7 @@ export function JobDetailDialog({
                   const r = await setJobActiveAction(job.id, !job.isActive)
                   if (!r.ok) return void toast.error(r.error)
                   toast.success(job.isActive ? 'Đã tắt việc' : 'Đã bật lại')
-                  await load()
+                  load()
                   router.refresh()
                 })
               }
@@ -178,7 +183,7 @@ export function JobDetailDialog({
           open
           onOpenChange={(o) => {
             setEditing(o)
-            if (!o) void load()
+            if (!o) load()
           }}
         />
       )}
@@ -191,7 +196,7 @@ export function JobDetailDialog({
           userId={userId}
           open
           onOpenChange={setLogging}
-          onDone={() => void load()}
+          onDone={() => load()}
         />
       )}
       {viewing && (
@@ -210,7 +215,7 @@ export function JobDetailDialog({
             if (!r.ok) return void toast.error(r.error)
             toast.success('Đã xoá')
             setDeletingLog(null)
-            await load()
+            load()
             router.refresh()
           })
         }

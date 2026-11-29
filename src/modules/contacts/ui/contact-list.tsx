@@ -77,7 +77,10 @@ export function ContactList({
           className="w-full sm:w-44"
           value={group}
           onValueChange={setGroup}
-          options={[{ value: '', label: 'Mọi nhóm' }, ...CONTACT_GROUPS.map((g) => ({ value: g.value, label: g.label }))]}
+          options={[
+            { value: '', label: 'Mọi nhóm' },
+            ...CONTACT_GROUPS.map((g) => ({ value: g.value, label: g.label })),
+          ]}
         />
         <OptionSelect
           ariaLabel="Cơ sở"

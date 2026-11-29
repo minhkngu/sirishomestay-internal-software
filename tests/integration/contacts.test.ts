@@ -2,8 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { facilities } from '@/db'
 import type { DB } from '@/db/client'
 import type { AccessContext, Permission } from '@/domain/access'
-import { ForbiddenError } from '@/domain/errors'
-import { ValidationError } from '@/domain/errors'
+import { ForbiddenError, ValidationError } from '@/domain/errors'
 import {
   archiveContact,
   createContact,
