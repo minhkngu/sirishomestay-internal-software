@@ -19,6 +19,9 @@ import {
   deleteFeeUnit,
   updateFeeType,
   saveFeeFacilities,
+  updateFeeTypesBulk,
+  archiveFeeTypesBulk,
+  deleteFeeTypesBulk,
 } from './service'
 
 export async function createFeeUnitAction(input: unknown) {
@@ -117,5 +120,30 @@ export async function saveFeeFacilitiesAction(input: unknown) {
     await saveFeeFacilities(db, ctx, input)
     revalidatePath('/settings')
     return {}
+  })
+}
+
+export async function updateFeeTypesBulkAction(input: unknown) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    const r = await updateFeeTypesBulk(db, ctx, input)
+    revalidatePath('/settings')
+    return r
+  })
+}
+export async function archiveFeeTypesBulkAction(input: unknown) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    const r = await archiveFeeTypesBulk(db, ctx, input)
+    revalidatePath('/settings')
+    return r
+  })
+}
+export async function deleteFeeTypesBulkAction(input: unknown) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    const r = await deleteFeeTypesBulk(db, ctx, input)
+    revalidatePath('/settings')
+    return r
   })
 }
