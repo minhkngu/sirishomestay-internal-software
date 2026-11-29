@@ -104,12 +104,14 @@ export function HousekeepingPage({
   }
 
   const [y, m] = month.split('-')
+  const monthPending = filteredTasks.filter((t) => t.status === 'pending').length
+  const monthDone = filteredTasks.filter((t) => t.status === 'done').length
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-1">
         <div>
-          <h1 className="text-xl font-semibold">Lịch dọn phòng</h1>
+          <h1 className="text-xl font-semibold tracking-tight text-foreground">Lịch dọn phòng</h1>
           <p className="text-sm text-muted-foreground">
             Theo dõi lịch dọn định kỳ 4 ngày, kéo thả điều chỉnh ngày và nhắn báo khách trước 1 ngày.
           </p>
@@ -117,7 +119,7 @@ export function HousekeepingPage({
         {canClean && (
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={() => setAutoOpen(true)}>
-              <CalendarPlus className="mr-1 size-4" /> Tạo lịch tự động
+              <CalendarPlus className="mr-1.5 size-4" /> Tạo lịch tự động
             </Button>
             <Button
               onClick={() => {
@@ -125,10 +127,29 @@ export function HousekeepingPage({
                 setManualOpen(true)
               }}
             >
-              <Plus className="mr-1 size-4" /> Thêm lượt dọn
+              <Plus className="mr-1.5 size-4" /> Thêm lượt dọn
             </Button>
           </div>
         )}
+      </div>
+
+      <div className="grid grid-cols-2 divide-y divide-border/60 rounded-2xl border border-border/70 bg-card lg:grid-cols-4 lg:divide-x lg:divide-y-0">
+        <div className="p-4">
+          <p className="text-[13px] text-muted-foreground">Tổng lịch tháng {m}</p>
+          <p className="mt-1 text-2xl font-semibold tabular-nums">{filteredTasks.length}</p>
+        </div>
+        <div className="p-4">
+          <p className="text-[13px] text-muted-foreground">Cần dọn</p>
+          <p className="mt-1 text-2xl font-semibold tabular-nums">{monthPending}</p>
+        </div>
+        <div className="p-4">
+          <p className="text-[13px] text-muted-foreground">Đã dọn</p>
+          <p className="mt-1 text-2xl font-semibold tabular-nums">{monthDone}</p>
+        </div>
+        <div className="p-4">
+          <p className="text-[13px] text-muted-foreground">Lịch ngày mai</p>
+          <p className="mt-1 text-2xl font-semibold tabular-nums">{filteredTomorrow.length}</p>
+        </div>
       </div>
 
       <Msg error={error} ok={null} />
@@ -136,7 +157,7 @@ export function HousekeepingPage({
       <Tabs value={tab} onValueChange={(v) => setTab(v as 'calendar' | 'tomorrow')}>
         <TabsList>
           <TabsTrigger value="calendar">Lịch dọn (Theo tháng)</TabsTrigger>
-          <TabsTrigger value="tomorrow">Lịch dọn ngày mai ({filteredTomorrow.length})</TabsTrigger>
+          <TabsTrigger value="tomorrow">Lịch dọn ngày mai</TabsTrigger>
         </TabsList>
 
         <TabsContent value="calendar" className="space-y-4 pt-2">

@@ -2,18 +2,8 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import {
-  ArrowDownLeft,
-  ArrowUpRight,
-  Banknote,
-  CheckCircle2,
-  Inbox,
-  Pencil,
-  Plus,
-  RotateCcw,
-  Trash2,
-  Wallet,
-} from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, CheckCircle2, Pencil, Plus, RotateCcw, Trash2, Wallet } from 'lucide-react'
+import { EmptyState } from '@/components/list/empty-state'
 import { MonthField } from '@/components/month-field'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -189,13 +179,15 @@ export function CashFundPage({
     return true
   })
 
+  const periodLabel = month === 'all' ? 'Toàn thời gian' : `Tháng ${month.slice(5)}/${month.slice(0, 4)}`
+
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-1">
         <div>
-          <h1 className="text-xl font-semibold">Quỹ tiền mặt ngắn hạn</h1>
+          <h1 className="text-xl font-semibold tracking-tight text-foreground">Quỹ tiền mặt ngắn hạn</h1>
           <p className="text-sm text-muted-foreground">
-            Quỹ chung mảng ngắn hạn — ghi nhận thu/chi theo từng toà, tiền trong hộp và nhân viên ứng tiền.
+            Quỹ chung mảng ngắn hạn — ghi nhận thu/chi theo toà, tiền trong hộp, nhân viên ứng và tiền dư khách.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -214,72 +206,41 @@ export function CashFundPage({
         </div>
       </div>
 
-      {/* 4 thẻ tóm tắt */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl border border-border/80 bg-card p-4">
-          <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
-            <span>Tồn quỹ hiện tại</span>
-            <Banknote className="size-4" />
-          </div>
-          <div className="mt-1.5 text-2xl font-semibold tabular-nums">{formatVND(summary.currentBalance)}đ</div>
-          <div className="mt-1 text-xs text-muted-foreground">Tiền thực có trong quỹ chung</div>
+      {/* Dải tổng quan 1 khung */}
+      <div className="grid grid-cols-2 divide-y divide-border/60 rounded-2xl border border-border/70 bg-card lg:grid-cols-4 lg:divide-x lg:divide-y-0">
+        <div className="p-4">
+          <p className="text-[13px] text-muted-foreground">Tồn quỹ hiện tại</p>
+          <p className="mt-1 text-2xl font-semibold tabular-nums">{formatVND(summary.currentBalance)}đ</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            {summary.inBoxCount > 0
+              ? `Đang trong hộp: ${formatVND(summary.inBoxTotal)}đ`
+              : 'Tiền thực có trong quỹ chung'}
+          </p>
         </div>
-
-        <div className="rounded-2xl border border-border/80 bg-card p-4">
-          <div className="text-xs font-medium text-muted-foreground">Thu đã vào quỹ</div>
-          <div className="mt-1.5 text-2xl font-semibold text-emerald-600 tabular-nums dark:text-emerald-400">
+        <div className="p-4">
+          <p className="text-[13px] text-muted-foreground">Thu đã vào quỹ</p>
+          <p className="mt-1 text-2xl font-semibold text-emerald-700 tabular-nums dark:text-emerald-400">
             +{formatVND(summary.periodCashIn)}đ
-          </div>
-          <div className="mt-1 text-xs text-muted-foreground">
-            {month === 'all' ? 'Toàn thời gian' : `Tháng ${month.slice(5)}/${month.slice(0, 4)}`}
-          </div>
+          </p>
+          <p className="mt-0.5 text-xs text-muted-foreground">{periodLabel}</p>
         </div>
-
-        <div className="rounded-2xl border border-border/80 bg-card p-4">
-          <div className="text-xs font-medium text-muted-foreground">Chi từ quỹ</div>
-          <div className="mt-1.5 text-2xl font-semibold text-rose-600 tabular-nums dark:text-rose-400">
+        <div className="p-4">
+          <p className="text-[13px] text-muted-foreground">Chi từ quỹ</p>
+          <p className="mt-1 text-2xl font-semibold text-rose-700 tabular-nums dark:text-rose-400">
             −{formatVND(summary.periodCashOut)}đ
-          </div>
-          <div className="mt-1 text-xs text-muted-foreground">
-            {month === 'all' ? 'Toàn thời gian' : `Tháng ${month.slice(5)}/${month.slice(0, 4)}`}
-          </div>
+          </p>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            {summary.pendingChangeCount > 0
+              ? `Chưa thối khách: ${formatVND(summary.pendingChangeTotal)}đ`
+              : periodLabel}
+          </p>
         </div>
-
-        <div
-          className={`rounded-2xl border p-4 ${
-            summary.pendingAdvanceTotal > 0
-              ? 'border-amber-300 bg-amber-50/70 dark:border-amber-800 dark:bg-amber-950/30'
-              : 'border-border/80 bg-card'
-          }`}
-        >
-          <div className="text-xs font-medium text-muted-foreground">NV ứng chờ hoàn</div>
-          <div className="mt-1.5 text-2xl font-semibold tabular-nums">{formatVND(summary.pendingAdvanceTotal)}đ</div>
-          <div className="mt-1 text-xs text-muted-foreground">{summary.pendingAdvanceCount} khoản chưa hoàn</div>
+        <div className="p-4">
+          <p className="text-[13px] text-muted-foreground">NV ứng chờ hoàn</p>
+          <p className="mt-1 text-2xl font-semibold tabular-nums">{formatVND(summary.pendingAdvanceTotal)}đ</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">{summary.pendingAdvanceCount} khoản chưa hoàn</p>
         </div>
       </div>
-
-      {/* Nhắc tiền trong hộp & tiền thối khách */}
-      {(summary.inBoxCount > 0 || summary.pendingChangeCount > 0) && (
-        <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-sky-300/80 bg-sky-50/70 px-4 py-2.5 text-sm dark:border-sky-800 dark:bg-sky-950/30">
-          <Inbox className="size-4 shrink-0 text-sky-600 dark:text-sky-400" />
-          {summary.inBoxCount > 0 && (
-            <span>
-              Đang trong hộp (chưa vào quỹ): <strong className="tabular-nums">{formatVND(summary.inBoxTotal)}đ</strong>{' '}
-              ({summary.inBoxCount} khoản)
-            </span>
-          )}
-          {summary.inBoxCount > 0 && summary.pendingChangeCount > 0 && <span className="text-muted-foreground">·</span>}
-          {summary.pendingChangeCount > 0 && (
-            <span>
-              Chưa thối lại khách:{' '}
-              <strong className="text-amber-700 tabular-nums dark:text-amber-400">
-                {formatVND(summary.pendingChangeTotal)}đ
-              </strong>{' '}
-              ({summary.pendingChangeCount} khoản)
-            </span>
-          )}
-        </div>
-      )}
 
       <Msg error={error} ok={ok} />
 
@@ -312,8 +273,7 @@ export function CashFundPage({
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="ledger" className="space-y-4">
-          {/* Bộ lọc */}
+        <TabsContent value="ledger" className="space-y-4 pt-2">
           <div className="flex flex-wrap items-center gap-2">
             <div className="w-44">
               <MonthField
@@ -324,298 +284,294 @@ export function CashFundPage({
                 placeholder="Tất cả tháng"
               />
             </div>
-            <div className="w-52">
-              <Select value={facilityFilter} onValueChange={(v) => v && setFacilityFilter(v)} items={facilityItems}>
-                <SelectTrigger aria-label="Lọc theo toà" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {facilityItems.map((it) => (
-                    <SelectItem key={it.value} value={it.value}>
-                      {it.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="w-52">
-              <Select value={kindFilter} onValueChange={(v) => v && setKindFilter(v)} items={kindItems}>
-                <SelectTrigger aria-label="Lọc theo loại giao dịch" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {kindItems.map((it) => (
-                    <SelectItem key={it.value} value={it.value}>
-                      {it.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+            <Select value={facilityFilter} onValueChange={(v) => v && setFacilityFilter(v)} items={facilityItems}>
+              <SelectTrigger aria-label="Lọc theo toà" className="h-9 w-52">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {facilityItems.map((it) => (
+                  <SelectItem key={it.value} value={it.value}>
+                    {it.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select value={kindFilter} onValueChange={(v) => v && setKindFilter(v)} items={kindItems}>
+              <SelectTrigger aria-label="Lọc theo loại giao dịch" className="h-9 w-52">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {kindItems.map((it) => (
+                  <SelectItem key={it.value} value={it.value}>
+                    {it.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
 
-          {/* Tổng hợp theo toà */}
           {summary.byFacility.length > 0 && (
-            <div className="overflow-x-auto rounded-2xl border border-border/80 bg-card">
-              <div className="border-b border-border/70 px-4 py-2.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                Tổng hợp theo toà ({month === 'all' ? 'Toàn thời gian' : `Tháng ${month.slice(5)}/${month.slice(0, 4)}`}
-                )
+            <div className="overflow-hidden rounded-2xl border border-border/70 bg-card">
+              <div className="border-b border-border/70 bg-muted/30 px-4 py-2.5 text-[13px] font-medium text-muted-foreground">
+                Tổng hợp theo toà ({periodLabel})
               </div>
-              <table className="w-full text-[13px]">
-                <thead className="border-b border-border/70 text-left">
-                  <tr>
-                    <th className="px-4 py-2 font-medium text-muted-foreground">Toà / cơ sở</th>
-                    <th className="px-4 py-2 text-right font-medium text-muted-foreground">Thu đã vào quỹ</th>
-                    <th className="px-4 py-2 text-right font-medium text-muted-foreground">Chi từ quỹ</th>
-                    <th className="px-4 py-2 text-right font-medium text-muted-foreground">NV ứng</th>
-                    <th className="px-4 py-2 text-right font-medium text-muted-foreground">Chênh lệch quỹ</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {summary.byFacility.map((f) => (
-                    <tr key={f.facilityId} className="border-t">
-                      <td className="px-4 py-2 font-medium">
-                        {f.facilityCode} — {f.facilityName}
-                      </td>
-                      <td className="px-4 py-2 text-right text-emerald-600 tabular-nums dark:text-emerald-400">
-                        +{formatVND(f.cashIn)}đ
-                      </td>
-                      <td className="px-4 py-2 text-right text-rose-600 tabular-nums dark:text-rose-400">
-                        −{formatVND(f.cashOut)}đ
-                      </td>
-                      <td className="px-4 py-2 text-right text-amber-600 tabular-nums dark:text-amber-400">
-                        {formatVND(f.staffAdvance)}đ
-                      </td>
-                      <td className="px-4 py-2 text-right font-medium tabular-nums">
-                        {f.netCash >= 0 ? '+' : ''}
-                        {formatVND(f.netCash)}đ
-                      </td>
+              <div className="hidden lg:block">
+                <table className="w-full text-sm">
+                  <thead className="border-b border-border/70 bg-muted/20 text-left text-[13px] text-muted-foreground">
+                    <tr>
+                      <th className="px-4 py-2.5 font-medium">Toà / cơ sở</th>
+                      <th className="px-4 py-2.5 text-right font-medium">Thu đã vào quỹ</th>
+                      <th className="px-4 py-2.5 text-right font-medium">Chi từ quỹ</th>
+                      <th className="px-4 py-2.5 text-right font-medium">NV ứng</th>
+                      <th className="px-4 py-2.5 text-right font-medium">Chênh lệch quỹ</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-border/60">
+                    {summary.byFacility.map((f) => (
+                      <tr key={f.facilityId} className="hover:bg-muted/20">
+                        <td className="px-4 py-2.5 font-medium">
+                          {f.facilityCode} — {f.facilityName}
+                        </td>
+                        <td className="px-4 py-2.5 text-right text-emerald-700 tabular-nums dark:text-emerald-400">
+                          +{formatVND(f.cashIn)}đ
+                        </td>
+                        <td className="px-4 py-2.5 text-right text-rose-700 tabular-nums dark:text-rose-400">
+                          −{formatVND(f.cashOut)}đ
+                        </td>
+                        <td className="px-4 py-2.5 text-right text-muted-foreground tabular-nums">
+                          {formatVND(f.staffAdvance)}đ
+                        </td>
+                        <td className="px-4 py-2.5 text-right font-semibold tabular-nums">
+                          {f.netCash >= 0 ? '+' : ''}
+                          {formatVND(f.netCash)}đ
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="divide-y divide-border/60 lg:hidden">
+                {summary.byFacility.map((f) => (
+                  <div key={f.facilityId} className="flex items-center justify-between gap-2 p-3.5 text-sm">
+                    <div>
+                      <div className="font-medium">
+                        {f.facilityCode} — {f.facilityName}
+                      </div>
+                      <div className="text-xs text-muted-foreground tabular-nums">
+                        Thu +{formatVND(f.cashIn)}đ · Chi −{formatVND(f.cashOut)}đ
+                      </div>
+                    </div>
+                    <div className="font-semibold tabular-nums">
+                      {f.netCash >= 0 ? '+' : ''}
+                      {formatVND(f.netCash)}đ
+                    </div>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
 
-          {/* Bảng sổ giao dịch */}
-          <div className="overflow-x-auto rounded-2xl border border-border/80 bg-card">
-            <table className="w-full text-[13px]">
-              <thead className="border-b border-border/70 text-left">
-                <tr>
-                  <th className="px-3 py-2.5 font-medium text-muted-foreground">Ngày</th>
-                  <th className="px-3 py-2.5 font-medium text-muted-foreground">Loại &amp; trạng thái</th>
-                  <th className="px-3 py-2.5 font-medium text-muted-foreground">Toà / Phòng / Khách</th>
-                  <th className="px-3 py-2.5 font-medium text-muted-foreground">Nội dung &amp; ghi chú</th>
-                  <th className="px-3 py-2.5 text-right font-medium text-muted-foreground">Số tiền</th>
-                  <th className="px-3 py-2.5 text-right font-medium text-muted-foreground">Tác động quỹ</th>
-                  <th className="px-3 py-2.5" />
-                </tr>
-              </thead>
-              <tbody>
-                {visibleTxs.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="px-4 py-8 text-center text-muted-foreground">
-                      Chưa có giao dịch nào phù hợp bộ lọc.
-                    </td>
-                  </tr>
-                ) : (
-                  visibleTxs.map((t) => {
-                    const delta = fundDeltaForTransaction(t)
-                    return (
-                      <tr key={t.id} className="border-t align-top">
-                        <td className="px-3 py-2.5 whitespace-nowrap tabular-nums">{formatDateVN(t.occurredOn)}</td>
-                        <td className="px-3 py-2.5 space-y-1">
-                          <div className="flex flex-wrap gap-1">
-                            <Badge variant={t.kind === 'staff_advance' && !t.reimbursedAt ? 'secondary' : 'outline'}>
-                              {CASH_TRANSACTION_KIND_LABELS[t.kind]}
-                            </Badge>
-                            {t.kind === 'cash_in' && t.fundStatus === 'in_box' && (
-                              <Badge variant="secondary">Đang trong hộp</Badge>
-                            )}
-                            {t.kind === 'cash_in' && t.changeDueAmount > 0 && !t.changeReturnedAt && (
-                              <Badge variant="secondary">Chưa thối {formatVND(t.changeDueAmount)}đ</Badge>
-                            )}
-                          </div>
-                          {t.kind === 'cash_in' && t.changeDueAmount > 0 && t.changeReturnedAt && (
-                            <div className="text-xs text-muted-foreground">
-                              Đã thối {formatVND(t.changeDueAmount)}đ (
-                              {t.changeReturnMethod ? CHANGE_RETURN_METHOD_LABELS[t.changeReturnMethod] : ''})
+          {visibleTxs.length === 0 ? (
+            <EmptyState title="Chưa có giao dịch nào phù hợp bộ lọc" />
+          ) : (
+            <div className="overflow-hidden rounded-2xl border border-border/70 bg-card">
+              <div className="hidden lg:block">
+                <table className="w-full text-sm">
+                  <thead className="border-b border-border/70 bg-muted/30 text-left text-[13px] text-muted-foreground">
+                    <tr>
+                      <th className="px-4 py-3 font-medium">Ngày</th>
+                      <th className="px-4 py-3 font-medium">Loại &amp; trạng thái</th>
+                      <th className="px-4 py-3 font-medium">Toà / Phòng / Khách</th>
+                      <th className="px-4 py-3 font-medium">Nội dung &amp; ghi chú</th>
+                      <th className="px-4 py-3 text-right font-medium">Số tiền</th>
+                      <th className="px-4 py-3 text-right font-medium">Tác động quỹ</th>
+                      <th className="px-4 py-3" />
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/60">
+                    {visibleTxs.map((t) => {
+                      const delta = fundDeltaForTransaction(t)
+                      return (
+                        <tr key={t.id} className="align-top hover:bg-muted/20">
+                          <td className="px-4 py-3 whitespace-nowrap tabular-nums">{formatDateVN(t.occurredOn)}</td>
+                          <td className="space-y-1 px-4 py-3">
+                            <div className="flex flex-wrap gap-1">
+                              <Badge variant={t.kind === 'staff_advance' && !t.reimbursedAt ? 'secondary' : 'outline'}>
+                                {CASH_TRANSACTION_KIND_LABELS[t.kind]}
+                              </Badge>
+                              {t.kind === 'cash_in' && t.fundStatus === 'in_box' && (
+                                <Badge variant="secondary">Đang trong hộp</Badge>
+                              )}
+                              {t.kind === 'cash_in' && t.changeDueAmount > 0 && !t.changeReturnedAt && (
+                                <Badge variant="secondary">Chưa thối {formatVND(t.changeDueAmount)}đ</Badge>
+                              )}
                             </div>
-                          )}
-                          {t.kind === 'staff_advance' && (
-                            <div className="text-xs text-muted-foreground">
-                              {t.reimbursedAt
-                                ? `Đã hoàn (${t.reimbursementMethod === 'cash_fund' ? 'Từ quỹ' : 'Ngoài quỹ'})`
-                                : `Chờ hoàn: ${t.advancedByName ?? 'NV'}`}
+                            {t.kind === 'cash_in' && t.changeDueAmount > 0 && t.changeReturnedAt && (
+                              <div className="text-xs text-muted-foreground">
+                                Đã thối {formatVND(t.changeDueAmount)}đ (
+                                {t.changeReturnMethod ? CHANGE_RETURN_METHOD_LABELS[t.changeReturnMethod] : ''})
+                              </div>
+                            )}
+                            {t.kind === 'staff_advance' && (
+                              <div className="text-xs text-muted-foreground">
+                                {t.reimbursedAt
+                                  ? `Đã hoàn (${t.reimbursementMethod === 'cash_fund' ? 'Từ quỹ' : 'Ngoài quỹ'})`
+                                  : `Chờ hoàn: ${t.advancedByName ?? 'NV'}`}
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-4 py-3">
+                            <div className="font-medium">
+                              {t.facilityCode
+                                ? `${t.facilityCode}${t.roomCode ? ` · P.${t.roomCode}` : ''}`
+                                : 'Quỹ chung'}
                             </div>
-                          )}
-                        </td>
-                        <td className="px-3 py-2.5">
-                          <div className="font-medium">
+                            {t.guestName && <div className="text-xs text-muted-foreground">{t.guestName}</div>}
+                          </td>
+                          <td className="px-4 py-3">
+                            <div className="font-medium">{t.categoryName ?? CASH_TRANSACTION_KIND_LABELS[t.kind]}</div>
+                            {t.note && <div className="text-xs text-muted-foreground">{t.note}</div>}
+                            <div className="text-xs text-muted-foreground">Ghi bởi: {t.recordedByName}</div>
+                          </td>
+                          <td className="px-4 py-3 text-right font-medium whitespace-nowrap tabular-nums">
+                            {formatVND(t.amount)}đ
+                          </td>
+                          <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums">
+                            {delta > 0 ? (
+                              <span className="text-emerald-700 dark:text-emerald-400">+{formatVND(delta)}đ</span>
+                            ) : delta < 0 ? (
+                              <span className="text-rose-700 dark:text-rose-400">−{formatVND(Math.abs(delta))}đ</span>
+                            ) : (
+                              <span className="text-muted-foreground">0đ</span>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1">
+                              {t.kind === 'cash_in' && t.fundStatus === 'in_box' && (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={pending}
+                                  onClick={() => openCollectBox(t)}
+                                >
+                                  Nộp quỹ
+                                </Button>
+                              )}
+                              {t.kind === 'cash_in' && t.changeDueAmount > 0 && !t.changeReturnedAt && (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={pending}
+                                  onClick={() => openReturnChange(t)}
+                                >
+                                  Thối tiền
+                                </Button>
+                              )}
+                              {t.kind === 'cash_in' && t.changeDueAmount > 0 && t.changeReturnedAt && (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="ghost"
+                                  disabled={pending}
+                                  onClick={() =>
+                                    run(() => undoReturnCashChangeAction(t.id), 'Đã huỷ trạng thái đã thối')
+                                  }
+                                >
+                                  Huỷ thối
+                                </Button>
+                              )}
+                              {t.kind === 'staff_advance' && !t.reimbursedAt && (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={pending}
+                                  onClick={() => openReimburse(t)}
+                                >
+                                  Hoàn tiền
+                                </Button>
+                              )}
+                              <Button
+                                type="button"
+                                size="icon"
+                                variant="ghost"
+                                aria-label="Sửa giao dịch"
+                                disabled={pending}
+                                onClick={() => openEdit(t)}
+                              >
+                                <Pencil className="size-3.5" />
+                              </Button>
+                              <Button
+                                type="button"
+                                size="icon"
+                                variant="ghost"
+                                aria-label="Xoá giao dịch"
+                                disabled={pending}
+                                onClick={() => {
+                                  if (!window.confirm('Xoá giao dịch này?')) return
+                                  run(() => deleteCashTransactionAction(t.id), 'Đã xoá giao dịch')
+                                }}
+                              >
+                                <Trash2 className="size-3.5 text-destructive" />
+                              </Button>
+                            </div>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="divide-y divide-border/60 lg:hidden">
+                {visibleTxs.map((t) => {
+                  const delta = fundDeltaForTransaction(t)
+                  return (
+                    <div key={t.id} className="space-y-2 p-4">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="font-medium">{t.categoryName ?? CASH_TRANSACTION_KIND_LABELS[t.kind]}</div>
+                          <div className="text-xs text-muted-foreground tabular-nums">
+                            {formatDateVN(t.occurredOn)} ·{' '}
                             {t.facilityCode
                               ? `${t.facilityCode}${t.roomCode ? ` · P.${t.roomCode}` : ''}`
                               : 'Quỹ chung'}
+                            {t.guestName ? ` · ${t.guestName}` : ''}
                           </div>
-                          {t.guestName && <div className="text-xs text-muted-foreground">{t.guestName}</div>}
-                        </td>
-                        <td className="px-3 py-2.5">
-                          <div className="font-medium">{t.categoryName ?? CASH_TRANSACTION_KIND_LABELS[t.kind]}</div>
-                          {t.note && <div className="text-xs text-muted-foreground">{t.note}</div>}
-                          <div className="text-[11px] text-muted-foreground">Ghi bởi: {t.recordedByName}</div>
-                        </td>
-                        <td className="px-3 py-2.5 text-right font-medium whitespace-nowrap tabular-nums">
-                          {formatVND(t.amount)}đ
-                        </td>
-                        <td className="px-3 py-2.5 text-right whitespace-nowrap tabular-nums">
-                          {delta > 0 ? (
-                            <span className="text-emerald-600 dark:text-emerald-400">+{formatVND(delta)}đ</span>
-                          ) : delta < 0 ? (
-                            <span className="text-rose-600 dark:text-rose-400">−{formatVND(Math.abs(delta))}đ</span>
-                          ) : (
-                            <span className="text-muted-foreground">0đ</span>
-                          )}
-                        </td>
-                        <td className="px-3 py-2.5 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center gap-1">
-                            {t.kind === 'cash_in' && t.fundStatus === 'in_box' && (
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                disabled={pending}
-                                onClick={() => openCollectBox(t)}
-                              >
-                                Nộp quỹ
-                              </Button>
-                            )}
-                            {t.kind === 'cash_in' && t.changeDueAmount > 0 && !t.changeReturnedAt && (
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                disabled={pending}
-                                onClick={() => openReturnChange(t)}
-                              >
-                                Thối tiền
-                              </Button>
-                            )}
-                            {t.kind === 'cash_in' && t.changeDueAmount > 0 && t.changeReturnedAt && (
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="ghost"
-                                disabled={pending}
-                                onClick={() => run(() => undoReturnCashChangeAction(t.id), 'Đã huỷ trạng thái đã thối')}
-                              >
-                                Huỷ thối
-                              </Button>
-                            )}
-                            {t.kind === 'staff_advance' && !t.reimbursedAt && (
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                disabled={pending}
-                                onClick={() => openReimburse(t)}
-                              >
-                                Hoàn tiền
-                              </Button>
-                            )}
-                            <Button
-                              type="button"
-                              size="icon"
-                              variant="ghost"
-                              aria-label="Sửa giao dịch"
-                              disabled={pending}
-                              onClick={() => openEdit(t)}
-                            >
-                              <Pencil className="size-3.5" />
-                            </Button>
-                            <Button
-                              type="button"
-                              size="icon"
-                              variant="ghost"
-                              aria-label="Xoá giao dịch"
-                              disabled={pending}
-                              onClick={() => {
-                                if (!window.confirm('Xoá giao dịch này?')) return
-                                run(() => deleteCashTransactionAction(t.id), 'Đã xoá giao dịch')
-                              }}
-                            >
-                              <Trash2 className="size-3.5 text-destructive" />
-                            </Button>
-                          </div>
-                        </td>
-                      </tr>
-                    )
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-        </TabsContent>
-
-        <TabsContent value="box-change" className="space-y-4">
-          <div className="overflow-x-auto rounded-2xl border border-border/80 bg-card">
-            <table className="w-full text-[13px]">
-              <thead className="border-b border-border/70 text-left">
-                <tr>
-                  <th className="px-3 py-2.5 font-medium text-muted-foreground">Ngày</th>
-                  <th className="px-3 py-2.5 font-medium text-muted-foreground">Toà / Phòng / Khách</th>
-                  <th className="px-3 py-2.5 font-medium text-muted-foreground">Nội dung</th>
-                  <th className="px-3 py-2.5 text-right font-medium text-muted-foreground">Khách đưa</th>
-                  <th className="px-3 py-2.5 text-right font-medium text-muted-foreground">Cần thối</th>
-                  <th className="px-3 py-2.5 font-medium text-muted-foreground">Tình trạng</th>
-                  <th className="px-3 py-2.5" />
-                </tr>
-              </thead>
-              <tbody>
-                {overview.pendingBoxOrChange.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="px-4 py-8 text-center text-muted-foreground">
-                      Không có khoản nào đang trong hộp hoặc chưa thối tiền.
-                    </td>
-                  </tr>
-                ) : (
-                  overview.pendingBoxOrChange.map((t) => (
-                    <tr key={t.id} className="border-t align-top">
-                      <td className="px-3 py-2.5 whitespace-nowrap tabular-nums">{formatDateVN(t.occurredOn)}</td>
-                      <td className="px-3 py-2.5">
-                        <div className="font-medium">
-                          {t.facilityCode ? `${t.facilityCode}${t.roomCode ? ` · P.${t.roomCode}` : ''}` : 'Quỹ chung'}
                         </div>
-                        {t.guestName && <div className="text-xs text-muted-foreground">{t.guestName}</div>}
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <div className="font-medium">{t.categoryName ?? 'Thu tiền mặt'}</div>
-                        {t.note && <div className="text-xs text-muted-foreground">{t.note}</div>}
-                      </td>
-                      <td className="px-3 py-2.5 text-right font-medium whitespace-nowrap tabular-nums">
-                        {formatVND(t.amount)}đ
-                      </td>
-                      <td className="px-3 py-2.5 text-right whitespace-nowrap tabular-nums">
-                        {t.changeDueAmount > 0 ? `${formatVND(t.changeDueAmount)}đ` : '—'}
-                      </td>
-                      <td className="px-3 py-2.5 space-y-1">
-                        {t.fundStatus === 'in_box' ? (
-                          <Badge variant="secondary">Chưa nộp vào quỹ</Badge>
-                        ) : (
-                          <Badge variant="outline">Đã vào quỹ</Badge>
-                        )}
-                        {t.changeDueAmount > 0 && !t.changeReturnedAt && (
-                          <div>
-                            <Badge variant="secondary">Chưa thối khách</Badge>
+                        <div className="text-right tabular-nums">
+                          <div className="font-semibold">{formatVND(t.amount)}đ</div>
+                          <div className="text-xs text-muted-foreground">
+                            Quỹ:{' '}
+                            {delta > 0 ? `+${formatVND(delta)}đ` : delta < 0 ? `−${formatVND(Math.abs(delta))}đ` : '0đ'}
                           </div>
-                        )}
-                      </td>
-                      <td className="px-3 py-2.5 text-right whitespace-nowrap">
-                        <div className="inline-flex gap-1.5">
-                          {t.fundStatus === 'in_box' && (
-                            <Button type="button" size="sm" disabled={pending} onClick={() => openCollectBox(t)}>
-                              Nộp vào quỹ
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap gap-1">
+                          <Badge variant="outline">{CASH_TRANSACTION_KIND_LABELS[t.kind]}</Badge>
+                          {t.kind === 'cash_in' && t.fundStatus === 'in_box' && (
+                            <Badge variant="secondary">Đang trong hộp</Badge>
+                          )}
+                          {t.kind === 'cash_in' && t.changeDueAmount > 0 && !t.changeReturnedAt && (
+                            <Badge variant="secondary">Chưa thối {formatVND(t.changeDueAmount)}đ</Badge>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1">
+                          {t.kind === 'cash_in' && t.fundStatus === 'in_box' && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={pending}
+                              onClick={() => openCollectBox(t)}
+                            >
+                              Nộp quỹ
                             </Button>
                           )}
-                          {t.changeDueAmount > 0 && !t.changeReturnedAt && (
+                          {t.kind === 'cash_in' && t.changeDueAmount > 0 && !t.changeReturnedAt && (
                             <Button
                               type="button"
                               size="sm"
@@ -626,25 +582,171 @@ export function CashFundPage({
                               Thối tiền
                             </Button>
                           )}
+                          {t.kind === 'staff_advance' && !t.reimbursedAt && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={pending}
+                              onClick={() => openReimburse(t)}
+                            >
+                              Hoàn tiền
+                            </Button>
+                          )}
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            disabled={pending}
+                            onClick={() => openEdit(t)}
+                          >
+                            Sửa
+                          </Button>
                         </div>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          )}
         </TabsContent>
 
-        <TabsContent value="advances" className="space-y-4">
-          {/* Tổng hợp chờ hoàn theo từng nhân viên */}
+        <TabsContent value="box-change" className="space-y-4 pt-2">
+          {overview.pendingBoxOrChange.length === 0 ? (
+            <EmptyState title="Không có khoản nào đang trong hộp hoặc chưa thối tiền" />
+          ) : (
+            <div className="overflow-hidden rounded-2xl border border-border/70 bg-card">
+              <div className="hidden lg:block">
+                <table className="w-full text-sm">
+                  <thead className="border-b border-border/70 bg-muted/30 text-left text-[13px] text-muted-foreground">
+                    <tr>
+                      <th className="px-4 py-3 font-medium">Ngày</th>
+                      <th className="px-4 py-3 font-medium">Toà / Phòng / Khách</th>
+                      <th className="px-4 py-3 font-medium">Nội dung</th>
+                      <th className="px-4 py-3 text-right font-medium">Khách đưa</th>
+                      <th className="px-4 py-3 text-right font-medium">Cần thối</th>
+                      <th className="px-4 py-3 font-medium">Tình trạng</th>
+                      <th className="px-4 py-3" />
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/60">
+                    {overview.pendingBoxOrChange.map((t) => (
+                      <tr key={t.id} className="align-top hover:bg-muted/20">
+                        <td className="px-4 py-3 whitespace-nowrap tabular-nums">{formatDateVN(t.occurredOn)}</td>
+                        <td className="px-4 py-3">
+                          <div className="font-medium">
+                            {t.facilityCode
+                              ? `${t.facilityCode}${t.roomCode ? ` · P.${t.roomCode}` : ''}`
+                              : 'Quỹ chung'}
+                          </div>
+                          {t.guestName && <div className="text-xs text-muted-foreground">{t.guestName}</div>}
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="font-medium">{t.categoryName ?? 'Thu tiền mặt'}</div>
+                          {t.note && <div className="text-xs text-muted-foreground">{t.note}</div>}
+                        </td>
+                        <td className="px-4 py-3 text-right font-medium whitespace-nowrap tabular-nums">
+                          {formatVND(t.amount)}đ
+                        </td>
+                        <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums">
+                          {t.changeDueAmount > 0 ? `${formatVND(t.changeDueAmount)}đ` : '—'}
+                        </td>
+                        <td className="space-y-1 px-4 py-3">
+                          {t.fundStatus === 'in_box' ? (
+                            <Badge variant="secondary">Chưa nộp vào quỹ</Badge>
+                          ) : (
+                            <Badge variant="outline">Đã vào quỹ</Badge>
+                          )}
+                          {t.changeDueAmount > 0 && !t.changeReturnedAt && (
+                            <div>
+                              <Badge variant="secondary">Chưa thối khách</Badge>
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-right whitespace-nowrap">
+                          <div className="inline-flex gap-1.5">
+                            {t.fundStatus === 'in_box' && (
+                              <Button type="button" size="sm" disabled={pending} onClick={() => openCollectBox(t)}>
+                                Nộp vào quỹ
+                              </Button>
+                            )}
+                            {t.changeDueAmount > 0 && !t.changeReturnedAt && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                disabled={pending}
+                                onClick={() => openReturnChange(t)}
+                              >
+                                Thối tiền
+                              </Button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="divide-y divide-border/60 lg:hidden">
+                {overview.pendingBoxOrChange.map((t) => (
+                  <div key={t.id} className="space-y-2 p-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="font-medium">{t.categoryName ?? 'Thu tiền mặt'}</div>
+                        <div className="text-xs text-muted-foreground tabular-nums">
+                          {formatDateVN(t.occurredOn)} ·{' '}
+                          {t.facilityCode ? `${t.facilityCode}${t.roomCode ? ` · P.${t.roomCode}` : ''}` : 'Quỹ chung'}
+                          {t.guestName ? ` · ${t.guestName}` : ''}
+                        </div>
+                      </div>
+                      <div className="text-right tabular-nums">
+                        <div className="font-semibold">{formatVND(t.amount)}đ</div>
+                        {t.changeDueAmount > 0 && (
+                          <div className="text-xs text-muted-foreground">Thối: {formatVND(t.changeDueAmount)}đ</div>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap gap-1">
+                        {t.fundStatus === 'in_box' && <Badge variant="secondary">Chưa nộp quỹ</Badge>}
+                        {t.changeDueAmount > 0 && !t.changeReturnedAt && (
+                          <Badge variant="secondary">Chưa thối khách</Badge>
+                        )}
+                      </div>
+                      <div className="flex gap-1.5">
+                        {t.fundStatus === 'in_box' && (
+                          <Button type="button" size="sm" disabled={pending} onClick={() => openCollectBox(t)}>
+                            Nộp vào quỹ
+                          </Button>
+                        )}
+                        {t.changeDueAmount > 0 && !t.changeReturnedAt && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={pending}
+                            onClick={() => openReturnChange(t)}
+                          >
+                            Thối tiền
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </TabsContent>
+
+        <TabsContent value="advances" className="space-y-4 pt-2">
           {summary.pendingByStaff.length > 0 && (
             <div className="flex flex-wrap gap-2">
               {summary.pendingByStaff.map((s) => (
-                <div
-                  key={s.userId}
-                  className="rounded-xl border border-amber-300 bg-amber-50/70 px-3.5 py-2 text-sm dark:border-amber-800 dark:bg-amber-950/30"
-                >
+                <div key={s.userId} className="rounded-xl border border-border/70 bg-card px-3.5 py-2 text-sm">
                   <span className="font-medium">{s.fullName}:</span>{' '}
                   <span className="font-semibold tabular-nums">{formatVND(s.amount)}đ</span>{' '}
                   <span className="text-xs text-muted-foreground">({s.count} khoản)</span>
@@ -653,10 +755,11 @@ export function CashFundPage({
             </div>
           )}
 
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button
               type="button"
               size="sm"
+              className="h-9"
               variant={advanceFilter === 'pending' ? 'default' : 'outline'}
               onClick={() => setAdvanceFilter('pending')}
             >
@@ -665,6 +768,7 @@ export function CashFundPage({
             <Button
               type="button"
               size="sm"
+              className="h-9"
               variant={advanceFilter === 'reimbursed' ? 'default' : 'outline'}
               onClick={() => setAdvanceFilter('reimbursed')}
             >
@@ -673,6 +777,7 @@ export function CashFundPage({
             <Button
               type="button"
               size="sm"
+              className="h-9"
               variant={advanceFilter === 'all' ? 'default' : 'outline'}
               onClick={() => setAdvanceFilter('all')}
             >
@@ -680,249 +785,318 @@ export function CashFundPage({
             </Button>
           </div>
 
-          <div className="overflow-x-auto rounded-2xl border border-border/80 bg-card">
-            <table className="w-full text-[13px]">
-              <thead className="border-b border-border/70 text-left">
-                <tr>
-                  <th className="px-3 py-2.5 font-medium text-muted-foreground">Ngày ứng</th>
-                  <th className="px-3 py-2.5 font-medium text-muted-foreground">Nhân viên</th>
-                  <th className="px-3 py-2.5 font-medium text-muted-foreground">Toà / Phòng</th>
-                  <th className="px-3 py-2.5 font-medium text-muted-foreground">Nội dung &amp; ghi chú</th>
-                  <th className="px-3 py-2.5 text-right font-medium text-muted-foreground">Số tiền</th>
-                  <th className="px-3 py-2.5 font-medium text-muted-foreground">Trạng thái</th>
-                  <th className="px-3 py-2.5" />
-                </tr>
-              </thead>
-              <tbody>
-                {visibleAdvances.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="px-4 py-8 text-center text-muted-foreground">
-                      Không có khoản nhân viên ứng tiền nào trong mục này.
-                    </td>
-                  </tr>
-                ) : (
-                  visibleAdvances.map((a) => (
-                    <tr key={a.id} className="border-t align-top">
-                      <td className="px-3 py-2.5 whitespace-nowrap tabular-nums">{formatDateVN(a.occurredOn)}</td>
-                      <td className="px-3 py-2.5 font-medium">{a.advancedByName ?? 'Nhân viên'}</td>
-                      <td className="px-3 py-2.5">
-                        {a.facilityCode ? `${a.facilityCode}${a.roomCode ? ` · P.${a.roomCode}` : ''}` : '—'}
-                        {a.guestName && <div className="text-xs text-muted-foreground">{a.guestName}</div>}
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <div className="font-medium">{a.categoryName ?? 'Chi tiền'}</div>
-                        {a.note && <div className="text-xs text-muted-foreground">{a.note}</div>}
-                      </td>
-                      <td className="px-3 py-2.5 text-right font-medium whitespace-nowrap tabular-nums">
-                        {formatVND(a.amount)}đ
-                      </td>
-                      <td className="px-3 py-2.5">
-                        {a.reimbursedAt ? (
-                          <div className="space-y-0.5">
-                            <div className="inline-flex items-center gap-1 font-medium text-emerald-600 dark:text-emerald-400">
-                              <CheckCircle2 className="size-3.5" />
-                              Đã hoàn {a.reimbursedOn ? formatDateVN(a.reimbursedOn) : ''}
-                            </div>
-                            <div className="text-xs text-muted-foreground">
-                              {a.reimbursementMethod ? REIMBURSEMENT_METHOD_LABELS[a.reimbursementMethod] : ''}
-                            </div>
-                            {a.reimbursementNote && (
-                              <div className="text-xs text-muted-foreground">{a.reimbursementNote}</div>
-                            )}
-                          </div>
-                        ) : (
-                          <Badge variant="secondary">Chờ hoàn</Badge>
-                        )}
-                      </td>
-                      <td className="px-3 py-2.5 text-right whitespace-nowrap">
-                        {a.reimbursedAt ? (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            disabled={pending}
-                            onClick={() => run(() => undoReimburseStaffAdvanceAction(a.id), 'Đã huỷ hoàn tiền')}
-                          >
-                            <RotateCcw className="mr-1 size-3.5" />
-                            Huỷ hoàn
-                          </Button>
-                        ) : (
-                          <Button type="button" size="sm" disabled={pending} onClick={() => openReimburse(a)}>
-                            Hoàn tiền
-                          </Button>
-                        )}
-                      </td>
+          {visibleAdvances.length === 0 ? (
+            <EmptyState title="Không có khoản nhân viên ứng tiền nào trong mục này" />
+          ) : (
+            <div className="overflow-hidden rounded-2xl border border-border/70 bg-card">
+              <div className="hidden lg:block">
+                <table className="w-full text-sm">
+                  <thead className="border-b border-border/70 bg-muted/30 text-left text-[13px] text-muted-foreground">
+                    <tr>
+                      <th className="px-4 py-3 font-medium">Ngày ứng</th>
+                      <th className="px-4 py-3 font-medium">Nhân viên</th>
+                      <th className="px-4 py-3 font-medium">Toà / Phòng</th>
+                      <th className="px-4 py-3 font-medium">Nội dung &amp; ghi chú</th>
+                      <th className="px-4 py-3 text-right font-medium">Số tiền</th>
+                      <th className="px-4 py-3 font-medium">Trạng thái</th>
+                      <th className="px-4 py-3" />
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </TabsContent>
-
-        <TabsContent value="credits" className="space-y-4">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="text-sm text-muted-foreground">
-              Tổng tiền dư khách đang gửi:{' '}
-              <strong className="text-foreground tabular-nums">{formatVND(creditTotals.activeCreditTotal)}đ</strong> (
-              {creditTotals.activeCreditCount} khách) · Không tính vào tồn quỹ tiền mặt.
-            </div>
-            <Button
-              type="button"
-              size="sm"
-              onClick={() => setCreditDialog((prev) => ({ open: true, key: prev.key + 1 }))}
-            >
-              <Plus className="mr-1.5 size-4" />
-              Ghi nhận tiền dư
-            </Button>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              size="sm"
-              variant={creditFilter === 'active' ? 'default' : 'outline'}
-              onClick={() => setCreditFilter('active')}
-            >
-              Còn dư ({credits.filter((c) => c.remainingAmount > 0).length})
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant={creditFilter === 'used' ? 'default' : 'outline'}
-              onClick={() => setCreditFilter('used')}
-            >
-              Đã dùng hết ({credits.filter((c) => c.remainingAmount === 0).length})
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant={creditFilter === 'all' ? 'default' : 'outline'}
-              onClick={() => setCreditFilter('all')}
-            >
-              Tất cả ({credits.length})
-            </Button>
-            <Input
-              aria-label="Tìm khách có tiền dư"
-              className="w-56"
-              placeholder="Tìm tên khách / SĐT..."
-              value={creditSearch}
-              onChange={(e) => setCreditSearch(e.target.value)}
-            />
-          </div>
-
-          <div className="overflow-x-auto rounded-2xl border border-border/80 bg-card">
-            <table className="w-full text-[13px]">
-              <thead className="border-b border-border/70 text-left">
-                <tr>
-                  <th className="px-3 py-2.5 font-medium text-muted-foreground">Ngày</th>
-                  <th className="px-3 py-2.5 font-medium text-muted-foreground">Khách &amp; liên hệ</th>
-                  <th className="px-3 py-2.5 font-medium text-muted-foreground">Nguồn</th>
-                  <th className="px-3 py-2.5 text-right font-medium text-muted-foreground">Ban đầu</th>
-                  <th className="px-3 py-2.5 text-right font-medium text-muted-foreground">Còn lại</th>
-                  <th className="px-3 py-2.5 font-medium text-muted-foreground">Lịch sử sử dụng</th>
-                  <th className="px-3 py-2.5" />
-                </tr>
-              </thead>
-              <tbody>
-                {visibleCredits.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="px-4 py-8 text-center text-muted-foreground">
-                      Chưa có khoản tiền dư nào phù hợp.
-                    </td>
-                  </tr>
-                ) : (
-                  visibleCredits.map((c) => (
-                    <tr key={c.id} className="border-t align-top">
-                      <td className="px-3 py-2.5 whitespace-nowrap tabular-nums">{formatDateVN(c.occurredOn)}</td>
-                      <td className="px-3 py-2.5">
-                        <div className="font-medium">{c.guestName}</div>
-                        {c.guestContact && <div className="text-xs text-muted-foreground">{c.guestContact}</div>}
-                        {c.note && <div className="text-xs text-muted-foreground">{c.note}</div>}
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <Badge variant="outline">{GUEST_CREDIT_SOURCE_LABELS[c.source]}</Badge>
-                      </td>
-                      <td className="px-3 py-2.5 text-right whitespace-nowrap tabular-nums">
-                        {formatVND(c.originalAmount)}đ
-                      </td>
-                      <td className="px-3 py-2.5 text-right font-semibold whitespace-nowrap tabular-nums">
-                        {c.remainingAmount > 0 ? (
-                          <span className="text-emerald-600 dark:text-emerald-400">
-                            {formatVND(c.remainingAmount)}đ
-                          </span>
-                        ) : (
-                          <span className="text-muted-foreground">0đ</span>
-                        )}
-                      </td>
-                      <td className="px-3 py-2.5">
-                        {c.usages.length === 0 ? (
-                          <span className="text-xs text-muted-foreground">Chưa sử dụng</span>
-                        ) : (
-                          <div className="space-y-1">
-                            {c.usages.map((u) => (
-                              <div key={u.id} className="flex items-center justify-between gap-2 text-xs">
-                                <span>
-                                  {formatDateVN(u.usedOn)} · Trừ{' '}
-                                  <strong className="tabular-nums">{formatVND(u.amount)}đ</strong>
-                                  {u.note ? ` (${u.note})` : ''}
-                                </span>
-                                <Button
-                                  type="button"
-                                  size="icon"
-                                  variant="ghost"
-                                  className="size-6"
-                                  aria-label="Xoá lần sử dụng"
-                                  disabled={pending}
-                                  onClick={() => {
-                                    if (!window.confirm('Xoá lần sử dụng tiền dư này?')) return
-                                    run(() => deleteGuestCreditUsageAction(u.id), 'Đã xoá lịch sử sử dụng')
-                                  }}
-                                >
-                                  <Trash2 className="size-3 text-destructive" />
-                                </Button>
+                  </thead>
+                  <tbody className="divide-y divide-border/60">
+                    {visibleAdvances.map((a) => (
+                      <tr key={a.id} className="align-top hover:bg-muted/20">
+                        <td className="px-4 py-3 whitespace-nowrap tabular-nums">{formatDateVN(a.occurredOn)}</td>
+                        <td className="px-4 py-3 font-medium">{a.advancedByName ?? 'Nhân viên'}</td>
+                        <td className="px-4 py-3">
+                          {a.facilityCode ? `${a.facilityCode}${a.roomCode ? ` · P.${a.roomCode}` : ''}` : '—'}
+                          {a.guestName && <div className="text-xs text-muted-foreground">{a.guestName}</div>}
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="font-medium">{a.categoryName ?? 'Chi tiền'}</div>
+                          {a.note && <div className="text-xs text-muted-foreground">{a.note}</div>}
+                        </td>
+                        <td className="px-4 py-3 text-right font-medium whitespace-nowrap tabular-nums">
+                          {formatVND(a.amount)}đ
+                        </td>
+                        <td className="px-4 py-3">
+                          {a.reimbursedAt ? (
+                            <div className="space-y-0.5">
+                              <div className="inline-flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-400">
+                                <CheckCircle2 className="size-3.5" />
+                                Đã hoàn {a.reimbursedOn ? formatDateVN(a.reimbursedOn) : ''}
                               </div>
-                            ))}
-                          </div>
-                        )}
-                      </td>
-                      <td className="px-3 py-2.5 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center gap-1">
-                          {c.remainingAmount > 0 && (
+                              <div className="text-xs text-muted-foreground">
+                                {a.reimbursementMethod ? REIMBURSEMENT_METHOD_LABELS[a.reimbursementMethod] : ''}
+                              </div>
+                              {a.reimbursementNote && (
+                                <div className="text-xs text-muted-foreground">{a.reimbursementNote}</div>
+                              )}
+                            </div>
+                          ) : (
+                            <Badge variant="secondary">Chờ hoàn</Badge>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-right whitespace-nowrap">
+                          {a.reimbursedAt ? (
                             <Button
                               type="button"
                               size="sm"
+                              variant="outline"
                               disabled={pending}
-                              onClick={() =>
-                                setUseCreditTarget((prev) => ({ open: true, credit: c, key: prev.key + 1 }))
-                              }
+                              onClick={() => run(() => undoReimburseStaffAdvanceAction(a.id), 'Đã huỷ hoàn tiền')}
                             >
-                              Sử dụng
+                              <RotateCcw className="mr-1 size-3.5" />
+                              Huỷ hoàn
+                            </Button>
+                          ) : (
+                            <Button type="button" size="sm" disabled={pending} onClick={() => openReimburse(a)}>
+                              Hoàn tiền
                             </Button>
                           )}
-                          {c.usages.length === 0 && !c.sourceTransactionId && (
-                            <Button
-                              type="button"
-                              size="icon"
-                              variant="ghost"
-                              aria-label="Xoá khoản tiền dư"
-                              disabled={pending}
-                              onClick={() => {
-                                if (!window.confirm('Xoá khoản tiền dư này?')) return
-                                run(() => deleteGuestCreditAction(c.id), 'Đã xoá khoản tiền dư')
-                              }}
-                            >
-                              <Trash2 className="size-3.5 text-destructive" />
-                            </Button>
-                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="divide-y divide-border/60 lg:hidden">
+                {visibleAdvances.map((a) => (
+                  <div key={a.id} className="space-y-2 p-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="font-medium">{a.advancedByName ?? 'Nhân viên'}</div>
+                        <div className="text-xs text-muted-foreground tabular-nums">
+                          {formatDateVN(a.occurredOn)} · {a.categoryName ?? 'Chi tiền'}
+                          {a.facilityCode ? ` · ${a.facilityCode}` : ''}
                         </div>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+                      </div>
+                      <div className="font-semibold tabular-nums">{formatVND(a.amount)}đ</div>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      {a.reimbursedAt ? (
+                        <span className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                          Đã hoàn {a.reimbursedOn ? formatDateVN(a.reimbursedOn) : ''}
+                        </span>
+                      ) : (
+                        <Badge variant="secondary">Chờ hoàn</Badge>
+                      )}
+                      {a.reimbursedAt ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={pending}
+                          onClick={() => run(() => undoReimburseStaffAdvanceAction(a.id), 'Đã huỷ hoàn tiền')}
+                        >
+                          Huỷ hoàn
+                        </Button>
+                      ) : (
+                        <Button type="button" size="sm" disabled={pending} onClick={() => openReimburse(a)}>
+                          Hoàn tiền
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </TabsContent>
+
+        <TabsContent value="credits" className="space-y-4 pt-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                className="h-9"
+                variant={creditFilter === 'active' ? 'default' : 'outline'}
+                onClick={() => setCreditFilter('active')}
+              >
+                Còn dư ({credits.filter((c) => c.remainingAmount > 0).length})
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                className="h-9"
+                variant={creditFilter === 'used' ? 'default' : 'outline'}
+                onClick={() => setCreditFilter('used')}
+              >
+                Đã dùng hết ({credits.filter((c) => c.remainingAmount === 0).length})
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                className="h-9"
+                variant={creditFilter === 'all' ? 'default' : 'outline'}
+                onClick={() => setCreditFilter('all')}
+              >
+                Tất cả ({credits.length})
+              </Button>
+              <Input
+                aria-label="Tìm khách có tiền dư"
+                className="h-9 w-56"
+                placeholder="Tìm tên khách / SĐT..."
+                value={creditSearch}
+                onChange={(e) => setCreditSearch(e.target.value)}
+              />
+            </div>
+            <div className="flex items-center gap-3">
+              <span className="text-sm text-muted-foreground tabular-nums">
+                Tổng còn dư: <strong className="text-foreground">{formatVND(creditTotals.activeCreditTotal)}đ</strong>
+              </span>
+              <Button type="button" onClick={() => setCreditDialog((prev) => ({ open: true, key: prev.key + 1 }))}>
+                <Plus className="mr-1.5 size-4" />
+                Ghi nhận tiền dư
+              </Button>
+            </div>
           </div>
+
+          {visibleCredits.length === 0 ? (
+            <EmptyState title="Chưa có khoản tiền dư nào phù hợp" />
+          ) : (
+            <div className="overflow-hidden rounded-2xl border border-border/70 bg-card">
+              <div className="hidden lg:block">
+                <table className="w-full text-sm">
+                  <thead className="border-b border-border/70 bg-muted/30 text-left text-[13px] text-muted-foreground">
+                    <tr>
+                      <th className="px-4 py-3 font-medium">Ngày</th>
+                      <th className="px-4 py-3 font-medium">Khách &amp; liên hệ</th>
+                      <th className="px-4 py-3 font-medium">Nguồn</th>
+                      <th className="px-4 py-3 text-right font-medium">Ban đầu</th>
+                      <th className="px-4 py-3 text-right font-medium">Còn lại</th>
+                      <th className="px-4 py-3 font-medium">Lịch sử sử dụng</th>
+                      <th className="px-4 py-3" />
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/60">
+                    {visibleCredits.map((c) => (
+                      <tr key={c.id} className="align-top hover:bg-muted/20">
+                        <td className="px-4 py-3 whitespace-nowrap tabular-nums">{formatDateVN(c.occurredOn)}</td>
+                        <td className="px-4 py-3">
+                          <div className="font-medium">{c.guestName}</div>
+                          {c.guestContact && <div className="text-xs text-muted-foreground">{c.guestContact}</div>}
+                          {c.note && <div className="text-xs text-muted-foreground">{c.note}</div>}
+                        </td>
+                        <td className="px-4 py-3">
+                          <Badge variant="outline">{GUEST_CREDIT_SOURCE_LABELS[c.source]}</Badge>
+                        </td>
+                        <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums">
+                          {formatVND(c.originalAmount)}đ
+                        </td>
+                        <td className="px-4 py-3 text-right font-semibold whitespace-nowrap tabular-nums">
+                          {c.remainingAmount > 0 ? (
+                            <span className="text-emerald-700 dark:text-emerald-400">
+                              {formatVND(c.remainingAmount)}đ
+                            </span>
+                          ) : (
+                            <span className="text-muted-foreground">0đ</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3">
+                          {c.usages.length === 0 ? (
+                            <span className="text-xs text-muted-foreground">Chưa sử dụng</span>
+                          ) : (
+                            <div className="space-y-1">
+                              {c.usages.map((u) => (
+                                <div key={u.id} className="flex items-center justify-between gap-2 text-xs">
+                                  <span>
+                                    {formatDateVN(u.usedOn)} · Trừ{' '}
+                                    <strong className="tabular-nums">{formatVND(u.amount)}đ</strong>
+                                    {u.note ? ` (${u.note})` : ''}
+                                  </span>
+                                  <Button
+                                    type="button"
+                                    size="icon"
+                                    variant="ghost"
+                                    className="size-6"
+                                    aria-label="Xoá lần sử dụng"
+                                    disabled={pending}
+                                    onClick={() => {
+                                      if (!window.confirm('Xoá lần sử dụng tiền dư này?')) return
+                                      run(() => deleteGuestCreditUsageAction(u.id), 'Đã xoá lịch sử sử dụng')
+                                    }}
+                                  >
+                                    <Trash2 className="size-3 text-destructive" />
+                                  </Button>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1">
+                            {c.remainingAmount > 0 && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                disabled={pending}
+                                onClick={() =>
+                                  setUseCreditTarget((prev) => ({ open: true, credit: c, key: prev.key + 1 }))
+                                }
+                              >
+                                Sử dụng
+                              </Button>
+                            )}
+                            {c.usages.length === 0 && !c.sourceTransactionId && (
+                              <Button
+                                type="button"
+                                size="icon"
+                                variant="ghost"
+                                aria-label="Xoá khoản tiền dư"
+                                disabled={pending}
+                                onClick={() => {
+                                  if (!window.confirm('Xoá khoản tiền dư này?')) return
+                                  run(() => deleteGuestCreditAction(c.id), 'Đã xoá khoản tiền dư')
+                                }}
+                              >
+                                <Trash2 className="size-3.5 text-destructive" />
+                              </Button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="divide-y divide-border/60 lg:hidden">
+                {visibleCredits.map((c) => (
+                  <div key={c.id} className="space-y-2 p-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="font-medium">{c.guestName}</div>
+                        <div className="text-xs text-muted-foreground tabular-nums">
+                          {formatDateVN(c.occurredOn)} · {GUEST_CREDIT_SOURCE_LABELS[c.source]}
+                        </div>
+                      </div>
+                      <div className="text-right tabular-nums">
+                        <div className="font-semibold">{formatVND(c.remainingAmount)}đ</div>
+                        <div className="text-xs text-muted-foreground">Gốc: {formatVND(c.originalAmount)}đ</div>
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs text-muted-foreground">
+                        {c.usages.length > 0 ? `${c.usages.length} lần sử dụng` : 'Chưa sử dụng'}
+                      </span>
+                      {c.remainingAmount > 0 && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={pending}
+                          onClick={() => setUseCreditTarget((prev) => ({ open: true, credit: c, key: prev.key + 1 }))}
+                        >
+                          Sử dụng
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </TabsContent>
       </Tabs>
 
