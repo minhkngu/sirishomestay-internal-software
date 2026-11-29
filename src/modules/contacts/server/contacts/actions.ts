@@ -6,7 +6,7 @@ import { revalidatePath } from 'next/cache'
 import { db } from '@/db/client'
 import { toActionResult } from '@/lib/action-result'
 import { getAccessContext } from '@/modules/platform'
-import { archiveContact, createContact, deleteContact, updateContact } from './service'
+import { archiveContact, createContact, deleteContact, listLinksOfContact, updateContact } from './service'
 
 export async function createContactAction(input: unknown) {
   const ctx = await getAccessContext()
@@ -41,5 +41,13 @@ export async function deleteContactAction(id: string) {
     await deleteContact(db, ctx, id)
     revalidatePath('/contacts')
     return { id }
+  })
+}
+
+export async function listContactHistoryAction(id: string) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    const items = await listLinksOfContact(db, ctx, id, 20)
+    return items.map((i) => ({ ...i, createdAt: i.createdAt.toISOString() }))
   })
 }

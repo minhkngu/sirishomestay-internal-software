@@ -4,4 +4,5 @@ export {
   updateContactAction,
   archiveContactAction,
   deleteContactAction,
+  listContactHistoryAction,
 } from './server/contacts/actions'

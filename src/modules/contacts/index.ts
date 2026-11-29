@@ -15,3 +15,4 @@ export {
   type ContactHistoryItem,
 } from './server/contacts/service'
 export { CONTACT_GROUPS, contactGroupLabel, type ContactGroup } from './domain/groups'
+export { registerContactEntityResolver, type ContactEntityInfo } from './server/contacts/resolvers'

@@ -6,6 +6,7 @@ import type { ContactLinkEntity } from '@/domain/contact-links'
 import { ValidationError } from '@/domain/errors'
 import { parseInput } from '@/lib/zod-errors'
 import { recordAudit } from '@/modules/platform'
+import { resolveContactEntities, type ContactEntityInfo } from './resolvers'
 import { contactFilterSchema, contactInputSchema, setContactLinksSchema } from './schemas'
 
 export type Contact = typeof contacts.$inferSelect
@@ -16,6 +17,7 @@ export type ContactHistoryItem = {
   entityId: string
   role: string
   createdAt: Date
+  info: ContactEntityInfo | null
 }
 
 const escapeLike = (q: string) => q.replace(/[%_\\]/g, '\\$&')
@@ -43,7 +45,7 @@ export async function createContact(db: DB, ctx: AccessContext, input: unknown):
     action: 'create',
     entity: 'contact',
     entityId: row.id,
-    facilityId: row.facilityId,
+    facilityId: row.facilityId ?? undefined,
     summary: `Thêm liên hệ ${row.name}`,
     after: row,
   })
@@ -64,7 +66,7 @@ export async function updateContact(db: DB, ctx: AccessContext, id: string, inpu
     action: 'update',
     entity: 'contact',
     entityId: id,
-    facilityId: row.facilityId,
+    facilityId: row.facilityId ?? undefined,
     summary: `Sửa liên hệ ${row.name}`,
     before,
     after: row,
@@ -80,7 +82,7 @@ export async function archiveContact(db: DB, ctx: AccessContext, id: string, arc
     action: 'update',
     entity: 'contact',
     entityId: id,
-    facilityId: before.facilityId,
+    facilityId: before.facilityId ?? undefined,
     summary: `${archived ? 'Lưu trữ' : 'Bật lại'} liên hệ ${before.name}`,
   })
 }
@@ -98,7 +100,7 @@ export async function deleteContact(db: DB, ctx: AccessContext, id: string): Pro
     action: 'delete',
     entity: 'contact',
     entityId: id,
-    facilityId: before.facilityId,
+    facilityId: before.facilityId ?? undefined,
     summary: `Xoá liên hệ ${before.name}`,
     before,
   })
@@ -198,7 +200,7 @@ export async function listLinksOfContact(
 ): Promise<ContactHistoryItem[]> {
   assertCan(ctx, 'contacts')
   await loadContact(db, ctx, contactId)
-  return db
+  const rows = await db
     .select({
       entityType: contactLinks.entityType,
       entityId: contactLinks.entityId,
@@ -209,4 +211,16 @@ export async function listLinksOfContact(
     .where(eq(contactLinks.contactId, contactId))
     .orderBy(desc(contactLinks.createdAt))
     .limit(limit)
+  const infos = new Map<ContactLinkEntity, Map<string, ContactEntityInfo>>()
+  for (const type of new Set(rows.map((r) => r.entityType))) {
+    infos.set(
+      type,
+      await resolveContactEntities(
+        db,
+        type,
+        rows.filter((r) => r.entityType === type).map((r) => r.entityId),
+      ),
+    )
+  }
+  return rows.map((r) => ({ ...r, info: infos.get(r.entityType)?.get(r.entityId) ?? null }))
 }
