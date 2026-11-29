@@ -1,0 +1,94 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { facilities } from '@/db'
+import type { DB } from '@/db/client'
+import type { AccessContext, Permission } from '@/domain/access'
+import { ForbiddenError } from '@/domain/errors'
+import { ValidationError } from '@/domain/errors'
+import {
+  archiveContact,
+  createContact,
+  deleteContact,
+  listContactLinks,
+  listContacts,
+  listLinksOfContact,
+  setContactLinks,
+} from '@/modules/contacts'
+import { createTestDb } from '../helpers/db'
+
+const context = (permissions: Permission[], facilityIds: string[] = []): AccessContext => ({
+  userId: crypto.randomUUID(),
+  email: 'test@example.com',
+  fullName: 'Test',
+  permissions: new Set(permissions),
+  facilityIds: new Set(facilityIds),
+  isAdmin: false,
+})
+
+describe('liên hệ', () => {
+  let db: DB
+  let facilityId: string
+
+  beforeEach(async () => {
+    db = await createTestDb()
+    const [fac] = await db.insert(facilities).values({ code: 'TD', name: 'Thảo Điền' }).returning()
+    facilityId = fac.id
+  })
+
+  const input = { name: 'Anh Tư', phone: '0903112233', group: 'electrician' }
+
+  it('tạo rồi lọc theo tên và theo số điện thoại', async () => {
+    const ctx = context(['contacts'])
+    await createContact(db, ctx, input)
+    await createContact(db, ctx, { name: 'Điện lạnh Phát', phone: '0909000111', group: 'aircon' })
+    expect((await listContacts(db, ctx, { q: 'Tư' })).map((c) => c.name)).toEqual(['Anh Tư'])
+    expect((await listContacts(db, ctx, { q: '0909' })).map((c) => c.name)).toEqual(['Điện lạnh Phát'])
+    expect(await listContacts(db, ctx, { group: 'aircon' })).toHaveLength(1)
+  })
+
+  it('thiếu số điện thoại thì báo lỗi', async () => {
+    await expect(createContact(db, context(['contacts']), { name: 'A', phone: '' })).rejects.toThrow(ValidationError)
+  })
+
+  it('không có quyền Liên hệ thì bị chặn', async () => {
+    await expect(createContact(db, context([]), input)).rejects.toThrow(ForbiddenError)
+  })
+
+  it('setContactLinks thay toàn bộ danh sách', async () => {
+    const ctx = context(['contacts'])
+    const a = await createContact(db, ctx, input)
+    const b = await createContact(db, ctx, { name: 'Anh Năm', phone: '0903555666' })
+    const incidentId = crypto.randomUUID()
+    await setContactLinks(db, ctx, { entityType: 'incident', entityId: incidentId, contactIds: [a.id, b.id] })
+    expect((await listContactLinks(db, 'incident', [incidentId])).get(incidentId)).toHaveLength(2)
+    await setContactLinks(db, ctx, { entityType: 'incident', entityId: incidentId, contactIds: [b.id] })
+    expect((await listContactLinks(db, 'incident', [incidentId])).get(incidentId)?.map((c) => c.id)).toEqual([b.id])
+    expect(await listLinksOfContact(db, ctx, a.id)).toHaveLength(0)
+    expect(await listLinksOfContact(db, ctx, b.id)).toHaveLength(1)
+  })
+
+  it('xoá: có liên kết thì chặn, không liên kết thì cần quyền Xoá', async () => {
+    const ctx = context(['contacts', 'contacts_delete'])
+    const a = await createContact(db, ctx, input)
+    await setContactLinks(db, ctx, { entityType: 'incident', entityId: crypto.randomUUID(), contactIds: [a.id] })
+    await expect(deleteContact(db, ctx, a.id)).rejects.toThrow(ValidationError)
+    const b = await createContact(db, ctx, { name: 'Anh Năm', phone: '0903555666' })
+    await expect(deleteContact(db, context(['contacts']), b.id)).rejects.toThrow(ForbiddenError)
+    await deleteContact(db, ctx, b.id)
+    expect(await listContacts(db, ctx)).toHaveLength(1)
+  })
+
+  it('lưu trữ thì ẩn khỏi danh sách mặc định', async () => {
+    const ctx = context(['contacts'])
+    const a = await createContact(db, ctx, input)
+    await archiveContact(db, ctx, a.id, true)
+    expect(await listContacts(db, ctx)).toHaveLength(0)
+    expect(await listContacts(db, ctx, { includeArchived: true })).toHaveLength(1)
+  })
+
+  it('liên hệ gắn cơ sở chỉ người thuộc cơ sở đó thấy', async () => {
+    const admin = { ...context(['contacts']), isAdmin: true }
+    await createContact(db, admin, { ...input, facilityId })
+    expect(await listContacts(db, context(['contacts'], []))).toHaveLength(0)
+    expect(await listContacts(db, context(['contacts'], [facilityId]))).toHaveLength(1)
+  })
+})
