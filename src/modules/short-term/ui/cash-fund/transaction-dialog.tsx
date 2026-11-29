@@ -97,15 +97,16 @@ export function TransactionDialog({
   const [categoryId, setCategoryId] = useState<string>(() => editing?.categoryId ?? '')
   const [advancedByUserId, setAdvancedByUserId] = useState<string>(() => editing?.advancedByUserId ?? currentUserId)
   const [fundStatus, setFundStatus] = useState<CashFundStatus>(() => editing?.fundStatus ?? 'in_fund')
-  const [changeDueAmount, setChangeDueAmount] = useState<string>(() =>
-    editing && editing.changeDueAmount > 0 ? String(editing.changeDueAmount) : '',
+  // Khách đưa 500, thực thu 440 → thối 60: nhập số thực thu, tiền thối tự tính.
+  const [netAmount, setNetAmount] = useState<string>(() =>
+    editing && editing.changeDueAmount > 0 ? String(editing.amount - editing.changeDueAmount) : '',
   )
   const [note, setNote] = useState(() => editing?.note ?? '')
   const [incidentId, setIncidentId] = useState<string>(() => editing?.incidentId ?? '')
   const [purchaseAssetId, setPurchaseAssetId] = useState<string>('')
   const [purchaseKind, setPurchaseKind] = useState<'deposit' | 'payment'>('deposit')
-  // Khoản thu có tiền thối: nhân viên ứng tiền túi thối cho khách ngay khi ghi, gắn với khoản thu này.
-  const [staffAdvancesChange, setStaffAdvancesChange] = useState(false)
+  // Khoản thu có tiền thối: ghi luôn đã thối, hoặc nhân viên ứng túi, hoặc để ghi sau.
+  const [changeMode, setChangeMode] = useState<'done' | 'staff' | 'later'>('done')
   const [changeStaffId, setChangeStaffId] = useState<string>(currentUserId)
 
   const isFundOp = kind === 'fund_topup' || kind === 'fund_withdraw'
@@ -118,6 +119,10 @@ export function TransactionDialog({
     ? categoryId
     : (availableCategories[0]?.id ?? '')
 
+  const givenAmount = Number(amount)
+  const netValue = netAmount === '' ? givenAmount : Number(netAmount)
+  const overNet = kind === 'cash_in' && netAmount !== '' && netValue > givenAmount
+  const changeDue = kind === 'cash_in' && netAmount !== '' && netValue < givenAmount ? givenAmount - netValue : 0
   const linkType = categories.find((c) => c.id === effectiveCategoryId)?.linkType ?? null
   const wantsIncident = kind === 'cash_out' && linkType === 'incident'
   const wantsPurchase = kind === 'cash_out' && linkType === 'purchase' && !editing
@@ -180,7 +185,6 @@ export function TransactionDialog({
 
   function handleSubmit() {
     const parsedAmount = Number(amount)
-    const parsedChange = Number(changeDueAmount)
     const payload = {
       kind,
       amount: Number.isFinite(parsedAmount) ? parsedAmount : 0,
@@ -192,7 +196,7 @@ export function TransactionDialog({
       incidentId: wantsIncident ? incidentId || null : null,
       advancedByUserId: kind === 'staff_advance' ? advancedByUserId || currentUserId : null,
       fundStatus: kind === 'cash_in' ? fundStatus : 'in_fund',
-      changeDueAmount: kind === 'cash_in' && Number.isFinite(parsedChange) ? parsedChange : 0,
+      changeDueAmount: kind === 'cash_in' ? changeDue : 0,
       note,
     }
     if (wantsPurchase) {
@@ -210,13 +214,19 @@ export function TransactionDialog({
       })
       return
     }
+    if (overNet) return
     run(async () => {
       const res = editing
         ? await updateCashTransactionAction(editing.id, payload)
         : await createCashTransactionAction(payload)
-      if (res.ok && !editing && kind === 'cash_in' && staffAdvancesChange && payload.changeDueAmount > 0) {
-        const ret = await returnCashChangeAction(res.data.id, { method: 'staff_advance', staffUserId: changeStaffId })
-        if (!ret.ok) return { ok: false, error: `Đã ghi khoản thu nhưng chưa ghi được khoản ứng: ${ret.error}` }
+      if (res.ok && !editing && kind === 'cash_in' && changeDue > 0 && changeMode !== 'later') {
+        const ret = await returnCashChangeAction(
+          res.data.id,
+          changeMode === 'staff'
+            ? { method: 'staff_advance', staffUserId: changeStaffId }
+            : { method: fundStatus === 'in_box' ? 'from_box' : 'cash_fund' },
+        )
+        if (!ret.ok) return { ok: false, error: `Đã ghi khoản thu nhưng chưa ghi được khoản thối: ${ret.error}` }
       }
       if (res.ok) onOpenChange(false)
       return res
@@ -259,28 +269,6 @@ export function TransactionDialog({
                   Nhân viên ứng tiền
                 </Button>
               </div>
-              {kind === 'cash_in' && (
-                <div className="space-y-3 rounded-xl border border-border/70 bg-muted/30 p-3">
-                  <FundStatusTicks value={fundStatus} onChange={setFundStatus} />
-
-                  <div className="space-y-1.5">
-                    <Label htmlFor="cash-change-due">Tiền cần thối lại khách (tuỳ chọn)</Label>
-                    <MoneyInput
-                      id="cash-change-due"
-                      placeholder="0 (để trống nếu khách đưa đủ)"
-                      disabled={!!editing?.changeReturnedAt}
-                      value={changeDueAmount}
-                      onValueChange={setChangeDueAmount}
-                    />
-                    {Number(changeDueAmount) > 0 && Number(amount) > Number(changeDueAmount) && (
-                      <p className="text-xs text-muted-foreground">
-                        Thực thu dự kiến sau khi thối: {formatVND(Number(amount) - Number(changeDueAmount))}đ
-                      </p>
-                    )}
-                  </div>
-                </div>
-              )}
-
               {kind === 'staff_advance' && (
                 <p className="text-xs text-muted-foreground">
                   Khoản ứng không trừ vào số dư quỹ lúc phát sinh và sẽ vào danh sách Chờ hoàn cho nhân viên.
@@ -315,7 +303,7 @@ export function TransactionDialog({
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label htmlFor="cash-amount">Số tiền (VND)</Label>
+              <Label htmlFor="cash-amount">{kind === 'cash_in' ? 'Khách đưa (VND)' : 'Số tiền (VND)'}</Label>
               <MoneyInput id="cash-amount" placeholder="0" value={amount} onValueChange={setAmount} />
             </div>
             <div className="space-y-1.5">
@@ -443,55 +431,93 @@ export function TransactionDialog({
                   <FundStatusTicks value={fundStatus} onChange={setFundStatus} />
 
                   <div className="space-y-1.5">
-                    <Label htmlFor="cash-change-due">Tiền cần thối lại khách (tuỳ chọn)</Label>
+                    <Label htmlFor="cash-net">Thực thu (tiền phòng, phụ thu…)</Label>
                     <MoneyInput
-                      id="cash-change-due"
-                      placeholder="0 (để trống nếu khách đưa đủ)"
+                      id="cash-net"
+                      placeholder="Để trống nếu khách đưa đúng số"
                       disabled={!!editing?.changeReturnedAt}
-                      value={changeDueAmount}
-                      onValueChange={setChangeDueAmount}
+                      value={netAmount}
+                      onValueChange={setNetAmount}
                     />
-                    {Number(changeDueAmount) > 0 && Number(amount) > Number(changeDueAmount) && (
-                      <p className="text-xs text-muted-foreground">
-                        Thực thu dự kiến sau khi thối: {formatVND(Number(amount) - Number(changeDueAmount))}đ
-                      </p>
-                    )}
-                    {!editing && Number(changeDueAmount) > 0 && (
-                      <div className="space-y-2 pt-1">
-                        <label className="flex items-center gap-2 text-sm">
-                          <input
-                            type="checkbox"
-                            checked={staffAdvancesChange}
-                            onChange={(e) => setStaffAdvancesChange(e.target.checked)}
-                          />
-                          Nhân viên ứng tiền túi thối cho khách
-                        </label>
-                        {staffAdvancesChange && (
-                          <Select
-                            value={changeStaffId}
-                            onValueChange={(v) => v && setChangeStaffId(v)}
-                            items={staffItems}
-                          >
-                            <SelectTrigger aria-label="Nhân viên ứng" className="w-full">
-                              <SelectValue placeholder="Chọn nhân viên" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {staffItems.map((it) => (
-                                <SelectItem key={it.value} value={it.value}>
-                                  {it.label}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                        )}
-                        {staffAdvancesChange && (
-                          <p className="text-xs text-muted-foreground">
-                            Khoản ứng gắn với khoản thu này và vào danh sách Chờ hoàn của nhân viên.
-                          </p>
-                        )}
-                      </div>
+                    {overNet && (
+                      <p className="text-xs text-destructive">Thực thu không được lớn hơn số tiền khách đưa.</p>
                     )}
                   </div>
+
+                  {changeDue > 0 && (
+                    <div className="space-y-2.5 rounded-lg border border-border/70 bg-background p-3">
+                      <p className="text-sm tabular-nums">
+                        Khách đưa <strong>{formatVND(Number(amount))}đ</strong> − thực thu{' '}
+                        <strong>{formatVND(Number(netAmount))}đ</strong> = thối lại khách{' '}
+                        <strong>{formatVND(changeDue)}đ</strong>
+                      </p>
+                      {editing ? (
+                        <p className="text-xs text-muted-foreground">
+                          {editing.changeReturnedAt
+                            ? 'Đã thối cho khách. Muốn đổi số tiền thối thì huỷ thối tiền trước.'
+                            : 'Chưa thối. Ghi thối ở danh sách Tiền thối chờ xử lý.'}
+                        </p>
+                      ) : (
+                        <>
+                          <div className="grid gap-2 sm:grid-cols-3" role="group" aria-label="Tình trạng thối tiền">
+                            {(
+                              [
+                                ['done', 'Đã thối khách rồi'],
+                                ['staff', 'Nhân viên ứng túi thối'],
+                                ['later', 'Chưa thối, ghi sau'],
+                              ] as const
+                            ).map(([v, label]) => (
+                              <Button
+                                key={v}
+                                type="button"
+                                size="sm"
+                                variant={changeMode === v ? 'default' : 'outline'}
+                                aria-pressed={changeMode === v}
+                                onClick={() => setChangeMode(v)}
+                              >
+                                {label}
+                              </Button>
+                            ))}
+                          </div>
+                          {changeMode === 'done' && (
+                            <p className="text-xs text-muted-foreground">
+                              Ghi luôn khoản thối {formatVND(changeDue)}đ{' '}
+                              {fundStatus === 'in_box' ? 'trừ vào tiền trong hộp' : 'trừ vào quỹ'}, không phải ghi thêm
+                              lần nữa.
+                            </p>
+                          )}
+                          {changeMode === 'staff' && (
+                            <div className="space-y-1.5">
+                              <Select
+                                value={changeStaffId}
+                                onValueChange={(v) => v && setChangeStaffId(v)}
+                                items={staffItems}
+                              >
+                                <SelectTrigger aria-label="Nhân viên ứng" className="w-full">
+                                  <SelectValue placeholder="Chọn nhân viên" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  {staffItems.map((it) => (
+                                    <SelectItem key={it.value} value={it.value}>
+                                      {it.label}
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                              <p className="text-xs text-muted-foreground">
+                                Khoản ứng gắn với khoản thu này và vào danh sách Chờ hoàn của nhân viên.
+                              </p>
+                            </div>
+                          )}
+                          {changeMode === 'later' && (
+                            <p className="text-xs text-muted-foreground">
+                              Khoản thối vào danh sách Tiền thối chờ xử lý để xác nhận sau.
+                            </p>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
 
