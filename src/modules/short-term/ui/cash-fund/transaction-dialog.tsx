@@ -29,6 +29,19 @@ import type { ActiveStayForHousekeeping } from '../../server/housekeeping/servic
 
 export type CashDialogMode = 'in' | 'out' | 'fund'
 
+/** Sự cố có thể gắn vào khoản chi Sửa chữa. */
+export type CashIncidentOption = { id: string; title: string; facilityId: string }
+/** Món hàng đang mua có thể gắn vào khoản chi Mua sắm. */
+export type CashPurchaseOption = { assetId: string; label: string; facilityId: string; remaining: number }
+/** Chi cho món hàng: do trang ghép từ module Mua hàng (server action), vì quỹ không phụ thuộc module đó. */
+export type SpendOnPurchaseFn = (input: {
+  assetId: string
+  purchaseKind: 'deposit' | 'payment'
+  amount: number
+  occurredOn: string
+  note: string
+}) => Promise<{ ok: boolean; error?: string }>
+
 type FacilityOpt = { id: string; code: string; name: string }
 type RoomOpt = { id: string; code: string; facilityId: string }
 
@@ -50,6 +63,9 @@ export function TransactionDialog({
   categories,
   staff,
   currentUserId,
+  incidents = [],
+  purchases = [],
+  onSpendPurchase,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -61,6 +77,9 @@ export function TransactionDialog({
   categories: CashCategoryRow[]
   staff: CashFundStaffItem[]
   currentUserId: string
+  incidents?: CashIncidentOption[]
+  purchases?: CashPurchaseOption[]
+  onSpendPurchase?: SpendOnPurchaseFn
 }) {
   const { pending, error, ok, run } = useRun()
 
@@ -82,6 +101,9 @@ export function TransactionDialog({
     editing && editing.changeDueAmount > 0 ? String(editing.changeDueAmount) : '',
   )
   const [note, setNote] = useState(() => editing?.note ?? '')
+  const [incidentId, setIncidentId] = useState<string>(() => editing?.incidentId ?? '')
+  const [purchaseAssetId, setPurchaseAssetId] = useState<string>('')
+  const [purchaseKind, setPurchaseKind] = useState<'deposit' | 'payment'>('deposit')
   // Khoản thu có tiền thối: nhân viên ứng tiền túi thối cho khách ngay khi ghi, gắn với khoản thu này.
   const [staffAdvancesChange, setStaffAdvancesChange] = useState(false)
   const [changeStaffId, setChangeStaffId] = useState<string>(currentUserId)
@@ -95,6 +117,12 @@ export function TransactionDialog({
   const effectiveCategoryId = availableCategories.some((c) => c.id === categoryId)
     ? categoryId
     : (availableCategories[0]?.id ?? '')
+
+  const linkType = categories.find((c) => c.id === effectiveCategoryId)?.linkType ?? null
+  const wantsIncident = kind === 'cash_out' && linkType === 'incident'
+  const wantsPurchase = kind === 'cash_out' && linkType === 'purchase' && !editing
+  const facilityIncidents = incidents.filter((i) => !facilityId || i.facilityId === facilityId)
+  const facilityPurchases = purchases.filter((p) => !facilityId || p.facilityId === facilityId)
 
   const facilityRooms = rooms.filter((r) => r.facilityId === facilityId)
   const facilityStays = stays.filter((s) => s.facilityId === null || s.facilityId === facilityId)
@@ -161,10 +189,26 @@ export function TransactionDialog({
       roomId: isFundOp ? null : roomId || null,
       stayId: isFundOp ? null : stayId || null,
       categoryId: isFundOp ? null : effectiveCategoryId || null,
+      incidentId: wantsIncident ? incidentId || null : null,
       advancedByUserId: kind === 'staff_advance' ? advancedByUserId || currentUserId : null,
       fundStatus: kind === 'cash_in' ? fundStatus : 'in_fund',
       changeDueAmount: kind === 'cash_in' && Number.isFinite(parsedChange) ? parsedChange : 0,
       note,
+    }
+    if (wantsPurchase) {
+      run(async () => {
+        if (!onSpendPurchase || !purchaseAssetId) return { ok: false, error: 'Chọn món hàng cần chi' }
+        const res = await onSpendPurchase({
+          assetId: purchaseAssetId,
+          purchaseKind,
+          amount: payload.amount,
+          occurredOn,
+          note,
+        })
+        if (res.ok) onOpenChange(false)
+        return res
+      })
+      return
     }
     run(async () => {
       const res = editing
@@ -317,6 +361,82 @@ export function TransactionDialog({
                   </SelectContent>
                 </Select>
               </div>
+
+              {wantsIncident && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="cash-incident">Sự cố đang sửa (tuỳ chọn)</Label>
+                  <Select
+                    value={incidentId || '__none__'}
+                    onValueChange={(v) => setIncidentId(!v || v === '__none__' ? '' : v)}
+                    items={[
+                      { value: '__none__', label: 'Không gắn sự cố' },
+                      ...facilityIncidents.map((i) => ({ value: i.id, label: i.title })),
+                    ]}
+                  >
+                    <SelectTrigger id="cash-incident" className="w-full">
+                      <SelectValue placeholder="Chọn sự cố" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__none__">Không gắn sự cố</SelectItem>
+                      {facilityIncidents.map((i) => (
+                        <SelectItem key={i.id} value={i.id}>
+                          {i.title}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+
+              {wantsPurchase && (
+                <div className="space-y-3 rounded-xl border border-border/70 bg-muted/30 p-3">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="cash-purchase">Món hàng</Label>
+                    {facilityPurchases.length === 0 ? (
+                      <p className="text-xs text-muted-foreground">
+                        Chưa có món cần mua ở toà này. Thêm món ở màn Mua hàng rồi chi tiền tại đây.
+                      </p>
+                    ) : (
+                      <Select
+                        value={purchaseAssetId}
+                        onValueChange={(v) => v && setPurchaseAssetId(v)}
+                        items={facilityPurchases.map((p) => ({ value: p.assetId, label: p.label }))}
+                      >
+                        <SelectTrigger id="cash-purchase" className="w-full">
+                          <SelectValue placeholder="Chọn món hàng" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {facilityPurchases.map((p) => (
+                            <SelectItem key={p.assetId} value={p.assetId}>
+                              {p.label}
+                              {p.remaining > 0 ? ` · còn thiếu ${formatVND(p.remaining)}đ` : ''}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-2 gap-2" role="group" aria-label="Loại khoản chi">
+                    {(
+                      [
+                        ['deposit', 'Đặt cọc'],
+                        ['payment', 'Thanh toán'],
+                      ] as const
+                    ).map(([v, label]) => (
+                      <Button
+                        key={v}
+                        type="button"
+                        size="sm"
+                        variant={purchaseKind === v ? 'default' : 'outline'}
+                        aria-pressed={purchaseKind === v}
+                        onClick={() => setPurchaseKind(v)}
+                      >
+                        {label}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {kind === 'cash_in' && (
                 <div className="space-y-3 rounded-xl border border-border/70 bg-muted/30 p-3">

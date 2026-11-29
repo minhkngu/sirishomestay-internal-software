@@ -8,7 +8,7 @@ import { z } from 'zod'
 
 export type AssetPurchaseCashRow = typeof shortTermCashTransactions.$inferSelect
 
-const PURCHASE_CATEGORY = 'Mua hàng'
+const PURCHASE_CATEGORY = 'Mua sắm'
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Ngày không hợp lệ')
 const spendSchema = z.object({
   assetId: z.string().uuid(),
@@ -44,13 +44,13 @@ export async function recordAssetPurchaseCash(
     const [found] = await tx
       .select({ id: shortTermCashCategories.id })
       .from(shortTermCashCategories)
-      .where(and(eq(shortTermCashCategories.direction, 'out'), eq(shortTermCashCategories.name, PURCHASE_CATEGORY)))
+      .where(and(eq(shortTermCashCategories.direction, 'out'), eq(shortTermCashCategories.linkType, 'purchase')))
     const categoryId =
       found?.id ??
       (
         await tx
           .insert(shortTermCashCategories)
-          .values({ direction: 'out', name: PURCHASE_CATEGORY, sortOrder: 900, isActive: true })
+          .values({ direction: 'out', name: PURCHASE_CATEGORY, linkType: 'purchase', sortOrder: 21, isActive: true })
           .returning()
       )[0].id
     const [row] = await tx

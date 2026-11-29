@@ -70,6 +70,8 @@ export type CashTransactionItem = {
   note: string
   /** Khoản chi mua hàng: id tài sản của món hàng. */
   assetId: string | null
+  /** Chi sửa chữa: id sự cố. */
+  incidentId: string | null
   advancedByUserId: string | null
   advancedByName: string | null
   reimbursedAt: string | null
@@ -300,6 +302,7 @@ export async function listCashFundOverview(
       categoryDirection: shortTermCashCategories.direction,
       note: shortTermCashTransactions.note,
       assetId: shortTermCashTransactions.assetId,
+      incidentId: shortTermCashTransactions.incidentId,
       advancedByUserId: shortTermCashTransactions.advancedByUserId,
       reimbursedAt: shortTermCashTransactions.reimbursedAt,
       reimbursedOn: shortTermCashTransactions.reimbursedOn,
@@ -384,6 +387,7 @@ export async function listCashFundOverview(
     categoryDirection: r.categoryDirection ?? null,
     note: r.note,
     assetId: r.assetId,
+    incidentId: r.incidentId,
     advancedByUserId: r.advancedByUserId,
     advancedByName: r.advancedByUserId ? (userNameMap.get(r.advancedByUserId) ?? null) : null,
     reimbursedAt: r.reimbursedAt ? r.reimbursedAt.toISOString() : null,
@@ -467,6 +471,7 @@ type NormalizedTxPayload = {
   roomId: string | null
   stayId: string | null
   categoryId: string | null
+  incidentId: string | null
   note: string
   advancedByUserId: string | null
   fundStatus: CashFundStatus
@@ -495,6 +500,7 @@ async function validateAndNormalizeTx(
       roomId: null,
       stayId: null,
       categoryId: null,
+      incidentId: null,
       note: data.note,
       advancedByUserId: null,
       fundStatus: 'in_fund',
@@ -525,6 +531,11 @@ async function validateAndNormalizeTx(
   if (!cat.isActive && cat.id !== existingCategoryId) {
     throw new ValidationError('Nội dung này đã ngừng sử dụng', { categoryId: 'Nội dung này đã ngừng sử dụng' })
   }
+
+  if (cat.linkType === 'purchase' && cat.id !== existingCategoryId) {
+    throw new ValidationError('Chi mua sắm cần chọn món hàng', { categoryId: 'Chi mua sắm cần chọn món hàng' })
+  }
+  const incidentId = cat.linkType === 'incident' && data.kind === 'cash_out' ? (data.incidentId ?? null) : null
 
   let roomId = data.roomId ?? null
   if (roomId) {
@@ -579,6 +590,7 @@ async function validateAndNormalizeTx(
     roomId,
     stayId,
     categoryId: cat.id,
+    incidentId,
     note: data.note,
     advancedByUserId,
     fundStatus,

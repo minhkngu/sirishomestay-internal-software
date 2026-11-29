@@ -42,6 +42,7 @@ export const createCashTransactionSchema = z.object({
   roomId: z.string().uuid('Phòng không hợp lệ').nullable().optional(),
   stayId: z.string().uuid('Khách không hợp lệ').nullable().optional(),
   categoryId: z.string().uuid('Nội dung không hợp lệ').nullable().optional(),
+  incidentId: z.string().uuid('Sự cố không hợp lệ').nullable().optional(),
   note: z.string().trim().max(500, 'Ghi chú tối đa 500 ký tự').default(''),
   advancedByUserId: z.string().uuid('Nhân viên ứng không hợp lệ').nullable().optional(),
   fundStatus: z.enum(CASH_FUND_STATUSES).default('in_fund'),

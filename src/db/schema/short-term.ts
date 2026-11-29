@@ -94,6 +94,8 @@ export const shortTermCashCategories = pgTable(
     id: uuid('id').primaryKey().defaultRandom(),
     direction: text('direction').$type<'in' | 'out'>().notNull(),
     name: text('name').notNull(),
+    /** Nội dung chi gắn với việc khác: 'incident' = sửa chữa (chọn sự cố), 'purchase' = mua sắm (chọn món hàng). */
+    linkType: text('link_type').$type<'incident' | 'purchase'>(),
     sortOrder: integer('sort_order').notNull().default(0),
     isActive: boolean('is_active').notNull().default(true),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -119,6 +121,8 @@ export const shortTermCashTransactions = pgTable(
     note: text('note').notNull().default(''),
     /** Khoản chi mua hàng: id tài sản (không khoá ngoại vì short-term không phụ thuộc tầng trên) và loại cọc / thanh toán. */
     assetId: uuid('asset_id'),
+    /** Chi sửa chữa: id sự cố (không khoá ngoại vì short-term không phụ thuộc leasing cùng tầng). */
+    incidentId: uuid('incident_id'),
     purchaseKind: text('purchase_kind').$type<'deposit' | 'payment'>(),
     advancedByUserId: uuid('advanced_by_user_id').references(() => userProfiles.id, { onDelete: 'set null' }),
     reimbursedAt: timestamp('reimbursed_at', { withTimezone: true }),

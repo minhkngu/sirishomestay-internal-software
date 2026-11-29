@@ -11,7 +11,12 @@ import {
   listCashFundStaff,
   listGuestCredits,
 } from '@/modules/short-term'
+import { listIncidents } from '@/modules/leasing'
+import { IncidentPeek } from '@/modules/leasing/ui'
+import { spendOnPurchaseAction } from '@/modules/purchasing/actions'
+import { listPurchases } from '@/modules/purchasing'
 import { CashFundPage } from '@/modules/short-term/ui'
+import { PurchasePopup } from './purchase-popup'
 
 export default async function ShortTermCashPage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
   const ctx = await getAccessContext()
@@ -24,7 +29,7 @@ export default async function ShortTermCashPage({ searchParams }: { searchParams
   const sp = await searchParams
   const month = sp.month === 'all' ? 'all' : /^\d{4}-\d{2}$/.test(sp.month ?? '') ? sp.month! : todayVN().slice(0, 7)
 
-  const [overview, credits, categories, facs, rooms, stays, staff] = await Promise.all([
+  const [overview, credits, categories, facs, rooms, stays, staff, incidentRows, purchaseRows] = await Promise.all([
     listCashFundOverview(db, ctx, { month }),
     listGuestCredits(db, ctx),
     listCashCategories(db, ctx, { includeInactive: true }),
@@ -32,6 +37,8 @@ export default async function ShortTermCashPage({ searchParams }: { searchParams
     listRooms(db, ctx, {}),
     listActiveStaysForHousekeeping(db, ctx),
     listCashFundStaff(db, ctx),
+    can(ctx, 'incidents') ? listIncidents(db, ctx, {}) : Promise.resolve([]),
+    can(ctx, 'assets') ? listPurchases(db, ctx, {}) : Promise.resolve([]),
   ])
 
   return (
@@ -48,6 +55,22 @@ export default async function ShortTermCashPage({ searchParams }: { searchParams
       deleteFacilityIds={facs.filter((f) => canDelete(ctx, 'short_term_cash', f.id)).map((f) => f.id)}
       canDeleteGlobal={ctx.isAdmin || canDelete(ctx, 'short_term_cash')}
       canViewPurchases={can(ctx, 'assets')}
+      canDeletePurchases={canDelete(ctx, 'assets')}
+      incidents={incidentRows
+        .filter((i) => i.status !== 'cancelled')
+        .slice(0, 200)
+        .map((i) => ({ id: i.id, title: i.title, facilityId: i.facilityId }))}
+      purchases={purchaseRows
+        .filter((p) => p.status !== 'allocated' || p.summary.remaining > 0)
+        .map((p) => ({
+          assetId: p.assetId,
+          label: `${p.code} · ${p.name}`,
+          facilityId: p.facilityId,
+          remaining: p.summary.remaining,
+        }))}
+      onSpendPurchase={spendOnPurchaseAction}
+      PurchaseLink={PurchasePopup}
+      IncidentLink={IncidentPeek}
     />
   )
 }

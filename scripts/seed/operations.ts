@@ -68,7 +68,7 @@ export const operationsSeed: SeedModule = {
     await db.insert(assetPurchases).values({ assetId: asset.id, expectedPrice: 12_000_000, createdBy: userId })
     const [cat] = await db
       .insert(shortTermCashCategories)
-      .values({ direction: 'out', name: 'Mua hàng', sortOrder: 900 })
+      .values({ direction: 'out', name: 'Mua sắm', linkType: 'purchase', sortOrder: 21 })
       .returning()
     const [cash] = await db
       .insert(shortTermCashTransactions)

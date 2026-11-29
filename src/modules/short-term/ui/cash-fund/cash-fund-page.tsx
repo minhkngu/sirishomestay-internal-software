@@ -1,7 +1,6 @@
 'use client'
 
-import Link from 'next/link'
-import { useState } from 'react'
+import { useState, type ComponentType } from 'react'
 import { useRouter } from 'next/navigation'
 import { ArrowDownLeft, ArrowUpRight, CheckCircle2, Pencil, Plus, RotateCcw, Trash2, Wallet } from 'lucide-react'
 import { EmptyState } from '@/components/list/empty-state'
@@ -42,7 +41,13 @@ import { CollectBoxDialog } from './collect-box-dialog'
 import { GuestCreditDialog } from './guest-credit-dialog'
 import { ReimburseDialog } from './reimburse-dialog'
 import { ReturnChangeDialog } from './return-change-dialog'
-import { TransactionDialog, type CashDialogMode } from './transaction-dialog'
+import {
+  TransactionDialog,
+  type CashDialogMode,
+  type CashIncidentOption,
+  type CashPurchaseOption,
+  type SpendOnPurchaseFn,
+} from './transaction-dialog'
 import { UseGuestCreditDialog } from './use-guest-credit-dialog'
 
 type FacilityOpt = { id: string; code: string; name: string }
@@ -67,6 +72,12 @@ export function CashFundPage({
   deleteFacilityIds,
   canDeleteGlobal,
   canViewPurchases = false,
+  incidents = [],
+  purchases = [],
+  onSpendPurchase,
+  PurchaseLink,
+  IncidentLink,
+  canDeletePurchases = false,
 }: {
   month: string
   overview: CashFundOverview
@@ -83,6 +94,21 @@ export function CashFundPage({
   canDeleteGlobal: boolean
   /** Có quyền Tài sản: mở được món hàng ở màn Mua hàng. */
   canViewPurchases?: boolean
+  /** Sự cố và món hàng có thể gắn vào khoản chi Sửa chữa, Mua sắm (trang nạp từ module sở hữu). */
+  incidents?: CashIncidentOption[]
+  purchases?: CashPurchaseOption[]
+  onSpendPurchase?: SpendOnPurchaseFn
+  /** Nút mở popup chi tiết món hàng (ghép ở trang vì quỹ không phụ thuộc module Mua hàng). */
+  PurchaseLink?: ComponentType<{
+    assetId: string
+    label: string
+    facilities: { id: string; name: string }[]
+    rooms: { id: string; code: string; facilityId: string }[]
+    canDelete: boolean
+  }>
+  /** Nút mở popup xem nhanh sự cố. */
+  IncidentLink?: ComponentType<{ id: string; title: string; className?: string }>
+  canDeletePurchases?: boolean
 }) {
   const router = useRouter()
   const mayDelete = (facilityId: string | null) =>
@@ -442,14 +468,23 @@ export function CashFundPage({
                           </td>
                           <td className="px-4 py-3">
                             <div className="font-medium">{t.categoryName ?? CASH_TRANSACTION_KIND_LABELS[t.kind]}</div>
-                            {t.note && <div className="text-xs text-muted-foreground">{t.note}</div>}
-                            {t.assetId && canViewPurchases && (
-                              <Link
-                                href={`/purchasing?open=${t.assetId}`}
+                            {t.assetId && canViewPurchases && PurchaseLink ? (
+                              <PurchaseLink
+                                assetId={t.assetId}
+                                label={t.note || 'Xem món hàng'}
+                                facilities={facilities.map((f) => ({ id: f.id, name: f.name }))}
+                                rooms={rooms}
+                                canDelete={canDeletePurchases}
+                              />
+                            ) : (
+                              t.note && <div className="text-xs text-muted-foreground">{t.note}</div>
+                            )}
+                            {t.incidentId && IncidentLink && (
+                              <IncidentLink
+                                id={t.incidentId}
+                                title={incidents.find((i) => i.id === t.incidentId)?.title ?? 'Xem sự cố'}
                                 className="text-xs text-primary hover:underline"
-                              >
-                                Xem món hàng
-                              </Link>
+                              />
                             )}
                             <div className="text-xs text-muted-foreground">Ghi bởi: {t.recordedByName}</div>
                           </td>
@@ -1138,6 +1173,9 @@ export function CashFundPage({
         categories={categories}
         staff={staff}
         currentUserId={currentUserId}
+        incidents={incidents}
+        purchases={purchases}
+        onSpendPurchase={onSpendPurchase}
       />
 
       <ReimburseDialog

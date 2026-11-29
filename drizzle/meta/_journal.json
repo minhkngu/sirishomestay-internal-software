@@ -421,6 +421,20 @@
       "when": 1795960251637,
       "tag": "0059_modern_kylun",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1795971807465,
+      "tag": "0060_perpetual_hitman",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1795971808558,
+      "tag": "0061_noi-dung-chi-sua-chua-mua-sam",
+      "breakpoints": true
     }
   ]
 }

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { facilities, shortTermCashTransactions, userProfiles } from '@/db'
+import { facilities, shortTermCashCategories, shortTermCashTransactions, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
 import { ForbiddenError, NotFoundError, type AccessContext, type Permission } from '@/domain/access'
 import { ValidationError } from '@/domain/errors'
@@ -10,6 +10,7 @@ import {
   updateAssetPurchaseCash,
 } from '@/modules/short-term/server/cash-fund/asset-purchase'
 import {
+  createCashTransaction,
   deleteCashTransaction,
   listCashFundOverview,
   updateCashTransaction,
@@ -109,5 +110,50 @@ describe('chi mua hàng từ quỹ tiền mặt', () => {
     })
     expect(upd.amount).toBe(7_000_000)
     expect(upd.purchaseKind).toBe('payment')
+  })
+
+  const categoryOf = async (linkType: 'incident' | 'purchase') =>
+    (await db.select().from(shortTermCashCategories).where(eq(shortTermCashCategories.linkType, linkType)))[0]
+
+  it('chi Sửa chữa gắn được sự cố; nội dung khác thì bỏ qua sự cố', async () => {
+    const cash = ctxOf(['short_term_cash'], [fa])
+    const repair = await categoryOf('incident')
+    const incidentId = crypto.randomUUID()
+    const row = await createCashTransaction(db, cash, {
+      kind: 'cash_out',
+      amount: 200_000,
+      occurredOn: '2026-11-20',
+      facilityId: fa,
+      categoryId: repair.id,
+      incidentId,
+      note: 'Thay vòi nước',
+    })
+    expect(row.incidentId).toBe(incidentId)
+    const other = (await db.select().from(shortTermCashCategories).where(eq(shortTermCashCategories.name, 'Khác')))[0]
+    const plain = await createCashTransaction(db, cash, {
+      kind: 'cash_out',
+      amount: 50_000,
+      occurredOn: '2026-11-20',
+      facilityId: fa,
+      categoryId: other.id,
+      incidentId,
+      note: '',
+    })
+    expect(plain.incidentId).toBeNull()
+  })
+
+  it('chi Mua sắm phải chọn món hàng, không đi đường chi chung', async () => {
+    const cash = ctxOf(['short_term_cash'], [fa])
+    const purchase = await categoryOf('purchase')
+    await expect(
+      createCashTransaction(db, cash, {
+        kind: 'cash_out',
+        amount: 100_000,
+        occurredOn: '2026-11-20',
+        facilityId: fa,
+        categoryId: purchase.id,
+        note: '',
+      }),
+    ).rejects.toThrow(ValidationError)
   })
 })
