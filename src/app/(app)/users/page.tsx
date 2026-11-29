@@ -1,29 +1,47 @@
 import Link from 'next/link'
-import { db } from '@/db/client'
-import { buttonVariants } from '@/components/ui/button'
-import { getAccessContext } from '@/modules/platform'
-import { assertCan } from '@/domain/access'
 import { notFound } from 'next/navigation'
-import { listUsers } from '@/modules/users'
-import { UserTable } from '@/modules/users/ui'
+import { buttonVariants } from '@/components/ui/button'
+import { db } from '@/db/client'
+import { assertCan } from '@/domain/access'
+import { cn } from '@/lib/utils'
+import { getAccessContext } from '@/modules/platform'
+import { listRoles, listUsers } from '@/modules/users'
+import { RoleTable, UserTable } from '@/modules/users/ui'
 
-export default async function UsersPage() {
+export default async function UsersPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const ctx = await getAccessContext()
   try {
     assertCan(ctx, 'users')
   } catch {
     notFound()
   }
-  const users = await listUsers(db, ctx)
+  const { tab } = await searchParams
+  const isRoles = tab === 'roles'
+  const [users, roles] = await Promise.all([listUsers(db, ctx), listRoles(db, ctx)])
+  const tabClass = (on: boolean) =>
+    cn(
+      'border-b-2 px-3 py-2 text-sm font-medium',
+      on ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground',
+    )
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-semibold">Người dùng</h1>
-        <Link href="/users/new" className={buttonVariants()}>
-          Thêm người dùng
-        </Link>
+        {!isRoles && (
+          <Link href="/users/new" className={buttonVariants()}>
+            Thêm người dùng
+          </Link>
+        )}
       </div>
-      <UserTable users={users} />
+      <nav className="flex gap-1 border-b border-border/70" aria-label="Mục">
+        <Link href="/users" className={tabClass(!isRoles)}>
+          Người dùng
+        </Link>
+        <Link href="/users?tab=roles" className={tabClass(isRoles)}>
+          Vai trò
+        </Link>
+      </nav>
+      {isRoles ? <RoleTable roles={roles} /> : <UserTable users={users} roleNames={roles.map((r) => r.name)} />}
     </div>
   )
 }

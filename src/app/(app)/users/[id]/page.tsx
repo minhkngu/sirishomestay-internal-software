@@ -3,7 +3,7 @@ import { db } from '@/db/client'
 import { assertCan } from '@/domain/access'
 import { listFacilities } from '@/modules/facilities'
 import { getAccessContext } from '@/modules/platform'
-import { listUsers } from '@/modules/users'
+import { listRoles, listUsers } from '@/modules/users'
 import { UserForm } from '@/modules/users/ui'
 
 export default async function UserPage({ params }: { params: Promise<{ id: string }> }) {
@@ -20,10 +20,11 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
   }))
   const user = (await listUsers(db, ctx)).find((u) => u.id === id)
   if (!user) notFound()
+  const roles = await listRoles(db, ctx)
   return (
     <div className="space-y-4">
       <h1 className="text-xl font-semibold">{user.fullName}</h1>
-      <UserForm facilities={facs} user={user} />
+      <UserForm facilities={facs} roles={roles} user={user} />
     </div>
   )
 }

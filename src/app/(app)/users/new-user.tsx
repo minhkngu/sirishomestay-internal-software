@@ -3,6 +3,7 @@ import { db } from '@/db/client'
 import { assertCan } from '@/domain/access'
 import { listFacilities } from '@/modules/facilities'
 import { getAccessContext } from '@/modules/platform'
+import { listRoles } from '@/modules/users'
 import { UserForm } from '@/modules/users/ui'
 
 /** Nội dung trang thêm người dùng; dùng cho cả trang đầy đủ lẫn popup. */
@@ -17,10 +18,11 @@ export async function NewUser({ showHeading = true }: { showHeading?: boolean })
     id: f.id,
     name: f.name,
   }))
+  const roles = await listRoles(db, ctx)
   return (
     <div className="space-y-4">
       {showHeading && <h1 className="text-xl font-semibold">Thêm người dùng</h1>}
-      <UserForm facilities={facs} />
+      <UserForm facilities={facs} roles={roles} />
     </div>
   )
 }

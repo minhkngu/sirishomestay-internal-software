@@ -2,7 +2,6 @@
 
 import '@/modules/registrations'
 
-import { randomBytes } from 'node:crypto'
 import { revalidatePath } from 'next/cache'
 import { db } from '@/db/client'
 import { getAccessContext, recordAudit } from '@/modules/platform'
@@ -10,11 +9,14 @@ import { assertCan } from '@/domain/access'
 import { toActionResult, type ActionResult } from '@/lib/action-result'
 import { ValidationError } from '@/domain/errors'
 import { supabaseAdmin } from '@/lib/supabase/admin'
-import { userInput, userUpdateInput } from './schemas'
+import { passwordInput, userInput, userUpdateInput } from './schemas'
 import { createUserProfile, saveUserAccess } from './service'
 
-function tempPassword() {
-  return randomBytes(9).toString('base64url')
+/** Lỗi mật khẩu của Supabase (chính sách độ mạnh) thành lỗi ở ô mật khẩu. */
+function passwordError(message: string | undefined): ValidationError | null {
+  if (!message || /already|registered/i.test(message) || !/password/i.test(message)) return null
+  const text = 'Mật khẩu chưa đủ mạnh theo cài đặt hệ thống'
+  return new ValidationError(text, { password: text })
 }
 
 function fieldErrorsOf(error: import('zod').ZodError): Record<string, string> {
@@ -23,35 +25,38 @@ function fieldErrorsOf(error: import('zod').ZodError): Record<string, string> {
   return out
 }
 
-export async function createUser(input: unknown): Promise<ActionResult<{ id: string; password: string }>> {
+export async function createUser(input: unknown): Promise<ActionResult<{ id: string }>> {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
     assertCan(ctx, 'users')
     const parsed = userInput.safeParse(input)
     if (!parsed.success) throw new ValidationError('Thông tin chưa hợp lệ', fieldErrorsOf(parsed.error))
-    const password = tempPassword()
+    const { password, ...profile } = parsed.data
     const admin = supabaseAdmin()
     const { data, error } = await admin.auth.admin.createUser({
-      email: parsed.data.email,
+      email: profile.email,
       password,
       email_confirm: true,
     })
     if (error || !data.user) {
-      throw new ValidationError(
-        /already|registered/i.test(error?.message ?? '')
-          ? 'Email đã được sử dụng'
-          : 'Không tạo được tài khoản đăng nhập',
-        { email: 'Email đã được sử dụng' },
+      throw (
+        passwordError(error?.message) ??
+        new ValidationError(
+          /already|registered/i.test(error?.message ?? '')
+            ? 'Email đã được sử dụng'
+            : 'Không tạo được tài khoản đăng nhập',
+          { email: 'Email đã được sử dụng' },
+        )
       )
     }
     try {
-      await createUserProfile(db, ctx, data.user.id, parsed.data)
+      await createUserProfile(db, ctx, data.user.id, profile)
     } catch (e) {
       await admin.auth.admin.deleteUser(data.user.id)
       throw e
     }
     revalidatePath('/users')
-    return { id: data.user.id, password }
+    return { id: data.user.id }
   })
 }
 
@@ -84,19 +89,20 @@ export async function setUserActive(id: string, active: boolean): Promise<Action
   })
 }
 
-export async function resetUserPassword(id: string): Promise<ActionResult<{ password: string }>> {
+export async function setUserPassword(id: string, input: unknown): Promise<ActionResult> {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
     assertCan(ctx, 'users')
-    const password = tempPassword()
-    const { error } = await supabaseAdmin().auth.admin.updateUserById(id, { password })
-    if (error) throw new ValidationError('Không đặt lại được mật khẩu')
+    const parsed = passwordInput.safeParse(input)
+    if (!parsed.success) throw new ValidationError('Thông tin chưa hợp lệ', fieldErrorsOf(parsed.error))
+    const { error } = await supabaseAdmin().auth.admin.updateUserById(id, { password: parsed.data.password })
+    if (error) throw passwordError(error.message) ?? new ValidationError('Không đặt được mật khẩu')
+    // Không ghi mật khẩu hay giá trị cũ/mới vào nhật ký
     await recordAudit(db, ctx, {
       action: 'update',
       entity: 'user_password',
-      summary: 'Sửa mật khẩu người dùng',
+      summary: 'Đặt mật khẩu người dùng',
       entityId: id,
     })
-    return { password }
   })
 }
