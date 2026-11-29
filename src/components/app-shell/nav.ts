@@ -21,13 +21,14 @@ import {
 } from 'lucide-react'
 import type { Permission } from '@/domain/access'
 
-export type NavSection = 'general' | 'long_term' | 'short_term' | 'system'
+export type NavSection = 'general' | 'long_term' | 'assets_incidents' | 'short_term' | 'system'
 
-export const NAV_SECTION_ORDER: NavSection[] = ['general', 'long_term', 'short_term', 'system']
+export const NAV_SECTION_ORDER: NavSection[] = ['general', 'long_term', 'assets_incidents', 'short_term', 'system']
 
 export const NAV_SECTION_LABELS: Record<NavSection, string | null> = {
   general: null,
   long_term: 'Khách dài hạn',
+  assets_incidents: 'Tài sản & sự cố',
   short_term: 'Khách ngắn hạn',
   system: 'Hệ thống',
 }
@@ -50,8 +51,8 @@ export const NAV_ITEMS: NavItem[] = [
   { href: '/meters', label: 'Chỉ số', icon: Gauge, section: 'long_term', requires: 'meters' },
   { href: '/invoices', label: 'Hoá đơn', icon: Receipt, section: 'long_term', requires: 'invoices' },
   { href: '/cashbook', label: 'Thu chi', icon: Wallet, section: 'long_term', requires: 'cashbook' },
-  { href: '/assets', label: 'Tài sản', icon: Boxes, section: 'long_term', requires: 'assets' },
-  { href: '/incidents', label: 'Sự cố', icon: AlertTriangle, section: 'long_term', requires: 'incidents' },
+  { href: '/assets', label: 'Tài sản', icon: Boxes, section: 'assets_incidents', requires: 'assets' },
+  { href: '/incidents', label: 'Sự cố', icon: AlertTriangle, section: 'assets_incidents', requires: 'incidents' },
 
   {
     href: '/short-term-guests',

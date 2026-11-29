@@ -2,8 +2,6 @@
 
 import { DELETE_PERMISSION_OF, PERMISSION_GROUPS, PERMISSION_LABELS, type Permission } from '@/domain/access'
 
-const SECTION_TITLE = { long_term: 'Khách dài hạn', short_term: 'Khách ngắn hạn', system: 'Hệ thống' } as const
-
 /** Bảng quyền theo menu: cột Dùng và cột Xoá. Bỏ tick Dùng thì tự bỏ Xoá. */
 export function PermissionGrid({
   value,
@@ -41,7 +39,7 @@ export function PermissionGrid({
           <tbody key={g.section} className="border-t border-border/60">
             <tr>
               <td colSpan={3} className="bg-muted/20 px-3 py-1.5 text-xs font-medium text-muted-foreground">
-                {SECTION_TITLE[g.section]}
+                {g.label}
               </td>
             </tr>
             {g.items.map((use) => {

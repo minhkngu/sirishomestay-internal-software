@@ -40,15 +40,16 @@ export const DELETE_PERMISSION_OF: Partial<Record<UsePermission, DeletePermissio
   short_term_cash: 'short_term_cash_delete',
 }
 export const PERMISSION_GROUPS: {
-  section: 'long_term' | 'short_term' | 'system'
+  section: 'long_term' | 'assets_incidents' | 'short_term' | 'system'
   label: string
   items: UsePermission[]
 }[] = [
   {
     section: 'long_term',
     label: 'Khách dài hạn',
-    items: ['tenants', 'contracts', 'meters', 'invoices', 'cashbook', 'assets', 'incidents'],
+    items: ['tenants', 'contracts', 'meters', 'invoices', 'cashbook'],
   },
+  { section: 'assets_incidents', label: 'Tài sản & sự cố', items: ['assets', 'incidents'] },
   { section: 'short_term', label: 'Khách ngắn hạn', items: ['short_term_guests', 'housekeeping', 'short_term_cash'] },
   { section: 'system', label: 'Hệ thống', items: ['users', 'templates', 'import', 'settings', 'audit'] },
 ]
