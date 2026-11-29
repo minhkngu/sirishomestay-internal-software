@@ -2,6 +2,7 @@
 import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
+import { OptionSelect } from '@/components/option-select'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -15,38 +16,77 @@ const PRIORITY_OPTIONS = [
   { value: 'high', label: 'Cao' },
 ]
 
+type Place = { id: string; name: string }
+type RoomOption = { id: string; code: string; facilityId: string }
+type AssetOption = { id: string; code: string; name: string; facilityId: string; roomId: string | null }
+
 export function IncidentForm({
-  roomId,
-  assetId,
-  facilityId,
-  assignees,
+  facilities,
+  rooms,
+  assets,
+  assigneesByFacility,
+  initial,
 }: {
-  roomId?: string
-  assetId?: string
-  facilityId?: string
-  assignees: { id: string; name: string }[]
+  facilities: Place[]
+  rooms: RoomOption[]
+  assets: AssetOption[]
+  assigneesByFacility: Record<string, { id: string; name: string }[]>
+  initial: { facilityId?: string; roomId?: string; assetId?: string }
 }) {
   const router = useRouter()
   const [pending, start] = useTransition()
   const [error, setError] = useState<string | null>(null)
   const [priority, setPriority] = useState('normal')
+  const [facilityId, setFacilityId] = useState(initial.facilityId ?? facilities[0]?.id ?? '')
+  const [roomId, setRoomId] = useState(initial.roomId ?? '')
+  const [assetId, setAssetId] = useState(initial.assetId ?? '')
   const [assigneeId, setAssigneeId] = useState('')
+
+  const roomsOfFacility = rooms.filter((r) => r.facilityId === facilityId)
+  // Tài sản của toà; đã chọn phòng thì chỉ hiện tài sản đang ở phòng đó
+  const assetsHere = assets.filter((a) => a.facilityId === facilityId && (!roomId || a.roomId === roomId))
   const assigneeOptions = [
     { value: '', label: '— Chưa giao —' },
-    ...assignees.map((a) => ({ value: a.id, label: a.name })),
+    ...(assigneesByFacility[facilityId] ?? []).map((a) => ({ value: a.id, label: a.name })),
   ]
+  const facilityOptions = facilities.map((f) => ({ value: f.id, label: f.name }))
+  const roomOptions = [
+    { value: '', label: 'Khu chung (không gắn phòng)' },
+    ...roomsOfFacility.map((r) => ({ value: r.id, label: `Phòng ${r.code}` })),
+  ]
+  const assetOptions = [
+    { value: '', label: 'Không gắn tài sản' },
+    ...assetsHere.map((a) => ({ value: a.id, label: `${a.code} · ${a.name}` })),
+  ]
+
+  function changeFacility(id: string) {
+    setFacilityId(id)
+    setRoomId('')
+    setAssetId('')
+    setAssigneeId('')
+  }
+  function changeRoom(id: string) {
+    setRoomId(id)
+    const asset = assets.find((a) => a.id === assetId)
+    if (asset && id && asset.roomId !== id) setAssetId('')
+  }
+  function changeAsset(id: string) {
+    setAssetId(id)
+    const asset = assets.find((a) => a.id === id)
+    if (asset?.roomId) setRoomId(asset.roomId)
+  }
   return (
     <form
-      className="grid max-w-lg gap-3.5 text-sm"
+      className="grid max-w-2xl gap-3.5 text-sm"
       onSubmit={(e) => {
         e.preventDefault()
         const f = new FormData(e.currentTarget)
         setError(null)
         start(async () => {
           const r = await createIncidentAction({
-            roomId,
-            assetId,
             facilityId,
+            roomId: roomId || undefined,
+            assetId: assetId || undefined,
             title: String(f.get('title')),
             description: String(f.get('description') ?? ''),
             priority,
@@ -61,6 +101,27 @@ export function IncidentForm({
         })
       }}
     >
+      <fieldset className="grid gap-3 rounded-xl border border-border/70 p-3 sm:grid-cols-3">
+        <legend className="px-1 text-[13px] font-medium">Vị trí sự cố</legend>
+        <div className="space-y-1.5">
+          <Label htmlFor="inc-facility" className="text-[13px] font-medium">
+            Toà
+          </Label>
+          <OptionSelect id="inc-facility" value={facilityId} onValueChange={changeFacility} options={facilityOptions} />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="inc-room" className="text-[13px] font-medium">
+            Phòng
+          </Label>
+          <OptionSelect id="inc-room" value={roomId} onValueChange={changeRoom} options={roomOptions} />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="inc-asset" className="text-[13px] font-medium">
+            Tài sản
+          </Label>
+          <OptionSelect id="inc-asset" value={assetId} onValueChange={changeAsset} options={assetOptions} />
+        </div>
+      </fieldset>
       <div className="space-y-1.5">
         <Label htmlFor="inc-title" className="text-[13px] font-medium">
           Tiêu đề
