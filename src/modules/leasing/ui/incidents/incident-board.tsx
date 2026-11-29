@@ -3,12 +3,12 @@
 import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
-import { CheckCircle2, Link2, MapPin, Pencil, Wrench } from 'lucide-react'
+import { CheckCircle2, Link2, Pencil, Wrench } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { IconTip, IconTipGroup } from '@/components/ui/tooltip'
 import { INCIDENT_PRIORITY_LABELS, INCIDENT_STATUS_LABELS } from '@/domain/incident-labels'
-import { facilityColor } from '@/lib/facility-color'
 import { cn } from '@/lib/utils'
+import { LocationChip } from './location-chip'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { getIncidentPeekAction, setIncidentStatusAction } from '../../server/incidents/actions'
 
@@ -96,16 +96,7 @@ export function IncidentBoard({ items, onOpen }: { items: BoardItem[]; onOpen: (
                           </Button>
                         </IconTip>
                       </div>
-                      <p
-                        className={cn(
-                          'inline-flex max-w-full items-center gap-1.5 rounded-lg border px-2 py-1 text-sm',
-                          facilityColor(i.facilityId),
-                        )}
-                      >
-                        <MapPin className="size-3.5 shrink-0" />
-                        <span className="font-semibold">{i.roomCode ? `Phòng ${i.roomCode}` : 'Khu chung'}</span>
-                        <span className="truncate opacity-80">{i.facilityName}</span>
-                      </p>
+                      <LocationChip facilityId={i.facilityId} facilityName={i.facilityName} roomCode={i.roomCode} />
                       <p className="text-xs text-muted-foreground">{meta}</p>
                       {(i.priority !== 'normal' || i.relatedCount > 0) && (
                         <div className="flex flex-wrap items-center gap-1.5">
