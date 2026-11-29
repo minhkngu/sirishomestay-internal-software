@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { ArrowDownLeft, ArrowUpRight, CheckCircle2, Pencil, Plus, RotateCcw, Trash2, Wallet } from 'lucide-react'
@@ -65,6 +66,7 @@ export function CashFundPage({
   currentUserId,
   deleteFacilityIds,
   canDeleteGlobal,
+  canViewPurchases = false,
 }: {
   month: string
   overview: CashFundOverview
@@ -79,6 +81,8 @@ export function CashFundPage({
   deleteFacilityIds: string[]
   /** Quyền Xoá cho khoản không gắn cơ sở nào. */
   canDeleteGlobal: boolean
+  /** Có quyền Tài sản: mở được món hàng ở màn Mua hàng. */
+  canViewPurchases?: boolean
 }) {
   const router = useRouter()
   const mayDelete = (facilityId: string | null) =>
@@ -439,6 +443,14 @@ export function CashFundPage({
                           <td className="px-4 py-3">
                             <div className="font-medium">{t.categoryName ?? CASH_TRANSACTION_KIND_LABELS[t.kind]}</div>
                             {t.note && <div className="text-xs text-muted-foreground">{t.note}</div>}
+                            {t.assetId && canViewPurchases && (
+                              <Link
+                                href={`/purchasing?open=${t.assetId}`}
+                                className="text-xs text-primary hover:underline"
+                              >
+                                Xem món hàng
+                              </Link>
+                            )}
                             <div className="text-xs text-muted-foreground">Ghi bởi: {t.recordedByName}</div>
                           </td>
                           <td className="px-4 py-3 text-right font-medium whitespace-nowrap tabular-nums">
@@ -501,17 +513,19 @@ export function CashFundPage({
                                   Hoàn tiền
                                 </Button>
                               )}
-                              <Button
-                                type="button"
-                                size="icon"
-                                variant="ghost"
-                                aria-label="Sửa giao dịch"
-                                disabled={pending}
-                                onClick={() => openEdit(t)}
-                              >
-                                <Pencil className="size-3.5" />
-                              </Button>
-                              {mayDelete(t.facilityId) && (
+                              {!t.assetId && (
+                                <Button
+                                  type="button"
+                                  size="icon"
+                                  variant="ghost"
+                                  aria-label="Sửa giao dịch"
+                                  disabled={pending}
+                                  onClick={() => openEdit(t)}
+                                >
+                                  <Pencil className="size-3.5" />
+                                </Button>
+                              )}
+                              {!t.assetId && mayDelete(t.facilityId) && (
                                 <Button
                                   type="button"
                                   size="icon"
