@@ -189,7 +189,6 @@ export function AssetTable({
                       if (el) el.indeterminate = someOnPage && !allOnPage
                     }}
                     onChange={toggleAllOnPage}
-                    className="size-4 accent-primary"
                   />
                 </th>
                 <th className="px-3 py-2.5">Mã / tài sản</th>
@@ -213,7 +212,6 @@ export function AssetTable({
                         aria-label={`Chọn ${a.code}`}
                         checked={checked.includes(a.id)}
                         onChange={() => toggle(a.id)}
-                        className="size-4 accent-primary"
                       />
                     </td>
                     <td className="col-start-2 row-start-1 min-w-0 lg:col-auto lg:row-auto lg:px-3 lg:py-3">

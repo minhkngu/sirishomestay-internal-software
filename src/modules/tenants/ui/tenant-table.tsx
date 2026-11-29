@@ -96,7 +96,6 @@ export function TenantTable({
                     aria-label="Chọn tất cả khách"
                     checked={allSelected}
                     onChange={toggleAll}
-                    className="size-4 accent-primary"
                   />
                 )}
               </th>
@@ -128,7 +127,6 @@ export function TenantTable({
                         aria-label={`Chọn khách ${name}`}
                         checked={isChecked}
                         onChange={() => toggle(t.id)}
-                        className="size-4 accent-primary"
                       />
                     )}
                   </td>

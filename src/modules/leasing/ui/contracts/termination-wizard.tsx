@@ -308,7 +308,6 @@ export function TerminationWizard({
                         type="checkbox"
                         checked={a.damaged}
                         onChange={(e) => patchAsset(a.assetId, { damaged: e.target.checked })}
-                        className="size-3.5 accent-primary"
                       />
                       <span>Hư hỏng</span>
                     </label>
@@ -323,7 +322,6 @@ export function TerminationWizard({
                             ...(nextMissing && !a.penalty && a.value > 0 ? { penalty: String(a.value) } : {}),
                           })
                         }}
-                        className="size-3.5 accent-destructive"
                       />
                       <span>Mất tài sản</span>
                     </label>

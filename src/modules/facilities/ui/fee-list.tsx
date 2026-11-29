@@ -189,7 +189,6 @@ export function FeeList({
               <input
                 type="checkbox"
                 aria-label="Chọn tất cả loại phí đang hiện"
-                className="size-4 accent-primary"
                 checked={allChosen}
                 ref={(el) => {
                   if (el) el.indeterminate = chosen.length > 0 && !allChosen
@@ -344,7 +343,7 @@ function FeeRowItem({
         <input
           type="checkbox"
           aria-label={`Chọn phí ${fee.name}`}
-          className="size-4 shrink-0 accent-primary"
+          className="shrink-0"
           checked={picked}
           onChange={onToggle}
         />

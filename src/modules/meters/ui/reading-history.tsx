@@ -199,7 +199,6 @@ export function ReadingHistory({
                   <input
                     type="checkbox"
                     aria-label="Chọn tất cả"
-                    className="size-3.5 rounded border-border text-primary focus:ring-primary/30"
                     checked={allChosen}
                     ref={(el) => {
                       if (el) el.indeterminate = chosen.length > 0 && !allChosen
@@ -225,7 +224,7 @@ export function ReadingHistory({
                     <input
                       type="checkbox"
                       aria-label={`Chọn ${r.meterName} phòng ${r.roomCode} tháng ${monthLabel(r.period)}`}
-                      className="size-3.5 rounded border-border text-primary focus:ring-primary/30"
+
                       checked={selected.has(r.id)}
                       onChange={() => toggle(r.id)}
                     />
@@ -250,7 +249,7 @@ export function ReadingHistory({
                 <input
                   type="checkbox"
                   aria-label={`Chọn ${r.meterName} phòng ${r.roomCode} tháng ${monthLabel(r.period)}`}
-                  className="mt-1 size-3.5 rounded border-border text-primary focus:ring-primary/30"
+                  className="mt-1"
                   checked={selected.has(r.id)}
                   onChange={() => toggle(r.id)}
                 />

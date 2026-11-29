@@ -53,7 +53,7 @@ export function PermissionGrid({
                     <input
                       type="checkbox"
                       aria-label={`${PERMISSION_LABELS[use]}: Dùng`}
-                      className="size-4 accent-primary"
+
                       checked={has(use)}
                       disabled={locked}
                       onChange={(e) => setUse(use, e.target.checked)}
@@ -64,7 +64,7 @@ export function PermissionGrid({
                       <input
                         type="checkbox"
                         aria-label={`${PERMISSION_LABELS[use]}: Xoá`}
-                        className="size-4 accent-primary"
+
                         checked={has(del)}
                         disabled={locked || !value.includes(use)}
                         onChange={(e) => setDelete(del, e.target.checked)}

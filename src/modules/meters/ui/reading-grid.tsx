@@ -371,22 +371,12 @@ export function ReadingGrid({
           )}
         </div>
         <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <input
-            type="checkbox"
-            checked={onlyPending}
-            onChange={(event) => setOnlyPending(event.target.checked)}
-            className="size-3.5 rounded border-border text-primary focus:ring-primary/30"
-          />
+          <input type="checkbox" checked={onlyPending} onChange={(event) => setOnlyPending(event.target.checked)} />
           Chỉ đồng hồ chưa chốt
         </label>
         {!roomFiltered && (
           <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <input
-              type="checkbox"
-              checked={onlyOccupied}
-              onChange={(event) => setOnlyOccupied(event.target.checked)}
-              className="size-3.5 rounded border-border text-primary focus:ring-primary/30"
-            />
+            <input type="checkbox" checked={onlyOccupied} onChange={(event) => setOnlyOccupied(event.target.checked)} />
             Chỉ phòng có người ở
           </label>
         )}

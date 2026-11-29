@@ -444,7 +444,7 @@ function FundStatusTicks({ value, onChange }: { value: CashFundStatus; onChange:
             <input
               type="radio"
               name={name}
-              className="mt-0.5 size-4 accent-primary"
+              className="mt-0.5"
               checked={value === o.value}
               onChange={() => onChange(o.value)}
             />
