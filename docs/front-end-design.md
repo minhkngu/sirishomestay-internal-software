@@ -37,6 +37,11 @@
 - Ô tiền dùng `src/components/ui/money-input.tsx` (tự thêm dấu chấm, giữ con trỏ, cho phép số âm khi cần); không dùng `type="number"` cho tiền.
 - Hiển thị tiền bằng `formatVND` (dấu chấm hàng nghìn, không đổi sang dấu phẩy).
 
+### Dòng thời gian và thanh tiến độ (Mua hàng)
+- Dòng thời gian chỉ dùng cho chuỗi sự kiện thật có thứ tự (lịch sử mua hàng): mới nhất ở trên, trục dọc 1px, chấm 8px (xanh = bước hàng, xám đậm = khoản chi), tiền chi có dấu trừ, căn phải, `tabular-nums`. Nút sửa, xoá hiện khi rê chuột, luôn hiện trên điện thoại.
+- Thanh tiến độ "đã chi / dự kiến" cao 4px màu thương hiệu trên nền xám; chi vượt dự kiến thì thanh đỏ nhạt và số đỏ.
+- Chip hạn việc định kỳ: đỏ nhạt (quá hạn), vàng (trong 7 ngày), xanh (còn xa), xám (đã tắt).
+
 ### Điện thoại
 - Topbar gọn: "Siris" + avatar + Đăng xuất; ẩn tên người dùng ở màn hẹp.
 - Bộ lọc xuống dòng gọn, không tràn ngang; bảng thành dòng 2 dòng; nút chính vẫn ở đầu trang hoặc đầu tab.
