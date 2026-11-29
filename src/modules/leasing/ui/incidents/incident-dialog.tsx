@@ -86,10 +86,13 @@ const PRIORITIES = [
 export function IncidentDialog({
   id,
   startEditing = false,
+  titleHint,
   onClose,
 }: {
   id: string
   startEditing?: boolean
+  /** Tiêu đề đã biết từ danh sách, hiện ngay trong lúc tải chi tiết. */
+  titleHint?: string
   onClose: () => void
 }) {
   const router = useRouter()
@@ -256,7 +259,7 @@ export function IncidentDialog({
       <FormDialog
         open
         onOpenChange={(o) => !o && onClose()}
-        title={editing ? 'Sửa sự cố' : (data?.title ?? 'Sự cố')}
+        title={editing ? 'Sửa sự cố' : (data?.title ?? titleHint ?? 'Sự cố')}
         size="md"
       >
         {!data && !error && <p className="text-sm text-muted-foreground">Đang tải…</p>}

@@ -31,7 +31,7 @@ export default async function IncidentsPage() {
     list.map((i) => i.roomId).filter((x): x is string => !!x),
   )
   const facilities = await listFacilities(db, ctx)
-  const extras = await incidentBoardExtras(db, list)
+  const extras = await incidentBoardExtras(db, ctx, list)
   return (
     <div className="space-y-4">
       <PageHeader
@@ -60,7 +60,8 @@ export default async function IncidentsPage() {
             assigneeId: i.assigneeId,
             assetLabel: (i.assetId ? extras.assetLabels.get(i.assetId) : undefined) ?? null,
             reportedOn: formatDateVN(i.createdAt.toISOString().slice(0, 10)),
-            relatedCount: extras.linkCounts.get(i.id) ?? 0,
+            related: extras.related.get(i.id) ?? [],
+            relatedCount: extras.related.get(i.id)?.length ?? 0,
           }))}
       />
     </div>

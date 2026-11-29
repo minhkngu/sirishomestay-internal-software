@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, ne, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, ne } from 'drizzle-orm'
 import { z } from 'zod'
 import {
   assets,
@@ -276,7 +276,7 @@ export async function getIncidentEditOptions(db: DB, ctx: AccessContext, id: str
 }
 
 /** Tên tài sản và số sự cố cũ đã gắn của từng sự cố, để thẻ trên bảng hiện đủ ngữ cảnh. */
-export async function incidentBoardExtras(db: DB, rows: Incident[]) {
+export async function incidentBoardExtras(db: DB, ctx: AccessContext, rows: Incident[]) {
   const assetIds = [...new Set(rows.map((r) => r.assetId).filter((x): x is string => !!x))]
   const ids = rows.map((r) => r.id)
   const [assetRows, linkRows] = await Promise.all([
@@ -288,15 +288,31 @@ export async function incidentBoardExtras(db: DB, rows: Incident[]) {
       : Promise.resolve([]),
     ids.length
       ? db
-          .select({ id: incidentLinks.incidentId, n: sql<number>`count(*)::int` })
+          .select({
+            from: incidentLinks.incidentId,
+            id: incidents.id,
+            title: incidents.title,
+            status: incidents.status,
+            facilityId: incidents.facilityId,
+          })
           .from(incidentLinks)
+          .innerJoin(incidents, eq(incidents.id, incidentLinks.relatedIncidentId))
           .where(inArray(incidentLinks.incidentId, ids))
-          .groupBy(incidentLinks.incidentId)
+          .orderBy(desc(incidents.createdAt))
       : Promise.resolve([]),
   ])
+  // Sự cố cũ gắn kèm có sẵn tiêu đề và trạng thái để thẻ hiện ngay, không cần tải lại; chỉ những cái trong phạm vi người dùng
+  const scope = facilityScope(ctx)
+  const related = new Map<string, { id: string; title: string; status: string }[]>()
+  for (const l of linkRows) {
+    if (scope !== 'all' && !scope.includes(l.facilityId)) continue
+    const list = related.get(l.from) ?? []
+    list.push({ id: l.id, title: l.title, status: l.status })
+    related.set(l.from, list)
+  }
   return {
     assetLabels: new Map(assetRows.map((a) => [a.id, `${a.code} · ${a.name}`])),
-    linkCounts: new Map(linkRows.map((l) => [l.id, l.n])),
+    related,
   }
 }
 

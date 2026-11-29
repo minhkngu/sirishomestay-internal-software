@@ -10,7 +10,7 @@ import { INCIDENT_PRIORITY_LABELS, INCIDENT_STATUS_LABELS } from '@/domain/incid
 import { cn } from '@/lib/utils'
 import { LocationChip } from './location-chip'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { getIncidentPeekAction, setIncidentStatusAction } from '../../server/incidents/actions'
+import { setIncidentStatusAction } from '../../server/incidents/actions'
 
 export type BoardItem = {
   id: string
@@ -29,6 +29,8 @@ export type BoardItem = {
   reportedOn: string
   /** Số sự cố cũ đã gắn để tham khảo. */
   relatedCount: number
+  /** Sự cố cũ gắn kèm (đã có tiêu đề, trạng thái) để mở ngay không cần tải. */
+  related: { id: string; title: string; status: string }[]
 }
 
 const COLS = [
@@ -48,7 +50,13 @@ const PRIORITY_CONFIG: Record<string, { label: string; badge: string }> = {
   low: { label: INCIDENT_PRIORITY_LABELS.low, badge: 'border-border/80 bg-muted/40 text-muted-foreground' },
 }
 
-export function IncidentBoard({ items, onOpen }: { items: BoardItem[]; onOpen: (id: string, edit?: boolean) => void }) {
+export function IncidentBoard({
+  items,
+  onOpen,
+}: {
+  items: BoardItem[]
+  onOpen: (id: string, edit?: boolean, title?: string) => void
+}) {
   const router = useRouter()
   const [pending, start] = useTransition()
 
@@ -139,7 +147,7 @@ export function IncidentBoard({ items, onOpen }: { items: BoardItem[]; onOpen: (
                                 {prio.label}
                               </span>
                             )}
-                            {i.relatedCount > 0 && <RelatedBadge id={i.id} count={i.relatedCount} onOpen={onOpen} />}
+                            {i.related.length > 0 && <RelatedBadge items={i.related} onOpen={onOpen} />}
                           </div>
                         </div>
                       )}
@@ -163,55 +171,43 @@ export function IncidentBoard({ items, onOpen }: { items: BoardItem[]; onOpen: (
 
 type RelatedItem = { id: string; title: string; status: string }
 
-/** "n sự cố cũ" bấm ra danh sách ngay trên thẻ; bấm một dòng mở cửa sổ sự cố đó. */
+/**
+ * "n sự cố cũ" trên thẻ. Chỉ một sự cố thì bấm mở thẳng cửa sổ của nó; nhiều hơn thì ra danh sách có sẵn ngay
+ * (tiêu đề đã tải cùng bảng), bấm một dòng mở cửa sổ sự cố đó với tiêu đề hiện liền.
+ */
 function RelatedBadge({
-  id,
-  count,
+  items,
   onOpen,
 }: {
-  id: string
-  count: number
-  onOpen: (id: string, edit?: boolean) => void
+  items: RelatedItem[]
+  onOpen: (id: string, edit?: boolean, title?: string) => void
 }) {
-  const [items, setItems] = useState<RelatedItem[] | null>(null)
   const [open, setOpen] = useState(false)
+  const triggerClass =
+    'inline-flex items-center gap-1 rounded-md px-1 py-0.5 text-[11px] text-muted-foreground underline-offset-2 hover:bg-muted/60 hover:text-foreground hover:underline'
 
-  async function load() {
-    if (items) return
-    const r = await getIncidentPeekAction(id)
-    setItems(r.ok ? (r.data as { links: RelatedItem[] }).links : [])
-  }
+  if (items.length === 1)
+    return (
+      <button type="button" className={triggerClass} onClick={() => onOpen(items[0].id, false, items[0].title)}>
+        <Link2 className="size-3" />1 sự cố cũ
+      </button>
+    )
 
   return (
-    <Popover
-      open={open}
-      onOpenChange={(o) => {
-        setOpen(o)
-        if (o) void load()
-      }}
-    >
-      <PopoverTrigger
-        render={
-          <button
-            type="button"
-            className="inline-flex items-center gap-1 rounded-md px-1 py-0.5 text-[11px] text-muted-foreground underline-offset-2 hover:bg-muted/60 hover:text-foreground hover:underline"
-          />
-        }
-      >
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger render={<button type="button" className={triggerClass} />}>
         <Link2 className="size-3" />
-        {count} sự cố cũ
+        {items.length} sự cố cũ
       </PopoverTrigger>
-      <PopoverContent side="bottom" align="start" className="w-72 gap-1 p-1.5">
-        {!items && <p className="px-2 py-1.5 text-sm text-muted-foreground">Đang tải…</p>}
-        {items?.length === 0 && <p className="px-2 py-1.5 text-sm text-muted-foreground">Không có sự cố nào.</p>}
-        {items?.map((l) => (
+      <PopoverContent side="bottom" align="end" className="w-72 gap-1 p-1.5">
+        {items.map((l) => (
           <button
             key={l.id}
             type="button"
             className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-muted/60"
             onClick={() => {
               setOpen(false)
-              onOpen(l.id)
+              onOpen(l.id, false, l.title)
             }}
           >
             <span className="min-w-0 flex-1 truncate font-medium">{l.title}</span>

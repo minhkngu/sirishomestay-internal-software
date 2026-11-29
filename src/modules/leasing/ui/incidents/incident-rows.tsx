@@ -30,7 +30,13 @@ const NEXT: Record<string, ['in_progress' | 'done', string]> = {
 }
 
 /** Danh sách sự cố dạng dòng: mỗi dòng đủ thông tin và thao tác nhanh (xem, sửa, đổi trạng thái); xoá nằm trong popup. */
-export function IncidentRows({ items, onOpen }: { items: BoardItem[]; onOpen: (id: string, edit?: boolean) => void }) {
+export function IncidentRows({
+  items,
+  onOpen,
+}: {
+  items: BoardItem[]
+  onOpen: (id: string, edit?: boolean, title?: string) => void
+}) {
   const router = useRouter()
   const [pending, start] = useTransition()
 

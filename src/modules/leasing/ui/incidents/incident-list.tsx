@@ -27,7 +27,7 @@ export function IncidentList({
   const prio = useListParam('prio') ?? ''
   const status = useListParam('status') ?? ''
   const asRows = useListParam('view') === 'list'
-  const [open, setOpen] = useState<{ id: string; edit: boolean } | null>(null)
+  const [open, setOpen] = useState<{ id: string; edit: boolean; title?: string } | null>(null)
   const [q, setQ] = useState('')
   const text = q
     .normalize('NFD')
@@ -108,15 +108,16 @@ export function IncidentList({
         </div>
       </div>
       {asRows ? (
-        <IncidentRows items={shown} onOpen={(id, edit = false) => setOpen({ id, edit })} />
+        <IncidentRows items={shown} onOpen={(id, edit = false, title) => setOpen({ id, edit, title })} />
       ) : (
-        <IncidentBoard items={shown} onOpen={(id, edit = false) => setOpen({ id, edit })} />
+        <IncidentBoard items={shown} onOpen={(id, edit = false, title) => setOpen({ id, edit, title })} />
       )}
       {open && (
         <IncidentDialog
           key={`${open.id}-${open.edit}`}
           id={open.id}
           startEditing={open.edit}
+          titleHint={open.title}
           onClose={() => setOpen(null)}
         />
       )}
