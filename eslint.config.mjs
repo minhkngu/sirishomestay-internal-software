@@ -14,6 +14,7 @@ export const MODULE_TIERS = Object.freeze({
   assets: 3,
   meters: 3,
   leasing: 4,
+  'short-term': 4,
   import: 5,
   dashboard: 5,
   cashbook: 5,

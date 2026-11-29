@@ -9,6 +9,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { AmenitySettings, FeeSettings, type AmenityRow } from '@/modules/facilities/ui'
 import { MeterTypeSettings, type MeterTypeRow } from '@/modules/meters/ui'
+import type { CashCategoryRow } from '@/modules/short-term'
+import { CashCategorySettings } from '@/modules/short-term/ui'
 import { Msg, useRun } from '@/components/use-run'
 import { updateSettingsAction } from '@/modules/platform/actions'
 import type { Settings } from '@/modules/platform'
@@ -34,6 +36,7 @@ type Props = {
   feeTypes: FeeT[]
   amenities: AmenityRow[]
   meterTypes: MeterTypeRow[]
+  cashCategories: CashCategoryRow[]
 }
 
 function GeneralTab({ s }: { s: Settings }) {
@@ -46,6 +49,7 @@ function GeneralTab({ s }: { s: Settings }) {
   const [invoiceDay, setInvoiceDay] = useState(String(s.dueRule.kind === 'day_of_invoice_month' ? s.dueRule.day : 5))
   const [after, setAfter] = useState(String(s.dueRule.kind === 'days_after_approval' ? s.dueRule.days : 5))
   const [retention, setRetention] = useState(String(s.photoRetentionDays))
+  const [hkHour, setHkHour] = useState(String(s.housekeepingReminderHour))
   return (
     <div className="max-w-md space-y-4">
       <div className="space-y-1">
@@ -132,6 +136,10 @@ function GeneralTab({ s }: { s: Settings }) {
         <Label htmlFor="retention">Giữ ảnh bàn giao sau thanh lý (ngày)</Label>
         <Input id="retention" inputMode="numeric" value={retention} onChange={(e) => setRetention(e.target.value)} />
       </div>
+      <div className="space-y-1">
+        <Label htmlFor="hk-hour">Giờ nhắc Lịch dọn ngày mai (0–23 giờ VN)</Label>
+        <Input id="hk-hour" inputMode="numeric" value={hkHour} onChange={(e) => setHkHour(e.target.value)} />
+      </div>
       <Msg error={error} ok={ok} />
       <Button
         disabled={pending}
@@ -142,6 +150,7 @@ function GeneralTab({ s }: { s: Settings }) {
               contractWarningDays: Number(contract),
               proration,
               photoRetentionDays: Number(retention),
+              housekeepingReminderHour: Number(hkHour),
               dueRule:
                 ruleKind === 'day_of_invoice_month'
                   ? { kind: 'day_of_invoice_month', day: Number(invoiceDay) }
@@ -181,6 +190,7 @@ export function SettingsTabs({
   defaults,
   amenities,
   meterTypes,
+  cashCategories,
 }: Props) {
   return (
     <Tabs defaultValue="general">
@@ -189,6 +199,7 @@ export function SettingsTabs({
         <TabsTrigger value="fees">Phí dịch vụ</TabsTrigger>
         <TabsTrigger value="meter-types">Loại đồng hồ</TabsTrigger>
         <TabsTrigger value="amenities">Tiện ích</TabsTrigger>
+        <TabsTrigger value="short-term-cash">Quỹ ngắn hạn</TabsTrigger>
         <TabsTrigger value="bank">Tài khoản nhận tiền</TabsTrigger>
       </TabsList>
       <TabsContent value="general">
@@ -199,6 +210,9 @@ export function SettingsTabs({
       </TabsContent>
       <TabsContent value="amenities">
         <AmenitySettings amenities={amenities} />
+      </TabsContent>
+      <TabsContent value="short-term-cash">
+        <CashCategorySettings categories={cashCategories} />
       </TabsContent>
       <TabsContent value="bank">
         <BankAccountTab settings={settings} />

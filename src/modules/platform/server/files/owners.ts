@@ -7,6 +7,7 @@ import { MAX_DOCUMENT_BYTES, MAX_EXPORT_BYTES, MAX_IMAGE_BYTES } from '../../dom
 
 export const OWNER_TYPES = [
   'tenant_document',
+  'short_term_guest_document',
   'lease_photo',
   'handover_photo',
   'incident_photo',
@@ -26,6 +27,8 @@ export function fileAccessPermission(ownerType: OwnerType, meta?: { docType?: st
     case 'signed_contract':
     case 'signed_addendum':
       return 'tenants_contracts'
+    case 'short_term_guest_document':
+      return 'short_term_guests'
     case 'incident_photo':
       return 'incidents'
     case 'template':
@@ -79,10 +82,17 @@ const IMAGE = ['image/webp', 'image/jpeg', 'image/png']
 const DOCX = ['application/vnd.openxmlformats-officedocument.wordprocessingml.document']
 const PDF = ['application/pdf']
 
-export const IMAGE_OWNERS: OwnerType[] = ['tenant_document', 'lease_photo', 'handover_photo', 'incident_photo']
+export const IMAGE_OWNERS: OwnerType[] = [
+  'tenant_document',
+  'short_term_guest_document',
+  'lease_photo',
+  'handover_photo',
+  'incident_photo',
+]
 
 export const ALLOWED_TYPES: Record<OwnerType, { types: string[]; message: string; maxBytes: number }> = {
   tenant_document: { types: IMAGE, message: 'Chỉ nhận ảnh (WebP, JPEG hoặc PNG)', maxBytes: MAX_IMAGE_BYTES },
+  short_term_guest_document: { types: IMAGE, message: 'Chỉ nhận ảnh (WebP, JPEG hoặc PNG)', maxBytes: MAX_IMAGE_BYTES },
   lease_photo: { types: IMAGE, message: 'Chỉ nhận ảnh (WebP, JPEG hoặc PNG)', maxBytes: MAX_IMAGE_BYTES },
   handover_photo: { types: IMAGE, message: 'Chỉ nhận ảnh (WebP, JPEG hoặc PNG)', maxBytes: MAX_IMAGE_BYTES },
   incident_photo: { types: IMAGE, message: 'Chỉ nhận ảnh (WebP, JPEG hoặc PNG)', maxBytes: MAX_IMAGE_BYTES },

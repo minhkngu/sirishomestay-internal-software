@@ -1,0 +1,128 @@
+'use client'
+
+import { useMemo, useState } from 'react'
+import Link from 'next/link'
+import { EmptyState } from '@/components/list/empty-state'
+import { Pager } from '@/components/list/pager'
+import { Input } from '@/components/ui/input'
+import { CONTACT_CHANNEL_LABELS, type ContactChannel } from '../../domain/constants'
+import type { ShortTermStayListItem } from '../../index'
+
+export function StaysList({
+  stays,
+  facilities: _facilities,
+}: {
+  stays: ShortTermStayListItem[]
+  facilities?: { id: string; name: string }[]
+}) {
+  void _facilities
+  const [query, setQuery] = useState('')
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    if (!q) return stays
+    return stays.filter(
+      (s) =>
+        s.primaryGuestName.toLowerCase().includes(q) ||
+        s.contactHandle.toLowerCase().includes(q) ||
+        s.note.toLowerCase().includes(q),
+    )
+  }, [stays, query])
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
+  const currentPage = Math.min(page, totalPages)
+  const start = (currentPage - 1) * pageSize
+  const paged = filtered.slice(start, start + pageSize)
+  const end = start + paged.length
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Input
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value)
+            setPage(1)
+          }}
+          placeholder="Tìm theo tên khách, SĐT, liên hệ, ghi chú..."
+          className="h-9 w-full sm:w-80"
+        />
+        <span className="text-sm text-muted-foreground tabular-nums">{filtered.length} hồ sơ</span>
+      </div>
+
+      {paged.length === 0 ? (
+        <EmptyState title="Chưa có hồ sơ khách ngắn hạn nào" />
+      ) : (
+        <div className="overflow-hidden rounded-2xl border border-border/70 bg-card">
+          <div className="hidden lg:block">
+            <table className="w-full text-sm">
+              <thead className="border-b border-border/70 bg-muted/30 text-left text-[13px] text-muted-foreground">
+                <tr>
+                  <th className="px-4 py-3 font-medium">Khách ngắn hạn</th>
+                  <th className="px-4 py-3 font-medium">Kênh nhắn tin &amp; Liên hệ</th>
+                  <th className="px-4 py-3 font-medium">Ghi chú</th>
+                  <th className="px-4 py-3 text-right font-medium">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/60">
+                {paged.map((s) => (
+                  <tr key={s.id} className="hover:bg-muted/20">
+                    <td className="px-4 py-3">
+                      <Link href={`/short-term-guests/${s.id}`} className="font-medium hover:underline">
+                        {s.primaryGuestName}
+                      </Link>
+                    </td>
+                    <td className="px-4 py-3 text-muted-foreground">
+                      {CONTACT_CHANNEL_LABELS[s.contactChannel as ContactChannel] ?? s.contactChannel}
+                      {s.contactHandle ? ` · ${s.contactHandle}` : ''}
+                    </td>
+                    <td className="px-4 py-3 text-muted-foreground">{s.note || '—'}</td>
+                    <td className="px-4 py-3 text-right">
+                      <Link
+                        href={`/short-term-guests/${s.id}`}
+                        className="text-sm font-medium text-primary hover:underline"
+                      >
+                        Xem / Sửa
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="divide-y divide-border/60 lg:hidden">
+            {paged.map((s) => (
+              <Link key={s.id} href={`/short-term-guests/${s.id}`} className="block space-y-1 p-4 hover:bg-muted/20">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-medium">{s.primaryGuestName}</span>
+                </div>
+                <div className="text-xs text-muted-foreground">
+                  {CONTACT_CHANNEL_LABELS[s.contactChannel as ContactChannel] ?? s.contactChannel}
+                  {s.contactHandle ? ` · ${s.contactHandle}` : ''}
+                </div>
+                {s.note && <div className="text-xs text-muted-foreground">{s.note}</div>}
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <Pager
+        page={currentPage}
+        pageCount={totalPages}
+        size={pageSize}
+        total={filtered.length}
+        start={start}
+        end={end}
+        onPage={setPage}
+        onSize={(n) => {
+          setPageSize(n)
+          setPage(1)
+        }}
+      />
+    </div>
+  )
+}

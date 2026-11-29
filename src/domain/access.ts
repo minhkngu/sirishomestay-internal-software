@@ -5,6 +5,9 @@ export const PERMISSIONS = [
   'meters',
   'assets',
   'incidents',
+  'short_term_guests',
+  'housekeeping',
+  'short_term_cash',
   'settings',
 ] as const
 
@@ -17,6 +20,9 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   meters: 'Ghi điện nước',
   assets: 'Tài sản & kho',
   incidents: 'Sự cố & sửa chữa',
+  short_term_guests: 'Khách ngắn hạn',
+  housekeeping: 'Dọn phòng',
+  short_term_cash: 'Quỹ tiền mặt ngắn hạn',
   settings: 'Cài đặt',
 }
 
@@ -27,6 +33,9 @@ export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
   meters: 'Ghi chỉ số điện nước',
   assets: 'Quản lý tài sản, kho, chuyển tài sản',
   incidents: 'Xử lý sự cố và sửa chữa',
+  short_term_guests: 'Xem và sửa hồ sơ khách ngắn hạn, giấy tờ tuỳ thân',
+  housekeeping: 'Xem lịch dọn phòng, phân công, đánh dấu đã dọn / báo không dọn',
+  short_term_cash: 'Ghi nhận thu/chi tiền mặt, nạp/rút quỹ và theo dõi nhân viên ứng tiền mảng ngắn hạn',
   settings: 'Người dùng, giá, loại phí, mẫu giấy tờ, nhập dữ liệu — thấy mọi cơ sở',
 }
 

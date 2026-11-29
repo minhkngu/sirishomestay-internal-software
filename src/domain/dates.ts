@@ -21,6 +21,17 @@ export function todayVN(now: Date = new Date()): string {
   }).format(now)
 }
 
+/** Giờ hiện tại (0–23) theo múi giờ Việt Nam. */
+export function hourVN(now: Date = new Date()): number {
+  return Number(
+    new Intl.DateTimeFormat('en-GB', {
+      timeZone: VN_TIME_ZONE,
+      hour: '2-digit',
+      hour12: false,
+    }).format(now),
+  )
+}
+
 /** Hiểu ngày Excel, Date, d/m/yyyy, yyyy-mm-dd → yyyy-mm-dd. Chuỗi có "/" luôn là ngày/tháng/năm. */
 export function parseFlexibleDate(input: string | number | Date | null | undefined): string | null {
   if (input === null || input === undefined) return null
