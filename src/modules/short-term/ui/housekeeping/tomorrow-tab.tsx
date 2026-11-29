@@ -1,8 +1,9 @@
 'use client'
 
 import { useState } from 'react'
-import { AlertTriangle, CalendarCheck2, CheckCircle2, Clock, XCircle } from 'lucide-react'
+import { AlertTriangle, CalendarCheck2, CheckCircle2, Clock, Pencil, XCircle } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -29,18 +30,12 @@ export function TomorrowTab({
   canClean: boolean
 }) {
   const { error, run } = useRun()
-  const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({})
 
   const pendingCount = items.filter((i) => i.status === 'pending').length
   const doneCount = items.filter((i) => i.status === 'done').length
   const declinedCount = items.filter((i) => i.status === 'declined').length
 
-  function getNoteValue(item: HousekeepingTaskItem) {
-    return noteDrafts[item.id] ?? item.note ?? ''
-  }
-
-  function saveNote(item: HousekeepingTaskItem) {
-    const next = getNoteValue(item).trim()
+  function saveNote(item: HousekeepingTaskItem, next: string) {
     if (next === (item.note ?? '')) return
     run(() => updateHousekeepingTaskAction({ taskId: item.id, note: next }))
   }
@@ -169,18 +164,7 @@ export function TomorrowTab({
                       </Badge>
                     </td>
                     <td className="w-[34%] px-4 py-3 align-middle">
-                      <Input
-                        value={getNoteValue(item)}
-                        onChange={(e) => setNoteDrafts((d) => ({ ...d, [item.id]: e.target.value }))}
-                        onBlur={() => saveNote(item)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            e.currentTarget.blur()
-                          }
-                        }}
-                        placeholder="Thêm ghi chú dọn phòng…"
-                        className="h-8 text-sm"
-                      />
+                      <NoteCell item={item} canEdit={canClean} onSave={(next) => saveNote(item, next)} />
                     </td>
                     {canClean && (
                       <td className="px-4 py-3 align-middle">
@@ -242,18 +226,7 @@ export function TomorrowTab({
                   </Badge>
                 </div>
 
-                <Input
-                  value={getNoteValue(item)}
-                  onChange={(e) => setNoteDrafts((d) => ({ ...d, [item.id]: e.target.value }))}
-                  onBlur={() => saveNote(item)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.currentTarget.blur()
-                    }
-                  }}
-                  placeholder="Ghi chú dọn phòng…"
-                  className="h-8 text-sm"
-                />
+                <NoteCell item={item} canEdit={canClean} onSave={(next) => saveNote(item, next)} />
 
                 {canClean && (
                   <div className="flex flex-wrap items-center gap-4 pt-0.5">
@@ -278,6 +251,72 @@ export function TomorrowTab({
           </div>
         </>
       )}
+    </div>
+  )
+}
+
+/** Ghi chú chỉ xem; bấm Sửa mới nhập được, lưu bằng nút Lưu (không tự lưu khi rời ô) để nhân viên không sửa nhầm. */
+function NoteCell({
+  item,
+  canEdit,
+  onSave,
+}: {
+  item: HousekeepingTaskItem
+  canEdit: boolean
+  onSave: (next: string) => void
+}) {
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState('')
+
+  if (!editing) {
+    return (
+      <div className="flex items-start justify-between gap-2">
+        <span className={cn('min-w-0 text-sm break-words', !item.note && 'text-muted-foreground')}>
+          {item.note || 'Chưa có ghi chú'}
+        </span>
+        {canEdit && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            aria-label={`Sửa ghi chú phòng ${item.roomCode}`}
+            title="Sửa ghi chú"
+            onClick={() => {
+              setDraft(item.note ?? '')
+              setEditing(true)
+            }}
+          >
+            <Pencil className="size-3.5" />
+          </Button>
+        )}
+      </div>
+    )
+  }
+  return (
+    <div className="flex items-center gap-1.5">
+      <Input
+        autoFocus
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') setEditing(false)
+        }}
+        placeholder="Ghi chú dọn phòng…"
+        className="h-8 text-sm"
+      />
+      <Button
+        type="button"
+        size="xs"
+        onClick={() => {
+          onSave(draft.trim())
+          setEditing(false)
+        }}
+      >
+        Lưu
+      </Button>
+      <Button type="button" size="xs" variant="ghost" onClick={() => setEditing(false)}>
+        Huỷ
+      </Button>
     </div>
   )
 }
