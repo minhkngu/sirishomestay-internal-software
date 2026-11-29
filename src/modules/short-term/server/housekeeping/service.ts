@@ -299,7 +299,12 @@ export async function listHousekeepingMonth(db: DB, ctx: AccessContext, rawInput
     .leftJoin(shortTermStays, eq(shortTermStays.id, housekeepingTasks.stayId))
     .leftJoin(userProfiles, eq(userProfiles.id, housekeepingTasks.assignedTo))
     .where(and(...conds))
-    .orderBy(asc(housekeepingTasks.scheduledDate), asc(housekeepingTasks.sortOrder), asc(rooms.code))
+    .orderBy(
+      asc(housekeepingTasks.scheduledDate),
+      asc(housekeepingTasks.sortOrder),
+      asc(facilities.name),
+      asc(rooms.code),
+    )
 
   const [tasks, assignees] = await Promise.all([hydrateTasks(db, ctx, rows), listHousekeepingStaff(db, ctx)])
   return { tasks, assignees }

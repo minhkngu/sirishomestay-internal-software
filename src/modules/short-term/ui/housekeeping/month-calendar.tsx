@@ -286,7 +286,13 @@ export function MonthCalendar({
       map.set(t.scheduledDate, list)
     }
     for (const list of map.values()) {
-      list.sort((a, b) => a.sortOrder - b.sortOrder || a.roomCode.localeCompare(b.roomCode))
+      // Mặc định theo toà rồi mã phòng; thứ tự kéo thả (sortOrder) vẫn được ưu tiên khi đã sắp tay
+      list.sort(
+        (a, b) =>
+          a.sortOrder - b.sortOrder ||
+          a.facilityName.localeCompare(b.facilityName, 'vi') ||
+          a.roomCode.localeCompare(b.roomCode, 'vi', { numeric: true }),
+      )
     }
     return map
   }, [tasks])
