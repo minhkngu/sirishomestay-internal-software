@@ -55,3 +55,11 @@ export {
   type GuestCreditUsageItem,
   type GuestCreditItem,
 } from './server/cash-fund/service'
+
+export {
+  recordAssetPurchaseCash,
+  updateAssetPurchaseCash,
+  deleteAssetPurchaseCash,
+  listAssetPurchaseCash,
+  type AssetPurchaseCashRow,
+} from './server/cash-fund/asset-purchase'

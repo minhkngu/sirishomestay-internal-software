@@ -1,0 +1,158 @@
+import { and, eq, inArray } from 'drizzle-orm'
+import { shortTermCashCategories, shortTermCashTransactions } from '@/db'
+import type { DB } from '@/db/client'
+import { assertCan, assertCanDelete, NotFoundError, type AccessContext } from '@/domain/access'
+import { ValidationError } from '@/domain/errors'
+import { parseInput } from '@/lib/zod-errors'
+import { recordAudit } from '@/modules/platform'
+import { z } from 'zod'
+
+export type AssetPurchaseCashRow = typeof shortTermCashTransactions.$inferSelect
+
+const PURCHASE_CATEGORY = 'Mua hàng'
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Ngày không hợp lệ')
+const spendSchema = z.object({
+  assetId: z.string().uuid(),
+  facilityId: z.string().uuid(),
+  purchaseKind: z.enum(['deposit', 'payment']),
+  amount: z.number().int().positive('Số tiền phải lớn hơn 0'),
+  occurredOn: isoDate,
+  note: z.string().trim().default(''),
+  assetLabel: z.string().trim().default(''),
+})
+const patchSchema = z.object({
+  purchaseKind: z.enum(['deposit', 'payment']),
+  amount: z.number().int().positive('Số tiền phải lớn hơn 0'),
+  occurredOn: isoDate,
+  note: z.string().trim().default(''),
+})
+
+const noteOf = (label: string, note: string) =>
+  [label ? `Mua hàng: ${label}` : 'Mua hàng', note].filter(Boolean).join(' · ')
+
+/**
+ * Ghi một khoản chi mua hàng (cọc hoặc thanh toán) vào Quỹ tiền mặt. Chỉ cần quyền Tài sản tại cơ sở, không cần quyền Quỹ tiền mặt.
+ * Nơi gọi (module purchasing) đã kiểm tài sản tồn tại và thuộc cơ sở này.
+ */
+export async function recordAssetPurchaseCash(
+  db: DB,
+  ctx: AccessContext,
+  input: unknown,
+): Promise<AssetPurchaseCashRow> {
+  const data = parseInput(spendSchema, input)
+  assertCan(ctx, 'assets', data.facilityId)
+  return db.transaction(async (tx) => {
+    const [found] = await tx
+      .select({ id: shortTermCashCategories.id })
+      .from(shortTermCashCategories)
+      .where(and(eq(shortTermCashCategories.direction, 'out'), eq(shortTermCashCategories.name, PURCHASE_CATEGORY)))
+    const categoryId =
+      found?.id ??
+      (
+        await tx
+          .insert(shortTermCashCategories)
+          .values({ direction: 'out', name: PURCHASE_CATEGORY, sortOrder: 900, isActive: true })
+          .returning()
+      )[0].id
+    const [row] = await tx
+      .insert(shortTermCashTransactions)
+      .values({
+        kind: 'cash_out',
+        amount: data.amount,
+        occurredOn: data.occurredOn,
+        facilityId: data.facilityId,
+        categoryId,
+        note: noteOf(data.assetLabel, data.note),
+        assetId: data.assetId,
+        purchaseKind: data.purchaseKind,
+        recordedBy: ctx.userId,
+      })
+      .returning()
+    await recordAudit(tx, ctx, {
+      action: 'create',
+      entity: 'short_term_cash_transaction',
+      entityId: row.id,
+      facilityId: data.facilityId,
+      summary: `Chi mua hàng ${data.purchaseKind === 'deposit' ? '(đặt cọc)' : '(thanh toán)'}: ${data.assetLabel}`,
+      after: row,
+    })
+    return row
+  })
+}
+
+async function loadPurchaseTx(tx: Pick<DB, 'select'>, ctx: AccessContext, id: string): Promise<AssetPurchaseCashRow> {
+  const [row] = await tx.select().from(shortTermCashTransactions).where(eq(shortTermCashTransactions.id, id))
+  if (!row || !row.assetId || !row.facilityId) throw new NotFoundError()
+  assertCan(ctx, 'assets', row.facilityId)
+  return row
+}
+
+export async function updateAssetPurchaseCash(
+  db: DB,
+  ctx: AccessContext,
+  txId: string,
+  input: unknown,
+  assetLabel = '',
+): Promise<AssetPurchaseCashRow> {
+  const data = parseInput(patchSchema, input)
+  return db.transaction(async (tx) => {
+    const before = await loadPurchaseTx(tx, ctx, txId)
+    const [after] = await tx
+      .update(shortTermCashTransactions)
+      .set({
+        amount: data.amount,
+        occurredOn: data.occurredOn,
+        purchaseKind: data.purchaseKind,
+        note: noteOf(assetLabel, data.note),
+        updatedAt: new Date(),
+      })
+      .where(eq(shortTermCashTransactions.id, txId))
+      .returning()
+    await recordAudit(tx, ctx, {
+      action: 'update',
+      entity: 'short_term_cash_transaction',
+      entityId: txId,
+      facilityId: before.facilityId ?? undefined,
+      summary: 'Sửa khoản chi mua hàng',
+      before,
+      after,
+    })
+    return after
+  })
+}
+
+export async function deleteAssetPurchaseCash(db: DB, ctx: AccessContext, txId: string): Promise<void> {
+  await db.transaction(async (tx) => {
+    const before = await loadPurchaseTx(tx, ctx, txId)
+    assertCanDelete(ctx, 'assets', before.facilityId ?? undefined)
+    await tx.delete(shortTermCashTransactions).where(eq(shortTermCashTransactions.id, txId))
+    await recordAudit(tx, ctx, {
+      action: 'delete',
+      entity: 'short_term_cash_transaction',
+      entityId: txId,
+      facilityId: before.facilityId ?? undefined,
+      summary: 'Xoá khoản chi mua hàng',
+      before,
+    })
+  })
+}
+
+/** Các khoản chi mua hàng của những tài sản đã cho, chỉ ở cơ sở người dùng có quyền Tài sản. */
+export async function listAssetPurchaseCash(
+  db: DB,
+  ctx: AccessContext,
+  assetIds: string[],
+): Promise<AssetPurchaseCashRow[]> {
+  if (!assetIds.length) return []
+  const rows = await db
+    .select()
+    .from(shortTermCashTransactions)
+    .where(inArray(shortTermCashTransactions.assetId, assetIds))
+    .orderBy(shortTermCashTransactions.occurredOn, shortTermCashTransactions.createdAt)
+  return rows.filter(
+    (r) =>
+      r.facilityId &&
+      (ctx.isAdmin || ctx.facilityIds.has(r.facilityId)) &&
+      (ctx.isAdmin || ctx.permissions.has('assets')),
+  )
+}

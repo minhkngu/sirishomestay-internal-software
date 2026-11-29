@@ -622,6 +622,8 @@ export async function updateCashTransaction(
     const [before] = await tx.select().from(shortTermCashTransactions).where(eq(shortTermCashTransactions.id, id))
     if (!before) throw new NotFoundError()
     assertCan(ctx, 'short_term_cash', before.facilityId ?? undefined)
+    if (before.assetId)
+      throw new ValidationError('Khoản chi mua hàng chỉ sửa hoặc xoá ở màn Mua hàng')
 
     if (before.kind === 'staff_advance' && before.reimbursedAt && data.kind !== 'staff_advance') {
       throw new ValidationError('Cần huỷ trạng thái đã hoàn trước khi đổi loại giao dịch')
@@ -1001,6 +1003,8 @@ export async function deleteCashTransaction(db: DB, ctx: AccessContext, id: stri
     const [before] = await tx.select().from(shortTermCashTransactions).where(eq(shortTermCashTransactions.id, id))
     if (!before) throw new NotFoundError()
     assertCan(ctx, 'short_term_cash', before.facilityId ?? undefined)
+    if (before.assetId)
+      throw new ValidationError('Khoản chi mua hàng chỉ sửa hoặc xoá ở màn Mua hàng')
     assertCanDelete(ctx, 'short_term_cash', before.facilityId ?? undefined)
 
     if (before.changeReturnAdvanceTxId) {

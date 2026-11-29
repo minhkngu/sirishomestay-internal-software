@@ -117,6 +117,9 @@ export const shortTermCashTransactions = pgTable(
     stayId: uuid('stay_id').references(() => shortTermStays.id, { onDelete: 'set null' }),
     categoryId: uuid('category_id').references(() => shortTermCashCategories.id, { onDelete: 'restrict' }),
     note: text('note').notNull().default(''),
+    /** Khoản chi mua hàng: id tài sản (không khoá ngoại vì short-term không phụ thuộc tầng trên) và loại cọc / thanh toán. */
+    assetId: uuid('asset_id'),
+    purchaseKind: text('purchase_kind').$type<'deposit' | 'payment'>(),
     advancedByUserId: uuid('advanced_by_user_id').references(() => userProfiles.id, { onDelete: 'set null' }),
     reimbursedAt: timestamp('reimbursed_at', { withTimezone: true }),
     reimbursedOn: date('reimbursed_on', { mode: 'string' }),
@@ -147,6 +150,10 @@ export const shortTermCashTransactions = pgTable(
   (t) => [
     check('short_term_cash_transactions_amount_check', sql`${t.amount} > 0`),
     check(
+      'short_term_cash_tx_purchase_check',
+      sql`(${t.assetId} is null) = (${t.purchaseKind} is null) and (${t.purchaseKind} is null or ${t.kind} = 'cash_out')`,
+    ),
+    check(
       'short_term_cash_transactions_kind_check',
       sql`${t.kind} in ('cash_in','cash_out','staff_advance','fund_topup','fund_withdraw')`,
     ),
@@ -161,6 +168,7 @@ export const shortTermCashTransactions = pgTable(
       sql`${t.changeReturnMethod} is null or ${t.changeReturnMethod} in ('cash_fund','staff_advance','from_box','guest_credit')`,
     ),
     index('short_term_cash_tx_occurred_idx').on(t.occurredOn),
+    index('short_term_cash_tx_asset_idx').on(t.assetId),
     index('short_term_cash_tx_facility_occurred_idx').on(t.facilityId, t.occurredOn),
     index('short_term_cash_tx_kind_reimbursed_idx').on(t.kind, t.reimbursedAt),
   ],

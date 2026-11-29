@@ -393,6 +393,13 @@
       "when": 1795959388966,
       "tag": "0055_natural_glorian",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1795959683254,
+      "tag": "0056_normal_onslaught",
+      "breakpoints": true
     }
   ]
 }

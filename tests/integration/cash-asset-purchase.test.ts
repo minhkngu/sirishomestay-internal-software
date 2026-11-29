@@ -1,0 +1,113 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { facilities, shortTermCashTransactions, userProfiles } from '@/db'
+import type { DB } from '@/db/client'
+import { ForbiddenError, NotFoundError, type AccessContext, type Permission } from '@/domain/access'
+import { ValidationError } from '@/domain/errors'
+import { eq } from 'drizzle-orm'
+import {
+  deleteAssetPurchaseCash,
+  recordAssetPurchaseCash,
+  updateAssetPurchaseCash,
+} from '@/modules/short-term/server/cash-fund/asset-purchase'
+import {
+  deleteCashTransaction,
+  listCashFundOverview,
+  updateCashTransaction,
+} from '@/modules/short-term/server/cash-fund/service'
+import { createTestDb } from '../helpers/db'
+
+const USER = '00000000-0000-4000-8000-000000000011'
+const ctxOf = (perms: Permission[], facilityIds: string[]): AccessContext => ({
+  userId: USER,
+  email: 'u@siris.vn',
+  fullName: 'U',
+  permissions: new Set(perms),
+  facilityIds: new Set(facilityIds),
+  isAdmin: false,
+})
+
+describe('chi mua hàng từ quỹ tiền mặt', () => {
+  let db: DB
+  let fa: string
+  let fb: string
+  const assetId = crypto.randomUUID()
+
+  beforeEach(async () => {
+    db = await createTestDb()
+    await db.insert(userProfiles).values({ id: USER, email: 'u@siris.vn', fullName: 'U' })
+    fa = (await db.insert(facilities).values({ code: 'A', name: 'A' }).returning())[0].id
+    fb = (await db.insert(facilities).values({ code: 'B', name: 'B' }).returning())[0].id
+  })
+
+  const spend = (ctx: AccessContext, facilityId = fa, amount = 5_000_000) =>
+    recordAssetPurchaseCash(db, ctx, {
+      assetId,
+      facilityId,
+      purchaseKind: 'deposit',
+      amount,
+      occurredOn: '2026-11-20',
+      note: '',
+      assetLabel: 'Máy lạnh',
+    })
+
+  it('người chỉ có quyền Tài sản chi được và số dư quỹ giảm đúng', async () => {
+    const buyer = ctxOf(['assets'], [fa])
+    const before = (await listCashFundOverview(db, ctxOf(['short_term_cash'], [fa]))).summary.currentBalance
+    const row = await spend(buyer)
+    expect(row.kind).toBe('cash_out')
+    expect(row.purchaseKind).toBe('deposit')
+    expect(row.assetId).toBe(assetId)
+    const after = (await listCashFundOverview(db, ctxOf(['short_term_cash'], [fa]))).summary.currentBalance
+    expect(before - after).toBe(5_000_000)
+    await expect(listCashFundOverview(db, buyer)).rejects.toThrow(ForbiddenError)
+  })
+
+  it('cơ sở ngoài phạm vi bị chặn', async () => {
+    await expect(spend(ctxOf(['assets'], [fa]), fb)).rejects.toThrow(NotFoundError)
+  })
+
+  it('số tiền không dương bị từ chối', async () => {
+    await expect(spend(ctxOf(['assets'], [fa]), fa, 0)).rejects.toThrow(ValidationError)
+  })
+
+  it('màn quỹ chung không sửa hay xoá được khoản chi mua hàng', async () => {
+    const row = await spend(ctxOf(['assets'], [fa]))
+    const cash = ctxOf(['short_term_cash', 'short_term_cash_delete'], [fa])
+    await expect(deleteCashTransaction(db, cash, row.id)).rejects.toThrow(ValidationError)
+    await expect(
+      updateCashTransaction(db, cash, row.id, {
+        kind: 'cash_out',
+        amount: 1,
+        occurredOn: '2026-11-20',
+        facilityId: fa,
+        categoryId: row.categoryId,
+        note: '',
+      }),
+    ).rejects.toThrow(ValidationError)
+    expect(
+      await db.select().from(shortTermCashTransactions).where(eq(shortTermCashTransactions.id, row.id)),
+    ).toHaveLength(1)
+  })
+
+  it('xoá khoản chi cần quyền Xoá Tài sản và trả lại số dư', async () => {
+    const row = await spend(ctxOf(['assets'], [fa]))
+    await expect(deleteAssetPurchaseCash(db, ctxOf(['assets'], [fa]), row.id)).rejects.toThrow(ForbiddenError)
+    const before = (await listCashFundOverview(db, ctxOf(['short_term_cash'], [fa]))).summary.currentBalance
+    await deleteAssetPurchaseCash(db, ctxOf(['assets', 'assets_delete'], [fa]), row.id)
+    const after = (await listCashFundOverview(db, ctxOf(['short_term_cash'], [fa]))).summary.currentBalance
+    expect(after - before).toBe(5_000_000)
+  })
+
+  it('sửa số tiền và loại ở màn mua hàng', async () => {
+    const buyer = ctxOf(['assets'], [fa])
+    const row = await spend(buyer)
+    const upd = await updateAssetPurchaseCash(db, buyer, row.id, {
+      purchaseKind: 'payment',
+      amount: 7_000_000,
+      occurredOn: '2026-11-21',
+      note: 'trả đủ',
+    })
+    expect(upd.amount).toBe(7_000_000)
+    expect(upd.purchaseKind).toBe('payment')
+  })
+})
