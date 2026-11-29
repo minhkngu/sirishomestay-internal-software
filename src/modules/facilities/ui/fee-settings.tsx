@@ -44,13 +44,14 @@ export function FeeSettings({ facilities, units, feeTypes, prices, defaults }: P
 
   return (
     <div className="space-y-4">
-      <FeeUnitManager units={units} usage={usage} />
-
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-semibold">Loại phí dịch vụ</h2>
-        <Button type="button" variant="outline" aria-haspopup="dialog" onClick={() => setAdding(true)}>
-          + Thêm loại phí
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <FeeUnitManager units={units} usage={usage} />
+          <Button type="button" variant="outline" aria-haspopup="dialog" onClick={() => setAdding(true)}>
+            + Thêm loại phí
+          </Button>
+        </div>
       </div>
       <Msg error={null} ok={createRun.ok} />
       <FormDialog open={adding} onOpenChange={setAdding} title="Thêm loại phí" size="md">
