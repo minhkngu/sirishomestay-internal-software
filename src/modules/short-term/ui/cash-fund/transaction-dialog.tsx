@@ -19,7 +19,11 @@ import { Msg, useRun } from '@/components/use-run'
 import { todayVN } from '@/domain/dates'
 import { formatVND } from '@/domain/money'
 import type { CashFundStatus, CashTransactionKind } from '../../domain/constants'
-import { createCashTransactionAction, updateCashTransactionAction } from '../../server/cash-fund/actions'
+import {
+  createCashTransactionAction,
+  returnCashChangeAction,
+  updateCashTransactionAction,
+} from '../../server/cash-fund/actions'
 import type { CashCategoryRow, CashFundStaffItem, CashTransactionItem } from '../../server/cash-fund/service'
 import type { ActiveStayForHousekeeping } from '../../server/housekeeping/service'
 
@@ -78,6 +82,9 @@ export function TransactionDialog({
     editing && editing.changeDueAmount > 0 ? String(editing.changeDueAmount) : '',
   )
   const [note, setNote] = useState(() => editing?.note ?? '')
+  // Khoản thu có tiền thối: nhân viên ứng tiền túi thối cho khách ngay khi ghi, gắn với khoản thu này.
+  const [staffAdvancesChange, setStaffAdvancesChange] = useState(false)
+  const [changeStaffId, setChangeStaffId] = useState<string>(currentUserId)
 
   const isFundOp = kind === 'fund_topup' || kind === 'fund_withdraw'
   const expectedDir = kind === 'cash_in' ? 'in' : 'out'
@@ -163,6 +170,10 @@ export function TransactionDialog({
       const res = editing
         ? await updateCashTransactionAction(editing.id, payload)
         : await createCashTransactionAction(payload)
+      if (res.ok && !editing && kind === 'cash_in' && staffAdvancesChange && payload.changeDueAmount > 0) {
+        const ret = await returnCashChangeAction(res.data.id, { method: 'staff_advance', staffUserId: changeStaffId })
+        if (!ret.ok) return { ok: false, error: `Đã ghi khoản thu nhưng chưa ghi được khoản ứng: ${ret.error}` }
+      }
       if (res.ok) onOpenChange(false)
       return res
     })
@@ -181,7 +192,8 @@ export function TransactionDialog({
         </DialogHeader>
 
         <div className="space-y-4">
-          {mode === 'out' && (
+          {/* Khoản đã ghi ở form Chi chắc chắn là chi từ quỹ; chỉ khi sửa khoản ứng cũ mới còn chọn nguồn. */}
+          {mode === 'out' && editing?.kind === 'staff_advance' && (
             <div className="space-y-1.5">
               <Label>Nguồn tiền chi</Label>
               <div className="grid grid-cols-2 gap-2">
@@ -323,6 +335,41 @@ export function TransactionDialog({
                       <p className="text-xs text-muted-foreground">
                         Thực thu dự kiến sau khi thối: {formatVND(Number(amount) - Number(changeDueAmount))}đ
                       </p>
+                    )}
+                    {!editing && Number(changeDueAmount) > 0 && (
+                      <div className="space-y-2 pt-1">
+                        <label className="flex items-center gap-2 text-sm">
+                          <input
+                            type="checkbox"
+                            checked={staffAdvancesChange}
+                            onChange={(e) => setStaffAdvancesChange(e.target.checked)}
+                          />
+                          Nhân viên ứng tiền túi thối cho khách
+                        </label>
+                        {staffAdvancesChange && (
+                          <Select
+                            value={changeStaffId}
+                            onValueChange={(v) => v && setChangeStaffId(v)}
+                            items={staffItems}
+                          >
+                            <SelectTrigger aria-label="Nhân viên ứng" className="w-full">
+                              <SelectValue placeholder="Chọn nhân viên" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {staffItems.map((it) => (
+                                <SelectItem key={it.value} value={it.value}>
+                                  {it.label}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        )}
+                        {staffAdvancesChange && (
+                          <p className="text-xs text-muted-foreground">
+                            Khoản ứng gắn với khoản thu này và vào danh sách Chờ hoàn của nhân viên.
+                          </p>
+                        )}
+                      </div>
                     )}
                   </div>
                 </div>
