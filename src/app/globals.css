@@ -330,7 +330,7 @@
 
 /*
  * Ô tick dùng chung: mọi <input type="checkbox"> và <input type="radio"> trong app đều theo kiểu này
- * (component Checkbox cũng khớp). Checkbox là ô vuông bo góc, radio là ô tròn, cả hai đánh dấu bằng dấu tick.
+ * (component Checkbox cũng khớp, cùng cỡ 18px). Checkbox là ô vuông bo góc, radio là ô tròn, cả hai đánh dấu bằng dấu tick.
  * Không đặt kích thước hay màu riêng trên từng ô: sửa ở đây để đổi cả web.
  */
 @layer base {
@@ -343,21 +343,21 @@
     place-content: center;
     flex-shrink: 0;
     box-sizing: border-box;
-    width: 1rem;
-    height: 1rem;
+    width: 1.125rem;
+    height: 1.125rem;
     margin: 0;
     border: 1.5px solid var(--tick-border);
     background-color: var(--card);
     background-repeat: no-repeat;
     background-position: center;
-    background-size: 0.7rem;
+    background-size: 0.8rem;
     cursor: pointer;
     transition:
       background-color 120ms,
       border-color 120ms;
   }
   input[type='checkbox'] {
-    border-radius: 5px;
+    border-radius: 6px;
   }
   input[type='radio'] {
     border-radius: 9999px;

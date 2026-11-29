@@ -68,7 +68,7 @@ export function AddMeterButton({
 
   return (
     <>
-      <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
+      <Button type="button" variant="outline" onClick={() => setOpen(true)}>
         Thêm đồng hồ
       </Button>
       <FormDialog
