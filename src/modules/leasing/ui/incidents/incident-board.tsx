@@ -1,13 +1,15 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { useTransition } from 'react'
+import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
-import { Boxes, CheckCircle2, Home, Link2, Pencil, User, Wrench } from 'lucide-react'
+import { CheckCircle2, Link2, Pencil, Wrench } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { IconTip, IconTipGroup } from '@/components/ui/tooltip'
 import { INCIDENT_PRIORITY_LABELS, INCIDENT_STATUS_LABELS } from '@/domain/incident-labels'
 import { cn } from '@/lib/utils'
-import { setIncidentStatusAction } from '../../server/incidents/actions'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { getIncidentPeekAction, setIncidentStatusAction } from '../../server/incidents/actions'
 
 export type BoardItem = {
   id: string
@@ -46,125 +48,162 @@ export function IncidentBoard({ items, onOpen }: { items: BoardItem[]; onOpen: (
   const [pending, start] = useTransition()
 
   return (
-    <div className="grid gap-4 md:grid-cols-3">
-      {COLS.map(([status, label]) => {
-        const colItems = items.filter((i) => i.status === status)
-        return (
-          <section key={status} className="space-y-3 rounded-2xl border border-border/80 bg-muted/20 p-3.5">
-            <div className="flex items-center justify-between px-1">
-              <h2 className="text-[13px] font-medium text-muted-foreground">{label}</h2>
-              <span className="rounded-full border border-border/70 bg-card px-2 py-0.5 text-[11px] font-semibold tabular-nums text-foreground">
-                {colItems.length}
-              </span>
-            </div>
+    <IconTipGroup>
+      <div className="grid gap-4 md:grid-cols-3">
+        {COLS.map(([status, label]) => {
+          const colItems = items.filter((i) => i.status === status)
+          return (
+            <section key={status} className="space-y-3 rounded-2xl border border-border/80 bg-muted/20 p-3.5">
+              <div className="flex items-center justify-between px-1">
+                <h2 className="text-[13px] font-medium text-muted-foreground">{label}</h2>
+                <span className="rounded-full border border-border/70 bg-card px-2 py-0.5 text-[11px] font-semibold tabular-nums text-foreground">
+                  {colItems.length}
+                </span>
+              </div>
 
-            <div className="space-y-2.5">
-              {colItems.map((i) => {
-                const prio = PRIORITY_CONFIG[i.priority]
-                return (
-                  <div
-                    key={i.id}
-                    className="space-y-2.5 rounded-xl border border-border/80 bg-card p-3.5 transition-colors hover:border-border"
-                  >
-                    <div>
-                      <button
-                        type="button"
-                        className="font-semibold text-sm text-foreground transition-colors hover:text-primary hover:underline underline-offset-4 decoration-primary/40 block text-left"
-                        onClick={() => onOpen(i.id)}
-                      >
-                        {i.title}
-                      </button>
-
-                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                        <span className="inline-flex items-center gap-1 rounded-md bg-muted/60 px-2 py-0.5 text-[11px] font-medium text-foreground">
-                          <Home className="size-3 text-muted-foreground" />
-                          <span>{i.place}</span>
-                        </span>
-
-                        {prio && i.priority !== 'normal' && (
-                          <span
-                            className={cn(
-                              'inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-medium',
-                              prio.badge,
-                            )}
-                          >
-                            {prio.label}
-                          </span>
-                        )}
-
-                        {i.assetLabel && (
-                          <span className="inline-flex items-center gap-1 rounded-md bg-muted/60 px-2 py-0.5 text-[11px] font-medium text-foreground">
-                            <Boxes className="size-3 text-muted-foreground" />
-                            <span>{i.assetLabel}</span>
-                          </span>
-                        )}
-
-                        {i.relatedCount > 0 && (
-                          <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
-                            <Link2 className="size-3" />
-                            <span>{i.relatedCount} sự cố cũ</span>
-                          </span>
-                        )}
-
-                        {i.assigneeName && (
-                          <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
-                            <User className="size-3" />
-                            <span>{i.assigneeName}</span>
-                          </span>
-                        )}
-                      </div>
-                      <p className="mt-1.5 text-[11px] text-muted-foreground">Báo ngày {i.reportedOn}</p>
-                    </div>
-
-                    <div className="flex items-center gap-2 border-t border-border/50 pt-2">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        className="shrink-0"
-                        onClick={() => onOpen(i.id, true)}
-                      >
-                        <Pencil className="size-3.5" />
-                        Sửa nhanh
-                      </Button>
-                      {NEXT[i.status] && (
-                        <div className="min-w-0 flex-1">
+              <div className="space-y-2.5">
+                {colItems.map((i) => {
+                  const prio = PRIORITY_CONFIG[i.priority]
+                  const meta = [i.place, i.assetLabel, i.assigneeName, i.reportedOn].filter(Boolean).join(' · ')
+                  return (
+                    <div
+                      key={i.id}
+                      className="space-y-1.5 rounded-xl border border-border/80 bg-card p-3 transition-colors hover:border-border"
+                    >
+                      <div className="flex items-start gap-1.5">
+                        <button
+                          type="button"
+                          className="min-w-0 flex-1 text-left text-sm font-semibold text-foreground hover:text-primary hover:underline"
+                          onClick={() => onOpen(i.id)}
+                        >
+                          {i.title}
+                        </button>
+                        <IconTip label="Sửa nhanh">
                           <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={pending}
-                            onClick={() =>
-                              start(async () => {
-                                const r = await setIncidentStatusAction(i.id, NEXT[i.status][0])
-                                if (!r.ok) toast.error(r.error)
-                                else router.refresh()
-                              })
-                            }
-                            className="h-8 w-full gap-1.5 rounded-lg border-border/80 text-xs font-medium hover:border-primary/30 hover:bg-primary/5 hover:text-primary"
+                            type="button"
+                            variant="ghost"
+                            size="icon-xs"
+                            aria-label={`Sửa nhanh ${i.title}`}
+                            className="-mr-1 -mt-0.5 text-muted-foreground hover:text-foreground"
+                            onClick={() => onOpen(i.id, true)}
                           >
-                            {i.status === 'new' ? (
-                              <Wrench className="size-3 text-primary" />
-                            ) : (
-                              <CheckCircle2 className="size-3 text-emerald-600" />
-                            )}
-                            <span>{NEXT[i.status][1]}</span>
+                            <Pencil className="size-3.5" />
                           </Button>
+                        </IconTip>
+                      </div>
+                      <p className="text-xs text-muted-foreground">{meta}</p>
+                      {(i.priority !== 'normal' || i.relatedCount > 0) && (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {prio && i.priority !== 'normal' && (
+                            <span
+                              className={cn(
+                                'inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-medium',
+                                prio.badge,
+                              )}
+                            >
+                              {prio.label}
+                            </span>
+                          )}
+                          {i.relatedCount > 0 && <RelatedBadge id={i.id} count={i.relatedCount} onOpen={onOpen} />}
                         </div>
                       )}
+                      {NEXT[i.status] && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          disabled={pending}
+                          className="-ml-2 text-primary hover:bg-primary/10 hover:text-primary"
+                          onClick={() =>
+                            start(async () => {
+                              const r = await setIncidentStatusAction(i.id, NEXT[i.status][0])
+                              if (!r.ok) toast.error(r.error)
+                              else router.refresh()
+                            })
+                          }
+                        >
+                          {i.status === 'new' ? <Wrench className="size-3.5" /> : <CheckCircle2 className="size-3.5" />}
+                          {NEXT[i.status][1]}
+                        </Button>
+                      )}
                     </div>
-                  </div>
-                )
-              })}
+                  )
+                })}
 
-              {colItems.length === 0 && (
-                <div className="rounded-xl border border-dashed border-border/70 p-6 text-center text-xs text-muted-foreground">
-                  Trống
-                </div>
-              )}
-            </div>
-          </section>
-        )
-      })}
-    </div>
+                {colItems.length === 0 && (
+                  <div className="rounded-xl border border-dashed border-border/70 p-6 text-center text-xs text-muted-foreground">
+                    Trống
+                  </div>
+                )}
+              </div>
+            </section>
+          )
+        })}
+      </div>
+    </IconTipGroup>
+  )
+}
+
+type RelatedItem = { id: string; title: string; status: string }
+
+/** "n sự cố cũ" bấm ra danh sách ngay trên thẻ; bấm một dòng mở cửa sổ sự cố đó. */
+function RelatedBadge({
+  id,
+  count,
+  onOpen,
+}: {
+  id: string
+  count: number
+  onOpen: (id: string, edit?: boolean) => void
+}) {
+  const [items, setItems] = useState<RelatedItem[] | null>(null)
+  const [open, setOpen] = useState(false)
+
+  async function load() {
+    if (items) return
+    const r = await getIncidentPeekAction(id)
+    setItems(r.ok ? (r.data as { links: RelatedItem[] }).links : [])
+  }
+
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(o) => {
+        setOpen(o)
+        if (o) void load()
+      }}
+    >
+      <PopoverTrigger
+        render={
+          <button
+            type="button"
+            className="inline-flex items-center gap-1 rounded-md px-1 py-0.5 text-[11px] text-muted-foreground underline-offset-2 hover:bg-muted/60 hover:text-foreground hover:underline"
+          />
+        }
+      >
+        <Link2 className="size-3" />
+        {count} sự cố cũ
+      </PopoverTrigger>
+      <PopoverContent side="bottom" align="start" className="w-72 gap-1 p-1.5">
+        {!items && <p className="px-2 py-1.5 text-sm text-muted-foreground">Đang tải…</p>}
+        {items?.length === 0 && <p className="px-2 py-1.5 text-sm text-muted-foreground">Không có sự cố nào.</p>}
+        {items?.map((l) => (
+          <button
+            key={l.id}
+            type="button"
+            className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-muted/60"
+            onClick={() => {
+              setOpen(false)
+              onOpen(l.id)
+            }}
+          >
+            <span className="min-w-0 flex-1 truncate font-medium">{l.title}</span>
+            <span className="shrink-0 text-xs text-muted-foreground">
+              {INCIDENT_STATUS_LABELS[l.status as keyof typeof INCIDENT_STATUS_LABELS] ?? l.status}
+            </span>
+          </button>
+        ))}
+      </PopoverContent>
+    </Popover>
   )
 }

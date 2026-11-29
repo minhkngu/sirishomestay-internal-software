@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation'
 import { useTransition } from 'react'
-import { Eye, Pencil } from 'lucide-react'
+import { Pencil } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { IconTip, IconTipGroup } from '@/components/ui/tooltip'
@@ -11,7 +11,7 @@ import { cn } from '@/lib/utils'
 import { setIncidentStatusAction } from '../../server/incidents/actions'
 import type { BoardItem } from './incident-board'
 
-const COLUMNS = 'lg:grid-cols-[minmax(0,2fr)_7rem_8rem_minmax(0,1fr)_6.5rem_auto]'
+const COLUMNS = 'lg:grid-cols-[minmax(0,2fr)_6.5rem_7.5rem_minmax(0,1fr)_6rem_9.5rem]'
 
 const STATUS_CHIP: Record<string, string> = {
   new: 'border-amber-200 bg-amber-50 text-amber-800',
@@ -47,7 +47,7 @@ export function IncidentRows({ items, onOpen }: { items: BoardItem[]; onOpen: (i
           <span>Trạng thái</span>
           <span>Người xử lý</span>
           <span>Ngày báo</span>
-          <span className="w-[13.5rem] text-right">Thao tác</span>
+          <span className="text-right">Thao tác</span>
         </div>
         {items.length === 0 ? (
           <p className="px-4 py-8 text-center text-sm text-muted-foreground">
@@ -95,19 +95,7 @@ export function IncidentRows({ items, onOpen }: { items: BoardItem[]; onOpen: (i
                   </span>
                   <span className="truncate text-sm text-muted-foreground">{i.assigneeName ?? 'Chưa giao'}</span>
                   <span className="text-sm tabular-nums text-muted-foreground">{i.reportedOn}</span>
-                  <div className="col-span-2 -ml-1.5 flex items-center gap-1 lg:col-span-1 lg:ml-0 lg:w-[13.5rem] lg:justify-end">
-                    <IconTip label="Xem chi tiết">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={`Xem ${i.title}`}
-                        className="text-muted-foreground hover:text-foreground"
-                        onClick={() => onOpen(i.id)}
-                      >
-                        <Eye className="size-4" />
-                      </Button>
-                    </IconTip>
+                  <div className="col-span-2 -ml-1.5 flex items-center gap-1 lg:col-span-1 lg:ml-0 lg:justify-end">
                     <IconTip label="Sửa nhanh">
                       <Button
                         type="button"
@@ -120,13 +108,13 @@ export function IncidentRows({ items, onOpen }: { items: BoardItem[]; onOpen: (i
                         <Pencil className="size-4" />
                       </Button>
                     </IconTip>
-                    {next ? (
+                    {next && (
                       <Button
                         type="button"
                         size="sm"
-                        variant="outline"
+                        variant="ghost"
                         disabled={pending}
-                        className="w-24"
+                        className="text-primary hover:bg-primary/10 hover:text-primary"
                         onClick={() =>
                           start(async () => {
                             const r = await setIncidentStatusAction(i.id, next[0])
@@ -137,8 +125,6 @@ export function IncidentRows({ items, onOpen }: { items: BoardItem[]; onOpen: (i
                       >
                         {next[1]}
                       </Button>
-                    ) : (
-                      <span className="w-24" />
                     )}
                   </div>
                 </li>
