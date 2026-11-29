@@ -10,7 +10,7 @@ import { toActionResult, type ActionResult } from '@/lib/action-result'
 import { ValidationError } from '@/domain/errors'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { passwordInput, userInput, userUpdateInput } from './schemas'
-import { createUserProfile, saveUserAccess } from './service'
+import { createUserProfile, deleteUserProfile, saveUserAccess } from './service'
 
 /** Lỗi mật khẩu của Supabase (chính sách độ mạnh) thành lỗi ở ô mật khẩu. */
 function passwordError(message: string | undefined): ValidationError | null {
@@ -104,5 +104,16 @@ export async function setUserPassword(id: string, input: unknown): Promise<Actio
       summary: 'Đặt mật khẩu người dùng',
       entityId: id,
     })
+  })
+}
+
+/** Xoá hồ sơ rồi xoá tài khoản đăng nhập; hồ sơ không xoá được thì giữ nguyên cả hai. */
+export async function deleteUser(id: string): Promise<ActionResult> {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    await deleteUserProfile(db, ctx, id)
+    const { error } = await supabaseAdmin().auth.admin.deleteUser(id)
+    if (error) throw new ValidationError('Đã xoá hồ sơ nhưng chưa xoá được tài khoản đăng nhập')
+    revalidatePath('/users')
   })
 }

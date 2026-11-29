@@ -49,7 +49,13 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
       {isRoles ? (
         <RoleTable roles={roles} />
       ) : (
-        <UserTable users={users} roles={roles} facilities={facs.map((f) => ({ id: f.id, name: f.name }))} />
+        <UserTable
+          users={users}
+          roles={roles}
+          facilities={facs.map((f) => ({ id: f.id, name: f.name }))}
+          currentUserId={ctx.userId}
+          canDeleteAdmin={ctx.isAdmin}
+        />
       )}
     </div>
   )

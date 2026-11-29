@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { eq } from 'drizzle-orm'
 import { facilities, userProfiles, auditLogs } from '@/db'
-import { saveUserAccess, listDemoAccounts } from '@/modules/users/server/users/service'
+import { saveUserAccess, listDemoAccounts, deleteUserProfile } from '@/modules/users/server/users/service'
 import { loadAccessContext } from '@/modules/platform'
 import { ForbiddenError, type AccessContext, type Permission } from '@/domain/access'
 import { ValidationError } from '@/domain/errors'
@@ -160,6 +160,15 @@ describe('saveUserAccess', () => {
     expect(c!.isAdmin).toBe(true)
     expect(c!.permissions.size).toBe(0)
     expect(c!.facilityIds.size).toBe(0)
+  })
+
+  it('xoá người dùng: không tự xoá, người không phải admin không xoá được admin', async () => {
+    const admin = ctxOf(adminId, [], true)
+    await expect(deleteUserProfile(db, admin, adminId)).rejects.toThrow(ValidationError)
+    await db.update(userProfiles).set({ isAdmin: true }).where(eq(userProfiles.id, staffId))
+    await expect(deleteUserProfile(db, ctxOf(adminId, ['users']), staffId)).rejects.toThrow(ForbiddenError)
+    await deleteUserProfile(db, admin, staffId)
+    expect(await db.select().from(userProfiles).where(eq(userProfiles.id, staffId))).toHaveLength(0)
   })
 
   it('listDemoAccounts chỉ trả tài khoản mẫu đang hoạt động', async () => {

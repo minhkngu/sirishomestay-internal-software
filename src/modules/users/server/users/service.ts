@@ -97,6 +97,44 @@ export async function saveUserAccess(db: DB, ctx: AccessContext, userId: string,
   })
 }
 
+/** Lỗi khoá ngoại (23503) có thể nằm ở `cause` của lỗi do driver bọc. */
+function isForeignKeyViolation(e: unknown): boolean {
+  for (
+    let cur = e as { code?: string; cause?: unknown } | undefined, i = 0;
+    cur && i < 4;
+    cur = cur.cause as typeof cur, i++
+  )
+    if (cur.code === '23503') return true
+  return false
+}
+
+/** Xoá hồ sơ người dùng (quyền, cơ sở xoá theo). Người đã ghi nhận dữ liệu thì không xoá được, nên khoá tài khoản. */
+export async function deleteUserProfile(db: DB, ctx: AccessContext, userId: string): Promise<void> {
+  assertCan(ctx, 'users')
+  if (userId === ctx.userId) throw new ValidationError('Không thể tự xoá tài khoản của chính bạn')
+  await db.transaction(async (tx) => {
+    const [before] = await tx.select().from(userProfiles).where(eq(userProfiles.id, userId))
+    if (!before) throw new ValidationError('Không tìm thấy người dùng')
+    if (before.isAdmin && !ctx.isAdmin) throw new ForbiddenError()
+    try {
+      await tx.transaction(async (inner) => {
+        await inner.delete(userProfiles).where(eq(userProfiles.id, userId))
+      })
+    } catch (e) {
+      if (isForeignKeyViolation(e))
+        throw new ValidationError('Người dùng đã có dữ liệu ghi nhận, không xoá được. Hãy khoá tài khoản thay vì xoá.')
+      throw e
+    }
+    await recordAudit(tx, ctx, {
+      action: 'delete',
+      entity: 'user',
+      entityId: userId,
+      summary: `Xoá người dùng ${before.email}`,
+      before: { email: before.email, fullName: before.fullName, isAdmin: before.isAdmin, roleId: before.roleId },
+    })
+  })
+}
+
 /** Tạo profile + quyền cho người dùng Supabase vừa tạo. */
 export async function createUserProfile(
   db: DB,

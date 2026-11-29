@@ -1,6 +1,9 @@
 'use client'
 
-import { Pencil } from 'lucide-react'
+import { Pencil, Trash2 } from 'lucide-react'
+import { useRouter } from 'next/navigation'
+import { toast } from 'sonner'
+import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useMemo, useState } from 'react'
 import { FormDialog } from '@/components/form-dialog'
 import { Button } from '@/components/ui/button'
@@ -8,6 +11,7 @@ import { OptionSelect } from '@/components/option-select'
 import { Input } from '@/components/ui/input'
 import type { UserRow } from '../server/users/queries'
 import { PermissionGrid } from './permission-grid'
+import { deleteUser } from '../server/users/actions'
 import { UserForm } from './user-form'
 
 type RoleOption = { id: string; name: string; permissions: UserRow['permissions']; isSystem: boolean }
@@ -16,14 +20,29 @@ export function UserTable({
   users,
   roles,
   facilities,
+  currentUserId,
+  canDeleteAdmin,
 }: {
   users: UserRow[]
+  currentUserId: string
+  canDeleteAdmin: boolean
   roles: RoleOption[]
   facilities: { id: string; name: string }[]
 }) {
   const roleNames = roles.map((r) => r.name)
   const [editing, setEditing] = useState<UserRow | null>(null)
   const [viewing, setViewing] = useState<UserRow | null>(null)
+  const [deleting, setDeleting] = useState<UserRow | null>(null)
+  const router = useRouter()
+  const remove = async (u: UserRow) => {
+    const r = await deleteUser(u.id)
+    setDeleting(null)
+    if (!r.ok) toast.error(r.error)
+    else {
+      toast.success('Đã xoá người dùng')
+      router.refresh()
+    }
+  }
   const [q, setQ] = useState('')
   const [role, setRole] = useState('')
   const [status, setStatus] = useState('')
@@ -84,7 +103,7 @@ export function UserTable({
           <tbody>
             {rows.map((u) => (
               <tr key={u.id} className="border-t">
-                <td className="w-10 p-2">
+                <td className="w-20 whitespace-nowrap p-2">
                   <Button
                     type="button"
                     variant="ghost"
@@ -95,6 +114,18 @@ export function UserTable({
                   >
                     <Pencil className="size-4" />
                   </Button>
+                  {u.id !== currentUserId && (canDeleteAdmin || !u.isAdmin) && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={`Xoá ${u.fullName}`}
+                      title="Xoá"
+                      onClick={() => setDeleting(u)}
+                    >
+                      <Trash2 className="size-4 text-rose-600" />
+                    </Button>
+                  )}
                 </td>
                 <td className="p-2">
                   <button type="button" className="underline" onClick={() => setViewing(u)}>
@@ -150,6 +181,15 @@ export function UserTable({
           </div>
         </FormDialog>
       )}
+      <ConfirmDialog
+        open={!!deleting}
+        onOpenChange={(o) => !o && setDeleting(null)}
+        title={`Xoá người dùng ${deleting?.fullName ?? ''}?`}
+        description="Tài khoản đăng nhập bị xoá, không thể hoàn tác. Nếu chỉ muốn ngừng cho đăng nhập, hãy khoá tài khoản."
+        confirmLabel="Xoá"
+        destructive
+        onConfirm={() => deleting && remove(deleting)}
+      />
     </div>
   )
 }
