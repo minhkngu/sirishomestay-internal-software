@@ -7,6 +7,7 @@ import {
   createIncident,
   deleteIncident,
   getIncident,
+  incidentBoardExtras,
   listIncidentLinks,
   setIncidentLinks,
   updateIncident,
@@ -87,5 +88,19 @@ describe('gắn sự cố cũ để tham khảo', () => {
     expect((await listIncidentLinks(db, ctx, inc.id)).map((l) => l.id)).toEqual([old.id])
     // chuyển sang toà ngoài phạm vi thì bị chặn
     await expect(updateIncident(db, ctxOf([fa]), inc.id, { facilityId: fa })).rejects.toThrow()
+  })
+
+  it('thẻ trên bảng nhận đủ danh sách sự cố cũ có sẵn tiêu đề, bỏ cái ngoài phạm vi', async () => {
+    const ctx = ctxOf([fa])
+    const a = await createIncident(db, ctx, { title: 'Cũ 1', facilityId: fa })
+    const b = await createIncident(db, ctx, { title: 'Cũ 2', facilityId: fa })
+    const other = await createIncident(db, ctxOf([fb]), { title: 'Toà khác', facilityId: fb })
+    const fresh = await createIncident(db, ctx, { title: 'Mới', facilityId: fa, relatedIds: [a.id, b.id] })
+    // gắn thêm một sự cố ở toà khác bằng quyền rộng hơn, người chỉ có toà A không được thấy nó
+    await setIncidentLinks(db, ctxOf([fa, fb]), fresh.id, [a.id, b.id, other.id])
+    const extras = await incidentBoardExtras(db, ctx, [fresh])
+    const list = extras.related.get(fresh.id) ?? []
+    expect(list.map((x) => x.title).sort()).toEqual(['Cũ 1', 'Cũ 2'])
+    expect(list.every((x) => x.status === 'new')).toBe(true)
   })
 })
