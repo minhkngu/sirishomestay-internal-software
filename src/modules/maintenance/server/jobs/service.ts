@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, ilike, inArray, lte, sql, type SQL } from 'drizzle-orm'
-import { maintenanceJobs, maintenanceLogs, rooms } from '@/db'
+import { maintenanceJobs, maintenanceLogs, rooms, userPermissions, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
 import {
   assertCan,
@@ -30,6 +30,8 @@ export type JobItem = MaintenanceJob & {
   status: DueStatus
   lastDoneOn: string | null
   lastDoneBy: string | null
+  /** Mọi ngày đã làm, để xem trước hạn kế tiếp khi ghi thêm một lần. */
+  doneDates: string[]
 }
 export type JobLogItem = {
   id: string
@@ -212,6 +214,7 @@ export async function listJobs(db: DB, ctx: AccessContext, filter: unknown = {})
       status: dueStatus(job.nextDueOn, today),
       lastDoneOn: last?.doneOn ?? null,
       lastDoneBy: by,
+      doneDates: logs.filter((l) => l.jobId === job.id).map((l) => l.doneOn),
     }
   })
 }
@@ -356,6 +359,21 @@ export async function listDueMaintenance(
     status: job.nextDueOn < opts.today ? 'overdue' : 'soon',
     lastDoneOn: lastOn.get(job.id) ?? null,
   }))
+}
+
+/** Nhân viên có thể ghi là người làm: người dùng đang hoạt động có quyền Bảo trì (hoặc admin). */
+export async function listJobStaff(db: DB, ctx: AccessContext): Promise<{ id: string; name: string }[]> {
+  assertCan(ctx, 'maintenance')
+  const rows = await db
+    .select({ id: userProfiles.id, name: userProfiles.fullName, isAdmin: userProfiles.isAdmin, perm: userPermissions.permission })
+    .from(userProfiles)
+    .leftJoin(
+      userPermissions,
+      and(eq(userPermissions.userId, userProfiles.id), eq(userPermissions.permission, 'maintenance')),
+    )
+    .where(eq(userProfiles.isActive, true))
+    .orderBy(asc(userProfiles.fullName))
+  return rows.filter((r) => r.isAdmin || r.perm).map((r) => ({ id: r.id, name: r.name }))
 }
 
 registerOwnerResolver('maintenance_log_photo', async (db, id) => {

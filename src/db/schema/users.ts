@@ -4,9 +4,10 @@ import { facilities } from './facilities'
 
 // Danh sách SQL dùng chung cho hai ràng buộc quyền.
 const allowedPermissions = sql`array[
-  'tenants','contracts','meters','invoices','cashbook','assets','incidents',
+  'tenants','contracts','meters','invoices','cashbook','assets','incidents','contacts','maintenance',
   'short_term_guests','housekeeping','short_term_cash','users','templates','import','settings',
   'audit','tenants_delete','contracts_delete','meters_delete','invoices_delete','cashbook_delete',
+  'assets_delete','contacts_delete','maintenance_delete',
   'short_term_guests_delete','housekeeping_delete','short_term_cash_delete'
 ]::text[]`
 

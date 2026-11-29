@@ -9,6 +9,7 @@ export {
   logJobDone,
   deleteLog,
   listDueMaintenance,
+  listJobStaff,
   type JobItem,
   type JobLogItem,
   type DueMaintenanceItem,
