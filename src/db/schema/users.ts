@@ -1,16 +1,46 @@
 import { sql } from 'drizzle-orm'
-import { boolean, check, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core'
+import { boolean, check, index, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 import { facilities } from './facilities'
 
-export const userProfiles = pgTable('user_profiles', {
-  id: uuid('id').primaryKey(), // = id người dùng Supabase Auth
-  email: text('email').notNull().unique(),
-  fullName: text('full_name').notNull(),
-  isActive: boolean('is_active').notNull().default(true),
-  isDemo: boolean('is_demo').notNull().default(false),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-})
+// Danh sách SQL dùng chung cho hai ràng buộc quyền.
+const allowedPermissions = sql`array[
+  'tenants','contracts','meters','invoices','cashbook','assets','incidents',
+  'short_term_guests','housekeeping','short_term_cash','users','templates','import','settings',
+  'audit','tenants_delete','contracts_delete','meters_delete','invoices_delete','cashbook_delete',
+  'short_term_guests_delete','housekeeping_delete','short_term_cash_delete'
+]::text[]`
+
+export const roles = pgTable(
+  'roles',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    name: text('name').notNull().unique(),
+    permissions: text('permissions')
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    isSystem: boolean('is_system').notNull().default(false),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [check('roles_permissions_check', sql`${t.permissions} <@ ${allowedPermissions}`)],
+).enableRLS()
+
+export const userProfiles = pgTable(
+  'user_profiles',
+  {
+    id: uuid('id').primaryKey(), // = id người dùng Supabase Auth
+    email: text('email').notNull().unique(),
+    fullName: text('full_name').notNull(),
+    isActive: boolean('is_active').notNull().default(true),
+    isDemo: boolean('is_demo').notNull().default(false),
+    isAdmin: boolean('is_admin').notNull().default(false),
+    roleId: uuid('role_id').references(() => roles.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('user_profiles_role_id_idx').on(t.roleId)],
+)
 
 export const userFacilities = pgTable(
   'user_facilities',
@@ -35,9 +65,6 @@ export const userPermissions = pgTable(
   },
   (t) => [
     primaryKey({ columns: [t.userId, t.permission] }),
-    check(
-      'user_permissions_permission_check',
-      sql`${t.permission} in ('tenants_contracts','delete_contracts','billing','meters','assets','incidents','short_term_guests','housekeeping','short_term_cash','settings')`,
-    ),
+    check('user_permissions_permission_check', sql`${t.permission} = any (${allowedPermissions})`),
   ],
 )
