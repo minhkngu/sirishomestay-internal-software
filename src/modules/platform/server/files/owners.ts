@@ -11,6 +11,7 @@ export const OWNER_TYPES = [
   'lease_photo',
   'handover_photo',
   'incident_photo',
+  'maintenance_log_photo',
   'signed_contract',
   'signed_addendum',
   'template',
@@ -32,6 +33,8 @@ export function fileAccessPermission(ownerType: OwnerType, meta?: { docType?: st
       return 'short_term_guests'
     case 'incident_photo':
       return 'incidents'
+    case 'maintenance_log_photo':
+      return 'maintenance'
     case 'template':
       return 'templates'
     case 'export':
@@ -92,6 +95,7 @@ export const IMAGE_OWNERS: OwnerType[] = [
   'lease_photo',
   'handover_photo',
   'incident_photo',
+  'maintenance_log_photo',
 ]
 
 export const ALLOWED_TYPES: Record<OwnerType, { types: string[]; message: string; maxBytes: number }> = {
@@ -100,6 +104,7 @@ export const ALLOWED_TYPES: Record<OwnerType, { types: string[]; message: string
   lease_photo: { types: IMAGE, message: 'Chỉ nhận ảnh (WebP, JPEG hoặc PNG)', maxBytes: MAX_IMAGE_BYTES },
   handover_photo: { types: IMAGE, message: 'Chỉ nhận ảnh (WebP, JPEG hoặc PNG)', maxBytes: MAX_IMAGE_BYTES },
   incident_photo: { types: IMAGE, message: 'Chỉ nhận ảnh (WebP, JPEG hoặc PNG)', maxBytes: MAX_IMAGE_BYTES },
+  maintenance_log_photo: { types: IMAGE, message: 'Chỉ nhận ảnh (WebP, JPEG hoặc PNG)', maxBytes: MAX_IMAGE_BYTES },
   signed_contract: { types: [...PDF, ...IMAGE], message: 'Chỉ nhận PDF hoặc ảnh', maxBytes: MAX_DOCUMENT_BYTES },
   signed_addendum: { types: [...PDF, ...IMAGE], message: 'Chỉ nhận PDF hoặc ảnh', maxBytes: MAX_DOCUMENT_BYTES },
   template: { types: DOCX, message: 'Chỉ nhận file Word (.docx)', maxBytes: MAX_DOCUMENT_BYTES },

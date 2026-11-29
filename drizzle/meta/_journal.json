@@ -407,6 +407,13 @@
       "when": 1795959809327,
       "tag": "0057_curved_raider",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1795960186294,
+      "tag": "0058_crazy_scarlet_witch",
+      "breakpoints": true
     }
   ]
 }
