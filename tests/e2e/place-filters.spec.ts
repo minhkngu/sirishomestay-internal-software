@@ -115,7 +115,10 @@ for (const c of CASES) {
     } else {
       // Chưa chọn toà thì bộ lọc phòng bị khoá.
       await expect(page.locator('summary', { hasText: 'Chọn toà trước' }).first()).toBeVisible()
-      await page.locator('summary', { hasText: /Tất cả toà|Toà \(\d+\)/ }).first().click()
+      await page
+        .locator('summary', { hasText: /Tất cả toà|Toà \(\d+\)/ })
+        .first()
+        .click()
       await page.getByRole('checkbox', { name: toaName, exact: true }).first().click()
       await page.keyboard.press('Escape')
       await page
