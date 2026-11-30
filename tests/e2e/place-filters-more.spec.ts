@@ -85,6 +85,33 @@ test('Phòng: chọn toà rồi phòng thì chỉ còn đúng các phòng đã c
   expect(texts.map((t) => t.trim().split(/\s/)[0]).sort()).toEqual(['101', '102'])
 })
 
+test('Nhắc việc: chọn toà thì chỉ còn việc của toà đó, chọn thêm phòng thì thu hẹp tiếp', async ({ page }) => {
+  test.setTimeout(90_000)
+  await login(page)
+  await page.waitForLoadState('networkidle')
+  const rows = () => rowTexts(page, 'main table tbody tr')
+  const before = (await rows()).length
+  await page
+    .locator('summary', { hasText: /Tất cả toà|Toà \(\d+\)/ })
+    .first()
+    .click()
+  await page.getByRole('checkbox', { name: 'Thảo Điền', exact: true }).first().click()
+  await page.keyboard.press('Escape')
+  await expect.poll(async () => (await rows()).filter((t) => t.includes('Bình Thạnh')).length).toBe(0)
+  const byToa = await rows()
+  expect(byToa.length, 'còn việc của Thảo Điền').toBeGreaterThan(0)
+  expect(byToa.length).toBeLessThanOrEqual(before)
+  for (const t of byToa) expect(t).toContain('Thảo Điền')
+  await page
+    .locator('summary', { hasText: /Tất cả phòng|Phòng \(\d+\)/ })
+    .first()
+    .click()
+  await page.getByRole('checkbox', { name: 'Phòng 304', exact: true }).first().click()
+  await page.keyboard.press('Escape')
+  await expect.poll(async () => (await rows()).length).toBeLessThan(byToa.length)
+  for (const t of await rows()) expect(t).toContain('Thảo Điền')
+})
+
 test('Chỉ số: chọn toà rồi phòng thì mọi lần chốt đều của phòng đó', async ({ page }) => {
   test.setTimeout(90_000)
   await login(page)
