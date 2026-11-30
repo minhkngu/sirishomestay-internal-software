@@ -318,3 +318,33 @@ test('mọi tab của các trang có phòng, toà đều có đủ bộ lọc to
   }
   expect(missing).toEqual([])
 })
+
+// Không dựa vào danh sách tự liệt kê: đi theo mọi liên kết ở thanh bên, mọi tab; trang nào có nhắc tới phòng cụ thể
+// (ví dụ "Phòng 101") thì phải có đủ lọc toà và phòng.
+test('quét thanh bên: trang nào hiện dữ liệu phòng đều có đủ bộ lọc toà và phòng', async ({ page }) => {
+  test.setTimeout(400_000)
+  await login(page)
+  const hrefs = await page
+    .locator('nav a[href^="/"]')
+    .evaluateAll((els) => [...new Set(els.map((e) => (e as HTMLAnchorElement).getAttribute('href') ?? ''))])
+  expect(hrefs.length, 'tìm thấy các mục ở thanh bên').toBeGreaterThan(10)
+  const visited: string[] = []
+  const missing: string[] = []
+  for (const url of hrefs) {
+    await page.goto(url)
+    await page.waitForLoadState('networkidle')
+    const tabs = (await page.getByRole('tab').allInnerTexts()).map((t) => t.split('\n')[0].trim())
+    for (const tab of tabs.length ? tabs : ['']) {
+      if (tab) await page.getByRole('tab', { name: tab }).first().click()
+      await page.waitForTimeout(300)
+      const text = await page.locator('main, body').first().innerText()
+      const label = `${url}${tab ? ` [${tab}]` : ''}`
+      visited.push(label)
+      if (!/Phòng \d+|Phòng [A-Z]\d*|\d{3,4} · /.test(text)) continue
+      if (!TOA.test(text)) missing.push(`${label}: thiếu toà`)
+      if (!PHONG.test(text)) missing.push(`${label}: thiếu phòng`)
+    }
+  }
+  console.log(`Đã quét ${visited.length} trang, tab: ${visited.join(', ')}`)
+  expect(missing).toEqual([])
+})

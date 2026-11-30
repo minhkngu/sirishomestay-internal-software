@@ -72,6 +72,8 @@ describe('recordAudit', () => {
     const staff = { ...ctx, isAdmin: false, facilityIds: new Set([a]) }
     expect((await listAuditLogs(db, staff, { entity: 'scope' })).map((r) => r.facilityId)).toEqual([a])
     expect(await listAuditUsers(db, staff)).toEqual([{ id: actorA, fullName: 'A' }])
+    // Lọc theo toà: quản trị viên chọn đúng toà nào chỉ thấy toà đó.
+    expect((await listAuditLogs(db, ctx, { entity: 'scope', facilityId: b })).map((r) => r.facilityId)).toEqual([b])
     expect(await listAuditLogs(db, { ...staff, facilityIds: new Set() }, {})).toEqual([])
   })
 
@@ -82,6 +84,7 @@ describe('recordAudit', () => {
     })
     expect((await listAuditLogs(db, ctx, {})).length).toBeGreaterThanOrEqual(2)
     expect((await listAuditLogs(db, ctx, { userId: other })).map((l) => l.summary)).toEqual(['Tạo phòng 102'])
+    expect(await listAuditLogs(db, ctx, { facilityId: crypto.randomUUID() })).toEqual([])
     expect((await listAuditLogs(db, ctx, { entity: 'tenant' })).every((l) => l.entity === 'tenant')).toBe(true)
     await expect(listAuditLogs(db, { ...ctx, isAdmin: false, permissions: new Set(['invoices']) }, {})).rejects.toThrow(
       ForbiddenError,

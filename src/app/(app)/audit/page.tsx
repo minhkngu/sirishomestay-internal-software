@@ -2,13 +2,14 @@ import { notFound } from 'next/navigation'
 import { db } from '@/db/client'
 import { assertCan } from '@/domain/access'
 import { VN_TIME_ZONE } from '@/domain/dates'
+import { listFacilities } from '@/modules/facilities'
 import { getAccessContext, listAuditLogs, listAuditUsers } from '@/modules/platform'
 import { OptionSelect } from '@/components/option-select'
 
 export default async function AuditPage({
   searchParams,
 }: {
-  searchParams: Promise<{ user?: string; entity?: string }>
+  searchParams: Promise<{ user?: string; entity?: string; facility?: string }>
 }) {
   const sp = await searchParams
   const ctx = await getAccessContext()
@@ -17,9 +18,14 @@ export default async function AuditPage({
   } catch {
     notFound()
   }
-  const [logs, users] = await Promise.all([
-    listAuditLogs(db, ctx, { userId: sp.user || undefined, entity: sp.entity || undefined }),
+  const [logs, users, facilities] = await Promise.all([
+    listAuditLogs(db, ctx, {
+      userId: sp.user || undefined,
+      entity: sp.entity || undefined,
+      facilityId: sp.facility || undefined,
+    }),
     listAuditUsers(db, ctx),
+    listFacilities(db, ctx),
   ])
   const name = new Map(users.map((u) => [u.id, u.fullName]))
   const entities = [...new Set(logs.map((l) => l.entity))].sort()
@@ -27,6 +33,13 @@ export default async function AuditPage({
     <div className="space-y-4">
       <h1 className="text-xl font-semibold">Nhật ký thao tác</h1>
       <form className="flex flex-wrap items-center gap-2" method="get">
+        <OptionSelect
+          name="facility"
+          ariaLabel="Toà"
+          className="w-48"
+          defaultValue={sp.facility ?? ''}
+          options={[{ value: '', label: 'Mọi toà' }, ...facilities.map((f) => ({ value: f.id, label: f.name }))]}
+        />
         <OptionSelect
           name="user"
           ariaLabel="Người thao tác"
