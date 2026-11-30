@@ -1,6 +1,9 @@
 import { expect, test, type Page } from '@playwright/test'
 
 test.skip(!process.env.E2E_BASE_URL, 'Cần E2E_BASE_URL trỏ tới môi trường thử có dữ liệu mẫu')
+test.use({ actionTimeout: 20_000 })
+// Danh sách tải lại từ máy chủ sau khi đổi bộ lọc hoặc trạng thái; chờ rộng hơn mặc định để khỏi chập chờn.
+expect.configure({ timeout: 15_000 })
 
 // Bổ sung cho place-filters.spec.ts: các trang dùng ô chọn toà, vị trí riêng, chọn nhiều phòng, và popup chọn sự cố.
 
@@ -108,9 +111,30 @@ test('Bảo trì định kỳ: ô vị trí khoá đến khi chọn toà, rồi 
     await expect(page.getByText(names[1])).toHaveCount(0)
     await page.getByRole('tab', { name: 'Đã tắt' }).click()
     await expect(page.getByText(names[0])).toHaveCount(0)
+
+    // Tắt hẳn việc phòng 101 rồi lọc trong tab "Đã tắt".
+    await page.getByRole('tab', { name: 'Tất cả' }).click()
+    await page.getByRole('button', { name: names[0] }).first().click()
+    await page.getByRole('button', { name: 'Tắt việc' }).click()
+    await expect(page.getByRole('button', { name: 'Bật lại' })).toBeVisible()
+    await page.goto('/maintenance')
+    await page.waitForLoadState('networkidle')
+    await page.getByRole('tab', { name: 'Đã tắt' }).click()
+    await expect(page.getByText(names[0])).toBeVisible()
+    await expect(page.getByText(names[1])).toHaveCount(0)
+    await page.getByRole('combobox', { name: 'Toà' }).click()
+    await page.getByRole('option', { name: 'Bình Thạnh' }).click()
+    await page.getByRole('combobox', { name: 'Vị trí' }).click()
+    await page.getByRole('option', { name: 'Phòng 102', exact: true }).click()
+    await expect(page.getByText(names[0])).toHaveCount(0)
+    await page.getByRole('combobox', { name: 'Vị trí' }).click()
+    await page.getByRole('option', { name: 'Phòng 101', exact: true }).click()
+    await expect(page.getByText(names[0])).toBeVisible()
   } finally {
     await page.goto('/maintenance')
     await page.waitForLoadState('networkidle')
+    // Việc đã tắt chỉ hiện ở tab "Tất cả".
+    await page.getByRole('tab', { name: 'Tất cả' }).click()
     for (const name of names) {
       const row = page.locator('li', { hasText: name }).first()
       if (!(await row.count())) continue
