@@ -109,7 +109,13 @@ test('Nhắc việc: chọn toà thì chỉ còn việc của toà đó, chọn 
   await page.getByRole('checkbox', { name: 'Phòng 304', exact: true }).first().click()
   await page.keyboard.press('Escape')
   await expect.poll(async () => (await rows()).length).toBeLessThan(byToa.length)
-  for (const t of await rows()) expect(t).toContain('Thảo Điền')
+  const byRoom = await rows()
+  expect(byRoom.length, 'còn việc của phòng 304').toBeGreaterThan(0)
+  // Dòng phụ ghi rõ phòng nên kiểm được từng dòng.
+  for (const t of byRoom) {
+    expect(t).toContain('Thảo Điền')
+    expect(t).toContain('Phòng 304')
+  }
 })
 
 test('Chỉ số: chọn toà rồi phòng thì mọi lần chốt đều của phòng đó', async ({ page }) => {

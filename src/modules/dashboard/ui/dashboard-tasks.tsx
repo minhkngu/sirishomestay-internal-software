@@ -67,6 +67,12 @@ export function DashboardTasks({
   const toa = useFacilitySelection(useMemo(() => facilities.map((f) => f.id), [facilities]))
   const phong = useRoomSelection(useMemo(() => rooms.map((r) => r.id), [rooms]))
   const filtering = toa.length > 0 || phong.length > 0
+  const roomCode = useMemo(() => new Map(rooms.map((r) => [r.id, r.code])), [rooms])
+  /** Ghi thêm phòng vào dòng phụ để thấy việc thuộc phòng nào (nếu dòng chưa ghi). */
+  const subOf = (i: ReminderItem) => {
+    const code = i.roomId ? roomCode.get(i.roomId) : null
+    return code && !i.sub.includes(code) ? `${i.sub} · Phòng ${code}` : i.sub
+  }
 
   const sorted = useMemo(() => {
     const keep = (i: ReminderItem) =>
@@ -144,7 +150,7 @@ export function DashboardTasks({
                           {t.label}
                         </Link>
                       </td>
-                      <td className="px-3.5 py-2.5 text-muted-foreground">{t.sub}</td>
+                      <td className="px-3.5 py-2.5 text-muted-foreground">{subOf(t)}</td>
                       <td className="px-3.5 py-2.5 whitespace-nowrap">
                         <span
                           className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium whitespace-nowrap shrink-0 ${sev.badge}`}
@@ -198,7 +204,7 @@ export function DashboardTasks({
                         </span>
                       </div>
                       <div className="mt-1 flex items-center justify-between text-xs text-muted-foreground">
-                        <span className="truncate">{i.sub}</span>
+                        <span className="truncate">{subOf(i)}</span>
                         <ArrowRight className="size-3 shrink-0 text-muted-foreground/50 transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
                       </div>
                     </li>
