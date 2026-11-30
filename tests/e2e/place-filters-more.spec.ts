@@ -56,6 +56,35 @@ test('Vật tư: chọn toà rồi phòng thì chỉ còn vật tư của đúng
   for (const t of rows) expect(t).toContain('Phòng 101 · Bình Thạnh')
 })
 
+test('Phòng: chọn toà rồi phòng thì chỉ còn đúng các phòng đã chọn', async ({ page }) => {
+  test.setTimeout(90_000)
+  await login(page)
+  await page.goto('/rooms')
+  await page.waitForLoadState('networkidle')
+  const cards = page.locator('main a[href*="/rooms/"]')
+  const all = await cards.count()
+  await page
+    .locator('summary', { hasText: /Tất cả toà|Toà \(\d+\)/ })
+    .first()
+    .click()
+  await page.getByRole('checkbox', { name: 'Bình Thạnh', exact: true }).first().click()
+  await page.keyboard.press('Escape')
+  await expect.poll(() => cards.count()).toBeLessThan(all)
+  await page
+    .locator('summary', { hasText: /Tất cả phòng|Phòng \(\d+\)/ })
+    .first()
+    .click()
+  for (const code of ['101', '102'])
+    await page
+      .getByRole('checkbox', { name: `Phòng ${code}`, exact: true })
+      .first()
+      .click()
+  await page.keyboard.press('Escape')
+  await expect.poll(() => cards.count()).toBe(2)
+  const texts = await cards.allInnerTexts()
+  expect(texts.map((t) => t.trim().split(/\s/)[0]).sort()).toEqual(['101', '102'])
+})
+
 test('Chỉ số: chọn toà rồi phòng thì mọi lần chốt đều của phòng đó', async ({ page }) => {
   test.setTimeout(90_000)
   await login(page)
