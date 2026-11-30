@@ -37,6 +37,22 @@ test('Tài sản: chọn toà rồi phòng thì chỉ còn tài sản của đú
   }
 })
 
+test('Vật tư: chọn toà rồi phòng thì chỉ còn vật tư của đúng phòng đó', async ({ page }) => {
+  test.setTimeout(90_000)
+  await login(page)
+  await page.goto('/assets')
+  await page.waitForLoadState('networkidle')
+  await page.getByRole('tab', { name: 'Vật tư' }).click()
+  await page.getByRole('combobox', { name: 'Lọc toà' }).click()
+  await page.getByRole('option', { name: 'Bình Thạnh' }).click()
+  await page.getByRole('combobox', { name: 'Lọc vị trí' }).click()
+  await page.getByRole('option', { name: 'Phòng 101', exact: true }).click()
+  await page.waitForTimeout(300)
+  const rows = await rowTexts(page, 'tbody tr')
+  expect(rows.length, 'có vật tư ở phòng 101').toBeGreaterThan(0)
+  for (const t of rows) expect(t).toContain('Phòng 101 · Bình Thạnh')
+})
+
 test('Chỉ số: chọn toà rồi phòng thì mọi lần chốt đều của phòng đó', async ({ page }) => {
   test.setTimeout(90_000)
   await login(page)
@@ -86,6 +102,12 @@ test('Bảo trì định kỳ: ô vị trí khoá đến khi chọn toà, rồi 
     await page.getByRole('option', { name: 'Phòng 101', exact: true }).click()
     await expect(page.getByText(names[0])).toBeVisible()
     await expect(page.getByText(names[1])).toHaveCount(0)
+    // Cùng bộ lọc áp ở các tab khác: "Tất cả" vẫn chỉ có việc phòng 101, "Đã tắt" không có việc nào của ta.
+    await page.getByRole('tab', { name: 'Tất cả' }).click()
+    await expect(page.getByText(names[0])).toBeVisible()
+    await expect(page.getByText(names[1])).toHaveCount(0)
+    await page.getByRole('tab', { name: 'Đã tắt' }).click()
+    await expect(page.getByText(names[0])).toHaveCount(0)
   } finally {
     await page.goto('/maintenance')
     await page.waitForLoadState('networkidle')
