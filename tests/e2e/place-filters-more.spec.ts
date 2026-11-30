@@ -177,3 +177,36 @@ test('popup chọn sự cố ở khoản chi: ô phòng khoá đến khi chọn 
   const other = await picker.locator('ul li button[aria-pressed]').allInnerTexts()
   for (const t of other) expect(t).toContain('Thảo Điền · Phòng 102')
 })
+
+// Quét mọi tab của các trang có phòng, toà (Liên hệ không gắn phòng; biên bản bàn giao nằm trong Hợp đồng, không có trang riêng): tab nào cũng phải có đủ hai bộ lọc.
+const TOA = /Tất cả toà|Toà \(\d+\)|Mọi toà|Tất cả cơ sở|^Toà$/m
+const PHONG = /Tất cả phòng|Phòng \(\d+\)|Mọi phòng|Mọi vị trí|Tất cả vị trí|Chọn toà trước|^Phòng$/m
+const SWEEP = [
+  '/',
+  '/assets',
+  '/maintenance',
+  '/short-term-cash',
+  '/housekeeping',
+  '/incidents?view=list',
+  '/incidents?view=board',
+]
+
+test('mọi tab của các trang có phòng, toà đều có đủ bộ lọc toà và phòng', async ({ page }) => {
+  test.setTimeout(240_000)
+  await login(page)
+  const missing: string[] = []
+  for (const url of SWEEP) {
+    await page.goto(url)
+    await page.waitForLoadState('networkidle')
+    const tabs = (await page.getByRole('tab').allInnerTexts()).map((t) => t.split('\n')[0].trim())
+    for (const tab of tabs.length ? tabs : ['']) {
+      if (tab) await page.getByRole('tab', { name: tab }).first().click()
+      await page.waitForTimeout(400)
+      const text = await page.locator('main, body').first().innerText()
+      const label = `${url}${tab ? ` [${tab}]` : ''}`
+      if (!TOA.test(text)) missing.push(`${label}: thiếu toà`)
+      if (!PHONG.test(text)) missing.push(`${label}: thiếu phòng`)
+    }
+  }
+  expect(missing).toEqual([])
+})
