@@ -58,23 +58,50 @@ test('Chỉ số: chọn toà rồi phòng thì mọi lần chốt đều của 
   expect((await rowTexts(page, 'tbody tr')).length, 'có lần chốt của phòng 101').toBeGreaterThan(0)
 })
 
-test('Bảo trì định kỳ: ô vị trí khoá đến khi chọn toà, rồi chỉ liệt kê phòng của toà', async ({ page }) => {
-  test.setTimeout(90_000)
+test('Bảo trì định kỳ: ô vị trí khoá đến khi chọn toà, rồi lọc đúng việc của phòng', async ({ page }) => {
+  test.setTimeout(150_000)
   await login(page)
   await page.goto('/maintenance')
   await page.waitForLoadState('networkidle')
   const room = page.getByRole('combobox', { name: 'Vị trí' })
   await expect(room).toBeDisabled()
-  await page.getByRole('combobox', { name: 'Toà' }).click()
-  await page.getByRole('option', { name: 'Bình Thạnh' }).click()
-  await expect(room).toBeEnabled()
-  await room.click()
-  const options = await page.getByRole('option').allInnerTexts()
-  expect(options.filter((o) => /^Phòng/.test(o)).length, 'có phòng của toà để chọn').toBeGreaterThan(0)
-  await page.getByRole('option', { name: 'Phòng 101', exact: true }).click()
-  await page.waitForTimeout(300)
-  const rows = await rowTexts(page, 'ul[class*="divide-y"] > li')
-  for (const t of rows) expect(t, 'việc còn lại phải thuộc phòng 101').toContain('101')
+
+  // Tự tạo hai việc ở hai phòng khác nhau để có dữ liệu thật mà lọc, xong thì xoá.
+  const names = ['E2E lọc phòng 101', 'E2E lọc phòng 102']
+  try {
+    for (const [i, name] of names.entries()) {
+      await page.getByRole('button', { name: 'Thêm việc định kỳ' }).click()
+      await page.getByLabel('Tên việc').fill(name)
+      await page.locator('#job-facility').click()
+      await page.getByRole('option', { name: 'Bình Thạnh' }).click()
+      await page.locator('#job-room').click()
+      await page.getByRole('option', { name: `Phòng 10${i + 1}`, exact: true }).click()
+      await page.getByRole('button', { name: 'Thêm việc', exact: true }).click()
+      await expect(page.getByText(name)).toBeVisible()
+    }
+    await page.getByRole('combobox', { name: 'Toà' }).click()
+    await page.getByRole('option', { name: 'Bình Thạnh' }).click()
+    await expect(room).toBeEnabled()
+    await room.click()
+    await page.getByRole('option', { name: 'Phòng 101', exact: true }).click()
+    await expect(page.getByText(names[0])).toBeVisible()
+    await expect(page.getByText(names[1])).toHaveCount(0)
+  } finally {
+    await page.goto('/maintenance')
+    await page.waitForLoadState('networkidle')
+    for (const name of names) {
+      const row = page.locator('li', { hasText: name }).first()
+      if (!(await row.count())) continue
+      await row
+        .getByRole('button', { name: /Thao tác|Xoá/ })
+        .first()
+        .click()
+      const del = page.getByRole('menuitem', { name: 'Xoá' })
+      if (await del.count()) await del.click()
+      await page.getByRole('button', { name: 'Xoá', exact: true }).last().click()
+      await expect(page.getByText(name)).toHaveCount(0)
+    }
+  }
 })
 
 test('chọn nhiều phòng thì chỉ còn các phòng đã chọn (Khách thuê)', async ({ page }) => {
@@ -137,6 +164,16 @@ test('popup chọn sự cố ở khoản chi: ô phòng khoá đến khi chọn 
   const picker = page.getByRole('dialog').last()
   await expect(picker.getByRole('combobox', { name: 'Lọc theo phòng' })).toBeDisabled()
   await picker.getByRole('combobox', { name: 'Lọc theo toà' }).click()
-  await page.getByRole('option', { name: 'Bình Thạnh' }).click()
+  await page.getByRole('option', { name: 'Thảo Điền' }).click()
   await expect(picker.getByRole('combobox', { name: 'Lọc theo phòng' })).toBeEnabled()
+  await picker.getByRole('combobox', { name: 'Lọc theo phòng' }).click()
+  await page.getByRole('option', { name: 'Phòng 101', exact: true }).click()
+  const items = await picker.locator('ul li button[aria-pressed]').allInnerTexts()
+  expect(items.length, 'có sự cố ở Thảo Điền phòng 101').toBeGreaterThan(0)
+  for (const t of items) expect(t).toContain('Thảo Điền · Phòng 101')
+  // Đổi sang phòng khác thì danh sách đổi theo.
+  await picker.getByRole('combobox', { name: 'Lọc theo phòng' }).click()
+  await page.getByRole('option', { name: 'Phòng 102', exact: true }).click()
+  const other = await picker.locator('ul li button[aria-pressed]').allInnerTexts()
+  for (const t of other) expect(t).toContain('Thảo Điền · Phòng 102')
 })
