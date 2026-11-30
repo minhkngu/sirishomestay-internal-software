@@ -1,7 +1,7 @@
 import { and, eq, inArray } from 'drizzle-orm'
 import { shortTermCashCategories, shortTermCashTransactions } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, assertCanDelete, NotFoundError, type AccessContext } from '@/domain/access'
+import { assertCan, assertCanDelete, NotFoundError, type AccessContext, canView } from '@/domain/access'
 import { parseInput } from '@/lib/zod-errors'
 import { recordAudit } from '@/modules/platform'
 import { z } from 'zod'
@@ -149,9 +149,6 @@ export async function listAssetPurchaseCash(
     .where(inArray(shortTermCashTransactions.assetId, assetIds))
     .orderBy(shortTermCashTransactions.occurredOn, shortTermCashTransactions.createdAt)
   return rows.filter(
-    (r) =>
-      r.facilityId &&
-      (ctx.isAdmin || ctx.facilityIds.has(r.facilityId)) &&
-      (ctx.isAdmin || ctx.permissions.has('assets')),
+    (r) => r.facilityId && (ctx.isAdmin || ctx.facilityIds.has(r.facilityId)) && canView(ctx, 'assets'),
   )
 }

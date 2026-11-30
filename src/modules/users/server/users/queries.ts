@@ -1,7 +1,7 @@
 import { asc, inArray } from 'drizzle-orm'
 import { roles, userProfiles, userFacilities, userPermissions, facilities } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, type AccessContext, type Permission } from '@/domain/access'
+import { type AccessContext, type Permission, assertCanView } from '@/domain/access'
 
 export type UserRow = {
   id: string
@@ -19,7 +19,7 @@ export type UserRow = {
 }
 
 export async function listUsers(db: DB, ctx: AccessContext): Promise<UserRow[]> {
-  assertCan(ctx, 'users')
+  assertCanView(ctx, 'users')
   const [users, uf, up, facs, roleRows] = await Promise.all([
     db.select().from(userProfiles).orderBy(asc(userProfiles.fullName)),
     db.select().from(userFacilities),

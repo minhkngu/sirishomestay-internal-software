@@ -1,13 +1,28 @@
 import { and, desc, eq, ilike, inArray, like, sql, type SQL } from 'drizzle-orm'
 import { assetPurchaseEvents, assetPurchases, assets } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, assertCanDelete, facilityScope, NotFoundError, type AccessContext } from '@/domain/access'
+import {
+  assertCan,
+  assertCanDelete,
+  facilityScope,
+  NotFoundError,
+  type AccessContext,
+  assertCanView,
+  can,
+  canView,
+} from '@/domain/access'
 import { todayVN } from '@/domain/dates'
 import { ValidationError } from '@/domain/errors'
 import { parseInput } from '@/lib/zod-errors'
-import { createAssetInTransaction, deleteAssetInTransaction, moveAssetsInTransaction } from '@/modules/assets'
+import {
+  createAssetInTransaction,
+  deleteAssetInTransaction,
+  moveAssetsInTransaction,
+  updateAsset,
+} from '@/modules/assets'
 import {
   listContactLinks,
+  listContacts,
   registerContactEntityResolver,
   setContactLinks,
   type ContactChipData,
@@ -30,6 +45,7 @@ import {
   purchaseFilterSchema,
   receiveSchema,
   spendSchema,
+  updatePurchaseSchema,
 } from './schemas'
 
 export type PurchaseItem = {
@@ -59,14 +75,14 @@ export type PurchaseEventItem = {
 
 const labelOf = (a: { code: string; name: string }) => `${a.code} · ${a.name}`
 
-async function loadPurchase(tx: Pick<DB, 'select'>, ctx: AccessContext, assetId: string) {
+async function loadPurchase(tx: Pick<DB, 'select'>, ctx: AccessContext, assetId: string, view = false) {
   const [row] = await tx
     .select({ purchase: assetPurchases, asset: assets })
     .from(assetPurchases)
     .innerJoin(assets, eq(assets.id, assetPurchases.assetId))
     .where(eq(assetPurchases.assetId, assetId))
   if (!row) throw new NotFoundError()
-  assertCan(ctx, 'assets', row.asset.facilityId)
+  ;(view ? assertCanView : assertCan)(ctx, 'assets', row.asset.facilityId)
   return row
 }
 
@@ -144,6 +160,31 @@ export async function setPurchaseContacts(
 ): Promise<void> {
   await loadPurchase(db, ctx, assetId)
   await setContactLinks(db, ctx, { entityType: 'asset_purchase', entityId: assetId, contactIds, role: 'Nhà cung cấp' })
+}
+
+/** Sửa món hàng: tên, loại, giá dự kiến (đồng bộ sang tài sản) và nhà cung cấp. */
+export async function updatePurchase(db: DB, ctx: AccessContext, assetId: string, input: unknown): Promise<void> {
+  const data = parseInput(updatePurchaseSchema, input)
+  await db.transaction(async (tx) => {
+    const { asset } = await loadPurchase(tx, ctx, assetId)
+    assertCan(ctx, 'assets', asset.facilityId)
+    await updateAsset(tx as unknown as DB, ctx, assetId, {
+      name: data.name,
+      category: data.category,
+      value: data.expectedPrice,
+    })
+    await tx
+      .update(assetPurchases)
+      .set({ expectedPrice: data.expectedPrice, updatedAt: new Date() })
+      .where(eq(assetPurchases.assetId, assetId))
+    if (data.contactIds !== undefined)
+      await setContactLinks(tx as unknown as DB, ctx, {
+        entityType: 'asset_purchase',
+        entityId: assetId,
+        contactIds: data.contactIds,
+        role: 'Nhà cung cấp',
+      })
+  })
 }
 
 /** Chi tiền cho món hàng: một dòng chi trong Quỹ tiền mặt cùng một dòng lịch sử, trong một giao dịch. */
@@ -255,7 +296,7 @@ export async function allocatePurchase(db: DB, ctx: AccessContext, input: unknow
 }
 
 export async function listPurchases(db: DB, ctx: AccessContext, filter: unknown = {}): Promise<PurchaseItem[]> {
-  assertCan(ctx, 'assets')
+  assertCanView(ctx, 'assets')
   const f = parseInput(purchaseFilterSchema, filter)
   const scope = facilityScope(ctx)
   const conds: (SQL | undefined)[] = []
@@ -305,8 +346,15 @@ export async function getPurchaseDetail(
   db: DB,
   ctx: AccessContext,
   assetId: string,
-): Promise<{ item: PurchaseItem; events: PurchaseEventItem[]; note: string }> {
-  const { purchase } = await loadPurchase(db, ctx, assetId)
+): Promise<{
+  item: PurchaseItem
+  events: PurchaseEventItem[]
+  note: string
+  category: string
+  /** null: không có quyền Liên hệ. */
+  contactOptions: { id: string; name: string; phone: string; group: string }[] | null
+}> {
+  const { purchase, asset } = await loadPurchase(db, ctx, assetId, true)
   const item = (await listPurchases(db, ctx, {})).find((i) => i.assetId === assetId)
   if (!item) throw new NotFoundError()
   const evs = await db
@@ -318,6 +366,10 @@ export async function getPurchaseDetail(
   return {
     item,
     note: purchase.note,
+    category: asset.category,
+    contactOptions: can(ctx, 'contacts')
+      ? (await listContacts(db, ctx, {})).map((c) => ({ id: c.id, name: c.name, phone: c.phone, group: c.group }))
+      : null,
     events: evs.map((e) => ({
       id: e.id,
       type: e.type,
@@ -346,10 +398,14 @@ export async function deletePurchase(db: DB, ctx: AccessContext, assetId: string
   })
 }
 
-registerContactEntityResolver('asset_purchase', async (db, ids) => {
+registerContactEntityResolver('asset_purchase', async (db, ids, ctx) => {
   const rows = await db
-    .select({ id: assets.id, code: assets.code, name: assets.name })
+    .select({ id: assets.id, code: assets.code, name: assets.name, facilityId: assets.facilityId })
     .from(assets)
     .where(inArray(assets.id, ids))
-  return new Map(rows.map((r) => [r.id, { title: r.name, sub: r.code, href: `/purchasing?open=${r.id}` }]))
+  return new Map(
+    rows
+      .filter((r) => canView(ctx, 'assets', r.facilityId))
+      .map((r) => [r.id, { title: r.name, sub: r.code, href: `/purchasing?open=${r.id}` }]),
+  )
 })

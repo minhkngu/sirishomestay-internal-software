@@ -1,7 +1,7 @@
 import { and, asc, eq, getTableColumns, isNotNull, ne, sql } from 'drizzle-orm'
 import { docTemplates, files, leases } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, type AccessContext } from '@/domain/access'
+import { assertCan, assertCanView, type AccessContext } from '@/domain/access'
 import { NotFoundError, ValidationError } from '@/domain/errors'
 import {
   DOC_TYPES,
@@ -70,7 +70,7 @@ export async function storeTemplatePreview(
 
 /** Bản xem của một mẫu (gọi khi bấm mở mẫu thu gọn): dùng bản đã lưu, chưa có thì dựng và lưu. */
 export async function getTemplatePreview(db: DB, ctx: AccessContext, id: string): Promise<string> {
-  assertCan(ctx, 'templates')
+  assertCanView(ctx, 'templates')
   const previews = await listTemplatePreviews(db, ctx, [id])
   if (!previews[id]) throw new ValidationError('Không dựng được bản xem mẫu')
   return previews[id]

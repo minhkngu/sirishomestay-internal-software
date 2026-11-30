@@ -14,10 +14,16 @@ import {
   tenants,
 } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, type AccessContext } from '@/domain/access'
+import { assertCan, assertCanDelete, type AccessContext } from '@/domain/access'
 import { NotFoundError, ValidationError } from '@/domain/errors'
 import { todayVN } from '@/domain/dates'
-import { recordAudit, registerExportOwnerResolver, registerOwnerResolver } from '@/modules/platform'
+import {
+  deleteFile,
+  listFiles,
+  recordAudit,
+  registerExportOwnerResolver,
+  registerOwnerResolver,
+} from '@/modules/platform'
 import type { StorageAdapter } from '@/modules/platform'
 import { exportDocument, registerDocLoader } from '@/modules/documents'
 
@@ -205,6 +211,29 @@ export async function completeHandover(db: DB, ctx: AccessContext, id: string): 
       summary: `Hoàn tất biên bản ${h.kind === 'check_in' ? 'check-in' : 'check-out'}`,
       before: { status: 'draft' },
       after: { status: 'done' },
+    })
+  })
+}
+
+/** Xoá biên bản bàn giao (nháp hay đã hoàn tất) cùng ảnh và bản PDF đã lưu của nó; cần quyền Xoá hợp đồng. */
+export async function deleteHandover(db: DB, ctx: AccessContext, storage: StorageAdapter, id: string): Promise<void> {
+  const { h, facilityId } = await loadHandover(db, ctx, id)
+  assertCanDelete(ctx, 'contracts', facilityId)
+  const items = await db.select({ id: handoverItems.id }).from(handoverItems).where(eq(handoverItems.handoverId, id))
+  const attached = [
+    ...(await listFiles(db, ctx, 'export', id)),
+    ...(await Promise.all(items.map((i) => listFiles(db, ctx, 'handover_photo', i.id)))).flat(),
+  ]
+  for (const f of attached) await deleteFile(db, ctx, storage, f.id)
+  await db.transaction(async (tx) => {
+    await tx.delete(handovers).where(eq(handovers.id, id))
+    await recordAudit(tx, ctx, {
+      action: 'delete',
+      entity: 'handover',
+      entityId: id,
+      facilityId,
+      summary: `Xoá biên bản ${h.kind === 'check_in' ? 'check-in' : 'check-out'}`,
+      before: h,
     })
   })
 }

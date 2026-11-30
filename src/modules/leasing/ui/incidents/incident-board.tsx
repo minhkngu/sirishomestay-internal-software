@@ -1,17 +1,17 @@
 'use client'
 
+import { RowDeleteButton, RowEditButton, RowPrimaryButton } from '@/components/row-actions'
 import { IncidentContacts } from './incident-contacts'
 import { useRouter } from 'next/navigation'
-import { useState, useTransition } from 'react'
-import { toast } from 'sonner'
-import { CheckCircle2, Link2, Pencil, Wrench } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { IconTip, IconTipGroup } from '@/components/ui/tooltip'
+import { useState } from 'react'
+import { Link2 } from 'lucide-react'
+
+import { IconTipGroup } from '@/components/ui/tooltip'
 import { INCIDENT_PRIORITY_LABELS, INCIDENT_STATUS_LABELS } from '@/domain/incident-labels'
 import { cn } from '@/lib/utils'
 import { LocationChip } from './location-chip'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { setIncidentStatusAction } from '../../server/incidents/actions'
+import { useAdvanceIncident } from './receive-incident'
 
 export type BoardItem = {
   id: string
@@ -23,6 +23,7 @@ export type BoardItem = {
   facilityId: string
   facilityName: string
   roomCode: string | null
+  roomId?: string | null
   assigneeName: string | null
   /** Tài sản liên quan, nếu có. */
   assetLabel: string | null
@@ -56,15 +57,20 @@ const PRIORITY_CONFIG: Record<string, { label: string; badge: string }> = {
 export function IncidentBoard({
   items,
   onOpen,
+  deletableIds = [],
+  onDelete,
 }: {
   items: BoardItem[]
   onOpen: (id: string, edit?: boolean, title?: string) => void
+  deletableIds?: string[]
+  onDelete?: (id: string, title: string) => void
 }) {
   const router = useRouter()
-  const [pending, start] = useTransition()
+  const { advance, pending, dialog } = useAdvanceIncident(() => router.refresh())
 
   return (
     <IconTipGroup>
+      {dialog}
       <div className="grid gap-4 md:grid-cols-3">
         {COLS.map(([status, label]) => {
           const colItems = items.filter((i) => i.status === status)
@@ -94,18 +100,10 @@ export function IncidentBoard({
                         >
                           {i.title}
                         </button>
-                        <IconTip label="Sửa nhanh">
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-xs"
-                            aria-label={`Sửa nhanh ${i.title}`}
-                            className="-mr-1 -mt-0.5 text-muted-foreground hover:text-foreground"
-                            onClick={() => onOpen(i.id, true)}
-                          >
-                            <Pencil className="size-3.5" />
-                          </Button>
-                        </IconTip>
+                        <RowEditButton label={`Sửa ${i.title}`} onClick={() => onOpen(i.id, true)} />
+                        {onDelete && deletableIds.includes(i.id) && (
+                          <RowDeleteButton label={`Xoá ${i.title}`} onClick={() => onDelete(i.id, i.title)} />
+                        )}
                       </div>
                       <div className="flex items-center justify-between gap-2">
                         <LocationChip facilityId={i.facilityId} facilityName={i.facilityName} roomCode={i.roomCode} />
@@ -116,27 +114,9 @@ export function IncidentBoard({
                       {(NEXT[i.status] || (prio && i.priority !== 'normal') || i.relatedCount > 0) && (
                         <div className="flex items-center justify-between gap-2 pt-0.5">
                           {NEXT[i.status] ? (
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="ghost"
-                              disabled={pending}
-                              className="-ml-2 text-primary hover:bg-primary/10 hover:text-primary"
-                              onClick={() =>
-                                start(async () => {
-                                  const r = await setIncidentStatusAction(i.id, NEXT[i.status][0])
-                                  if (!r.ok) toast.error(r.error)
-                                  else router.refresh()
-                                })
-                              }
-                            >
-                              {i.status === 'new' ? (
-                                <Wrench className="size-3.5" />
-                              ) : (
-                                <CheckCircle2 className="size-3.5" />
-                              )}
+                            <RowPrimaryButton disabled={pending} onClick={() => advance(i.id, NEXT[i.status][0])}>
                               {NEXT[i.status][1]}
-                            </Button>
+                            </RowPrimaryButton>
                           ) : (
                             <span />
                           )}

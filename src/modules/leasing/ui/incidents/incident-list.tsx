@@ -1,13 +1,24 @@
 'use client'
 
 import { useMemo, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { toast } from 'sonner'
+import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Input } from '@/components/ui/input'
 import { FacilityFilter } from '@/components/list/facility-filter'
+import { RoomFilter, type RoomFilterRoom } from '@/components/list/room-filter'
 import { ParamChips } from '@/components/list/param-chips'
-import { setListParams, useFacilitySelection, useListParam } from '@/components/list/use-list-params'
+import {
+  matchesPlace,
+  setListParams,
+  useFacilitySelection,
+  useListParam,
+  useRoomSelection,
+} from '@/components/list/use-list-params'
 import { OptionSelect } from '@/components/option-select'
 import { IncidentBoard, type BoardItem } from './incident-board'
 import { IncidentDialog } from './incident-dialog'
+import { deleteIncidentAction } from '../../server/incidents/actions'
 import { IncidentRows } from './incident-rows'
 
 export type IncidentItem = BoardItem & { assigneeId: string | null }
@@ -15,15 +26,24 @@ export type IncidentItem = BoardItem & { assigneeId: string | null }
 export function IncidentList({
   items,
   facilities,
+  rooms,
   userId,
+  deletableIds = [],
 }: {
   items: IncidentItem[]
   facilities: { id: string; name: string }[]
+  rooms: RoomFilterRoom[]
   userId: string
+  /** Sự cố người dùng được xoá (admin hoặc người báo, chưa tính phí cho khách). */
+  deletableIds?: string[]
 }) {
+  const router = useRouter()
+  const [deleting, setDeleting] = useState<{ id: string; title: string } | null>(null)
   const mine = useListParam('mine') === '1'
   const allowed = useMemo(() => facilities.map((f) => f.id), [facilities])
   const selected = useFacilitySelection(allowed)
+  const roomIds = useMemo(() => rooms.map((r) => r.id), [rooms])
+  const selectedRooms = useRoomSelection(roomIds)
   const prio = useListParam('prio') ?? ''
   const status = useListParam('status') ?? ''
   const asRows = useListParam('view') === 'list'
@@ -40,7 +60,7 @@ export function IncidentList({
       items.filter(
         (i) =>
           (!mine || i.assigneeId === userId) &&
-          (selected.length === 0 || selected.includes(i.facilityId)) &&
+          matchesPlace(selected, selectedRooms, { facilityId: i.facilityId, roomId: i.roomId ?? null }) &&
           (!prio || i.priority === prio) &&
           (!status || i.status === status) &&
           (!text ||
@@ -51,7 +71,7 @@ export function IncidentList({
               .toLowerCase()
               .includes(text)),
       ),
-    [items, mine, userId, selected, prio, status, text],
+    [items, mine, userId, selected, selectedRooms, prio, status, text],
   )
   return (
     <>
@@ -64,6 +84,7 @@ export function IncidentList({
           onChange={(e) => setQ(e.target.value)}
         />
         <FacilityFilter facilities={facilities} />
+        <RoomFilter rooms={rooms} facilities={facilities} />
         <OptionSelect
           ariaLabel="Lọc theo trạng thái"
           className="w-full sm:w-44"
@@ -108,9 +129,19 @@ export function IncidentList({
         </div>
       </div>
       {asRows ? (
-        <IncidentRows items={shown} onOpen={(id, edit = false, title) => setOpen({ id, edit, title })} />
+        <IncidentRows
+          items={shown}
+          onOpen={(id, edit = false, title) => setOpen({ id, edit, title })}
+          deletableIds={deletableIds}
+          onDelete={(id, title) => setDeleting({ id, title })}
+        />
       ) : (
-        <IncidentBoard items={shown} onOpen={(id, edit = false, title) => setOpen({ id, edit, title })} />
+        <IncidentBoard
+          items={shown}
+          onOpen={(id, edit = false, title) => setOpen({ id, edit, title })}
+          deletableIds={deletableIds}
+          onDelete={(id, title) => setDeleting({ id, title })}
+        />
       )}
       {open && (
         <IncidentDialog
@@ -121,6 +152,22 @@ export function IncidentList({
           onClose={() => setOpen(null)}
         />
       )}
+      <ConfirmDialog
+        open={!!deleting}
+        onOpenChange={(o) => !o && setDeleting(null)}
+        title={`Xoá sự cố "${deleting?.title ?? ''}"?`}
+        description="Sự cố bị xoá cùng liên kết thợ, nhà cung cấp. Sự cố đã tính phí cho khách thì không xoá được."
+        confirmLabel="Xoá"
+        destructive
+        onConfirm={async () => {
+          if (!deleting) return
+          const r = await deleteIncidentAction(deleting.id)
+          if (!r.ok) return void toast.error(r.error)
+          toast.success('Đã xoá sự cố')
+          setDeleting(null)
+          router.refresh()
+        }}
+      />
     </>
   )
 }

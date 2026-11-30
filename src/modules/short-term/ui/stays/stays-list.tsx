@@ -1,35 +1,57 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useMemo, useState, useTransition } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import { toast } from 'sonner'
+import { ConfirmDialog } from '@/components/confirm-dialog'
 import { EmptyState } from '@/components/list/empty-state'
+import { FacilityFilter } from '@/components/list/facility-filter'
+import { RoomFilter, type RoomFilterRoom } from '@/components/list/room-filter'
+import { matchesPlace, useFacilitySelection, useRoomSelection } from '@/components/list/use-list-params'
 import { Pager } from '@/components/list/pager'
+import { RowActions, RowDeleteButton, RowEditLink } from '@/components/row-actions'
 import { Input } from '@/components/ui/input'
+import { deleteShortTermStayAction } from '../../actions'
 import { CONTACT_CHANNEL_LABELS, type ContactChannel } from '../../domain/constants'
 import type { ShortTermStayListItem } from '../../index'
 
 export function StaysList({
   stays,
-  facilities: _facilities,
+  facilities = [],
+  rooms = [],
+  deletableIds = [],
 }: {
   stays: ShortTermStayListItem[]
   facilities?: { id: string; name: string }[]
+  rooms?: RoomFilterRoom[]
+  /** Hồ sơ người dùng có quyền Xoá (theo cơ sở của từng hồ sơ). */
+  deletableIds?: string[]
 }) {
-  void _facilities
+  const router = useRouter()
+  const [pending, startTransition] = useTransition()
+  const [deleting, setDeleting] = useState<ShortTermStayListItem | null>(null)
+  const canDeleteIt = (id: string) => deletableIds.includes(id)
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
 
+  const allowed = useMemo(() => facilities.map((f) => f.id), [facilities])
+  const selectedFacilities = useFacilitySelection(allowed)
+  const roomIds = useMemo(() => rooms.map((r) => r.id), [rooms])
+  const selectedRooms = useRoomSelection(roomIds)
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
-    if (!q) return stays
     return stays.filter(
       (s) =>
-        s.primaryGuestName.toLowerCase().includes(q) ||
-        s.contactHandle.toLowerCase().includes(q) ||
-        s.note.toLowerCase().includes(q),
+        matchesPlace(selectedFacilities, selectedRooms, { facilityId: s.facilityId, roomId: s.roomId }) &&
+        (!q ||
+          s.primaryGuestName.toLowerCase().includes(q) ||
+          s.contactHandle.toLowerCase().includes(q) ||
+          s.note.toLowerCase().includes(q)),
     )
-  }, [stays, query])
+  }, [stays, query, selectedFacilities, selectedRooms])
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
   const currentPage = Math.min(page, totalPages)
@@ -49,6 +71,8 @@ export function StaysList({
           placeholder="Tìm theo tên khách, SĐT, liên hệ, ghi chú..."
           className="h-9 w-full sm:w-80"
         />
+        {facilities.length > 0 && <FacilityFilter facilities={facilities} />}
+        {rooms.length > 0 && <RoomFilter rooms={rooms} facilities={facilities} />}
         <span className="text-sm text-muted-foreground tabular-nums">{filtered.length} hồ sơ</span>
       </div>
 
@@ -80,12 +104,12 @@ export function StaysList({
                     </td>
                     <td className="px-4 py-3 text-muted-foreground">{s.note || '—'}</td>
                     <td className="px-4 py-3 text-right">
-                      <Link
-                        href={`/short-term-guests/${s.id}`}
-                        className="text-sm font-medium text-primary hover:underline"
-                      >
-                        Xem / Sửa
-                      </Link>
+                      <RowActions>
+                        <RowEditLink label={`Sửa ${s.primaryGuestName}`} href={`/short-term-guests/${s.id}/edit`} />
+                        {canDeleteIt(s.id) && (
+                          <RowDeleteButton label={`Xoá ${s.primaryGuestName}`} onClick={() => setDeleting(s)} />
+                        )}
+                      </RowActions>
                     </td>
                   </tr>
                 ))}
@@ -123,6 +147,25 @@ export function StaysList({
           setPage(1)
         }}
       />
+      <ConfirmDialog
+        open={!!deleting}
+        onOpenChange={(o) => !o && setDeleting(null)}
+        title={`Xoá hồ sơ ${deleting?.primaryGuestName ?? ''}?`}
+        description="Hồ sơ khách và các lịch dọn phòng chưa làm của lượt ở này bị xoá. Không hoàn tác được."
+        confirmLabel="Xoá"
+        destructive
+        onConfirm={() =>
+          startTransition(async () => {
+            if (!deleting) return
+            const r = await deleteShortTermStayAction({ stayId: deleting.id })
+            if (!r.ok) return void toast.error(r.error)
+            toast.success('Đã xoá hồ sơ')
+            setDeleting(null)
+            router.refresh()
+          })
+        }
+      />
+      {pending && <span className="sr-only">Đang xử lý</span>}
     </div>
   )
 }

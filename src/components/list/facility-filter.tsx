@@ -55,7 +55,7 @@ export function FacilityFilter({
         <ChevronDown className="size-4 text-muted-foreground transition-transform group-open:rotate-180" />
       </summary>
       <div
-        className={`absolute ${align === 'right' ? 'right-0' : 'left-0'} z-30 mt-1.5 w-60 rounded-xl border border-border bg-popover p-1.5 shadow-md`}
+        className={`absolute ${align === 'right' ? 'right-0' : 'left-0'} z-30 mt-1.5 w-60 rounded-xl max-sm:fixed max-sm:inset-x-4 max-sm:w-auto border border-border bg-popover p-1.5 shadow-md`}
       >
         <div className="flex items-center justify-between px-2 pt-1 pb-1.5">
           <span className="text-[13px] font-medium text-muted-foreground">Toà</span>

@@ -3,10 +3,9 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useRef, useState, useTransition } from 'react'
-import { MoreHorizontal } from 'lucide-react'
+import { RowMoreMenu } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { formatDateVN } from '@/domain/dates'
 import { cn } from '@/lib/utils'
 import { saveOpeningsAction, saveReadingsAction } from '../server/meters/actions'
@@ -305,23 +304,17 @@ export function ReadingGrid({
   const rowMenu = (item: Item) =>
     item.utility &&
     item.cell && (
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          aria-label={`Thao tác ${item.label} phòng ${item.room.roomCode}`}
-          className="inline-flex size-7 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground"
-        >
-          <MoreHorizontal className="size-4" />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-52">
-          <DropdownMenuItem
-            onClick={() =>
-              setReplacing({ roomId: item.room.roomId, roomCode: item.room.roomCode, utility: item.utility! })
-            }
-          >
-            Thay đồng hồ {item.label.toLowerCase()}
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <RowMoreMenu
+        label={`Thao tác ${item.label} phòng ${item.room.roomCode}`}
+        items={[
+          {
+            key: 'replace',
+            label: `Thay đồng hồ ${item.label.toLowerCase()}`,
+            onSelect: () =>
+              setReplacing({ roomId: item.room.roomId, roomCode: item.room.roomCode, utility: item.utility! }),
+          },
+        ]}
+      />
     )
   const roomInfo = (row: GridRow) => (
     <>

@@ -10,30 +10,56 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { MoneyInput } from '@/components/ui/money-input'
 import { ContactField, type ContactOption } from '@/modules/contacts/ui'
-import { createPurchaseAction } from '../server/purchases/actions'
+import { createPurchaseAction, updatePurchaseAction } from '../server/purchases/actions'
 
 export function PurchaseFormDialog({
   facilities,
   contactOptions,
   open,
   onOpenChange,
+  edit,
+  onSaved,
 }: {
   facilities: { id: string; name: string }[]
   /** null: người dùng không có quyền Liên hệ, ẩn ô nhà cung cấp. */
   contactOptions: ContactOption[] | null
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** Có thì là sửa món hàng này (không đổi cơ sở). */
+  edit?: {
+    assetId: string
+    name: string
+    category: string
+    facilityId: string
+    expectedPrice: number
+    contactIds: string[]
+  }
+  onSaved?: () => void
 }) {
   const router = useRouter()
-  const [name, setName] = useState('')
-  const [category, setCategory] = useState('')
-  const [facilityId, setFacilityId] = useState(facilities[0]?.id ?? '')
-  const [price, setPrice] = useState('')
-  const [contactIds, setContactIds] = useState<string[]>([])
+  const [name, setName] = useState(edit?.name ?? '')
+  const [category, setCategory] = useState(edit?.category ?? '')
+  const [facilityId, setFacilityId] = useState(edit?.facilityId ?? facilities[0]?.id ?? '')
+  const [price, setPrice] = useState(edit ? String(edit.expectedPrice) : '')
+  const [contactIds, setContactIds] = useState<string[]>(edit?.contactIds ?? [])
   const [error, setError] = useState<string | null>(null)
   const [pending, start] = useTransition()
   const submit = () =>
     start(async () => {
+      if (edit) {
+        const r = await updatePurchaseAction(edit.assetId, {
+          name,
+          category,
+          expectedPrice: Number(price || 0),
+          ...(contactOptions ? { contactIds } : {}),
+        })
+        if (!r.ok) return void setError(r.error)
+        toast.success('Đã lưu món hàng')
+        onOpenChange(false)
+        onSaved?.()
+        router.refresh()
+        return
+      }
       const r = await createPurchaseAction({
         name,
         category,
@@ -48,8 +74,8 @@ export function PurchaseFormDialog({
     })
   return (
     <FormDialog
-      title="Thêm món cần mua"
-      description="Món hàng được tạo trong Tài sản ở vị trí chưa xếp."
+      title={edit ? 'Sửa món hàng' : 'Thêm món cần mua'}
+      description={edit ? undefined : 'Món hàng được tạo trong Tài sản ở vị trí chưa xếp.'}
       open={open}
       onOpenChange={onOpenChange}
       size="sm"
@@ -70,6 +96,7 @@ export function PurchaseFormDialog({
               id="pur-facility"
               value={facilityId}
               onValueChange={setFacilityId}
+              disabled={!!edit}
               options={facilities.map((f) => ({ value: f.id, label: f.name }))}
             />
           </div>
@@ -94,7 +121,7 @@ export function PurchaseFormDialog({
         {error && <p className="text-sm text-destructive">{error}</p>}
         <div className="flex justify-end">
           <Button onClick={submit} disabled={pending || name.trim() === '' || !facilityId}>
-            Thêm món
+            {edit ? 'Lưu' : 'Thêm món'}
           </Button>
         </div>
       </div>

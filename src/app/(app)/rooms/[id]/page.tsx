@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { PopupLink } from '@/components/popup-link'
 import { buttonVariants } from '@/components/ui/button'
 import { db } from '@/db/client'
-import { can, canViewTenantIdentity } from '@/domain/access'
+import { can, canViewTenantIdentity, canView } from '@/domain/access'
 import { ROOM_STATUS_LABELS } from '@/domain/room-status'
 import { formatDateVN } from '@/domain/dates'
 import { formatVND } from '@/domain/money'
@@ -20,14 +20,16 @@ export default async function RoomPage({ params }: { params: Promise<{ id: strin
   const ctx = await getAccessContext()
   const detail = await orNotFound(getRoomDetail(db, ctx, id))
   const r = detail.room
-  const showContracts = can(ctx, 'contracts', r.facilityId)
+  const showContracts = canView(ctx, 'contracts', r.facilityId)
   // Các phần không phụ thuộc nhau lấy song song, không chờ nối đuôi
   const [allAmenities, history, deposit, roomAssets, roomIncidents] = await Promise.all([
     can(ctx, 'settings') ? listAmenities(db, ctx, { includeArchived: true }) : Promise.resolve([]),
     showContracts ? listLeases(db, ctx, { roomId: id }) : Promise.resolve([]),
     showContracts ? getPendingDepositContract(db, ctx, id) : Promise.resolve(null),
-    can(ctx, 'assets', r.facilityId) ? listAssets(db, ctx, { location: { kind: 'room', id } }) : Promise.resolve(null),
-    can(ctx, 'incidents', r.facilityId) ? listIncidents(db, ctx, { roomId: id }) : Promise.resolve(null),
+    canView(ctx, 'assets', r.facilityId)
+      ? listAssets(db, ctx, { location: { kind: 'room', id } })
+      : Promise.resolve(null),
+    canView(ctx, 'incidents', r.facilityId) ? listIncidents(db, ctx, { roomId: id }) : Promise.resolve(null),
   ])
   const active = history.find((l) => l.status === 'active')
   const terms = detail.lease?.terms
@@ -54,7 +56,7 @@ export default async function RoomPage({ params }: { params: Promise<{ id: strin
               </span>
             )}
           </div>
-          {can(ctx, 'incidents', r.facilityId) && (
+          {canView(ctx, 'incidents', r.facilityId) && (
             <Link href={`/incidents/new?room=${id}`} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
               Báo sự cố phòng
             </Link>

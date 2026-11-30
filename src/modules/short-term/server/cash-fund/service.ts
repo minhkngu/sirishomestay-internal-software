@@ -18,6 +18,7 @@ import {
   ForbiddenError,
   NotFoundError,
   type AccessContext,
+  assertCanView,
 } from '@/domain/access'
 import { todayVN } from '@/domain/dates'
 import { ValidationError } from '@/domain/errors'
@@ -43,6 +44,7 @@ import {
   createCashCategorySchema,
   createCashTransactionSchema,
   createGuestCreditSchema,
+  updateGuestCreditSchema,
   reimburseStaffAdvanceSchema,
   returnCashChangeSchema,
   updateCashCategorySchema,
@@ -178,7 +180,7 @@ export async function listCashCategories(
   ctx: AccessContext,
   opts: { includeInactive?: boolean; direction?: CashCategoryDirection } = {},
 ): Promise<CashCategoryRow[]> {
-  assertCan(ctx, 'short_term_cash')
+  assertCanView(ctx, 'short_term_cash')
   const conditions = []
   if (!opts.includeInactive) conditions.push(eq(shortTermCashCategories.isActive, true))
   if (opts.direction) conditions.push(eq(shortTermCashCategories.direction, opts.direction))
@@ -255,7 +257,7 @@ export async function updateCashCategory(
 }
 
 export async function listCashFundStaff(db: DB, ctx: AccessContext): Promise<CashFundStaffItem[]> {
-  assertCan(ctx, 'short_term_cash')
+  assertCanView(ctx, 'short_term_cash')
   return db
     .select({
       id: userProfiles.id,
@@ -267,12 +269,50 @@ export async function listCashFundStaff(db: DB, ctx: AccessContext): Promise<Cas
     .orderBy(asc(userProfiles.fullName))
 }
 
+/** Mọi khoản chi (mọi tháng) đã gắn vào sự cố hoặc món hàng, theo id sự cố / id tài sản. */
+export async function listCashLinkHistory(
+  db: DB,
+  ctx: AccessContext,
+  opts: { incidentIds: string[]; assetIds: string[] },
+): Promise<Record<string, { occurredOn: string; amount: number; note: string }[]>> {
+  assertCanView(ctx, 'short_term_cash')
+  const scope = facilityScope(ctx)
+  const links = [
+    opts.incidentIds.length ? inArray(shortTermCashTransactions.incidentId, opts.incidentIds) : undefined,
+    opts.assetIds.length ? inArray(shortTermCashTransactions.assetId, opts.assetIds) : undefined,
+  ].filter((c) => c !== undefined)
+  if (!links.length) return {}
+  const scopeCond =
+    scope === 'all'
+      ? undefined
+      : scope.length === 0
+        ? isNull(shortTermCashTransactions.facilityId)
+        : or(isNull(shortTermCashTransactions.facilityId), inArray(shortTermCashTransactions.facilityId, scope))
+  const rows = await db
+    .select({
+      incidentId: shortTermCashTransactions.incidentId,
+      assetId: shortTermCashTransactions.assetId,
+      occurredOn: shortTermCashTransactions.occurredOn,
+      amount: shortTermCashTransactions.amount,
+      note: shortTermCashTransactions.note,
+    })
+    .from(shortTermCashTransactions)
+    .where(and(eq(shortTermCashTransactions.kind, 'cash_out'), or(...links), scopeCond))
+    .orderBy(asc(shortTermCashTransactions.occurredOn), asc(shortTermCashTransactions.createdAt))
+  const out: Record<string, { occurredOn: string; amount: number; note: string }[]> = {}
+  for (const r of rows) {
+    const key = r.assetId ?? r.incidentId
+    if (key) (out[key] ??= []).push({ occurredOn: r.occurredOn, amount: r.amount, note: r.note })
+  }
+  return out
+}
+
 export async function listCashFundOverview(
   db: DB,
   ctx: AccessContext,
   opts: { month?: string; facilityId?: string; kind?: CashTransactionKind } = {},
 ): Promise<CashFundOverview> {
-  assertCan(ctx, 'short_term_cash')
+  assertCanView(ctx, 'short_term_cash')
   const scope = facilityScope(ctx)
   if (scope !== 'all' && opts.facilityId && !scope.includes(opts.facilityId)) {
     throw new NotFoundError()
@@ -1060,7 +1100,7 @@ export async function deleteCashTransaction(db: DB, ctx: AccessContext, id: stri
 }
 
 export async function listGuestCredits(db: DB, ctx: AccessContext): Promise<GuestCreditItem[]> {
-  assertCan(ctx, 'short_term_cash')
+  assertCanView(ctx, 'short_term_cash')
   const scope = facilityScope(ctx)
   const scopeCond =
     scope === 'all'
@@ -1211,6 +1251,58 @@ export async function createGuestCredit(
       entity: 'short_term_guest_credit',
       summary: 'Ghi nhận tiền dư của khách ngắn hạn',
       entityId: row.id,
+      after: row,
+    })
+    return row
+  })
+}
+
+/**
+ * Sửa khoản tiền dư: tên, liên hệ, số tiền, ngày, ghi chú. Số tiền không được nhỏ hơn phần đã dùng;
+ * khoản sinh từ giao dịch thu tiền mặt (tiền thối) giữ nguyên số tiền và ngày, chỉ sửa tên, liên hệ, ghi chú.
+ */
+export async function updateGuestCredit(
+  db: DB,
+  ctx: AccessContext,
+  creditId: string,
+  input: unknown,
+): Promise<typeof shortTermGuestCredits.$inferSelect> {
+  assertCan(ctx, 'short_term_cash')
+  assertUuid(creditId)
+  const data = parseWithValidation(updateGuestCreditSchema, input)
+  return db.transaction(async (tx) => {
+    const [before] = await tx.select().from(shortTermGuestCredits).where(eq(shortTermGuestCredits.id, creditId))
+    if (!before) throw new NotFoundError()
+    assertCan(ctx, 'short_term_cash', before.facilityId ?? undefined)
+    const usages = await tx
+      .select({ amount: shortTermGuestCreditUsages.amount })
+      .from(shortTermGuestCreditUsages)
+      .where(eq(shortTermGuestCreditUsages.creditId, creditId))
+    const used = usages.reduce((sum, u) => sum + u.amount, 0)
+    const fromCash = !!before.sourceTransactionId
+    const amount = fromCash ? before.originalAmount : data.originalAmount
+    if (amount < used)
+      throw new ValidationError('Số tiền không được nhỏ hơn phần đã sử dụng', {
+        originalAmount: 'Số tiền không được nhỏ hơn phần đã sử dụng',
+      })
+    const [row] = await tx
+      .update(shortTermGuestCredits)
+      .set({
+        guestName: data.guestName,
+        guestContact: data.guestContact,
+        note: data.note,
+        originalAmount: amount,
+        occurredOn: fromCash ? before.occurredOn : data.occurredOn,
+        updatedAt: new Date(),
+      })
+      .where(eq(shortTermGuestCredits.id, creditId))
+      .returning()
+    await recordAudit(tx, ctx, {
+      action: 'update',
+      entity: 'short_term_guest_credit',
+      summary: 'Sửa khoản tiền dư của khách ngắn hạn',
+      entityId: creditId,
+      before,
       after: row,
     })
     return row

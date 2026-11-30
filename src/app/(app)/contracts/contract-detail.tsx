@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { ArrowLeft, Calendar, FileText } from 'lucide-react'
-import { can, canDelete } from '@/domain/access'
+import { can, canDelete, canView } from '@/domain/access'
 import {
   INVOICE_STATUS_LABELS,
   listHandovers,
@@ -13,7 +13,7 @@ import {
   leaseWalletBalance,
   referenceChanges,
 } from '@/modules/leasing'
-import { DepositLedger, ExportMenu, SignStatus, AddendaList } from '@/modules/leasing/ui'
+import { DepositLedger, ExportMenu, SignStatus, AddendaList, HandoverRowActions } from '@/modules/leasing/ui'
 import { buttonVariants } from '@/components/ui/button'
 import { db } from '@/db/client'
 import { NotFoundError } from '@/domain/errors'
@@ -229,6 +229,7 @@ export default async function ContractDetail({ id }: { id: string }) {
                 active={false}
                 canDelete={canDelete(ctx, 'contracts', deposit.facilityId)}
                 redirectAfterDelete="/contracts"
+                canCancelDeposit={deposit.status === 'pending'}
                 presentation="detail"
               />
               {/* Thẻ <a> (tải trang đầy đủ) có chủ ý: popup tạo mở đè lên trang cọc này không chuyển được sang hợp đồng thuê vừa tạo (invoices.spec). */}
@@ -352,7 +353,7 @@ export default async function ContractDetail({ id }: { id: string }) {
     )
   }
 
-  const billing = can(ctx, 'invoices', lease.facilityId)
+  const billing = canView(ctx, 'invoices', lease.facilityId)
   const contractInvoices = billing
     ? (await listInvoices(db, ctx, { facilityId: lease.facilityId })).filter((invoice) => invoice.leaseId === lease.id)
     : []
@@ -702,6 +703,13 @@ export default async function ContractDetail({ id }: { id: string }) {
                           >
                             Xem PDF
                           </PdfViewButton>
+                          {can(ctx, 'contracts', lease.facilityId) && (
+                            <HandoverRowActions
+                              id={h.id}
+                              title={title}
+                              canDelete={canDelete(ctx, 'contracts', lease.facilityId)}
+                            />
+                          )}
                         </li>
                       )
                     })}
@@ -715,6 +723,8 @@ export default async function ContractDetail({ id }: { id: string }) {
 
           <Panel title="Phụ lục" count={addendaList.length || undefined}>
             <AddendaList
+              leaseId={lease.id}
+              canRemove={can(ctx, 'contracts', lease.facilityId)}
               items={addendaList.map((a) => ({
                 id: a.id,
                 type: a.type,

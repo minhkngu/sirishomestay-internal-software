@@ -2,11 +2,11 @@
 
 import { useRouter } from 'next/navigation'
 import { useMemo, useState, useTransition } from 'react'
-import { X } from 'lucide-react'
 import { toast } from 'sonner'
 import { DateField } from '@/components/date-field'
 import { FormDialog } from '@/components/form-dialog'
 import { OptionSelect } from '@/components/option-select'
+import { RowRemoveButton } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -27,6 +27,8 @@ export type LogJob = {
   scheduleMode: ScheduleMode
   anchorDate: string
   doneDates: string[]
+  /** Người liên hệ phụ trách việc: là mặc định khi ghi người làm là người ngoài. */
+  contacts?: { id: string }[]
 }
 type Who = 'me' | 'staff' | 'outside'
 
@@ -53,9 +55,10 @@ export function LogDoneDialog({
 }) {
   const router = useRouter()
   const [date, setDate] = useState(todayVN())
-  const [who, setWho] = useState<Who>('me')
+  const defaultContacts = (job.contacts ?? []).map((c) => c.id)
+  const [who, setWho] = useState<Who>(defaultContacts.length && contactOptions ? 'outside' : 'me')
   const [staffId, setStaffId] = useState('')
-  const [contactIds, setContactIds] = useState<string[]>([])
+  const [contactIds, setContactIds] = useState<string[]>(contactOptions ? defaultContacts : [])
   const [cost, setCost] = useState('')
   const [note, setNote] = useState('')
   const [files, setFiles] = useState<File[]>([])
@@ -142,14 +145,11 @@ export function LogDoneDialog({
                   alt={`Ảnh ${i + 1}`}
                   className="size-16 rounded-lg border border-border/70 object-cover"
                 />
-                <button
-                  type="button"
-                  aria-label={`Bỏ ảnh ${i + 1}`}
-                  className="absolute -top-1.5 -right-1.5 rounded-full border border-border bg-background p-0.5"
+                <RowRemoveButton
+                  label={`Bỏ ảnh ${i + 1}`}
                   onClick={() => setFiles((cur) => cur.filter((_, j) => j !== i))}
-                >
-                  <X className="size-3" />
-                </button>
+                  className="absolute -top-1.5 -right-1.5 rounded-full border border-border bg-background p-0.5"
+                />
               </div>
             ))}
             <label className="flex size-16 cursor-pointer items-center justify-center rounded-lg border border-dashed border-border/80 text-center text-xs text-muted-foreground hover:bg-muted/40 focus-within:ring-2 focus-within:ring-ring/50">

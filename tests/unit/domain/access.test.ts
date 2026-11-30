@@ -8,6 +8,10 @@ import {
   USE_PERMISSIONS,
   PERMISSION_GROUPS,
   assertCan,
+  assertCanView,
+  canView,
+  holdsPermission,
+  VIEW_PERMISSION_OF,
   facilityScope,
   canViewTenantIdentity,
   maskId,
@@ -84,6 +88,20 @@ describe('access', () => {
     expect(missingUsePermissions(['cashbook_delete'])).toEqual(['cashbook'])
     expect(DELETE_PERMISSION_OF.incidents).toBeUndefined()
     expect(PERMISSION_GROUPS.flatMap((group) => group.items).sort()).toEqual([...USE_PERMISSIONS].sort())
+  })
+  it('quyền Xem: Sửa đã gồm Xem, Xem riêng không ghi được, đúng phạm vi cơ sở', () => {
+    expect(canView(ctx(['tenants_view'], [A]), 'tenants', A)).toBe(true)
+    expect(can(ctx(['tenants_view'], [A]), 'tenants', A)).toBe(false)
+    expect(canView(ctx(['tenants'], [A]), 'tenants', A)).toBe(true)
+    expect(canView(ctx(['tenants_view'], [A]), 'tenants', B)).toBe(false)
+    expect(canView(ctx([], [], true), 'tenants', B)).toBe(true)
+    expect(() => assertCanView(ctx(['tenants_view'], [A]), 'tenants', B)).toThrow(NotFoundError)
+    expect(() => assertCanView(ctx(['meters'], [A]), 'tenants', A)).toThrow(ForbiddenError)
+    // Quyền xoá vẫn cần Sửa, quyền Xem không đủ.
+    expect(canDelete(ctx(['invoices_view', 'invoices_delete'], [A]), 'invoices', A)).toBe(false)
+    expect(holdsPermission(ctx(['invoices'], [A]), 'invoices_view')).toBe(true)
+    expect(holdsPermission(ctx(['invoices_view'], [A]), 'invoices')).toBe(false)
+    expect(VIEW_PERMISSION_OF.audit).toBeUndefined()
   })
   it('maskId chỉ giữ 4 số cuối', () => {
     expect(maskId('012345678901')).toBe('•••••8901')

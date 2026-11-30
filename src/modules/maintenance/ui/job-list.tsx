@@ -1,12 +1,16 @@
 'use client'
 
 import { useMemo, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { toast } from 'sonner'
+import { ConfirmDialog } from '@/components/confirm-dialog'
 import { OptionSelect } from '@/components/option-select'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { formatVND } from '@/domain/money'
 import type { ContactOption } from '@/modules/contacts/ui'
+import { deleteJobAction } from '../server/jobs/actions'
 import type { JobItem } from '../server/jobs/service'
 import { JobDetailDialog } from './job-detail'
 import { JobFormDialog } from './job-form'
@@ -46,6 +50,9 @@ export function JobList({
   const [adding, setAdding] = useState(false)
   const [openId, setOpenId] = useState<string | null>(initialOpenId ?? null)
   const [logging, setLogging] = useState<JobItem | null>(null)
+  const router = useRouter()
+  const [editing, setEditing] = useState<JobItem | null>(null)
+  const [deleting, setDeleting] = useState<JobItem | null>(null)
 
   const facilityName = (id: string) => facilities.find((f) => f.id === id)?.name ?? ''
   const shown = useMemo(() => {
@@ -122,10 +129,11 @@ export function JobList({
           className="w-full sm:w-44"
           value={roomId}
           onValueChange={setRoomId}
+          disabled={!facilityId}
           options={[
-            { value: '', label: 'Mọi vị trí' },
+            { value: '', label: facilityId ? 'Mọi vị trí' : 'Chọn toà trước' },
             ...rooms
-              .filter((r) => !facilityId || r.facilityId === facilityId)
+              .filter((r) => r.facilityId === facilityId)
               .map((r) => ({ value: r.id, label: `Phòng ${r.code}` })),
           ]}
         />
@@ -154,6 +162,8 @@ export function JobList({
                       facilityName={facilityName(j.facilityId)}
                       onOpen={() => setOpenId(j.id)}
                       onLog={() => setLogging(j)}
+                      onEdit={() => setEditing(j)}
+                      onDelete={canDelete ? () => setDeleting(j) : undefined}
                     />
                   ))}
                 </ul>
@@ -162,7 +172,41 @@ export function JobList({
         )}
       </div>
 
-      {adding && <JobFormDialog facilities={facilities} rooms={rooms} open onOpenChange={setAdding} />}
+      {editing && (
+        <JobFormDialog
+          job={{ ...editing, contactIds: editing.contacts.map((c) => c.id) }}
+          facilities={facilities}
+          rooms={rooms}
+          contactOptions={contactOptions}
+          open
+          onOpenChange={(o) => !o && setEditing(null)}
+        />
+      )}
+      <ConfirmDialog
+        open={!!deleting}
+        onOpenChange={(o) => !o && setDeleting(null)}
+        title={`Xoá ${deleting?.name ?? ''}?`}
+        description="Xoá luôn lịch sử và ảnh của việc này. Không hoàn tác được."
+        confirmLabel="Xoá"
+        destructive
+        onConfirm={async () => {
+          if (!deleting) return
+          const r = await deleteJobAction(deleting.id)
+          if (!r.ok) return void toast.error(r.error)
+          toast.success('Đã xoá việc')
+          setDeleting(null)
+          router.refresh()
+        }}
+      />
+      {adding && (
+        <JobFormDialog
+          facilities={facilities}
+          rooms={rooms}
+          contactOptions={contactOptions}
+          open
+          onOpenChange={setAdding}
+        />
+      )}
       {openId && (
         <JobDetailDialog
           jobId={openId}

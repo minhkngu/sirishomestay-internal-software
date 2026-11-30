@@ -3,18 +3,18 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { buttonVariants } from '@/components/ui/button'
 import { db } from '@/db/client'
-import { assertCan } from '@/domain/access'
+import { assertCanView } from '@/domain/access'
 import { IncidentList } from '@/modules/leasing/ui'
-import { incidentBoardExtras, listIncidents } from '@/modules/leasing'
+import { canDeleteIncident, incidentBoardExtras, listIncidents } from '@/modules/leasing'
 import { formatDateVN } from '@/domain/dates'
 import { getAccessContext } from '@/modules/platform'
-import { listFacilities, roomCodesByIds } from '@/modules/facilities'
+import { listFacilities, listRooms, roomCodesByIds } from '@/modules/facilities'
 import { userNamesByIds } from '@/modules/users'
 
 export default async function IncidentsPage() {
   const ctx = await getAccessContext()
   try {
-    assertCan(ctx, 'incidents')
+    assertCanView(ctx, 'incidents')
   } catch {
     notFound()
   }
@@ -31,6 +31,7 @@ export default async function IncidentsPage() {
     list.map((i) => i.roomId).filter((x): x is string => !!x),
   )
   const facilities = await listFacilities(db, ctx)
+  const allRooms = await listRooms(db, ctx, {})
   const extras = await incidentBoardExtras(db, ctx, list)
   return (
     <div className="space-y-4">
@@ -44,7 +45,9 @@ export default async function IncidentsPage() {
       />
       <IncidentList
         userId={ctx.userId}
+        deletableIds={list.filter((i) => canDeleteIncident(ctx, i)).map((i) => i.id)}
         facilities={facilities.map((f) => ({ id: f.id, name: f.name }))}
+        rooms={allRooms.map((r) => ({ id: r.id, code: r.code, facilityId: r.facilityId }))}
         items={list
           .filter((i) => i.status !== 'cancelled')
           .map((i) => ({
@@ -56,6 +59,7 @@ export default async function IncidentsPage() {
             place: `${facilities.find((f) => f.id === i.facilityId)?.name ?? ''}${i.roomId ? ` · Phòng ${roomCodes.get(i.roomId) ?? ''}` : ''}`,
             facilityName: facilities.find((f) => f.id === i.facilityId)?.name ?? '',
             roomCode: i.roomId ? (roomCodes.get(i.roomId) ?? null) : null,
+            roomId: i.roomId,
             facilityId: i.facilityId,
             assigneeId: i.assigneeId,
             assetLabel: (i.assetId ? extras.assetLabels.get(i.assetId) : undefined) ?? null,

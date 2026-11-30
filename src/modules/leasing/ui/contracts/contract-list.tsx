@@ -5,7 +5,15 @@ import { Search } from 'lucide-react'
 import { PopupLink } from '@/components/popup-link'
 import { FacilityFilter } from '@/components/list/facility-filter'
 import { Pager } from '@/components/list/pager'
-import { setListParams, useFacilitySelection, useListParam, usePager } from '@/components/list/use-list-params'
+import { RoomFilter, type RoomFilterRoom } from '@/components/list/room-filter'
+import {
+  matchesPlace,
+  setListParams,
+  useFacilitySelection,
+  useListParam,
+  usePager,
+  useRoomSelection,
+} from '@/components/list/use-list-params'
 import { formatDateVN } from '@/domain/dates'
 import { matchesContractView, type ContractView } from '@/domain/list-filters'
 import { formatVND } from '@/domain/money'
@@ -25,6 +33,7 @@ export function ContractList({
   leases,
   deposits,
   facilities,
+  rooms,
   today,
   warningDays,
   deleteFacilityIds,
@@ -33,6 +42,7 @@ export function ContractList({
   leases: LeaseListItem[]
   deposits: DepositListItem[]
   facilities: { id: string; name: string }[]
+  rooms: RoomFilterRoom[]
   today: string
   warningDays: number
   deleteFacilityIds: string[]
@@ -44,15 +54,17 @@ export function ContractList({
   const [query, setQuery] = useState('')
   const allowed = useMemo(() => facilities.map((f) => f.id), [facilities])
   const selected = useFacilitySelection(allowed)
+  const roomIds = useMemo(() => rooms.map((r) => r.id), [rooms])
+  const selectedRooms = useRoomSelection(roomIds)
   const names = useMemo(() => Object.fromEntries(facilities.map((f) => [f.id, f.name])), [facilities])
 
   const scopedLeases = useMemo(
-    () => leases.filter((l) => selected.length === 0 || selected.includes(l.facilityId)),
-    [leases, selected],
+    () => leases.filter((l) => matchesPlace(selected, selectedRooms, { facilityId: l.facilityId, roomId: l.roomId })),
+    [leases, selected, selectedRooms],
   )
   const scopedDeposits = useMemo(
-    () => deposits.filter((d) => selected.length === 0 || selected.includes(d.facilityId)),
-    [deposits, selected],
+    () => deposits.filter((d) => matchesPlace(selected, selectedRooms, { facilityId: d.facilityId, roomId: d.roomId })),
+    [deposits, selected, selectedRooms],
   )
 
   const counts = useMemo(
@@ -92,7 +104,11 @@ export function ContractList({
     ],
     [rows],
   )
-  const { pageRows, pager } = usePager(all, 'contracts', `${view}|${selected.join(',')}|${query}`)
+  const { pageRows, pager } = usePager(
+    all,
+    'contracts',
+    `${view}|${selected.join(',')}|${selectedRooms.join(',')}|${query}`,
+  )
   const shown = {
     leases: pageRows.flatMap((r) => (r.kind === 'lease' ? [r.l] : [])),
     deposits: pageRows.flatMap((r) => (r.kind === 'deposit' ? [r.c] : [])),
@@ -154,6 +170,7 @@ export function ContractList({
           />
         </label>
         <FacilityFilter facilities={facilities} align="right" />
+        <RoomFilter rooms={rooms} facilities={facilities} align="right" />
       </div>
 
       <div className="overflow-x-auto rounded-2xl border border-border/80 bg-card">
@@ -161,13 +178,13 @@ export function ContractList({
           <caption className="sr-only">{`${pager.total} hợp đồng trong phạm vi đang chọn`}</caption>
           <thead>
             <tr className="border-b border-border/70 text-left text-xs font-normal text-muted-foreground">
-              <th className="px-2.5 py-2.5 font-normal whitespace-nowrap">Thao tác</th>
               <th className="px-2.5 py-2.5 font-normal whitespace-nowrap">Mã HĐ</th>
               <th className="px-2.5 py-2.5 font-normal whitespace-nowrap">Khách thuê</th>
               <th className="px-2.5 py-2.5 font-normal whitespace-nowrap">Phòng / Toà</th>
               <th className="px-2.5 py-2.5 font-normal whitespace-nowrap">Thời hạn</th>
               <th className="px-2.5 py-2.5 text-right font-normal whitespace-nowrap">Giá thuê</th>
               <th className="px-2.5 py-2.5 font-normal whitespace-nowrap">Ký</th>
+              <th className="w-28 px-2.5 py-2.5" />
             </tr>
           </thead>
           <tbody className="divide-y divide-border/60">
@@ -175,16 +192,6 @@ export function ContractList({
               const { left } = termProgress(l.startDate, l.endDate, today)
               return (
                 <tr key={l.id} className="transition-colors hover:bg-muted/30">
-                  <td className="px-2.5 py-2.5 whitespace-nowrap">
-                    <div className="flex justify-start">
-                      {renderActions({
-                        id: l.id,
-                        kind: 'lease',
-                        active: l.status === 'active',
-                        canDelete: deleteFacilityIds.includes(l.facilityId),
-                      })}
-                    </div>
-                  </td>
                   <td className="px-2.5 py-2.5 whitespace-nowrap">
                     <PopupLink
                       className="font-medium text-foreground hover:text-primary hover:underline hover:underline-offset-2"
@@ -225,21 +232,21 @@ export function ContractList({
                   <td className="px-2.5 py-2.5 whitespace-nowrap">
                     <SignStateChip status={l.signStatus} />
                   </td>
+                  <td className="px-2.5 py-2.5 whitespace-nowrap">
+                    <div className="flex justify-end">
+                      {renderActions({
+                        id: l.id,
+                        kind: 'lease',
+                        active: l.status === 'active',
+                        canDelete: deleteFacilityIds.includes(l.facilityId),
+                      })}
+                    </div>
+                  </td>
                 </tr>
               )
             })}
             {shown.deposits.map((c) => (
               <tr key={c.id} className="transition-colors hover:bg-muted/30">
-                <td className="px-3 py-2.5 whitespace-nowrap xl:px-4 xl:py-3">
-                  <div className="flex justify-start">
-                    {renderActions({
-                      id: c.id,
-                      kind: 'deposit',
-                      active: false,
-                      canDelete: deleteFacilityIds.includes(c.facilityId),
-                    })}
-                  </div>
-                </td>
                 <td className="px-3 py-2.5 whitespace-nowrap xl:px-4 xl:py-3">
                   <PopupLink
                     className="font-medium text-foreground hover:text-primary hover:underline hover:underline-offset-2"
@@ -270,6 +277,16 @@ export function ContractList({
                 </td>
                 <td className="px-3 py-2.5 whitespace-nowrap xl:px-4 xl:py-3">
                   <SignStateChip status={c.signStatus} />
+                </td>
+                <td className="px-3 py-2.5 whitespace-nowrap xl:px-4 xl:py-3">
+                  <div className="flex justify-end">
+                    {renderActions({
+                      id: c.id,
+                      kind: 'deposit',
+                      active: false,
+                      canDelete: deleteFacilityIds.includes(c.facilityId),
+                    })}
+                  </div>
                 </td>
               </tr>
             ))}

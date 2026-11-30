@@ -1,7 +1,10 @@
 'use client'
 
 import { useMemo, useState } from 'react'
+import { toast } from 'sonner'
+import { ConfirmDialog } from '@/components/confirm-dialog'
 import { OptionSelect } from '@/components/option-select'
+import { RowDeleteButton, RowEditButton, RowPrimaryButton } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { formatVND } from '@/domain/money'
@@ -12,6 +15,8 @@ import { PURCHASE_STATUS_LABELS, type PurchaseStatus } from '../domain/purchase-
 import type { PurchaseItem } from '../server/purchases/service'
 import { AllocateDialog } from './allocate-dialog'
 import { PurchaseDetailDialog } from './purchase-detail'
+import { deletePurchaseAction } from '../server/purchases/actions'
+import { PurchaseEditDialog } from './purchase-edit'
 import { PurchaseFormDialog } from './purchase-form'
 import { ReceiveDialog } from './receive-dialog'
 import { SpendDialog } from './spend-dialog'
@@ -51,11 +56,14 @@ export function PurchaseList({
   const router = useRouter()
   const [q, setQ] = useState('')
   const [facilityId, setFacilityId] = useState('')
+  const [roomId, setRoomId] = useState('')
   const [status, setStatus] = useState('')
   const [supplierId, setSupplierId] = useState('')
   const [adding, setAdding] = useState(false)
   const [openId, setOpenId] = useState<string | null>(initialOpenId ?? null)
   const [quick, setQuick] = useState<{ item: PurchaseItem; kind: Action['kind'] } | null>(null)
+  const [editing, setEditing] = useState<PurchaseItem | null>(null)
+  const [deleting, setDeleting] = useState<PurchaseItem | null>(null)
 
   const suppliers = useMemo(() => {
     const m = new Map<string, string>()
@@ -67,11 +75,12 @@ export function PurchaseList({
     return items.filter(
       (i) =>
         (!facilityId || i.facilityId === facilityId) &&
+        (!roomId || (i.locationKind === 'room' && i.locationId === roomId)) &&
         (!status || i.status === status) &&
         (!supplierId || i.contacts.some((c) => c.id === supplierId)) &&
         (!text || fold(`${i.name} ${i.code} ${i.category}`).includes(text)),
     )
-  }, [items, q, facilityId, status, supplierId])
+  }, [items, q, facilityId, roomId, status, supplierId])
 
   const waiting = shown.filter((i) => i.status === 'ordered').length
   const spent = shown.reduce((n, i) => n + i.summary.spent, 0)
@@ -111,8 +120,24 @@ export function PurchaseList({
           ariaLabel="Toà"
           className="w-full sm:w-40"
           value={facilityId}
-          onValueChange={setFacilityId}
+          onValueChange={(v) => {
+            setFacilityId(v)
+            setRoomId('')
+          }}
           options={[{ value: '', label: 'Mọi toà' }, ...facilities.map((f) => ({ value: f.id, label: f.name }))]}
+        />
+        <OptionSelect
+          ariaLabel="Phòng"
+          className="w-full sm:w-40"
+          value={roomId}
+          onValueChange={setRoomId}
+          disabled={!facilityId}
+          options={[
+            { value: '', label: facilityId ? 'Mọi phòng' : 'Chọn toà trước' },
+            ...rooms
+              .filter((r) => r.facilityId === facilityId)
+              .map((r) => ({ value: r.id, label: `Phòng ${r.code}` })),
+          ]}
         />
         <OptionSelect
           ariaLabel="Trạng thái"
@@ -163,7 +188,7 @@ export function PurchaseList({
               return (
                 <li
                   key={i.assetId}
-                  className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 px-4 py-2.5 hover:bg-muted/30 lg:grid-cols-[minmax(0,2fr)_minmax(0,1.2fr)_minmax(0,1.6fr)_9rem_8rem]"
+                  className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 px-4 py-2.5 hover:bg-muted/30 lg:grid-cols-[minmax(0,2fr)_minmax(0,1.2fr)_minmax(0,1.6fr)_9rem_13rem]"
                 >
                   <button
                     type="button"
@@ -201,16 +226,14 @@ export function PurchaseList({
                   <span className={cn('w-fit rounded-full border px-2 py-0.5 text-xs', STATUS_CHIP[i.status])}>
                     {PURCHASE_STATUS_LABELS[i.status]}
                   </span>
-                  <span className="flex justify-end">
+                  <span className="flex items-center justify-end gap-1">
                     {act && (
-                      <Button
-                        size="sm"
-                        variant={act.kind === 'spend' ? 'default' : 'outline'}
-                        onClick={() => setQuick({ item: i, kind: act.kind })}
-                      >
+                      <RowPrimaryButton onClick={() => setQuick({ item: i, kind: act.kind })}>
                         {act.label}
-                      </Button>
+                      </RowPrimaryButton>
                     )}
+                    <RowEditButton label={`Sửa ${i.name}`} onClick={() => setEditing(i)} />
+                    {canDelete && <RowDeleteButton label={`Xoá ${i.name}`} onClick={() => setDeleting(i)} />}
                   </span>
                 </li>
               )
@@ -219,6 +242,23 @@ export function PurchaseList({
         )}
       </div>
 
+      {editing && <PurchaseEditDialog item={editing} facilities={facilities} onClose={() => setEditing(null)} />}
+      <ConfirmDialog
+        open={!!deleting}
+        onOpenChange={(o) => !o && setDeleting(null)}
+        title={`Xoá ${deleting?.name ?? ''}?`}
+        description="Món hàng bị xoá khỏi Tài sản. Còn khoản chi thì phải xoá các khoản chi trước. Không hoàn tác được."
+        confirmLabel="Xoá"
+        destructive
+        onConfirm={async () => {
+          if (!deleting) return
+          const r = await deletePurchaseAction(deleting.assetId)
+          if (!r.ok) return void toast.error(r.error)
+          toast.success('Đã xoá món hàng')
+          setDeleting(null)
+          router.refresh()
+        }}
+      />
       {adding && (
         <PurchaseFormDialog facilities={facilities} contactOptions={contactOptions} open onOpenChange={setAdding} />
       )}

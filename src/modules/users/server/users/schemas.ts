@@ -27,6 +27,14 @@ export const userInput = z
   })
   .refine(needsPermission, needsPermissionMessage)
 
+/** Hồ sơ người dùng mới (không có mật khẩu: mật khẩu chỉ đi vào tài khoản đăng nhập, không vào hồ sơ hay nhật ký). */
+export const userProfileInput = z
+  .object({
+    email: z.string().trim().toLowerCase().email('Email không hợp lệ'),
+    ...accessFields,
+  })
+  .refine(needsPermission, needsPermissionMessage)
+
 /** Dữ liệu lưu quyền truy cập của người dùng đã có. */
 export const userAccessInput = z
   .object({ ...accessFields, isActive: z.boolean() })
@@ -35,4 +43,5 @@ export const userAccessInput = z
 export const userUpdateInput = userAccessInput
 
 export type UserInput = z.infer<typeof userInput>
+export type UserProfileInput = z.infer<typeof userProfileInput>
 export type UserAccessInput = z.infer<typeof userAccessInput>

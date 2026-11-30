@@ -2,7 +2,7 @@ import { and, asc, eq, inArray, ne } from 'drizzle-orm'
 import { depositContracts, depositEntries, leases, rooms, tenants } from '@/db'
 import type { AgreedFee } from '@/db/schema/contracts'
 import type { DB } from '@/db/client'
-import { assertCan, facilityScope, type AccessContext } from '@/domain/access'
+import { facilityScope, type AccessContext, assertCanView } from '@/domain/access'
 import { NotFoundError, ValidationError } from '@/domain/errors'
 import { todayVN } from '@/domain/dates'
 import { depositBalance } from '@/domain/deposit'
@@ -207,7 +207,7 @@ export async function listDepositContracts(
   ctx: AccessContext,
   opts: { status?: 'pending' | 'converted' | 'cancelled'; facilityId?: string; facilityIds?: string[] },
 ): Promise<DepositListItem[]> {
-  assertCan(ctx, 'contracts', opts.facilityId)
+  assertCanView(ctx, 'contracts', opts.facilityId)
   const scope = facilityScope(ctx)
   if (scope !== 'all' && scope.length === 0) return []
   const conds = []
@@ -260,7 +260,7 @@ export async function getDepositContract(
     .innerJoin(tenants, eq(tenants.id, depositContracts.tenantId))
     .where(eq(depositContracts.id, id))
   if (!row) throw new NotFoundError()
-  assertCan(ctx, 'contracts', row.facilityId)
+  assertCanView(ctx, 'contracts', row.facilityId)
   const entries = await db
     .select()
     .from(depositEntries)

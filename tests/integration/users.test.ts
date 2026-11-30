@@ -1,7 +1,13 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { eq } from 'drizzle-orm'
 import { facilities, userProfiles, auditLogs } from '@/db'
-import { saveUserAccess, listDemoAccounts, deleteUserProfile } from '@/modules/users/server/users/service'
+import {
+  assertCanSetPassword,
+  createUserProfile,
+  deleteUserProfile,
+  listDemoAccounts,
+  saveUserAccess,
+} from '@/modules/users/server/users/service'
 import { loadAccessContext } from '@/modules/platform'
 import { ForbiddenError, type AccessContext, type Permission } from '@/domain/access'
 import { ValidationError } from '@/domain/errors'
@@ -106,7 +112,7 @@ describe('saveUserAccess', () => {
     expect(logs[0]).toMatchObject({ action: 'update', entity: 'user', userId: adminId })
   })
 
-  it('có quyền Xoá mà thiếu quyền Dùng thì bị từ chối', async () => {
+  it('có quyền Xoá mà thiếu quyền Sửa thì bị từ chối', async () => {
     await expect(
       saveUserAccess(db, ctxOf(adminId, [], true), staffId, {
         fullName: 'S',
@@ -117,16 +123,15 @@ describe('saveUserAccess', () => {
     ).rejects.toThrow(ValidationError)
   })
 
-  it('người có quyền users không cấp được quyền mình không có, không đặt được admin', async () => {
+  it('người có quyền Người dùng nhưng không phải admin thì không cấp được quyền nào, không đặt được admin', async () => {
     const manager = ctxOf(adminId, ['users', 'invoices'])
     const base = { fullName: 'S', facilityIds: [], isActive: true }
-    await expect(
-      saveUserAccess(db, manager, staffId, { ...base, permissions: ['invoices', 'invoices_delete'] }),
-    ).rejects.toThrow(ForbiddenError)
-    await expect(saveUserAccess(db, manager, staffId, { ...base, permissions: ['invoices'] })).resolves.toBeUndefined()
-    await expect(
-      saveUserAccess(db, manager, staffId, { ...base, permissions: ['invoices'], isAdmin: true }),
-    ).rejects.toThrow(ForbiddenError)
+    for (const extra of [
+      { permissions: ['invoices'] as Permission[] },
+      { permissions: ['invoices', 'invoices_delete'] as Permission[] },
+      { permissions: ['invoices'] as Permission[], isAdmin: true },
+    ])
+      await expect(saveUserAccess(db, manager, staffId, { ...base, ...extra })).rejects.toThrow(ForbiddenError)
   })
 
   it('người không phải admin không sửa được admin', async () => {
@@ -179,5 +184,64 @@ describe('saveUserAccess', () => {
       .values({ id: crypto.randomUUID(), email: 'locked@x.com', fullName: 'Khoá', isDemo: true, isActive: false })
     const list = await listDemoAccounts(db)
     expect(list.map((u) => u.email)).toEqual(['demo@x.com'])
+  })
+})
+
+describe('chỉ admin được chỉnh sửa người khác', () => {
+  let db: DB
+  let fa: string
+  let managerId: string
+  let adminId: string
+  let staffId: string
+  // Người có nhóm quyền Người dùng nhưng không phải admin
+  const manager = () => ({ ...ctxOf(managerId, ['users', 'meters']), facilityIds: new Set([fa]) })
+  const admin = () => ctxOf(adminId, [], true)
+  beforeEach(async () => {
+    db = await createTestDb()
+    fa = (await db.insert(facilities).values({ code: 'A', name: 'A' }).returning())[0].id
+    managerId = crypto.randomUUID()
+    adminId = crypto.randomUUID()
+    staffId = crypto.randomUUID()
+    await db.insert(userProfiles).values([
+      { id: managerId, email: 'm@x.com', fullName: 'M' },
+      { id: adminId, email: 'admin@x.com', fullName: 'Admin', isAdmin: true },
+      { id: staffId, email: 'staff@x.com', fullName: 'Staff' },
+    ])
+  })
+
+  it('không phải admin thì không sửa, thêm, xoá người dùng, kể cả sửa chính mình', async () => {
+    const input = { fullName: 'X', facilityIds: [fa], permissions: ['meters'] as Permission[], isActive: true }
+    await expect(saveUserAccess(db, manager(), staffId, input)).rejects.toThrow(ForbiddenError)
+    await expect(saveUserAccess(db, manager(), managerId, input)).rejects.toThrow(ForbiddenError)
+    await expect(deleteUserProfile(db, manager(), staffId)).rejects.toThrow(ForbiddenError)
+    await expect(
+      createUserProfile(db, manager(), crypto.randomUUID(), {
+        email: 'n@x.com',
+        fullName: 'N',
+        facilityIds: [fa],
+        permissions: ['meters'],
+      }),
+    ).rejects.toThrow(ForbiddenError)
+  })
+
+  it('đặt mật khẩu: admin cho bất kỳ ai, người khác chỉ đổi của chính mình', async () => {
+    await expect(assertCanSetPassword(db, manager(), staffId)).rejects.toThrow(ForbiddenError)
+    await expect(assertCanSetPassword(db, manager(), adminId)).rejects.toThrow(ForbiddenError)
+    await expect(assertCanSetPassword(db, manager(), managerId)).resolves.toBeUndefined()
+    await expect(assertCanSetPassword(db, admin(), staffId)).resolves.toBeUndefined()
+    await expect(assertCanSetPassword(db, admin(), crypto.randomUUID())).rejects.toThrow(ValidationError)
+  })
+
+  it('admin tạo hồ sơ không cần mật khẩu và nhật ký không có mật khẩu', async () => {
+    const id = crypto.randomUUID()
+    await createUserProfile(db, admin(), id, {
+      email: 'new@x.com',
+      fullName: 'Mới',
+      facilityIds: [fa],
+      permissions: ['meters'],
+    })
+    const [log] = await db.select().from(auditLogs).where(eq(auditLogs.entityId, id))
+    expect(JSON.stringify(log.after)).not.toContain('password')
+    expect((await loadAccessContext(db, id))!.facilityIds).toEqual(new Set([fa]))
   })
 })

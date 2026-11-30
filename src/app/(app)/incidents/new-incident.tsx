@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation'
 import { db } from '@/db/client'
-import { assertCan, can } from '@/domain/access'
+import { assertCan, canView } from '@/domain/access'
 import { listContacts } from '@/modules/contacts'
 import { IncidentForm } from '@/modules/leasing/ui'
 import { listAssignees, listIncidents, getRoomDetail } from '@/modules/leasing'
@@ -29,7 +29,7 @@ export async function NewIncident({ sp, showHeading = true }: { sp: NewIncidentS
     listAssets(db, ctx, {}).catch(() => []),
     listIncidents(db, ctx, {}),
   ])
-  const contactOptions = can(ctx, 'contacts')
+  const contactOptions = canView(ctx, 'contacts')
     ? (await listContacts(db, ctx, {})).map((c) => ({ id: c.id, name: c.name, phone: c.phone, group: c.group }))
     : null
   const roomFacility = room ? (await getRoomDetail(db, ctx, room).catch(() => null))?.room.facilityId : undefined

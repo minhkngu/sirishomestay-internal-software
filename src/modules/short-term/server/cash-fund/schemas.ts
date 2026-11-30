@@ -81,6 +81,14 @@ export const createGuestCreditSchema = z.object({
   note: z.string().trim().max(500, 'Ghi chú tối đa 500 ký tự').default(''),
 })
 
+export const updateGuestCreditSchema = createGuestCreditSchema.pick({
+  guestName: true,
+  guestContact: true,
+  originalAmount: true,
+  occurredOn: true,
+  note: true,
+})
+
 export const applyGuestCreditSchema = z.object({
   kind: z.enum(GUEST_CREDIT_USAGE_KINDS),
   amount: positiveMoney,

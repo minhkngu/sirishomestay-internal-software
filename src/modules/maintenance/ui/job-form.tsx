@@ -12,6 +12,7 @@ import { Label } from '@/components/ui/label'
 import { todayVN } from '@/domain/dates'
 import { INTERVAL_UNIT_LABELS, SCHEDULE_MODE_LABELS, type IntervalUnit, type ScheduleMode } from '../domain/due-date'
 import { createJobAction, updateJobAction } from '../server/jobs/actions'
+import { ContactField, type ContactOption } from '@/modules/contacts/ui'
 import { Segmented } from './segmented'
 
 export type JobFormValue = {
@@ -24,6 +25,8 @@ export type JobFormValue = {
   scheduleMode: ScheduleMode
   anchorDate: string
   note: string
+  /** Người liên hệ phụ trách việc (id liên hệ). */
+  contactIds?: string[]
 }
 
 const MODE_HELP: Record<ScheduleMode, string> = {
@@ -37,6 +40,7 @@ export function JobFormDialog({
   rooms,
   initialFacilityId,
   initialRoomId,
+  contactOptions = null,
   open,
   onOpenChange,
 }: {
@@ -45,6 +49,8 @@ export function JobFormDialog({
   rooms: { id: string; code: string; facilityId: string }[]
   initialFacilityId?: string
   initialRoomId?: string
+  /** null: người dùng không có quyền Liên hệ, ẩn ô người liên hệ. */
+  contactOptions?: ContactOption[] | null
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
@@ -57,6 +63,7 @@ export function JobFormDialog({
   const [mode, setMode] = useState<ScheduleMode>(job?.scheduleMode ?? 'from_completion')
   const [anchor, setAnchor] = useState(job?.anchorDate ?? todayVN())
   const [note, setNote] = useState(job?.note ?? '')
+  const [contactIds, setContactIds] = useState<string[]>(job?.contactIds ?? [])
   const [error, setError] = useState<string | null>(null)
   const [pending, start] = useTransition()
   const roomOptions = rooms.filter((r) => r.facilityId === facilityId)
@@ -72,6 +79,7 @@ export function JobFormDialog({
         scheduleMode: mode,
         anchorDate: anchor,
         note,
+        ...(contactOptions ? { contactIds } : {}),
       }
       const r = job ? await updateJobAction(job.id, input) : await createJobAction(input)
       if (!r.ok) return void setError(r.error)
@@ -162,6 +170,18 @@ export function JobFormDialog({
           value={anchor}
           onValueChange={setAnchor}
         />
+        {contactOptions && (
+          <div className="space-y-1.5">
+            <span className="text-[13px] font-medium">Người liên hệ (thợ, nhà cung cấp)</span>
+            <ContactField
+              options={contactOptions}
+              value={contactIds}
+              onChange={setContactIds}
+              facilities={facilities}
+              label="Chọn người liên hệ"
+            />
+          </div>
+        )}
         <div className="space-y-1.5">
           <Label htmlFor="job-note">Ghi chú</Label>
           <Input id="job-note" value={note} onChange={(e) => setNote(e.target.value)} />

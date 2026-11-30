@@ -1,10 +1,11 @@
 'use client'
 
+import { RowDeleteButton } from '@/components/row-actions'
 import { DateField } from '@/components/date-field'
 import { useRouter } from 'next/navigation'
 import { useId, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
-import { Check, CheckCircle2, Layers, Plus, Trash2 } from 'lucide-react'
+import { Check, CheckCircle2, Layers, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { FormDialog } from '@/components/form-dialog'
 import { Input } from '@/components/ui/input'
@@ -1161,20 +1162,16 @@ export function InvoiceEditor(p: Props) {
                     </span>
                   </div>
                   <div className="col-span-3 flex h-9 items-center justify-end lg:col-span-1">
-                    <button
-                      type="button"
-                      disabled={(isLocked(l) && lines.some((x) => x.type === 'rent')) || isTransferIn(l) || sysRC(l)}
-                      onClick={() => setLines(lines.filter((_, j) => j !== i))}
-                      className="inline-flex size-7 items-center justify-center rounded-lg text-muted-foreground/60 transition-colors hover:bg-rose-50 hover:text-rose-600 disabled:pointer-events-none disabled:opacity-40"
-                      aria-label="Xoá dòng"
-                      title={
+                    <RowDeleteButton
+                      label="Xoá dòng"
+                      tooltip={
                         isTransferIn(l) || sysRC(l)
                           ? 'Dòng này không xoá được; hoàn tác chuyển phòng ở hợp đồng cũ để đổi'
                           : 'Xoá dòng'
                       }
-                    >
-                      <Trash2 className="size-3.5" />
-                    </button>
+                      disabled={(isLocked(l) && lines.some((x) => x.type === 'rent')) || isTransferIn(l) || sysRC(l)}
+                      onClick={() => setLines(lines.filter((_, j) => j !== i))}
+                    />
                   </div>
                 </div>
               )
@@ -1294,15 +1291,10 @@ export function InvoiceEditor(p: Props) {
                             />
                           </td>
                           <td className="p-2 text-center">
-                            <button
-                              type="button"
-                              title="Xoá dòng"
+                            <RowDeleteButton
+                              label="Xoá dòng"
                               onClick={() => setLines(lines.filter((_, j) => j !== i))}
-                              className="inline-flex size-7 items-center justify-center rounded-lg text-muted-foreground/60 transition-colors hover:bg-rose-50 hover:text-rose-600"
-                              aria-label="Xoá dòng"
-                            >
-                              <Trash2 className="size-3.5" />
-                            </button>
+                            />
                           </td>
                         </tr>
                       ))}

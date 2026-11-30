@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation'
 import { db } from '@/db/client'
-import { assertCan, canDelete } from '@/domain/access'
+import { canDelete, assertCanView } from '@/domain/access'
 import { todayVN } from '@/domain/dates'
 import { listCashbook, listExpenseDetails, listLeaseTargets } from '@/modules/cashbook'
 import { listFacilities, listRooms } from '@/modules/facilities'
@@ -10,7 +10,7 @@ import { CashbookList, type ExpenseDetail } from '@/modules/cashbook/ui'
 export default async function CashbookPage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
   const ctx = await getAccessContext()
   try {
-    assertCan(ctx, 'cashbook')
+    assertCanView(ctx, 'cashbook')
   } catch {
     notFound()
   }

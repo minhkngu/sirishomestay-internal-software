@@ -23,6 +23,7 @@ export {
   listIncidents,
   listIncidentLinks,
   incidentBoardExtras,
+  canDeleteIncident,
 } from './server/incidents/service'
 export {
   getInvoiceDetail,

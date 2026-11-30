@@ -45,4 +45,19 @@ describe('gắn liên hệ vào sự cố', () => {
     await deleteIncident(db, ctx, inc.id)
     expect(await listLinksOfContact(db, ctx, nam.id)).toHaveLength(0)
   })
+
+  it('hồ sơ liên hệ dùng chung chỉ hiện sự cố ở cơ sở người xem thuộc về', async () => {
+    const fb = (await db.insert(facilities).values({ code: 'B', name: 'B' }).returning())[0].id
+    const admin = { ...ctxOf([]), isAdmin: true }
+    const shared = await createContact(db, admin, { name: 'Anh Tư', phone: '0903112233', group: 'electrician' })
+    await createIncident(db, admin, { title: 'Sự cố toà A', facilityId: fa, contactIds: [shared.id] })
+    await createIncident(db, admin, { title: 'Sự cố toà B', facilityId: fb, contactIds: [shared.id] })
+    const titles = async (ctx: AccessContext) =>
+      (await listLinksOfContact(db, ctx, shared.id)).map((h) => h.info?.title)
+    expect(await titles(ctxOf([fa]))).toEqual(['Sự cố toà A'])
+    expect(await titles(ctxOf([fb]))).toEqual(['Sự cố toà B'])
+    expect((await titles(admin)).sort()).toEqual(['Sự cố toà A', 'Sự cố toà B'])
+    // Có quyền Liên hệ nhưng không có quyền Sự cố thì không thấy sự cố nào
+    expect(await titles({ ...ctxOf([fa]), permissions: new Set(['contacts']) })).toEqual([])
+  })
 })

@@ -1,5 +1,6 @@
 'use client'
 
+import { DetailDeleteButton, DetailEditButton } from '@/components/row-actions'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState, useTransition } from 'react'
@@ -152,23 +153,17 @@ export function ContactProfileDialog({
             </dl>
           )}
           <div className="flex flex-wrap justify-end gap-2 border-t border-border/70 pt-3">
-            <Button variant="outline" onClick={() => setEditing(true)}>
-              Sửa
-            </Button>
-            <Button variant="outline" onClick={archive} disabled={pending}>
-              {isActive ? 'Lưu trữ' : 'Bật lại'}
-            </Button>
+            <DetailEditButton onClick={() => setEditing(true)} />
             {canDelete && (
-              <Button
-                variant="outline"
-                className="text-destructive"
+              <DetailDeleteButton
                 disabled={linkCount > 0}
                 title={linkCount > 0 ? 'Đã gắn với công việc, hãy lưu trữ' : undefined}
                 onClick={() => setConfirmDelete(true)}
-              >
-                Xoá
-              </Button>
+              />
             )}
+            <Button size="sm" variant="outline" onClick={archive} disabled={pending}>
+              {isActive ? 'Lưu trữ' : 'Bật lại'}
+            </Button>
           </div>
         </div>
       </FormDialog>

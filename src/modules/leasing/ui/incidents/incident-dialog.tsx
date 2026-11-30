@@ -1,6 +1,5 @@
 'use client'
 
-import { X } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState, useTransition } from 'react'
 import { toast } from 'sonner'
@@ -8,6 +7,7 @@ import { ConfirmDialog } from '@/components/confirm-dialog'
 import { FormDialog } from '@/components/form-dialog'
 import { OptionSelect } from '@/components/option-select'
 import { PickerDialog, type PickerItem } from '@/components/picker-dialog'
+import { DetailDeleteButton, DetailEditButton, RowRemoveButton } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -23,10 +23,12 @@ import {
   deleteIncidentAction,
   getIncidentEditOptionsAction,
   getIncidentPeekAction,
-  setIncidentStatusAction,
   updateIncidentAction,
 } from '../../server/incidents/actions'
 import { ContactChip, ContactField, type ContactOption } from '@/modules/contacts/ui'
+import { useAdvanceIncident } from './receive-incident'
+import { HandlerKindField, type HandlerKind } from './handler-kind-field'
+import { HandlerSuggestions } from './handler-suggestions'
 import { IncidentPeek } from './incident-peek'
 
 type Data = {
@@ -105,6 +107,11 @@ export function IncidentDialog({
   const [editing, setEditing] = useState(startEditing)
   const [asking, setAsking] = useState(false)
   const [pending, start] = useTransition()
+  const advancing = useAdvanceIncident(() => {
+    toast.success('Đã cập nhật trạng thái')
+    void load()
+    router.refresh()
+  })
   // Ô sửa
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
@@ -119,6 +126,7 @@ export function IncidentDialog({
   const [assetId, setAssetId] = useState('')
   const [relatedIds, setRelatedIds] = useState<string[]>([])
   const [contactIds, setContactIds] = useState<string[]>([])
+  const [kindChoice, setKindChoice] = useState<HandlerKind | null>(null)
   const [pickingAsset, setPickingAsset] = useState(false)
   const [pickingLinks, setPickingLinks] = useState(false)
 
@@ -177,6 +185,8 @@ export function IncidentDialog({
   }, [editing, opts, id])
 
   const done = data?.status === 'done'
+  // Loại người xử lý: theo lựa chọn của người dùng, chưa chọn thì suy từ dữ liệu (chỉ có liên hệ → bên ngoài)
+  const kind: HandlerKind = kindChoice ?? (contactIds.length > 0 && !assigneeId ? 'external' : 'staff')
   const next = data ? NEXT[data.status] : undefined
   const rows: [string, string][] = data
     ? [
@@ -317,17 +327,7 @@ export function IncidentDialog({
                       {chosenAsset ? `${chosenAsset.code} · ${chosenAsset.name}` : (data.assetLabel ?? 'Chọn tài sản…')}
                     </span>
                   </Button>
-                  {assetId && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      aria-label="Bỏ tài sản"
-                      onClick={() => changeAsset('')}
-                    >
-                      <X className="size-4" />
-                    </Button>
-                  )}
+                  {assetId && <RowRemoveButton label="Bỏ tài sản" onClick={() => changeAsset('')} />}
                 </div>
               </div>
             </fieldset>
@@ -339,13 +339,49 @@ export function IncidentDialog({
               <Label htmlFor="ie-desc">Mô tả</Label>
               <Textarea id="ie-desc" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} />
             </div>
+            {!done && (
+              <HandlerSuggestions
+                title={title}
+                description={description}
+                staffIds={(opts?.assigneesByFacility[facilityId] ?? data.assignees).map((a) => a.id)}
+                contactIds={(opts?.contactOptions ?? []).map((c) => c.id)}
+                chosenStaffId={assigneeId}
+                chosenContactIds={contactIds}
+                onPickStaff={(id) => {
+                  setKindChoice('staff')
+                  setAssigneeId(id)
+                  setContactIds([])
+                }}
+                onPickContact={(id) => {
+                  setKindChoice('external')
+                  setAssigneeId('')
+                  setContactIds((c) => [...c, id])
+                }}
+              />
+            )}
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="ie-priority">Mức độ</Label>
                 <OptionSelect id="ie-priority" value={priority} onValueChange={setPriority} options={PRIORITIES} />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="ie-assignee">Người xử lý</Label>
+                <Label htmlFor="ie-cost">Chi phí (VND)</Label>
+                <MoneyInput id="ie-cost" placeholder="0" disabled={done} value={cost} onValueChange={setCost} />
+              </div>
+              <label className="flex items-center gap-2 self-end pb-2 text-sm">
+                <input type="checkbox" checked={charge} disabled={done} onChange={(e) => setCharge(e.target.checked)} />
+                Tính cho khách thuê
+              </label>
+            </div>
+            <HandlerKindField
+              kind={kind}
+              onKindChange={(k) => {
+                setKindChoice(k)
+                if (k === 'external') setAssigneeId('')
+                else setContactIds([])
+              }}
+              allowExternal={!!opts && opts.contactOptions.length > 0}
+              staff={
                 <OptionSelect
                   id="ie-assignee"
                   value={assigneeId}
@@ -358,28 +394,17 @@ export function IncidentDialog({
                     })),
                   ]}
                 />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="ie-cost">Chi phí (VND)</Label>
-                <MoneyInput id="ie-cost" placeholder="0" disabled={done} value={cost} onValueChange={setCost} />
-              </div>
-              <label className="flex items-center gap-2 self-end pb-2 text-sm">
-                <input type="checkbox" checked={charge} disabled={done} onChange={(e) => setCharge(e.target.checked)} />
-                Tính cho khách thuê
-              </label>
-            </div>
-            {opts && opts.contactOptions.length > 0 && (
-              <div className="space-y-1.5">
-                <span className="text-[13px] font-medium">Thợ, nhà cung cấp</span>
+              }
+              external={
                 <ContactField
-                  options={opts.contactOptions}
+                  options={opts?.contactOptions ?? []}
                   value={contactIds}
                   onChange={setContactIds}
-                  facilities={opts.facilities}
-                  label="Chọn người xử lý bên ngoài"
+                  facilities={opts?.facilities ?? []}
+                  label="Chọn thợ, nhà cung cấp"
                 />
-              </div>
-            )}
+              }
+            />
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[13px] font-medium">Sự cố cũ để tham khảo</span>
@@ -401,15 +426,10 @@ export function IncidentDialog({
                       className="inline-flex max-w-full items-center gap-1 rounded-lg border border-border/70 py-0.5 pl-2.5 pr-0.5 text-sm"
                     >
                       <span className="truncate">{l.title}</span>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-xs"
-                        aria-label={`Bỏ ${l.title}`}
+                      <RowRemoveButton
+                        label={`Bỏ ${l.title}`}
                         onClick={() => setRelatedIds((cur) => cur.filter((x) => x !== l.id))}
-                      >
-                        <X className="size-3.5" />
-                      </Button>
+                      />
                     </li>
                   ))}
                 </ul>
@@ -424,11 +444,8 @@ export function IncidentDialog({
                       <a href={`/api/files/${ph.id}`} target="_blank" rel="noreferrer" className="truncate underline">
                         {ph.name || `Ảnh ${i + 1}`}
                       </a>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-xs"
-                        aria-label={`Xoá ${ph.name || `ảnh ${i + 1}`}`}
+                      <RowRemoveButton
+                        label={`Xoá ${ph.name || `ảnh ${i + 1}`}`}
                         onClick={() =>
                           start(async () => {
                             const r = await deleteFileAction(ph.id)
@@ -436,9 +453,7 @@ export function IncidentDialog({
                             else await load()
                           })
                         }
-                      >
-                        <X className="size-3.5" />
-                      </Button>
+                      />
                     </li>
                   ))}
                 </ul>
@@ -530,30 +545,13 @@ export function IncidentDialog({
             </div>
             <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border/60 pt-3">
               <div className="flex flex-wrap gap-2">
-                {data.canDelete && (
-                  <Button type="button" variant="outline" disabled={pending} onClick={() => setAsking(true)}>
-                    Xoá
-                  </Button>
-                )}
-                <Button type="button" variant="outline" disabled={pending} onClick={() => setEditing(true)}>
-                  Sửa
-                </Button>
+                <DetailEditButton disabled={pending} onClick={() => setEditing(true)} />
+                {data.canDelete && <DetailDeleteButton disabled={pending} onClick={() => setAsking(true)} />}
                 {next && (
                   <Button
                     type="button"
-                    disabled={pending}
-                    onClick={() =>
-                      start(async () => {
-                        const r = await setIncidentStatusAction(data.id, next[0])
-                        if (!r.ok) {
-                          toast.error(r.error)
-                          return
-                        }
-                        toast.success(next[1] === 'Hoàn tất' ? 'Đã hoàn tất sự cố' : 'Đã nhận xử lý')
-                        await load()
-                        router.refresh()
-                      })
-                    }
+                    disabled={pending || advancing.pending}
+                    onClick={() => advancing.advance(data.id, next[0])}
                   >
                     {next[1]}
                   </Button>
@@ -563,6 +561,7 @@ export function IncidentDialog({
           </div>
         )}
       </FormDialog>
+      {advancing.dialog}
       {pickingAsset && (
         <PickerDialog
           open

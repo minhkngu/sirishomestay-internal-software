@@ -8,6 +8,7 @@ import {
   facilityScope,
   NotFoundError,
   type AccessContext,
+  assertCanView,
 } from '@/domain/access'
 import { ValidationError } from '@/domain/errors'
 import { recordAudit } from '@/modules/platform'
@@ -181,12 +182,12 @@ export async function updateTenant(db: DB, ctx: AccessContext, id: string, input
 export async function getTenant(db: DB, ctx: AccessContext, id: string): Promise<Tenant> {
   const [t] = await db.select().from(tenants).where(eq(tenants.id, id))
   if (!t) throw new NotFoundError()
-  assertCan(ctx, 'tenants', facilityKey(t.homeFacilityId))
+  assertCanView(ctx, 'tenants', facilityKey(t.homeFacilityId))
   return t
 }
 
 export async function listContractTenants(db: DB, ctx: AccessContext, limit: number | null) {
-  assertCan(ctx, 'contracts')
+  assertCanView(ctx, 'contracts')
   const scope = facilityScope(ctx)
   if (scope !== 'all' && !scope.length) return []
   const query = db
@@ -220,7 +221,7 @@ export async function searchTenants(
     offset?: number
   },
 ): Promise<Tenant[]> {
-  assertCan(ctx, 'tenants', opts.facilityId)
+  assertCanView(ctx, 'tenants', opts.facilityId)
   const conds = []
   const scope = facilityScope(ctx)
   if (scope !== 'all') {

@@ -15,7 +15,15 @@ export type ReminderKind =
   | 'photos_expiring'
   | 'housekeeping_tomorrow'
   | 'maintenance_due'
-export type ReminderItem = { label: string; sub: string; href: string; severity: Severity }
+/** `facilityId`, `roomId` để lọc theo toà, phòng ở trang Nhắc việc (không có phòng thì để trống). */
+export type ReminderItem = {
+  label: string
+  sub: string
+  href: string
+  severity: Severity
+  facilityId?: string
+  roomId?: string | null
+}
 export type Reminder = { kind: ReminderKind; title: string; count: number; href: string; items: ReminderItem[] }
 
 /** Dữ liệu thô đã gom theo cơ sở; hàm thuần lọc theo quyền/cơ sở và dựng thẻ nhắc việc. */
@@ -28,6 +36,7 @@ export type Snapshot = {
     total: number
     paid: number
     tenantName: string
+    roomId?: string | null
   }[]
   visas: { tenantId: string; name: string; facilityId: string; visaExpiry: string }[]
   leases: {
@@ -39,11 +48,26 @@ export type Snapshot = {
     endDate: string
     signStatus: string
     followedUp: boolean
+    roomId?: string
   }[]
   metersMissing: { roomId: string; roomCode: string; facilityId: string }[]
   facilities: { id: string; name: string; expectedInvoiceDay: number; leasesWithoutInvoice: number }[]
-  incidents: { id: string; title: string; facilityId: string; priority: string; status: string }[]
-  pendingDeposits: { entryId: string; leaseId: string | null; label: string; facilityId: string; amount: number }[]
+  incidents: {
+    id: string
+    title: string
+    facilityId: string
+    priority: string
+    status: string
+    roomId?: string | null
+  }[]
+  pendingDeposits: {
+    entryId: string
+    leaseId: string | null
+    label: string
+    facilityId: string
+    amount: number
+    roomId?: string | null
+  }[]
   photos: { facilityId: string; deleteAfter: string; name: string }[]
   housekeepingTomorrowUnnotified?: number
   maintenance?: {
@@ -51,12 +75,13 @@ export type Snapshot = {
     name: string
     facilityId: string
     roomCode: string | null
+    roomId?: string | null
     nextDueOn: string
     status: 'overdue' | 'soon'
   }[]
 }
 export type ReminderSettings = { visaWarningDays: number; contractWarningDays: number }
-export const MAX_ITEMS = 8
+export const MAX_ITEMS = 200
 
 const daysBetween = (a: string, b: string) =>
   Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000)
@@ -90,6 +115,8 @@ export function buildReminders(s: Snapshot, ctx: AccessContext, today: string, s
         sub: `Còn ${(i.total - i.paid).toLocaleString('vi-VN')} · hạn ${formatDateVN(i.dueDate)}`,
         href: `/invoices/${i.id}`,
         severity: 'danger' as const,
+        facilityId: i.facilityId,
+        roomId: i.roomId ?? null,
       })),
   )
   add(
@@ -104,6 +131,8 @@ export function buildReminders(s: Snapshot, ctx: AccessContext, today: string, s
         sub: `${facilityName(v.facilityId)} · ${formatDateVN(v.visaExpiry)}`,
         href: `/tenants/${v.tenantId}`,
         severity: daysBetween(today, v.visaExpiry) <= 0 ? ('danger' as const) : ('warning' as const),
+        facilityId: v.facilityId,
+        roomId: null,
       })),
   )
   add(
@@ -121,6 +150,8 @@ export function buildReminders(s: Snapshot, ctx: AccessContext, today: string, s
         sub: `${l.tenantName} · ${departureNote(l.endDate, today)}`,
         href: `/contracts/${l.id}`,
         severity: l.endDate <= today ? ('danger' as const) : ('warning' as const),
+        facilityId: l.facilityId,
+        roomId: l.roomId ?? null,
       })),
   )
   add(
@@ -134,6 +165,8 @@ export function buildReminders(s: Snapshot, ctx: AccessContext, today: string, s
         sub: l.tenantName,
         href: `/contracts/${l.id}`,
         severity: 'info' as const,
+        facilityId: l.facilityId,
+        roomId: l.roomId ?? null,
       })),
   )
   add(
@@ -147,6 +180,8 @@ export function buildReminders(s: Snapshot, ctx: AccessContext, today: string, s
         sub: facilityName(m.facilityId),
         href: '/meters',
         severity: 'warning' as const,
+        facilityId: m.facilityId,
+        roomId: m.roomId,
       })),
   )
   add(
@@ -162,6 +197,8 @@ export function buildReminders(s: Snapshot, ctx: AccessContext, today: string, s
         sub: `${f.leasesWithoutInvoice} hợp đồng chưa có hoá đơn tháng ${today.slice(5, 7)}`,
         href: '/invoices/generate',
         severity: 'warning' as const,
+        facilityId: f.id,
+        roomId: null,
       })),
   )
   add(
@@ -176,6 +213,8 @@ export function buildReminders(s: Snapshot, ctx: AccessContext, today: string, s
         sub: `${facilityName(i.facilityId)} · ${i.status === 'new' ? INCIDENT_STATUS_LABELS.new : INCIDENT_STATUS_LABELS.in_progress}`,
         href: `/incidents/${i.id}`,
         severity: i.priority === 'high' ? ('danger' as const) : ('info' as const),
+        facilityId: i.facilityId,
+        roomId: i.roomId ?? null,
       })),
   )
   add(
@@ -189,6 +228,8 @@ export function buildReminders(s: Snapshot, ctx: AccessContext, today: string, s
         sub: `${d.amount.toLocaleString('vi-VN')} đ`,
         href: d.leaseId ? `/contracts/${d.leaseId}` : '/contracts?view=deposits',
         severity: 'info' as const,
+        facilityId: d.facilityId,
+        roomId: d.roomId ?? null,
       })),
   )
   add(
@@ -203,6 +244,8 @@ export function buildReminders(s: Snapshot, ctx: AccessContext, today: string, s
             sub: `${facilityName(p.facilityId)} · xoá ${formatDateVN(p.deleteAfter)}`,
             href: '/settings',
             severity: 'warning' as const,
+            facilityId: p.facilityId,
+            roomId: null,
           }))
       : [],
   )
@@ -222,6 +265,8 @@ export function buildReminders(s: Snapshot, ctx: AccessContext, today: string, s
         }`,
         href: `/maintenance?open=${m.jobId}`,
         severity: m.status === 'overdue' ? ('danger' as const) : ('warning' as const),
+        facilityId: m.facilityId,
+        roomId: m.roomId ?? null,
       })),
   )
   if ((s.housekeepingTomorrowUnnotified ?? 0) > 0 && (can(ctx, 'housekeeping') || can(ctx, 'short_term_guests'))) {

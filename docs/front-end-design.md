@@ -205,7 +205,7 @@ Kết quả mong muốn:
 ## Mục tiêu
 
 1. Admin đặt mật khẩu khi tạo người dùng và khi đặt lại mật khẩu.
-2. Mỗi trang trên menu có một quyền "Dùng". Những trang có thao tác xoá có thêm quyền "Xoá" riêng.
+2. Mỗi trang trên menu có quyền "Xem" (chỉ xem) và quyền "Sửa" (trước đây là "Dùng", đã gồm Xem). Những trang có thao tác xoá có thêm quyền "Xoá" riêng.
 3. Form quyền xếp theo các khối của menu: Khách dài hạn, Khách ngắn hạn, Hệ thống.
 4. Vai trò Admin có sẵn: mọi quyền luôn được tick, thấy mọi cơ sở.
 5. Admin tạo, sửa và xoá được các vai trò mẫu. Khi thêm hoặc sửa nhân viên, chọn vai trò thì quyền được tick sẵn, sau đó vẫn chỉnh lẻ được.
@@ -400,3 +400,15 @@ Test cần thêm:
 4. Ai có `users` thì quản lý được vai trò. Người có `users` nhưng không phải admin thì không cấp được vai trò Admin, và chỉ cấp được những quyền chính mình đang có. Như vậy họ không tự nâng quyền được.
 5. Admin không đổi được mật khẩu của chính mình ở đây. Việc này làm qua Supabase, vì nằm ngoài phạm vi lần này.
 6. Gỡ phiếu thu "nhập nhầm" ở trang Thu chi dùng quyền Xoá của Hoá đơn.
+
+## Nút thao tác trên dòng
+
+Mọi danh sách dùng chung một kiểu (`src/components/row-actions.tsx`), không tự dựng nút Sửa, Xoá riêng:
+
+- **Vị trí:** cột cuối của dòng, canh sát phải. Không đặt thao tác ở cột đầu.
+- **Thứ tự:** việc chính bằng chữ (`RowPrimaryButton`: Thối tiền, Ghi đã làm, Nhận xử lý, Duyệt, Thu tiền…) trước, rồi menu ⋯ (`RowMoreMenu`) gom các việc phụ (nhân bản, lưu trữ, thanh lý…), rồi biểu tượng **Sửa**, rồi biểu tượng **Xoá** ở ngoài cùng. Không dùng biểu tượng riêng cho việc chính.
+- **Hình thức:** Sửa và Xoá luôn là biểu tượng ghost cỡ `icon-sm` (`RowEditButton`, `RowDeleteButton`, hoặc `RowEditLink` khi sửa ở route riêng), có `aria-label` và tooltip. Xoá chỉ đỏ khi rê chuột. Nút chữ chỉ dành cho việc chính của dòng.
+- **Trong popup hoặc trang chi tiết:** nút chữ không biểu tượng, dùng `DetailEditButton` rồi `DetailDeleteButton` (viền và chữ đỏ nhạt), việc chính (nếu có) sau cùng.
+- **Gỡ một mục khỏi danh sách đang chọn** (tài sản đã chọn, ảnh, người ở, sự cố tham khảo): `RowRemoveButton` (dấu X). Không dùng cho xoá dữ liệu thật.
+- Test `tests/unit/architecture/row-actions.test.ts` chặn việc tự dựng các nút này.
+- Xoá luôn qua `ConfirmDialog`, không dùng `window.confirm`.

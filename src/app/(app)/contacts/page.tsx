@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation'
 import { PageHeader } from '@/components/list/page-header'
 import { db } from '@/db/client'
-import { assertCan, canDelete } from '@/domain/access'
+import { canDelete, assertCanView } from '@/domain/access'
 import { addDays, todayVN } from '@/domain/dates'
 import { listContacts } from '@/modules/contacts'
 import { ContactList } from '@/modules/contacts/ui'
@@ -11,7 +11,7 @@ import { getAccessContext } from '@/modules/platform'
 export default async function ContactsPage() {
   const ctx = await getAccessContext()
   try {
-    assertCan(ctx, 'contacts')
+    assertCanView(ctx, 'contacts')
   } catch {
     notFound()
   }

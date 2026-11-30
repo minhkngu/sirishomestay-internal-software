@@ -10,6 +10,7 @@ import {
   listContactLinks,
   listContacts,
   listLinksOfContact,
+  registerContactEntityResolver,
   setContactLinks,
 } from '@/modules/contacts'
 import { createTestDb } from '../helpers/db'
@@ -31,9 +32,24 @@ describe('liên hệ', () => {
     db = await createTestDb()
     const [fac] = await db.insert(facilities).values({ code: 'TD', name: 'Thảo Điền' }).returning()
     facilityId = fac.id
+    // Test này không nạp module sự cố nên đăng ký giả: coi mọi sự cố đều xem được
+    registerContactEntityResolver(
+      'incident',
+      async (_db, ids) => new Map(ids.map((id) => [id, { title: id, sub: '', href: '' }])),
+    )
   })
 
   const input = { name: 'Anh Tư', phone: '0903112233', group: 'electrician' }
+
+  it('quyền Xem chỉ xem được: tạo, sửa, xoá bị chặn', async () => {
+    const editor = context(['contacts'])
+    const created = await createContact(db, editor, input)
+    const viewer = context(['contacts_view'])
+    expect((await listContacts(db, viewer, {})).map((c) => c.name)).toEqual(['Anh Tư'])
+    await expect(createContact(db, viewer, input)).rejects.toThrow(ForbiddenError)
+    await expect(archiveContact(db, viewer, created.id, true)).rejects.toThrow(ForbiddenError)
+    await expect(listContacts(db, context([]), {})).rejects.toThrow(ForbiddenError)
+  })
 
   it('tạo rồi lọc theo tên và theo số điện thoại', async () => {
     const ctx = context(['contacts'])

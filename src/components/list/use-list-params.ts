@@ -28,6 +28,23 @@ export function useFacilitySelection(allowedIds: string[]): string[] {
   return useMemo(() => parseFacilityFilter(raw ?? undefined).filter((id) => allowedIds.includes(id)), [raw, allowedIds])
 }
 
+/** Danh sách phòng đang chọn trên URL (tham số `phong`), bỏ id không thuộc quyền. */
+export function useRoomSelection(allowedIds: string[]): string[] {
+  const raw = useListParam('phong')
+  return useMemo(() => parseFacilityFilter(raw ?? undefined).filter((id) => allowedIds.includes(id)), [raw, allowedIds])
+}
+
+/** Dòng có khớp bộ lọc toà, phòng không. Chưa chọn gì thì khớp mọi dòng; chọn phòng thì dòng phải có phòng đó. */
+export function matchesPlace(
+  toa: string[],
+  phong: string[],
+  place: { facilityId: string | null; roomId: string | null },
+): boolean {
+  if (toa.length && (!place.facilityId || !toa.includes(place.facilityId))) return false
+  if (phong.length && (!place.roomId || !phong.includes(place.roomId))) return false
+  return true
+}
+
 export type PagerProps = {
   total: number
   page: number

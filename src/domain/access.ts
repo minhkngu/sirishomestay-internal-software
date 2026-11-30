@@ -32,7 +32,26 @@ export const DELETE_PERMISSIONS = [
   'short_term_cash_delete',
 ] as const
 export type DeletePermission = (typeof DELETE_PERMISSIONS)[number]
-export const PERMISSIONS = [...USE_PERMISSIONS, ...DELETE_PERMISSIONS] as const
+/** Quyền Xem (chỉ xem, lấy thông tin): có quyền Sửa của cùng mục thì đã gồm quyền Xem. */
+export const VIEW_PERMISSIONS = [
+  'tenants_view',
+  'contracts_view',
+  'meters_view',
+  'invoices_view',
+  'cashbook_view',
+  'assets_view',
+  'incidents_view',
+  'contacts_view',
+  'maintenance_view',
+  'short_term_guests_view',
+  'housekeeping_view',
+  'short_term_cash_view',
+  'users_view',
+  'templates_view',
+  'settings_view',
+] as const
+export type ViewPermission = (typeof VIEW_PERMISSIONS)[number]
+export const PERMISSIONS = [...USE_PERMISSIONS, ...VIEW_PERMISSIONS, ...DELETE_PERMISSIONS] as const
 export type Permission = (typeof PERMISSIONS)[number]
 export const DELETE_PERMISSION_OF: Partial<Record<UsePermission, DeletePermission>> = {
   tenants: 'tenants_delete',
@@ -46,6 +65,23 @@ export const DELETE_PERMISSION_OF: Partial<Record<UsePermission, DeletePermissio
   short_term_guests: 'short_term_guests_delete',
   housekeeping: 'housekeeping_delete',
   short_term_cash: 'short_term_cash_delete',
+}
+export const VIEW_PERMISSION_OF: Partial<Record<UsePermission, ViewPermission>> = {
+  tenants: 'tenants_view',
+  contracts: 'contracts_view',
+  meters: 'meters_view',
+  invoices: 'invoices_view',
+  cashbook: 'cashbook_view',
+  assets: 'assets_view',
+  incidents: 'incidents_view',
+  contacts: 'contacts_view',
+  maintenance: 'maintenance_view',
+  short_term_guests: 'short_term_guests_view',
+  housekeeping: 'housekeeping_view',
+  short_term_cash: 'short_term_cash_view',
+  users: 'users_view',
+  templates: 'templates_view',
+  settings: 'settings_view',
 }
 export const PERMISSION_GROUPS: {
   section: 'long_term' | 'assets_incidents' | 'short_term' | 'system'
@@ -83,6 +119,21 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   import: 'Nhập dữ liệu',
   settings: 'Cài đặt',
   audit: 'Nhật ký',
+  tenants_view: 'Xem khách thuê',
+  contracts_view: 'Xem hợp đồng',
+  meters_view: 'Xem chỉ số',
+  invoices_view: 'Xem hoá đơn',
+  cashbook_view: 'Xem thu chi',
+  assets_view: 'Xem tài sản',
+  incidents_view: 'Xem sự cố',
+  contacts_view: 'Xem liên hệ',
+  maintenance_view: 'Xem bảo trì định kỳ',
+  short_term_guests_view: 'Xem khách ngắn hạn',
+  housekeeping_view: 'Xem dọn phòng',
+  short_term_cash_view: 'Xem quỹ tiền mặt',
+  users_view: 'Xem người dùng',
+  templates_view: 'Xem mẫu giấy tờ',
+  settings_view: 'Xem cài đặt',
   tenants_delete: 'Xoá khách thuê',
   contracts_delete: 'Xoá hợp đồng',
   meters_delete: 'Xoá chỉ số',
@@ -123,6 +174,25 @@ export function can(ctx: AccessContext, perm: Permission, facilityId?: string): 
   if (ctx.isAdmin) return true
   if (!ctx.permissions.has(perm)) return false
   return facilityId === undefined || ctx.facilityIds.has(facilityId)
+}
+
+/** Xem được: có quyền Xem hoặc quyền Sửa của mục đó (quyền Sửa đã gồm Xem). Ghi dữ liệu vẫn dùng `can` / `assertCan`. */
+export function canView(ctx: AccessContext, perm: UsePermission, facilityId?: string): boolean {
+  if (can(ctx, perm, facilityId)) return true
+  const view = VIEW_PERMISSION_OF[perm]
+  return view !== undefined && can(ctx, view, facilityId)
+}
+
+export function assertCanView(ctx: AccessContext, perm: UsePermission, facilityId?: string): void {
+  if (facilityId !== undefined && !inScope(ctx, facilityId)) throw new NotFoundError()
+  if (!canView(ctx, perm, facilityId)) throw new ForbiddenError()
+}
+
+/** Quyền người dùng có trong nhóm, tính cả quyền Xem được suy ra từ quyền Sửa. Dùng khi kiểm tra có được cấp quyền đó cho người khác không. */
+export function holdsPermission(ctx: AccessContext, perm: Permission): boolean {
+  if (ctx.isAdmin || ctx.permissions.has(perm)) return true
+  const use = (Object.keys(VIEW_PERMISSION_OF) as UsePermission[]).find((u) => VIEW_PERMISSION_OF[u] === perm)
+  return use !== undefined && ctx.permissions.has(use)
 }
 
 /** Ném NotFoundError khi cơ sở ngoài phạm vi (không lộ sự tồn tại), ForbiddenError khi thiếu nhóm quyền. */

@@ -4,8 +4,11 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useMemo, useState } from 'react'
 import { Search } from 'lucide-react'
+import { toast } from 'sonner'
+import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Pager } from '@/components/list/pager'
 import { usePager } from '@/components/list/use-list-params'
+import { RowDeleteButton, RowEditButton } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -13,6 +16,8 @@ import { cn } from '@/lib/utils'
 import { formatVND } from '@/domain/money'
 import { ASSET_CONDITION, ASSET_STATE_OPTIONS, ASSET_STATUS_LABELS } from '@/domain/asset-labels'
 import { removeDiacritics } from '@/domain/text'
+import { deleteAssetAction } from '../server/assets/actions'
+import { AssetEditDialog } from './asset-edit-dialog'
 import { LocationFilters } from './location-filters'
 import { MoveDialog } from './move-dialog'
 import type { TreeFacility } from './location-types'
@@ -54,6 +59,7 @@ export function AssetTable({
   location,
   onFacilityChange,
   onLocationChange,
+  deletableIds = [],
 }: {
   assets: AssetRow[]
   facilities: TreeFacility[]
@@ -61,8 +67,12 @@ export function AssetTable({
   location: string
   onFacilityChange: (value: string) => void
   onLocationChange: (value: string) => void
+  /** Tài sản người dùng có quyền Xoá (theo cơ sở). */
+  deletableIds?: string[]
 }) {
   const router = useRouter()
+  const [editing, setEditing] = useState<AssetRow | null>(null)
+  const [deleting, setDeleting] = useState<AssetRow | null>(null)
   const [q, setQ] = useState('')
   const [state, setState] = useState('')
   const [checked, setChecked] = useState<string[]>([])
@@ -196,6 +206,7 @@ export function AssetTable({
                 <th className="px-3 py-2.5">Vị trí</th>
                 <th className="px-3 py-2.5">Tình trạng</th>
                 <th className="px-3 py-2.5 text-right">Giá trị</th>
+                <th className="w-24 px-3 py-2.5" />
               </tr>
             </thead>
             <tbody>
@@ -230,12 +241,18 @@ export function AssetTable({
                     <td className="col-start-3 row-start-1 text-right font-medium tabular-nums lg:col-auto lg:row-auto lg:px-3 lg:py-3">
                       {formatVND(a.value)}
                     </td>
+                    <td className="col-span-3 col-start-1 flex justify-end gap-1 lg:col-auto lg:table-cell lg:px-3 lg:py-3 lg:text-right">
+                      <RowEditButton label={`Sửa ${a.code}`} onClick={() => setEditing(a)} />
+                      {deletableIds.includes(a.id) && (
+                        <RowDeleteButton label={`Xoá ${a.code}`} onClick={() => setDeleting(a)} />
+                      )}
+                    </td>
                   </tr>
                 )
               })}
               {shown.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-4 py-12 text-center text-sm text-muted-foreground">
+                  <td colSpan={7} className="px-4 py-12 text-center text-sm text-muted-foreground">
                     Không có tài sản phù hợp với bộ lọc.
                   </td>
                 </tr>
@@ -247,6 +264,23 @@ export function AssetTable({
         <Pager {...pager} />
       </div>
 
+      {editing && <AssetEditDialog asset={editing} onClose={() => setEditing(null)} />}
+      <ConfirmDialog
+        open={!!deleting}
+        onOpenChange={(o) => !o && setDeleting(null)}
+        title={`Xoá tài sản ${deleting?.code ?? ''}?`}
+        description="Chỉ xoá được tài sản chưa có lịch sử sử dụng. Đã có lịch sử thì hãy chuyển sang trạng thái Đã thanh lý."
+        confirmLabel="Xoá"
+        destructive
+        onConfirm={async () => {
+          if (!deleting) return
+          const r = await deleteAssetAction(deleting.id)
+          if (!r.ok) return void toast.error(r.error)
+          toast.success('Đã xoá tài sản')
+          setDeleting(null)
+          router.refresh()
+        }}
+      />
       {moving && oneFacility && (
         <MoveDialog
           facility={facilities.find((f) => f.id === chosen[0].facilityId)!}

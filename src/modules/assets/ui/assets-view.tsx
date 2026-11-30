@@ -43,7 +43,19 @@ function SummaryCell({
   )
 }
 
-export function AssetsView({ tree, assets, stock }: { tree: TreeFacility[]; assets: AssetRow[]; stock: StockRow[] }) {
+export function AssetsView({
+  tree,
+  assets,
+  stock,
+  deletableAssetIds = [],
+  deletableStockIds = [],
+}: {
+  tree: TreeFacility[]
+  assets: AssetRow[]
+  stock: StockRow[]
+  deletableAssetIds?: string[]
+  deletableStockIds?: string[]
+}) {
   const [facilityId, setFacility] = useState('')
   const [location, setLocation] = useState('')
 
@@ -144,6 +156,7 @@ export function AssetsView({ tree, assets, stock }: { tree: TreeFacility[]; asse
             setLocation('')
           }}
           onLocationChange={setLocation}
+          deletableIds={deletableAssetIds}
         />
       ) : (
         <StockTable
@@ -156,6 +169,7 @@ export function AssetsView({ tree, assets, stock }: { tree: TreeFacility[]; asse
             setLocation('')
           }}
           onLocationChange={setLocation}
+          deletableItemIds={deletableStockIds}
         />
       )}
     </div>

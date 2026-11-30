@@ -12,6 +12,12 @@ export const createPurchaseSchema = z.object({
   note: z.string().trim().default(''),
 })
 
+export const updatePurchaseSchema = createPurchaseSchema
+  .pick({ name: true, category: true, expectedPrice: true })
+  .extend({
+    contactIds: z.array(z.string().uuid()).max(20).optional(),
+  })
+
 export const spendSchema = z.object({
   assetId: z.string().uuid(),
   purchaseKind: z.enum(['deposit', 'payment']),

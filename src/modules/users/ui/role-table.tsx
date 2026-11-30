@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
+import { RowActions, RowDeleteButton, RowEditButton } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
 import type { RoleRow } from '../server/roles/service'
 import { deleteRoleAction } from '../server/roles/actions'
@@ -51,16 +52,20 @@ export function RoleTable({ roles }: { roles: RoleRow[] }) {
                 <td className="px-3.5 py-2.5 tabular-nums">{r.isSystem ? 'Tất cả' : r.permissions.length}</td>
                 <td className="px-3.5 py-2.5 tabular-nums">{r.userCount}</td>
                 <td className="px-3.5 py-2.5">
-                  <div className="flex justify-end gap-1.5">
-                    <Button size="sm" variant="outline" onClick={() => setEditing(r)}>
-                      {r.isSystem ? 'Xem' : 'Sửa'}
-                    </Button>
+                  <RowActions>
+                    <RowEditButton
+                      label={`${r.isSystem ? 'Xem' : 'Sửa'} vai trò ${r.name}`}
+                      tooltip={r.isSystem ? 'Xem' : 'Sửa'}
+                      onClick={() => setEditing(r)}
+                    />
                     {!r.isSystem && (
-                      <Button size="sm" variant="outline" disabled={pending} onClick={() => setDeleting(r)}>
-                        Xoá
-                      </Button>
+                      <RowDeleteButton
+                        label={`Xoá vai trò ${r.name}`}
+                        disabled={pending}
+                        onClick={() => setDeleting(r)}
+                      />
                     )}
-                  </div>
+                  </RowActions>
                 </td>
               </tr>
             ))}

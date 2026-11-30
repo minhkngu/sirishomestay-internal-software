@@ -22,7 +22,7 @@ import {
   Wrench,
   type LucideIcon,
 } from 'lucide-react'
-import type { Permission } from '@/domain/access'
+import type { UsePermission } from '@/domain/access'
 
 export type NavSection = 'general' | 'long_term' | 'assets_incidents' | 'short_term' | 'system'
 
@@ -41,7 +41,7 @@ export type NavItem = {
   label: string
   icon: LucideIcon
   section: NavSection
-  requires?: Permission | Permission[]
+  requires?: UsePermission | UsePermission[]
 }
 
 export const NAV_ITEMS: NavItem[] = [

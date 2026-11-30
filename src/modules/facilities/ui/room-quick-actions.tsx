@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
+import { RowActions, RowDeleteButton, RowEditButton, RowPrimaryButton } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import {
@@ -87,22 +88,16 @@ export function RoomQuickActions({
   return (
     <>
       {presentation === 'row' ? (
-        <div className="flex flex-nowrap items-center justify-end gap-1.5">
-          <Button variant="outline" size="xs" disabled={pending} onClick={openEdit}>
-            Sửa
-          </Button>
-          <Button
-            variant="outline"
-            size="xs"
-            disabled={pending}
+        <RowActions>
+          <RowPrimaryButton
             onClick={() => (isActive ? setAsk('stop') : run(() => setRoomActiveAction(id, true)))}
+            disabled={pending}
           >
             {isActive ? 'Ngừng' : 'Dùng lại'}
-          </Button>
-          <Button variant="destructive" size="xs" disabled={pending} onClick={() => setAsk('delete')}>
-            Xoá
-          </Button>
-        </div>
+          </RowPrimaryButton>
+          <RowEditButton label={`Sửa phòng ${code}`} disabled={pending} onClick={openEdit} />
+          <RowDeleteButton label={`Xoá phòng ${code}`} disabled={pending} onClick={() => setAsk('delete')} />
+        </RowActions>
       ) : (
         <DropdownMenu>
           <DropdownMenuTrigger

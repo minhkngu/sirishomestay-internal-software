@@ -20,6 +20,7 @@ import {
   updateCashCategory,
   updateCashTransaction,
   applyGuestCredit,
+  updateGuestCredit,
 } from '@/modules/short-term/server/cash-fund/service'
 import { createTestDb } from '../helpers/db'
 
@@ -366,5 +367,22 @@ describe('short-term cash fund integration', () => {
     await undoReturnCashChange(db, adminCtx(), tx.id)
     credits = await listGuestCredits(db, staffCtx([f1]))
     expect(credits.some((c) => c.id === ret.changeReturnCreditId)).toBe(false)
+  })
+
+  it('sửa khoản tiền dư: không cho số tiền nhỏ hơn phần đã dùng', async () => {
+    const c = await createGuestCredit(db, staffCtx([f1]), {
+      guestName: 'Chị Hoa',
+      guestContact: '0901234567',
+      source: 'bank_transfer',
+      originalAmount: 300_000,
+      occurredOn: '2026-11-28',
+    })
+    await applyGuestCredit(db, staffCtx([f1]), c.id, { kind: 'apply', amount: 120_000, usedOn: '2026-11-28' })
+    const base = { guestName: 'Chị Hoa B', guestContact: '', occurredOn: '2026-11-29', note: 'Đã sửa' }
+    await expect(updateGuestCredit(db, staffCtx([f1]), c.id, { ...base, originalAmount: 100_000 })).rejects.toThrow(
+      ValidationError,
+    )
+    const row = await updateGuestCredit(db, staffCtx([f1]), c.id, { ...base, originalAmount: 250_000 })
+    expect(row).toMatchObject({ guestName: 'Chị Hoa B', originalAmount: 250_000, occurredOn: '2026-11-29' })
   })
 })

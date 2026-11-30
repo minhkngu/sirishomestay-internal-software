@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation'
 import { db } from '@/db/client'
-import { can, canDelete } from '@/domain/access'
+import { can, canDelete, canView } from '@/domain/access'
 import { todayVN } from '@/domain/dates'
 import { listFacilities, listRooms } from '@/modules/facilities'
 import { getAccessContext } from '@/modules/platform'
@@ -13,7 +13,7 @@ export default async function HousekeepingRoutePage({
   searchParams: Promise<{ month?: string; tab?: string }>
 }) {
   const ctx = await getAccessContext()
-  if (!can(ctx, 'housekeeping') && !can(ctx, 'short_term_guests')) {
+  if (!canView(ctx, 'housekeeping') && !canView(ctx, 'short_term_guests')) {
     notFound()
   }
 

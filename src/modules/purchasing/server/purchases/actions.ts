@@ -15,6 +15,7 @@ import {
   receivePurchase,
   setPurchaseContacts,
   spendOnPurchase,
+  updatePurchase,
   updatePurchaseSpend,
 } from './service'
 
@@ -99,4 +100,13 @@ export async function deletePurchaseAction(assetId: string) {
 export async function getPurchaseDetailAction(assetId: string) {
   const ctx = await getAccessContext()
   return toActionResult(() => getPurchaseDetail(db, ctx, assetId))
+}
+
+export async function updatePurchaseAction(assetId: string, input: unknown) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    await updatePurchase(db, ctx, assetId, input)
+    refresh()
+    return {}
+  })
 }

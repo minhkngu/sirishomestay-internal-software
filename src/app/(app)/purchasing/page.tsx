@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation'
 import { PageHeader } from '@/components/list/page-header'
 import { db } from '@/db/client'
-import { assertCan, can, canDelete } from '@/domain/access'
+import { canDelete, assertCanView, canView } from '@/domain/access'
 import { listContacts } from '@/modules/contacts'
 import { listFacilities, listRooms } from '@/modules/facilities'
 import { getAccessContext } from '@/modules/platform'
@@ -11,7 +11,7 @@ import { PurchaseList } from '@/modules/purchasing/ui'
 export default async function PurchasingPage({ searchParams }: { searchParams: Promise<{ open?: string }> }) {
   const ctx = await getAccessContext()
   try {
-    assertCan(ctx, 'assets')
+    assertCanView(ctx, 'assets')
   } catch {
     notFound()
   }
@@ -20,7 +20,7 @@ export default async function PurchasingPage({ searchParams }: { searchParams: P
     listPurchases(db, ctx, {}),
     listFacilities(db, ctx),
     listRooms(db, ctx, {}),
-    can(ctx, 'contacts') ? listContacts(db, ctx, {}) : Promise.resolve(null),
+    canView(ctx, 'contacts') ? listContacts(db, ctx, {}) : Promise.resolve(null),
   ])
   return (
     <div className="space-y-4">

@@ -8,7 +8,10 @@ const allowedPermissions = sql`array[
   'short_term_guests','housekeeping','short_term_cash','users','templates','import','settings',
   'audit','tenants_delete','contracts_delete','meters_delete','invoices_delete','cashbook_delete',
   'assets_delete','contacts_delete','maintenance_delete',
-  'short_term_guests_delete','housekeeping_delete','short_term_cash_delete'
+  'short_term_guests_delete','housekeeping_delete','short_term_cash_delete',
+  'tenants_view','contracts_view','meters_view','invoices_view','cashbook_view','assets_view',
+  'incidents_view','contacts_view','maintenance_view','short_term_guests_view','housekeeping_view',
+  'short_term_cash_view','users_view','templates_view','settings_view'
 ]::text[]`
 
 export const roles = pgTable(

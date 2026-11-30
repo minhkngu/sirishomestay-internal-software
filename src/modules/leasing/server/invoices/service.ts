@@ -22,7 +22,7 @@ import {
   tenants,
 } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, assertCanDelete, canDelete, type AccessContext } from '@/domain/access'
+import { assertCan, assertCanDelete, canDelete, type AccessContext, assertCanView, canView } from '@/domain/access'
 import { syncDepositWithInvoice } from './deposit-sync'
 import { computeDueDate } from '../../domain/due-date'
 import { depositHeld } from '@/domain/cashbook'
@@ -88,10 +88,11 @@ function parse<T>(schema: z.ZodType<T>, input: unknown): T {
   return r.data
 }
 type InvoiceRow = typeof invoices.$inferSelect
-async function getInvoice(db: Pick<DB, 'select'>, ctx: AccessContext, id: string): Promise<InvoiceRow> {
+/** Mặc định kiểm quyền Sửa (dùng cho mọi thao tác ghi); chỉ hàm đọc mới truyền `view` để chấp nhận quyền Xem. */
+async function getInvoice(db: Pick<DB, 'select'>, ctx: AccessContext, id: string, view = false): Promise<InvoiceRow> {
   const [row] = await db.select().from(invoices).where(eq(invoices.id, id))
   if (!row) throw new NotFoundError()
-  assertCan(ctx, 'invoices', row.facilityId)
+  ;(view ? assertCanView : assertCan)(ctx, 'invoices', row.facilityId)
   return row
 }
 /** Nạp hợp đồng ở trạng thái gốc (giá, cọc, phí, người ở không đổi theo phụ lục) cùng phụ lục, một lượt cho nhiều hợp đồng. */
@@ -2120,7 +2121,7 @@ export async function removePayment(db: DB, ctx: AccessContext, paymentId: strin
 export async function previewPaymentRemoval(db: DB, ctx: AccessContext, paymentId: string) {
   const [row] = await db.select().from(payments).where(eq(payments.id, paymentId))
   if (!row) throw new NotFoundError()
-  const inv = await getInvoice(db, ctx, row.invoiceId)
+  const inv = await getInvoice(db, ctx, row.invoiceId, true)
   const [lease] = await db.select({ tenantId: leases.tenantId }).from(leases).where(eq(leases.id, inv.leaseId))
   const [deposit] = await db
     .select({ id: invoiceLines.id })
@@ -2155,7 +2156,7 @@ export async function listInvoices(
     : requested?.length
       ? requested.filter((id) => !scope || scope.includes(id))
       : scope
-  if (input.facilityId) assertCan(ctx, 'invoices', input.facilityId)
+  if (input.facilityId) assertCanView(ctx, 'invoices', input.facilityId)
   // Một truy vấn: tổng dòng và tổng đã thu tính bằng truy vấn con, không cộng dồn thêm lượt đi về DB
   const rows = await db
     .select({
@@ -2178,9 +2179,7 @@ export async function listInvoices(
       ),
     )
     .orderBy(desc(invoices.createdAt), asc(invoices.code))
-  const allowed = rows.filter(
-    (r) => ctx.isAdmin || (ctx.permissions.has('invoices') && ctx.facilityIds.has(r.inv.facilityId)),
-  )
+  const allowed = rows.filter((r) => canView(ctx, 'invoices', r.inv.facilityId))
   const today = todayVN()
   const out = allowed.map((r) => ({
     ...r.inv,
@@ -2210,9 +2209,7 @@ export async function tenantBalance(db: DB, ctx: AccessContext, tenantId: string
     .from(invoices)
     .innerJoin(leases, eq(leases.id, invoices.leaseId))
     .where(and(eq(leases.tenantId, tenantId), eq(invoices.status, 'approved')))
-  const ids = rows
-    .filter((r) => ctx.isAdmin || (ctx.permissions.has('invoices') && ctx.facilityIds.has(r.facilityId)))
-    .map((r) => r.id)
+  const ids = rows.filter((r) => canView(ctx, 'invoices', r.facilityId)).map((r) => r.id)
   if (!ids.length) {
     const [t] = await db.select({ id: tenants.id }).from(tenants).where(eq(tenants.id, tenantId))
     if (!t) throw new NotFoundError()
@@ -2243,7 +2240,7 @@ export async function exportReceipt(
 registerPdfLoader('receipt', async (db, ctx, id) => {
   const [p] = await db.select().from(payments).where(eq(payments.id, id))
   if (!p) throw new NotFoundError()
-  const inv = await getInvoice(db, ctx, p.invoiceId)
+  const inv = await getInvoice(db, ctx, p.invoiceId, true)
   const [row] = await db
     .select({ room: rooms, tenant: tenants, facility: facilities })
     .from(leases)
@@ -2427,7 +2424,7 @@ async function occupantsCountOf(db: DB, leaseId: string): Promise<number> {
   return Math.max(1, rows.length)
 }
 export async function getInvoiceDetail(db: DB, ctx: AccessContext, id: string) {
-  const inv = await getInvoice(db, ctx, id)
+  const inv = await getInvoice(db, ctx, id, true)
   const [lines, pays, [row], periodFees, quantities, leaseFees] = await Promise.all([
     db.select().from(invoiceLines).where(eq(invoiceLines.invoiceId, id)).orderBy(asc(invoiceLines.createdAt)),
     db.select().from(payments).where(eq(payments.invoiceId, id)).orderBy(asc(payments.paidOn), asc(payments.createdAt)),

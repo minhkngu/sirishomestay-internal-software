@@ -3,7 +3,9 @@ import { roles, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
 import {
   assertCan,
+  assertCanView,
   ForbiddenError,
+  holdsPermission,
   missingUsePermissions,
   PERMISSION_LABELS,
   type AccessContext,
@@ -31,14 +33,14 @@ export function assertDeleteNeedsUse(permissions: Permission[]): void {
   if (missing.length)
     throw new ValidationError(
       `Có quyền Xoá thì phải có quyền Dùng: ${missing.map((p) => PERMISSION_LABELS[p]).join(', ')}`,
-      { permissions: 'Thiếu quyền Dùng' },
+      { permissions: 'Thiếu quyền Sửa' },
     )
 }
 
 /** Người không phải admin không được cấp quyền mà chính họ không có. */
 export function assertCanGrant(ctx: AccessContext, permissions: Permission[]): void {
   if (ctx.isAdmin) return
-  if (permissions.some((p) => !ctx.permissions.has(p))) throw new ForbiddenError()
+  if (permissions.some((p) => !holdsPermission(ctx, p))) throw new ForbiddenError()
 }
 
 async function assertNameFree(db: Pick<DB, 'select'>, name: string, exceptId?: string) {
@@ -50,7 +52,7 @@ async function assertNameFree(db: Pick<DB, 'select'>, name: string, exceptId?: s
 }
 
 export async function listRoles(db: DB, ctx: AccessContext): Promise<RoleRow[]> {
-  assertCan(ctx, 'users')
+  assertCanView(ctx, 'users')
   const [rows, users] = await Promise.all([
     db.select().from(roles).orderBy(asc(roles.isSystem), asc(roles.name)),
     db.select({ roleId: userProfiles.roleId }).from(userProfiles),

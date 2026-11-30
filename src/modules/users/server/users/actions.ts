@@ -5,12 +5,12 @@ import '@/modules/registrations'
 import { revalidatePath } from 'next/cache'
 import { db } from '@/db/client'
 import { getAccessContext, recordAudit } from '@/modules/platform'
-import { assertCan } from '@/domain/access'
+import { ForbiddenError } from '@/domain/access'
 import { toActionResult, type ActionResult } from '@/lib/action-result'
 import { ValidationError } from '@/domain/errors'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { passwordInput, userInput, userUpdateInput } from './schemas'
-import { createUserProfile, deleteUserProfile, saveUserAccess } from './service'
+import { assertCanSetPassword, createUserProfile, deleteUserProfile, saveUserAccess } from './service'
 
 /** Lỗi mật khẩu của Supabase (chính sách độ mạnh) thành lỗi ở ô mật khẩu. */
 function passwordError(message: string | undefined): ValidationError | null {
@@ -28,7 +28,8 @@ function fieldErrorsOf(error: import('zod').ZodError): Record<string, string> {
 export async function createUser(input: unknown): Promise<ActionResult<{ id: string }>> {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
-    assertCan(ctx, 'users')
+    // Kiểm trước khi tạo tài khoản đăng nhập để người không phải admin không để lại tài khoản mồ côi
+    if (!ctx.isAdmin) throw new ForbiddenError()
     const parsed = userInput.safeParse(input)
     if (!parsed.success) throw new ValidationError('Thông tin chưa hợp lệ', fieldErrorsOf(parsed.error))
     const { password, ...profile } = parsed.data
@@ -73,7 +74,7 @@ export async function updateUser(id: string, input: unknown): Promise<ActionResu
 export async function setUserActive(id: string, active: boolean): Promise<ActionResult> {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
-    assertCan(ctx, 'users')
+    if (!ctx.isAdmin) throw new ForbiddenError()
     const { listUsers } = await import('./queries')
     const user = (await listUsers(db, ctx)).find((u) => u.id === id)
     if (!user) throw new ValidationError('Không tìm thấy người dùng')
@@ -92,7 +93,7 @@ export async function setUserActive(id: string, active: boolean): Promise<Action
 export async function setUserPassword(id: string, input: unknown): Promise<ActionResult> {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
-    assertCan(ctx, 'users')
+    await assertCanSetPassword(db, ctx, id)
     const parsed = passwordInput.safeParse(input)
     if (!parsed.success) throw new ValidationError('Thông tin chưa hợp lệ', fieldErrorsOf(parsed.error))
     const { error } = await supabaseAdmin().auth.admin.updateUserById(id, { password: parsed.data.password })

@@ -35,6 +35,7 @@ export {
   updateCashCategory,
   listCashFundStaff,
   listCashFundOverview,
+  listCashLinkHistory,
   createCashTransaction,
   updateCashTransaction,
   reimburseStaffAdvance,

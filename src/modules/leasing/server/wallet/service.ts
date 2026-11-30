@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, sql } from 'drizzle-orm'
 import { facilities, invoices, leases, payments, rooms, tenants, tenantWalletEntries } from '@/db'
 import type { DB } from '@/db/client'
-import { can, type AccessContext } from '@/domain/access'
+import { type AccessContext, canView } from '@/domain/access'
 import { ForbiddenError, NotFoundError, ValidationError } from '@/domain/errors'
 import type { WalletEntryKind } from '@/domain/statuses'
 import { recordAudit } from '@/modules/platform'
@@ -160,7 +160,7 @@ export async function listWalletEntries(db: DB, ctx: AccessContext, tenantId: st
     .innerJoin(rooms, eq(rooms.id, leases.roomId))
     .where(eq(leases.tenantId, tenantId))
   const facilityIds = [tenant.home, ...leaseFacilities.map((f) => f.id)].filter((x): x is string => !!x)
-  if (!facilityIds.some((id) => can(ctx, 'invoices', id))) throw new ForbiddenError('Không có quyền xem ví khách')
+  if (!facilityIds.some((id) => canView(ctx, 'invoices', id))) throw new ForbiddenError('Không có quyền xem ví khách')
   return db
     .select()
     .from(tenantWalletEntries)

@@ -1,11 +1,12 @@
 'use client'
 
 import { useGoToContract } from './go-to-contract'
-import { UserPlus, X } from 'lucide-react'
+import { UserPlus } from 'lucide-react'
 import { formatPhoneDisplay } from '@/domain/phone'
 import { PersonPicker } from './person-picker'
 import { DateField } from '@/components/date-field'
 import { useRef, useState, useTransition } from 'react'
+import { RowRemoveButton } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { MoneyInput } from '@/components/ui/money-input'
@@ -478,14 +479,7 @@ export function LeaseWizard({
                           Đặt làm bên ký
                         </button>
                       )}
-                      <button
-                        type="button"
-                        aria-label={`Bỏ người ở ${person.name}`}
-                        className="flex size-7 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
-                        onClick={() => removeOccupant(person.id)}
-                      >
-                        <X className="size-3.5" />
-                      </button>
+                      <RowRemoveButton label={`Bỏ người ở ${person.name}`} onClick={() => removeOccupant(person.id)} />
                     </li>
                   ))}
                 </ul>

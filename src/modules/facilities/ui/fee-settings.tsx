@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { FormDialog } from '@/components/form-dialog'
+import { RowDeleteButton } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
 import { FeeList } from './fee-list'
 import { FeeTypeForm } from './fee-type-form'
@@ -92,15 +93,11 @@ export function FeeSettings({ facilities, units, feeTypes, prices, defaults }: P
                   >
                     Khôi phục
                   </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
+                  <RowDeleteButton
+                    label={`Xoá phí ${fee.name}`}
                     disabled={deleteRun.pending}
-                    aria-label={`Xoá phí ${fee.name}`}
                     onClick={() => setDeleting(fee)}
-                  >
-                    Xoá
-                  </Button>
+                  />
                 </div>
               </div>
             ))}

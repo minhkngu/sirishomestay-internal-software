@@ -14,9 +14,17 @@ import { exportDocumentAction } from '@/modules/documents/actions'
 import { InvoiceRowActions } from './invoice-row-actions'
 import { MonthField } from '@/components/month-field'
 import { FacilityFilter } from '@/components/list/facility-filter'
+import { RoomFilter, roomIdLookup, type RoomFilterRoom } from '@/components/list/room-filter'
 import { Pager } from '@/components/list/pager'
 import { ParamChips } from '@/components/list/param-chips'
-import { setListParams, useFacilitySelection, useListParam, usePager } from '@/components/list/use-list-params'
+import {
+  matchesPlace,
+  setListParams,
+  useFacilitySelection,
+  useListParam,
+  usePager,
+  useRoomSelection,
+} from '@/components/list/use-list-params'
 import { formatDateVN } from '@/domain/dates'
 import { matchesInvoiceView, matchesPeriod, type InvoiceView } from '@/domain/list-filters'
 import { formatVND } from '@/domain/money'
@@ -35,10 +43,12 @@ const VIEWS = [
 export function InvoiceList({
   invoices,
   facilities,
+  rooms,
   deleteFacilityIds,
 }: {
   invoices: InvoiceRow[]
   facilities: { id: string; name: string }[]
+  rooms: RoomFilterRoom[]
   /** Cơ sở mà người dùng có quyền Xoá hoá đơn. */
   deleteFacilityIds: string[]
 }) {
@@ -46,10 +56,12 @@ export function InvoiceList({
   const view = (VIEWS.some(([k]) => k === rawView) ? rawView : 'all') as InvoiceView
   const rawPeriod = useListParam('period') ?? ''
   const period = /^\d{4}-\d{2}$/.test(rawPeriod) ? rawPeriod : ''
-  const rawRoom = useListParam('phong') ?? ''
   const rawKind = useListParam('loai') ?? ''
   const allowed = useMemo(() => facilities.map((f) => f.id), [facilities])
   const selected = useFacilitySelection(allowed)
+  const roomIds = useMemo(() => rooms.map((r) => r.id), [rooms])
+  const selectedRooms = useRoomSelection(roomIds)
+  const roomOf = useMemo(() => roomIdLookup(rooms), [rooms])
   const [pdf, setPdf] = useState<{ url: string; code: string; id: string; kind: string } | null>(null)
   const [opening, startOpen] = useTransition()
   const openPdf = (i: InvoiceRow) =>
@@ -91,16 +103,6 @@ export function InvoiceList({
       ),
     [invoices, period, selected],
   )
-  // Menu phòng đi sau menu Toà: chọn đúng một toà (hoặc chỉ có một toà) mới hiện các phòng của toà đó, chỉ ghi mã phòng
-  const roomFacilityId = selected.length === 1 ? selected[0] : facilities.length === 1 ? facilities[0].id : null
-  const roomOptions = useMemo(() => {
-    if (!roomFacilityId) return []
-    const codes = new Set(inScope.filter((i) => i.facilityId === roomFacilityId).map((i) => i.roomCode))
-    return [...codes]
-      .sort((x, y) => x.localeCompare(y, 'vi', { numeric: true }))
-      .map((code) => ({ value: `${roomFacilityId}|${code}`, label: code }))
-  }, [inScope, roomFacilityId])
-  const room = roomOptions.some((o) => o.value === rawRoom) ? rawRoom : ''
   // Menu loại: chỉ các loại đang có hoá đơn trong phạm vi Toà và Kỳ
   const kindOptions = useMemo(
     () =>
@@ -111,11 +113,20 @@ export function InvoiceList({
   )
   const kind = kindOptions.some((o) => o.value === rawKind) ? rawKind : ''
   const scoped = useMemo(
-    () => inScope.filter((i) => (!room || `${i.facilityId}|${i.roomCode}` === room) && (!kind || i.kind === kind)),
-    [inScope, room, kind],
+    () =>
+      inScope.filter(
+        (i) =>
+          matchesPlace([], selectedRooms, { facilityId: i.facilityId, roomId: roomOf(i.facilityId, i.roomCode) }) &&
+          (!kind || i.kind === kind),
+      ),
+    [inScope, selectedRooms, roomOf, kind],
   )
   const rows = useMemo(() => scoped.filter((i) => matchesInvoiceView(i.state, view)), [scoped, view])
-  const { pageRows, pager } = usePager(rows, 'invoices', `${view}|${period}|${selected.join(',')}|${room}|${kind}`)
+  const { pageRows, pager } = usePager(
+    rows,
+    'invoices',
+    `${view}|${period}|${selected.join(',')}|${selectedRooms.join(',')}|${kind}`,
+  )
 
   // Chọn nhiều: thao tác nhanh áp cho các hoá đơn nháp trong phần đã chọn
   const router = useRouter()
@@ -168,24 +179,7 @@ export function InvoiceList({
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-2.5 xl:justify-end">
           <FacilityFilter facilities={facilities} align="left" />
-          <Select
-            value={room || null}
-            onValueChange={(v) => setListParams({ phong: v ? String(v) : null })}
-            items={roomOptions}
-            disabled={!roomFacilityId}
-          >
-            <SelectTrigger aria-label="Phòng" className="h-9 w-32">
-              <SelectValue placeholder={roomFacilityId ? 'Tất cả phòng' : 'Chọn toà trước'} />
-            </SelectTrigger>
-            <SelectContent>
-              {room && <SelectItem value="">Tất cả phòng</SelectItem>}
-              {roomOptions.map((o) => (
-                <SelectItem key={o.value} value={o.value}>
-                  {o.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <RoomFilter rooms={rooms} facilities={facilities} align="left" />
           <Select
             value={kind || null}
             onValueChange={(v) => setListParams({ loai: v ? String(v) : null })}
@@ -252,7 +246,7 @@ export function InvoiceList({
       />
 
       {/* Invoices Table */}
-      <div className="overflow-x-auto rounded-2xl border border-border/80 bg-card">
+      <div className="relative overflow-x-auto rounded-2xl border border-border/80 bg-card">
         <table className="w-full text-[13px]">
           <thead className="border-b border-border/70 text-left">
             <tr>
@@ -262,9 +256,6 @@ export function InvoiceList({
                   checked={allPageChecked}
                   onCheckedChange={(v) => toggle(pageIds, !!v)}
                 />
-              </th>
-              <th className="w-px px-1.5 py-2.5 text-[13px] font-medium text-muted-foreground whitespace-nowrap">
-                <span className="sr-only">Thao tác</span>
               </th>
               <th className="px-1.5 py-2.5 text-[13px] font-medium text-muted-foreground whitespace-nowrap">Mã</th>
               <th className="px-1.5 py-2.5 text-[13px] font-medium text-muted-foreground whitespace-nowrap">Phòng</th>
@@ -282,6 +273,9 @@ export function InvoiceList({
                 Đã thu
               </th>
               <th className="px-1.5 py-2.5 text-[13px] font-medium text-muted-foreground whitespace-nowrap">Hạn</th>
+              <th className="w-px px-1.5 py-2.5 text-[13px] font-medium text-muted-foreground whitespace-nowrap">
+                <span className="sr-only">Thao tác</span>
+              </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border/50">
@@ -292,36 +286,6 @@ export function InvoiceList({
                     aria-label={`Chọn ${i.code}`}
                     checked={picked.has(i.id)}
                     onCheckedChange={(v) => toggle([i.id], !!v)}
-                  />
-                </td>
-                <td className="px-1.5 py-2.5 whitespace-nowrap">
-                  <InvoiceRowActions
-                    id={i.id}
-                    code={i.code}
-                    draft={i.state === 'draft'}
-                    canDelete={deletable.has(i.facilityId)}
-                    unapproveBlock={
-                      i.paid > 0 ? 'Đã có khoản thu, xoá khoản thu ở tab Thu chi trước khi bỏ duyệt' : null
-                    }
-                    collect={
-                      i.status === 'approved' && i.total > i.paid && debtByLease[i.leaseId] > 0
-                        ? {
-                            leaseId: i.leaseId,
-                            roomCode: i.roomCode,
-                            tenantName: i.tenantName,
-                            debt: debtByLease[i.leaseId],
-                          }
-                        : i.status === 'approved' && i.total < 0 && i.paid > i.total
-                          ? {
-                              // Hoá đơn tổng âm: khoản chi hoàn khách
-                              leaseId: i.leaseId,
-                              roomCode: i.roomCode,
-                              tenantName: i.tenantName,
-                              debt: i.paid - i.total,
-                              refundInvoiceId: i.id,
-                            }
-                          : null
-                    }
                   />
                 </td>
                 <td className="px-1.5 py-2.5 whitespace-nowrap">
@@ -357,6 +321,36 @@ export function InvoiceList({
                 </td>
                 <td className="px-1.5 py-2.5 text-muted-foreground whitespace-nowrap">
                   {i.dueDate ? formatDateVN(i.dueDate) : '—'}
+                </td>
+                <td className="px-1.5 py-2.5 whitespace-nowrap">
+                  <InvoiceRowActions
+                    id={i.id}
+                    code={i.code}
+                    draft={i.state === 'draft'}
+                    canDelete={deletable.has(i.facilityId)}
+                    unapproveBlock={
+                      i.paid > 0 ? 'Đã có khoản thu, xoá khoản thu ở tab Thu chi trước khi bỏ duyệt' : null
+                    }
+                    collect={
+                      i.status === 'approved' && i.total > i.paid && debtByLease[i.leaseId] > 0
+                        ? {
+                            leaseId: i.leaseId,
+                            roomCode: i.roomCode,
+                            tenantName: i.tenantName,
+                            debt: debtByLease[i.leaseId],
+                          }
+                        : i.status === 'approved' && i.total < 0 && i.paid > i.total
+                          ? {
+                              // Hoá đơn tổng âm: khoản chi hoàn khách
+                              leaseId: i.leaseId,
+                              roomCode: i.roomCode,
+                              tenantName: i.tenantName,
+                              debt: i.paid - i.total,
+                              refundInvoiceId: i.id,
+                            }
+                          : null
+                    }
+                  />
                 </td>
               </tr>
             ))}

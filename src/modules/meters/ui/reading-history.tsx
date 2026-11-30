@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { DateField } from '@/components/date-field'
 import { FormDialog } from '@/components/form-dialog'
+import { RowActions, RowDeleteButton, RowEditButton } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -155,22 +156,20 @@ export function ReadingHistory({
   )
   const roomCell = (r: ReadingHistoryRow) => `Phòng ${r.roomCode} · ${facilityName}`
   const actions = (r: ReadingHistoryRow) => (
-    <div className="flex justify-end gap-1.5">
-      <Button size="sm" variant="outline" disabled={pending} onClick={() => openEdit(r)}>
-        Sửa
-      </Button>
+    <RowActions>
+      <RowEditButton
+        label={`Sửa chỉ số ${r.meterName} phòng ${r.roomCode}`}
+        disabled={pending}
+        onClick={() => openEdit(r)}
+      />
       {canDelete && (
-        <Button
-          size="sm"
-          variant="outline"
+        <RowDeleteButton
+          label={`Xoá chỉ số ${r.meterName} phòng ${r.roomCode}`}
           disabled={pending}
-          className="border-rose-200/80 text-rose-700 hover:bg-rose-50 hover:text-rose-800"
           onClick={() => setDeleting(r)}
-        >
-          Xoá
-        </Button>
+        />
       )}
-    </div>
+    </RowActions>
   )
 
   if (rows.length === 0) {

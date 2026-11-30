@@ -11,6 +11,8 @@ export const jobInputSchema = z.object({
   scheduleMode: z.enum(['from_completion', 'fixed']),
   anchorDate: isoDate,
   note: z.string().trim().default(''),
+  /** Người liên hệ phụ trách việc này (thợ, nhà cung cấp); là mặc định khi ghi đã làm. */
+  contactIds: z.array(z.string().uuid()).max(20, 'Tối đa 20 liên hệ').optional(),
 })
 
 export const logDoneSchema = z.object({

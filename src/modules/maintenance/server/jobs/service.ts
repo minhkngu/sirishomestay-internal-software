@@ -9,6 +9,8 @@ import {
   ForbiddenError,
   NotFoundError,
   type AccessContext,
+  assertCanView,
+  canView,
 } from '@/domain/access'
 import { addDays, todayVN } from '@/domain/dates'
 import { ValidationError } from '@/domain/errors'
@@ -32,6 +34,8 @@ export type JobItem = MaintenanceJob & {
   lastDoneBy: string | null
   /** Mọi ngày đã làm, để xem trước hạn kế tiếp khi ghi thêm một lần. */
   doneDates: string[]
+  /** Người liên hệ phụ trách việc (thợ, nhà cung cấp). */
+  contacts: ContactChipData[]
 }
 export type JobLogItem = {
   id: string
@@ -47,6 +51,7 @@ export type DueMaintenanceItem = {
   name: string
   facilityId: string
   roomCode: string | null
+  roomId: string | null
   nextDueOn: string
   status: 'overdue' | 'soon'
   lastDoneOn: string | null
@@ -57,10 +62,10 @@ const intervalOf = (j: Pick<MaintenanceJob, 'intervalValue' | 'intervalUnit'>): 
   unit: j.intervalUnit,
 })
 
-async function loadJob(tx: Pick<DB, 'select'>, ctx: AccessContext, id: string): Promise<MaintenanceJob> {
+async function loadJob(tx: Pick<DB, 'select'>, ctx: AccessContext, id: string, view = false): Promise<MaintenanceJob> {
   const [job] = await tx.select().from(maintenanceJobs).where(eq(maintenanceJobs.id, id))
   if (!job) throw new NotFoundError()
-  assertCan(ctx, 'maintenance', job.facilityId)
+  ;(view ? assertCanView : assertCan)(ctx, 'maintenance', job.facilityId)
   return job
 }
 
@@ -88,14 +93,22 @@ export async function createJob(db: DB, ctx: AccessContext, input: unknown): Pro
   const data = parseInput(jobInputSchema, input)
   assertCan(ctx, 'maintenance', data.facilityId)
   await checkRoom(db, data.facilityId, data.roomId)
+  const { contactIds, ...fields } = data
   const [row] = await db
     .insert(maintenanceJobs)
     .values({
-      ...data,
+      ...fields,
       nextDueOn: data.anchorDate,
       createdBy: ctx.userId,
     })
     .returning()
+  if (contactIds?.length)
+    await setContactLinks(db, ctx, {
+      entityType: 'maintenance_job',
+      entityId: row.id,
+      contactIds,
+      role: 'Người phụ trách',
+    })
   await recordAudit(db, ctx, {
     action: 'create',
     entity: 'maintenance_job',
@@ -113,11 +126,19 @@ export async function updateJob(db: DB, ctx: AccessContext, id: string, input: u
     const before = await loadJob(tx, ctx, id)
     assertCan(ctx, 'maintenance', data.facilityId)
     await checkRoom(tx, data.facilityId, data.roomId)
+    const { contactIds, ...fields } = data
     const [row] = await tx
       .update(maintenanceJobs)
-      .set({ ...data, updatedAt: new Date() })
+      .set({ ...fields, updatedAt: new Date() })
       .where(eq(maintenanceJobs.id, id))
       .returning()
+    if (contactIds !== undefined)
+      await setContactLinks(tx as unknown as DB, ctx, {
+        entityType: 'maintenance_job',
+        entityId: id,
+        contactIds,
+        role: 'Người phụ trách',
+      })
     await recomputeDue(tx, row)
     await recordAudit(tx, ctx, {
       action: 'update',
@@ -153,6 +174,7 @@ export async function deleteJob(db: DB, ctx: AccessContext, id: string): Promise
     for (const f of await listFiles(db, ctx, 'maintenance_log_photo', l.id)) await deleteFile(db, ctx, storage, f.id)
     await setContactLinks(db, ctx, { entityType: 'maintenance_log', entityId: l.id, contactIds: [] })
   }
+  await setContactLinks(db, ctx, { entityType: 'maintenance_job', entityId: id, contactIds: [] })
   await db.delete(maintenanceJobs).where(eq(maintenanceJobs.id, id))
   await recordAudit(db, ctx, {
     action: 'delete',
@@ -165,7 +187,7 @@ export async function deleteJob(db: DB, ctx: AccessContext, id: string): Promise
 }
 
 export async function listJobs(db: DB, ctx: AccessContext, filter: unknown = {}): Promise<JobItem[]> {
-  assertCan(ctx, 'maintenance')
+  assertCanView(ctx, 'maintenance')
   const f = parseInput(jobFilterSchema, filter)
   const scope = facilityScope(ctx)
   const conds: (SQL | undefined)[] = []
@@ -202,6 +224,7 @@ export async function listJobs(db: DB, ctx: AccessContext, filter: unknown = {})
     'maintenance_log',
     lastLogs.map((l) => l.id),
   )
+  const jobContacts = await listContactLinks(db, 'maintenance_job', ids)
   const today = todayVN()
   return rows.map(({ job, roomCode }) => {
     const last = lastByJob.get(job.id)
@@ -215,6 +238,7 @@ export async function listJobs(db: DB, ctx: AccessContext, filter: unknown = {})
       lastDoneOn: last?.doneOn ?? null,
       lastDoneBy: by,
       doneDates: logs.filter((l) => l.jobId === job.id).map((l) => l.doneOn),
+      contacts: jobContacts.get(job.id) ?? [],
     }
   })
 }
@@ -224,7 +248,7 @@ export async function getJobDetail(
   ctx: AccessContext,
   id: string,
 ): Promise<{ job: JobItem; logs: JobLogItem[] }> {
-  await loadJob(db, ctx, id)
+  await loadJob(db, ctx, id, true)
   const job = (await listJobs(db, ctx, { tab: 'all' })).find((j) => j.id === id)
   if (!job) throw new NotFoundError()
   const logs = await db
@@ -327,7 +351,7 @@ export async function listDueMaintenance(
   ctx: AccessContext,
   opts: { withinDays: number; today: string },
 ): Promise<DueMaintenanceItem[]> {
-  if (!ctx.isAdmin && !ctx.permissions.has('maintenance')) return []
+  if (!canView(ctx, 'maintenance')) return []
   const scope = facilityScope(ctx)
   if (scope !== 'all' && scope.length === 0) return []
   const conds: (SQL | undefined)[] = [
@@ -355,6 +379,7 @@ export async function listDueMaintenance(
     name: job.name,
     facilityId: job.facilityId,
     roomCode,
+    roomId: job.roomId,
     nextDueOn: job.nextDueOn,
     status: job.nextDueOn < opts.today ? 'overdue' : 'soon',
     lastDoneOn: lastOn.get(job.id) ?? null,
@@ -385,7 +410,7 @@ export async function maintenanceMonthStats(
 
 /** Nhân viên có thể ghi là người làm: người dùng đang hoạt động có quyền Bảo trì (hoặc admin). */
 export async function listJobStaff(db: DB, ctx: AccessContext): Promise<{ id: string; name: string }[]> {
-  assertCan(ctx, 'maintenance')
+  assertCanView(ctx, 'maintenance')
   const rows = await db
     .select({
       id: userProfiles.id,
@@ -413,16 +438,33 @@ registerOwnerResolver('maintenance_log_photo', async (db, id) => {
   return { facilityId: row.f }
 })
 
-registerContactEntityResolver('maintenance_log', async (db, ids) => {
+registerContactEntityResolver('maintenance_job', async (db, ids, ctx) => {
+  const rows = await db
+    .select({ id: maintenanceJobs.id, name: maintenanceJobs.name, facilityId: maintenanceJobs.facilityId })
+    .from(maintenanceJobs)
+    .where(inArray(maintenanceJobs.id, ids))
+  return new Map(
+    rows
+      .filter((r) => canView(ctx, 'maintenance', r.facilityId))
+      .map((r) => [r.id, { title: r.name, sub: 'Phụ trách', href: `/maintenance?open=${r.id}` }]),
+  )
+})
+
+registerContactEntityResolver('maintenance_log', async (db, ids, ctx) => {
   const rows = await db
     .select({
       id: maintenanceLogs.id,
       jobId: maintenanceJobs.id,
       name: maintenanceJobs.name,
       doneOn: maintenanceLogs.doneOn,
+      facilityId: maintenanceJobs.facilityId,
     })
     .from(maintenanceLogs)
     .innerJoin(maintenanceJobs, eq(maintenanceJobs.id, maintenanceLogs.jobId))
     .where(inArray(maintenanceLogs.id, ids))
-  return new Map(rows.map((r) => [r.id, { title: r.name, sub: r.doneOn, href: `/maintenance?open=${r.jobId}` }]))
+  return new Map(
+    rows
+      .filter((r) => canView(ctx, 'maintenance', r.facilityId))
+      .map((r) => [r.id, { title: r.name, sub: r.doneOn, href: `/maintenance?open=${r.jobId}` }]),
+  )
 })

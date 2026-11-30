@@ -1,5 +1,4 @@
-import { Pencil, Trash2 } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { RowDeleteButton, RowEditButton } from '@/components/row-actions'
 import { formatDateVN } from '@/domain/dates'
 import { formatVND } from '@/domain/money'
 import { cn } from '@/lib/utils'
@@ -39,24 +38,8 @@ export function PurchaseTimeline({
                 {money && e.amount != null && <span className="tabular-nums">−{formatVND(e.amount)}</span>}
                 {money && canEdit && e.cashTransactionId && (
                   <span className="flex gap-0.5 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-xs"
-                      aria-label="Sửa khoản chi"
-                      onClick={() => onEdit(e)}
-                    >
-                      <Pencil className="size-3.5" />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-xs"
-                      aria-label="Xoá khoản chi"
-                      onClick={() => onDelete(e)}
-                    >
-                      <Trash2 className="size-3.5" />
-                    </Button>
+                    <RowEditButton label="Sửa khoản chi" onClick={() => onEdit(e)} />
+                    <RowDeleteButton label="Xoá khoản chi" onClick={() => onDelete(e)} />
                   </span>
                 )}
               </div>

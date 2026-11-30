@@ -13,6 +13,7 @@ import {
   createCashTransaction,
   deleteCashTransaction,
   listCashFundOverview,
+  listCashLinkHistory,
   updateCashTransaction,
 } from '@/modules/short-term/server/cash-fund/service'
 import { createTestDb } from '../helpers/db'
@@ -155,5 +156,24 @@ describe('chi mua hàng từ quỹ tiền mặt', () => {
         note: '',
       }),
     ).rejects.toThrow(ValidationError)
+  })
+
+  it('lịch sử chi theo món hàng lấy đủ mọi tháng', async () => {
+    const buyer = ctxOf(['assets'], [fa])
+    await spend(buyer)
+    await recordAssetPurchaseCash(db, buyer, {
+      assetId,
+      facilityId: fa,
+      purchaseKind: 'payment',
+      amount: 1_000_000,
+      occurredOn: '2026-10-05',
+      note: 'đợt 2',
+      assetLabel: 'Máy lạnh',
+    })
+    const history = await listCashLinkHistory(db, ctxOf(['short_term_cash'], [fa]), {
+      incidentIds: [],
+      assetIds: [assetId],
+    })
+    expect(history[assetId].map((r) => r.occurredOn)).toEqual(['2026-10-05', '2026-11-20'])
   })
 })

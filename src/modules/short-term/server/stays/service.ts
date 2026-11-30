@@ -2,7 +2,7 @@ import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, or } from 'drizzle
 import { z } from 'zod'
 import { facilities, files, housekeepingTasks, rooms, shortTermGuests, shortTermStays, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, assertCanDelete, facilityScope, type AccessContext } from '@/domain/access'
+import { assertCan, assertCanDelete, facilityScope, type AccessContext, assertCanView } from '@/domain/access'
 import { todayVN } from '@/domain/dates'
 import { NotFoundError, ValidationError } from '@/domain/errors'
 import { recordAudit, registerOwnerResolver } from '@/modules/platform'
@@ -47,10 +47,10 @@ export type ShortTermStayListItem = {
 }
 
 export async function listShortTermStays(db: DB, ctx: AccessContext, rawFilter?: unknown) {
-  assertCan(ctx, 'short_term_guests')
+  assertCanView(ctx, 'short_term_guests')
   const filter = parseWithValidation(stayListFilterSchema, rawFilter)
   const scope = facilityScope(ctx)
-  if (filter?.facilityId) assertCan(ctx, 'short_term_guests', filter.facilityId)
+  if (filter?.facilityId) assertCanView(ctx, 'short_term_guests', filter.facilityId)
 
   const scopeCond =
     scope === 'all'
@@ -155,7 +155,7 @@ export async function getShortTermStayDetail(db: DB, ctx: AccessContext, stayId:
     .where(eq(shortTermStays.id, stayId))
 
   if (!stay) throw new NotFoundError()
-  assertCan(ctx, 'short_term_guests', stay.facilityId ?? undefined)
+  assertCanView(ctx, 'short_term_guests', stay.facilityId ?? undefined)
 
   const guests = await db
     .select()

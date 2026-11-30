@@ -128,4 +128,21 @@ describe('việc bảo trì, vệ sinh định kỳ', () => {
     await deleteJob(db, ctxOf(['maintenance', 'maintenance_delete'], [fa]), j.id)
     expect(await listJobs(db, ctx, { tab: 'all' })).toHaveLength(0)
   })
+
+  it('việc định kỳ có người liên hệ phụ trách: gắn khi tạo, sửa lại, hiện ở danh sách và gỡ khi xoá việc', async () => {
+    const ctx = ctxOf(['maintenance', 'contacts', 'contacts_delete', 'maintenance_delete'], [fa])
+    const tu = await createContact(db, ctx, { name: 'Anh Tư', phone: '0903112233', group: 'electrician' })
+    const nam = await createContact(db, ctx, { name: 'Anh Năm', phone: '0903555666', group: 'plumber' })
+    const j = await createJob(db, ctx, job({ contactIds: [tu.id] }))
+    expect((await listJobs(db, ctx)).find((x) => x.id === j.id)?.contacts.map((c) => c.id)).toEqual([tu.id])
+    const { updateJob } = await import('@/modules/maintenance')
+    await updateJob(db, ctx, j.id, job({ contactIds: [nam.id] }))
+    expect((await getJobDetail(db, ctx, j.id)).job.contacts.map((c) => c.id)).toEqual([nam.id])
+    // Không gửi contactIds thì giữ nguyên người liên hệ
+    await updateJob(db, ctx, j.id, job({ name: 'Đổi tên' }))
+    expect((await getJobDetail(db, ctx, j.id)).job.contacts.map((c) => c.id)).toEqual([nam.id])
+    expect((await listLinksOfContact(db, ctx, nam.id)).map((h) => h.info?.title)).toEqual(['Đổi tên'])
+    await deleteJob(db, ctx, j.id)
+    expect(await listLinksOfContact(db, ctx, nam.id)).toHaveLength(0)
+  })
 })

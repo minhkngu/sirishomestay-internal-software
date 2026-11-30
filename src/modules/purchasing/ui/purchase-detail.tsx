@@ -1,5 +1,6 @@
 'use client'
 
+import { DetailDeleteButton, DetailEditButton } from '@/components/row-actions'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState, useTransition } from 'react'
 import { toast } from 'sonner'
@@ -8,16 +9,23 @@ import { FormDialog } from '@/components/form-dialog'
 import { Button } from '@/components/ui/button'
 import { formatDateVN } from '@/domain/dates'
 import { formatVND } from '@/domain/money'
-import { ContactChip } from '@/modules/contacts/ui'
+import { ContactChip, type ContactOption } from '@/modules/contacts/ui'
 import { PURCHASE_STATUS_LABELS } from '../domain/purchase-state'
 import { deletePurchaseAction, deletePurchaseSpendAction, getPurchaseDetailAction } from '../server/purchases/actions'
 import type { PurchaseEventItem, PurchaseItem } from '../server/purchases/service'
 import { AllocateDialog } from './allocate-dialog'
+import { PurchaseFormDialog } from './purchase-form'
 import { PurchaseTimeline } from './purchase-timeline'
 import { ReceiveDialog } from './receive-dialog'
 import { SpendDialog, type SpendEdit } from './spend-dialog'
 
-type Detail = { item: PurchaseItem; events: PurchaseEventItem[]; note: string }
+type Detail = {
+  item: PurchaseItem
+  events: PurchaseEventItem[]
+  note: string
+  category: string
+  contactOptions: ContactOption[] | null
+}
 
 /** Popup chi tiết món hàng: tổng quan bên trái, lịch sử mua hàng bên phải. */
 export function PurchaseDetailDialog({
@@ -43,6 +51,7 @@ export function PurchaseDetailDialog({
   const [allocating, setAllocating] = useState(false)
   const [deletingSpend, setDeletingSpend] = useState<PurchaseEventItem | null>(null)
   const [deletingItem, setDeletingItem] = useState(false)
+  const [editingItem, setEditingItem] = useState(false)
   const [pending, start] = useTransition()
 
   const [tick, setTick] = useState(0)
@@ -144,10 +153,20 @@ export function PurchaseDetailDialog({
                   </div>
                 )}
               </dl>
-              {canDelete && !hasSpend && (
-                <Button variant="outline" size="sm" className="text-destructive" onClick={() => setDeletingItem(true)}>
-                  Xoá món hàng
-                </Button>
+              <div className="flex flex-wrap gap-2 border-t border-border/70 pt-3">
+                <DetailEditButton onClick={() => setEditingItem(true)} />
+                {canDelete && (
+                  <DetailDeleteButton
+                    disabled={hasSpend}
+                    title={hasSpend ? 'Còn khoản chi, xoá các khoản chi trước' : undefined}
+                    onClick={() => setDeletingItem(true)}
+                  />
+                )}
+              </div>
+              {canDelete && hasSpend && (
+                <p className="text-xs text-muted-foreground">
+                  Còn khoản chi, xoá các khoản chi trước khi xoá món hàng.
+                </p>
               )}
             </div>
             <div className="space-y-3">
@@ -170,6 +189,23 @@ export function PurchaseDetailDialog({
           </div>
         </div>
       </FormDialog>
+      {editingItem && (
+        <PurchaseFormDialog
+          facilities={facilities}
+          contactOptions={detail.contactOptions}
+          open
+          onOpenChange={setEditingItem}
+          onSaved={done}
+          edit={{
+            assetId,
+            name: item.name,
+            category: detail.category,
+            facilityId: item.facilityId,
+            expectedPrice: item.expectedPrice,
+            contactIds: item.contacts.map((c) => c.id),
+          }}
+        />
+      )}
       {spending && (
         <SpendDialog
           assetId={assetId}

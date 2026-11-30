@@ -18,7 +18,7 @@ const context = (permissions: Permission[], facilityIds: string[]): AccessContex
   isAdmin: false,
 })
 
-describe('quyền Xoá tách khỏi quyền Dùng', () => {
+describe('quyền Xoá tách khỏi quyền Sửa', () => {
   let db: DB
   let facilityId: string
   let roomId: string

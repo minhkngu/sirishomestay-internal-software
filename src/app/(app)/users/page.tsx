@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { buttonVariants } from '@/components/ui/button'
 import { db } from '@/db/client'
-import { assertCan } from '@/domain/access'
+import { assertCanView } from '@/domain/access'
 import { cn } from '@/lib/utils'
 import { getAccessContext } from '@/modules/platform'
 import { listFacilities } from '@/modules/facilities'
@@ -12,7 +12,7 @@ import { RoleTable, UserTable } from '@/modules/users/ui'
 export default async function UsersPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const ctx = await getAccessContext()
   try {
-    assertCan(ctx, 'users')
+    assertCanView(ctx, 'users')
   } catch {
     notFound()
   }
@@ -32,7 +32,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-semibold">Người dùng</h1>
-        {!isRoles && (
+        {!isRoles && ctx.isAdmin && (
           <Link href="/users/new" className={buttonVariants()}>
             Thêm người dùng
           </Link>
@@ -54,7 +54,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
           roles={roles}
           facilities={facs.map((f) => ({ id: f.id, name: f.name }))}
           currentUserId={ctx.userId}
-          canDeleteAdmin={ctx.isAdmin}
+          canManage={ctx.isAdmin}
         />
       )}
     </div>

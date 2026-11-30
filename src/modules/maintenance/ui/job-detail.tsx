@@ -1,5 +1,6 @@
 'use client'
 
+import { DetailDeleteButton, DetailEditButton } from '@/components/row-actions'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState, useTransition } from 'react'
 import { toast } from 'sonner'
@@ -97,6 +98,14 @@ export function JobDetailDialog({
               </Button>
             )}
           </div>
+          {job.contacts.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[13px] font-medium">Người liên hệ</span>
+              {job.contacts.map((c) => (
+                <ContactChip key={c.id} contact={c} />
+              ))}
+            </div>
+          )}
           {job.note && <p className="text-sm text-muted-foreground">{job.note}</p>}
           <div className="space-y-2">
             <p className="text-[13px] font-medium">Lịch sử các lần làm</p>
@@ -150,10 +159,10 @@ export function JobDetailDialog({
             )}
           </div>
           <div className="flex flex-wrap justify-end gap-2 border-t border-border/70 pt-3">
-            <Button variant="outline" onClick={() => setEditing(true)}>
-              Sửa việc
-            </Button>
+            <DetailEditButton onClick={() => setEditing(true)} />
+            {canDelete && <DetailDeleteButton onClick={() => setDeletingJob(true)} />}
             <Button
+              size="sm"
               variant="outline"
               onClick={() =>
                 start(async () => {
@@ -167,17 +176,13 @@ export function JobDetailDialog({
             >
               {job.isActive ? 'Tắt việc' : 'Bật lại'}
             </Button>
-            {canDelete && (
-              <Button variant="outline" className="text-destructive" onClick={() => setDeletingJob(true)}>
-                Xoá
-              </Button>
-            )}
           </div>
         </div>
       </FormDialog>
       {editing && (
         <JobFormDialog
-          job={job}
+          job={{ ...job, contactIds: job.contacts.map((c) => c.id) }}
+          contactOptions={contactOptions}
           facilities={facilities}
           rooms={rooms}
           open

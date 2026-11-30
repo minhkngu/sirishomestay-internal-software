@@ -28,7 +28,7 @@ import {
   tenants,
 } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, type AccessContext } from '@/domain/access'
+import { assertCan, type AccessContext, assertCanView } from '@/domain/access'
 import { resolveFeePrice } from '../../domain/fee-price'
 import { SIGN_RANK } from '../../domain/sign-status'
 import type { SignStatus } from '@/domain/statuses'
@@ -1077,7 +1077,7 @@ export async function listAddenda(db: DB, ctx: AccessContext, leaseId: string) {
     .innerJoin(rooms, eq(rooms.id, leases.roomId))
     .where(eq(leases.id, leaseId))
   if (!row) throw new NotFoundError()
-  assertCan(ctx, 'contracts', row.facilityId)
+  assertCanView(ctx, 'contracts', row.facilityId)
   return db
     .select()
     .from(addenda)

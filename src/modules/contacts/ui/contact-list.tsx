@@ -1,13 +1,18 @@
 'use client'
 
 import { useMemo, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { toast } from 'sonner'
+import { ConfirmDialog } from '@/components/confirm-dialog'
 import { OptionSelect } from '@/components/option-select'
+import { RowDeleteButton, RowEditButton } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { facilityColor } from '@/lib/facility-color'
 import { cn } from '@/lib/utils'
 import { formatDateVN } from '@/domain/dates'
 import { CONTACT_GROUPS, contactGroupLabel } from '../domain/groups'
+import { deleteContactAction } from '../server/contacts/actions'
 import { ContactFormDialog, type ContactFormValue } from './contact-form'
 import { ContactProfileDialog } from './contact-profile'
 
@@ -33,6 +38,9 @@ export function ContactList({
   const [showArchived, setShowArchived] = useState(false)
   const [adding, setAdding] = useState(false)
   const [openId, setOpenId] = useState<string | null>(null)
+  const router = useRouter()
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [deleting, setDeleting] = useState<ContactRow | null>(null)
 
   const facilityName = (id: string | null) => facilities.find((f) => f.id === id)?.name ?? null
   const shown = useMemo(() => {
@@ -99,12 +107,13 @@ export function ContactList({
       </div>
 
       <div className="overflow-hidden rounded-2xl border border-border/70 bg-card">
-        <div className="hidden grid-cols-[minmax(0,2fr)_9rem_minmax(0,1fr)_minmax(0,1.4fr)_5rem] gap-3 border-b border-border/70 px-4 py-2.5 text-[13px] text-muted-foreground lg:grid">
+        <div className="hidden grid-cols-[minmax(0,2fr)_9rem_minmax(0,1fr)_minmax(0,1.4fr)_5rem_5.5rem] gap-3 border-b border-border/70 px-4 py-2.5 text-[13px] text-muted-foreground lg:grid">
           <span>Liên hệ</span>
           <span>Điện thoại</span>
           <span>Cơ sở</span>
           <span>Lần gần nhất</span>
           <span className="text-right">Số lần</span>
+          <span />
         </div>
         {shown.length === 0 ? (
           <p className="px-4 py-10 text-center text-sm text-muted-foreground">
@@ -115,12 +124,13 @@ export function ContactList({
         ) : (
           <ul className="divide-y divide-border/60">
             {shown.map((c) => (
-              <li key={c.id}>
+              <li key={c.id} className="flex items-center hover:bg-muted/40">
                 <button
                   type="button"
                   onClick={() => setOpenId(c.id)}
                   className={cn(
-                    'grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 px-4 py-2.5 text-left hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none lg:grid-cols-[minmax(0,2fr)_9rem_minmax(0,1fr)_minmax(0,1.4fr)_5rem]',
+                    'grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 py-2.5 pl-4 pr-2 text-left focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none lg:grid-cols-[minmax(0,2fr)_9rem_minmax(0,1fr)_minmax(0,1.4fr)_5rem]',
+                    'grid',
                     !c.isActive && 'opacity-60',
                   )}
                 >
@@ -143,12 +153,40 @@ export function ContactList({
                   </span>
                   <span className="text-right text-sm tabular-nums">{c.linkCount}</span>
                 </button>
+                <span className="flex w-[5.5rem] shrink-0 justify-end gap-0.5 pr-3">
+                  <RowEditButton label={`Sửa ${c.name}`} onClick={() => setEditingId(c.id)} />
+                  {canDelete && <RowDeleteButton label={`Xoá ${c.name}`} onClick={() => setDeleting(c)} />}
+                </span>
               </li>
             ))}
           </ul>
         )}
       </div>
 
+      {editingId && items.find((c) => c.id === editingId) && (
+        <ContactFormDialog
+          contact={items.find((c) => c.id === editingId)}
+          facilities={facilities}
+          open
+          onOpenChange={(o) => !o && setEditingId(null)}
+        />
+      )}
+      <ConfirmDialog
+        open={!!deleting}
+        onOpenChange={(o) => !o && setDeleting(null)}
+        title={`Xoá ${deleting?.name ?? ''}?`}
+        description="Liên hệ đã gắn vào sự cố, món hàng hay việc định kỳ thì không xoá được; hãy lưu trữ thay vì xoá."
+        confirmLabel="Xoá"
+        destructive
+        onConfirm={async () => {
+          if (!deleting) return
+          const r = await deleteContactAction(deleting.id)
+          if (!r.ok) return void toast.error(r.error)
+          toast.success('Đã xoá liên hệ')
+          setDeleting(null)
+          router.refresh()
+        }}
+      />
       {adding && <ContactFormDialog facilities={facilities} open onOpenChange={setAdding} />}
       {open && (
         <ContactProfileDialog

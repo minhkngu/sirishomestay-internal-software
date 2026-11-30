@@ -1,0 +1,237 @@
+'use client'
+
+import type { ReactNode } from 'react'
+import Link from 'next/link'
+import { MoreHorizontal, Pencil, Trash2, X } from 'lucide-react'
+import { Button, buttonVariants } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { cn } from '@/lib/utils'
+
+/**
+ * Thao tác trên dòng danh sách, cùng một kiểu ở mọi trang:
+ * nút chữ cho việc chính (Thối tiền, Ghi đã làm…) đứng trước, rồi biểu tượng Sửa, rồi biểu tượng Xoá, canh sát phải.
+ * Dùng `RowActions` + `RowEditButton` + `RowDeleteButton`; đừng tự dựng nút Sửa, Xoá riêng cho dòng.
+ */
+export function RowActions({ children, className }: { children: ReactNode; className?: string }) {
+  return <div className={cn('flex items-center justify-end gap-1', className)}>{children}</div>
+}
+
+export function RowEditButton({
+  label,
+  onClick,
+  disabled,
+  tooltip = 'Sửa',
+  onPointerEnter,
+  onFocus,
+}: {
+  /** Nội dung đọc cho trình đọc màn hình, ví dụ "Sửa BT-GI-101". */
+  label: string
+  onClick: () => void
+  disabled?: boolean
+  /** Chữ hiện khi rê chuột; mặc định "Sửa" (có thể là "Xem" hoặc "Soạn lại" khi việc chính khác). */
+  tooltip?: string
+  /** Nạp trước dữ liệu của popup khi rê chuột hoặc focus vào nút. */
+  onPointerEnter?: () => void
+  onFocus?: () => void
+}) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-sm"
+      aria-label={label}
+      title={tooltip}
+      disabled={disabled}
+      className="text-muted-foreground hover:text-foreground"
+      onPointerEnter={onPointerEnter}
+      onFocus={onFocus}
+      onClick={onClick}
+    >
+      <Pencil className="size-4" />
+    </Button>
+  )
+}
+
+/** Như RowEditButton nhưng là liên kết (sửa ở một route riêng, mở thành popup nhờ route chặn). */
+export function RowEditLink({ label, href }: { label: string; href: string }) {
+  return (
+    <Link
+      href={href}
+      aria-label={label}
+      title="Sửa"
+      className={cn(
+        buttonVariants({ variant: 'ghost', size: 'icon-sm' }),
+        'text-muted-foreground hover:text-foreground',
+      )}
+    >
+      <Pencil className="size-4" />
+    </Link>
+  )
+}
+
+export function RowDeleteButton({
+  label,
+  onClick,
+  disabled,
+  tooltip = 'Xoá',
+}: {
+  label: string
+  onClick: () => void
+  disabled?: boolean
+  /** Chữ hiện khi rê chuột; mặc định "Xoá" (nút khoá thì nên nói lý do). */
+  tooltip?: string
+}) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-sm"
+      aria-label={label}
+      title={tooltip}
+      disabled={disabled}
+      className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+      onClick={onClick}
+    >
+      <Trash2 className="size-4" />
+    </Button>
+  )
+}
+
+/** Gỡ một mục khỏi danh sách đang chọn (tài sản đã chọn, ảnh, người ở, sự cố tham khảo). Không xoá dữ liệu gốc. */
+export function RowRemoveButton({
+  label,
+  onClick,
+  disabled,
+  className,
+}: {
+  label: string
+  onClick: () => void
+  disabled?: boolean
+  className?: string
+}) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-xs"
+      aria-label={label}
+      title="Bỏ"
+      disabled={disabled}
+      className={cn('text-muted-foreground hover:text-foreground', className)}
+      onClick={onClick}
+    >
+      <X className="size-3.5" />
+    </Button>
+  )
+}
+
+/**
+ * Nút chữ ở đầu trang hoặc popup chi tiết: **Sửa** rồi **Xoá**, không biểu tượng, cùng một kiểu ở mọi chỗ.
+ * Việc chính (nếu có) đứng sau cùng.
+ */
+export function DetailEditButton({
+  onClick,
+  disabled,
+  onPointerEnter,
+  onFocus,
+}: {
+  onClick: () => void
+  disabled?: boolean
+  onPointerEnter?: () => void
+  onFocus?: () => void
+}) {
+  return (
+    <Button
+      type="button"
+      size="sm"
+      variant="outline"
+      disabled={disabled}
+      onPointerEnter={onPointerEnter}
+      onFocus={onFocus}
+      onClick={onClick}
+    >
+      Sửa
+    </Button>
+  )
+}
+
+export function DetailDeleteButton({
+  onClick,
+  disabled,
+  title,
+}: {
+  onClick: () => void
+  disabled?: boolean
+  /** Lý do khi nút bị khoá. */
+  title?: string
+}) {
+  return (
+    <Button
+      type="button"
+      size="sm"
+      variant="outline"
+      disabled={disabled}
+      title={title}
+      className="border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
+      onClick={onClick}
+    >
+      Xoá
+    </Button>
+  )
+}
+
+/** Việc chính của dòng bằng chữ (Thối tiền, Ghi đã làm, Nhận xử lý, Duyệt, Thu tiền…): luôn cùng một kiểu, đứng trước Sửa và Xoá. */
+export function RowPrimaryButton({
+  children,
+  onClick,
+  disabled,
+  title,
+}: {
+  children: ReactNode
+  onClick: () => void
+  disabled?: boolean
+  title?: string
+}) {
+  return (
+    <Button
+      type="button"
+      size="sm"
+      variant="outline"
+      disabled={disabled}
+      title={title}
+      className="border-primary/40 text-primary hover:bg-primary/10 hover:text-primary"
+      onClick={onClick}
+    >
+      {children}
+    </Button>
+  )
+}
+
+export type RowMenuItem = { key: string; label: string; icon?: ReactNode; onSelect: () => void; disabled?: boolean }
+
+/** Các việc phụ của dòng gom vào một menu "⋯" (đứng sau việc chính, trước Sửa và Xoá). */
+export function RowMoreMenu({ label = 'Thao tác khác', items }: { label?: string; items: RowMenuItem[] }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        aria-label={label}
+        title="Thao tác khác"
+        className={cn(
+          buttonVariants({ variant: 'ghost', size: 'icon-sm' }),
+          'text-muted-foreground hover:text-foreground',
+        )}
+      >
+        <MoreHorizontal className="size-4" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-max min-w-52 [&_[role=menuitem]]:whitespace-nowrap">
+        {items.map((it) => (
+          <DropdownMenuItem key={it.key} disabled={it.disabled} onClick={it.onSelect}>
+            {it.icon}
+            {it.label}
+          </DropdownMenuItem>
+        ))}
+        {items.length === 0 && <DropdownMenuItem disabled>Không có thao tác khác</DropdownMenuItem>}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}

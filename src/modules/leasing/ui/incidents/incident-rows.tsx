@@ -2,14 +2,11 @@
 
 import { IncidentContacts } from './incident-contacts'
 import { useRouter } from 'next/navigation'
-import { useTransition } from 'react'
-import { Pencil } from 'lucide-react'
-import { toast } from 'sonner'
-import { Button } from '@/components/ui/button'
-import { IconTip, IconTipGroup } from '@/components/ui/tooltip'
+import { RowDeleteButton, RowEditButton, RowPrimaryButton } from '@/components/row-actions'
+import { IconTipGroup } from '@/components/ui/tooltip'
 import { INCIDENT_PRIORITY_LABELS, INCIDENT_STATUS_LABELS } from '@/domain/incident-labels'
 import { cn } from '@/lib/utils'
-import { setIncidentStatusAction } from '../../server/incidents/actions'
+import { useAdvanceIncident } from './receive-incident'
 import type { BoardItem } from './incident-board'
 import { LocationChip } from './location-chip'
 
@@ -30,19 +27,24 @@ const NEXT: Record<string, ['in_progress' | 'done', string]> = {
   in_progress: ['done', 'Hoàn tất'],
 }
 
-/** Danh sách sự cố dạng dòng: mỗi dòng đủ thông tin và thao tác nhanh (xem, sửa, đổi trạng thái); xoá nằm trong popup. */
+/** Danh sách sự cố dạng dòng: mỗi dòng đủ thông tin và thao tác nhanh (xem, sửa, đổi trạng thái); xoá nhanh ngay trên dòng. */
 export function IncidentRows({
   items,
   onOpen,
+  deletableIds = [],
+  onDelete,
 }: {
   items: BoardItem[]
   onOpen: (id: string, edit?: boolean, title?: string) => void
+  deletableIds?: string[]
+  onDelete?: (id: string, title: string) => void
 }) {
   const router = useRouter()
-  const [pending, start] = useTransition()
+  const { advance, pending, dialog } = useAdvanceIncident(() => router.refresh())
 
   return (
     <IconTipGroup>
+      {dialog}
       <div className="overflow-hidden rounded-2xl border border-border/70 bg-card">
         <div
           className={cn(
@@ -112,35 +114,14 @@ export function IncidentRows({
                   <span className="truncate text-sm text-muted-foreground">{i.assigneeName ?? 'Chưa giao'}</span>
                   <span className="text-sm tabular-nums text-muted-foreground">{i.reportedOn}</span>
                   <div className="col-span-2 -ml-1.5 flex items-center gap-1 lg:col-span-1 lg:ml-0 lg:justify-end">
-                    <IconTip label="Sửa nhanh">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={`Sửa nhanh ${i.title}`}
-                        className="text-muted-foreground hover:text-foreground"
-                        onClick={() => onOpen(i.id, true)}
-                      >
-                        <Pencil className="size-4" />
-                      </Button>
-                    </IconTip>
                     {next && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        disabled={pending}
-                        className="text-primary hover:bg-primary/10 hover:text-primary"
-                        onClick={() =>
-                          start(async () => {
-                            const r = await setIncidentStatusAction(i.id, next[0])
-                            if (!r.ok) toast.error(r.error)
-                            else router.refresh()
-                          })
-                        }
-                      >
+                      <RowPrimaryButton onClick={() => advance(i.id, next[0])} disabled={pending}>
                         {next[1]}
-                      </Button>
+                      </RowPrimaryButton>
+                    )}
+                    <RowEditButton label={`Sửa ${i.title}`} onClick={() => onOpen(i.id, true)} />
+                    {onDelete && deletableIds.includes(i.id) && (
+                      <RowDeleteButton label={`Xoá ${i.title}`} onClick={() => onDelete(i.id, i.title)} />
                     )}
                   </div>
                 </li>

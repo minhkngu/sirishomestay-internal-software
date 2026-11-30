@@ -1,5 +1,6 @@
 'use client'
 
+import { RowDeleteButton } from '@/components/row-actions'
 import { DateField } from '@/components/date-field'
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
@@ -689,11 +690,8 @@ export function ContractEditActions({
                               </Button>
                             )}
                             {(o.id !== tenantId || occ.length > 1) && (
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="ghost"
-                                aria-label={`Xoá ${o.name}`}
+                              <RowDeleteButton
+                                label={`Xoá ${o.name}`}
                                 onClick={() => {
                                   if (o.id === tenantId)
                                     setTenantId(
@@ -702,9 +700,7 @@ export function ContractEditActions({
                                     )
                                   setOcc(occ.filter((x) => x.id !== o.id))
                                 }}
-                              >
-                                Xoá
-                              </Button>
+                              />
                             )}
                           </div>
                         </td>
@@ -765,14 +761,10 @@ export function ContractEditActions({
                           </p>
                         </div>
                         {feeData.editable && r.quantitySource !== 'meter' && (
-                          <button
-                            type="button"
-                            aria-label={`Xoá phí ${r.name}`}
-                            className="text-xs font-medium text-muted-foreground transition-colors hover:text-destructive"
+                          <RowDeleteButton
+                            label={`Xoá phí ${r.name}`}
                             onClick={() => setFeeRows((rows) => rows.filter((x) => x.key !== r.key))}
-                          >
-                            Xoá
-                          </button>
+                          />
                         )}
                       </div>
                       {feeData.editable ? (

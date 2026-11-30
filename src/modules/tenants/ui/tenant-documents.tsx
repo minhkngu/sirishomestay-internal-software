@@ -1,5 +1,6 @@
 'use client'
 
+import { RowDeleteButton } from '@/components/row-actions'
 import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { FileUpload } from '@/modules/platform/ui'
@@ -46,9 +47,7 @@ export function TenantDocuments({ tenantId, docs }: { tenantId: string; docs: Do
             />
             <figcaption className="flex items-center justify-between text-xs">
               <span className="truncate">{d.name}</span>
-              <button type="button" disabled={pending} className="text-destructive underline" onClick={() => remove(d)}>
-                Xoá
-              </button>
+              <RowDeleteButton label={`Xoá ảnh ${d.name || 'giấy tờ'}`} disabled={pending} onClick={() => remove(d)} />
             </figcaption>
           </figure>
         ))}

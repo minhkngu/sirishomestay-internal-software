@@ -2,7 +2,7 @@ import { eq, and, asc, inArray, like, lte, ne } from 'drizzle-orm'
 import { maskTenant } from '@/modules/tenants'
 import { depositEntries, leaseFeeSnapshots, leaseOccupants, leases, rooms, tenants } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, facilityScope, type AccessContext } from '@/domain/access'
+import { facilityScope, type AccessContext, assertCanView } from '@/domain/access'
 import { NotFoundError } from '@/domain/errors'
 import { addDays, todayVN } from '@/domain/dates'
 import { contractTermsAt } from '../../domain/contract-terms'
@@ -53,7 +53,7 @@ export async function listLeases(
     tenantId?: string
   },
 ): Promise<LeaseListItem[]> {
-  assertCan(ctx, 'contracts', opts.facilityId)
+  assertCanView(ctx, 'contracts', opts.facilityId)
   const scope = facilityScope(ctx)
   if (scope !== 'all' && scope.length === 0) return []
   const conds = []
@@ -115,7 +115,7 @@ export async function listLeaseOccupants(
   facilityId: string,
   ids: string[],
 ): Promise<{ id: string; name: string; idNumber: string | null; phone: string | null; isCompany: boolean }[]> {
-  assertCan(ctx, 'contracts', facilityId)
+  assertCanView(ctx, 'contracts', facilityId)
   if (ids.length === 0) return []
   const rows = await db
     .select({
@@ -163,7 +163,7 @@ export async function getLease(db: DB, ctx: AccessContext, id: string): Promise<
     .innerJoin(tenants, eq(tenants.id, leases.tenantId))
     .where(eq(leases.id, id))
   if (!row) throw new NotFoundError()
-  assertCan(ctx, 'contracts', row.facilityId)
+  assertCanView(ctx, 'contracts', row.facilityId)
   const [occ, fees, entries] = await Promise.all([
     db.select().from(leaseOccupants).where(eq(leaseOccupants.leaseId, id)),
     contractFees(db, id),

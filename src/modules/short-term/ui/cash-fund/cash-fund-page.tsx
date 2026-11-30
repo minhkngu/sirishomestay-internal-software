@@ -1,11 +1,15 @@
 'use client'
 
-import { useState, type ComponentType } from 'react'
+import { useMemo, useState, type ComponentType } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArrowDownLeft, ArrowUpRight, CheckCircle2, Pencil, Plus, RotateCcw, Trash2, Wallet } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, CheckCircle2, Plus, RotateCcw, Wallet } from 'lucide-react'
 import { EmptyState } from '@/components/list/empty-state'
 import { MonthField } from '@/components/month-field'
+import { FacilityFilter } from '@/components/list/facility-filter'
+import { RoomFilter } from '@/components/list/room-filter'
+import { matchesPlace, useFacilitySelection, useRoomSelection } from '@/components/list/use-list-params'
 import { Badge } from '@/components/ui/badge'
+import { RowDeleteButton, RowEditButton, RowPrimaryButton } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -38,6 +42,7 @@ import type {
 } from '../../server/cash-fund/service'
 import type { ActiveStayForHousekeeping } from '../../server/housekeeping/service'
 import { CollectBoxDialog } from './collect-box-dialog'
+import { EditGuestCreditDialog } from './edit-guest-credit-dialog'
 import { GuestCreditDialog } from './guest-credit-dialog'
 import { ReimburseDialog } from './reimburse-dialog'
 import { ReturnChangeDialog } from './return-change-dialog'
@@ -74,6 +79,7 @@ export function CashFundPage({
   canViewPurchases = false,
   incidents = [],
   purchases = [],
+  linkHistory = {},
   onSpendPurchase,
   PurchaseLink,
   IncidentLink,
@@ -97,6 +103,8 @@ export function CashFundPage({
   /** Sự cố và món hàng có thể gắn vào khoản chi Sửa chữa, Mua sắm (trang nạp từ module sở hữu). */
   incidents?: CashIncidentOption[]
   purchases?: CashPurchaseOption[]
+  /** Mọi lần chi đã gắn (mọi tháng), theo id sự cố hoặc id tài sản của món hàng. */
+  linkHistory?: Record<string, { occurredOn: string; amount: number; note: string }[]>
   onSpendPurchase?: SpendOnPurchaseFn
   /** Nút mở popup chi tiết món hàng (ghép ở trang vì quỹ không phụ thuộc module Mua hàng). */
   PurchaseLink?: ComponentType<{
@@ -115,7 +123,12 @@ export function CashFundPage({
     facilityId ? deleteFacilityIds.includes(facilityId) : canDeleteGlobal
   const { pending, error, ok, run } = useRun()
 
-  const [facilityFilter, setFacilityFilter] = useState<string>('all')
+  // Bộ lọc toà, phòng dùng chung cho cả bốn tab (tham số URL toa, phong)
+  const facilityOptions = useMemo(() => facilities.map((f) => ({ id: f.id, name: f.name })), [facilities])
+  const selectedToa = useFacilitySelection(useMemo(() => facilities.map((f) => f.id), [facilities]))
+  const selectedPhong = useRoomSelection(useMemo(() => rooms.map((r) => r.id), [rooms]))
+  const inPlace = (p: { facilityId: string | null; roomId: string | null }) =>
+    matchesPlace(selectedToa, selectedPhong, p)
   const [kindFilter, setKindFilter] = useState<string>('all')
   const [advanceFilter, setAdvanceFilter] = useState<'pending' | 'reimbursed' | 'all'>('pending')
   const [creditFilter, setCreditFilter] = useState<'active' | 'used' | 'all'>('active')
@@ -147,6 +160,7 @@ export function CashFundPage({
   }>({ open: false, tx: null, key: 0 })
 
   const [creditDialog, setCreditDialog] = useState<{ open: boolean; key: number }>({ open: false, key: 0 })
+  const [editingCredit, setEditingCredit] = useState<GuestCreditItem | null>(null)
   const [useCreditTarget, setUseCreditTarget] = useState<{
     open: boolean
     credit: GuestCreditItem | null
@@ -179,32 +193,32 @@ export function CashFundPage({
   }
 
   const visibleTxs = overview.transactions.filter((t) => {
-    if (facilityFilter !== 'all' && t.facilityId !== facilityFilter) return false
+    if (!inPlace(t)) return false
     if (kindFilter !== 'all' && t.kind !== kindFilter) return false
     return true
   })
 
   const visibleAdvances = overview.advances.filter((a) => {
+    if (!inPlace(a)) return false
     if (advanceFilter === 'pending') return a.reimbursedAt === null
     if (advanceFilter === 'reimbursed') return a.reimbursedAt !== null
     return true
   })
 
-  const facilityItems = [
-    { value: 'all', label: 'Tất cả toà' },
-    ...facilities.map((f) => ({ value: f.id, label: `${f.code} — ${f.name}` })),
-  ]
   const kindItems = [
     { value: 'all', label: 'Tất cả loại giao dịch' },
     ...CASH_TRANSACTION_KINDS.map((k) => ({ value: k, label: CASH_TRANSACTION_KIND_LABELS[k] })),
   ]
 
   const { summary } = overview
-  const boxOrChangeCount = overview.pendingBoxOrChange.length
+  const visibleBox = overview.pendingBoxOrChange.filter(inPlace)
+  const boxOrChangeCount = visibleBox.length
   const creditTotals = computeGuestCreditTotals(credits)
 
   const creditQuery = creditSearch.trim().toLowerCase()
+  const stayRoom = new Map(stays.map((st) => [st.id, st.roomId]))
   const visibleCredits = credits.filter((c) => {
+    if (!inPlace({ facilityId: c.facilityId, roomId: c.stayId ? (stayRoom.get(c.stayId) ?? null) : null })) return false
     if (creditFilter === 'active' && c.remainingAmount <= 0) return false
     if (creditFilter === 'used' && c.remainingAmount > 0) return false
     if (
@@ -282,8 +296,13 @@ export function CashFundPage({
 
       <Msg error={error} ok={ok} />
 
+      <div className="flex flex-wrap items-center gap-2">
+        <FacilityFilter facilities={facilityOptions} />
+        <RoomFilter rooms={rooms} facilities={facilityOptions} />
+      </div>
+
       <Tabs defaultValue="ledger">
-        <TabsList>
+        <TabsList className="max-w-full justify-start overflow-x-auto">
           <TabsTrigger value="ledger">Sổ giao dịch</TabsTrigger>
           <TabsTrigger value="box-change">
             Hộp tiền &amp; Tiền thối
@@ -322,18 +341,6 @@ export function CashFundPage({
                 placeholder="Tất cả tháng"
               />
             </div>
-            <Select value={facilityFilter} onValueChange={(v) => v && setFacilityFilter(v)} items={facilityItems}>
-              <SelectTrigger aria-label="Lọc theo toà" className="h-9 w-52">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {facilityItems.map((it) => (
-                  <SelectItem key={it.value} value={it.value}>
-                    {it.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
             <Select value={kindFilter} onValueChange={(v) => v && setKindFilter(v)} items={kindItems}>
               <SelectTrigger aria-label="Lọc theo loại giao dịch" className="h-9 w-52">
                 <SelectValue />
@@ -413,17 +420,18 @@ export function CashFundPage({
             <EmptyState title="Chưa có giao dịch nào phù hợp bộ lọc" />
           ) : (
             <div className="overflow-hidden rounded-2xl border border-border/70 bg-card">
-              <div className="hidden lg:block">
+              <div className="hidden overflow-x-auto lg:block">
                 <table className="w-full text-sm">
                   <thead className="border-b border-border/70 bg-muted/30 text-left text-[13px] text-muted-foreground">
                     <tr>
-                      <th className="px-4 py-3 font-medium">Ngày</th>
-                      <th className="px-4 py-3 font-medium">Loại &amp; trạng thái</th>
-                      <th className="px-4 py-3 font-medium">Toà / Phòng / Khách</th>
-                      <th className="px-4 py-3 font-medium">Nội dung &amp; ghi chú</th>
-                      <th className="px-4 py-3 text-right font-medium">Số tiền</th>
-                      <th className="px-4 py-3 text-right font-medium">Tác động quỹ</th>
-                      <th className="px-4 py-3" />
+                      <th className="px-3 py-3 font-medium">Ngày</th>
+                      <th className="px-3 py-3 font-medium">Loại &amp; trạng thái</th>
+                      <th className="px-3 py-3 font-medium">Toà / Phòng / Khách</th>
+                      <th className="px-3 py-3 font-medium">Nội dung &amp; ghi chú</th>
+                      <th className="px-3 py-3 font-medium whitespace-nowrap">Ghi bởi</th>
+                      <th className="px-3 py-3 text-right font-medium">Số tiền</th>
+                      <th className="px-3 py-3 text-right font-medium">Tác động quỹ</th>
+                      <th className="px-3 py-3" />
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/60">
@@ -431,19 +439,25 @@ export function CashFundPage({
                       const delta = fundDeltaForTransaction(t)
                       return (
                         <tr key={t.id} className="align-top hover:bg-muted/20">
-                          <td className="px-4 py-3 whitespace-nowrap tabular-nums">{formatDateVN(t.occurredOn)}</td>
-                          <td className="space-y-1 px-4 py-3">
+                          <td className="px-3 py-3 whitespace-nowrap tabular-nums">{formatDateVN(t.occurredOn)}</td>
+                          <td className="space-y-1.5 px-3 py-3">
                             <div className="flex flex-wrap gap-1">
                               <Badge variant={t.kind === 'staff_advance' && !t.reimbursedAt ? 'secondary' : 'outline'}>
                                 {CASH_TRANSACTION_KIND_LABELS[t.kind]}
                               </Badge>
-                              {t.kind === 'cash_in' && t.fundStatus === 'in_box' && (
-                                <Badge variant="secondary">Đang trong hộp</Badge>
-                              )}
-                              {t.kind === 'cash_in' && t.changeDueAmount > 0 && !t.changeReturnedAt && (
-                                <Badge variant="secondary">Chưa thối {formatVND(t.changeDueAmount)}đ</Badge>
-                              )}
                             </div>
+                            {t.kind === 'cash_in' && t.fundStatus === 'in_box' && (
+                              <div className="flex items-center gap-1.5 whitespace-nowrap text-xs text-amber-800">
+                                <span className="size-1.5 rounded-full bg-amber-500" />
+                                Đang trong hộp
+                              </div>
+                            )}
+                            {t.kind === 'cash_in' && t.changeDueAmount > 0 && !t.changeReturnedAt && (
+                              <div className="flex items-center gap-1.5 whitespace-nowrap text-xs text-amber-800 tabular-nums">
+                                <span className="size-1.5 rounded-full bg-amber-500" />
+                                Chưa thối {formatVND(t.changeDueAmount)}đ
+                              </div>
+                            )}
                             {t.kind === 'cash_in' && t.changeDueAmount > 0 && t.changeReturnedAt && (
                               <div className="text-xs text-muted-foreground">
                                 Đã thối {formatVND(t.changeDueAmount)}đ (
@@ -458,7 +472,7 @@ export function CashFundPage({
                               </div>
                             )}
                           </td>
-                          <td className="px-4 py-3">
+                          <td className="px-3 py-3">
                             <div className="font-medium">
                               {t.facilityCode
                                 ? `${t.facilityCode}${t.roomCode ? ` · P.${t.roomCode}` : ''}`
@@ -466,7 +480,7 @@ export function CashFundPage({
                             </div>
                             {t.guestName && <div className="text-xs text-muted-foreground">{t.guestName}</div>}
                           </td>
-                          <td className="px-4 py-3">
+                          <td className="px-3 py-3">
                             <div className="font-medium">{t.categoryName ?? CASH_TRANSACTION_KIND_LABELS[t.kind]}</div>
                             {t.assetId && canViewPurchases && PurchaseLink ? (
                               <PurchaseLink
@@ -486,12 +500,12 @@ export function CashFundPage({
                                 className="text-xs text-primary hover:underline"
                               />
                             )}
-                            <div className="text-xs text-muted-foreground">Ghi bởi: {t.recordedByName}</div>
                           </td>
-                          <td className="px-4 py-3 text-right font-medium whitespace-nowrap tabular-nums">
+                          <td className="px-3 py-3 whitespace-nowrap">{t.recordedByName}</td>
+                          <td className="px-3 py-3 text-right font-medium whitespace-nowrap tabular-nums">
                             {formatVND(t.amount)}đ
                           </td>
-                          <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums">
+                          <td className="px-3 py-3 text-right whitespace-nowrap tabular-nums">
                             {delta > 0 ? (
                               <span className="text-emerald-700 dark:text-emerald-400">+{formatVND(delta)}đ</span>
                             ) : delta < 0 ? (
@@ -500,80 +514,45 @@ export function CashFundPage({
                               <span className="text-muted-foreground">0đ</span>
                             )}
                           </td>
-                          <td className="px-4 py-3 text-right whitespace-nowrap">
-                            <div className="inline-flex items-center gap-1">
+                          <td className="px-3 py-3 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center justify-end gap-1.5">
                               {t.kind === 'cash_in' && t.fundStatus === 'in_box' && (
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="outline"
-                                  disabled={pending}
-                                  onClick={() => openCollectBox(t)}
-                                >
+                                <RowPrimaryButton onClick={() => openCollectBox(t)} disabled={pending}>
                                   Nộp quỹ
-                                </Button>
+                                </RowPrimaryButton>
                               )}
                               {t.kind === 'cash_in' && t.changeDueAmount > 0 && !t.changeReturnedAt && (
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="outline"
-                                  disabled={pending}
-                                  onClick={() => openReturnChange(t)}
-                                >
+                                <RowPrimaryButton onClick={() => openReturnChange(t)} disabled={pending}>
                                   Thối tiền
-                                </Button>
+                                </RowPrimaryButton>
                               )}
                               {t.kind === 'cash_in' && t.changeDueAmount > 0 && t.changeReturnedAt && (
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="ghost"
-                                  disabled={pending}
+                                <RowPrimaryButton
                                   onClick={() =>
                                     run(() => undoReturnCashChangeAction(t.id), 'Đã huỷ trạng thái đã thối')
                                   }
+                                  disabled={pending}
                                 >
                                   Huỷ thối
-                                </Button>
+                                </RowPrimaryButton>
                               )}
                               {t.kind === 'staff_advance' && !t.reimbursedAt && (
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="outline"
-                                  disabled={pending}
-                                  onClick={() => openReimburse(t)}
-                                >
+                                <RowPrimaryButton onClick={() => openReimburse(t)} disabled={pending}>
                                   Hoàn tiền
-                                </Button>
+                                </RowPrimaryButton>
                               )}
                               {!t.assetId && (
-                                <Button
-                                  type="button"
-                                  size="icon"
-                                  variant="ghost"
-                                  aria-label="Sửa giao dịch"
-                                  disabled={pending}
-                                  onClick={() => openEdit(t)}
-                                >
-                                  <Pencil className="size-3.5" />
-                                </Button>
+                                <RowEditButton label="Sửa giao dịch" onClick={() => openEdit(t)} disabled={pending} />
                               )}
                               {!t.assetId && mayDelete(t.facilityId) && (
-                                <Button
-                                  type="button"
-                                  size="icon"
-                                  variant="ghost"
-                                  aria-label="Xoá giao dịch"
-                                  disabled={pending}
+                                <RowDeleteButton
+                                  label="Xoá giao dịch"
                                   onClick={() => {
                                     if (!window.confirm('Xoá giao dịch này?')) return
                                     run(() => deleteCashTransactionAction(t.id), 'Đã xoá giao dịch')
                                   }}
-                                >
-                                  <Trash2 className="size-3.5 text-destructive" />
-                                </Button>
+                                  disabled={pending}
+                                />
                               )}
                             </div>
                           </td>
@@ -620,47 +599,25 @@ export function CashFundPage({
                         </div>
                         <div className="flex flex-wrap items-center gap-1">
                           {t.kind === 'cash_in' && t.fundStatus === 'in_box' && (
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              disabled={pending}
-                              onClick={() => openCollectBox(t)}
-                            >
+                            <RowPrimaryButton onClick={() => openCollectBox(t)} disabled={pending}>
                               Nộp quỹ
-                            </Button>
+                            </RowPrimaryButton>
                           )}
                           {t.kind === 'cash_in' && t.changeDueAmount > 0 && !t.changeReturnedAt && (
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              disabled={pending}
-                              onClick={() => openReturnChange(t)}
-                            >
+                            <RowPrimaryButton onClick={() => openReturnChange(t)} disabled={pending}>
                               Thối tiền
-                            </Button>
+                            </RowPrimaryButton>
                           )}
                           {t.kind === 'staff_advance' && !t.reimbursedAt && (
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              disabled={pending}
-                              onClick={() => openReimburse(t)}
-                            >
+                            <RowPrimaryButton onClick={() => openReimburse(t)} disabled={pending}>
                               Hoàn tiền
-                            </Button>
+                            </RowPrimaryButton>
                           )}
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
+                          <RowEditButton
+                            label={`Sửa giao dịch ${formatVND(t.amount)}đ`}
                             disabled={pending}
                             onClick={() => openEdit(t)}
-                          >
-                            Sửa
-                          </Button>
+                          />
                         </div>
                       </div>
                     </div>
@@ -672,7 +629,7 @@ export function CashFundPage({
         </TabsContent>
 
         <TabsContent value="box-change" className="space-y-4 pt-2">
-          {overview.pendingBoxOrChange.length === 0 ? (
+          {visibleBox.length === 0 ? (
             <EmptyState title="Không có khoản nào đang trong hộp hoặc chưa thối tiền" />
           ) : (
             <div className="overflow-hidden rounded-2xl border border-border/70 bg-card">
@@ -690,7 +647,7 @@ export function CashFundPage({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/60">
-                    {overview.pendingBoxOrChange.map((t) => (
+                    {visibleBox.map((t) => (
                       <tr key={t.id} className="align-top hover:bg-muted/20">
                         <td className="px-4 py-3 whitespace-nowrap tabular-nums">{formatDateVN(t.occurredOn)}</td>
                         <td className="px-4 py-3">
@@ -731,15 +688,9 @@ export function CashFundPage({
                               </Button>
                             )}
                             {t.changeDueAmount > 0 && !t.changeReturnedAt && (
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                disabled={pending}
-                                onClick={() => openReturnChange(t)}
-                              >
+                              <RowPrimaryButton onClick={() => openReturnChange(t)} disabled={pending}>
                                 Thối tiền
-                              </Button>
+                              </RowPrimaryButton>
                             )}
                           </div>
                         </td>
@@ -750,7 +701,7 @@ export function CashFundPage({
               </div>
 
               <div className="divide-y divide-border/60 lg:hidden">
-                {overview.pendingBoxOrChange.map((t) => (
+                {visibleBox.map((t) => (
                   <div key={t.id} className="space-y-2 p-4">
                     <div className="flex items-start justify-between gap-2">
                       <div>
@@ -782,15 +733,9 @@ export function CashFundPage({
                           </Button>
                         )}
                         {t.changeDueAmount > 0 && !t.changeReturnedAt && (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            disabled={pending}
-                            onClick={() => openReturnChange(t)}
-                          >
+                          <RowPrimaryButton onClick={() => openReturnChange(t)} disabled={pending}>
                             Thối tiền
-                          </Button>
+                          </RowPrimaryButton>
                         )}
                       </div>
                     </div>
@@ -908,9 +853,9 @@ export function CashFundPage({
                               Huỷ hoàn
                             </Button>
                           ) : (
-                            <Button type="button" size="sm" disabled={pending} onClick={() => openReimburse(a)}>
+                            <RowPrimaryButton onClick={() => openReimburse(a)} disabled={pending}>
                               Hoàn tiền
-                            </Button>
+                            </RowPrimaryButton>
                           )}
                         </td>
                       </tr>
@@ -951,9 +896,9 @@ export function CashFundPage({
                           Huỷ hoàn
                         </Button>
                       ) : (
-                        <Button type="button" size="sm" disabled={pending} onClick={() => openReimburse(a)}>
+                        <RowPrimaryButton onClick={() => openReimburse(a)} disabled={pending}>
                           Hoàn tiền
-                        </Button>
+                        </RowPrimaryButton>
                       )}
                     </div>
                   </div>
@@ -1066,20 +1011,14 @@ export function CashFundPage({
                                     {u.note ? ` (${u.note})` : ''}
                                   </span>
                                   {mayDelete(c.facilityId) && (
-                                    <Button
-                                      type="button"
-                                      size="icon"
-                                      variant="ghost"
-                                      className="size-6"
-                                      aria-label="Xoá lần sử dụng"
-                                      disabled={pending}
+                                    <RowDeleteButton
+                                      label="Xoá lần sử dụng"
                                       onClick={() => {
                                         if (!window.confirm('Xoá lần sử dụng tiền dư này?')) return
                                         run(() => deleteGuestCreditUsageAction(u.id), 'Đã xoá lịch sử sử dụng')
                                       }}
-                                    >
-                                      <Trash2 className="size-3 text-destructive" />
-                                    </Button>
+                                      disabled={pending}
+                                    />
                                   )}
                                 </div>
                               ))}
@@ -1089,31 +1028,29 @@ export function CashFundPage({
                         <td className="px-4 py-3 text-right whitespace-nowrap">
                           <div className="inline-flex items-center gap-1">
                             {c.remainingAmount > 0 && (
-                              <Button
-                                type="button"
-                                size="sm"
-                                disabled={pending}
+                              <RowPrimaryButton
                                 onClick={() =>
                                   setUseCreditTarget((prev) => ({ open: true, credit: c, key: prev.key + 1 }))
                                 }
+                                disabled={pending}
                               >
                                 Sử dụng
-                              </Button>
+                              </RowPrimaryButton>
                             )}
+                            <RowEditButton
+                              label="Sửa khoản tiền dư"
+                              onClick={() => setEditingCredit(c)}
+                              disabled={pending}
+                            />
                             {c.usages.length === 0 && !c.sourceTransactionId && mayDelete(c.facilityId) && (
-                              <Button
-                                type="button"
-                                size="icon"
-                                variant="ghost"
-                                aria-label="Xoá khoản tiền dư"
-                                disabled={pending}
+                              <RowDeleteButton
+                                label="Xoá khoản tiền dư"
                                 onClick={() => {
                                   if (!window.confirm('Xoá khoản tiền dư này?')) return
                                   run(() => deleteGuestCreditAction(c.id), 'Đã xoá khoản tiền dư')
                                 }}
-                              >
-                                <Trash2 className="size-3.5 text-destructive" />
-                              </Button>
+                                disabled={pending}
+                              />
                             )}
                           </div>
                         </td>
@@ -1143,14 +1080,12 @@ export function CashFundPage({
                         {c.usages.length > 0 ? `${c.usages.length} lần sử dụng` : 'Chưa sử dụng'}
                       </span>
                       {c.remainingAmount > 0 && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          disabled={pending}
+                        <RowPrimaryButton
                           onClick={() => setUseCreditTarget((prev) => ({ open: true, credit: c, key: prev.key + 1 }))}
+                          disabled={pending}
                         >
                           Sử dụng
-                        </Button>
+                        </RowPrimaryButton>
                       )}
                     </div>
                   </div>
@@ -1176,6 +1111,7 @@ export function CashFundPage({
         incidents={incidents}
         purchases={purchases}
         onSpendPurchase={onSpendPurchase}
+        linkHistory={linkHistory}
       />
 
       <ReimburseDialog
@@ -1202,6 +1138,7 @@ export function CashFundPage({
         currentUserId={currentUserId}
       />
 
+      {editingCredit && <EditGuestCreditDialog credit={editingCredit} onClose={() => setEditingCredit(null)} />}
       <GuestCreditDialog
         key={`credit-${creditDialog.key}`}
         open={creditDialog.open}

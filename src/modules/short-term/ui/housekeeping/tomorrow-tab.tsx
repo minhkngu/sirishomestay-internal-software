@@ -1,7 +1,8 @@
 'use client'
 
+import { RowEditButton } from '@/components/row-actions'
 import { useState } from 'react'
-import { AlertTriangle, CalendarCheck2, CheckCircle2, Clock, Pencil, XCircle } from 'lucide-react'
+import { AlertTriangle, CalendarCheck2, CheckCircle2, Clock, XCircle } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -275,19 +276,14 @@ function NoteCell({
           {item.note || 'Chưa có ghi chú'}
         </span>
         {canEdit && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            aria-label={`Sửa ghi chú phòng ${item.roomCode}`}
-            title="Sửa ghi chú"
+          <RowEditButton
+            label={`Sửa ghi chú phòng ${item.roomCode}`}
+            tooltip="Sửa ghi chú"
             onClick={() => {
               setDraft(item.note ?? '')
               setEditing(true)
             }}
-          >
-            <Pencil className="size-3.5" />
-          </Button>
+          />
         )}
       </div>
     )

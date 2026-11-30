@@ -1,5 +1,5 @@
 import { db } from '@/db/client'
-import { can, canDelete, type AccessContext } from '@/domain/access'
+import { canDelete, type AccessContext, canView } from '@/domain/access'
 import { listContacts } from '@/modules/contacts'
 import { listFacilities, listRooms } from '@/modules/facilities'
 import { listJobs, listJobStaff } from '@/modules/maintenance'
@@ -15,13 +15,13 @@ export async function MaintenanceSection({
   facilityId: string
   roomId?: string
 }) {
-  if (!can(ctx, 'maintenance', facilityId)) return null
+  if (!canView(ctx, 'maintenance', facilityId)) return null
   const [jobs, facilities, rooms, staff, contacts] = await Promise.all([
     listJobs(db, ctx, { facilityId, roomId, tab: 'all' }),
     listFacilities(db, ctx),
     listRooms(db, ctx, {}),
     listJobStaff(db, ctx),
-    can(ctx, 'contacts') ? listContacts(db, ctx, {}) : Promise.resolve(null),
+    canView(ctx, 'contacts') ? listContacts(db, ctx, {}) : Promise.resolve(null),
   ])
   return (
     <JobSection

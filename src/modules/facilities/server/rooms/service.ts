@@ -1,7 +1,7 @@
 import { and, asc, eq, ilike, inArray } from 'drizzle-orm'
 import { amenities, leases, roomAmenities, rooms } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, can, facilityScope, NotFoundError, type AccessContext } from '@/domain/access'
+import { assertCan, facilityScope, NotFoundError, type AccessContext, canView } from '@/domain/access'
 import { ValidationError } from '@/domain/errors'
 import { todayVN } from '@/domain/dates'
 import { recordAudit } from '@/modules/platform'
@@ -79,7 +79,9 @@ export async function getRoom(db: DB, ctx: AccessContext, id: string): Promise<R
   if (!r) throw new NotFoundError()
   const scope = facilityScope(ctx)
   if (scope !== 'all' && !scope.includes(r.facilityId)) throw new NotFoundError()
-  return can(ctx, 'contracts', r.facilityId) || can(ctx, 'invoices', r.facilityId) ? r : { ...r, listPrice: null }
+  return canView(ctx, 'contracts', r.facilityId) || canView(ctx, 'invoices', r.facilityId)
+    ? r
+    : { ...r, listPrice: null }
 }
 
 export async function listRooms(
@@ -109,7 +111,7 @@ export async function listRooms(
     .where(and(...conds))
     .orderBy(asc(rooms.code))
   return result.map((r) =>
-    can(ctx, 'contracts', r.facilityId) || can(ctx, 'invoices', r.facilityId) ? r : { ...r, listPrice: null },
+    canView(ctx, 'contracts', r.facilityId) || canView(ctx, 'invoices', r.facilityId) ? r : { ...r, listPrice: null },
   )
 }
 

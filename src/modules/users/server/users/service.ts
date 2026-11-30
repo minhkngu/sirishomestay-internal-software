@@ -1,11 +1,11 @@
 import { and, asc, eq } from 'drizzle-orm'
 import { roles, userProfiles, userFacilities, userPermissions } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, ForbiddenError, type AccessContext, type Permission } from '@/domain/access'
+import { ForbiddenError, type AccessContext, type Permission } from '@/domain/access'
 import { ValidationError } from '@/domain/errors'
 import { recordAudit } from '@/modules/platform'
-import { assertCanGrant, assertDeleteNeedsUse } from '../roles/service'
-import { userAccessInput, userInput, type UserAccessInput, type UserInput } from './schemas'
+import { assertDeleteNeedsUse } from '../roles/service'
+import { userAccessInput, userProfileInput, type UserAccessInput, type UserProfileInput } from './schemas'
 
 export type { UserAccessInput }
 
@@ -30,23 +30,30 @@ async function checkAccess(
 ): Promise<Permission[]> {
   const permissions = [...new Set(input.permissions)]
   assertDeleteNeedsUse(permissions)
-  if (!ctx.isAdmin) {
-    if (input.isAdmin) throw new ForbiddenError()
-    assertCanGrant(ctx, permissions)
-  }
   if (input.roleId) {
     const [role] = await tx.select().from(roles).where(eq(roles.id, input.roleId))
     if (!role) throw new ValidationError('Không tìm thấy vai trò', { roleId: 'Không tìm thấy vai trò' })
     if (role.isSystem && !input.isAdmin)
       throw new ValidationError('Vai trò Admin cần bật quyền admin', { roleId: 'Vai trò Admin cần bật quyền admin' })
-    if (role.isSystem && !ctx.isAdmin) throw new ForbiddenError()
   }
   return permissions
 }
 
+/** Chỉ admin được thêm, sửa, khoá, xoá người dùng khác. */
+function assertAdmin(ctx: AccessContext): void {
+  if (!ctx.isAdmin) throw new ForbiddenError()
+}
+
+/** Đặt mật khẩu: admin đặt cho bất kỳ ai; người khác chỉ đổi được mật khẩu của chính mình. */
+export async function assertCanSetPassword(db: Pick<DB, 'select'>, ctx: AccessContext, userId: string): Promise<void> {
+  if (!ctx.isAdmin && userId !== ctx.userId) throw new ForbiddenError()
+  const [target] = await db.select({ id: userProfiles.id }).from(userProfiles).where(eq(userProfiles.id, userId))
+  if (!target) throw new ValidationError('Không tìm thấy người dùng')
+}
+
 /** Thay toàn bộ cơ sở, quyền, vai trò và trạng thái của người dùng. */
 export async function saveUserAccess(db: DB, ctx: AccessContext, userId: string, rawInput: unknown): Promise<void> {
-  assertCan(ctx, 'users')
+  assertAdmin(ctx)
   const input = parseOrThrow(userAccessInput, rawInput)
   if (userId === ctx.userId && (!input.isActive || (ctx.isAdmin && !input.isAdmin))) {
     throw new ValidationError(SELF_LOCK)
@@ -54,7 +61,6 @@ export async function saveUserAccess(db: DB, ctx: AccessContext, userId: string,
   await db.transaction(async (tx) => {
     const [before] = await tx.select().from(userProfiles).where(eq(userProfiles.id, userId))
     if (!before) throw new ValidationError('Không tìm thấy người dùng')
-    if (before.isAdmin && !ctx.isAdmin) throw new ForbiddenError()
     const permissions = await checkAccess(tx, ctx, input)
     const oldFacilities = await tx.select().from(userFacilities).where(eq(userFacilities.userId, userId))
     const oldPermissions = await tx.select().from(userPermissions).where(eq(userPermissions.userId, userId))
@@ -92,7 +98,14 @@ export async function saveUserAccess(db: DB, ctx: AccessContext, userId: string,
         facilityIds: oldFacilities.map((f) => f.facilityId),
         permissions: oldPermissions.map((p) => p.permission),
       },
-      after: { ...input, facilityIds, permissions: savedPermissions },
+      after: {
+        fullName: input.fullName,
+        isActive: input.isActive,
+        isAdmin: input.isAdmin,
+        roleId: input.roleId,
+        facilityIds,
+        permissions: savedPermissions,
+      },
     })
   })
 }
@@ -110,12 +123,11 @@ function isForeignKeyViolation(e: unknown): boolean {
 
 /** Xoá hồ sơ người dùng (quyền, cơ sở xoá theo). Người đã ghi nhận dữ liệu thì không xoá được, nên khoá tài khoản. */
 export async function deleteUserProfile(db: DB, ctx: AccessContext, userId: string): Promise<void> {
-  assertCan(ctx, 'users')
+  assertAdmin(ctx)
   if (userId === ctx.userId) throw new ValidationError('Không thể tự xoá tài khoản của chính bạn')
   await db.transaction(async (tx) => {
     const [before] = await tx.select().from(userProfiles).where(eq(userProfiles.id, userId))
     if (!before) throw new ValidationError('Không tìm thấy người dùng')
-    if (before.isAdmin && !ctx.isAdmin) throw new ForbiddenError()
     try {
       await tx.transaction(async (inner) => {
         await inner.delete(userProfiles).where(eq(userProfiles.id, userId))
@@ -142,8 +154,8 @@ export async function createUserProfile(
   authUserId: string,
   rawInput: unknown,
 ): Promise<void> {
-  assertCan(ctx, 'users')
-  const input: UserInput = parseOrThrow(userInput, rawInput)
+  assertAdmin(ctx)
+  const input: UserProfileInput = parseOrThrow(userProfileInput, rawInput)
   await db.transaction(async (tx) => {
     const permissions = await checkAccess(tx, ctx, input)
     await tx.insert(userProfiles).values({
@@ -166,7 +178,15 @@ export async function createUserProfile(
       entity: 'user',
       summary: 'Tạo người dùng',
       entityId: authUserId,
-      after: { ...input, facilityIds, permissions: savedPermissions },
+      // Liệt kê từng trường để không lọt dữ liệu nhạy cảm vào nhật ký
+      after: {
+        email: input.email,
+        fullName: input.fullName,
+        isAdmin: input.isAdmin,
+        roleId: input.roleId,
+        facilityIds,
+        permissions: savedPermissions,
+      },
     })
   })
 }

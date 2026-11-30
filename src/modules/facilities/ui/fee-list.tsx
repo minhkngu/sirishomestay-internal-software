@@ -1,15 +1,16 @@
 'use client'
 
-import { useMemo, useState, type ReactNode } from 'react'
+import { RowDeleteButton, RowEditButton, RowMoreMenu } from '@/components/row-actions'
+import { useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
-import { Archive, Building2, Copy, Pencil, Trash2 } from 'lucide-react'
+import { Archive, Building2, Copy } from 'lucide-react'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { FormDialog } from '@/components/form-dialog'
 import { OptionSelect } from '@/components/option-select'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { HoverTip, IconTip, IconTipGroup } from '@/components/ui/tooltip'
+import { HoverTip, IconTipGroup } from '@/components/ui/tooltip'
 import { Msg, useRun } from '@/components/use-run'
 import { formatVND } from '@/domain/money'
 import { cn } from '@/lib/utils'
@@ -318,21 +319,7 @@ function FeeRowItem({
   const applied = facilities.filter((f) => selected[f.id])
   const priced = applied.filter((f) => prices[f.id] != null)
 
-  const iconButton = (label: string, icon: ReactNode, onClick: () => void, danger = false) => (
-    <IconTip label={label}>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-sm"
-        aria-label={`${label} ${fee.name}`}
-        disabled={pending}
-        className={cn('text-muted-foreground hover:text-foreground', danger && 'hover:text-destructive')}
-        onClick={onClick}
-      >
-        {icon}
-      </Button>
-    </IconTip>
-  )
+  const openFacilities = useRef<(() => void) | null>(null)
 
   return (
     <li
@@ -381,30 +368,52 @@ function FeeRowItem({
         )}
       </div>
       <div className="-ml-1.5 col-span-2 flex items-center gap-0.5 lg:col-span-1 lg:ml-0 lg:w-[11.5rem] lg:justify-end">
-        {iconButton('Sửa phí', <Pencil className="size-4" />, () => setEditing(true))}
         <FeeFacilitiesDialog
           fee={fee}
           facilities={facilities}
           selected={selected}
           prices={prices}
           onSelectedChange={setSelected}
-          renderTrigger={(open) => iconButton('Áp dụng theo toà cho phí', <Building2 className="size-4" />, open)}
+          renderTrigger={(open) => {
+            openFacilities.current = open
+            return null
+          }}
         />
-        {iconButton('Nhân bản phí', <Copy className="size-4" />, () =>
-          run(
-            () =>
-              createFeeTypeAction({
-                name: `${fee.name} (bản sao)`,
-                unitId: fee.unitId,
-                defaultPrice: fee.defaultPrice,
-                billing: fee.billing,
-                quantityFrom: fee.quantityFrom,
-              }),
-            'Đã nhân bản loại phí',
-          ),
-        )}
-        {iconButton('Lưu trữ phí', <Archive className="size-4" />, () => setAsk('archive'))}
-        {iconButton('Xoá phí', <Trash2 className="size-4" />, () => setAsk('delete'), true)}
+        <RowMoreMenu
+          items={[
+            {
+              key: 'facilities',
+              label: 'Áp dụng theo toà',
+              icon: <Building2 className="size-4" />,
+              onSelect: () => openFacilities.current?.(),
+            },
+            {
+              key: 'copy',
+              label: 'Nhân bản',
+              icon: <Copy className="size-4" />,
+              onSelect: () =>
+                run(
+                  () =>
+                    createFeeTypeAction({
+                      name: `${fee.name} (bản sao)`,
+                      unitId: fee.unitId,
+                      defaultPrice: fee.defaultPrice,
+                      billing: fee.billing,
+                      quantityFrom: fee.quantityFrom,
+                    }),
+                  'Đã nhân bản loại phí',
+                ),
+            },
+            {
+              key: 'archive',
+              label: 'Lưu trữ',
+              icon: <Archive className="size-4" />,
+              onSelect: () => setAsk('archive'),
+            },
+          ]}
+        />
+        <RowEditButton label={`Sửa phí ${fee.name}`} disabled={pending} onClick={() => setEditing(true)} />
+        <RowDeleteButton label={`Xoá phí ${fee.name}`} disabled={pending} onClick={() => setAsk('delete')} />
       </div>
       {(error || ok) && (
         <div className="lg:col-span-5">

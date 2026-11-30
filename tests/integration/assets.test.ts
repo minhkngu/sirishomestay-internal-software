@@ -8,6 +8,7 @@ import {
   moveAssets,
   assetHistory,
   setAssetStatus,
+  deleteAsset,
 } from '@/modules/assets/server/assets/service'
 import { ForbiddenError, NotFoundError, ValidationError } from '@/domain/errors'
 import type { AccessContext, Permission } from '@/domain/access'
@@ -155,5 +156,17 @@ describe('assets', () => {
     const a = await mk('AC-01')
     const u = await updateAsset(db, hung(), a.id, { condition: 'Trầy xước', value: 7_000_000 })
     expect(u).toMatchObject({ condition: 'Trầy xước', value: 7_000_000 })
+  })
+
+  it('xoá tài sản cần quyền Xoá; tài sản đã có lịch sử thì chặn', async () => {
+    const a = await mk('DEL-01')
+    await expect(deleteAsset(db, hung(), a.id)).rejects.toThrow(ForbiddenError)
+    const canDel = ctxOf(['assets', 'assets_delete'], [fb])
+    await deleteAsset(db, canDel, a.id)
+    await expect(getAsset(db, canDel, a.id)).rejects.toThrow(NotFoundError)
+    // Đã chuyển vị trí (có lịch sử) → có thể bị khoá ngoại; xoá được hay không thì lịch sử không được mất lặng lẽ
+    const b = await mk('DEL-02')
+    await moveAssets(db, hung(), [b.id], { kind: 'room', id: r301 }, 'Lắp')
+    await expect(deleteAsset(db, ctxOf(['assets', 'assets_delete'], [fa]), b.id)).rejects.toThrow()
   })
 })

@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation'
 import { PageHeader } from '@/components/list/page-header'
 import { db } from '@/db/client'
-import { assertCan, can, canDelete } from '@/domain/access'
+import { canDelete, assertCanView, canView } from '@/domain/access'
 import { todayVN } from '@/domain/dates'
 import { listContacts } from '@/modules/contacts'
 import { listFacilities, listRooms } from '@/modules/facilities'
@@ -12,7 +12,7 @@ import { getAccessContext } from '@/modules/platform'
 export default async function MaintenancePage({ searchParams }: { searchParams: Promise<{ open?: string }> }) {
   const ctx = await getAccessContext()
   try {
-    assertCan(ctx, 'maintenance')
+    assertCanView(ctx, 'maintenance')
   } catch {
     notFound()
   }
@@ -22,7 +22,7 @@ export default async function MaintenancePage({ searchParams }: { searchParams: 
     listFacilities(db, ctx),
     listRooms(db, ctx, {}),
     listJobStaff(db, ctx),
-    can(ctx, 'contacts') ? listContacts(db, ctx, {}) : Promise.resolve(null),
+    canView(ctx, 'contacts') ? listContacts(db, ctx, {}) : Promise.resolve(null),
     maintenanceMonthStats(db, ctx, todayVN()),
   ])
   return (

@@ -5,6 +5,7 @@ import { useState, useTransition } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { PdfInline } from '@/components/pdf-inline'
+import { RowDeleteButton, RowEditButton } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
 import { type TemplateStyle } from '../domain/doc-template'
 import { DOC_TYPE_LABELS, TEMPLATE_DOC_TYPES, type DocType } from '@/domain/template-fields'
@@ -157,9 +158,6 @@ export function TemplatesManager({ templates }: { templates: Tpl[] }) {
                         </span>
                       )}
                       <div className="ml-auto flex items-center gap-1.5">
-                        <Button size="xs" variant="outline" onClick={() => setEditing({ docType: dt, template: t })}>
-                          {t.hasBody ? 'Sửa' : 'Soạn lại'}
-                        </Button>
                         {t.hasBody && !t.isDefault && (
                           <Button
                             size="xs"
@@ -170,14 +168,12 @@ export function TemplatesManager({ templates }: { templates: Tpl[] }) {
                             Đặt mặc định
                           </Button>
                         )}
-                        <Button
-                          size="xs"
-                          variant="ghost"
-                          className="text-muted-foreground hover:text-destructive"
-                          onClick={() => setDeleting(t)}
-                        >
-                          Xoá
-                        </Button>
+                        <RowEditButton
+                          label={`${t.hasBody ? 'Sửa' : 'Soạn lại'} mẫu ${t.name}`}
+                          tooltip={t.hasBody ? 'Sửa' : 'Soạn lại'}
+                          onClick={() => setEditing({ docType: dt, template: t })}
+                        />
+                        <RowDeleteButton label={`Xoá mẫu ${t.name}`} onClick={() => setDeleting(t)} />
                       </div>
                     </div>
                     {shown && (

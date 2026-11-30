@@ -13,7 +13,7 @@ import {
   userProfiles,
 } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, can, facilityScope, type AccessContext } from '@/domain/access'
+import { assertCan, can, facilityScope, type AccessContext, assertCanView, canView } from '@/domain/access'
 import { todayVN } from '@/domain/dates'
 import { ForbiddenError, NotFoundError, ValidationError } from '@/domain/errors'
 import {
@@ -24,6 +24,7 @@ import {
   type ContactChipData,
 } from '@/modules/contacts'
 import { listFiles, recordAudit, registerOwnerResolver } from '@/modules/platform'
+import { suggestHandlers, type HandlerSuggestion, type PastHandledIncident } from '../../domain/handler-suggestions'
 
 export type Incident = typeof incidents.$inferSelect
 import type { IncidentStatus } from '@/domain/statuses'
@@ -65,10 +66,10 @@ function parse<T>(schema: z.ZodType<T>, input: unknown): T {
     )
   return r.data
 }
-async function load(db: Pick<DB, 'select'>, ctx: AccessContext, id: string): Promise<Incident> {
+async function load(db: Pick<DB, 'select'>, ctx: AccessContext, id: string, view = false): Promise<Incident> {
   const [row] = await db.select().from(incidents).where(eq(incidents.id, id))
   if (!row) throw new NotFoundError()
-  assertCan(ctx, 'incidents', row.facilityId)
+  ;(view ? assertCanView : assertCan)(ctx, 'incidents', row.facilityId)
   return row
 }
 async function assigneeOk(db: Pick<DB, 'select'>, facilityId: string, id: string | null | undefined) {
@@ -92,7 +93,7 @@ export async function listIncidents(
     assigneeId?: string
   } = {},
 ): Promise<Incident[]> {
-  assertCan(ctx, 'incidents', opts.facilityId)
+  assertCanView(ctx, 'incidents', opts.facilityId)
   const scope = facilityScope(ctx)
   if (scope !== 'all' && scope.length === 0) return []
   const conds = []
@@ -115,7 +116,7 @@ export async function listIncidents(
     .orderBy(desc(incidents.createdAt))
 }
 export async function getIncident(db: DB, ctx: AccessContext, id: string) {
-  return load(db, ctx, id)
+  return load(db, ctx, id, true)
 }
 
 const linkIds = z.array(z.uuid()).max(10, 'Gắn tối đa 10 sự cố')
@@ -179,7 +180,7 @@ export async function listIncidentLinks(db: DB, ctx: AccessContext, id: string) 
 
 /** Thông tin đủ để xem nhanh một sự cố trong ô nhỏ bên cạnh (không cần mở trang chi tiết). */
 export async function getIncidentPeek(db: DB, ctx: AccessContext, id: string) {
-  const inc = await load(db, ctx, id)
+  const inc = await load(db, ctx, id, true)
   const [[fac], [room], [asset], [assignee], photos] = await Promise.all([
     db.select({ name: facilities.name }).from(facilities).where(eq(facilities.id, inc.facilityId)),
     inc.roomId ? db.select({ code: rooms.code }).from(rooms).where(eq(rooms.id, inc.roomId)) : Promise.resolve([]),
@@ -225,7 +226,7 @@ export async function getIncidentEditOptions(db: DB, ctx: AccessContext, id: str
   const [facs, roomRows, assetRows, past] = await Promise.all([
     db.select({ id: facilities.id, name: facilities.name }).from(facilities).orderBy(facilities.name),
     db.select({ id: rooms.id, code: rooms.code, facilityId: rooms.facilityId }).from(rooms).orderBy(rooms.code),
-    ctx.isAdmin || ctx.permissions.has('assets')
+    canView(ctx, 'assets')
       ? db
           .select({
             id: assets.id,
@@ -441,7 +442,7 @@ export async function updateIncident(db: DB, ctx: AccessContext, id: string, inp
   })
 }
 /** Chỉ admin hoặc người đã báo sự cố được xoá; sự cố đã tính phí cho khách thì không xoá (phí đã nằm trong hợp đồng). */
-const canDeleteIncident = (ctx: AccessContext, row: Pick<Incident, 'reportedBy' | 'chargedOneOffId'>) =>
+export const canDeleteIncident = (ctx: AccessContext, row: Pick<Incident, 'reportedBy' | 'chargedOneOffId'>) =>
   !row.chargedOneOffId && (ctx.isAdmin || row.reportedBy === ctx.userId)
 
 export async function deleteIncident(db: DB, ctx: AccessContext, id: string): Promise<void> {
@@ -526,7 +527,7 @@ export async function incidentsForAsset(db: Pick<DB, 'select'>, assetId: string)
 }
 /** Người có nhóm quyền `incidents` tại cơ sở — để chọn người xử lý. */
 export async function listAssignees(db: DB, ctx: AccessContext, facilityId: string) {
-  assertCan(ctx, 'incidents', facilityId)
+  assertCanView(ctx, 'incidents', facilityId)
   const rows = await db
     .select({ id: userProfiles.id, name: userProfiles.fullName })
     .from(userProfiles)
@@ -547,15 +548,122 @@ registerOwnerResolver('incident_photo', async (db, id) => {
   return { facilityId: row.f }
 })
 
-registerContactEntityResolver('incident', async (db, ids) => {
+registerContactEntityResolver('incident', async (db, ids, ctx) => {
   const rows = await db
-    .select({ id: incidents.id, title: incidents.title, createdAt: incidents.createdAt })
+    .select({
+      id: incidents.id,
+      title: incidents.title,
+      createdAt: incidents.createdAt,
+      facilityId: incidents.facilityId,
+    })
     .from(incidents)
     .where(inArray(incidents.id, ids))
   return new Map(
-    rows.map((r) => [
-      r.id,
-      { title: r.title, sub: r.createdAt.toISOString().slice(0, 10), href: `/incidents/${r.id}` },
-    ]),
+    rows
+      .filter((r) => canView(ctx, 'incidents', r.facilityId))
+      .map((r) => [r.id, { title: r.title, sub: r.createdAt.toISOString().slice(0, 10), href: `/incidents/${r.id}` }]),
   )
 })
+
+/**
+ * Gợi ý ai nên xử lý sự cố, dựa trên các sự cố đã xong có nội dung giống (tiêu đề, mô tả).
+ * Chỉ xét sự cố trong phạm vi cơ sở của người dùng; người xử lý là nhân viên hoặc liên hệ đã gắn.
+ */
+export async function suggestIncidentHandlers(
+  db: DB,
+  ctx: AccessContext,
+  input: { title: string; description?: string },
+): Promise<HandlerSuggestion[]> {
+  assertCanView(ctx, 'incidents')
+  const title = (input.title ?? '').slice(0, 300)
+  if (title.trim().length < 3) return []
+  const scope = facilityScope(ctx)
+  if (scope !== 'all' && scope.length === 0) return []
+  const rows = await db
+    .select({
+      id: incidents.id,
+      title: incidents.title,
+      description: incidents.description,
+      assigneeId: incidents.assigneeId,
+      assigneeName: userProfiles.fullName,
+    })
+    .from(incidents)
+    .leftJoin(userProfiles, eq(userProfiles.id, incidents.assigneeId))
+    .where(and(eq(incidents.status, 'done'), scope === 'all' ? undefined : inArray(incidents.facilityId, scope)))
+    .orderBy(desc(incidents.createdAt))
+    .limit(500)
+  const contactsByIncident = canView(ctx, 'contacts')
+    ? await listContactLinks(
+        db,
+        'incident',
+        rows.map((r) => r.id),
+      )
+    : new Map<string, ContactChipData[]>()
+  const history: PastHandledIncident[] = rows.map((r) => ({
+    id: r.id,
+    title: r.title,
+    description: r.description,
+    handlers: [
+      ...(r.assigneeId && r.assigneeName ? [{ kind: 'staff' as const, id: r.assigneeId, name: r.assigneeName }] : []),
+      ...(contactsByIncident.get(r.id) ?? []).map((c) => ({ kind: 'contact' as const, id: c.id, name: c.name })),
+    ],
+  }))
+  return suggestHandlers({ title, description: (input.description ?? '').slice(0, 2000) }, history)
+}
+
+/** Dữ liệu cho popup "Nhận xử lý": người xử lý hiện có, nhân viên và liên hệ có thể chọn. */
+export async function getIncidentHandlerOptions(db: DB, ctx: AccessContext, id: string) {
+  const row = await load(db, ctx, id)
+  const contactIds = ((await listContactLinks(db, 'incident', [id])).get(id) ?? []).map((c) => c.id)
+  return {
+    id: row.id,
+    title: row.title,
+    description: row.description,
+    facilityId: row.facilityId,
+    status: row.status,
+    hasHandler: !!row.assigneeId || contactIds.length > 0,
+    assignees: await listAssignees(db, ctx, row.facilityId).catch(() => []),
+    contactOptions: can(ctx, 'contacts')
+      ? (await listContacts(db, ctx, {})).map((c) => ({ id: c.id, name: c.name, phone: c.phone, group: c.group }))
+      : [],
+    currentUserId: ctx.userId,
+  }
+}
+
+const acceptSchema = z.object({
+  assigneeId: z.uuid().nullable().optional(),
+  contactIds: z.array(z.uuid()).max(20, 'Tối đa 20 liên hệ').default([]),
+})
+
+/** Nhận xử lý: ghi người xử lý (nhân viên hoặc bên ngoài) và chuyển sự cố mới sang đang xử lý. */
+export async function acceptIncident(db: DB, ctx: AccessContext, id: string, input: unknown): Promise<Incident> {
+  const data = parse(acceptSchema, input)
+  if (!data.assigneeId && data.contactIds.length === 0)
+    throw new ValidationError('Chọn người xử lý', { assigneeId: 'Chọn người xử lý' })
+  return db.transaction(async (tx) => {
+    const before = await load(tx as unknown as DB, ctx, id)
+    if (before.status !== 'new') throw new ValidationError('Sự cố không còn ở trạng thái mới')
+    await assigneeOk(tx, before.facilityId, data.assigneeId)
+    const [row] = await tx
+      .update(incidents)
+      .set({ assigneeId: data.assigneeId ?? null, status: 'in_progress', updatedAt: new Date() })
+      .where(eq(incidents.id, id))
+      .returning()
+    await setContactLinks(tx as unknown as DB, ctx, {
+      entityType: 'incident',
+      entityId: id,
+      contactIds: data.contactIds,
+      role: 'Người xử lý',
+    })
+    await recordAudit(tx, ctx, {
+      action: 'update',
+      entity: 'incident',
+      entityId: id,
+      facilityId: before.facilityId,
+      summary: `Nhận xử lý sự cố "${row.title}"`,
+      before: { status: before.status, assigneeId: before.assigneeId },
+      after: { status: row.status, assigneeId: row.assigneeId, contactIds: data.contactIds },
+    })
+    return row
+  })
+}

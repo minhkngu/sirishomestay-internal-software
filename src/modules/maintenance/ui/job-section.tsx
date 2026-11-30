@@ -64,6 +64,7 @@ export function JobSection({
           rooms={rooms}
           initialFacilityId={facilityId}
           initialRoomId={roomId}
+          contactOptions={contactOptions}
           open
           onOpenChange={setAdding}
         />

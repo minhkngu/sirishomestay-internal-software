@@ -435,6 +435,13 @@
       "when": 1795971808558,
       "tag": "0061_noi-dung-chi-sua-chua-mua-sam",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1796008261912,
+      "tag": "0062_quyen-xem",
+      "breakpoints": true
     }
   ]
 }

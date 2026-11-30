@@ -2,9 +2,9 @@
 import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
-import { X } from 'lucide-react'
 import { OptionSelect } from '@/components/option-select'
 import { PickerDialog, type PickerItem } from '@/components/picker-dialog'
+import { RowRemoveButton } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -13,6 +13,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { useInRouteModal } from '@/components/route-modal-context'
 import { ContactField, type ContactOption } from '@/modules/contacts/ui'
 import { createIncidentAction } from '../../server/incidents/actions'
+import { HandlerKindField, type HandlerKind } from './handler-kind-field'
+import { HandlerSuggestions } from './handler-suggestions'
 import { IncidentPeek } from './incident-peek'
 
 const PRIORITY_OPTIONS = [
@@ -73,6 +75,9 @@ export function IncidentForm({
   const [pickingLinks, setPickingLinks] = useState(false)
   const [relatedIds, setRelatedIds] = useState<string[]>([])
   const [contactIds, setContactIds] = useState<string[]>([])
+  const [kind, setKind] = useState<HandlerKind>('staff')
+  const [titleText, setTitleText] = useState('')
+  const [descText, setDescText] = useState('')
 
   const roomsOfFacility = rooms.filter((r) => r.facilityId === facilityId)
   // Tài sản của toà; đã chọn phòng thì chỉ hiện tài sản đang ở phòng đó
@@ -183,17 +188,7 @@ export function IncidentForm({
                 {chosenAsset ? `${chosenAsset.code} · ${chosenAsset.name}` : 'Chọn tài sản…'}
               </span>
             </Button>
-            {chosenAsset && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                aria-label="Bỏ tài sản đã chọn"
-                onClick={() => changeAsset('')}
-              >
-                <X className="size-4" />
-              </Button>
-            )}
+            {chosenAsset && <RowRemoveButton label="Bỏ tài sản đã chọn" onClick={() => changeAsset('')} />}
           </div>
         </div>
       </fieldset>
@@ -201,14 +196,32 @@ export function IncidentForm({
         <Label htmlFor="inc-title" className="text-[13px] font-medium">
           Tiêu đề
         </Label>
-        <Input id="inc-title" name="title" required />
+        <Input id="inc-title" name="title" required onChange={(e) => setTitleText(e.target.value)} />
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="inc-desc" className="text-[13px] font-medium">
           Mô tả
         </Label>
-        <Textarea id="inc-desc" name="description" rows={3} />
+        <Textarea id="inc-desc" name="description" rows={3} onChange={(e) => setDescText(e.target.value)} />
       </div>
+      <HandlerSuggestions
+        title={titleText}
+        description={descText}
+        staffIds={(assigneesByFacility[facilityId] ?? []).map((a) => a.id)}
+        contactIds={(contactOptions ?? []).map((c) => c.id)}
+        chosenStaffId={assigneeId}
+        chosenContactIds={contactIds}
+        onPickStaff={(id) => {
+          setKind('staff')
+          setAssigneeId(id)
+          setContactIds([])
+        }}
+        onPickContact={(id) => {
+          setKind('external')
+          setAssigneeId('')
+          setContactIds((c) => [...c, id])
+        }}
+      />
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1.5">
           <Label htmlFor="inc-priority" className="text-[13px] font-medium">
@@ -227,16 +240,22 @@ export function IncidentForm({
             </SelectContent>
           </Select>
         </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="inc-assignee" className="text-[13px] font-medium">
-            Người xử lý
-          </Label>
+      </div>
+      <HandlerKindField
+        kind={kind}
+        onKindChange={(k) => {
+          setKind(k)
+          if (k === 'external') setAssigneeId('')
+          else setContactIds([])
+        }}
+        allowExternal={!!contactOptions}
+        staff={
           <Select
             value={assigneeId}
             onValueChange={(v) => setAssigneeId(v == null ? '' : String(v))}
             items={assigneeOptions}
           >
-            <SelectTrigger id="inc-assignee" aria-label="Người xử lý" className="h-9 w-full">
+            <SelectTrigger id="inc-assignee" aria-label="Nhân viên xử lý" className="h-9 w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -247,20 +266,17 @@ export function IncidentForm({
               ))}
             </SelectContent>
           </Select>
-        </div>
-      </div>
-      {contactOptions && (
-        <div className="space-y-1.5">
-          <span className="text-[13px] font-medium">Thợ, nhà cung cấp</span>
+        }
+        external={
           <ContactField
-            options={contactOptions}
+            options={contactOptions ?? []}
             value={contactIds}
             onChange={setContactIds}
             facilities={facilities}
-            label="Chọn người xử lý bên ngoài"
+            label="Chọn thợ, nhà cung cấp"
           />
-        </div>
-      )}
+        }
+      />
       <div className="space-y-1.5">
         <div className="flex items-center justify-between gap-2">
           <span className="text-[13px] font-medium">Sự cố cũ để tham khảo</span>
@@ -286,15 +302,10 @@ export function IncidentForm({
                 className="inline-flex max-w-full items-center gap-1 rounded-lg border border-border/70 py-0.5 pl-2.5 pr-0.5"
               >
                 <IncidentPeek id={i.id} title={i.title} className="truncate text-left text-sm underline" />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={`Bỏ ${i.title}`}
+                <RowRemoveButton
+                  label={`Bỏ ${i.title}`}
                   onClick={() => setRelatedIds((cur) => cur.filter((x) => x !== i.id))}
-                >
-                  <X className="size-3.5" />
-                </Button>
+                />
               </li>
             ))}
           </ul>

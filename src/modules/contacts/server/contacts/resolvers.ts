@@ -1,8 +1,10 @@
 import type { DB } from '@/db/client'
+import type { AccessContext } from '@/domain/access'
 import type { ContactLinkEntity } from '@/domain/contact-links'
 
 export type ContactEntityInfo = { title: string; sub: string; href: string }
-type Resolver = (db: DB, ids: string[]) => Promise<Map<string, ContactEntityInfo>>
+/** Chỉ trả những thực thể người xem được (đúng quyền Xem và phạm vi cơ sở); thực thể ẩn thì không có trong kết quả. */
+type Resolver = (db: DB, ids: string[], ctx: AccessContext) => Promise<Map<string, ContactEntityInfo>>
 
 const resolvers = new Map<ContactLinkEntity, Resolver>()
 
@@ -15,7 +17,8 @@ export async function resolveContactEntities(
   db: DB,
   type: ContactLinkEntity,
   ids: string[],
+  ctx: AccessContext,
 ): Promise<Map<string, ContactEntityInfo>> {
   const r = resolvers.get(type)
-  return r && ids.length ? r(db, ids) : new Map()
+  return r && ids.length ? r(db, ids, ctx) : new Map()
 }

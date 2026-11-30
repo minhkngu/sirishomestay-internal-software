@@ -9,6 +9,7 @@ import {
   saveHandover,
   completeHandover,
   listHandovers,
+  deleteHandover,
 } from '@/modules/leasing/server/handovers/service'
 import { assetHistory, setAssetStatus } from '@/modules/assets/server/assets/service'
 import { requestUpload, confirmUpload, listFiles } from '@/modules/platform/server/files/service'
@@ -172,5 +173,15 @@ describe('handovers', () => {
     await expect(startHandover(db, lan(), crypto.randomUUID(), 'check_in')).rejects.toThrow(NotFoundError)
     await expect(saveHandover(db, lan(), crypto.randomUUID(), { items: [] })).rejects.toThrow(NotFoundError)
     expect(ValidationError).toBeDefined()
+  })
+
+  it('xoá biên bản cần quyền Xoá hợp đồng; xoá xong không còn trong danh sách', async () => {
+    const h = await startHandover(db, lan(), leaseId, 'check_in')
+    const storage = new MemoryStorage()
+    await expect(deleteHandover(db, lan(), storage, h.id)).rejects.toThrow(ForbiddenError)
+    const canDel = ctxOf(['contracts', 'contracts_delete'], [fa])
+    await deleteHandover(db, canDel, storage, h.id)
+    expect(await listHandovers(db, lan(), leaseId)).toHaveLength(0)
+    await expect(getHandover(db, lan(), h.id)).rejects.toThrow(NotFoundError)
   })
 })

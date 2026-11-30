@@ -18,6 +18,7 @@ import {
   ForbiddenError,
   NotFoundError,
   type AccessContext,
+  canView,
 } from '@/domain/access'
 import { addDays, todayVN } from '@/domain/dates'
 import { ValidationError } from '@/domain/errors'
@@ -65,11 +66,13 @@ export type HousekeepingTaskItem = {
   staleRoomChangeWarning: StaleRoomChangeWarning | null
 }
 
-function assertCanAccessHousekeeping(ctx: AccessContext, facilityId?: string) {
+/** Mặc định đòi quyền Sửa (cho thao tác ghi); hàm đọc truyền `view` để chấp nhận quyền Xem. */
+function assertCanAccessHousekeeping(ctx: AccessContext, facilityId?: string, view = false) {
   if (facilityId !== undefined && !ctx.isAdmin && !ctx.facilityIds.has(facilityId)) {
     throw new NotFoundError()
   }
-  if (!can(ctx, 'housekeeping') && !can(ctx, 'short_term_guests')) {
+  const has = view ? canView : can
+  if (!has(ctx, 'housekeeping') && !has(ctx, 'short_term_guests')) {
     throw new ForbiddenError()
   }
 }
@@ -217,7 +220,7 @@ async function hydrateTasks(
 }
 
 export async function listHousekeepingStaff(db: DB, ctx: AccessContext) {
-  assertCanAccessHousekeeping(ctx)
+  assertCanAccessHousekeeping(ctx, undefined, true)
   const scope = facilityScope(ctx)
   if (scope !== 'all' && scope.length === 0) return []
 
@@ -255,9 +258,9 @@ export async function listHousekeepingStaff(db: DB, ctx: AccessContext) {
 }
 
 export async function listHousekeepingMonth(db: DB, ctx: AccessContext, rawInput: unknown) {
-  assertCanAccessHousekeeping(ctx)
+  assertCanAccessHousekeeping(ctx, undefined, true)
   const input = parseWithValidation(listMonthSchema, rawInput)
-  if (input.facilityId) assertCanAccessHousekeeping(ctx, input.facilityId)
+  if (input.facilityId) assertCanAccessHousekeeping(ctx, input.facilityId, true)
 
   const scope = facilityScope(ctx)
   if (scope !== 'all' && scope.length === 0) return { tasks: [], assignees: [] }
@@ -301,8 +304,8 @@ export async function listHousekeepingMonth(db: DB, ctx: AccessContext, rawInput
     .where(and(...conds))
     .orderBy(
       asc(housekeepingTasks.scheduledDate),
-      asc(housekeepingTasks.sortOrder),
       asc(facilities.name),
+      asc(housekeepingTasks.sortOrder),
       asc(rooms.code),
     )
 
@@ -311,9 +314,9 @@ export async function listHousekeepingMonth(db: DB, ctx: AccessContext, rawInput
 }
 
 export async function listTomorrowHousekeeping(db: DB, ctx: AccessContext, rawInput?: unknown) {
-  assertCanAccessHousekeeping(ctx)
+  assertCanAccessHousekeeping(ctx, undefined, true)
   const input = parseWithValidation(listTomorrowSchema, rawInput)
-  if (input?.facilityId) assertCanAccessHousekeeping(ctx, input.facilityId)
+  if (input?.facilityId) assertCanAccessHousekeeping(ctx, input.facilityId, true)
 
   const scope = facilityScope(ctx)
   const tomorrow = addDays(input?.today ?? todayVN(), 1)
@@ -361,7 +364,7 @@ export async function listTomorrowHousekeeping(db: DB, ctx: AccessContext, rawIn
 }
 
 export async function getTomorrowUnnotifiedCount(db: DB, ctx: AccessContext, today = todayVN()): Promise<number> {
-  if (!can(ctx, 'housekeeping') && !can(ctx, 'short_term_guests')) return 0
+  if (!canView(ctx, 'housekeeping') && !canView(ctx, 'short_term_guests')) return 0
   const scope = facilityScope(ctx)
   if (scope !== 'all' && scope.length === 0) return 0
 
@@ -544,7 +547,7 @@ export type ActiveStayForHousekeeping = {
 }
 
 export async function listActiveStaysForHousekeeping(db: DB, ctx: AccessContext): Promise<ActiveStayForHousekeeping[]> {
-  if (!can(ctx, 'housekeeping') && !can(ctx, 'short_term_guests') && !can(ctx, 'short_term_cash')) {
+  if (!canView(ctx, 'housekeeping') && !canView(ctx, 'short_term_guests') && !canView(ctx, 'short_term_cash')) {
     throw new ForbiddenError()
   }
   const scope = facilityScope(ctx)

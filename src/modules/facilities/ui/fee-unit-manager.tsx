@@ -1,9 +1,10 @@
 'use client'
 
 import { useState } from 'react'
-import { Pencil, Ruler, X } from 'lucide-react'
+import { Ruler } from 'lucide-react'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { FormDialog } from '@/components/form-dialog'
+import { RowDeleteButton, RowEditButton } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -108,31 +109,20 @@ export function FeeUnitManager({ units, usage }: { units: Unit[]; usage: Record<
                         <span className="text-xs tabular-nums text-muted-foreground">
                           {used > 0 ? `${used} loại phí` : 'Chưa dùng'}
                         </span>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label={`Sửa đơn vị ${u.name}`}
-                          title="Đổi tên"
+                        <RowEditButton
+                          label={`Sửa đơn vị ${u.name}`}
+                          tooltip="Đổi tên"
                           onClick={() => {
                             setEditingId(u.id)
                             setRenameValue(u.name)
                           }}
-                        >
-                          <Pencil className="size-4" />
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label={`Xoá đơn vị ${u.name}`}
-                          title={used > 0 ? `Đang dùng ở ${used} loại phí, không xoá được` : 'Xoá'}
+                        />
+                        <RowDeleteButton
+                          label={`Xoá đơn vị ${u.name}`}
+                          tooltip={used > 0 ? `Đang dùng ở ${used} loại phí, không xoá được` : 'Xoá'}
                           disabled={used > 0 || deleteRun.pending}
-                          className="hover:text-destructive"
                           onClick={() => setDeleting(u)}
-                        >
-                          <X className="size-4" />
-                        </Button>
+                        />
                       </>
                     )}
                   </li>

@@ -2,7 +2,7 @@ import { and, asc, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm'
 import { MAX_INT4 } from '@/domain/money'
 import { facilities, leaseFeeMeters, leaseFeeSnapshots, leases, meterReadings, meters, rooms } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, assertCanDelete, can, type AccessContext } from '@/domain/access'
+import { assertCan, assertCanDelete, can, type AccessContext, assertCanView } from '@/domain/access'
 import { daysInMonth } from '@/domain/dates'
 import { ForbiddenError, NotFoundError, ValidationError } from '@/domain/errors'
 import { meterUsage, suggestFinalReading } from '@/domain/meters'
@@ -76,7 +76,7 @@ function safeUsage(ms: Meter[], rs: MeterReading[], s: string, e: string): { usa
 
 /** Bảng ghi chỉ số của cả cơ sở trong một kỳ. Tiến độ tính theo số phòng đã ghi điện. */
 export async function listReadingSheet(db: DB, ctx: AccessContext, facilityId: string, period: string) {
-  assertCan(ctx, 'meters', facilityId)
+  assertCanView(ctx, 'meters', facilityId)
   const [start, end] = periodRange(period)
   // Chỉ cần kỳ này và 3 kỳ trước (tính trung bình) + chỉ số gần nhất trước mốc đó làm số đầu kỳ
   const cutoff = `${shiftPeriod(period, -4)}-01`
@@ -836,7 +836,7 @@ export type MeterOverviewRow = {
 
 /** Danh sách đồng hồ của một cơ sở kèm dòng phí, hợp đồng đang hiệu lực và lịch sử chỉ số (mới nhất trước). */
 export async function listMeterOverview(db: DB, ctx: AccessContext, facilityId: string): Promise<MeterOverviewRow[]> {
-  assertCan(ctx, 'meters', facilityId)
+  assertCanView(ctx, 'meters', facilityId)
   const base = await db
     .select({ meter: meters, room: rooms })
     .from(meters)
@@ -957,7 +957,7 @@ export async function listReadingHistory(
   from: string,
   to: string,
 ): Promise<ReadingHistoryRow[]> {
-  assertCan(ctx, 'meters', facilityId)
+  assertCanView(ctx, 'meters', facilityId)
   periodRange(from)
   periodRange(to)
   const overview = await listMeterOverview(db, ctx, facilityId)

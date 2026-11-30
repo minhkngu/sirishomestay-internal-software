@@ -1,8 +1,9 @@
 'use client'
 
+import { DetailDeleteButton } from '@/components/row-actions'
 import { useState } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, ExternalLink, Trash2 } from 'lucide-react'
+import { AlertTriangle, ExternalLink } from 'lucide-react'
 import { FormDialog } from '@/components/form-dialog'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
@@ -139,13 +140,7 @@ export function TaskDetailDialog({
         <Msg error={error} ok={null} />
 
         <div className="flex items-center justify-between gap-2">
-          {canDeleteTask ? (
-            <Button type="button" variant="ghost" size="sm" onClick={quickDelete} disabled={pending}>
-              <Trash2 className="mr-1 size-4 text-destructive" /> Xoá lượt dọn
-            </Button>
-          ) : (
-            <div />
-          )}
+          {canDeleteTask ? <DetailDeleteButton onClick={quickDelete} disabled={pending} /> : <div />}
           <div className="flex gap-2">
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Đóng

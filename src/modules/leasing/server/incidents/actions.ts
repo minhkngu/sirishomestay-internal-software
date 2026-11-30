@@ -7,12 +7,15 @@ import { db } from '@/db/client'
 import { toActionResult } from '@/lib/action-result'
 import { getAccessContext } from '@/modules/platform'
 import {
+  acceptIncident,
   createIncident,
   deleteIncident,
   getIncidentEditOptions,
+  getIncidentHandlerOptions,
   getIncidentPeek,
   setIncidentLinks,
   setIncidentStatus,
+  suggestIncidentHandlers,
   updateIncident,
   type IncidentStatus,
 } from './service'
@@ -74,4 +77,26 @@ export async function deleteIncidentAction(id: string) {
 export async function getIncidentEditOptionsAction(id: string) {
   const ctx = await getAccessContext()
   return toActionResult(() => getIncidentEditOptions(db, ctx, id))
+}
+
+/** Gợi ý người xử lý theo nội dung sự cố; chỉ đọc. */
+export async function suggestIncidentHandlersAction(input: { title: string; description?: string }) {
+  const ctx = await getAccessContext()
+  return toActionResult(() => suggestIncidentHandlers(db, ctx, input))
+}
+
+/** Dữ liệu cho popup nhận xử lý; chỉ đọc. */
+export async function getIncidentHandlerOptionsAction(id: string) {
+  const ctx = await getAccessContext()
+  return toActionResult(() => getIncidentHandlerOptions(db, ctx, id))
+}
+
+/** Nhận xử lý: ghi người xử lý và chuyển sang đang xử lý. */
+export async function acceptIncidentAction(id: string, input: unknown) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    await acceptIncident(db, ctx, id, input)
+    refresh()
+    return {}
+  })
 }

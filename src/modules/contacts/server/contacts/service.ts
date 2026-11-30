@@ -1,7 +1,14 @@
 import { and, asc, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from 'drizzle-orm'
 import { contactLinks, contacts } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, assertCanDelete, facilityScope, NotFoundError, type AccessContext } from '@/domain/access'
+import {
+  assertCan,
+  assertCanDelete,
+  facilityScope,
+  NotFoundError,
+  type AccessContext,
+  assertCanView,
+} from '@/domain/access'
 import type { ContactLinkEntity } from '@/domain/contact-links'
 import { ValidationError } from '@/domain/errors'
 import { parseInput } from '@/lib/zod-errors'
@@ -31,10 +38,10 @@ function visibleTo(ctx: AccessContext): SQL | undefined {
     : isNull(contacts.facilityId)
 }
 
-async function loadContact(db: DB, ctx: AccessContext, id: string): Promise<Contact> {
+async function loadContact(db: DB, ctx: AccessContext, id: string, view = false): Promise<Contact> {
   const [row] = await db.select().from(contacts).where(eq(contacts.id, id))
   if (!row) throw new NotFoundError()
-  if (row.facilityId) assertCan(ctx, 'contacts', row.facilityId)
+  if (row.facilityId) (view ? assertCanView : assertCan)(ctx, 'contacts', row.facilityId)
   return row
 }
 
@@ -109,12 +116,12 @@ export async function deleteContact(db: DB, ctx: AccessContext, id: string): Pro
 }
 
 export async function getContact(db: DB, ctx: AccessContext, id: string): Promise<Contact> {
-  assertCan(ctx, 'contacts')
-  return loadContact(db, ctx, id)
+  assertCanView(ctx, 'contacts')
+  return loadContact(db, ctx, id, true)
 }
 
 export async function listContacts(db: DB, ctx: AccessContext, filter: unknown = {}): Promise<ContactListItem[]> {
-  assertCan(ctx, 'contacts')
+  assertCanView(ctx, 'contacts')
   const f = parseInput(contactFilterSchema, filter)
   const conds: (SQL | undefined)[] = [visibleTo(ctx)]
   if (!f.includeArchived) conds.push(eq(contacts.isActive, true))
@@ -200,8 +207,8 @@ export async function listLinksOfContact(
   contactId: string,
   limit = 20,
 ): Promise<ContactHistoryItem[]> {
-  assertCan(ctx, 'contacts')
-  await loadContact(db, ctx, contactId)
+  assertCanView(ctx, 'contacts')
+  await loadContact(db, ctx, contactId, true)
   const rows = await db
     .select({
       entityType: contactLinks.entityType,
@@ -212,7 +219,7 @@ export async function listLinksOfContact(
     .from(contactLinks)
     .where(eq(contactLinks.contactId, contactId))
     .orderBy(desc(contactLinks.createdAt))
-    .limit(limit)
+    .limit(limit * 5)
   const infos = new Map<ContactLinkEntity, Map<string, ContactEntityInfo>>()
   for (const type of new Set(rows.map((r) => r.entityType))) {
     infos.set(
@@ -221,8 +228,13 @@ export async function listLinksOfContact(
         db,
         type,
         rows.filter((r) => r.entityType === type).map((r) => r.entityId),
+        ctx,
       ),
     )
   }
-  return rows.map((r) => ({ ...r, info: infos.get(r.entityType)?.get(r.entityId) ?? null }))
+  // Chỉ giữ thực thể người xem được: sự cố, món hàng, việc định kỳ ở cơ sở khác hoặc không có quyền Xem thì ẩn
+  return rows
+    .map((r) => ({ ...r, info: infos.get(r.entityType)?.get(r.entityId) ?? null }))
+    .filter((r) => r.info !== null)
+    .slice(0, limit)
 }

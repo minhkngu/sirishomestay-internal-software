@@ -1,8 +1,14 @@
 'use client'
 
-import { DELETE_PERMISSION_OF, PERMISSION_GROUPS, PERMISSION_LABELS, type Permission } from '@/domain/access'
+import {
+  DELETE_PERMISSION_OF,
+  PERMISSION_GROUPS,
+  PERMISSION_LABELS,
+  VIEW_PERMISSION_OF,
+  type Permission,
+} from '@/domain/access'
 
-/** Bảng quyền theo menu: cột Dùng và cột Xoá. Bỏ tick Dùng thì tự bỏ Xoá. */
+/** Bảng quyền theo menu: cột Xem, Sửa và Xoá. Sửa đã gồm Xem; Xoá cần có Sửa (bỏ tick Sửa thì tự bỏ Xoá). */
 export function PermissionGrid({
   value,
   onChange,
@@ -19,9 +25,13 @@ export function PermissionGrid({
   const locked = disabled || readOnly
   const setUse = (use: Permission, on: boolean) => {
     const del = DELETE_PERMISSION_OF[use as keyof typeof DELETE_PERMISSION_OF]
-    const without = value.filter((p) => p !== use && p !== del)
+    const view = VIEW_PERMISSION_OF[use as keyof typeof VIEW_PERMISSION_OF]
+    // Sửa đã gồm Xem nên bỏ quyền Xem riêng; bỏ Sửa thì bỏ cả Xoá.
+    const without = value.filter((p) => p !== use && p !== del && p !== view)
     onChange(on ? [...without, use, ...(del && value.includes(del) ? [del] : [])] : without)
   }
+  const setView = (view: Permission, on: boolean) =>
+    onChange(on ? [...value.filter((p) => p !== view), view] : value.filter((p) => p !== view))
   const setDelete = (del: Permission, on: boolean) =>
     onChange(on ? [...value.filter((p) => p !== del), del] : value.filter((p) => p !== del))
 
@@ -31,27 +41,41 @@ export function PermissionGrid({
         <thead className="bg-muted/40 text-left text-muted-foreground">
           <tr>
             <th className="px-3 py-2 font-medium">Trang</th>
-            <th className="w-20 px-3 py-2 text-center font-medium">Dùng</th>
+            <th className="w-20 px-3 py-2 text-center font-medium">Xem</th>
+            <th className="w-20 px-3 py-2 text-center font-medium">Sửa</th>
             <th className="w-20 px-3 py-2 text-center font-medium">Xoá</th>
           </tr>
         </thead>
         {PERMISSION_GROUPS.map((g) => (
           <tbody key={g.section} className="border-t border-border/60">
             <tr>
-              <td colSpan={3} className="bg-muted/20 px-3 py-1.5 text-xs font-medium text-muted-foreground">
+              <td colSpan={4} className="bg-muted/20 px-3 py-1.5 text-xs font-medium text-muted-foreground">
                 {g.label}
               </td>
             </tr>
             {g.items.map((use) => {
               const del = DELETE_PERMISSION_OF[use as keyof typeof DELETE_PERMISSION_OF]
+              const view = VIEW_PERMISSION_OF[use as keyof typeof VIEW_PERMISSION_OF]
               return (
                 <tr key={use} className="border-t border-border/40">
                   <td className="px-3 py-2">{PERMISSION_LABELS[use]}</td>
                   <td className="px-3 py-2 text-center">
+                    {view ? (
+                      <input
+                        type="checkbox"
+                        aria-label={`${PERMISSION_LABELS[use]}: Xem`}
+                        checked={has(view) || has(use)}
+                        disabled={locked || value.includes(use)}
+                        onChange={(e) => setView(view, e.target.checked)}
+                      />
+                    ) : (
+                      <span className="text-muted-foreground">—</span>
+                    )}
+                  </td>
+                  <td className="px-3 py-2 text-center">
                     <input
                       type="checkbox"
-                      aria-label={`${PERMISSION_LABELS[use]}: Dùng`}
-
+                      aria-label={`${PERMISSION_LABELS[use]}: Sửa`}
                       checked={has(use)}
                       disabled={locked}
                       onChange={(e) => setUse(use, e.target.checked)}

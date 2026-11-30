@@ -1,12 +1,11 @@
 'use client'
 
-import { Pencil, Trash2 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useMemo, useState } from 'react'
 import { FormDialog } from '@/components/form-dialog'
-import { Button } from '@/components/ui/button'
+import { RowActions, RowDeleteButton, RowEditButton } from '@/components/row-actions'
 import { OptionSelect } from '@/components/option-select'
 import { Input } from '@/components/ui/input'
 import type { UserRow } from '../server/users/queries'
@@ -21,11 +20,12 @@ export function UserTable({
   roles,
   facilities,
   currentUserId,
-  canDeleteAdmin,
+  canManage,
 }: {
   users: UserRow[]
   currentUserId: string
-  canDeleteAdmin: boolean
+  /** Chỉ admin được sửa, khoá, xoá người dùng; người khác chỉ xem. */
+  canManage: boolean
   roles: RoleOption[]
   facilities: { id: string; name: string }[]
 }) {
@@ -93,7 +93,7 @@ export function UserTable({
         <table className="w-full text-[13px]">
           <thead className="border-b border-border/70 text-left">
             <tr>
-              {['', 'Họ tên', 'Email', 'Vai trò', 'Cơ sở', 'Số quyền', 'Trạng thái'].map((h) => (
+              {['Họ tên', 'Email', 'Vai trò', 'Cơ sở', 'Số quyền', 'Trạng thái', ''].map((h) => (
                 <th key={h} className="px-3.5 py-2.5 text-[13px] font-medium text-muted-foreground">
                   {h}
                 </th>
@@ -103,30 +103,6 @@ export function UserTable({
           <tbody>
             {rows.map((u) => (
               <tr key={u.id} className="border-t">
-                <td className="w-20 whitespace-nowrap p-2">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={`Chỉnh sửa nhanh ${u.fullName}`}
-                    title="Chỉnh sửa nhanh"
-                    onClick={() => setEditing(u)}
-                  >
-                    <Pencil className="size-4" />
-                  </Button>
-                  {u.id !== currentUserId && (canDeleteAdmin || !u.isAdmin) && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={`Xoá ${u.fullName}`}
-                      title="Xoá"
-                      onClick={() => setDeleting(u)}
-                    >
-                      <Trash2 className="size-4 text-rose-600" />
-                    </Button>
-                  )}
-                </td>
                 <td className="p-2">
                   <button type="button" className="underline" onClick={() => setViewing(u)}>
                     {u.fullName}
@@ -140,6 +116,16 @@ export function UserTable({
                 <td className="p-2">{u.isAdmin ? 'Tất cả' : u.facilityNames.join(', ') || '—'}</td>
                 <td className="p-2 tabular-nums">{u.isAdmin ? 'Tất cả' : u.permissions.length}</td>
                 <td className="p-2">{u.isActive ? 'Đang hoạt động' : 'Đã khoá'}</td>
+                <td className="w-24 p-2">
+                  {canManage && (
+                    <RowActions>
+                      <RowEditButton label={`Sửa ${u.fullName}`} onClick={() => setEditing(u)} />
+                      {u.id !== currentUserId && (
+                        <RowDeleteButton label={`Xoá ${u.fullName}`} onClick={() => setDeleting(u)} />
+                      )}
+                    </RowActions>
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>
