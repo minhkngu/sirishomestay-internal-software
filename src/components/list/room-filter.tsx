@@ -92,7 +92,8 @@ export function RoomFilter({
       <summary
         aria-label={needFacility ? 'Phòng (chọn toà trước)' : undefined}
         tabIndex={needFacility ? -1 : undefined}
-        className="inline-flex h-9 cursor-pointer list-none items-center gap-2 rounded-lg border border-input bg-card px-3 text-[13px] font-normal text-foreground transition-colors hover:border-ring/50 focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20 [&::-webkit-details-marker]:hidden">
+        className="inline-flex h-9 cursor-pointer list-none items-center gap-2 rounded-lg border border-input bg-card px-3 text-[13px] font-normal text-foreground transition-colors hover:border-ring/50 focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20 [&::-webkit-details-marker]:hidden"
+      >
         <DoorOpen className="size-4 text-muted-foreground max-sm:hidden" />
         <span className="whitespace-nowrap">
           {needFacility ? 'Chọn toà trước' : checked.length ? `Phòng (${checked.length})` : 'Tất cả phòng'}

@@ -132,9 +132,7 @@ export function JobList({
           disabled={!facilityId}
           options={[
             { value: '', label: facilityId ? 'Mọi vị trí' : 'Chọn toà trước' },
-            ...rooms
-              .filter((r) => r.facilityId === facilityId)
-              .map((r) => ({ value: r.id, label: `Phòng ${r.code}` })),
+            ...rooms.filter((r) => r.facilityId === facilityId).map((r) => ({ value: r.id, label: `Phòng ${r.code}` })),
           ]}
         />
       </div>

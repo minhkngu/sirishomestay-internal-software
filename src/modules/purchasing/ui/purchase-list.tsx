@@ -134,9 +134,7 @@ export function PurchaseList({
           disabled={!facilityId}
           options={[
             { value: '', label: facilityId ? 'Mọi phòng' : 'Chọn toà trước' },
-            ...rooms
-              .filter((r) => r.facilityId === facilityId)
-              .map((r) => ({ value: r.id, label: `Phòng ${r.code}` })),
+            ...rooms.filter((r) => r.facilityId === facilityId).map((r) => ({ value: r.id, label: `Phòng ${r.code}` })),
           ]}
         />
         <OptionSelect
