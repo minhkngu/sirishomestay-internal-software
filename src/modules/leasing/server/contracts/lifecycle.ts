@@ -273,7 +273,7 @@ export async function setSignStatus(
     if (SIGN_RANK[status] < SIGN_RANK[current]) throw new ValidationError('Không thể lùi trạng thái ký')
     if (signedFileId) {
       const [f] = await tx.select().from(files).where(eq(files.id, signedFileId))
-      if (!f || f.ownerType !== 'signed_contract' || f.ownerId !== id || !f.confirmedAt)
+      if (!f || f.ownerType !== 'signed_contract' || f.ownerId !== id || !f.confirmedAt || f.deletionRequestedAt)
         throw new ValidationError('Tệp đã ký chưa được tải lên')
     }
     await tx

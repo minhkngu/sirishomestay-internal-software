@@ -46,7 +46,7 @@ export function fileAccessPermission(ownerType: OwnerType, meta?: { docType?: st
 export type OwnerResolver = (
   db: Pick<DB, 'select'>,
   ownerId: string,
-) => Promise<{ facilityId: string | null; permission?: UsePermission; isReceipt?: boolean }>
+) => Promise<{ facilityId: string | null; permission?: UsePermission; isReceipt?: boolean; locked?: boolean }>
 
 const resolvers: Partial<Record<OwnerType, OwnerResolver>> = {
   tenant_document: async (db, id) => {

@@ -59,6 +59,14 @@ describe('đăng ký resolver và loader', () => {
     expect(missing).toEqual([])
   })
 
+  it('khởi tạo tường minh resolver ảnh sự cố tại điểm ghép', () => {
+    const code = read(join(ROOT, registrationsFile()))
+    expect(code).toMatch(
+      /import\s*\{[^}]*registerIncidentFileOwner[^}]*\}\s*from\s*['"]@\/modules\/leasing\/server\/incidents\/service['"]/,
+    )
+    expect(code).toMatch(/^registerIncidentFileOwner\(\)/m)
+  })
+
   it("mọi actions.ts có 'use server' import registrations", () => {
     const isUseServer = (code: string) => /^(?:\s|\/\/[^\n]*\n|\/\*[\s\S]*?\*\/)*(['"])use server\1/.test(code)
     const bad = walk(join(ROOT, 'src/modules'))

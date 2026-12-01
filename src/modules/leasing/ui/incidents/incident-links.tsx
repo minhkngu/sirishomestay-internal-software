@@ -15,10 +15,12 @@ export function IncidentLinks({
   incidentId,
   linkedIds,
   candidates,
+  readOnly = false,
 }: {
   incidentId: string
   linkedIds: string[]
   candidates: LinkCandidate[]
+  readOnly?: boolean
 }) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
@@ -30,16 +32,18 @@ export function IncidentLinks({
     <section aria-label="Sự cố cũ để tham khảo" className="space-y-2 rounded-lg border bg-card p-4">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-sm font-semibold">Sự cố cũ để tham khảo</h2>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={pending}
-          aria-haspopup="dialog"
-          onClick={() => setOpen(true)}
-        >
-          {linked.length ? 'Sửa danh sách' : 'Gắn sự cố cũ'}
-        </Button>
+        {!readOnly && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={pending}
+            aria-haspopup="dialog"
+            onClick={() => setOpen(true)}
+          >
+            {linked.length ? 'Sửa danh sách' : 'Gắn sự cố cũ'}
+          </Button>
+        )}
       </div>
       {linked.length === 0 ? (
         <p className="text-sm text-muted-foreground">Chưa gắn sự cố cũ nào.</p>

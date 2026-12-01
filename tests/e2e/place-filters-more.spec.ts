@@ -124,7 +124,9 @@ test('chọn nhiều phòng thì chỉ còn các phòng đã chọn (Khách thu�
   await page.waitForTimeout(300)
   const rows = await rowTexts(page, 'tbody tr')
   expect(rows.length).toBeGreaterThanOrEqual(one)
-  for (const t of rows) expect(/101|102/.test(t)).toBe(true)
+  // Bảng hiện phòng đang thuê đầu tiên; khách cũng có thể khớp nhờ phòng đang cọc ở toà khác.
+  await expect(page.getByRole('link', { name: 'John Miller', exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Emma Wilson', exact: true })).toBeVisible()
 })
 
 test('bỏ chọn toà thì phòng đã chọn cũng bỏ theo', async ({ page }) => {
@@ -176,4 +178,64 @@ test('popup chọn sự cố ở khoản chi: ô phòng khoá đến khi chọn 
   await page.getByRole('option', { name: 'Phòng 102', exact: true }).click()
   const other = await picker.locator('ul li button[aria-pressed]').allInnerTexts()
   for (const t of other) expect(t).toContain('Thảo Điền · Phòng 102')
+})
+
+test('đổi toà và bỏ phòng không thuộc toà trong cùng một lần cập nhật URL', async ({ page }) => {
+  await login(page)
+  await page.goto('/tenants?kiemtra=giu')
+  await page.waitForLoadState('networkidle')
+  await page.locator('summary', { hasText: 'Tất cả toà' }).click()
+  await page.getByRole('checkbox', { name: 'Bình Thạnh', exact: true }).click()
+  await page.keyboard.press('Escape')
+  await page.locator('summary', { hasText: 'Tất cả phòng' }).click()
+  await page.getByRole('checkbox', { name: 'Phòng 101', exact: true }).click()
+  await page.keyboard.press('Escape')
+  const before = new URL(page.url())
+  const oldRoom = before.searchParams.get('phong')
+  expect(oldRoom).toBeTruthy()
+  await page.locator('summary', { hasText: 'Toà (1)' }).click()
+  await page.getByRole('checkbox', { name: 'Thảo Điền', exact: true }).click()
+  await page.evaluate(() => {
+    const original = history.replaceState.bind(history)
+    ;(window as Window & { updates?: string[] }).updates = []
+    history.replaceState = (data, unused, url) => {
+      ;(window as Window & { updates?: string[] }).updates?.push(String(url))
+      return original(data, unused, url)
+    }
+  })
+  await page.getByRole('checkbox', { name: 'Bình Thạnh', exact: true }).click()
+  await expect.poll(() => new URL(page.url()).searchParams.get('phong')).toBeNull()
+  const updates = await page.evaluate(() => (window as Window & { updates?: string[] }).updates ?? [])
+  const selectedToa = new URL(page.url()).searchParams.get('toa')
+  expect(updates.length).toBeGreaterThan(0)
+  for (const update of updates) {
+    const params = new URL(update, page.url()).searchParams
+    expect(params.get('toa') === selectedToa && params.get('phong') === oldRoom).toBe(false)
+  }
+  expect(new URL(page.url()).searchParams.get('kiemtra')).toBe('giu')
+  await page.goBack()
+  await expect(page).toHaveURL(/\/$/)
+})
+
+test('link có phòng ngoài toà loại phòng và giữ các tham số khác', async ({ page }) => {
+  await login(page)
+  await page.goto('/tenants')
+  await page.waitForLoadState('networkidle')
+  await page.locator('summary', { hasText: 'Tất cả toà' }).click()
+  await page.getByRole('checkbox', { name: 'Bình Thạnh', exact: true }).click()
+  await page.keyboard.press('Escape')
+  await page.locator('summary', { hasText: 'Tất cả phòng' }).click()
+  await page.getByRole('checkbox', { name: 'Phòng 101', exact: true }).click()
+  await page.keyboard.press('Escape')
+  const room = new URL(page.url()).searchParams.get('phong')
+  await page.locator('summary', { hasText: 'Toà (1)' }).click()
+  await page.getByRole('checkbox', { name: 'Thảo Điền', exact: true }).click()
+  await page.getByRole('checkbox', { name: 'Bình Thạnh', exact: true }).click()
+  const toa = new URL(page.url()).searchParams.get('toa')
+  expect(room).toBeTruthy()
+  expect(toa).toBeTruthy()
+  await page.goto(`/tenants?toa=${toa}&phong=${room}&kiemtra=giu`)
+  await expect.poll(() => new URL(page.url()).searchParams.get('phong')).toBeNull()
+  await expect(page.locator('summary', { hasText: 'Tất cả phòng' })).toBeVisible()
+  expect(new URL(page.url()).searchParams.get('kiemtra')).toBe('giu')
 })

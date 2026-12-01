@@ -73,7 +73,7 @@ export function RoomGrid({ rooms, facilities }: { rooms: GridRoom[]; facilities:
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-2">
-          <FacilityFilter facilities={facilities} />
+          <FacilityFilter rooms={rooms} facilities={facilities} />
           <RoomFilter
             rooms={rooms.map((r) => ({ id: r.id, code: r.code, facilityId: r.facilityId }))}
             facilities={facilities}

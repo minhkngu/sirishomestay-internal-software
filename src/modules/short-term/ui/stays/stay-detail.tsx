@@ -4,7 +4,7 @@ import { DetailDeleteButton, DetailEditButton } from '@/components/row-actions'
 import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ExternalLink } from 'lucide-react'
+import { AttachmentPhotos } from '@/modules/platform/ui'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { FormDialog } from '@/components/form-dialog'
 import { useInRouteModal } from '@/components/route-modal-context'
@@ -89,23 +89,13 @@ export function StayDetail({
         {guest && guest.files.length > 0 && (
           <div className="space-y-2 border-t border-border/60 pt-3">
             <div className="text-xs font-medium text-muted-foreground">Giấy tờ đính kèm</div>
-            <div className="flex flex-wrap gap-2">
-              {guest.files.map((f) => {
+            <AttachmentPhotos
+              readOnly={!canDelete}
+              photos={guest.files.map((f) => {
                 const kind = (f.meta as { docKind?: string } | null)?.docKind
-                return (
-                  <a
-                    key={f.id}
-                    href={`/api/files/${f.id}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 rounded-lg border border-border/70 px-2.5 py-1 text-xs hover:underline"
-                  >
-                    {DOC_KIND_LABELS[kind ?? ''] ?? f.name}
-                    <ExternalLink className="size-3" />
-                  </a>
-                )
+                return { id: f.id, name: DOC_KIND_LABELS[kind ?? ''] ?? f.name }
               })}
-            </div>
+            />
           </div>
         )}
       </div>

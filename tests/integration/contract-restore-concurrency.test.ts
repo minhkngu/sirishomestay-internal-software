@@ -1,3 +1,4 @@
+import '@/modules/registrations'
 import { expect, it } from 'vitest'
 import postgres from 'postgres'
 import { drizzle } from 'drizzle-orm/postgres-js'
@@ -6,7 +7,7 @@ import { eq } from 'drizzle-orm'
 import * as schema from '@/db'
 import type { DB } from '@/db/client'
 import type { AccessContext } from '@/domain/access'
-import { createLease, updateLease } from '@/modules/leasing/server/contracts/service'
+import { createLease, updateLease } from '@/modules/leasing/server/contracts/leases'
 import { previewContractRestore, restoreContract } from '@/modules/leasing/server/contracts/restore'
 import { MemoryStorage } from '@/modules/platform/server/storage/memory'
 

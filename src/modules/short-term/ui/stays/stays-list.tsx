@@ -71,7 +71,7 @@ export function StaysList({
           placeholder="Tìm theo tên khách, SĐT, liên hệ, ghi chú..."
           className="h-9 w-full sm:w-80"
         />
-        {facilities.length > 0 && <FacilityFilter facilities={facilities} />}
+        {facilities.length > 0 && <FacilityFilter rooms={rooms} facilities={facilities} />}
         {rooms.length > 0 && <RoomFilter rooms={rooms} facilities={facilities} />}
         <span className="text-sm text-muted-foreground tabular-nums">{filtered.length} hồ sơ</span>
       </div>

@@ -7,21 +7,10 @@ import { after } from 'next/server'
 import { db } from '@/db/client'
 import { toActionResult } from '@/lib/action-result'
 import { getAccessContext, getStorage } from '@/modules/platform'
-import {
-  cancelDepositContract,
-  convertDepositToLease,
-  createDepositContract,
-  createLease,
-  exportContract,
-  setSignStatus,
-  updateLease,
-  updateDepositContract,
-  deleteContract,
-  cleanupPendingContractFiles,
-  type DepositInput,
-  type LeaseInput,
-  type SignStatus,
-} from './service'
+import { cancelDepositContract, createDepositContract, updateDepositContract, type DepositInput } from './deposits'
+import { convertDepositToLease, createLease, updateLease, type LeaseInput } from './leases'
+import { exportContract, setSignStatus, deleteContract, cleanupPendingContractFiles } from './lifecycle'
+import type { SignStatus } from './shared'
 
 const refresh = () => {
   revalidatePath('/contracts')
@@ -114,7 +103,7 @@ export async function exportContractAction(
 
 export async function updateLeaseAction(
   id: string,
-  input: import('./service').LeaseEditInput,
+  input: import('./lease-types').LeaseEditInput,
   confirmedSigned: boolean,
 ) {
   const ctx = await getAccessContext()
@@ -127,7 +116,7 @@ export async function updateLeaseAction(
 }
 export async function updateLeaseOccupantsAction(id: string, occupantIds: string[]) {
   const ctx = await getAccessContext()
-  const { updateLeaseOccupants } = await import('./service')
+  const { updateLeaseOccupants } = await import('./leases')
   return toActionResult(async () => {
     await updateLeaseOccupants(db, ctx, id, occupantIds)
     refresh()
@@ -135,9 +124,9 @@ export async function updateLeaseOccupantsAction(id: string, occupantIds: string
     return {}
   })
 }
-export async function updateLeaseAssetsAction(id: string, changes: import('./service').LeaseAssetChanges) {
+export async function updateLeaseAssetsAction(id: string, changes: import('./leases').LeaseAssetChanges) {
   const ctx = await getAccessContext()
-  const { updateLeaseAssets } = await import('./service')
+  const { updateLeaseAssets } = await import('./leases')
   return toActionResult(async () => {
     await updateLeaseAssets(db, ctx, id, changes)
     refresh()
@@ -183,12 +172,14 @@ export async function retryContractFileCleanupAction() {
 export async function quickContractDataAction(kind: 'lease' | 'deposit', id: string) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
-    const { getLease, getDepositContract } = await import('./service')
+    const { getLease } = await import('./lease-queries')
+    const { getDepositContract } = await import('./deposits')
     const { listRooms } = await import('@/modules/facilities')
     const { listContractTenants, displayName } = await import('@/modules/tenants')
-    const { addendumFormData, getTerminationCheckoutAssets, listAddenda } = await import('../addenda/service')
+    const { getTerminationCheckoutAssets, listAddenda } = await import('../addenda/service')
+    const { addendumFormData } = await import('../addenda/queries')
     const { latestExtensionReference } = await import('../../domain/extension-reference')
-    const { listLeaseOccupants } = await import('./service')
+    const { listLeaseOccupants } = await import('./lease-queries')
     const { depositBalance } = await import('@/domain/deposit')
     const contract = kind === 'lease' ? await getLease(db, ctx, id) : await getDepositContract(db, ctx, id)
     const isActiveLease = kind === 'lease' && 'status' in contract && contract.status === 'active'

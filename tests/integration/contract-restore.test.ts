@@ -1,3 +1,4 @@
+import '@/modules/registrations'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { eq } from 'drizzle-orm'
 import {
@@ -28,10 +29,9 @@ import { createTestDb } from '../helpers/db'
 import {
   cancelDepositContract,
   createDepositContract,
-  createLease,
   updateDepositContract,
-  updateLease,
-} from '@/modules/leasing/server/contracts/service'
+} from '@/modules/leasing/server/contracts/deposits'
+import { createLease, updateLease } from '@/modules/leasing/server/contracts/leases'
 import {
   cleanupPendingRestoredFiles,
   previewContractRestore,

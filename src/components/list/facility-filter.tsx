@@ -3,17 +3,19 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { Building, ChevronDown } from 'lucide-react'
 import { Checkbox } from '@/components/ui/checkbox'
-import { setListParams, useFacilitySelection } from './use-list-params'
+import { setListParams, setFacilitySelection, useFacilitySelection } from './use-list-params'
 
 export function FacilityFilter({
   facilities,
   align = 'left',
   onChange,
+  rooms,
 }: {
   facilities: { id: string; name: string }[]
   /** `right` khi bộ lọc nằm sát mép phải, để khung chọn mở vào trong thay vì tràn ra ngoài màn hình. */
   align?: 'left' | 'right'
   onChange?: (ids: string[]) => void
+  rooms?: { id: string; facilityId: string }[]
 }) {
   const allowed = useMemo(() => facilities.map((f) => f.id), [facilities])
   const checked = useFacilitySelection(allowed)
@@ -43,7 +45,8 @@ export function FacilityFilter({
   }, [])
 
   function update(ids: string[]) {
-    setListParams({ toa: ids.join(',') || null })
+    if (rooms) setFacilitySelection(ids, rooms, facilities.length)
+    else setListParams({ toa: ids.join(',') || null })
     onChange?.(ids)
   }
 

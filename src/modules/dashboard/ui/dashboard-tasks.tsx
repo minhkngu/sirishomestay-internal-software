@@ -90,7 +90,7 @@ export function DashboardTasks({
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-2">
-        <FacilityFilter facilities={facilities} />
+        <FacilityFilter rooms={rooms} facilities={facilities} />
         <RoomFilter rooms={rooms} facilities={facilities} />
         {filtering && (
           <span className="text-xs text-muted-foreground">Đang lọc: chỉ hiện việc gắn với toà, phòng đã chọn.</span>

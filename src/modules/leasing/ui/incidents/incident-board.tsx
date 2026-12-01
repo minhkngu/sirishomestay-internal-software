@@ -58,11 +58,13 @@ export function IncidentBoard({
   items,
   onOpen,
   deletableIds = [],
+  editableIds = [],
   onDelete,
 }: {
   items: BoardItem[]
   onOpen: (id: string, edit?: boolean, title?: string) => void
   deletableIds?: string[]
+  editableIds?: string[]
   onDelete?: (id: string, title: string) => void
 }) {
   const router = useRouter()
@@ -100,7 +102,9 @@ export function IncidentBoard({
                         >
                           {i.title}
                         </button>
-                        <RowEditButton label={`Sửa ${i.title}`} onClick={() => onOpen(i.id, true)} />
+                        {editableIds.includes(i.id) && (
+                          <RowEditButton label={`Sửa ${i.title}`} onClick={() => onOpen(i.id, true)} />
+                        )}
                         {onDelete && deletableIds.includes(i.id) && (
                           <RowDeleteButton label={`Xoá ${i.title}`} onClick={() => onDelete(i.id, i.title)} />
                         )}
@@ -113,7 +117,7 @@ export function IncidentBoard({
                       <IncidentContacts items={i.contacts} />
                       {(NEXT[i.status] || (prio && i.priority !== 'normal') || i.relatedCount > 0) && (
                         <div className="flex items-center justify-between gap-2 pt-0.5">
-                          {NEXT[i.status] ? (
+                          {editableIds.includes(i.id) && NEXT[i.status] ? (
                             <RowPrimaryButton disabled={pending} onClick={() => advance(i.id, NEXT[i.status][0])}>
                               {NEXT[i.status][1]}
                             </RowPrimaryButton>

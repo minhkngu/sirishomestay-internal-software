@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
   facilities,
+  feeTypes,
+  feeUnits,
   invoiceLines,
   leaseFeeMeters,
   leaseFeeSnapshots,
@@ -17,6 +19,8 @@ import type { DB } from '@/db/client'
 import type { AccessContext, Permission } from '@/domain/access'
 import { ForbiddenError, NotFoundError, ValidationError } from '@/domain/errors'
 import { eq } from 'drizzle-orm'
+import { getInvoiceDetail } from '@/modules/leasing/server/invoices/queries'
+import { invoiceFeeOptions } from '@/modules/leasing/domain/invoice-fee-options'
 import { addOneOff } from '@/modules/leasing/server/charges/service'
 import {
   saveInvoiceFeeQuantities,
@@ -75,6 +79,28 @@ describe('hoá đơn và thu tiền', () => {
       })
       .returning()
     leaseId = lease.id
+  })
+  it('giữ đơn giá hóa đơn đã lưu khi giá loại phí hiện tại thay đổi', async () => {
+    const ctx = context(['invoices'], facilityId)
+    const [unit] = await db.insert(feeUnits).values({ name: 'lần' }).returning()
+    const [type] = await db
+      .insert(feeTypes)
+      .values({ name: 'Dọn', unitId: unit.id, defaultPrice: 120000, quantityFrom: 'room' })
+      .returning()
+    await db.insert(leaseFeeSnapshots).values({
+      leaseId,
+      feeTypeId: type.id,
+      name: type.name,
+      unit: unit.name,
+      quantitySource: 'room',
+      unitPrice: 120000,
+    })
+    const [invoice] = await createDrafts(db, ctx, { facilityId, period: '2026-12' })
+    await db.update(feeTypes).set({ defaultPrice: 150000 }).where(eq(feeTypes.id, type.id))
+    const [current] = await db.select().from(feeTypes).where(eq(feeTypes.id, type.id))
+    expect(invoiceFeeOptions([current], [unit], {})[0].defaultPrice).toBe(150000)
+    const detail = await getInvoiceDetail(db, ctx, invoice.id)
+    expect(detail.lines.find((line) => line.description.startsWith('Dọn'))?.unitPrice).toBe(120000)
   })
   it('lưu số lượng phí theo kỳ vào hóa đơn nháp và từ chối sửa sau duyệt', async () => {
     const ctx = context(['invoices'], facilityId)

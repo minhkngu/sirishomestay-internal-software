@@ -15,6 +15,7 @@ export const files = pgTable('files', {
   meta: jsonb('meta'),
   confirmedAt: timestamp('confirmed_at', { withTimezone: true }),
   deleteAfter: date('delete_after', { mode: 'string' }),
+  deletionRequestedAt: timestamp('deletion_requested_at', { withTimezone: true }),
   isDemo: boolean('is_demo').notNull().default(false),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),

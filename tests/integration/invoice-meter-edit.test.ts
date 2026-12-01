@@ -1,3 +1,4 @@
+import '@/modules/registrations'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { and, eq } from 'drizzle-orm'
 import {
@@ -25,7 +26,7 @@ import {
   updateLines,
 } from '@/modules/leasing/server/invoices/service'
 import { listReadingHistory, listReadingSheet } from '@/modules/meters'
-import { updateLease } from '@/modules/leasing/server/contracts/service'
+import { updateLease } from '@/modules/leasing/server/contracts/leases'
 import { createTestDb } from '../helpers/db'
 
 const context = (permissions: Permission[], facilityId: string): AccessContext => ({

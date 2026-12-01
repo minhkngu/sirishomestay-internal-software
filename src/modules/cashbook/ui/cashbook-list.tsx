@@ -219,7 +219,7 @@ export function CashbookList({
             className="h-9 w-full sm:w-64"
           />
           <div className="flex flex-wrap items-center gap-2">
-            <FacilityFilter facilities={facilities} align="right" />
+            <FacilityFilter rooms={rooms} facilities={facilities} align="right" />
             <RoomFilter rooms={rooms} facilities={facilities} align="right" />
             <MonthField
               ariaLabel="Tháng"

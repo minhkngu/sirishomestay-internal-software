@@ -262,13 +262,13 @@ export async function exportHandover(
 
 registerOwnerResolver('handover_photo', async (db, itemId) => {
   const [row] = await db
-    .select({ f: rooms.facilityId })
+    .select({ f: rooms.facilityId, status: handovers.status })
     .from(handoverItems)
     .innerJoin(handovers, eq(handovers.id, handoverItems.handoverId))
     .innerJoin(rooms, eq(rooms.id, handovers.roomId))
     .where(eq(handoverItems.id, itemId))
   if (!row) throw new NotFoundError()
-  return { facilityId: row.f }
+  return { facilityId: row.f, ...(row.status === 'done' ? { locked: true } : {}) }
 })
 
 registerExportOwnerResolver('contracts', async (db, id) => {
