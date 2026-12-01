@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { buttonVariants } from '@/components/ui/button'
 import { db } from '@/db/client'
-import { assertCanView } from '@/domain/access'
+import { assertCanView, can } from '@/domain/access'
 import { IncidentList } from '@/modules/leasing/ui'
 import { canDeleteIncident, incidentBoardExtras, listIncidents } from '@/modules/leasing'
 import { formatDateVN } from '@/domain/dates'
@@ -38,14 +38,19 @@ export default async function IncidentsPage() {
       <PageHeader
         title="Sự cố & sửa chữa"
         action={
-          <Link href="/incidents/new" className={buttonVariants()}>
-            Báo sự cố
-          </Link>
+          can(ctx, 'incidents') ? (
+            <Link href="/incidents/new" className={buttonVariants()}>
+              Báo sự cố
+            </Link>
+          ) : undefined
         }
       />
       <IncidentList
         userId={ctx.userId}
-        deletableIds={list.filter((i) => canDeleteIncident(ctx, i)).map((i) => i.id)}
+        editableIds={list.filter((i) => can(ctx, 'incidents', i.facilityId)).map((i) => i.id)}
+        deletableIds={list
+          .filter((i) => can(ctx, 'incidents', i.facilityId) && canDeleteIncident(ctx, i))
+          .map((i) => i.id)}
         facilities={facilities.map((f) => ({ id: f.id, name: f.name }))}
         rooms={allRooms.map((r) => ({ id: r.id, code: r.code, facilityId: r.facilityId }))}
         items={list

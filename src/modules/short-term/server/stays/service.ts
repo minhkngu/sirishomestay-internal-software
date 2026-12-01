@@ -180,6 +180,7 @@ export async function getShortTermStayDetail(db: DB, ctx: AccessContext, stayId:
               eq(files.ownerType, 'short_term_guest_document'),
               inArray(files.ownerId, guestIds),
               isNotNull(files.confirmedAt),
+              isNull(files.deletionRequestedAt),
             ),
           )
       : []

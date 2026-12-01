@@ -62,7 +62,7 @@ type Case = {
 }
 const CASES: Case[] = [
   { url: '/', rows: 'main table tbody tr' },
-  { url: '/tenants', rows: 'tbody tr', mustContain: '101' },
+  { url: '/tenants', rows: 'tbody tr' },
   { url: '/contracts', rows: 'tbody tr', mustContain: 'Phòng 101' },
   { url: '/invoices', rows: 'tbody tr', mustContain: '101' },
   // Sổ quỹ mặc định chỉ hiện tháng hiện tại; xem tất cả tháng để ca không phụ thuộc ngày chạy.
@@ -138,6 +138,7 @@ for (const c of CASES) {
     await page.waitForTimeout(300)
     const after = await rowTexts(page, c.rows)
     expect(after.length, 'sau lọc không được nhiều dòng hơn').toBeLessThanOrEqual(before)
+    if (c.url === '/tenants') await expect(page.getByRole('link', { name: 'John Miller', exact: true })).toBeVisible()
     if (c.mustContain) {
       expect(after.length, 'có dữ liệu phòng 101 thì phải còn dòng').toBeGreaterThan(0)
       for (const t of after)

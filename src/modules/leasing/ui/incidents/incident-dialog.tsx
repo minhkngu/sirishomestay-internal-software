@@ -17,8 +17,7 @@ import { formatDateVN } from '@/domain/dates'
 import { INCIDENT_PRIORITY_LABELS, INCIDENT_STATUS_LABELS } from '@/domain/incident-labels'
 import { formatVND } from '@/domain/money'
 import type { IncidentStatus } from '@/domain/statuses'
-import { deleteFileAction } from '@/modules/platform/actions'
-import { FileUpload } from '@/modules/platform/ui'
+import { AttachmentPhotos, FileUpload } from '@/modules/platform/ui'
 import {
   deleteIncidentAction,
   getIncidentEditOptionsAction,
@@ -39,6 +38,7 @@ type Data = {
   assigneeId: string | null
   assignees: { id: string; name: string }[]
   canDelete: boolean
+  canEdit: boolean
   title: string
   description: string
   status: string
@@ -437,27 +437,7 @@ export function IncidentDialog({
             </div>
             <div className="space-y-1.5">
               <span className="text-[13px] font-medium">Ảnh</span>
-              {data.photos.length > 0 && (
-                <ul className="space-y-1">
-                  {data.photos.map((ph, i) => (
-                    <li key={ph.id} className="flex items-center justify-between gap-2 text-sm">
-                      <a href={`/api/files/${ph.id}`} target="_blank" rel="noreferrer" className="truncate underline">
-                        {ph.name || `Ảnh ${i + 1}`}
-                      </a>
-                      <RowRemoveButton
-                        label={`Xoá ${ph.name || `ảnh ${i + 1}`}`}
-                        onClick={() =>
-                          start(async () => {
-                            const r = await deleteFileAction(ph.id)
-                            if (!r.ok) toast.error(r.error)
-                            else await load()
-                          })
-                        }
-                      />
-                    </li>
-                  ))}
-                </ul>
-              )}
+              <AttachmentPhotos photos={data.photos} readOnly={!data.canEdit} onDeleted={() => void load()} />
               <FileUpload
                 ownerType="incident_photo"
                 ownerId={data.id}
@@ -509,15 +489,7 @@ export function IncidentDialog({
               </div>
             )}
             {data.photos.length > 0 && (
-              <p className="text-sm text-muted-foreground">
-                {data.photos.length} ảnh:{' '}
-                {data.photos.map((p, i) => (
-                  <a key={p.id} href={`/api/files/${p.id}`} target="_blank" rel="noreferrer" className="underline">
-                    {p.name || `Ảnh ${i + 1}`}
-                    {i < data.photos.length - 1 ? ', ' : ''}
-                  </a>
-                ))}
-              </p>
+              <AttachmentPhotos photos={data.photos} readOnly={!data.canEdit} onDeleted={() => void load()} />
             )}
             {data.contacts.length > 0 && (
               <div className="space-y-1">
@@ -545,9 +517,9 @@ export function IncidentDialog({
             </div>
             <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border/60 pt-3">
               <div className="flex flex-wrap gap-2">
-                <DetailEditButton disabled={pending} onClick={() => setEditing(true)} />
+                {data.canEdit && <DetailEditButton disabled={pending} onClick={() => setEditing(true)} />}
                 {data.canDelete && <DetailDeleteButton disabled={pending} onClick={() => setAsking(true)} />}
-                {next && (
+                {data.canEdit && next && (
                   <Button
                     type="button"
                     disabled={pending || advancing.pending}

@@ -162,7 +162,7 @@ export function HousekeepingPage({
       <Msg error={error} ok={null} />
 
       <div className="flex flex-wrap items-center gap-2">
-        <FacilityFilter facilities={facilityOptions} />
+        <FacilityFilter rooms={rooms} facilities={facilityOptions} />
         <RoomFilter rooms={rooms} facilities={facilityOptions} />
       </div>
 

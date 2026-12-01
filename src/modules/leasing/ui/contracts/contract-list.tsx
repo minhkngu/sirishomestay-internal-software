@@ -17,7 +17,8 @@ import {
 import { formatDateVN } from '@/domain/dates'
 import { matchesContractView, type ContractView } from '@/domain/list-filters'
 import { formatVND } from '@/domain/money'
-import type { DepositListItem, LeaseListItem } from '../../server/contracts/service'
+import type { DepositListItem } from '../../server/contracts/deposits'
+import type { LeaseListItem } from '../../server/contracts/lease-queries'
 import type { ReactNode } from 'react'
 import { SignStateChip, Stat, termLabel, termProgress } from '@/components/contract-ui'
 
@@ -169,7 +170,7 @@ export function ContractList({
             className="h-9 w-full rounded-lg border border-input bg-card pl-9 pr-3 text-[13px] text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-ring focus:ring-2 focus:ring-ring/20"
           />
         </label>
-        <FacilityFilter facilities={facilities} align="right" />
+        <FacilityFilter rooms={rooms} facilities={facilities} align="right" />
         <RoomFilter rooms={rooms} facilities={facilities} align="right" />
       </div>
 

@@ -6,7 +6,7 @@ import { depositHeld, depositMovement, expenseLabel, type LedgerRow } from '@/do
 import { splitPaymentsDepositFirst, transferCredit } from '@/domain/deposit'
 import { VN_TIME_ZONE } from '@/domain/dates'
 import { NotFoundError, ValidationError } from '@/domain/errors'
-import { listWalletCashEntries, WALLET_ENTRY_LABELS } from '@/modules/leasing'
+import { listWalletCashEntries, WALLET_ENTRY_LABELS, readInvoiceAmounts } from '@/modules/leasing'
 import { displayName } from '@/modules/tenants'
 import { recordAudit } from '@/modules/platform'
 import { expenseInput } from './schemas'
@@ -367,23 +367,10 @@ export async function listLeaseTargets(
       .where(and(inArray(invoices.leaseId, leaseIds), eq(invoices.status, 'approved')))
     const ids = inv.map((i) => i.id)
     if (ids.length) {
-      const [totals, paids] = await Promise.all([
-        db
-          .select({ id: invoiceLines.invoiceId, n: sql<number>`sum(${invoiceLines.amount})::float8` })
-          .from(invoiceLines)
-          .where(inArray(invoiceLines.invoiceId, ids))
-          .groupBy(invoiceLines.invoiceId),
-        db
-          .select({ id: payments.invoiceId, n: sql<number>`sum(${payments.amount})::float8` })
-          .from(payments)
-          .where(inArray(payments.invoiceId, ids))
-          .groupBy(payments.invoiceId),
-      ])
-      const total = new Map(totals.map((t) => [t.id, t.n]))
-      const paid = new Map(paids.map((t) => [t.id, t.n]))
+      const amounts = await readInvoiceAmounts(db, ids)
       for (const i of inv) {
-        const t = total.get(i.id) ?? 0
-        const owed = t - (paid.get(i.id) ?? 0)
+        const { total: t, paid } = amounts.get(i.id)!
+        const owed = t - paid
         if (t > 0 && owed > 0) debt.set(i.leaseId, (debt.get(i.leaseId) ?? 0) + owed)
       }
     }

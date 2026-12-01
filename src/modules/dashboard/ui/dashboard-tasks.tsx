@@ -68,10 +68,13 @@ export function DashboardTasks({
   const phong = useRoomSelection(useMemo(() => rooms.map((r) => r.id), [rooms]))
   const filtering = toa.length > 0 || phong.length > 0
   const roomCode = useMemo(() => new Map(rooms.map((r) => [r.id, r.code])), [rooms])
-  /** Ghi thêm phòng vào dòng phụ để thấy việc thuộc phòng nào (nếu dòng chưa ghi). */
+  const facilityName = useMemo(() => new Map(facilities.map((f) => [f.id, f.name])), [facilities])
+  /** Cho thấy tòa và phòng của từng việc, kể cả khi dòng phụ gốc chưa ghi vị trí. */
   const subOf = (i: ReminderItem) => {
     const code = i.roomId ? roomCode.get(i.roomId) : null
-    return code && !i.sub.includes(code) ? `${i.sub} · Phòng ${code}` : i.sub
+    const name = i.facilityId ? facilityName.get(i.facilityId) : null
+    const sub = name && !i.sub.includes(name) ? (i.sub ? `${name} · ${i.sub}` : name) : i.sub
+    return code && !sub.includes(code) ? `${sub} · Phòng ${code}` : sub
   }
 
   const sorted = useMemo(() => {
@@ -96,7 +99,7 @@ export function DashboardTasks({
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-2">
-        <FacilityFilter facilities={facilities} />
+        <FacilityFilter rooms={rooms} facilities={facilities} />
         <RoomFilter rooms={rooms} facilities={facilities} />
         {filtering && (
           <span className="text-xs text-muted-foreground">Đang lọc: chỉ hiện việc gắn với toà, phòng đã chọn.</span>

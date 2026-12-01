@@ -29,6 +29,7 @@ export function IncidentList({
   rooms,
   userId,
   deletableIds = [],
+  editableIds = [],
 }: {
   items: IncidentItem[]
   facilities: { id: string; name: string }[]
@@ -36,6 +37,7 @@ export function IncidentList({
   userId: string
   /** Sự cố người dùng được xoá (admin hoặc người báo, chưa tính phí cho khách). */
   deletableIds?: string[]
+  editableIds?: string[]
 }) {
   const router = useRouter()
   const [deleting, setDeleting] = useState<{ id: string; title: string } | null>(null)
@@ -83,7 +85,7 @@ export function IncidentList({
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
-        <FacilityFilter facilities={facilities} />
+        <FacilityFilter rooms={rooms} facilities={facilities} />
         <RoomFilter rooms={rooms} facilities={facilities} />
         <OptionSelect
           ariaLabel="Lọc theo trạng thái"
@@ -132,6 +134,7 @@ export function IncidentList({
         <IncidentRows
           items={shown}
           onOpen={(id, edit = false, title) => setOpen({ id, edit, title })}
+          editableIds={editableIds}
           deletableIds={deletableIds}
           onDelete={(id, title) => setDeleting({ id, title })}
         />
@@ -139,6 +142,7 @@ export function IncidentList({
         <IncidentBoard
           items={shown}
           onOpen={(id, edit = false, title) => setOpen({ id, edit, title })}
+          editableIds={editableIds}
           deletableIds={deletableIds}
           onDelete={(id, title) => setDeleting({ id, title })}
         />

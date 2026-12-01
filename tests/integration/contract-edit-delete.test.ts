@@ -1,3 +1,4 @@
+import '@/modules/registrations'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { eq, sql as dsql } from 'drizzle-orm'
 import { summarize } from '@/domain/cashbook'
@@ -34,7 +35,15 @@ import type { DB } from '@/db/client'
 import type { AccessContext, Permission } from '@/domain/access'
 import { ForbiddenError } from '@/domain/errors'
 import { createTestDb } from '../helpers/db'
-import * as contracts from '@/modules/leasing/server/contracts/service'
+import {
+  createLease,
+  updateLease,
+  updateLeaseAssets,
+  convertDepositToLease,
+} from '@/modules/leasing/server/contracts/leases'
+import { getLease } from '@/modules/leasing/server/contracts/lease-queries'
+import { createDepositContract, updateDepositContract } from '@/modules/leasing/server/contracts/deposits'
+import { deleteContract, cleanupPendingContractFiles } from '@/modules/leasing/server/contracts/lifecycle'
 import { saveUserAccess } from '@/modules/users/server/users/service'
 import { MemoryStorage } from '@/modules/platform/server/storage/memory'
 import { confirmUpload } from '@/modules/platform/server/files/service'
@@ -77,7 +86,7 @@ describe('sửa và xoá hợp đồng', () => {
     depositAmount: 500,
   })
   it('sửa hợp đồng đã ký cần xác nhận và giữ nguyên hoá đơn, sổ cọc', async () => {
-    const { lease } = await contracts.createLease(db, admin, input())
+    const { lease } = await createLease(db, admin, input())
     const [invoice] = await db
       .insert(invoices)
       .values({
@@ -93,8 +102,8 @@ describe('sửa và xoá hợp đồng', () => {
     await db.update(leases).set({ signStatus: 'signed' }).where(eq(leases.id, lease.id))
     const before = await db.select().from(depositEntries).where(eq(depositEntries.leaseId, lease.id))
     const update = { ...input(), monthlyRent: 2000, note: 'Sửa sai' }
-    await expect(contracts.updateLease(db, admin, lease.id, update, false)).rejects.toThrow()
-    await contracts.updateLease(db, admin, lease.id, update, true)
+    await expect(updateLease(db, admin, lease.id, update, false)).rejects.toThrow()
+    await updateLease(db, admin, lease.id, update, true)
     expect((await db.select().from(leases).where(eq(leases.id, lease.id)))[0].monthlyRent).toBe(2000)
     expect(await db.select().from(invoices).where(eq(invoices.id, invoice.id))).toHaveLength(1)
     expect(await db.select().from(depositEntries).where(eq(depositEntries.leaseId, lease.id))).toEqual(before)
@@ -109,12 +118,12 @@ describe('sửa và xoá hợp đồng', () => {
       .insert(feeTypes)
       .values({ name: 'Rác', unitId: unit.id, defaultPrice: 20_000, quantityFrom: 'room' })
       .returning()
-    const { lease } = await contracts.createLease(db, admin, {
+    const { lease } = await createLease(db, admin, {
       ...input(),
       fees: [{ feeTypeId: giat.id, name: 'x', unit: 'x', quantitySource: 'room', unitPrice: 50_000 }],
     })
     const [old] = await db.select().from(leaseFeeSnapshots).where(eq(leaseFeeSnapshots.leaseId, lease.id))
-    await contracts.updateLease(
+    await updateLease(
       db,
       admin,
       lease.id,
@@ -133,7 +142,7 @@ describe('sửa và xoá hợp đồng', () => {
       ['Rác', 20_000],
     ])
     await expect(
-      contracts.updateLease(
+      updateLease(
         db,
         admin,
         lease.id,
@@ -147,15 +156,9 @@ describe('sửa và xoá hợp đồng', () => {
         false,
       ),
     ).rejects.toThrow('đã có')
-    await contracts.updateLease(
-      db,
-      admin,
-      lease.id,
-      { ...input(), fees: [{ leaseFeeId: old.id, unitPrice: 60_000 }] },
-      false,
-    )
+    await updateLease(db, admin, lease.id, { ...input(), fees: [{ leaseFeeId: old.id, unitPrice: 60_000 }] }, false)
     expect(await db.select().from(leaseFeeSnapshots).where(eq(leaseFeeSnapshots.leaseId, lease.id))).toHaveLength(1)
-    await contracts.updateLease(db, admin, lease.id, input(), false)
+    await updateLease(db, admin, lease.id, input(), false)
     expect(await db.select().from(leaseFeeSnapshots).where(eq(leaseFeeSnapshots.leaseId, lease.id))).toHaveLength(1)
   })
   it('thêm phí điện theo đồng hồ khi sửa hợp đồng: bắt buộc chọn đồng hồ của phòng và chỉ số đầu', async () => {
@@ -164,13 +167,13 @@ describe('sửa và xoá hợp đồng', () => {
       .insert(feeTypes)
       .values({ name: 'Điện', unitId: unit.id, defaultPrice: 3500, billing: 'per_occurrence', quantityFrom: 'meter' })
       .returning()
-    const { lease } = await contracts.createLease(db, admin, { ...input(), fees: [] })
+    const { lease } = await createLease(db, admin, { ...input(), fees: [] })
     const [meter] = await db
       .insert(meters)
       .values({ roomId, utility: 'electric', installedOn: '2026-01-01', startReading: 0 })
       .returning()
     await expect(
-      contracts.updateLease(
+      updateLease(
         db,
         admin,
         lease.id,
@@ -179,7 +182,7 @@ describe('sửa và xoá hợp đồng', () => {
       ),
     ).rejects.toThrow('Chọn đồng hồ')
     await expect(
-      contracts.updateLease(
+      updateLease(
         db,
         admin,
         lease.id,
@@ -187,7 +190,7 @@ describe('sửa và xoá hợp đồng', () => {
         false,
       ),
     ).rejects.toThrow('chỉ số')
-    await contracts.updateLease(
+    await updateLease(
       db,
       admin,
       lease.id,
@@ -199,7 +202,7 @@ describe('sửa và xoá hợp đồng', () => {
     expect(await db.select().from(leaseFeeMeters).where(eq(leaseFeeMeters.leaseFeeId, fee.id))).toHaveLength(1)
   })
   it('cập nhật tài sản trong phòng của hợp đồng: thêm, tạo mới, chuyển về kho, thanh lý', async () => {
-    const { lease } = await contracts.createLease(db, admin, input())
+    const { lease } = await createLease(db, admin, input())
     const mk = (code: string, loc: { kind: string; id: string }) =>
       db
         .insert(assets)
@@ -209,7 +212,7 @@ describe('sửa và xoá hợp đồng', () => {
     const inRoom = await mk('TS-1', { kind: 'room', id: roomId })
     const inRoom2 = await mk('TS-2', { kind: 'room', id: roomId })
     const stock = await mk('TS-3', { kind: 'warehouse', id: facilityId })
-    await contracts.updateLeaseAssets(db, admin, lease.id, {
+    await updateLeaseAssets(db, admin, lease.id, {
       add: [stock.id],
       create: [{ code: 'TS-4', name: 'Mới', model: '', category: '', value: 0, condition: 'Tốt' }],
       remove: [
@@ -224,7 +227,7 @@ describe('sửa và xoá hợp đồng', () => {
     expect(where['TS-3']).toBe('room:in_use')
     expect(where['TS-4']).toBe('room:in_use')
     await expect(
-      contracts.updateLeaseAssets(db, admin, lease.id, {
+      updateLeaseAssets(db, admin, lease.id, {
         add: [],
         create: [],
         remove: [{ assetId: inRoom.id, action: 'dispose' }],
@@ -232,17 +235,17 @@ describe('sửa và xoá hợp đồng', () => {
     ).rejects.toThrow('không nằm trong phòng')
   })
   it('sửa hợp đồng lưu ghi chú nhiều dòng, để trống thì xoá ghi chú', async () => {
-    const { lease } = await contracts.createLease(db, admin, input())
-    await contracts.updateLease(db, admin, lease.id, { ...input(), note: 'Khách hút thuốc\nXe 2 bánh' }, false)
-    expect((await contracts.getLease(db, admin, lease.id)).note).toBe('Khách hút thuốc\nXe 2 bánh')
-    await contracts.updateLease(db, admin, lease.id, { ...input(), note: '' }, false)
-    expect((await contracts.getLease(db, admin, lease.id)).note).toBe('')
+    const { lease } = await createLease(db, admin, input())
+    await updateLease(db, admin, lease.id, { ...input(), note: 'Khách hút thuốc\nXe 2 bánh' }, false)
+    expect((await getLease(db, admin, lease.id)).note).toBe('Khách hút thuốc\nXe 2 bánh')
+    await updateLease(db, admin, lease.id, { ...input(), note: '' }, false)
+    expect((await getLease(db, admin, lease.id)).note).toBe('')
   })
   it('sửa hợp đồng cọc giữ nguyên sổ cọc', async () => {
     const input = { roomId, tenantId, depositAmount: 500, agreedRent: 1000, expectedMoveIn: '2026-01-01' }
-    const { contract } = await contracts.createDepositContract(db, admin, input)
+    const { contract } = await createDepositContract(db, admin, input)
     const before = await db.select().from(depositEntries).where(eq(depositEntries.depositContractId, contract.id))
-    await contracts.updateDepositContract(db, admin, contract.id, { ...input, depositAmount: 900 }, false)
+    await updateDepositContract(db, admin, contract.id, { ...input, depositAmount: 900 }, false)
     expect(
       (await db.select().from(depositContracts).where(eq(depositContracts.id, contract.id)))[0].depositAmount,
     ).toBe(900)
@@ -251,7 +254,7 @@ describe('sửa và xoá hợp đồng', () => {
     )
   })
   it('chỉ người có quyền trong cơ sở và xác nhận mới xoá dữ liệu liên quan', async () => {
-    const { lease } = await contracts.createLease(db, admin, input())
+    const { lease } = await createLease(db, admin, input())
     const [invoice] = await db
       .insert(invoices)
       .values({
@@ -297,27 +300,13 @@ describe('sửa và xoá hợp đồng', () => {
       .returning()
     const allowed = context(['tenants', 'contracts', 'contracts_delete'], [facilityId])
     await expect(
-      contracts.deleteContract(
-        db,
-        context(['tenants', 'contracts'], [facilityId]),
-        'lease',
-        lease.id,
-        true,
-        new MemoryStorage(),
-      ),
+      deleteContract(db, context(['tenants', 'contracts'], [facilityId]), 'lease', lease.id, true, new MemoryStorage()),
     ).rejects.toThrow()
     await expect(
-      contracts.deleteContract(
-        db,
-        context(['contracts', 'contracts_delete'], []),
-        'lease',
-        lease.id,
-        true,
-        new MemoryStorage(),
-      ),
+      deleteContract(db, context(['contracts', 'contracts_delete'], []), 'lease', lease.id, true, new MemoryStorage()),
     ).rejects.toThrow()
-    await expect(contracts.deleteContract(db, allowed, 'lease', lease.id, false, new MemoryStorage())).rejects.toThrow()
-    await contracts.deleteContract(db, allowed, 'lease', lease.id, true, new MemoryStorage())
+    await expect(deleteContract(db, allowed, 'lease', lease.id, false, new MemoryStorage())).rejects.toThrow()
+    await deleteContract(db, allowed, 'lease', lease.id, true, new MemoryStorage())
     for (const table of [leases, invoices, payments, addenda, handovers, depositEntries])
       expect(await db.select().from(table)).toHaveLength(0)
     expect(await db.select().from(assets).where(eq(assets.id, asset.id))).toHaveLength(1)
@@ -326,16 +315,16 @@ describe('sửa và xoá hợp đồng', () => {
     expect((await db.select().from(auditLogs)).some((x) => x.action === 'delete' && x.entityId === lease.id)).toBe(true)
   })
   it('xoá hợp đồng cọc đã chuyển sẽ gỡ liên kết và xoá khoản cọc, giữ hợp đồng thuê', async () => {
-    const { contract } = await contracts.createDepositContract(db, admin, {
+    const { contract } = await createDepositContract(db, admin, {
       roomId,
       tenantId,
       depositAmount: 500,
       agreedRent: 1000,
       expectedMoveIn: '2026-01-01',
     })
-    const { lease } = await contracts.convertDepositToLease(db, admin, contract.id, input())
+    const { lease } = await convertDepositToLease(db, admin, contract.id, input())
     const allowed = context(['tenants', 'contracts', 'contracts_delete'], [facilityId])
-    await contracts.deleteContract(db, allowed, 'deposit', contract.id, true, new MemoryStorage())
+    await deleteContract(db, allowed, 'deposit', contract.id, true, new MemoryStorage())
     expect((await db.select().from(leases).where(eq(leases.id, lease.id)))[0].fromDepositContractId).toBeNull()
     expect(
       await db.select().from(depositEntries).where(eq(depositEntries.depositContractId, contract.id)),
@@ -343,20 +332,20 @@ describe('sửa và xoá hợp đồng', () => {
   })
   it('hợp đồng cọc đã ký không sửa nếu chưa xác nhận', async () => {
     const input = { roomId, tenantId, depositAmount: 500, agreedRent: 1000, expectedMoveIn: '2026-01-01' }
-    const { contract } = await contracts.createDepositContract(db, admin, input)
+    const { contract } = await createDepositContract(db, admin, input)
     await db.update(depositContracts).set({ signStatus: 'signed' }).where(eq(depositContracts.id, contract.id))
-    await expect(
-      contracts.updateDepositContract(db, admin, contract.id, { ...input, agreedRent: 2000 }, false),
-    ).rejects.toThrow('xác nhận')
-    await contracts.updateDepositContract(db, admin, contract.id, { ...input, agreedRent: 2000 }, true)
+    await expect(updateDepositContract(db, admin, contract.id, { ...input, agreedRent: 2000 }, false)).rejects.toThrow(
+      'xác nhận',
+    )
+    await updateDepositContract(db, admin, contract.id, { ...input, agreedRent: 2000 }, true)
     expect((await db.select().from(depositContracts).where(eq(depositContracts.id, contract.id)))[0].agreedRent).toBe(
       2000,
     )
   })
   it('không cho sửa ngày hoặc số tiền sai và không thay đổi hợp đồng', async () => {
-    const { lease } = await contracts.createLease(db, admin, input())
+    const { lease } = await createLease(db, admin, input())
     await expect(
-      contracts.updateLease(db, admin, lease.id, { ...input(), startDate: '2026-02-30', monthlyRent: -1 }, false),
+      updateLease(db, admin, lease.id, { ...input(), startDate: '2026-02-30', monthlyRent: -1 }, false),
     ).rejects.toThrow()
     expect((await db.select().from(leases).where(eq(leases.id, lease.id)))[0].monthlyRent).toBe(1000)
   })
@@ -376,7 +365,7 @@ describe('sửa và xoá hợp đồng', () => {
   })
 
   it('không xoá khi hoá đơn liên quan thuộc cơ sở ngoài phạm vi', async () => {
-    const { lease } = await contracts.createLease(db, admin, input())
+    const { lease } = await createLease(db, admin, input())
     const [otherFacility] = await db.insert(facilities).values({ code: 'OTHER', name: 'Khác' }).returning()
     await db.insert(invoices).values({
       code: 'INV-OTHER',
@@ -388,7 +377,7 @@ describe('sửa và xoá hợp đồng', () => {
       issueDate: '2026-01-01',
     })
     await expect(
-      contracts.deleteContract(
+      deleteContract(
         db,
         context(['tenants', 'contracts', 'contracts_delete'], [facilityId]),
         'lease',
@@ -402,13 +391,13 @@ describe('sửa và xoá hợp đồng', () => {
   })
 
   it('Admin tự có quyền xoá hợp đồng mà không cần cấp riêng', async () => {
-    const { lease } = await contracts.createLease(db, admin, input())
-    await contracts.deleteContract(db, admin, 'lease', lease.id, true, new MemoryStorage())
+    const { lease } = await createLease(db, admin, input())
+    await deleteContract(db, admin, 'lease', lease.id, true, new MemoryStorage())
     expect(await db.select().from(leases).where(eq(leases.id, lease.id))).toHaveLength(0)
   })
 
   it('xoá tệp chính và thumbnail, giữ hồ sơ chờ nếu kho lỗi để thử lại', async () => {
-    const { lease } = await contracts.createLease(db, admin, input())
+    const { lease } = await createLease(db, admin, input())
     const storage = new MemoryStorage()
     await storage.write('main', new Uint8Array([1]))
     await storage.write('thumb', new Uint8Array([2]))
@@ -426,21 +415,21 @@ describe('sửa và xoá hợp đồng', () => {
       if (fail && key === 'thumb') throw new Error('storage offline')
       await remove(key)
     }
-    const result = await contracts.deleteContract(db, admin, 'lease', lease.id, true, storage)
+    const result = await deleteContract(db, admin, 'lease', lease.id, true, storage)
     expect(result.pendingFiles).toBe(1)
     const pending = await db.select().from(files).where(eq(files.storageKey, 'main'))
     expect(pending[0].confirmedAt).toBeNull()
     expect(pending[0].ownerType).toBe('pending_contract_delete')
     await expect(confirmUpload(db, admin, pending[0].id, storage)).rejects.toThrow()
     fail = false
-    expect(await contracts.cleanupPendingContractFiles(db, storage)).toBe(0)
+    expect(await cleanupPendingContractFiles(db, storage)).toBe(0)
     expect(await db.select().from(files).where(eq(files.storageKey, 'main'))).toHaveLength(0)
     await expect(storage.read('main')).rejects.toThrow()
     await expect(storage.read('thumb')).rejects.toThrow()
   })
 
   it('xoá cả tệp phiếu thu thuộc thanh toán của hoá đơn', async () => {
-    const { lease } = await contracts.createLease(db, admin, input())
+    const { lease } = await createLease(db, admin, input())
     const [invoice] = await db
       .insert(invoices)
       .values({
@@ -467,13 +456,13 @@ describe('sửa và xoá hợp đồng', () => {
       contentType: 'application/pdf',
       confirmedAt: new Date(),
     })
-    await contracts.deleteContract(db, admin, 'lease', lease.id, true, storage)
+    await deleteContract(db, admin, 'lease', lease.id, true, storage)
     expect(await db.select().from(files).where(eq(files.storageKey, 'receipt'))).toHaveLength(0)
     await expect(storage.read('receipt')).rejects.toThrow()
   })
 
   it('không xoá hợp đồng nếu tệp đính kèm thuộc cơ sở ngoài phạm vi', async () => {
-    const { lease } = await contracts.createLease(db, admin, input())
+    const { lease } = await createLease(db, admin, input())
     const [other] = await db.insert(facilities).values({ code: 'OTHER-FILE', name: 'Khác' }).returning()
     const storage = new MemoryStorage()
     await storage.write('foreign-file', new Uint8Array([1]))
@@ -486,7 +475,7 @@ describe('sửa và xoá hợp đồng', () => {
       confirmedAt: new Date(),
     })
     await expect(
-      contracts.deleteContract(
+      deleteContract(
         db,
         context(['tenants', 'contracts', 'contracts_delete'], [facilityId]),
         'lease',
@@ -522,7 +511,7 @@ describe('sửa và xoá hợp đồng', () => {
           startReading: 0,
         })
         .returning()
-      const { lease } = await contracts.createLease(db, feeCtx(), {
+      const { lease } = await createLease(db, feeCtx(), {
         ...baseInput(),
         roomId: targetRoom,
         fees: [
@@ -545,7 +534,7 @@ describe('sửa và xoá hợp đồng', () => {
       fees: { leaseFeeId: string; unitPrice: number; initialReading?: number; existingMeterId?: string }[],
       startDate = '2026-01-01',
       targetRoomId = roomId,
-    ) => contracts.updateLease(db, feeCtx(), leaseId, { ...baseInput(startDate), roomId: targetRoomId, fees }, false)
+    ) => updateLease(db, feeCtx(), leaseId, { ...baseInput(startDate), roomId: targetRoomId, fees }, false)
     const handovers = (meterId: string) =>
       db
         .select()
@@ -686,7 +675,7 @@ describe('sửa và xoá hợp đồng', () => {
     it('người chỉ có quyền hợp đồng sửa được đơn giá nhưng không gửi được đồng hồ, chỉ số', async () => {
       const { lease, fee, meter } = await setup()
       const contractOnly = context(['tenants', 'contracts'], [facilityId])
-      await contracts.updateLease(
+      await updateLease(
         db,
         contractOnly,
         lease.id,
@@ -697,7 +686,7 @@ describe('sửa và xoá hợp đồng', () => {
         4000,
       )
       await expect(
-        contracts.updateLease(
+        updateLease(
           db,
           contractOnly,
           lease.id,
@@ -713,7 +702,7 @@ describe('sửa và xoá hợp đồng', () => {
 
   describe('xoá hợp đồng có khoản thu tiền thật', () => {
     const setup = async () => {
-      const { lease } = await contracts.createLease(db, admin, input())
+      const { lease } = await createLease(db, admin, input())
       const [inv] = await db
         .insert(invoices)
         .values({
@@ -749,13 +738,13 @@ describe('sửa và xoá hợp đồng', () => {
 
     it('chuyển vào ví: ví nhận 9.000.000, sổ quỹ vẫn thu 9.000.000', async () => {
       const lease = await setup()
-      await contracts.deleteContract(db, allowed(), 'lease', lease.id, true, new MemoryStorage(), 'to_wallet')
+      await deleteContract(db, allowed(), 'lease', lease.id, true, new MemoryStorage(), 'to_wallet')
       expect(await walletBalance(db, tenantId)).toBe(9_000_000)
       expect(await income()).toBe(9_000_000)
     })
     it('mặc định nhập nhầm: ví 0, sổ quỹ 0', async () => {
       const lease = await setup()
-      await contracts.deleteContract(db, allowed(), 'lease', lease.id, true, new MemoryStorage())
+      await deleteContract(db, allowed(), 'lease', lease.id, true, new MemoryStorage())
       expect(await walletBalance(db, tenantId)).toBe(0)
       expect(await income()).toBe(0)
     })

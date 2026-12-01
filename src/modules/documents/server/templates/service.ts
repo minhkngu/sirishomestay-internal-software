@@ -221,7 +221,7 @@ export async function attachTemplateFile(
     const [t] = await tx.select().from(docTemplates).where(eq(docTemplates.id, templateId))
     if (!t) throw new NotFoundError()
     const [f] = await tx.select().from(files).where(eq(files.id, fileId))
-    if (!f || f.ownerType !== 'template' || f.ownerId !== templateId || !f.confirmedAt)
+    if (!f || f.ownerType !== 'template' || f.ownerId !== templateId || !f.confirmedAt || f.deletionRequestedAt)
       throw new ValidationError('Tệp mẫu chưa được tải lên')
     const existing = await tx
       .select()

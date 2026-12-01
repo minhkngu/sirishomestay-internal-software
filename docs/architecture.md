@@ -1,8 +1,8 @@
 # Kiến trúc Siris
 
-Tài liệu cho người (và agent) tiếp tục sửa repo. Đọc trước khi thêm tính năng, dời file hay đổi quy tắc import. Tóm tắt luật nằm ở mục Architecture của `CLAUDE.md`; file này giải thích chi tiết, trạng thái hiện tại và các bẫy.
+Tài liệu cho người (và agent) tiếp tục sửa repo. Đọc trước khi thêm tính năng, dời file hay đổi quy tắc import. Bản đồ và luật chi tiết được duy trì tại đây; `CLAUDE.md` giữ lệnh và quy ước làm việc.
 
-Cập nhật lần cuối: 23/11/2026.
+Cập nhật lần cuối: 01/12/2026.
 
 ## 1. Các module
 
@@ -58,7 +58,7 @@ Luật:
 - **Đặt file:** file domain chỉ một module dùng → vào module đó; hai module trở lên → ở lại `src/domain`. Component đi theo module của server nó import; import hai module ngang tầng → đặt cạnh route trong `src/app`.
 - **`src/modules/registrations.ts`:** import được mọi module; chỉ điểm vào được import nó: `src/app` và `server/**/actions.ts` của module; cổng `actions.ts` chỉ re-export, không import.
 - **Hằng số và nhãn một nguồn:** mỗi khái niệm (giới hạn int4 `MAX_MONEY`/`MAX_INT4`, múi giờ `VN_TIME_ZONE`, nhãn trạng thái, phương thức thu tiền, giới hạn tải lên…) chỉ định nghĩa một lần. Một module dùng thì đặt ở `src/modules/<m>/domain/`; từ hai module (hoặc module + `src/domain`) thì đặt ở `src/domain/`. Chỗ chữ khác nhau có chủ ý (bản dài/ngắn, nhãn cố ý gộp như `signStatusLabel`) thì giữ nhiều map có tên trong cùng file nguồn. `tests/unit/architecture/constants.test.ts` chặn viết lại một số giá trị.
-- **Công cụ kiểm:** `eslint-plugin-boundaries` trong `eslint.config.mjs` kiểm mọi luật trên (`npm run lint`); luật `import/no-duplicates` gộp import giá trị trùng nguồn nhưng không bắt kiểu `{ X, type Y }` lẫn trong cùng câu import, nên gộp tay; `tests/unit/architecture/modules.test.ts` dựng đồ thị import (bỏ `import type`) và kiểm lại tầng, cổng công khai, dùng chung không import module, `src/proxy.ts`, component client trong `src/app`.
+- **Công cụ kiểm:** `eslint-plugin-boundaries` trong `eslint.config.mjs` kiểm ranh giới tĩnh (`npm run lint`); không phân biệt component client trong `src/app`; luật `import/no-duplicates` gộp import giá trị trùng nguồn nhưng không bắt kiểu `{ X, type Y }` lẫn trong cùng câu import, nên gộp tay; `tests/unit/architecture/modules.test.ts` dựng đồ thị import (bỏ `import type`) và kiểm lại tầng, cổng công khai, dùng chung không import module, `src/proxy.ts`, component client trong `src/app`.
 
 ### Vì sao chia như vậy
 
@@ -66,6 +66,15 @@ Luật:
 - **Trạng thái phòng** (`listRoomsWithStatus`, `getRoomDetail`) cần dữ liệu hợp đồng nên thuộc `leasing`; `facilities` chỉ CRUD cơ sở, phòng, tiện ích, phí (`src/modules/leasing/server/contracts/room-view.ts`).
 - **Gán mẫu hoá đơn** cho hợp đồng/hoá đơn ghi bảng của `leasing` nên thuộc `leasing`, không thuộc `documents` (`src/modules/leasing/server/invoices/template-assignment.ts`).
 - **`documents`** không biết hợp đồng hay hoá đơn: module tầng trên đăng ký loader cho nó (mục 5).
+
+### Vị trí triển khai hiện tại
+
+- Hợp đồng: `server/contracts/deposits.ts`, `lease-queries.ts`, `leases.ts`, `lifecycle.ts`; trang chi tiết tách nhánh cọc và thuê. Cổng `leasing/index.ts` tái xuất API công khai trực tiếp từ file sở hữu.
+- Hóa đơn: `server/invoices/queries.ts` đọc, `payments.ts` xử lý phiếu thu, `amounts.ts` tổng hợp dòng và tiền đã thu theo lô; `service.ts` còn nghiệp vụ lập và sửa hóa đơn. Giao diện chỉ số tách tại `ui/invoices/meter-readings-panel.tsx`.
+- Phụ lục: `server/addenda/queries.ts` đọc và xem trước, `service.ts` ghi; lịch sử đồng hồ nằm ở `meters/server/meters/history.ts`.
+- Quỹ ngắn hạn: `server/cash-fund/overview.ts` đọc tổng quan, `guest-credits.ts` xử lý tiền có và `guest-credit-lock.ts` giữ khóa khi thay đổi số dư.
+- `registrations.ts` gọi `registerIncidentFileOwner()` tường minh; các resolver/loader/hook khác còn đăng ký khi import. Mỗi entry point vẫn nạp điểm ghép; xem `docs/bao-cao-khoi-tao-module.md`.
+- Xóa tệp: `files.deletion_requested_at` giữ yêu cầu đang dọn object; tệp bị ẩn và không cấp URL mới. Cách chạy lại và thứ tự migration/rollback ở `docs/van-hanh-xoa-tep.md`.
 
 ## 4. Quy tắc nghiệp vụ cần biết trước khi sửa
 
@@ -114,7 +123,7 @@ Luật:
 
 ## 7. Giữ tài liệu này đúng
 
-- PR đổi luật import, thêm module, đổi tầng: cập nhật bảng mục 1, mục 3, `CLAUDE.md` (Architecture) và `MODULE_TIERS` trong `eslint.config.mjs`.
+- PR đổi luật import, thêm module, đổi tầng: cập nhật bảng mục 1, mục 3 và `MODULE_TIERS` trong `eslint.config.mjs`; `CLAUDE.md` chỉ cần cập nhật khi thay đổi lệnh hoặc quy ước làm việc.
 - Phát hiện bẫy mới: thêm một dòng vào mục 5.
 
 ## Liên hệ, mua hàng, bảo trì định kỳ (bẫy đã biết)

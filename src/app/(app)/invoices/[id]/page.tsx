@@ -5,7 +5,7 @@ import { ArrowLeft, Calendar, FileText, User } from 'lucide-react'
 import { db } from '@/db/client'
 import { NotFoundError } from '@/domain/errors'
 import { formatDateVN, todayVN } from '@/domain/dates'
-import { computeDueDate, getInvoiceDetail, tenantBalance } from '@/modules/leasing'
+import { invoiceFeeOptions, computeDueDate, getInvoiceDetail, tenantBalance } from '@/modules/leasing'
 import { formatVND } from '@/domain/money'
 import { InvoiceFeeQuantities, InvoiceStatus } from '@/modules/leasing/ui'
 import { InvoiceEditorWithFees } from './invoice-editor-with-fees'
@@ -25,7 +25,6 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
     inv.status === 'draft'
       ? await Promise.all([listFeeTypes(db, ctx), listFeeUnits(db), listFeeTypePrices(db, ctx)])
       : [[], [], {} as Record<string, Record<string, number>>]
-  const unitName = new Map(feeUnits.map((u) => [u.id, u.name]))
   const remaining = d.total - d.paid
   // Tổng âm: Siris hoàn trả khách (tiền hoàn ghi là khoản thu âm)
   const isRefund = d.total < 0
@@ -133,17 +132,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
         meterPanels={d.meterPanels}
         addFee={{
           // Loại phí tính theo đồng hồ cần gắn đồng hồ nên chỉ thêm qua hợp đồng
-          feeTypes: feeTypes
-            .filter((f) => f.quantityFrom !== 'meter')
-            .map((f) => ({
-              id: f.id,
-              name: f.name,
-              unit: unitName.get(f.unitId) ?? '',
-              defaultPrice: f.defaultPrice,
-              prices: feePrices[f.id] ?? {},
-              billing: f.billing,
-              quantityFrom: f.quantityFrom,
-            })),
+          feeTypes: invoiceFeeOptions(feeTypes, feeUnits, feePrices),
           usedTypeIds: d.leaseFeeTypeIds,
           facilityId: inv.facilityId,
           occupantsCount: d.occupantsCount,

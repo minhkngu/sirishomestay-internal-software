@@ -1,5 +1,14 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { facilities, rooms, userFacilities, userPermissions, userProfiles } from '@/db'
+import {
+  auditLogs,
+  facilities,
+  rooms,
+  shortTermCashTransactions,
+  shortTermGuestCreditUsages,
+  userFacilities,
+  userPermissions,
+  userProfiles,
+} from '@/db'
 import type { DB } from '@/db/client'
 import { ForbiddenError, NotFoundError, type AccessContext } from '@/domain/access'
 import { ValidationError } from '@/domain/errors'
@@ -384,5 +393,57 @@ describe('short-term cash fund integration', () => {
     )
     const row = await updateGuestCredit(db, staffCtx([f1]), c.id, { ...base, originalAmount: 250_000 })
     expect(row).toMatchObject({ guestName: 'Chị Hoa B', originalAmount: 250_000, occurredOn: '2026-11-29' })
+  })
+  it('tiền có 500.000, dùng 150.000 rồi gỡ lần dùng trở lại 500.000', async () => {
+    const credit = await createGuestCredit(db, staffCtx([f1]), {
+      guestName: 'Khách',
+      source: 'bank_transfer',
+      originalAmount: 500000,
+      occurredOn: '2026-11-28',
+    })
+    const usage = await applyGuestCredit(db, staffCtx([f1]), credit.id, {
+      kind: 'apply',
+      amount: 150000,
+      usedOn: '2026-11-28',
+    })
+    expect((await listGuestCredits(db, adminCtx())).find((row) => row.id === credit.id)?.remainingAmount).toBe(350000)
+    await expect(
+      applyGuestCredit(db, staffCtx([f1]), credit.id, { kind: 'apply', amount: 350001, usedOn: '2026-11-28' }),
+    ).rejects.toThrow(ValidationError)
+    await deleteGuestCreditUsage(db, adminCtx(), usage.id)
+    expect((await listGuestCredits(db, adminCtx())).find((row) => row.id === credit.id)?.remainingAmount).toBe(500000)
+  })
+
+  it('lỗi trước commit hoàn tác cả lần dùng, phiếu chi và nhật ký', async () => {
+    await listCashCategories(db, adminCtx())
+    const credit = await createGuestCredit(db, staffCtx([f1]), {
+      guestName: 'Khách',
+      source: 'bank_transfer',
+      originalAmount: 500000,
+      occurredOn: '2026-11-28',
+    })
+    const before = await db.select().from(auditLogs)
+    const failing = new Proxy(db, {
+      get(target, prop, receiver) {
+        if (prop === 'transaction')
+          return async (fn: (tx: DB) => Promise<unknown>) =>
+            target.transaction(async (tx) => {
+              await fn(tx as unknown as DB)
+              throw new Error('Lỗi thử trước commit')
+            })
+        return Reflect.get(target, prop, receiver)
+      },
+    })
+    await expect(
+      applyGuestCredit(failing, staffCtx([f1]), credit.id, {
+        kind: 'refund_cash',
+        amount: 150000,
+        usedOn: '2026-11-28',
+      }),
+    ).rejects.toThrow('Lỗi thử trước commit')
+    expect(await db.select().from(shortTermGuestCreditUsages)).toHaveLength(0)
+    expect(await db.select().from(shortTermCashTransactions)).toHaveLength(0)
+    expect(await db.select().from(auditLogs)).toHaveLength(before.length)
+    expect((await listGuestCredits(db, adminCtx())).find((row) => row.id === credit.id)?.remainingAmount).toBe(500000)
   })
 })

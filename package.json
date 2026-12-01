@@ -22,7 +22,8 @@
     "db:regen": "node scripts/db-regen.mjs",
     "db:seed": "tsx scripts/seed/index.ts",
     "db:ensure-utility-fees": "tsx scripts/ensure-utility-fees.ts",
-    "db:sync-invoice-deposits": "tsx scripts/sync-invoice-deposits.ts"
+    "db:sync-invoice-deposits": "tsx scripts/sync-invoice-deposits.ts",
+    "files:retry-deletions": "tsx scripts/retry-file-deletions.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1169.0",

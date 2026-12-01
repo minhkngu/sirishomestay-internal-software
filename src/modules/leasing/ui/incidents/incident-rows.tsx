@@ -32,11 +32,13 @@ export function IncidentRows({
   items,
   onOpen,
   deletableIds = [],
+  editableIds = [],
   onDelete,
 }: {
   items: BoardItem[]
   onOpen: (id: string, edit?: boolean, title?: string) => void
   deletableIds?: string[]
+  editableIds?: string[]
   onDelete?: (id: string, title: string) => void
 }) {
   const router = useRouter()
@@ -114,12 +116,14 @@ export function IncidentRows({
                   <span className="truncate text-sm text-muted-foreground">{i.assigneeName ?? 'Chưa giao'}</span>
                   <span className="text-sm tabular-nums text-muted-foreground">{i.reportedOn}</span>
                   <div className="col-span-2 -ml-1.5 flex items-center gap-1 lg:col-span-1 lg:ml-0 lg:justify-end">
-                    {next && (
+                    {editableIds.includes(i.id) && next && (
                       <RowPrimaryButton onClick={() => advance(i.id, next[0])} disabled={pending}>
                         {next[1]}
                       </RowPrimaryButton>
                     )}
-                    <RowEditButton label={`Sửa ${i.title}`} onClick={() => onOpen(i.id, true)} />
+                    {editableIds.includes(i.id) && (
+                      <RowEditButton label={`Sửa ${i.title}`} onClick={() => onOpen(i.id, true)} />
+                    )}
                     {onDelete && deletableIds.includes(i.id) && (
                       <RowDeleteButton label={`Xoá ${i.title}`} onClick={() => onDelete(i.id, i.title)} />
                     )}

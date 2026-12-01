@@ -1,8 +1,9 @@
+import '@/modules/registrations'
 import { describe, it, expect, beforeEach } from 'vitest'
 import { eq } from 'drizzle-orm'
-import { assets, facilities, rooms } from '@/db'
+import { assets, facilities, rooms, files } from '@/db'
 import { createTenant } from '@/modules/tenants/server/tenants/service'
-import { createLease } from '@/modules/leasing/server/contracts/service'
+import { createLease } from '@/modules/leasing/server/contracts/leases'
 import {
   startHandover,
   getHandover,
@@ -12,7 +13,7 @@ import {
   deleteHandover,
 } from '@/modules/leasing/server/handovers/service'
 import { assetHistory, setAssetStatus } from '@/modules/assets/server/assets/service'
-import { requestUpload, confirmUpload, listFiles } from '@/modules/platform/server/files/service'
+import { requestUpload, confirmUpload, listFiles, deleteFile } from '@/modules/platform/server/files/service'
 import { MemoryStorage } from '@/modules/platform/server/storage/memory'
 import { ForbiddenError, NotFoundError, ValidationError } from '@/domain/errors'
 import type { AccessContext, Permission } from '@/domain/access'
@@ -133,6 +134,25 @@ describe('handovers', () => {
     await completeHandover(db, lan(), h.id)
     await expect(saveHandover(db, lan(), h.id, { items: [] })).rejects.toThrow('Biên bản đã hoàn tất')
     expect((await listHandovers(db, lan(), leaseId)).map((x) => [x.kind, x.status])).toEqual([['check_in', 'done']])
+  })
+
+  it('không được thêm hoặc xoá ảnh của biên bản đã hoàn tất', async () => {
+    const h = await startHandover(db, lan(), leaseId, 'check_in')
+    const item = (await getHandover(db, lan(), h.id)).items[0]
+    const storage = new MemoryStorage()
+    const req = { ownerType: 'handover_photo' as const, ownerId: item.id, contentType: 'image/webp' }
+    const up = await requestUpload(db, lan(), storage, req)
+    await confirmUpload(db, lan(), up.fileId)
+    const [photo] = await db.select().from(files).where(eq(files.id, up.fileId))
+    await storage.write(photo.storageKey, new Uint8Array([1]))
+    await storage.write(photo.thumbKey!, new Uint8Array([2]))
+    await completeHandover(db, lan(), h.id)
+    const editor = ctxOf(['contracts', 'contracts_delete'], [fa])
+    await expect(deleteFile(db, editor, storage, up.fileId)).rejects.toThrow('Biên bản đã hoàn tất')
+    await expect(requestUpload(db, editor, storage, req)).rejects.toThrow('Biên bản đã hoàn tất')
+    expect(await listFiles(db, editor, 'handover_photo', item.id)).toHaveLength(1)
+    expect(new Uint8Array(await storage.read(photo.storageKey))).toEqual(new Uint8Array([1]))
+    expect(new Uint8Array(await storage.read(photo.thumbKey!))).toEqual(new Uint8Array([2]))
   })
 
   it('ảnh biên bản gắn theo từng món; người cơ sở khác → NotFoundError; thiếu quyền → ForbiddenError', async () => {

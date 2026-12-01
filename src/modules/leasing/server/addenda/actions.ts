@@ -13,10 +13,10 @@ import {
   createTermination,
   createTransfer,
   exportAddendum,
-  previewAddendum,
   setAddendumSignStatus,
   type AddendumKind,
 } from './service'
+import { previewAddendum } from './queries'
 import { cancelRoomChange, createRoomChange, roomChangeBlockers, roomChangeMeters } from './room-change'
 
 const refresh = () => {

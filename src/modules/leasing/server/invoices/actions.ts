@@ -9,7 +9,6 @@ import { toActionResult } from '@/lib/action-result'
 import { getAccessContext, getStorage } from '@/modules/platform'
 import {
   saveInvoiceFeeQuantities,
-  addPayment,
   approveInvoice,
   createDraftForLease,
   createDrafts,
@@ -19,11 +18,6 @@ import {
   listInvoiceableLeases,
   previewBatch,
   previewLease,
-  leaseDebt,
-  leaseWalletBalance,
-  recordLeasePayment,
-  previewPaymentRemoval,
-  removePayment,
   setInvoiceDueDate,
   setInvoiceNote,
   setLineTime,
@@ -35,6 +29,14 @@ import {
   updateInvoiceOpeningReading,
   updateLines,
 } from './service'
+import {
+  addPayment,
+  leaseDebt,
+  leaseWalletBalance,
+  recordLeasePayment,
+  previewPaymentRemoval,
+  removePayment,
+} from './payments'
 import { selectInvoiceTemplate, selectLeaseInvoiceTemplate } from './template-assignment'
 
 const refresh = () => {

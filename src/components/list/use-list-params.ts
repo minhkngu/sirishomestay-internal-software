@@ -22,6 +22,20 @@ export function setListParams(patch: Record<string, string | null>): void {
   window.history.replaceState(null, '', `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`)
 }
 
+/** Đổi toà và loại phòng không còn phù hợp trong cùng một cập nhật URL. */
+export function setFacilitySelection(
+  ids: string[],
+  rooms: { id: string; facilityId: string }[],
+  facilityCount: number,
+) {
+  const selected = parseFacilityFilter(new URLSearchParams(window.location.search).get('phong') ?? undefined)
+  const allowed = new Set(
+    rooms.filter((room) => (ids.length ? ids.includes(room.facilityId) : facilityCount <= 1)).map((room) => room.id),
+  )
+  const keep = selected.filter((id) => allowed.has(id))
+  setListParams({ toa: ids.join(',') || null, phong: keep.join(',') || null })
+}
+
 /** Danh sách cơ sở đang chọn trên URL, bỏ id không thuộc quyền. */
 export function useFacilitySelection(allowedIds: string[]): string[] {
   const raw = useListParam('toa')

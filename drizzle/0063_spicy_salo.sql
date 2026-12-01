@@ -1,0 +1,1 @@
+ALTER TABLE "files" ADD COLUMN "deletion_requested_at" timestamp with time zone;

@@ -10,6 +10,7 @@ import {
   replaceMeter,
   suggestMeterFinalReading,
   listReadingHistory,
+  roomMeterHistory,
   listLeaseMeterInitials,
   saveOpenings,
   updateMeterReading,
@@ -611,6 +612,37 @@ describe('meters', () => {
       expect(rows).toHaveLength(1)
       expect(rows[0]).toMatchObject({ finalReadingEstimated: true, estimateNote: 'cháy' })
     })
+  })
+
+  it('lịch sử phòng giữ đồng hồ cũ, đồng hồ thay và mốc đầu hợp đồng theo thứ tự', async () => {
+    await db.update(meters).set({ removedOn: '2026-10-01', finalReading: 1000 }).where(eq(meters.id, m.E101))
+    const [replacement] = await db
+      .insert(meters)
+      .values({ roomId: r101, utility: 'electric', serial: 'NEW', installedOn: '2026-10-01', startReading: 0 })
+      .returning()
+    const [opening, monthly] = await db
+      .insert(meterReadings)
+      .values([
+        { meterId: replacement.id, period: '2026-10', readOn: '2026-10-02', value: 10, kind: 'handover' },
+        { meterId: replacement.id, period: '2026-10', readOn: '2026-10-31', value: 50, kind: 'monthly' },
+      ])
+      .returning()
+    const history = await roomMeterHistory(db, hung(), r101)
+    expect(history.meters.filter((meter) => meter.utility === 'electric').map((meter) => meter.id)).toEqual([
+      m.E101,
+      replacement.id,
+    ])
+    expect(
+      history.readings.filter((reading) => reading.meterId === replacement.id).map((reading) => reading.id),
+    ).toEqual([opening.id, monthly.id])
+    const rows = await listReadingHistory(db, hung(), fa, '2026-09', '2026-10')
+    expect(
+      rows.filter((row) => row.meterId === replacement.id).map((row) => [row.id, row.opening, row.closing]),
+    ).toEqual([
+      [monthly.id, 10, 50],
+      [opening.id, 10, 10],
+    ])
+    await expect(roomMeterHistory(db, ctxOf(['meters'], [fb]), r101)).rejects.toThrow(NotFoundError)
   })
 
   describe('lịch sử chỉ số', () => {

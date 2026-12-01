@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { eq } from 'drizzle-orm'
-import { facilities, files, rooms, leases, tenants } from '@/db'
-import '@/modules/leasing/server/contracts/service'
+import { facilities, files, rooms, leases, tenants, auditLogs } from '@/db'
+import '@/modules/registrations'
+import { createIncident } from '@/modules/leasing/server/incidents/service'
 import { createTenant } from '@/modules/tenants/server/tenants/service'
 import {
   requestUpload,
@@ -9,6 +10,7 @@ import {
   deleteFile,
   listFiles,
   getDownloadUrl,
+  retryPendingFileDeletions,
   fileAccessPermission,
 } from '@/modules/platform/server/files/service'
 import { MemoryStorage } from '@/modules/platform/server/storage/memory'
@@ -52,6 +54,100 @@ describe('files', () => {
     ).id
   })
   const doc = { ownerType: 'tenant_document' as const, ownerId: '' }
+
+  it('giữ yêu cầu xóa khi thumbnail lỗi, ẩn tệp và hoàn tất khi chạy lại', async () => {
+    const [room] = await db.insert(rooms).values({ facilityId: fa, code: '101' }).returning()
+    const editor = ctxOf(['incidents'], [fa])
+    const incident = await createIncident(db, editor, { roomId: room.id, title: 'Thử xóa' })
+    const { fileId } = await requestUpload(db, editor, storage, {
+      ownerType: 'incident_photo',
+      ownerId: incident.id,
+      contentType: 'image/jpeg',
+    })
+    await confirmUpload(db, editor, fileId)
+    const [original] = await db.select().from(files).where(eq(files.id, fileId))
+    await storage.write(original.storageKey, new Uint8Array([1]))
+    await storage.write(original.thumbKey!, new Uint8Array([2]))
+    const remove = storage.delete.bind(storage)
+    let fail = true
+    storage.delete = async (key) => {
+      if (key === original.thumbKey && fail) {
+        fail = false
+        throw new Error('lỗi thumbnail')
+      }
+      await remove(key)
+    }
+    await expect(deleteFile(db, editor, storage, fileId)).rejects.toThrow('lỗi thumbnail')
+    const [pending] = await db.select().from(files).where(eq(files.id, fileId))
+    expect(pending).toMatchObject({
+      id: fileId,
+      ownerType: 'incident_photo',
+      ownerId: incident.id,
+      facilityId: fa,
+      storageKey: original.storageKey,
+      thumbKey: original.thumbKey,
+    })
+    expect(pending.deletionRequestedAt).toBeInstanceOf(Date)
+    expect(await listFiles(db, editor, 'incident_photo', incident.id)).toHaveLength(0)
+    await expect(deleteFile(db, ctxOf(['incidents_view'], [fa]), storage, fileId)).rejects.toThrow(ForbiddenError)
+    await expect(getDownloadUrl(db, editor, storage, fileId, false)).rejects.toThrow(NotFoundError)
+    await expect(getDownloadUrl(db, editor, storage, fileId, true)).rejects.toThrow(NotFoundError)
+    await expect(storage.read(original.storageKey)).rejects.toThrow()
+    await expect(storage.read(original.thumbKey!)).resolves.toBeDefined()
+    await deleteFile(db, editor, storage, fileId)
+    expect(await db.select().from(files).where(eq(files.id, fileId))).toHaveLength(0)
+    await expect(storage.read(original.thumbKey!)).rejects.toThrow()
+    const logs = await db.select().from(auditLogs).where(eq(auditLogs.entityId, fileId))
+    expect(logs.filter((log) => log.action === 'delete')).toHaveLength(1)
+  })
+
+  it('chạy lại theo lô chỉ dành cho quản trị viên và xử lý tệp không có thumbnail', async () => {
+    const [file] = await db
+      .insert(files)
+      .values({
+        ownerType: 'template',
+        ownerId: crypto.randomUUID(),
+        storageKey: 'only-main',
+        contentType: 'application/pdf',
+        confirmedAt: new Date(),
+        deletionRequestedAt: new Date(),
+      })
+      .returning()
+    await storage.write(file.storageKey, new Uint8Array([1]))
+    await expect(retryPendingFileDeletions(db, staffA, storage)).rejects.toThrow(ForbiddenError)
+    const result = await retryPendingFileDeletions(db, ctxOf([], [], true), storage)
+    expect(result).toEqual({ examined: 1, failures: [] })
+    expect(await db.select().from(files).where(eq(files.id, file.id))).toHaveLength(0)
+    await expect(storage.read(file.storageKey)).rejects.toThrow()
+    const logs = await db.select().from(auditLogs).where(eq(auditLogs.entityId, file.id))
+    expect(logs.filter((log) => log.action === 'delete')).toHaveLength(1)
+    expect(await retryPendingFileDeletions(db, ctxOf([], [], true), storage)).toEqual({ examined: 0, failures: [] })
+  })
+
+  it('quyền xem sự cố chỉ được đọc ảnh trong cơ sở, người sửa được xoá', async () => {
+    const [room] = await db.insert(rooms).values({ facilityId: fa, code: '101' }).returning()
+    const editor = ctxOf(['incidents'], [fa])
+    const viewer = ctxOf(['incidents_view'], [fa])
+    const incident = await createIncident(db, editor, { roomId: room.id, title: 'Hỏng đèn' })
+    const req = { ownerType: 'incident_photo' as const, ownerId: incident.id, contentType: 'image/jpeg' }
+    const { fileId } = await requestUpload(db, editor, storage, req)
+    await confirmUpload(db, editor, fileId)
+    const [row] = await db.select().from(files).where(eq(files.id, fileId))
+    await storage.write(row.storageKey, new Uint8Array([1]))
+    await storage.write(row.thumbKey!, new Uint8Array([2]))
+    expect(await listFiles(db, viewer, 'incident_photo', incident.id)).toHaveLength(1)
+    await expect(getDownloadUrl(db, viewer, storage, fileId, true)).resolves.toBeTruthy()
+    await expect(requestUpload(db, viewer, storage, req)).rejects.toThrow(ForbiddenError)
+    await expect(deleteFile(db, viewer, storage, fileId)).rejects.toThrow(ForbiddenError)
+    await expect(getDownloadUrl(db, ctxOf(['incidents_view'], [fb]), storage, fileId, false)).rejects.toThrow(
+      NotFoundError,
+    )
+    expect(await db.select().from(files).where(eq(files.id, fileId))).toHaveLength(1)
+    expect(new Uint8Array(await storage.read(row.storageKey))).toEqual(new Uint8Array([1]))
+    expect(new Uint8Array(await storage.read(row.thumbKey!))).toEqual(new Uint8Array([2]))
+    await deleteFile(db, editor, storage, fileId)
+    expect(await db.select().from(files).where(eq(files.id, fileId))).toHaveLength(0)
+  })
 
   it('ảnh hợp đồng chỉ hiện sau xác nhận và tuân theo quyền cơ sở', async () => {
     const [room] = await db.insert(rooms).values({ facilityId: fa, code: '301' }).returning()
@@ -98,6 +194,14 @@ describe('files', () => {
     const list = await listFiles(db, staffA, 'tenant_document', tenantA)
     expect(list).toHaveLength(1)
     expect(list[0]).toMatchObject({ id: up.fileId, name: 'passport.webp', facilityId: fa, ownerId: tenantA })
+  })
+
+  it('quyền chỉ xem khách không được mở ảnh giấy tờ định danh', async () => {
+    const up = await requestUpload(db, staffA, storage, { ...doc, ownerId: tenantA, contentType: 'image/webp' })
+    await confirmUpload(db, staffA, up.fileId)
+    const viewer = ctxOf(['tenants_view'], [fa])
+    await expect(listFiles(db, viewer, 'tenant_document', tenantA)).rejects.toThrow(ForbiddenError)
+    await expect(getDownloadUrl(db, viewer, storage, up.fileId, false)).rejects.toThrow(ForbiddenError)
   })
 
   it('file chưa xác nhận không hiện trong danh sách', async () => {

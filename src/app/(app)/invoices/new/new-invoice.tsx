@@ -1,7 +1,7 @@
 import { AlertTriangle, Calendar, FileText, User } from 'lucide-react'
 import { db } from '@/db/client'
 import { formatDateVN, todayVN } from '@/domain/dates'
-import { computeDueDate, previewNewInvoice } from '@/modules/leasing'
+import { invoiceFeeOptions, computeDueDate, previewNewInvoice } from '@/modules/leasing'
 import { NewInvoiceForm } from '@/modules/leasing/ui'
 import { listFacilities, listFeeTypePrices, listFeeTypes, listFeeUnits } from '@/modules/facilities'
 import { getAccessContext, getSettings } from '@/modules/platform'
@@ -52,7 +52,6 @@ export async function NewInvoice({ sp }: { sp: NewInvoiceParams }) {
     listFeeTypePrices(db, ctx),
     getSettings(db),
   ])
-  const unitName = new Map(feeUnits.map((u) => [u.id, u.name]))
   const rule = settings.dueRule
   const dueDefaultLabel =
     rule.kind === 'day_of_invoice_month'
@@ -108,17 +107,7 @@ export async function NewInvoice({ sp }: { sp: NewInvoiceParams }) {
           meterPanels={preview.meterPanels}
           newInvoice={{ leaseId, period, fixedQtyFeeIds: preview.fixedQtyFeeIds }}
           addFee={{
-            feeTypes: feeTypes
-              .filter((f) => f.quantityFrom !== 'meter')
-              .map((f) => ({
-                id: f.id,
-                name: f.name,
-                unit: unitName.get(f.unitId) ?? '',
-                defaultPrice: f.defaultPrice,
-                prices: feePrices[f.id] ?? {},
-                billing: f.billing,
-                quantityFrom: f.quantityFrom,
-              })),
+            feeTypes: invoiceFeeOptions(feeTypes, feeUnits, feePrices),
             usedTypeIds: [],
             facilityId: preview.facilityId,
             occupantsCount: preview.occupantsCount,

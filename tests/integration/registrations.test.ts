@@ -4,6 +4,7 @@ import { eq } from 'drizzle-orm'
 import {
   assets,
   facilities,
+  incidents,
   files,
   handoverItems,
   handovers,
@@ -15,6 +16,7 @@ import {
 } from '@/db'
 import type { DB } from '@/db/client'
 import type { AccessContext } from '@/domain/access'
+import { registerIncidentFileOwner } from '@/modules/leasing/server/incidents/service'
 import { resolveOwner } from '@/modules/platform/server/files/owners'
 import { exportDocument } from '@/modules/documents/server/templates/service'
 import { MemoryStorage } from '@/modules/platform/server/storage/memory'
@@ -48,6 +50,16 @@ beforeEach(async () => {
 })
 
 describe('registrations', () => {
+  it('khởi tạo resolver ảnh sự cố hai lần vẫn tìm đúng cơ sở', async () => {
+    const [incident] = await db
+      .insert(incidents)
+      .values({ facilityId, title: 'Thử ảnh', reportedBy: crypto.randomUUID() })
+      .returning()
+    registerIncidentFileOwner()
+    registerIncidentFileOwner()
+    expect(await resolveOwner(db, 'incident_photo', incident.id)).toEqual({ facilityId })
+  })
+
   it('ảnh bàn giao: resolveOwner trả đúng facilityId', async () => {
     const [h] = await db.insert(handovers).values({ leaseId, roomId, kind: 'check_in', date: '2026-01-01' }).returning()
     const [a] = await db

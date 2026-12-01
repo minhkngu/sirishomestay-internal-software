@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { ArrowLeft, ArrowRight, FileText, Home } from 'lucide-react'
 import { PopupLink } from '@/components/popup-link'
 import { db } from '@/db/client'
-import { ForbiddenError } from '@/domain/access'
+import { canDelete, facilityKey, ForbiddenError } from '@/domain/access'
 import { formatDateVN } from '@/domain/dates'
 import { formatPhoneDisplay } from '@/domain/phone'
 import { TENANT_KIND_LABELS } from '@/domain/tenant-kind'
@@ -238,7 +238,11 @@ export default async function TenantDetail({ id, embedded = false }: { id: strin
 
       {/* Documents */}
       <div className="rounded-2xl border border-border/80 bg-card p-5">
-        <TenantDocuments tenantId={id} docs={docs.map((d) => ({ id: d.id, name: d.name }))} />
+        <TenantDocuments
+          canDelete={canDelete(ctx, 'tenants', facilityKey(tenant.homeFacilityId))}
+          tenantId={id}
+          docs={docs.map((d) => ({ id: d.id, name: d.name }))}
+        />
       </div>
     </div>
   )

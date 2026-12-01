@@ -4,16 +4,10 @@ export type { WalletEntryView } from './domain/wallet'
 export { listAddenda } from './server/addenda/service'
 export { referenceChanges } from './domain/extension-reference'
 export { listOneOffs } from './server/charges/service'
-export {
-  getDepositContract,
-  getLease,
-  getPendingDepositContract,
-  listDepositContracts,
-  listLeaseOccupants,
-  listLeases,
-  nextLeaseCode,
-} from './server/contracts/service'
-export type { DepositListItem, LeaseListItem } from './server/contracts/service'
+export { getDepositContract, getPendingDepositContract, listDepositContracts } from './server/contracts/deposits'
+export type { DepositListItem } from './server/contracts/deposits'
+export { getLease, listLeaseOccupants, listLeases, nextLeaseCode } from './server/contracts/lease-queries'
+export type { LeaseListItem } from './server/contracts/lease-queries'
 export { getRoomDetail, listRoomsWithStatus } from './server/contracts/room-view'
 export { getHandover, listHandovers } from './server/handovers/service'
 export {
@@ -25,17 +19,11 @@ export {
   incidentBoardExtras,
   canDeleteIncident,
 } from './server/incidents/service'
-export {
-  getInvoiceDetail,
-  listInvoices,
-  nextInvoiceCode,
-  previewNewInvoice,
-  leaseWalletBalance,
-  previewPaymentRemoval,
-  removePayment,
-  tenantBalance,
-  updatePayment,
-} from './server/invoices/service'
+export { nextInvoiceCode, previewNewInvoice, tenantBalance } from './server/invoices/service'
+export { leaseWalletBalance, previewPaymentRemoval, removePayment, updatePayment } from './server/invoices/payments'
+export { getInvoiceDetail, listInvoices } from './server/invoices/queries'
+export { readInvoiceAmounts } from './server/invoices/amounts'
+export { invoiceFeeOptions } from './domain/invoice-fee-options'
 export { computeDueDate } from './domain/due-date'
 export {
   addWalletEntry,

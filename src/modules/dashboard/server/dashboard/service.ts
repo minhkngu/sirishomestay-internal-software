@@ -1,5 +1,6 @@
+import { readInvoiceAmounts } from '@/modules/leasing'
 import { listDueMaintenance } from '@/modules/maintenance'
-import { and, asc, eq, gte, inArray, isNotNull, lte, ne, sql } from 'drizzle-orm'
+import { and, asc, eq, gte, inArray, isNotNull, isNull, lte, ne, sql } from 'drizzle-orm'
 import {
   addenda,
   depositContracts,
@@ -7,13 +8,11 @@ import {
   facilities,
   files,
   incidents,
-  invoiceLines,
   invoices,
   leaseOccupants,
   leases,
   meterReadings,
   meters,
-  payments,
   rooms,
   tenants,
 } from '@/db'
@@ -180,20 +179,7 @@ export async function getDashboard(
       .innerJoin(tenants, eq(tenants.id, leases.tenantId))
       .where(and(eq(invoices.status, 'approved'), inScope(invoices.facilityId)))
     const ids = rows.map((r) => r.inv.id)
-    const [sums, paid] = ids.length
-      ? await Promise.all([
-          db
-            .select({ id: invoiceLines.invoiceId, n: sql<number>`sum(${invoiceLines.amount})::float8` })
-            .from(invoiceLines)
-            .where(inArray(invoiceLines.invoiceId, ids))
-            .groupBy(invoiceLines.invoiceId),
-          db
-            .select({ id: payments.invoiceId, n: sql<number>`sum(${payments.amount})::float8` })
-            .from(payments)
-            .where(inArray(payments.invoiceId, ids))
-            .groupBy(payments.invoiceId),
-        ])
-      : [[], []]
+    const amounts = await readInvoiceAmounts(db, ids)
     invoiceRows = rows.map((r) => ({
       id: r.inv.id,
       code: r.inv.code,
@@ -201,8 +187,7 @@ export async function getDashboard(
       dueDate: r.inv.dueDate,
       tenantName: r.tenantName,
       roomId: r.roomId,
-      total: sums.find((x) => x.id === r.inv.id)?.n ?? 0,
-      paid: paid.find((x) => x.id === r.inv.id)?.n ?? 0,
+      ...amounts.get(r.inv.id)!,
     }))
     overdueDebt = invoiceRows
       .filter((i) => i.dueDate && i.dueDate < today && i.total > i.paid)
@@ -336,7 +321,12 @@ export async function getDashboard(
           .select()
           .from(files)
           .where(
-            and(isNotNull(files.deleteAfter), gte(files.deleteAfter, today), lte(files.deleteAfter, addDays(today, 7))),
+            and(
+              isNotNull(files.deleteAfter),
+              isNull(files.deletionRequestedAt),
+              gte(files.deleteAfter, today),
+              lte(files.deleteAfter, addDays(today, 7)),
+            ),
           )
       ).map((f) => ({ facilityId: f.facilityId ?? '', deleteAfter: f.deleteAfter!, name: f.name }))
     : []

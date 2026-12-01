@@ -1,9 +1,10 @@
 import Link from 'next/link'
+import { can } from '@/domain/access'
 import { db } from '@/db/client'
 import { INCIDENT_STATUS_LABELS } from '@/domain/incident-labels'
 import type { IncidentStatus } from '@/domain/statuses'
 import { formatVND } from '@/domain/money'
-import { FileUpload } from '@/modules/platform/ui'
+import { AttachmentPhotos, FileUpload } from '@/modules/platform/ui'
 import { orNotFound } from '@/lib/or-not-found'
 import { listFiles, getAccessContext } from '@/modules/platform'
 import { getIncident, listIncidents, listIncidentLinks } from '@/modules/leasing'
@@ -84,15 +85,22 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
         <dt className="text-muted-foreground">Mô tả</dt>
         <dd>{inc.description || '—'}</dd>
       </dl>
-      <IncidentLinks incidentId={id} linkedIds={links.map((l) => l.id)} candidates={candidates} />
-      <div className="flex flex-wrap gap-2">
-        {photos.map((p) => (
-          <a key={p.id} href={`/api/files/${p.id}`} className="underline text-sm">
-            {p.name || 'Ảnh'}
-          </a>
-        ))}
-      </div>
-      <FileUpload ownerType="incident_photo" ownerId={id} capture multiple label="Chụp ảnh" />
+      <IncidentLinks
+        incidentId={id}
+        linkedIds={links.map((l) => l.id)}
+        candidates={candidates}
+        readOnly={!can(ctx, 'incidents', inc.facilityId)}
+      />
+      <section className="space-y-3">
+        <h2 className="text-sm font-semibold">Ảnh đính kèm</h2>
+        <AttachmentPhotos
+          readOnly={!can(ctx, 'incidents', inc.facilityId)}
+          photos={photos.map(({ id, name }) => ({ id, name }))}
+        />
+        {can(ctx, 'incidents', inc.facilityId) && (
+          <FileUpload ownerType="incident_photo" ownerId={id} capture multiple label="Chụp ảnh" />
+        )}
+      </section>
     </div>
   )
 }

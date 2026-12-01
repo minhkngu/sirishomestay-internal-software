@@ -10,6 +10,7 @@ const FEE_ID = '77777777-7777-4777-8777-777777777777'
 
 async function openModal(page: import('@playwright/test').Page) {
   await page.goto('/contracts')
+  await page.getByPlaceholder('Tìm mã hợp đồng, khách thuê, phòng…').fill('HD-PHI-TEST')
   const row = page.locator('tbody tr').filter({ hasText: 'HD-PHI-TEST' })
   await expect(row).toBeVisible()
   await row.getByRole('button', { name: 'Sửa hợp đồng' }).click()
@@ -29,7 +30,7 @@ test.describe('sửa phí và chỉ số đầu trong popup hợp đồng', () =
     await sql`delete from lease_fee_snapshots where id = ${FEE_ID}`
     await sql`delete from leases where id = ${LEASE_ID}`
     await sql`delete from meters where id = ${METER_ID}`
-    const room = await sql<{ id: string; tenant_id: string }[]>`
+    const room = await sql<{ room_id: string; tenant_id: string }[]>`
       insert into leases (id, code, room_id, tenant_id, start_date, end_date, monthly_rent, deposit_amount)
       select ${LEASE_ID}, 'HD-PHI-TEST', r.id, t.id, '2026-01-01', '2026-12-31', 1000000, 0
       from rooms r
@@ -41,7 +42,7 @@ test.describe('sửa phí và chỉ số đầu trong popup hợp đồng', () =
       returning room_id, tenant_id`
     test.skip(room.length === 0, 'Cần phòng trống ở Thảo Điền và một khách của toà')
     await sql`insert into meters (id, room_id, utility, name, code, installed_on, start_reading, is_demo)
-      values (${METER_ID}, ${room[0].id}, 'electric', 'Điện', 'DH-PHI-E2E', '2026-01-01', 0, true)`
+      values (${METER_ID}, ${room[0].room_id}, 'electric', 'Điện', 'DH-PHI-E2E', '2026-01-01', 0, true)`
     await sql`insert into lease_fee_snapshots (id, lease_id, name, unit, quantity_source, quantity, billing, unit_price)
       values (${FEE_ID}, ${LEASE_ID}, 'Điện', 'kWh', 'meter', 1, 'per_occurrence', 3500)`
     await sql`insert into lease_fee_meters (lease_fee_id, meter_id) values (${FEE_ID}, ${METER_ID})`
@@ -60,19 +61,29 @@ test.describe('sửa phí và chỉ số đầu trong popup hợp đồng', () =
     await page.goto('/login')
     await page.getByRole('button', { name: /^Admin/ }).click()
     await expect(page.getByRole('heading', { name: 'Nhắc việc' })).toBeVisible()
-    const modal = await openModal(page)
+    let modal = await openModal(page)
     await expect(modal.getByText('Điện · kWh')).toBeVisible()
     await expect(modal.getByText('Theo đồng hồ')).toBeVisible()
-    await expect(modal.getByLabel('Đơn giá Điện')).toHaveValue('3.500')
+    await expect(modal.getByLabel('Đơn giá Điện')).toHaveValue('3,500')
     await expect(modal.getByLabel('Chỉ số đầu Điện')).toHaveValue('1250')
     await expect(modal.getByText('chốt 01/01/2026')).toBeVisible()
     await expect(modal.getByText('Hoá đơn đã lập giữ nguyên số cũ')).toBeVisible()
-
+    await modal.getByLabel('Đơn giá Điện').fill('4200')
+    await page.keyboard.press('Escape')
+    await expect(modal).toBeHidden()
+    modal = await openModal(page)
+    await expect(modal.getByLabel('Đơn giá Điện')).toHaveValue('3,500')
+    await modal.getByLabel('Đơn giá Điện').fill('4200')
     await modal.getByLabel('Chỉ số đầu Điện').fill('1300')
     await modal.getByRole('button', { name: 'Lưu thay đổi' }).click()
-    await expect(modal).toBeHidden()
+    await expect(page.getByRole('dialog', { name: 'Sửa hợp đồng' })).toBeHidden()
+    const detail = page.getByRole('dialog', { name: 'Chi tiết hợp đồng' })
+    if (await detail.isVisible()) await detail.getByRole('button', { name: 'Đóng' }).click()
     const [row] = await sql`select value from meter_readings where meter_id = ${METER_ID} and kind = 'handover'`
     expect(row.value).toBe(1300)
+    modal = await openModal(page)
+    await expect(modal.getByLabel('Đơn giá Điện')).toHaveValue('4,200')
+    await page.keyboard.press('Escape')
     await page.goto(`/contracts/${LEASE_ID}`)
     await expect(page.getByText(/Chỉ số đầu\s*1\.300/)).toBeVisible()
   })
@@ -82,7 +93,7 @@ test.describe('sửa phí và chỉ số đầu trong popup hợp đồng', () =
     await page.getByRole('button', { name: /^Lan/ }).click()
     await expect(page.getByRole('heading', { name: 'Nhắc việc' })).toBeVisible()
     const modal = await openModal(page)
-    await expect(modal.getByLabel('Đơn giá Điện')).toHaveValue('3.500')
+    await expect(modal.getByLabel('Đơn giá Điện')).toHaveValue('3,500')
     await expect(modal.getByLabel('Đồng hồ Điện')).toHaveCount(0)
     await expect(modal.getByLabel('Chỉ số đầu Điện')).toHaveCount(0)
     await expect(modal.getByText('Chỉ số đầu', { exact: false })).toBeVisible()

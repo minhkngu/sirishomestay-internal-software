@@ -442,6 +442,13 @@
       "when": 1796008261912,
       "tag": "0062_quyen-xem",
       "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1796125435806,
+      "tag": "0063_spicy_salo",
+      "breakpoints": true
     }
   ]
 }

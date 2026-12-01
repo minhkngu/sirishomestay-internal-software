@@ -160,7 +160,7 @@ export async function setIncidentLinks(db: DB, ctx: AccessContext, id: string, i
 
 /** Sự cố cũ đã gắn vào một sự cố (chỉ trả những sự cố trong phạm vi người dùng), mới nhất trước. */
 export async function listIncidentLinks(db: DB, ctx: AccessContext, id: string) {
-  await load(db, ctx, id)
+  await load(db, ctx, id, true)
   const rows = await db
     .select({
       id: incidents.id,
@@ -190,7 +190,7 @@ export async function getIncidentPeek(db: DB, ctx: AccessContext, id: string) {
     inc.assigneeId
       ? db.select({ name: userProfiles.fullName }).from(userProfiles).where(eq(userProfiles.id, inc.assigneeId))
       : Promise.resolve([]),
-    listFiles(db, ctx, 'incident_photo', id).catch(() => []),
+    listFiles(db, ctx, 'incident_photo', id),
   ])
   return {
     id: inc.id,
@@ -199,7 +199,8 @@ export async function getIncidentPeek(db: DB, ctx: AccessContext, id: string) {
     assetId: inc.assetId,
     assigneeId: inc.assigneeId,
     assignees: await listAssignees(db, ctx, inc.facilityId).catch(() => []),
-    canDelete: canDeleteIncident(ctx, inc),
+    canDelete: can(ctx, 'incidents', inc.facilityId) && canDeleteIncident(ctx, inc),
+    canEdit: can(ctx, 'incidents', inc.facilityId),
     title: inc.title,
     description: inc.description,
     status: inc.status,
@@ -542,11 +543,13 @@ export async function listAssignees(db: DB, ctx: AccessContext, facilityId: stri
     )
   return rows
 }
-registerOwnerResolver('incident_photo', async (db, id) => {
-  const [row] = await db.select({ f: incidents.facilityId }).from(incidents).where(eq(incidents.id, id))
-  if (!row) throw new NotFoundError()
-  return { facilityId: row.f }
-})
+export function registerIncidentFileOwner() {
+  registerOwnerResolver('incident_photo', async (db, id) => {
+    const [row] = await db.select({ f: incidents.facilityId }).from(incidents).where(eq(incidents.id, id))
+    if (!row) throw new NotFoundError()
+    return { facilityId: row.f }
+  })
+}
 
 registerContactEntityResolver('incident', async (db, ids, ctx) => {
   const rows = await db

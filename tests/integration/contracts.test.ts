@@ -1,3 +1,4 @@
+import '@/modules/registrations'
 import { describe, it, expect, beforeEach } from 'vitest'
 import { and, eq } from 'drizzle-orm'
 import {
@@ -28,19 +29,16 @@ import { leaseData } from '@/modules/leasing/server/invoices/service'
 import { listFeeTypes, updateFeeType, archiveFeeType } from '@/modules/facilities/server/fees/service'
 import { createTenant } from '@/modules/tenants/server/tenants/service'
 import { listRoomsWithStatus } from '@/modules/leasing/server/contracts/room-view'
+import { type LeaseFeeInput } from '@/modules/leasing/server/contracts/lease-types'
 import {
-  type LeaseFeeInput,
   createDepositContract,
   cancelDepositContract,
   listDepositContracts,
   getDepositContract,
-  convertDepositToLease,
-  createLease,
-  getLease,
-  listLeases,
-  setSignStatus,
-  exportContract,
-} from '@/modules/leasing/server/contracts/service'
+} from '@/modules/leasing/server/contracts/deposits'
+import { convertDepositToLease, createLease } from '@/modules/leasing/server/contracts/leases'
+import { getLease, listLeases } from '@/modules/leasing/server/contracts/lease-queries'
+import { setSignStatus, exportContract } from '@/modules/leasing/server/contracts/lifecycle'
 import { MemoryStorage } from '@/modules/platform/server/storage/memory'
 import { FORMAT_EXT } from '@/modules/documents/server/convert'
 import PizZip from 'pizzip'
@@ -146,7 +144,7 @@ describe('contracts', () => {
         confirmedAt: new Date(),
       })
       .returning()
-    const { setSignStatus } = await import('@/modules/leasing/server/contracts/service')
+    const { setSignStatus } = await import('@/modules/leasing/server/contracts/lifecycle')
     await setSignStatus(db, lan(), 'lease', lease.id, 'signed', file.id)
     expect(await db.select().from(invoices).where(eq(invoices.leaseId, lease.id))).toHaveLength(0)
   })

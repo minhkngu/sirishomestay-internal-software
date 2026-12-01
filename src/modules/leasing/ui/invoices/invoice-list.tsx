@@ -29,7 +29,7 @@ import { formatDateVN } from '@/domain/dates'
 import { matchesInvoiceView, matchesPeriod, type InvoiceView } from '@/domain/list-filters'
 import { formatVND } from '@/domain/money'
 import { INVOICE_KIND_LABELS, INVOICE_STATUS_LABELS } from '../../domain/labels'
-import type { listInvoices } from '../../server/invoices/service'
+import type { listInvoices } from '../../server/invoices/queries'
 
 type InvoiceRow = Awaited<ReturnType<typeof listInvoices>>[number]
 
@@ -178,7 +178,7 @@ export function InvoiceList({
           />
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-2.5 xl:justify-end">
-          <FacilityFilter facilities={facilities} align="left" />
+          <FacilityFilter rooms={rooms} facilities={facilities} align="left" />
           <RoomFilter rooms={rooms} facilities={facilities} align="left" />
           <Select
             value={kind || null}
