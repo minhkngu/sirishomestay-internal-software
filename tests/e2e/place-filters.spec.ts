@@ -65,6 +65,7 @@ const CASES: Case[] = [
   { url: '/tenants', rows: 'tbody tr' },
   { url: '/contracts', rows: 'tbody tr', mustContain: 'Phòng 101' },
   { url: '/invoices', rows: 'tbody tr', mustContain: '101' },
+  // Sổ quỹ mặc định chỉ hiện tháng hiện tại; xem tất cả tháng để ca không phụ thuộc ngày chạy.
   { url: '/cashbook?month=all', rows: 'tbody tr', mustContain: 'Phòng 101' },
   {
     url: '/incidents?view=list',

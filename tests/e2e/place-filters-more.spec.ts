@@ -1,6 +1,9 @@
 import { expect, test, type Page } from '@playwright/test'
 
 test.skip(!process.env.E2E_BASE_URL, 'Cần E2E_BASE_URL trỏ tới môi trường thử có dữ liệu mẫu')
+test.use({ actionTimeout: 20_000 })
+// Danh sách tải lại từ máy chủ sau khi đổi bộ lọc hoặc trạng thái; chờ rộng hơn mặc định để khỏi chập chờn.
+expect.configure({ timeout: 15_000 })
 
 // Bổ sung cho place-filters.spec.ts: các trang dùng ô chọn toà, vị trí riêng, chọn nhiều phòng, và popup chọn sự cố.
 
@@ -34,6 +37,84 @@ test('Tài sản: chọn toà rồi phòng thì chỉ còn tài sản của đú
     const rows = await rowTexts(page, 'tbody tr')
     expect(rows.length, `có tài sản ở phòng ${code}`).toBeGreaterThan(0)
     for (const t of rows) expect(t, `dòng phải thuộc phòng ${code}`).toContain(`Phòng ${code} · Bình Thạnh`)
+  }
+})
+
+test('Vật tư: chọn toà rồi phòng thì chỉ còn vật tư của đúng phòng đó', async ({ page }) => {
+  test.setTimeout(90_000)
+  await login(page)
+  await page.goto('/assets')
+  await page.waitForLoadState('networkidle')
+  await page.getByRole('tab', { name: 'Vật tư' }).click()
+  await page.getByRole('combobox', { name: 'Lọc toà' }).click()
+  await page.getByRole('option', { name: 'Bình Thạnh' }).click()
+  await page.getByRole('combobox', { name: 'Lọc vị trí' }).click()
+  await page.getByRole('option', { name: 'Phòng 101', exact: true }).click()
+  await page.waitForTimeout(300)
+  const rows = await rowTexts(page, 'tbody tr')
+  expect(rows.length, 'có vật tư ở phòng 101').toBeGreaterThan(0)
+  for (const t of rows) expect(t).toContain('Phòng 101 · Bình Thạnh')
+})
+
+test('Phòng: chọn toà rồi phòng thì chỉ còn đúng các phòng đã chọn', async ({ page }) => {
+  test.setTimeout(90_000)
+  await login(page)
+  await page.goto('/rooms')
+  await page.waitForLoadState('networkidle')
+  const cards = page.locator('main a[href*="/rooms/"]')
+  const all = await cards.count()
+  await page
+    .locator('summary', { hasText: /Tất cả toà|Toà \(\d+\)/ })
+    .first()
+    .click()
+  await page.getByRole('checkbox', { name: 'Bình Thạnh', exact: true }).first().click()
+  await page.keyboard.press('Escape')
+  await expect.poll(() => cards.count()).toBeLessThan(all)
+  await page
+    .locator('summary', { hasText: /Tất cả phòng|Phòng \(\d+\)/ })
+    .first()
+    .click()
+  for (const code of ['101', '102'])
+    await page
+      .getByRole('checkbox', { name: `Phòng ${code}`, exact: true })
+      .first()
+      .click()
+  await page.keyboard.press('Escape')
+  await expect.poll(() => cards.count()).toBe(2)
+  const texts = await cards.allInnerTexts()
+  expect(texts.map((t) => t.trim().split(/\s/)[0]).sort()).toEqual(['101', '102'])
+})
+
+test('Nhắc việc: chọn toà thì chỉ còn việc của toà đó, chọn thêm phòng thì thu hẹp tiếp', async ({ page }) => {
+  test.setTimeout(90_000)
+  await login(page)
+  await page.waitForLoadState('networkidle')
+  const rows = () => rowTexts(page, 'main table tbody tr')
+  const before = (await rows()).length
+  await page
+    .locator('summary', { hasText: /Tất cả toà|Toà \(\d+\)/ })
+    .first()
+    .click()
+  await page.getByRole('checkbox', { name: 'Thảo Điền', exact: true }).first().click()
+  await page.keyboard.press('Escape')
+  await expect.poll(async () => (await rows()).filter((t) => t.includes('Bình Thạnh')).length).toBe(0)
+  const byToa = await rows()
+  expect(byToa.length, 'còn việc của Thảo Điền').toBeGreaterThan(0)
+  expect(byToa.length).toBeLessThanOrEqual(before)
+  for (const t of byToa) expect(t).toContain('Thảo Điền')
+  await page
+    .locator('summary', { hasText: /Tất cả phòng|Phòng \(\d+\)/ })
+    .first()
+    .click()
+  await page.getByRole('checkbox', { name: 'Phòng 304', exact: true }).first().click()
+  await page.keyboard.press('Escape')
+  await expect.poll(async () => (await rows()).length).toBeLessThan(byToa.length)
+  const byRoom = await rows()
+  expect(byRoom.length, 'còn việc của phòng 304').toBeGreaterThan(0)
+  // Dòng phụ ghi rõ phòng nên kiểm được từng dòng.
+  for (const t of byRoom) {
+    expect(t).toContain('Thảo Điền')
+    expect(t).toContain('Phòng 304')
   }
 })
 
@@ -86,9 +167,36 @@ test('Bảo trì định kỳ: ô vị trí khoá đến khi chọn toà, rồi 
     await page.getByRole('option', { name: 'Phòng 101', exact: true }).click()
     await expect(page.getByText(names[0])).toBeVisible()
     await expect(page.getByText(names[1])).toHaveCount(0)
+    // Cùng bộ lọc áp ở các tab khác: "Tất cả" vẫn chỉ có việc phòng 101, "Đã tắt" không có việc nào của ta.
+    await page.getByRole('tab', { name: 'Tất cả' }).click()
+    await expect(page.getByText(names[0])).toBeVisible()
+    await expect(page.getByText(names[1])).toHaveCount(0)
+    await page.getByRole('tab', { name: 'Đã tắt' }).click()
+    await expect(page.getByText(names[0])).toHaveCount(0)
+
+    // Tắt hẳn việc phòng 101 rồi lọc trong tab "Đã tắt".
+    await page.getByRole('tab', { name: 'Tất cả' }).click()
+    await page.getByRole('button', { name: names[0] }).first().click()
+    await page.getByRole('button', { name: 'Tắt việc' }).click()
+    await expect(page.getByRole('button', { name: 'Bật lại' })).toBeVisible()
+    await page.goto('/maintenance')
+    await page.waitForLoadState('networkidle')
+    await page.getByRole('tab', { name: 'Đã tắt' }).click()
+    await expect(page.getByText(names[0])).toBeVisible()
+    await expect(page.getByText(names[1])).toHaveCount(0)
+    await page.getByRole('combobox', { name: 'Toà' }).click()
+    await page.getByRole('option', { name: 'Bình Thạnh' }).click()
+    await page.getByRole('combobox', { name: 'Vị trí' }).click()
+    await page.getByRole('option', { name: 'Phòng 102', exact: true }).click()
+    await expect(page.getByText(names[0])).toHaveCount(0)
+    await page.getByRole('combobox', { name: 'Vị trí' }).click()
+    await page.getByRole('option', { name: 'Phòng 101', exact: true }).click()
+    await expect(page.getByText(names[0])).toBeVisible()
   } finally {
     await page.goto('/maintenance')
     await page.waitForLoadState('networkidle')
+    // Việc đã tắt chỉ hiện ở tab "Tất cả".
+    await page.getByRole('tab', { name: 'Tất cả' }).click()
     for (const name of names) {
       const row = page.locator('li', { hasText: name }).first()
       if (!(await row.count())) continue
@@ -238,4 +346,67 @@ test('link có phòng ngoài toà loại phòng và giữ các tham số khác',
   await expect.poll(() => new URL(page.url()).searchParams.get('phong')).toBeNull()
   await expect(page.locator('summary', { hasText: 'Tất cả phòng' })).toBeVisible()
   expect(new URL(page.url()).searchParams.get('kiemtra')).toBe('giu')
+})
+
+// Quét mọi tab của các trang có phòng, toà (Liên hệ không gắn phòng; biên bản bàn giao nằm trong Hợp đồng, không có trang riêng): tab nào cũng phải có đủ hai bộ lọc.
+const TOA = /Tất cả toà|Toà \(\d+\)|Mọi toà|Tất cả cơ sở|^Toà$/m
+const PHONG = /Tất cả phòng|Phòng \(\d+\)|Mọi phòng|Mọi vị trí|Tất cả vị trí|Chọn toà trước|^Phòng$/m
+const SWEEP = [
+  '/',
+  '/assets',
+  '/maintenance',
+  '/short-term-cash',
+  '/housekeeping',
+  '/incidents?view=list',
+  '/incidents?view=board',
+]
+
+test('mọi tab của các trang có phòng, toà đều có đủ bộ lọc toà và phòng', async ({ page }) => {
+  test.setTimeout(240_000)
+  await login(page)
+  const missing: string[] = []
+  for (const url of SWEEP) {
+    await page.goto(url)
+    await page.waitForLoadState('networkidle')
+    const tabs = (await page.getByRole('tab').allInnerTexts()).map((t) => t.split('\n')[0].trim())
+    for (const tab of tabs.length ? tabs : ['']) {
+      if (tab) await page.getByRole('tab', { name: tab }).first().click()
+      await page.waitForTimeout(400)
+      const text = await page.locator('main, body').first().innerText()
+      const label = `${url}${tab ? ` [${tab}]` : ''}`
+      if (!TOA.test(text)) missing.push(`${label}: thiếu toà`)
+      if (!PHONG.test(text)) missing.push(`${label}: thiếu phòng`)
+    }
+  }
+  expect(missing).toEqual([])
+})
+
+// Không dựa vào danh sách tự liệt kê: đi theo mọi liên kết ở thanh bên, mọi tab; trang nào có nhắc tới phòng cụ thể
+// (ví dụ "Phòng 101") thì phải có đủ lọc toà và phòng.
+test('quét thanh bên: trang nào hiện dữ liệu phòng đều có đủ bộ lọc toà và phòng', async ({ page }) => {
+  test.setTimeout(400_000)
+  await login(page)
+  const hrefs = await page
+    .locator('nav a[href^="/"]')
+    .evaluateAll((els) => [...new Set(els.map((e) => (e as HTMLAnchorElement).getAttribute('href') ?? ''))])
+  expect(hrefs.length, 'tìm thấy các mục ở thanh bên').toBeGreaterThan(10)
+  const visited: string[] = []
+  const missing: string[] = []
+  for (const url of hrefs) {
+    await page.goto(url)
+    await page.waitForLoadState('networkidle')
+    const tabs = (await page.getByRole('tab').allInnerTexts()).map((t) => t.split('\n')[0].trim())
+    for (const tab of tabs.length ? tabs : ['']) {
+      if (tab) await page.getByRole('tab', { name: tab }).first().click()
+      await page.waitForTimeout(300)
+      const text = await page.locator('main, body').first().innerText()
+      const label = `${url}${tab ? ` [${tab}]` : ''}`
+      visited.push(label)
+      if (!/Phòng \d+|Phòng [A-Z]\d*|\d{3,4} · /.test(text)) continue
+      if (!TOA.test(text)) missing.push(`${label}: thiếu toà`)
+      if (!PHONG.test(text)) missing.push(`${label}: thiếu phòng`)
+    }
+  }
+  console.log(`Đã quét ${visited.length} trang, tab: ${visited.join(', ')}`)
+  expect(missing).toEqual([])
 })
