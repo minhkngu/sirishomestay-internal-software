@@ -458,10 +458,7 @@ export function MonthCalendar({
                 key={t.id}
                 type="button"
                 onClick={() => onSelectTask(t)}
-                className={cn(
-                  'w-full rounded-xl border p-3 text-left text-sm',
-                  cardStyle(t.status),
-                )}
+                className={cn('w-full rounded-xl border p-3 text-left text-sm', cardStyle(t.status))}
               >
                 <div className="flex items-center justify-between font-semibold">
                   <span>

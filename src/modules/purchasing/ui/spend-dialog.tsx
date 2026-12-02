@@ -21,9 +21,9 @@ export type SpendEdit = {
   note: string
 }
 
-/** Chi tiền cho một món hàng: cọc hoặc thanh toán, trừ thẳng từ Quỹ tiền mặt. Có `edit` thì sửa khoản đã chi. */
+/** Chi tiền cho một lô mua hàng: cọc hoặc thanh toán, trừ thẳng từ Quỹ tiền mặt. Có `edit` thì sửa khoản đã chi. */
 export function SpendDialog({
-  assetId,
+  purchaseId,
   assetLabel,
   facilityName,
   remaining,
@@ -33,7 +33,7 @@ export function SpendDialog({
   onOpenChange,
   onDone,
 }: {
-  assetId: string
+  purchaseId: string
   assetLabel: string
   facilityName: string
   remaining: number
@@ -57,7 +57,7 @@ export function SpendDialog({
       const input = { purchaseKind: kind, amount: value, occurredOn: date, note }
       const r = edit
         ? await updatePurchaseSpendAction(edit.txId, input)
-        : await spendOnPurchaseAction({ assetId, ...input })
+        : await spendOnPurchaseAction({ purchaseId, ...input })
       if (!r.ok) return void setError(r.error)
       toast.success(edit ? 'Đã sửa khoản chi' : 'Đã chi')
       onOpenChange(false)

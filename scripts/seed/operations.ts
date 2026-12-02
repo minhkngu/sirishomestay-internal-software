@@ -1,11 +1,11 @@
 import { eq } from 'drizzle-orm'
 import {
-  assetPurchaseEvents,
-  assetPurchases,
   assets,
   contactLinks,
   contacts,
   maintenanceJobs,
+  purchaseEvents,
+  purchases,
   shortTermCashCategories,
   shortTermCashTransactions,
 } from '@/db'
@@ -51,21 +51,37 @@ export const operationsSeed: SeedModule = {
         isDemo: true,
       })),
     )
-    const [asset] = await db
-      .insert(assets)
+    const [purchase] = await db
+      .insert(purchases)
       .values({
         code: 'MH-0001',
-        name: 'Máy lạnh Daikin 1.5HP',
-        category: 'Điện lạnh',
-        value: 12_000_000,
-        locationKind: 'unassigned',
-        locationId: facilityId,
         facilityId,
-        searchText: 'mh-0001 may lanh daikin 1.5hp dien lanh',
-        isDemo: true,
+        name: 'Máy lạnh Daikin 1.5HP',
+        brand: 'Daikin',
+        model: 'FTKA35VMVM',
+        trackingGroup: 'room_asset',
+        quantity: 1,
+        expectedPrice: 12_000_000,
+        state: 'received',
+        receivedOn: addDays(today, -1),
+        receivedBy: userId,
+        createdBy: userId,
       })
       .returning()
-    await db.insert(assetPurchases).values({ assetId: asset.id, expectedPrice: 12_000_000, createdBy: userId })
+    await db.insert(assets).values({
+      code: 'TS-MH0001',
+      name: 'Máy lạnh Daikin 1.5HP',
+      brand: 'Daikin',
+      model: 'FTKA35VMVM',
+      category: 'Điện lạnh',
+      value: 12_000_000,
+      locationKind: 'unassigned',
+      locationId: facilityId,
+      facilityId,
+      purchaseId: purchase.id,
+      searchText: 'ts-mh0001 may lanh daikin 1.5hp ftka35vmvm dien lanh',
+      isDemo: true,
+    })
     const [cat] = await db
       .insert(shortTermCashCategories)
       .values({ direction: 'out', name: 'Mua sắm', linkType: 'purchase', sortOrder: 21 })
@@ -79,27 +95,28 @@ export const operationsSeed: SeedModule = {
         facilityId,
         categoryId: cat.id,
         note: 'Mua hàng: MH-0001 · Máy lạnh Daikin 1.5HP',
-        assetId: asset.id,
+        purchaseId: purchase.id,
         purchaseKind: 'deposit',
         recordedBy: userId,
         isDemo: true,
       })
       .returning()
-    await db.insert(assetPurchaseEvents).values([
-      { assetId: asset.id, type: 'created', occurredOn: addDays(today, -3), actorId: userId },
+    await db.insert(purchaseEvents).values([
+      { purchaseId: purchase.id, type: 'created', occurredOn: addDays(today, -3), actorId: userId },
       {
-        assetId: asset.id,
+        purchaseId: purchase.id,
         type: 'deposit',
         occurredOn: addDays(today, -2),
         amount: 5_000_000,
         cashTransactionId: cash.id,
         actorId: userId,
       },
+      { purchaseId: purchase.id, type: 'received', occurredOn: addDays(today, -1), actorId: userId },
     ])
     await db.insert(contactLinks).values({
       contactId: rng.pick(people.filter((p) => p.group === 'aircon')).id,
       entityType: 'asset_purchase',
-      entityId: asset.id,
+      entityId: purchase.id,
       role: 'Nhà cung cấp',
     })
   },

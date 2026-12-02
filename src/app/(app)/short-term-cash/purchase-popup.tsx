@@ -3,15 +3,15 @@
 import { useState } from 'react'
 import { PurchaseDetailDialog } from '@/modules/purchasing/ui'
 
-/** Dòng chi mua sắm trong quỹ: thu gọn thành một nút, bấm mở popup chi tiết món hàng (không tải trang). */
+/** Dòng chi mua sắm trong quỹ: thu gọn thành một nút, bấm mở popup chi tiết lô mua hàng (không tải trang). */
 export function PurchasePopup({
-  assetId,
+  purchaseId,
   label,
   facilities,
   rooms,
   canDelete,
 }: {
-  assetId: string
+  purchaseId: string
   label: string
   facilities: { id: string; name: string }[]
   rooms: { id: string; code: string; facilityId: string }[]
@@ -29,7 +29,7 @@ export function PurchasePopup({
       </button>
       {open && (
         <PurchaseDetailDialog
-          assetId={assetId}
+          purchaseId={purchaseId}
           facilities={facilities}
           rooms={rooms}
           canDelete={canDelete}

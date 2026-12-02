@@ -2,8 +2,8 @@ import { notFound } from 'next/navigation'
 import { PageHeader } from '@/components/list/page-header'
 import { db } from '@/db/client'
 import { canDelete, assertCanView, canView } from '@/domain/access'
+import { listAssetModels, getAsset } from '@/modules/assets'
 import { listContacts } from '@/modules/contacts'
-import { getAsset, listAssets } from '@/modules/assets'
 import { listFacilities, listRooms } from '@/modules/facilities'
 import { getAccessContext } from '@/modules/platform'
 import { listPurchases } from '@/modules/purchasing'
@@ -21,46 +21,55 @@ export default async function PurchasingPage({
     notFound()
   }
   const { open, newAssetId } = await searchParams
-  const [items, facilities, rooms, contacts, allAssets, linkedAsset] = await Promise.all([
+  const [items, facilities, rooms, contacts, models, linkedAsset] = await Promise.all([
     listPurchases(db, ctx, {}),
     listFacilities(db, ctx),
     listRooms(db, ctx, {}),
     canView(ctx, 'contacts') ? listContacts(db, ctx, {}) : Promise.resolve(null),
-    listAssets(db, ctx, {}),
+    listAssetModels(db, ctx, {}),
     newAssetId ? getAsset(db, ctx, newAssetId).catch(() => null) : Promise.resolve(null),
   ])
-  const purchasedIds = new Set(items.map((i) => i.assetId))
-  const assetOptions = allAssets
-    .filter((a) => !purchasedIds.has(a.id))
-    .map((a) => ({
-      id: a.id,
-      code: a.code,
-      name: a.name,
-      category: a.category,
-      facilityId: a.facilityId,
-      expectedPrice: a.value,
-    }))
+
+  const openPurchaseId =
+    open && items.some((i) => i.id === open)
+      ? open
+      : open
+        ? ((await getAsset(db, ctx, open).catch(() => null))?.purchaseId ?? undefined)
+        : undefined
+
   return (
     <div className="space-y-4">
       <PageHeader title="Mua hàng" />
       <p className="-mt-2 text-sm text-muted-foreground">
-        Món hàng tạo trước trong Tài sản. Chi tiền từ Quỹ tiền mặt gắn với món đó, rồi nhập kho và phân bổ.
+        Chọn mẫu chuẩn (hãng, model), số lượng, tổng giá và nhà cung cấp. Khi nhập kho, tài sản phòng/hạ tầng sẽ tự sinh
+        đủ mã; dụng cụ/đồ vải cộng thẳng vào kho Vật tư.
       </p>
       <PurchaseList
         items={items}
         facilities={facilities.map((f) => ({ id: f.id, name: f.name }))}
         rooms={rooms.map((r) => ({ id: r.id, code: r.code, facilityId: r.facilityId }))}
         contactOptions={contacts?.map((c) => ({ id: c.id, name: c.name, phone: c.phone, group: c.group })) ?? null}
-        assetOptions={assetOptions}
+        models={models.map((m) => ({
+          id: m.id,
+          name: m.name,
+          brand: m.brand,
+          model: m.model,
+          categoryName: m.categoryName,
+          group: m.group,
+          unit: m.unit,
+          defaultPrice: m.defaultPrice,
+        }))}
         canDelete={canDelete(ctx, 'assets')}
-        initialOpenId={open}
+        initialOpenId={openPurchaseId}
         initialNewAsset={
-          linkedAsset && !purchasedIds.has(linkedAsset.id)
+          linkedAsset && !linkedAsset.purchaseId
             ? {
                 id: linkedAsset.id,
                 code: linkedAsset.code,
                 name: linkedAsset.name,
-                category: linkedAsset.category,
+                brand: linkedAsset.brand,
+                model: linkedAsset.model,
+                categoryId: linkedAsset.categoryId,
                 facilityId: linkedAsset.facilityId,
                 expectedPrice: linkedAsset.value,
               }

@@ -59,15 +59,15 @@ export default async function ShortTermCashPage({ searchParams }: { searchParams
     contacts: (incidentContacts.get(i.id) ?? []).map((c) => ({ id: c.id, name: c.name })),
   }))
   const purchaseOptions = purchaseRows.map((p) => ({
-    assetId: p.assetId,
+    purchaseId: p.id,
     label: `${p.code} · ${p.name}`,
     facilityId: p.facilityId,
-    roomId: p.locationKind === 'room' ? p.locationId : null,
+    roomId: null,
     remaining: p.summary.remaining,
   }))
   const linkHistory = await listCashLinkHistory(db, ctx, {
     incidentIds: incidentOptions.map((i) => i.id),
-    assetIds: purchaseOptions.map((p) => p.assetId),
+    assetIds: purchaseOptions.map((p) => p.purchaseId),
   })
 
   return (

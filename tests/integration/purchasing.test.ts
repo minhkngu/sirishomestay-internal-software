@@ -79,8 +79,18 @@ describe('mua hàng theo lô 1-N', () => {
       quantity: 10,
       expectedPrice: 80_000_000,
     })
-    await spendOnPurchase(db, buyer, { purchaseId, purchaseKind: 'deposit', amount: 30_000_000, occurredOn: '2026-11-20' })
-    await spendOnPurchase(db, buyer, { purchaseId, purchaseKind: 'payment', amount: 50_000_000, occurredOn: '2026-11-25' })
+    await spendOnPurchase(db, buyer, {
+      purchaseId,
+      purchaseKind: 'deposit',
+      amount: 30_000_000,
+      occurredOn: '2026-11-20',
+    })
+    await spendOnPurchase(db, buyer, {
+      purchaseId,
+      purchaseKind: 'payment',
+      amount: 50_000_000,
+      occurredOn: '2026-11-25',
+    })
     await receivePurchase(db, buyer, { purchaseId, receivedOn: '2026-11-27' })
     expect(start - (await balance())).toBe(80_000_000)
 
@@ -195,7 +205,12 @@ describe('mua hàng theo lô 1-N', () => {
     await expect(allocatePurchaseAssets(db, buyer, { purchaseId, to: { kind: 'room', id: room } })).rejects.toThrow(
       ValidationError,
     )
-    await spendOnPurchase(db, buyer, { purchaseId, purchaseKind: 'deposit', amount: 1_000_000, occurredOn: '2026-11-20' })
+    await spendOnPurchase(db, buyer, {
+      purchaseId,
+      purchaseKind: 'deposit',
+      amount: 1_000_000,
+      occurredOn: '2026-11-20',
+    })
     await receivePurchase(db, buyer, { purchaseId, receivedOn: '2026-11-27' })
     expect((await listPurchases(db, buyer, { status: 'received' }))[0].summary.remaining).toBe(7_000_000)
   })

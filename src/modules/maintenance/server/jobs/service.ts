@@ -255,7 +255,11 @@ export async function listJobs(db: DB, ctx: AccessContext, filter: unknown = {})
   })
 }
 
-async function buildLogItems(db: DB, ctx: AccessContext, logs: (typeof maintenanceLogs.$inferSelect)[]): Promise<JobLogItem[]> {
+async function buildLogItems(
+  db: DB,
+  ctx: AccessContext,
+  logs: (typeof maintenanceLogs.$inferSelect)[],
+): Promise<JobLogItem[]> {
   if (!logs.length) return []
   const names = await userNamesByIds(
     db,

@@ -102,7 +102,7 @@ export function CashFundPage({
   onSpendPurchase?: SpendOnPurchaseFn
   /** Nút mở popup chi tiết món hàng (ghép ở trang vì quỹ không phụ thuộc module Mua hàng). */
   PurchaseLink?: ComponentType<{
-    assetId: string
+    purchaseId: string
     label: string
     facilities: { id: string; name: string }[]
     rooms: { id: string; code: string; facilityId: string }[]
@@ -450,10 +450,10 @@ export function CashFundPage({
                           </td>
                           <td className="px-3 py-3">
                             <div className="font-medium">{t.categoryName ?? CASH_TRANSACTION_KIND_LABELS[t.kind]}</div>
-                            {t.assetId && canViewPurchases && PurchaseLink ? (
+                            {(t.purchaseId ?? t.assetId) && canViewPurchases && PurchaseLink ? (
                               <PurchaseLink
-                                assetId={t.assetId}
-                                label={t.note || 'Xem món hàng'}
+                                purchaseId={(t.purchaseId ?? t.assetId)!}
+                                label={t.note || 'Xem lô mua hàng'}
                                 facilities={facilities.map((f) => ({ id: f.id, name: f.name }))}
                                 rooms={rooms}
                                 canDelete={canDeletePurchases}
@@ -509,10 +509,10 @@ export function CashFundPage({
                                   Hoàn tiền
                                 </RowPrimaryButton>
                               )}
-                              {!t.assetId && (
+                              {!t.assetId && !t.purchaseId && (
                                 <RowEditButton label="Sửa giao dịch" onClick={() => openEdit(t)} disabled={pending} />
                               )}
-                              {!t.assetId && mayDelete(t.facilityId) && (
+                              {!t.assetId && !t.purchaseId && mayDelete(t.facilityId) && (
                                 <RowDeleteButton
                                   label="Xoá giao dịch"
                                   onClick={() => {

@@ -102,15 +102,15 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
                   <div className="text-[11px] font-medium text-muted-foreground whitespace-nowrap">
                     {isRefund ? 'Đã hoàn cho khách' : 'Khách đã thanh toán'}
                   </div>
-                  <div className="mt-1 text-sm font-bold text-primary tabular-nums">
-                    {formatVND(Math.abs(d.paid))}
-                  </div>
+                  <div className="mt-1 text-sm font-bold text-primary tabular-nums">{formatVND(Math.abs(d.paid))}</div>
                 </div>
                 <div className="flex flex-col justify-between rounded-xl border border-border/70 bg-card p-3 min-w-[125px] text-left md:text-right">
                   <div className="text-[11px] font-medium text-muted-foreground whitespace-nowrap">
                     {isRefund ? 'Còn phải hoàn khách' : 'Khách còn phải trả'}
                   </div>
-                  <div className={`mt-1 text-sm font-bold tabular-nums ${remaining !== 0 ? 'text-amber-700' : 'text-foreground'}`}>
+                  <div
+                    className={`mt-1 text-sm font-bold tabular-nums ${remaining !== 0 ? 'text-amber-700' : 'text-foreground'}`}
+                  >
                     {formatVND(Math.abs(remaining))}
                   </div>
                 </div>

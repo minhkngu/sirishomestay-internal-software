@@ -208,7 +208,10 @@ export async function createPurchase(db: DB, ctx: AccessContext, input: unknown)
       .returning()
 
     if (linkedAsset) {
-      await tx.update(assets).set({ purchaseId: created.id, updatedAt: new Date() }).where(eq(assets.id, linkedAsset.id))
+      await tx
+        .update(assets)
+        .set({ purchaseId: created.id, updatedAt: new Date() })
+        .where(eq(assets.id, linkedAsset.id))
     }
 
     await addEvent(tx, { purchaseId: created.id, type: 'created', occurredOn: todayVN(), actorId: ctx.userId })
@@ -238,7 +241,12 @@ export async function setPurchaseContacts(
   contactIds: string[],
 ): Promise<void> {
   await loadPurchase(db, ctx, purchaseId)
-  await setContactLinks(db, ctx, { entityType: 'asset_purchase', entityId: purchaseId, contactIds, role: 'Nhà cung cấp' })
+  await setContactLinks(db, ctx, {
+    entityType: 'asset_purchase',
+    entityId: purchaseId,
+    contactIds,
+    role: 'Nhà cung cấp',
+  })
 }
 
 /** Sửa thông tin lô mua hàng (khi đã nhập kho vẫn cho sửa tên/giá dự kiến/nhà cung cấp; không cho đổi số lượng khi đã nhập kho). */
@@ -335,11 +343,7 @@ export async function deletePurchaseSpend(db: DB, ctx: AccessContext, txId: stri
 export async function receivePurchase(db: DB, ctx: AccessContext, input: unknown): Promise<void> {
   const data = parseInput(receiveSchema, input)
   await db.transaction(async (tx) => {
-    const [locked] = await tx
-      .select()
-      .from(purchases)
-      .where(eq(purchases.id, data.purchaseId))
-      .for('update')
+    const [locked] = await tx.select().from(purchases).where(eq(purchases.id, data.purchaseId)).for('update')
     if (!locked) throw new NotFoundError()
     assertCan(ctx, 'assets', locked.facilityId)
     if (locked.state !== 'ordered') throw new ValidationError('Lô hàng đã nhập kho')
@@ -349,7 +353,10 @@ export async function receivePurchase(db: DB, ctx: AccessContext, input: unknown
 
     if (locked.trackingGroup === 'stock') {
       const [cat] = locked.categoryId
-        ? await tx.select({ name: assetCategories.name }).from(assetCategories).where(eq(assetCategories.id, locked.categoryId))
+        ? await tx
+            .select({ name: assetCategories.name })
+            .from(assetCategories)
+            .where(eq(assetCategories.id, locked.categoryId))
         : []
       const [mdl] = locked.modelId
         ? await tx.select({ unit: assetModels.unit }).from(assetModels).where(eq(assetModels.id, locked.modelId))
@@ -430,13 +437,7 @@ export async function allocatePurchaseAssets(db: DB, ctx: AccessContext, input: 
     if (!targetAssets.length) throw new ValidationError('Không còn tài sản chưa xếp để phân bổ')
     const ids = targetAssets.map((a) => a.id)
 
-    await moveAssetsInTransaction(
-      tx as unknown as DB,
-      ctx,
-      ids,
-      data.to,
-      data.note || `Phân bổ từ lô ${purchase.code}`,
-    )
+    await moveAssetsInTransaction(tx as unknown as DB, ctx, ids, data.to, data.note || `Phân bổ từ lô ${purchase.code}`)
     if (data.locationNote) {
       await tx
         .update(assets)
@@ -463,7 +464,14 @@ export async function listPurchases(db: DB, ctx: AccessContext, filter: unknown 
   if (f.group) conds.push(eq(purchases.trackingGroup, f.group))
   if (f.q) {
     const pat = `%${f.q.replace(/[%_\\]/g, '\\$&')}%`
-    conds.push(or(ilike(purchases.name, pat), ilike(purchases.code, pat), ilike(purchases.brand, pat), ilike(purchases.model, pat)))
+    conds.push(
+      or(
+        ilike(purchases.name, pat),
+        ilike(purchases.code, pat),
+        ilike(purchases.brand, pat),
+        ilike(purchases.model, pat),
+      ),
+    )
   }
 
   const rows = await db
@@ -530,11 +538,7 @@ export async function listPurchases(db: DB, ctx: AccessContext, filter: unknown 
   return f.status ? items.filter((i) => i.status === f.status) : items
 }
 
-export async function getPurchaseDetail(
-  db: DB,
-  ctx: AccessContext,
-  purchaseId: string,
-): Promise<PurchaseDetailData> {
+export async function getPurchaseDetail(db: DB, ctx: AccessContext, purchaseId: string): Promise<PurchaseDetailData> {
   const p = await loadPurchase(db, ctx, purchaseId, true)
   const item = (await listPurchases(db, ctx, {})).find((i) => i.id === purchaseId)
   if (!item) throw new NotFoundError()
@@ -591,7 +595,11 @@ export async function deletePurchase(db: DB, ctx: AccessContext, purchaseId: str
       .limit(1)
     if (spent) throw new ValidationError('Lô hàng còn khoản chi, hãy xoá các khoản chi trước')
     await tx.update(assets).set({ purchaseId: null }).where(eq(assets.purchaseId, purchaseId))
-    await setContactLinks(tx as unknown as DB, ctx, { entityType: 'asset_purchase', entityId: purchaseId, contactIds: [] })
+    await setContactLinks(tx as unknown as DB, ctx, {
+      entityType: 'asset_purchase',
+      entityId: purchaseId,
+      contactIds: [],
+    })
     await tx.delete(purchases).where(eq(purchases.id, purchaseId))
     await recordAudit(tx, ctx, {
       action: 'delete',

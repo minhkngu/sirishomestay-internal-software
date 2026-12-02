@@ -8,7 +8,7 @@ import { PurchaseFormDialog } from './purchase-form'
 
 type Detail = Awaited<ReturnType<typeof getPurchaseDetailAction>>
 
-/** Sửa món hàng ngay từ danh sách: tải chi tiết (loại, nhà cung cấp) rồi mở thẳng form sửa, không qua popup chi tiết. */
+/** Sửa lô hàng ngay từ danh sách: tải chi tiết rồi mở thẳng form sửa. */
 export function PurchaseEditDialog({
   item,
   facilities,
@@ -21,15 +21,15 @@ export function PurchaseEditDialog({
   const [detail, setDetail] = useState<Detail | null>(null)
   useEffect(() => {
     let alive = true
-    void getPurchaseDetailAction(item.assetId).then((r) => alive && setDetail(r))
+    void getPurchaseDetailAction(item.id).then((r) => alive && setDetail(r))
     return () => {
       alive = false
     }
-  }, [item.assetId])
+  }, [item.id])
 
   if (!detail || !detail.ok) {
     return (
-      <FormDialog title="Sửa món hàng" open onOpenChange={(o) => !o && onClose()} size="sm">
+      <FormDialog title="Sửa lô mua hàng" open onOpenChange={(o) => !o && onClose()} size="sm">
         <p className="text-sm text-muted-foreground">{detail && !detail.ok ? detail.error : 'Đang tải…'}</p>
       </FormDialog>
     )
@@ -41,12 +41,15 @@ export function PurchaseEditDialog({
       open
       onOpenChange={(o) => !o && onClose()}
       edit={{
-        assetId: item.assetId,
+        id: item.id,
         name: item.name,
-        category: detail.data.category,
+        brand: item.brand,
+        model: item.model,
         facilityId: item.facilityId,
         quantity: item.quantity,
         expectedPrice: item.expectedPrice,
+        note: detail.data.note,
+        state: item.state,
         contactIds: item.contacts.map((c) => c.id),
       }}
     />
