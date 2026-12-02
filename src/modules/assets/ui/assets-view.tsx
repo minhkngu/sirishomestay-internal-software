@@ -12,8 +12,7 @@ import { ModelList, type AssetModelItem } from './model-list'
 import { StockTable, type StockRow } from './stock-table'
 
 const TABS = [
-  { id: 'room_asset', label: 'Tài sản phòng' },
-  { id: 'infrastructure', label: 'Hạ tầng' },
+  { id: 'assets', label: 'Tài sản' },
   { id: 'stock', label: 'Vật tư' },
   { id: 'models', label: 'Mẫu chuẩn' },
 ] as const
@@ -70,7 +69,7 @@ export function AssetsView({
 }) {
   const [facilityId, setFacility] = useState('')
   const [location, setLocation] = useState('')
-  const [tab, setTab] = useState<(typeof TABS)[number]['id']>('room_asset')
+  const [tab, setTab] = useState<(typeof TABS)[number]['id']>('assets')
 
   const shownAssets = useMemo(() => {
     const match = (kind: string, id: string) => {
@@ -81,8 +80,7 @@ export function AssetsView({
     return assets.filter((a) => (!facilityId || a.facilityId === facilityId) && match(a.locationKind, a.locationId))
   }, [assets, facilityId, location])
 
-  const roomAssets = useMemo(() => shownAssets.filter((a) => a.group === 'room_asset'), [shownAssets])
-  const infraAssets = useMemo(() => shownAssets.filter((a) => a.group === 'infrastructure'), [shownAssets])
+  const infraCount = useMemo(() => shownAssets.filter((a) => a.group === 'infrastructure').length, [shownAssets])
 
   const shownStock = useMemo(() => {
     const match = (kind: string | null, id: string | null) => {
@@ -111,9 +109,7 @@ export function AssetsView({
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          {(tab === 'room_asset' || tab === 'infrastructure') && (
-            <AssetForm facilities={tree} categories={categories} models={models} defaultGroup={tab} />
-          )}
+          {tab === 'assets' && <AssetForm facilities={tree} categories={categories} models={models} />}
         </div>
       </div>
 
@@ -121,7 +117,7 @@ export function AssetsView({
         <SummaryCell
           label="Tài sản / Hạ tầng"
           value={String(shownAssets.length)}
-          suffix={`(${infraAssets.length} hạ tầng)`}
+          suffix={infraCount > 0 ? `(${infraCount} hạ tầng)` : undefined}
           className="border-b border-border/60 lg:border-b-0 lg:border-r"
         />
         <SummaryCell
@@ -168,26 +164,9 @@ export function AssetsView({
         })}
       </div>
 
-      {tab === 'room_asset' && (
+      {tab === 'assets' && (
         <AssetTable
-          assets={roomAssets}
-          facilities={tree}
-          categories={categories}
-          purchases={purchases}
-          facilityId={facilityId}
-          location={location}
-          onFacilityChange={(value) => {
-            setFacility(value)
-            setLocation('')
-          }}
-          onLocationChange={setLocation}
-          deletableIds={deletableAssetIds}
-          onOpenPurchase={onOpenPurchase}
-        />
-      )}
-      {tab === 'infrastructure' && (
-        <AssetTable
-          assets={infraAssets}
+          assets={shownAssets}
           facilities={tree}
           categories={categories}
           purchases={purchases}

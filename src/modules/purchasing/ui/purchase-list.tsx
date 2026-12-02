@@ -20,7 +20,6 @@ import { PurchaseDetailDialog } from './purchase-detail'
 import { PurchaseEditDialog } from './purchase-edit'
 import {
   PurchaseFormDialog,
-  type PurchaseAssetOption,
   type PurchaseCategoryOption,
   type PurchaseLinkedAsset,
   type PurchaseModelOption,
@@ -51,7 +50,6 @@ export function PurchaseList({
   contactOptions,
   models = [],
   categories = [],
-  assetOptions = [],
   stockOptions = [],
   canEdit = true,
   canDelete,
@@ -64,7 +62,6 @@ export function PurchaseList({
   contactOptions: ContactOption[] | null
   models?: PurchaseModelOption[]
   categories?: PurchaseCategoryOption[]
-  assetOptions?: PurchaseAssetOption[]
   stockOptions?: PurchaseStockOption[]
   canEdit?: boolean
   canDelete: boolean
@@ -318,7 +315,6 @@ export function PurchaseList({
           contactOptions={contactOptions}
           models={models}
           categories={categories}
-          assetOptions={assetOptions}
           stockOptions={stockOptions}
           linkedAsset={newAsset}
           open

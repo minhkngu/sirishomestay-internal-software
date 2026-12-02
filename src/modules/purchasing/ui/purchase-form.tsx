@@ -34,19 +34,6 @@ export type PurchaseCategoryOption = {
   group: AssetGroup
 }
 
-export type PurchaseAssetOption = {
-  id: string
-  code: string
-  name: string
-  brand: string
-  model: string
-  category: string
-  categoryId: string | null
-  value: number
-  facilityId: string
-  purchaseId: string | null
-}
-
 export type PurchaseStockOption = {
   id: string
   name: string
@@ -68,7 +55,7 @@ export type PurchaseLinkedAsset = {
 
 type PickedTarget = {
   pickerId: string
-  kind: 'model' | 'asset' | 'stock'
+  kind: 'model' | 'stock'
   id: string
   label: string
   sub: string
@@ -78,7 +65,6 @@ type PickedTarget = {
   categoryId: string | null
   trackingGroup: AssetGroup
   defaultPrice: number
-  linkAssetId?: string
 }
 
 export function PurchaseFormDialog({
@@ -86,7 +72,6 @@ export function PurchaseFormDialog({
   contactOptions,
   models = [],
   categories = [],
-  assetOptions = [],
   stockOptions = [],
   open,
   onOpenChange,
@@ -101,9 +86,7 @@ export function PurchaseFormDialog({
   models?: PurchaseModelOption[]
   /** Loại tài sản dùng khi tạo mới mẫu. */
   categories?: PurchaseCategoryOption[]
-  /** Toàn bộ tài sản hiện có ở tab Tài sản. */
-  assetOptions?: PurchaseAssetOption[]
-  /** Toàn bộ vật tư hiện có ở tab Tài sản. */
+  /** Vật tư hiện có ở tab Tài sản. */
   stockOptions?: PurchaseStockOption[]
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -174,33 +157,6 @@ export function PurchaseFormDialog({
       selectModel(pickerId.slice('model:'.length))
       return
     }
-    if (pickerId.startsWith('asset:')) {
-      const a = assetOptions.find((x) => x.id === pickerId.slice('asset:'.length))
-      if (!a) return
-      setPicked({
-        pickerId,
-        kind: 'asset',
-        id: a.id,
-        label: `${a.code} · ${a.name}${a.brand || a.model ? ` (${[a.brand, a.model].filter(Boolean).join(' ')})` : ''}`,
-        sub: a.category ? `Loại: ${a.category}` : 'Tài sản',
-        name: a.name,
-        brand: a.brand,
-        model: a.model,
-        categoryId: a.categoryId,
-        trackingGroup: 'room_asset',
-        defaultPrice: a.value,
-        linkAssetId: a.purchaseId ? undefined : a.id,
-      })
-      setName(a.name)
-      setBrand(a.brand)
-      setModel(a.model)
-      if (!facilityId) setFacilityId(a.facilityId)
-      if (!priceTouched) {
-        const qty = Math.max(1, Number(quantity || 1))
-        setPrice(a.value ? String(a.value * qty) : '')
-      }
-      return
-    }
     if (pickerId.startsWith('stock:')) {
       const s = stockOptions.find((x) => x.id === pickerId.slice('stock:'.length))
       if (!s) return
@@ -261,21 +217,14 @@ export function PurchaseFormDialog({
         router.refresh()
         return
       }
-      const qtyNum = Number(quantity || 1)
       const r = await createPurchaseAction({
         ...(picked?.kind === 'model'
           ? { modelId: picked.id }
-          : picked?.kind === 'asset'
-            ? {
-                ...(picked.linkAssetId && qtyNum === 1 ? { assetId: picked.linkAssetId } : {}),
-                ...(picked.categoryId ? { categoryId: picked.categoryId } : {}),
-                trackingGroup: picked.trackingGroup,
-              }
-            : picked?.kind === 'stock'
-              ? { trackingGroup: 'stock' }
-              : linkedAsset
-                ? { assetId: linkedAsset.id, categoryId: linkedAsset.categoryId ?? undefined }
-                : {}),
+          : picked?.kind === 'stock'
+            ? { trackingGroup: 'stock' }
+            : linkedAsset
+              ? { assetId: linkedAsset.id, categoryId: linkedAsset.categoryId ?? undefined }
+              : {}),
         name,
         brand,
         model,
@@ -421,15 +370,9 @@ export function PurchaseFormDialog({
           <PickerDialog
             open={pickingModel}
             onOpenChange={setPickingModel}
-            title="Chọn từ Tài sản"
-            description="Toàn bộ tài sản, vật tư và mẫu chuẩn hiện có bên tab Tài sản."
+            title="Chọn mẫu chuẩn / vật tư"
+            description="Chọn mẫu tài sản hoặc vật tư để đặt mua mới (tài sản cũ đã có gắn ở Sửa tài sản hoặc Chi tiết lô)."
             items={[
-              ...assetOptions.map((a) => ({
-                id: `asset:${a.id}`,
-                title: `${a.code} · ${a.name}${a.brand || a.model ? ` (${[a.brand, a.model].filter(Boolean).join(' ')})` : ''}`,
-                sub: `${a.category || 'Tài sản'}${a.value ? ` · ~${formatVND(a.value)} đ` : ''}`,
-                tag: a.category || 'Tài sản',
-              })),
               ...allModels.map((m) => ({
                 id: `model:${m.id}`,
                 title: `${m.name}${m.brand || m.model ? ` · ${[m.brand, m.model].filter(Boolean).join(' ')}` : ''}`,
@@ -444,9 +387,9 @@ export function PurchaseFormDialog({
               })),
             ]}
             selected={picked ? [picked.pickerId] : []}
-            searchPlaceholder="Tìm mã, tên, hãng, model…"
+            searchPlaceholder="Tìm tên, hãng, model…"
             tagPlaceholder="Mọi loại"
-            emptyText="Chưa có mục nào bên Tài sản. Đóng popup và bấm + Tạo mới."
+            emptyText="Chưa có mẫu nào bên Tài sản. Đóng popup và bấm + Tạo mới."
             onConfirm={(ids) => {
               if (ids[0]) selectFromPicker(ids[0])
             }}
