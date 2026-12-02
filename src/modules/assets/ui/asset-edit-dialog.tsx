@@ -161,21 +161,24 @@ export function AssetEditDialog({
               />
             </div>
           )}
-          {facPurchases.length > 0 && (
-            <div className="grid gap-1.5 sm:col-span-2">
-              <Label htmlFor="ae-purchase">Lô mua hàng (gắn lô có sẵn)</Label>
-              <OptionSelect
-                id="ae-purchase"
-                ariaLabel="Lô mua hàng"
-                value={v.purchaseId}
-                onValueChange={(next) => setV({ ...v, purchaseId: next })}
-                options={[
-                  { value: '', label: 'Chưa gắn lô mua' },
-                  ...facPurchases.map((p) => ({ value: p.id, label: `${p.code} · ${p.name}` })),
-                ]}
-              />
-            </div>
-          )}
+          <div className="grid gap-1.5 sm:col-span-2">
+            <Label htmlFor="ae-purchase">Lô mua hàng (gắn lô có sẵn)</Label>
+            <OptionSelect
+              id="ae-purchase"
+              ariaLabel="Lô mua hàng"
+              disabled={facPurchases.length === 0}
+              value={facPurchases.length > 0 ? v.purchaseId : ''}
+              onValueChange={(next) => setV({ ...v, purchaseId: next })}
+              options={
+                facPurchases.length > 0
+                  ? [
+                      { value: '', label: 'Chưa gắn lô mua' },
+                      ...facPurchases.map((p) => ({ value: p.id, label: `${p.code} · ${p.name}` })),
+                    ]
+                  : [{ value: '', label: 'Chưa có lô mua ở cơ sở này' }]
+              }
+            />
+          </div>
           {error && (
             <p role="alert" className="text-sm text-destructive sm:col-span-2">
               {error}
@@ -186,10 +189,10 @@ export function AssetEditDialog({
           {onOpenPurchase ? (
             <button
               type="button"
-              onClick={() => onOpenPurchase(asset)}
+              onClick={() => onOpenPurchase({ ...asset, purchaseId: v.purchaseId || null })}
               className="text-sm font-medium text-primary hover:underline"
             >
-              {asset.purchaseId ? 'Xem lịch sử lô mua' : 'Tạo đơn mua hàng'}
+              {v.purchaseId ? 'Xem chi tiết lô mua' : 'Tạo đơn mua hàng'}
             </button>
           ) : (
             <Link
