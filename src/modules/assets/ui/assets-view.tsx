@@ -12,9 +12,9 @@ import { ModelList, type AssetModelItem } from './model-list'
 import { StockTable, type StockRow } from './stock-table'
 
 const TABS = [
-  { id: 'assets', label: 'Tài sản' },
+  { id: 'models', label: 'Danh mục tài sản' },
+  { id: 'assets', label: 'Vị trí tài sản' },
   { id: 'stock', label: 'Vật tư' },
-  { id: 'models', label: 'Mẫu chuẩn' },
 ] as const
 
 function SummaryCell({
@@ -69,7 +69,7 @@ export function AssetsView({
 }) {
   const [facilityId, setFacility] = useState('')
   const [location, setLocation] = useState('')
-  const [tab, setTab] = useState<(typeof TABS)[number]['id']>('assets')
+  const [tab, setTab] = useState<(typeof TABS)[number]['id']>('models')
 
   const shownAssets = useMemo(() => {
     const match = (kind: string, id: string) => {

@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { MoneyInput } from '@/components/ui/money-input'
-import { ASSET_GROUP_LABELS, type AssetGroup } from '@/domain/asset-labels'
+import type { AssetGroup } from '@/domain/asset-labels'
 import { formatVND } from '@/domain/money'
 import { removeDiacritics } from '@/domain/text'
 import { createAssetModelAction, deleteAssetModelAction, updateAssetModelAction } from '../server/models/actions'
@@ -36,7 +36,7 @@ export type AssetModelItem = {
 export function ModelList({ models, categories }: { models: AssetModelItem[]; categories: AssetCategoryRow[] }) {
   const router = useRouter()
   const [q, setQ] = useState('')
-  const [group, setGroup] = useState<string>('')
+  const [categoryId, setCategoryId] = useState<string>('')
   const [adding, setAdding] = useState(false)
   const [editing, setEditing] = useState<AssetModelItem | null>(null)
   const [deleting, setDeleting] = useState<AssetModelItem | null>(null)
@@ -47,10 +47,10 @@ export function ModelList({ models, categories }: { models: AssetModelItem[]; ca
     const text = removeDiacritics(q).toLowerCase().trim()
     return models.filter(
       (m) =>
-        (!group || m.group === group) &&
+        (!categoryId || m.categoryId === categoryId) &&
         (!text || removeDiacritics(`${m.name} ${m.brand} ${m.model} ${m.categoryName}`).toLowerCase().includes(text)),
     )
-  }, [models, q, group])
+  }, [models, q, categoryId])
 
   return (
     <div className="space-y-3">
@@ -58,7 +58,7 @@ export function ModelList({ models, categories }: { models: AssetModelItem[]; ca
         <div className="relative w-full sm:w-72">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground/70" />
           <Input
-            aria-label="Tìm mẫu chuẩn"
+            aria-label="Tìm tài sản"
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Tìm tên, hãng, model, loại…"
@@ -66,17 +66,11 @@ export function ModelList({ models, categories }: { models: AssetModelItem[]; ca
           />
         </div>
         <OptionSelect
-          ariaLabel="Lọc nhóm"
+          ariaLabel="Lọc loại tài sản"
           className="w-full sm:w-44"
-          value={group}
-          onValueChange={setGroup}
-          options={[
-            { value: '', label: 'Mọi nhóm' },
-            ...(Object.keys(ASSET_GROUP_LABELS) as AssetGroup[]).map((g) => ({
-              value: g,
-              label: ASSET_GROUP_LABELS[g],
-            })),
-          ]}
+          value={categoryId}
+          onValueChange={setCategoryId}
+          options={[{ value: '', label: 'Mọi loại' }, ...activeCategories.map((c) => ({ value: c.id, label: c.name }))]}
         />
         <Button
           size="sm"
@@ -85,7 +79,7 @@ export function ModelList({ models, categories }: { models: AssetModelItem[]; ca
           onClick={() => setAdding(true)}
         >
           <Plus className="size-4" />
-          Thêm mẫu chuẩn
+          Thêm vào danh mục
         </Button>
       </div>
 
@@ -117,10 +111,7 @@ export function ModelList({ models, categories }: { models: AssetModelItem[]; ca
                 <td className="px-3 py-2.5 text-muted-foreground">
                   {[m.brand, m.model].filter(Boolean).join(' · ') || '—'}
                 </td>
-                <td className="px-3 py-2.5">
-                  <div>{m.categoryName}</div>
-                  <div className="text-xs text-muted-foreground">{ASSET_GROUP_LABELS[m.group]}</div>
-                </td>
+                <td className="px-3 py-2.5">{m.categoryName}</td>
                 <td className="px-3 py-2.5 text-muted-foreground">{m.unit}</td>
                 <td className="px-3 py-2.5 text-right font-medium tabular-nums">{formatVND(m.defaultPrice)}</td>
                 <td className="px-3 py-2.5 text-right">
@@ -230,7 +221,7 @@ function ModelFormDialog({
             id="mdl-cat"
             value={categoryId}
             onValueChange={setCategoryId}
-            options={categories.map((c) => ({ value: c.id, label: `${c.name} (${ASSET_GROUP_LABELS[c.group]})` }))}
+            options={categories.map((c) => ({ value: c.id, label: c.name }))}
           />
         </div>
         <div className="space-y-1.5">
