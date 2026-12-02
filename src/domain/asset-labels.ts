@@ -22,3 +22,12 @@ export const ASSET_STATE_OPTIONS = [
   ASSET_STATUS_LABELS.broken,
   ASSET_STATUS_LABELS.disposed,
 ] as const
+
+/** Nhóm theo dõi tài sản: tài sản phòng, hạ tầng toà nhà, hoặc vật tư theo số lượng. */
+export type AssetGroup = 'room_asset' | 'infrastructure' | 'stock'
+
+export const ASSET_GROUP_LABELS: Record<AssetGroup, string> = {
+  room_asset: 'Tài sản phòng',
+  infrastructure: 'Hạ tầng toà nhà',
+  stock: 'Vật tư / Dụng cụ',
+}

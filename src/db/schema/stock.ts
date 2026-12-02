@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm'
 import { boolean, check, integer, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
+import { assetCategories, assetModels } from './assets'
 import { facilities } from './facilities'
 
 const timestamps = () => ({
@@ -15,6 +16,8 @@ export const stockItems = pgTable('stock_items', {
   name: text('name').notNull(),
   unit: text('unit').notNull(),
   category: text('category').notNull().default(''),
+  categoryId: uuid('category_id').references(() => assetCategories.id, { onDelete: 'set null' }),
+  modelId: uuid('model_id').references(() => assetModels.id, { onDelete: 'set null' }),
   isActive: boolean('is_active').notNull().default(true),
   ...timestamps(),
 })
