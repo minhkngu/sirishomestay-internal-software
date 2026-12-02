@@ -1,8 +1,10 @@
 'use client'
 import { useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { DeleteButton } from '@/components/delete-button'
 import { Button } from '@/components/ui/button'
 import { formatDateVN } from '@/domain/dates'
-import { getEmployeeAction } from '../actions'
+import { deleteEmployeeAction, getEmployeeAction } from '../actions'
 import type { EmployeeDetail, EmployeeSummary } from '../index'
 import { EmployeeForm } from './employee-form'
 
@@ -20,6 +22,7 @@ export function EmployeeProfile({ employee, canEdit }: { employee: EmployeeSumma
     return result.data
   }
   const [editing, setEditing] = useState(false)
+  const router = useRouter()
   return (
     <div className="space-y-4">
       <dl className="grid gap-3 sm:grid-cols-2">
@@ -66,6 +69,18 @@ export function EmployeeProfile({ employee, canEdit }: { employee: EmployeeSumma
         >
           Sửa hồ sơ
         </Button>
+      )}
+      {canEdit && (
+        <span className="ml-2 inline-block align-middle">
+          <DeleteButton
+            detail
+            label="Xoá hồ sơ"
+            title={`Xoá hồ sơ ${employee.fullName}?`}
+            description="Chỉ xoá được hồ sơ chưa có mức lương, ca, công, khoản ứng hay khoản trừ."
+            action={() => deleteEmployeeAction(employee.id)}
+            onDeleted={() => router.push('/hr')}
+          />
+        </span>
       )}
       {error && <p className="text-destructive">{error}</p>}
       {editing && details && (

@@ -34,6 +34,13 @@ function shiftTime(shift: DisplayShift): string {
   return `${clock.format(starts)} – ${clock.format(ends)}${endDay !== startDay ? ` (${formatDateVN(endDay)})` : ''}`
 }
 
+/** Buồng phòng không chia nghỉ có lương hay không, chỉ ghi khi không báo trước. */
+function leaveText(leave: { kind?: string; noNotice?: boolean }, housekeeping?: boolean): string {
+  if (leave.noNotice) return 'Nghỉ không báo trước'
+  if (housekeeping) return 'Nghỉ'
+  return leave.kind === 'paid_leave' ? 'Nghỉ có lương' : leave.kind === 'unpaid_leave' ? 'Nghỉ không lương' : 'Nghỉ'
+}
+
 export function MonthCalendar({
   month,
   shifts,
@@ -51,7 +58,7 @@ export function MonthCalendar({
   personal?: boolean
   housekeeping?: boolean
   employment?: { startDate: string; endDate: string | null }
-  leaves?: { id: string; day: string; kind?: string; name?: string }[]
+  leaves?: { id: string; day: string; kind?: string; noNotice?: boolean; name?: string }[]
 }) {
   const today = todayVN()
   const [selected, setSelected] = useState(month === today.slice(0, 7) ? today : `${month}-01`)
@@ -190,8 +197,8 @@ export function MonthCalendar({
                 <div className="mt-1 hidden space-y-1 md:block">
                   {dayLeaves.map((leave) => (
                     <div key={leave.id} className="truncate rounded-md bg-amber-100 px-1.5 py-1 text-xs text-amber-900">
-                      {leave.name ? `${leave.name}: ` : ''}Nghỉ{' '}
-                      {leave.kind === 'paid_leave' ? 'có lương' : 'không lương'}
+                      {leave.name ? `${leave.name}: ` : ''}
+                      {leaveText(leave, housekeeping)}
                     </div>
                   ))}
                   {dayShifts.slice(0, 3).map((shift) =>
@@ -247,8 +254,8 @@ export function MonthCalendar({
         </div>
         {selectedLeaves.map((leave) => (
           <p key={leave.id} className="pt-3 text-sm">
-            {leave.name ? `${leave.name}: ` : ''}Nghỉ
-            {leave.kind === 'paid_leave' ? ' có lương' : leave.kind === 'unpaid_leave' ? ' không lương' : ''}
+            {leave.name ? `${leave.name}: ` : ''}
+            {leaveText(leave, housekeeping)}
           </p>
         ))}
         {selectedShifts.length === 0 && selectedLeaves.length === 0 && !housekeeping ? (

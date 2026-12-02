@@ -1,0 +1,2 @@
+ALTER TABLE "hr_salary_advances" ADD COLUMN "method" text DEFAULT 'cash' NOT NULL;--> statement-breakpoint
+ALTER TABLE "hr_salary_advances" ADD CONSTRAINT "hr_salary_advance_method_check" CHECK ("hr_salary_advances"."method" in ('cash','transfer'));

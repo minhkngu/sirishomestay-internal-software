@@ -4,4 +4,6 @@ export {
   saveAttendanceAction,
   deleteAttendanceAction,
   generateShiftsAction,
+  deleteHolidayAction,
+  deleteTermsAction,
 } from './server/attendance/actions'

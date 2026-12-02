@@ -14,6 +14,7 @@ export const OWNER_TYPES = [
   'maintenance_log_photo',
   'signed_contract',
   'signed_addendum',
+  'advance_receipt',
   'template',
   'export',
 ] as const
@@ -37,6 +38,8 @@ export function fileAccessPermission(ownerType: OwnerType, meta?: { docType?: st
       return 'maintenance'
     case 'template':
       return 'templates'
+    case 'advance_receipt':
+      return 'hr_payroll'
     case 'export':
       return meta?.docType?.startsWith('invoice') || meta?.docType === 'receipt' ? 'invoices' : 'contracts'
   }
@@ -89,6 +92,9 @@ const IMAGE = ['image/webp', 'image/jpeg', 'image/png']
 const DOCX = ['application/vnd.openxmlformats-officedocument.wordprocessingml.document']
 const PDF = ['application/pdf']
 
+/** Loại tệp không thuộc cơ sở nào: chỉ kiểm nhóm quyền. */
+export const FACILITYLESS_OWNERS: OwnerType[] = ['template', 'advance_receipt']
+
 export const IMAGE_OWNERS: OwnerType[] = [
   'tenant_document',
   'short_term_guest_document',
@@ -96,6 +102,7 @@ export const IMAGE_OWNERS: OwnerType[] = [
   'handover_photo',
   'incident_photo',
   'maintenance_log_photo',
+  'advance_receipt',
 ]
 
 export const ALLOWED_TYPES: Record<OwnerType, { types: string[]; message: string; maxBytes: number }> = {
@@ -107,6 +114,7 @@ export const ALLOWED_TYPES: Record<OwnerType, { types: string[]; message: string
   maintenance_log_photo: { types: IMAGE, message: 'Chỉ nhận ảnh (WebP, JPEG hoặc PNG)', maxBytes: MAX_IMAGE_BYTES },
   signed_contract: { types: [...PDF, ...IMAGE], message: 'Chỉ nhận PDF hoặc ảnh', maxBytes: MAX_DOCUMENT_BYTES },
   signed_addendum: { types: [...PDF, ...IMAGE], message: 'Chỉ nhận PDF hoặc ảnh', maxBytes: MAX_DOCUMENT_BYTES },
+  advance_receipt: { types: IMAGE, message: 'Chỉ nhận ảnh (WebP, JPEG hoặc PNG)', maxBytes: MAX_IMAGE_BYTES },
   template: { types: DOCX, message: 'Chỉ nhận file Word (.docx)', maxBytes: MAX_DOCUMENT_BYTES },
   export: { types: [...DOCX, ...PDF, 'image/png'], message: 'Định dạng xuất không hợp lệ', maxBytes: MAX_EXPORT_BYTES },
 }

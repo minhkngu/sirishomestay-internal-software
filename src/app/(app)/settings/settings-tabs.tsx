@@ -40,7 +40,15 @@ type Props = {
   meterTypes: MeterTypeRow[]
   cashCategories: CashCategoryRow[] | null
   holidays: Holiday[]
-  violationRules: { id: string; code: string; name: string; amount: string; active: boolean }[]
+  violationRules: {
+    id: string
+    note: string
+    name: string
+    penaltyType: string
+    amount: string
+    unit: string
+    active: boolean
+  }[]
   canEditHrSettings: boolean
 }
 

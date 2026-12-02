@@ -1,0 +1,1 @@
+ALTER TABLE "hr_adjustments" ADD COLUMN "note" text DEFAULT '' NOT NULL;

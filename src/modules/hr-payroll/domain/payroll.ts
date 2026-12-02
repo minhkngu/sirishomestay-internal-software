@@ -9,7 +9,10 @@ type Terms = {
   monthlySalary: string | null
   overtimeRate: string | null
   fixedAllowance: string | null
+  allowanceNote?: string
   weeklySchedule: Record<string, { start: string; end: string; breakMinutes: number } | null> | null
+  /** Có giá trị: buồng phòng được nghỉ số ngày này mỗi tháng, ngày nào cũng được. */
+  monthlyDaysOff?: number | null
 }
 type Employee = { id: string; fullName: string; group: string; startDate: string; endDate: string | null }
 type Shift = {
@@ -25,6 +28,7 @@ type Attendance = {
   shiftId: string | null
   day: string
   kind: string
+  noNotice?: boolean
   plannedStart: Date | string | null
   plannedEnd: Date | string | null
   actualStart: Date | string | null
@@ -37,7 +41,7 @@ type Adjustment = {
   id: string
   employeeId: string
   day: string
-  kind: 'allowance' | 'violation'
+  kind: 'allowance' | 'violation' | 'bonus'
   ruleAmountSnapshot?: string | null
   amount: string
   description: string
@@ -158,12 +162,21 @@ export function calculateMonthlyPayroll(input: PayrollInput): PayrollDraft {
         termsFor(versions, employee.id, day) ?? (day < employee.startDate ? versions[0] : undefined)
       const standardDays = days.filter((day) => scheduled(termForDay(day), day))
       if (activeDays.length && standardDays.length === 0) missing.push('Thiếu lịch chuẩn hoặc mẫu số công chuẩn bằng 0')
+      // Mức đang áp dụng ở ngày làm cuối tháng quyết định cách tính của cả tháng.
+      const lastTerm = activeDays.length ? termForDay(activeDays[activeDays.length - 1]) : undefined
+      const daysOff = lastTerm?.monthlyDaysOff ?? null
+      /** Số ngày công dùng chia lương ra một ngày. */
+      const standardCount = daysOff === null ? standardDays.length : days.length - daysOff
+      /** Mẫu số chia lương tháng và phụ cấp theo ngày làm. */
+      const baseDivisor = daysOff === null ? standardDays.length : days.length
+      const leaves: { day: string; term: Terms }[] = []
       let base: Fraction = { n: BigInt(0), d: BigInt(1) },
         fixed: Fraction = { n: BigInt(0), d: BigInt(1) }
       const add = (sum: Fraction, value: string): Fraction => {
         const x = decimal(value)
         return { n: sum.n * x.d + x.n * sum.d, d: sum.d * x.d }
       }
+      const allowanceNotes = new Set<string>()
       for (const day of activeDays) {
         const term = termForDay(day),
           schedule = scheduled(term, day)
@@ -176,28 +189,62 @@ export function calculateMonthlyPayroll(input: PayrollInput): PayrollDraft {
           missing.push(`Thiếu lương tháng ngày ${day}`)
           continue
         }
-        if (attendance.some((a) => a.day === day && a.kind === 'unpaid_leave'))
+        // Theo số ngày nghỉ mỗi tháng thì mọi ngày nghỉ như nhau, kể cả bản ghi nghỉ có lương cũ.
+        const leave = attendance.find(
+          (a) => a.day === day && (a.kind === 'unpaid_leave' || (daysOff !== null && a.kind === 'paid_leave')),
+        )
+        // Nghỉ không báo trước tính là hai ngày nghỉ.
+        const leaveCount = leave?.noNotice ? 2 : 1
+        if (leave && daysOff !== null) for (let i = 0; i < leaveCount; i++) leaves.push({ day, term })
+        if (leave && daysOff === null)
           lines.push({
             kind: 'unpaid_leave',
-            amount: -prorate(term.monthlySalary, 1, standardDays.length),
-            description: `Nghỉ không lương ${day}`,
+            amount: -prorate(term.monthlySalary, leaveCount, standardDays.length),
+            description: leave.noNotice ? `Nghỉ không báo trước ${day} (tính 2 ngày)` : `Nghỉ không lương ${day}`,
             effectiveDate: term.effectiveDate,
           })
-        if (!schedule) continue
+        if (daysOff === null && !schedule) continue
         base = add(base, term.monthlySalary)
-        if (term.fixedAllowance) fixed = add(fixed, term.fixedAllowance)
+        if (term.fixedAllowance) {
+          fixed = add(fixed, term.fixedAllowance)
+          if (term.allowanceNote) allowanceNotes.add(term.allowanceNote)
+        }
       }
       if (standardDays.length) {
         lines.unshift({
           kind: 'base',
-          amount: rounded({ n: base.n, d: base.d * BigInt(standardDays.length) }),
-          description: `Lương theo ${standardDays.length} ngày công chuẩn`,
+          amount: rounded({ n: base.n, d: base.d * BigInt(baseDivisor) }),
+          description:
+            daysOff === null
+              ? `Lương theo ${standardDays.length} ngày công chuẩn`
+              : activeDays.length === days.length
+                ? 'Lương tháng'
+                : `Lương tháng (${activeDays.length}/${days.length} ngày)`,
         })
         if (fixed.n)
           lines.push({
             kind: 'fixed_allowance',
-            amount: rounded({ n: fixed.n, d: fixed.d * BigInt(standardDays.length) }),
-            description: 'Phụ cấp cố định',
+            amount: rounded({ n: fixed.n, d: fixed.d * BigInt(baseDivisor) }),
+            description: ['Phụ cấp cố định', [...allowanceNotes].join('; ')].filter(Boolean).join(': '),
+          })
+      }
+      if (daysOff !== null && lastTerm?.monthlySalary) {
+        // Vào hoặc nghỉ việc giữa tháng thì số ngày được nghỉ chia theo số ngày làm.
+        const allowed = Math.round((daysOff * activeDays.length) / days.length)
+        for (const { day, term } of leaves.slice(allowed))
+          lines.push({
+            kind: 'extra_leave',
+            amount: -prorate(term.monthlySalary!, 1, standardCount),
+            description: `Nghỉ vượt ${day}`,
+            effectiveDate: term.effectiveDate,
+          })
+        const unused = allowed - leaves.length
+        if (unused > 0)
+          lines.push({
+            kind: 'unused_leave',
+            amount: prorate(lastTerm.monthlySalary, unused, standardCount),
+            description: `Còn ${unused} ngày nghỉ chưa dùng`,
+            effectiveDate: lastTerm.effectiveDate,
           })
       }
       for (const a of attendance.filter((v) => ['overtime', 'holiday_work', 'variance'].includes(v.kind))) {
@@ -284,7 +331,7 @@ export function calculateMonthlyPayroll(input: PayrollInput): PayrollDraft {
                 kind: 'variance',
                 amount: -rounded({
                   n: salary.n * minutes.n,
-                  d: salary.d * minutes.d * BigInt(standardDays.length * standardMinutes),
+                  d: salary.d * minutes.d * BigInt(standardCount * standardMinutes),
                 }),
                 description: `Thiếu công ${segment.day}`,
                 sourceId: a.id,
@@ -372,7 +419,7 @@ export function calculateMonthlyPayroll(input: PayrollInput): PayrollDraft {
             kind: 'holiday',
             amount: rounded({
               n: salary.n * mult.n * minutes.n,
-              d: salary.d * mult.d * minutes.d * BigInt(standardDays.length * standardMinutes),
+              d: salary.d * mult.d * minutes.d * BigInt(standardCount * standardMinutes),
             }),
             description: `Làm ngày lễ ${segment.day}`,
             sourceId: a.id,
@@ -396,6 +443,22 @@ export function calculateMonthlyPayroll(input: PayrollInput): PayrollDraft {
           description: `Nghỉ hưởng lương ${leave.day}`,
           sourceId: leave.id,
           minutes: leave.paidMinutes,
+          effectiveDate: term.effectiveDate,
+        })
+      }
+      // Nghỉ không báo trước: ca đó không được trả, và phạt thêm hai lần lương của ca.
+      for (const absent of attendance.filter((v) => v.noNotice && v.day.startsWith(input.month))) {
+        const term = termsFor(input.terms, employee.id, absent.day)
+        if (!term?.hourlyRate || !absent.plannedStart || !absent.plannedEnd) {
+          missing.push(`Thiếu đơn giá hoặc ca của ngày nghỉ không báo trước ${absent.day}`)
+          continue
+        }
+        const minutes = (new Date(absent.plannedEnd).getTime() - new Date(absent.plannedStart).getTime()) / 60000
+        lines.push({
+          kind: 'no_notice_penalty',
+          amount: -amount(term.hourlyRate, minutes * 2),
+          description: `Phạt nghỉ không báo trước ${absent.day}`,
+          sourceId: absent.id,
           effectiveDate: term.effectiveDate,
         })
       }

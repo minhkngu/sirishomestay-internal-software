@@ -1,1 +1,6 @@
-export { saveEmployeeAction, getEmployeeAction, listEmployeeAccountsAction } from './server/employees/actions'
+export {
+  saveEmployeeAction,
+  getEmployeeAction,
+  listEmployeeAccountsAction,
+  deleteEmployeeAction,
+} from './server/employees/actions'

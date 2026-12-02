@@ -1,7 +1,7 @@
 import { and, asc, eq, gt, gte, isNull, lt, ne, or } from 'drizzle-orm'
 import { hrAdjustments, hrAttendance, hrEmployees, hrEmploymentTerms, hrHolidays, hrShifts } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, assertCanView, NotFoundError, type AccessContext } from '@/domain/access'
+import { assertCan, assertCanView, canView, ForbiddenError, NotFoundError, type AccessContext } from '@/domain/access'
 import { addDays, addMonths, VN_TIME_ZONE } from '@/domain/dates'
 import { ValidationError } from '@/domain/errors'
 import { parseInput } from '@/lib/zod-errors'
@@ -52,6 +52,13 @@ export async function saveEmploymentTerms(db: DB, ctx: AccessContext, input: unk
     if (employee.group === 'customer_service' && !data.hourlyRate) throw new ValidationError('Nhập đơn giá giờ')
     if (employee.group === 'housekeeping' && (!data.monthlySalary || !data.weeklySchedule))
       throw new ValidationError('Nhập lương tháng và lịch chuẩn')
+    // Làm đủ bảy ngày thì ngày nghỉ phải lấy từ số ngày nghỉ mỗi tháng.
+    if (
+      employee.group === 'housekeeping' &&
+      data.monthlyDaysOff === null &&
+      Object.values(data.weeklySchedule ?? {}).filter(Boolean).length === 7
+    )
+      throw new ValidationError('Nhập số ngày nghỉ mỗi tháng')
     const [before] = await tx
       .select()
       .from(hrEmploymentTerms)
@@ -127,7 +134,12 @@ export async function listScheduleLeaves(db: DB, ctx: AccessContext, month: stri
   assertCanView(ctx, 'hr_schedule')
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new ValidationError('Tháng không hợp lệ')
   return db
-    .select({ id: hrAttendance.id, day: hrAttendance.day, name: hrEmployees.fullName })
+    .select({
+      id: hrAttendance.id,
+      employeeId: hrAttendance.employeeId,
+      day: hrAttendance.day,
+      name: hrEmployees.fullName,
+    })
     .from(hrAttendance)
     .innerJoin(hrEmployees, eq(hrEmployees.id, hrAttendance.employeeId))
     .where(
@@ -139,15 +151,38 @@ export async function listScheduleLeaves(db: DB, ctx: AccessContext, month: stri
     )
     .orderBy(asc(hrAttendance.day))
 }
+/** Thứ làm việc của buồng phòng để dựng bảng công; không trả lương, giờ hay phụ cấp. */
+export async function listWorkWeekdays(db: DB, ctx: AccessContext, month: string) {
+  if (!canView(ctx, 'hr_schedule') && !canView(ctx, 'hr_attendance')) throw new ForbiddenError()
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new ValidationError('Tháng không hợp lệ')
+  const rows = await db
+    .select({
+      employeeId: hrEmploymentTerms.employeeId,
+      effectiveDate: hrEmploymentTerms.effectiveDate,
+      weeklySchedule: hrEmploymentTerms.weeklySchedule,
+    })
+    .from(hrEmploymentTerms)
+    .innerJoin(hrEmployees, eq(hrEmployees.id, hrEmploymentTerms.employeeId))
+    .where(and(eq(hrEmployees.group, 'housekeeping'), lt(hrEmploymentTerms.effectiveDate, addMonths(`${month}-01`, 1))))
+    .orderBy(asc(hrEmploymentTerms.effectiveDate))
+  return rows.map(({ employeeId, effectiveDate, weeklySchedule }) => ({
+    employeeId,
+    effectiveDate,
+    weekdays: Object.entries(weeklySchedule ?? {})
+      .filter(([, entry]) => entry !== null)
+      .map(([weekday]) => Number(weekday)),
+  }))
+}
 /** Dữ liệu cá nhân chỉ được xác định từ phiên đăng nhập. */
 export async function listMyAttendanceMonth(db: DB, ctx: AccessContext, month: string) {
   const employeeId = await getMyEmployeeId(db, ctx)
   if (!employeeId) return []
   return (await listAttendanceRows(db, month, employeeId)).map(
-    ({ id, day, kind, actualStart, actualEnd, paidMinutes, note }) => ({
+    ({ id, day, kind, noNotice, actualStart, actualEnd, paidMinutes, note }) => ({
       id,
       day,
       kind,
+      noNotice,
       actualStart,
       actualEnd,
       paidMinutes,
@@ -169,6 +204,9 @@ export async function saveAttendance(db: DB, ctx: AccessContext, input: unknown)
     await lockPayroll(tx)
     const [employee] = await tx.select().from(hrEmployees).where(eq(hrEmployees.id, data.employeeId)).for('update')
     if (!employee) throw new NotFoundError()
+    // Mức phạt CSKH tính theo số giờ của ca bị nghỉ.
+    if (employee.group === 'customer_service' && data.noNotice && !data.shiftId)
+      throw new ValidationError('Chọn ca bị nghỉ không báo trước')
     if (employee.group === 'customer_service' && data.kind === 'variance')
       throw new ValidationError('CSKH ghi lệch giờ trực tiếp trên công theo ca')
     if (
@@ -429,5 +467,52 @@ export async function generateHousekeepingShifts(db: DB, ctx: AccessContext, inp
       }
     }
     return created
+  })
+}
+
+export async function deleteHoliday(db: DB, ctx: AccessContext, day: string): Promise<void> {
+  assertCan(ctx, 'settings')
+  await db.transaction(async (tx) => {
+    await lockPayroll(tx)
+    const [before] = await tx.select().from(hrHolidays).where(eq(hrHolidays.day, day))
+    if (!before) throw new NotFoundError()
+    await lockPayroll(tx, day.slice(0, 7), day.slice(0, 7))
+    await tx.delete(hrHolidays).where(eq(hrHolidays.day, day))
+    await recordAudit(tx, ctx, { action: 'delete', entity: 'hr_holiday', summary: `Xoá ngày lễ ${day}`, before })
+  })
+}
+
+/** Chỉ xoá được khi các kỳ mà mức lương này đang áp dụng đều còn mở. */
+export async function deleteEmploymentTerms(db: DB, ctx: AccessContext, id: string) {
+  assertCan(ctx, 'hr')
+  return db.transaction(async (tx) => {
+    await lockPayroll(tx)
+    const [before] = await tx.select().from(hrEmploymentTerms).where(eq(hrEmploymentTerms.id, id))
+    if (!before) throw new NotFoundError()
+    const [next] = await tx
+      .select({ effectiveDate: hrEmploymentTerms.effectiveDate })
+      .from(hrEmploymentTerms)
+      .where(
+        and(
+          eq(hrEmploymentTerms.employeeId, before.employeeId),
+          gt(hrEmploymentTerms.effectiveDate, before.effectiveDate),
+        ),
+      )
+      .orderBy(asc(hrEmploymentTerms.effectiveDate))
+      .limit(1)
+    await lockPayroll(
+      tx,
+      before.effectiveDate.slice(0, 7),
+      next ? addDays(next.effectiveDate, -1).slice(0, 7) : undefined,
+    )
+    await tx.delete(hrEmploymentTerms).where(eq(hrEmploymentTerms.id, id))
+    await recordAudit(tx, ctx, {
+      action: 'delete',
+      entity: 'hr_employment_terms',
+      entityId: id,
+      summary: 'Xoá mức lương',
+      before,
+    })
+    return { employeeId: before.employeeId }
   })
 }

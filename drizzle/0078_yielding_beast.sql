@@ -1,0 +1,1 @@
+ALTER TABLE "hr_employment_terms" ADD COLUMN "allowance_note" text DEFAULT '' NOT NULL;

@@ -3,9 +3,11 @@ import { hrEmployees, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
 import { assertCan, assertCanView, maskId, NotFoundError, type AccessContext } from '@/domain/access'
 import { addDays } from '@/domain/dates'
+import { isForeignKeyViolation } from '@/lib/db-errors'
 import { parseInput } from '@/lib/zod-errors'
 import { recordAudit } from '@/modules/platform'
 import { lockPayroll } from '@/modules/hr-core'
+import { ValidationError } from '@/domain/errors'
 import { employeeSchema } from './schemas'
 
 export type EmployeeDetail = typeof hrEmployees.$inferSelect
@@ -20,7 +22,7 @@ export async function listEmployees(db: DB, ctx: AccessContext): Promise<Employe
   assertCanView(ctx, 'hr')
   return (await db.select().from(hrEmployees).orderBy(asc(hrEmployees.fullName))).map(employeeSummary)
 }
-export type EmployeeOption = Pick<EmployeeDetail, 'id' | 'fullName' | 'group'>
+export type EmployeeOption = Pick<EmployeeDetail, 'id' | 'fullName' | 'group' | 'startDate' | 'endDate'>
 /** Chỉ trả thông tin cần để chọn nhân viên, không trả hồ sơ hay ngân hàng. */
 export async function listEmployeeOptions(
   db: DB,
@@ -29,7 +31,13 @@ export async function listEmployeeOptions(
 ): Promise<EmployeeOption[]> {
   assertCanView(ctx, purpose)
   return db
-    .select({ id: hrEmployees.id, fullName: hrEmployees.fullName, group: hrEmployees.group })
+    .select({
+      id: hrEmployees.id,
+      fullName: hrEmployees.fullName,
+      group: hrEmployees.group,
+      startDate: hrEmployees.startDate,
+      endDate: hrEmployees.endDate,
+    })
     .from(hrEmployees)
     .orderBy(asc(hrEmployees.fullName))
 }
@@ -111,4 +119,31 @@ export async function listEmployeeAccounts(db: DB, ctx: AccessContext) {
     .select({ id: userProfiles.id, fullName: userProfiles.fullName, email: userProfiles.email })
     .from(userProfiles)
     .orderBy(asc(userProfiles.fullName))
+}
+
+/** Chỉ xoá hồ sơ chưa phát sinh gì (nhập nhầm); người đã có dữ liệu thì nhập ngày nghỉ việc. */
+export async function deleteEmployee(db: DB, ctx: AccessContext, id: string): Promise<void> {
+  assertCan(ctx, 'hr')
+  await db.transaction(async (tx) => {
+    await lockPayroll(tx)
+    const [before] = await tx.select().from(hrEmployees).where(eq(hrEmployees.id, id))
+    if (!before) throw new NotFoundError()
+    await lockPayroll(tx, before.startDate.slice(0, 7))
+    try {
+      await tx.transaction(async (inner) => {
+        await inner.delete(hrEmployees).where(eq(hrEmployees.id, id))
+      })
+    } catch (e) {
+      if (isForeignKeyViolation(e))
+        throw new ValidationError('Nhân viên đã có dữ liệu nên không xoá được; hãy nhập ngày nghỉ việc')
+      throw e
+    }
+    await recordAudit(tx, ctx, {
+      action: 'delete',
+      entity: 'hr_employee',
+      entityId: id,
+      summary: `Xoá hồ sơ nhân sự ${before.fullName}`,
+      before: { id, fullName: before.fullName, group: before.group, startDate: before.startDate },
+    })
+  })
 }

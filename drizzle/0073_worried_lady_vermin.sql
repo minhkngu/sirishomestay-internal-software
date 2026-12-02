@@ -1,0 +1,1 @@
+ALTER TABLE "hr_violation_rules" ADD COLUMN "note" text DEFAULT '' NOT NULL;

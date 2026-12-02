@@ -10,6 +10,7 @@ import {
   listAttendanceForPayroll,
   listAttendanceMonth,
   listScheduleLeaves,
+  listWorkWeekdays,
   listHolidays,
   saveEmploymentTerms,
   saveHoliday,
@@ -41,7 +42,9 @@ describe('quyền độc lập giữa các module nhân sự', () => {
   it('quyền lịch chỉ thấy thông tin chọn nhân viên và không đọc hồ sơ hoặc lương', async () => {
     const scheduler = context('hr_schedule')
     const options = await listEmployeeOptions(db, scheduler, 'hr_schedule')
-    expect(options).toEqual([{ id: employeeId, fullName: 'An', group: 'customer_service' }])
+    expect(options).toEqual([
+      { id: employeeId, fullName: 'An', group: 'customer_service', startDate: '2026-01-01', endDate: null },
+    ])
     expect(JSON.stringify(options)).not.toContain('001234')
     await saveShift(db, scheduler, {
       employeeId,
@@ -50,6 +53,7 @@ describe('quyền độc lập giữa các module nhân sự', () => {
     })
     await expect(getEmployee(db, scheduler, employeeId)).rejects.toThrow(ForbiddenError)
     await expect(getPayrollMonth(db, scheduler, '2026-12')).rejects.toThrow(ForbiddenError)
+    await expect(listAttendanceMonth(db, scheduler, '2026-12')).rejects.toThrow(ForbiddenError)
   })
   it('quyền lịch chỉ thấy ngày nghỉ cần xếp lịch, không thấy loại nghỉ và ghi chú', async () => {
     const authorId = crypto.randomUUID()
@@ -58,7 +62,8 @@ describe('quyền độc lập giữa các module nhân sự', () => {
       .insert(hrAttendance)
       .values({ employeeId, day: '2026-12-02', kind: 'unpaid_leave', note: 'riêng tư', createdBy: authorId })
     const leaves = await listScheduleLeaves(db, context('hr_schedule_view'), '2026-12')
-    expect(leaves).toEqual([{ id: expect.any(String), day: '2026-12-02', name: 'An' }])
+    expect(leaves).toEqual([{ id: expect.any(String), employeeId, day: '2026-12-02', name: 'An' }])
+    expect(Object.keys(leaves[0]).sort()).toEqual(['day', 'employeeId', 'id', 'name'])
     expect(JSON.stringify(leaves)).not.toContain('riêng tư')
     await expect(listScheduleLeaves(db, context('hr_attendance_view'), '2026-12')).rejects.toThrow(ForbiddenError)
   })
@@ -85,13 +90,32 @@ describe('quyền độc lập giữa các module nhân sự', () => {
     await expect(saveHoliday(db, viewer, { day: '2026-12-02', name: 'Ngày lễ', multiplier: '3' })).rejects.toThrow(
       ForbiddenError,
     )
-    await expect(
-      saveViolationRule(db, context('hr_payroll'), { code: 'VP', name: 'Vi phạm', amount: '50000' }),
-    ).rejects.toThrow(ForbiddenError)
+    await expect(saveViolationRule(db, context('hr_payroll'), { name: 'Vi phạm', amount: '50000' })).rejects.toThrow(
+      ForbiddenError,
+    )
     await saveHoliday(db, editor, { day: '2026-12-02', name: 'Ngày lễ', multiplier: '3' })
-    await saveViolationRule(db, editor, { code: 'VP', name: 'Vi phạm', amount: '50000' })
+    await saveViolationRule(db, editor, { name: 'Vi phạm', amount: '50000' })
     expect(await listHolidays(db, viewer)).toHaveLength(1)
     expect(await listViolationRules(db, viewer)).toHaveLength(1)
+  })
+  it('thứ làm việc không kèm lương hay giờ, và cần quyền lịch hoặc công', async () => {
+    const employee = await saveEmployee(db, context('hr'), {
+      fullName: 'Buồng phòng',
+      group: 'housekeeping',
+      startDate: '2026-01-01',
+    })
+    await saveEmploymentTerms(db, context('hr'), {
+      employeeId: employee.id,
+      effectiveDate: '2026-01-01',
+      monthlySalary: '7500000',
+      weeklySchedule: { '1': { start: '08:00', end: '17:00', breakMinutes: 60 }, '0': null },
+    })
+    for (const permission of ['hr_schedule_view', 'hr_attendance_view'] as const) {
+      const rows = await listWorkWeekdays(db, context(permission), '2026-12')
+      expect(rows).toEqual([{ employeeId: employee.id, effectiveDate: '2026-01-01', weekdays: [1] }])
+      expect(Object.keys(rows[0]).sort()).toEqual(['effectiveDate', 'employeeId', 'weekdays'])
+    }
+    await expect(listWorkWeekdays(db, context('hr_payroll'), '2026-12')).rejects.toThrow(ForbiddenError)
   })
   it('người phân lịch tạo được ca chuẩn mà không đọc mức lương', async () => {
     const employee = await saveEmployee(db, context('hr'), {

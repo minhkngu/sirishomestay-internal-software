@@ -64,4 +64,32 @@ describe('dữ liệu hiển thị bảng lương', () => {
     expect(JSON.stringify(display)).not.toContain('secret-attendance')
     expect(JSON.stringify(display)).not.toContain('secret-shift')
   })
+
+  it('đổi mã ca thành ngày và đổi định dạng ngày trong câu', () => {
+    const id = '11111111-1111-4111-8111-111111111111'
+    const display = toPayrollDisplay({
+      month: '2026-12',
+      total: 0,
+      missing: [`An: Ca ${id} chưa có chấm công`],
+      employees: [],
+      evidence: {
+        month: '2026-12',
+        terms: [],
+        holidays: [],
+        attendance: [],
+        adjustments: [],
+        advances: [],
+        shifts: [
+          {
+            id,
+            employeeId: 'a',
+            startsAt: '2026-12-05T22:00:00+07:00',
+            endsAt: '2026-12-06T06:00:00+07:00',
+            deletedAt: null,
+          },
+        ],
+      },
+    })
+    expect(display.payroll.missing).toEqual(['An: Ca ngày 05/12/2026 chưa có chấm công'])
+  })
 })

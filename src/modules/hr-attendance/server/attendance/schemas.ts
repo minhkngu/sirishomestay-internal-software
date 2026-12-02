@@ -31,6 +31,8 @@ export const termsSchema = z.object({
   monthlySalary: amount,
   overtimeRate: amount,
   fixedAllowance: amount,
+  allowanceNote: z.string().trim().max(500).default(''),
+  monthlyDaysOff: z.number().int().min(0).max(27, 'Số ngày nghỉ tối đa 27').nullable().default(null),
   weeklySchedule: z
     .record(z.string().regex(/^[0-6]$/), scheduleDay)
     .nullable()
@@ -56,6 +58,7 @@ export const attendanceSchema = z
     paidMinutes: z.number().int().min(0).nullable().default(null),
     day: z.iso.date(),
     kind: z.enum(['shift', 'unpaid_leave', 'paid_leave', 'overtime', 'holiday_work', 'variance']),
+    noNotice: z.boolean().default(false),
     actualStart: datetime,
     actualEnd: datetime,
     unpaidBreaks: z
@@ -68,5 +71,9 @@ export const attendanceSchema = z
   .refine((v) => !v.actualStart || !v.actualEnd || Date.parse(v.actualEnd) > Date.parse(v.actualStart), {
     path: ['actualEnd'],
     message: 'Giờ ra phải sau giờ vào',
+  })
+  .refine((v) => !v.noNotice || v.kind === 'unpaid_leave', {
+    path: ['noNotice'],
+    message: 'Chỉ ngày nghỉ mới ghi không báo trước',
   })
 export const generateSchema = z.object({ employeeId: z.string().uuid(), weekStart: z.iso.date() })

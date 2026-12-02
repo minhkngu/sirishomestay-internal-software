@@ -1,23 +1,84 @@
 'use client'
 import { useState, useTransition } from 'react'
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import { Eye } from 'lucide-react'
+import { toast } from 'sonner'
+import { ConfirmDialog } from '@/components/confirm-dialog'
+import { DepartmentHeading } from '@/components/department-heading'
 import { FormDialog } from '@/components/form-dialog'
+import { EmptyState } from '@/components/list/empty-state'
+import { MonthSwitcher } from '@/components/list/month-switcher'
+import { PageHeader } from '@/components/list/page-header'
+import { SummaryStrip } from '@/components/list/summary-strip'
+import { RowEditButton } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import {
-  finalizePayrollAction,
-  reopenPayrollAction,
-  recordAllowanceAction,
-  recordSalaryAdvanceAction,
-  recordViolationAction,
-} from '../actions'
-import type { FinalizedPayroll, PayrollDraft } from '../index'
+import { formatDateVN } from '@/domain/dates'
+import { EMPLOYEE_GROUPS } from '@/domain/hr-labels'
+import { formatVND } from '@/domain/money'
+import { cn } from '@/lib/utils'
 import type { EmployeeOption } from '@/modules/hr'
-import { ATTENDANCE_KIND_LABELS } from '@/domain/hr-labels'
+import { finalizePayrollAction } from '../actions'
+import type { EditableAdjustment } from '../domain/adjustment-edit'
+import { payrollColumnOf, toPayrollColumns, type PayrollColumns } from '../domain/payroll-columns'
+import type { FinalizedPayroll, PayrollDraft } from '../index'
+import { AdjustmentDialog, ReopenDialog, type AdjustmentKind, type ViolationRule } from './adjustment-dialog'
+import { PayrollRowDetail, signedMoney } from './payroll-row-detail'
+import { PayrollSourceCell } from './payroll-source-cell'
 
-type Rule = { id: string; code: string; name: string; amount: string; active: boolean }
+const COLUMNS = [
+  ['work', 'Lương công'],
+  ['allowance', 'Phụ cấp'],
+  ['overtime', 'Tăng ca'],
+  ['bonus', 'Thưởng'],
+  ['adjustment', 'Điều chỉnh'],
+  ['deduction', 'Trừ'],
+  ['advance', 'Ứng'],
+] as const
+const GRID =
+  'grid grid-cols-6 items-center gap-x-3 px-4 py-2.5 xl:grid-cols-[minmax(0,1.6fr)_repeat(8,minmax(0,1fr))_2rem]'
+const AMOUNT = 'text-right tabular-nums'
+
+/** Điện thoại: tên, còn trả, nút ở dòng trên; các khoản nằm các dòng dưới. */
+function Row({
+  name,
+  columns,
+  payable,
+  action,
+  className,
+  renderValue,
+}: {
+  name: React.ReactNode
+  columns: ReturnType<typeof toPayrollColumns>
+  payable: number
+  action?: React.ReactNode
+  className?: string
+  renderValue?: (column: keyof PayrollColumns, label: string, text: string) => React.ReactNode
+}) {
+  return (
+    <div role="row" className={cn(GRID, className)}>
+      <div role="cell" className="col-span-3 xl:col-span-1">
+        {name}
+      </div>
+      {COLUMNS.map(([key, label]) => (
+        <div
+          key={key}
+          role="cell"
+          className={cn(AMOUNT, 'order-2 col-span-2 mt-1 text-xs xl:order-none xl:col-span-1 xl:mt-0 xl:text-sm')}
+        >
+          <span className="block text-muted-foreground xl:hidden">{label}</span>
+          {renderValue ? renderValue(key, label, signedMoney(columns[key])) : signedMoney(columns[key])}
+        </div>
+      ))}
+      <div role="cell" className={cn(AMOUNT, 'order-1 col-span-2 font-semibold xl:order-none xl:col-span-1')}>
+        {signedMoney(payable)}
+      </div>
+      <div role="cell" className="order-1 flex justify-end xl:order-none">
+        {action}
+      </div>
+    </div>
+  )
+}
+
 export function MonthlyPayroll({
   month,
   payroll,
@@ -25,8 +86,8 @@ export function MonthlyPayroll({
   violations,
   employees,
   rules,
+  adjustments,
   versions,
-  attendance,
   canEdit,
   canViewEmployees,
   canViewAttendance,
@@ -36,61 +97,23 @@ export function MonthlyPayroll({
   advances: { id: string; employeeId: string; paidOn: string; remaining: string }[]
   violations: { id: string; ruleAmountSnapshot?: string | null }[]
   employees: EmployeeOption[]
-  rules: Rule[]
+  rules: ViolationRule[]
+  adjustments: EditableAdjustment[]
   versions: { id: string; version: number; status: string; reopenReason: string | null; snapshot: unknown }[]
-  attendance: { id: string; employeeId: string; day: string; kind: string }[]
   canEdit: boolean
   canViewEmployees: boolean
   canViewAttendance: boolean
 }) {
   const finalized = 'status' in payroll,
     draft = finalized ? payroll.snapshot : payroll
-  const [popup, setPopup] = useState<'advance' | 'violation' | 'allowance' | 'reopen' | null>(null)
-  const [employeeId, setEmployee] = useState(employees[0]?.id ?? ''),
-    [day, setDay] = useState(`${month}-01`),
-    [amount, setAmount] = useState(''),
-    [description, setDescription] = useState(''),
-    [ruleId, setRuleId] = useState(rules.find((rule) => rule.active)?.id ?? ''),
-    [startMonth, setStartMonth] = useState(month)
-  const [attendanceId, setAttendanceId] = useState('')
-  const [error, setError] = useState(''),
-    [pending, transition] = useTransition()
+  const [open, setOpen] = useState<string | null>(null)
+  const [adjustment, setAdjustment] = useState<{ kind?: AdjustmentKind; employeeId?: string } | null>(null)
+  const [reopening, setReopening] = useState(false)
+  const [editing, setEditing] = useState<EditableAdjustment | null>(null)
+  const [confirming, setConfirming] = useState(false)
+  const [error, setError] = useState('')
+  const [pending, transition] = useTransition()
   const router = useRouter()
-  const openPopup = (kind: 'advance' | 'violation' | 'allowance' | 'reopen') => {
-    setEmployee(employees[0]?.id ?? '')
-    setDay(`${month}-01`)
-    setAmount('')
-    setDescription('')
-    setRuleId(rules.find((rule) => rule.active)?.id ?? '')
-    setStartMonth(month)
-    setAttendanceId('')
-    setError('')
-    setPopup(kind)
-  }
-  const submit = () =>
-    transition(async () => {
-      const result =
-        popup === 'advance'
-          ? await recordSalaryAdvanceAction({ employeeId, paidOn: day, amount, startMonth })
-          : popup === 'violation'
-            ? await recordViolationAction({
-                employeeId,
-                day,
-                ruleId,
-                attendanceId: attendanceId || null,
-                note: description,
-              })
-            : popup === 'allowance'
-              ? await recordAllowanceAction({ employeeId, day, amount, description })
-              : await reopenPayrollAction({ month, reason: description })
-      if (!result.ok) {
-        setError(result.error)
-        return
-      }
-      setPopup(null)
-      setError('')
-      router.refresh()
-    })
   const finalize = () =>
     transition(async () => {
       const result = await finalizePayrollAction(month)
@@ -98,30 +121,96 @@ export function MonthlyPayroll({
         setError(result.error)
         return
       }
+      setError('')
+      toast.success('Đã chốt kỳ')
       router.refresh()
     })
-  const money = (value: number) => `${value.toLocaleString('vi-VN')} đ`
+
+  const rows = draft.employees.map((employee) => ({ employee, columns: toPayrollColumns(employee.lines) }))
+  const totals = toPayrollColumns(draft.employees.flatMap((employee) => employee.lines))
+  const groupOf = (id: string) => employees.find((e) => e.id === id)?.group
+  const sections = [
+    ...EMPLOYEE_GROUPS,
+    // Bản chụp kỳ đã chốt có thể còn người không còn trong danh sách; không được để rơi khỏi bảng.
+    { value: 'other', label: 'Khác' },
+  ]
+    .map((group) => {
+      const members = rows.filter(({ employee }) => {
+        const value = groupOf(employee.employeeId)
+        return EMPLOYEE_GROUPS.some((g) => g.value === value) ? value === group.value : group.value === 'other'
+      })
+      return {
+        ...group,
+        members,
+        columns: toPayrollColumns(members.flatMap(({ employee }) => employee.lines)),
+        payable: members.reduce((sum, { employee }) => sum + employee.payable, 0),
+      }
+    })
+    .filter((section) => section.members.length > 0)
+  const [year, number] = month.split('-').map(Number)
+  const detail = rows.find((row) => row.employee.employeeId === open)
+  // Form mở từ popup chi tiết phải nằm trong popup đó, nếu không bấm vào form sẽ đóng popup.
+  const forms = (
+    <>
+      {adjustment && (
+        <AdjustmentDialog
+          month={month}
+          kind={adjustment.kind}
+          employeeId={adjustment.employeeId}
+          employees={employees}
+          rules={rules}
+          onClose={() => setAdjustment(null)}
+        />
+      )}
+      {editing && (
+        <AdjustmentDialog
+          month={month}
+          kind={editing.kind === 'bonus' ? 'bonus' : 'allowance'}
+          editing={editing}
+          employees={employees}
+          rules={rules}
+          onClose={() => setEditing(null)}
+        />
+      )}
+    </>
+  )
+
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <strong>{finalized ? `Đã chốt · phiên bản ${payroll.version}` : 'Bản nháp'}</strong>
-        <span>Tổng còn phải trả: {money(draft.total)}</span>
-        {canEdit &&
-          (finalized ? (
-            <Button variant="outline" onClick={() => openPopup('reopen')}>
-              Mở lại kỳ
-            </Button>
-          ) : (
-            <Button disabled={pending || draft.missing.length > 0 || draft.employees.length === 0} onClick={finalize}>
-              Chốt kỳ
-            </Button>
-          ))}
-      </div>
-      {draft.employees.length === 0 && (
-        <p className="text-sm text-muted-foreground">Chưa có nhân viên để tính lương.</p>
-      )}
+      <PageHeader
+        title="Bảng lương"
+        action={
+          canEdit ? (
+            <>
+              <Button variant="outline" disabled={employees.length === 0} onClick={() => setAdjustment({})}>
+                Ghi khoản khác
+              </Button>
+              {finalized ? (
+                <Button variant="outline" onClick={() => setReopening(true)}>
+                  Mở lại kỳ
+                </Button>
+              ) : (
+                <Button
+                  disabled={pending || draft.missing.length > 0 || draft.employees.length === 0}
+                  onClick={() => setConfirming(true)}
+                >
+                  Chốt kỳ
+                </Button>
+              )}
+            </>
+          ) : undefined
+        }
+      />
+      <SummaryStrip
+        items={[
+          { label: 'Còn phải trả', value: formatVND(draft.total), unit: '₫' },
+          { label: 'Nhân viên', value: String(draft.employees.length), unit: 'người' },
+          { label: 'Ứng thu hồi', value: formatVND(Math.abs(totals.advance)), unit: '₫' },
+          { label: 'Thiếu dữ liệu', value: String(draft.missing.length), unit: 'mục' },
+        ]}
+      />
       {draft.missing.length > 0 && (
-        <div className="rounded border border-destructive p-3">
+        <div className="rounded-2xl border border-destructive p-3 text-sm">
           <strong>Chưa thể chốt</strong>
           <ul className="list-disc pl-5">
             {draft.missing.map((item, i) => (
@@ -130,117 +219,123 @@ export function MonthlyPayroll({
           </ul>
         </div>
       )}
-      {error && <p className="text-destructive">{error}</p>}
-      <div className="flex flex-wrap gap-2">
-        {canEdit && (
-          <>
-            <Button variant="outline" disabled={employees.length === 0} onClick={() => openPopup('advance')}>
-              Ghi ứng lương
-            </Button>
-            <Button
-              variant="outline"
-              disabled={employees.length === 0 || !rules.some((rule) => rule.active)}
-              onClick={() => openPopup('violation')}
-            >
-              Ghi vi phạm
-            </Button>
-            <Button variant="outline" disabled={employees.length === 0} onClick={() => openPopup('allowance')}>
-              Ghi phụ cấp
-            </Button>
-          </>
-        )}
+      <div className="flex flex-wrap items-center gap-3">
+        <MonthSwitcher month={month} basePath="/hr/payroll" />
+        <span className="rounded-full border border-border/80 bg-muted px-3 py-1 text-xs font-medium">
+          {finalized ? `Đã chốt · phiên bản ${payroll.version}` : 'Bản nháp'}
+        </span>
       </div>
-      {canEdit && employees.length > 0 && !rules.some((rule) => rule.active) && (
-        <p className="text-sm text-muted-foreground">Chưa có quy chuẩn vi phạm đang sử dụng.</p>
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
       )}
-      {draft.employees.map((employee) => (
-        <details key={employee.employeeId} className="rounded-lg border p-3">
-          <summary className="cursor-pointer font-semibold">
-            {employee.fullName} · {money(employee.payable)}
-          </summary>
-          {canViewEmployees && (
-            <Link className="mt-2 inline-block text-sm underline" href={`/hr/${employee.employeeId}`}>
-              Hồ sơ và mức lương
-            </Link>
-          )}
-          <div className="overflow-x-auto">
-            <table className="mt-3 w-full text-left text-sm">
-              <thead>
-                <tr>
-                  <th>Nội dung</th>
-                  <th>Hiệu lực</th>
-                  <th>Thời lượng</th>
-                  <th>Số tiền</th>
-                </tr>
-              </thead>
-              <tbody>
-                {employee.lines.map((line, i) => (
-                  <tr key={i} className="border-t">
-                    <td className="py-2">
-                      {line.description}
-                      {line.kind === 'violation' &&
-                        line.sourceId &&
-                        (() => {
-                          const adjustment = violations.find((item) => item.id === line.sourceId)
-                          return adjustment?.ruleAmountSnapshot ? (
-                            <span className="block text-xs text-muted-foreground">
-                              Mức quy chuẩn đã ghi: {Number(adjustment.ruleAmountSnapshot).toLocaleString('vi-VN')} đ
-                            </span>
-                          ) : null
-                        })()}
-                      {line.sourceId && (
-                        <span className="block text-xs text-muted-foreground">
-                          Nguồn: {line.sourceId}{' '}
-                          {canViewAttendance &&
-                            ['shift', 'holiday', 'variance', 'overtime', 'paid_leave'].includes(line.kind) && (
-                              <Link className="underline" href={`/hr/attendance?month=${month}`}>
-                                Xem chấm công
-                              </Link>
-                            )}
-                        </span>
-                      )}
-                    </td>
-                    <td>{line.effectiveDate ?? '—'}</td>
-                    <td>{line.minutes != null ? `${line.minutes} phút` : '—'}</td>
-                    <td>{money(line.amount)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+      {rows.length === 0 ? (
+        <EmptyState title="Chưa có nhân viên để tính lương" />
+      ) : (
+        <div role="table" className="overflow-hidden rounded-2xl border border-border/80 bg-card text-sm">
+          <div role="row" className={cn(GRID, 'hidden text-[13px] text-muted-foreground xl:grid')}>
+            <div role="columnheader">Nhân viên</div>
+            {[...COLUMNS.map(([, label]) => label), 'Còn trả'].map((label) => (
+              <div key={label} role="columnheader" className="text-right">
+                {label}
+              </div>
+            ))}
+            <div role="columnheader" aria-label="Thao tác" />
           </div>
-          {advances
-            .filter((advance) => advance.employeeId === employee.employeeId)
-            .map((advance) => {
-              const recovered = employee.advanceRecoveries.find((item) => item.advanceId === advance.id)?.amount ?? 0
-              return (
-                <p key={advance.id} className="pt-2 text-sm">
-                  Ứng ngày {advance.paidOn}: đã thu {money(recovered)}, còn{' '}
-                  {money(Math.max(0, Number(advance.remaining) - recovered))}
-                </p>
-              )
-            })}
-        </details>
-      ))}
+          {sections.map((section) => (
+            <div key={section.value} role="rowgroup" aria-label={section.label}>
+              <div role="row" className="border-t border-border bg-muted px-4 py-2">
+                <div role="cell">
+                  <DepartmentHeading group={section.value} label={section.label} count={section.members.length} />
+                </div>
+              </div>
+              {section.members.map(({ employee, columns }) => (
+                <div key={employee.employeeId} role="rowgroup" className="border-t border-border/60">
+                  <Row
+                    columns={columns}
+                    payable={employee.payable}
+                    renderValue={(column, label, text) =>
+                      // Thưởng và điều chỉnh sửa trong popup: hai cột này không dẫn đi đâu.
+                      column === 'bonus' || column === 'adjustment' ? (
+                        text
+                      ) : (
+                        <PayrollSourceCell
+                          title={label}
+                          text={text}
+                          lines={employee.lines.filter((line) => payrollColumnOf(line.kind) === column)}
+                          employeeId={employee.employeeId}
+                          month={month}
+                          advances={advances}
+                          allowed={{
+                            employee: canViewEmployees,
+                            timesheet: canViewAttendance,
+                            overtime: canViewAttendance,
+                            leaves: canViewAttendance,
+                            violations: true,
+                            advances: true,
+                          }}
+                        />
+                      )
+                    }
+                    name={<span className="font-medium">{employee.fullName}</span>}
+                    action={
+                      canEdit && !finalized ? (
+                        <RowEditButton
+                          label={`Sửa lương ${employee.fullName}`}
+                          onClick={() => setOpen(employee.employeeId)}
+                        />
+                      ) : (
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={`Xem lương ${employee.fullName}`}
+                          title="Xem"
+                          onClick={() => setOpen(employee.employeeId)}
+                        >
+                          <Eye className="size-4" />
+                        </Button>
+                      )
+                    }
+                  />
+                </div>
+              ))}
+              <Row
+                className="border-t border-border/60 font-medium"
+                name={`Cộng ${section.label.toLowerCase()}`}
+                columns={section.columns}
+                payable={section.payable}
+              />
+            </div>
+          ))}
+          <Row
+            className="border-t border-border bg-muted/50 font-medium"
+            name="Tổng cộng"
+            columns={totals}
+            payable={draft.total}
+          />
+        </div>
+      )}
       {versions.length > 0 && (
-        <details className="rounded-lg border p-3">
-          <summary>Lịch sử phiên bản</summary>
+        <details className="rounded-2xl border border-border/80 p-3 text-sm">
+          <summary className="cursor-pointer">Lịch sử phiên bản</summary>
           {versions.map((version) => {
             const previous = version.snapshot as PayrollDraft
             return (
-              <details key={version.id} className="border-t py-2">
-                <summary>
+              <details key={version.id} className="border-t border-border/60 py-2">
+                <summary className="cursor-pointer">
                   Phiên bản {version.version}:{' '}
                   {version.status === 'finalized' ? 'Đã chốt' : `Đã mở lại — ${version.reopenReason ?? ''}`}
                 </summary>
                 {previous.employees.map((employee) => (
                   <div key={employee.employeeId} className="py-2">
                     <strong>
-                      {employee.fullName} · {money(employee.payable)}
+                      {employee.fullName} · {signedMoney(employee.payable)} ₫
                     </strong>
                     {employee.lines.map((line, index) => (
-                      <p key={index}>
-                        {line.description}: {money(line.amount)}{' '}
-                        {line.effectiveDate && `· hiệu lực ${line.effectiveDate}`}
+                      <p key={index} className="tabular-nums">
+                        {line.description}: {signedMoney(line.amount)} ₫
+                        {line.effectiveDate && `, mức hiệu lực ${formatDateVN(line.effectiveDate)}`}
                       </p>
                     ))}
                   </div>
@@ -250,121 +345,40 @@ export function MonthlyPayroll({
           })}
         </details>
       )}
-      {popup && (
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title={`Chốt kỳ lương tháng ${number}/${year}?`}
+        description="Số liệu của kỳ được giữ nguyên cho tới khi mở lại."
+        confirmLabel="Chốt kỳ"
+        onConfirm={finalize}
+      />
+      {detail ? (
         <FormDialog
           open
-          title={
-            {
-              advance: 'Ghi ứng lương',
-              violation: 'Ghi vi phạm',
-              allowance: 'Ghi phụ cấp',
-              reopen: 'Mở lại kỳ lương',
-            }[popup]
-          }
-          onOpenChange={(open) => {
-            if (!open) setPopup(null)
+          title={`${detail.employee.fullName} · tháng ${number}/${year}`}
+          onOpenChange={(value) => {
+            if (!value) setOpen(null)
           }}
-          size="sm"
         >
-          <div className="space-y-3">
-            {popup !== 'reopen' && (
-              <>
-                <div>
-                  <Label>Nhân viên</Label>
-                  <select
-                    aria-label="Nhân viên"
-                    className="w-full rounded border p-2"
-                    value={employeeId}
-                    onChange={(e) => {
-                      setEmployee(e.target.value)
-                      setAttendanceId('')
-                    }}
-                  >
-                    {employees.map((e) => (
-                      <option key={e.id} value={e.id}>
-                        {e.fullName}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <Label>Ngày phát sinh</Label>
-                  <Input
-                    type="date"
-                    value={day}
-                    onChange={(e) => {
-                      setDay(e.target.value)
-                      setAttendanceId('')
-                    }}
-                  />
-                </div>
-              </>
-            )}
-            {popup === 'violation' && (
-              <div>
-                <Label>Quy chuẩn</Label>
-                <select
-                  aria-label="Quy chuẩn"
-                  className="w-full rounded border p-2"
-                  value={ruleId}
-                  onChange={(e) => setRuleId(e.target.value)}
-                >
-                  {rules
-                    .filter((r) => r.active)
-                    .map((r) => (
-                      <option value={r.id} key={r.id}>
-                        {r.name} · {r.amount} đ
-                      </option>
-                    ))}
-                </select>
-              </div>
-            )}
-            {popup === 'violation' && (
-              <div>
-                <Label htmlFor="violation-attendance">Liên kết công thiếu (nếu có)</Label>
-                <select
-                  id="violation-attendance"
-                  className="w-full rounded border p-2"
-                  value={attendanceId}
-                  onChange={(event) => setAttendanceId(event.target.value)}
-                >
-                  <option value="">Không liên kết</option>
-                  {attendance
-                    .filter((record) => record.employeeId === employeeId && record.day === day)
-                    .map((record) => (
-                      <option key={record.id} value={record.id}>
-                        {record.day} · {ATTENDANCE_KIND_LABELS[record.kind] ?? record.kind}
-                      </option>
-                    ))}
-                </select>
-                <p className="text-xs text-muted-foreground">Công thiếu đã trừ theo phút sẽ không bị trừ lần hai.</p>
-              </div>
-            )}
-            {['advance', 'allowance'].includes(popup) && (
-              <div>
-                <Label>Số tiền</Label>
-                <Input type="number" min="0" value={amount} onChange={(e) => setAmount(e.target.value)} />
-              </div>
-            )}
-            {popup === 'advance' && (
-              <div>
-                <Label>Kỳ bắt đầu thu hồi</Label>
-                <Input type="month" value={startMonth} onChange={(e) => setStartMonth(e.target.value)} />
-              </div>
-            )}
-            {popup !== 'advance' && (
-              <div>
-                <Label>{popup === 'reopen' ? 'Lý do mở lại' : 'Nội dung'}</Label>
-                <Input value={description} onChange={(e) => setDescription(e.target.value)} />
-              </div>
-            )}
-            {error && <p className="text-destructive">{error}</p>}
-            <Button disabled={pending} onClick={submit}>
-              Lưu
-            </Button>
-          </div>
+          <PayrollRowDetail
+            month={month}
+            employee={detail.employee}
+            advances={advances}
+            violations={violations}
+            canViewEmployee={canViewEmployees}
+            canViewAttendance={canViewAttendance}
+            canRecordViolation={rules.some((rule) => rule.active)}
+            adjustments={canEdit && !finalized ? adjustments : []}
+            onEdit={setEditing}
+            onRecord={canEdit ? (kind) => setAdjustment({ kind, employeeId: detail.employee.employeeId }) : undefined}
+          />
+          {forms}
         </FormDialog>
+      ) : (
+        forms
       )}
+      {reopening && <ReopenDialog month={month} onClose={() => setReopening(false)} />}
     </div>
   )
 }

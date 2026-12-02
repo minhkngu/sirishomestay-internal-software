@@ -3,15 +3,27 @@
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { FormDialog } from '@/components/form-dialog'
+import { OptionSelect } from '@/components/option-select'
+import { DeleteButton } from '@/components/delete-button'
+import { RowActions, RowEditButton } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { formatDateVN } from '@/domain/dates'
-import { saveHolidayAction } from '@/modules/hr-attendance/actions'
-import { saveViolationRuleAction } from '@/modules/hr-payroll/actions'
+import { VIOLATION_PENALTY_LABELS } from '@/domain/hr-labels'
+import { deleteHolidayAction, saveHolidayAction } from '@/modules/hr-attendance/actions'
+import { deleteViolationRuleAction, saveViolationRuleAction } from '@/modules/hr-payroll/actions'
 import type { Holiday } from '@/modules/hr-attendance'
 
-type Rule = { id: string; code: string; name: string; amount: string; active: boolean }
+type Rule = {
+  id: string
+  name: string
+  note: string
+  penaltyType: string
+  amount: string
+  unit: string
+  active: boolean
+}
 export function HrSettings({ holidays, rules, canEdit }: { holidays: Holiday[]; rules: Rule[]; canEdit: boolean }) {
   const [popup, setPopup] = useState<'holiday' | 'rule' | null>(null),
     [editingRule, setEditingRule] = useState<Rule | null>(null),
@@ -19,8 +31,10 @@ export function HrSettings({ holidays, rules, canEdit }: { holidays: Holiday[]; 
   const [day, setDay] = useState(''),
     [name, setName] = useState(''),
     [multiplier, setMultiplier] = useState('3'),
-    [code, setCode] = useState(''),
+    [note, setNote] = useState(''),
     [amount, setAmount] = useState(''),
+    [penaltyType, setPenaltyType] = useState('level'),
+    [unit, setUnit] = useState('lần'),
     [error, setError] = useState(''),
     [pending, transition] = useTransition()
   const router = useRouter()
@@ -31,9 +45,11 @@ export function HrSettings({ holidays, rules, canEdit }: { holidays: Holiday[]; 
           ? await saveHolidayAction({ day, name, multiplier })
           : await saveViolationRuleAction({
               id: editingRule?.id,
-              code,
+              note,
               name,
-              amount,
+              penaltyType,
+              amount: penaltyType === 'level' ? amount : undefined,
+              unit: penaltyType === 'level' ? unit : undefined,
               active: editingRule?.active ?? true,
             })
       if (!result.ok) {
@@ -50,8 +66,10 @@ export function HrSettings({ holidays, rules, canEdit }: { holidays: Holiday[]; 
     setDay('')
     setName('')
     setMultiplier('3')
-    setCode('')
+    setNote('')
     setAmount('')
+    setPenaltyType('level')
+    setUnit('lần')
     setError('')
     setPopup(kind)
   }
@@ -82,20 +100,25 @@ export function HrSettings({ holidays, rules, canEdit }: { holidays: Holiday[]; 
                   </p>
                 </div>
                 {canEdit && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      setDay(holiday.day)
-                      setName(holiday.name)
-                      setMultiplier(String(Number(holiday.multiplier)))
-                      setEditingDay(true)
-                      setError('')
-                      setPopup('holiday')
-                    }}
-                  >
-                    Sửa
-                  </Button>
+                  <RowActions>
+                    <RowEditButton
+                      label={`Sửa ${holiday.name}`}
+                      onClick={() => {
+                        setDay(holiday.day)
+                        setName(holiday.name)
+                        setMultiplier(String(Number(holiday.multiplier)))
+                        setEditingDay(true)
+                        setError('')
+                        setPopup('holiday')
+                      }}
+                    />
+                    <DeleteButton
+                      label={`Xoá ${holiday.name}`}
+                      title="Xoá ngày lễ?"
+                      description={`${holiday.name}, ${formatDateVN(holiday.day)}`}
+                      action={() => deleteHolidayAction(holiday.day)}
+                    />
+                  </RowActions>
                 )}
               </div>
             ))}
@@ -123,24 +146,34 @@ export function HrSettings({ holidays, rules, canEdit }: { holidays: Holiday[]; 
                 <div>
                   <p className="font-medium">{rule.name}</p>
                   <p className="text-muted-foreground">
-                    {rule.code} · {Number(rule.amount).toLocaleString('vi-VN')} đ{!rule.active && ' · Ngừng sử dụng'}
+                    {VIOLATION_PENALTY_LABELS[rule.penaltyType]}
+                    {rule.penaltyType === 'level' && ` · ${Number(rule.amount).toLocaleString('vi-VN')} đ/${rule.unit}`}
+                    {!rule.active && ' · Ngừng sử dụng'}
                   </p>
+                  {rule.note && <p className="text-muted-foreground">{rule.note}</p>}
                 </div>
                 {canEdit && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      setEditingRule(rule)
-                      setCode(rule.code)
-                      setName(rule.name)
-                      setAmount(String(Number(rule.amount)))
-                      setError('')
-                      setPopup('rule')
-                    }}
-                  >
-                    Sửa
-                  </Button>
+                  <RowActions>
+                    <RowEditButton
+                      label={`Sửa ${rule.name}`}
+                      onClick={() => {
+                        setEditingRule(rule)
+                        setNote(rule.note)
+                        setName(rule.name)
+                        setPenaltyType(rule.penaltyType)
+                        setUnit(rule.unit)
+                        setAmount(rule.penaltyType === 'level' ? String(Number(rule.amount)) : '')
+                        setError('')
+                        setPopup('rule')
+                      }}
+                    />
+                    <DeleteButton
+                      label={`Xoá ${rule.name}`}
+                      title="Xoá quy chuẩn?"
+                      description="Quy chuẩn đã có vi phạm dùng sẽ chuyển sang ngừng sử dụng."
+                      action={() => deleteViolationRuleAction(rule.id)}
+                    />
+                  </RowActions>
                 )}
               </div>
             ))}
@@ -194,21 +227,46 @@ export function HrSettings({ holidays, rules, canEdit }: { holidays: Holiday[]; 
             ) : (
               <>
                 <div>
-                  <Label htmlFor="violation-code">Mã quy chuẩn</Label>
-                  <Input id="violation-code" value={code} onChange={(event) => setCode(event.target.value)} />
-                </div>
-                <div>
                   <Label htmlFor="violation-name">Tên quy chuẩn</Label>
                   <Input id="violation-name" value={name} onChange={(event) => setName(event.target.value)} />
                 </div>
                 <div>
-                  <Label htmlFor="violation-amount">Mức tiền (đồng)</Label>
-                  <Input
-                    id="violation-amount"
-                    inputMode="decimal"
-                    value={amount}
-                    onChange={(event) => setAmount(event.target.value)}
+                  <Label htmlFor="violation-penalty-type">Loại phạt</Label>
+                  <OptionSelect
+                    id="violation-penalty-type"
+                    ariaLabel="Loại phạt"
+                    value={penaltyType}
+                    onValueChange={setPenaltyType}
+                    options={Object.entries(VIOLATION_PENALTY_LABELS).map(([value, label]) => ({ value, label }))}
                   />
+                </div>
+                {penaltyType === 'level' ? (
+                  <>
+                    <div>
+                      <Label htmlFor="violation-unit">Đơn vị tính</Label>
+                      <Input
+                        id="violation-unit"
+                        placeholder="lần, khách, phòng…"
+                        value={unit}
+                        onChange={(event) => setUnit(event.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <Label htmlFor="violation-amount">Mức tiền một đơn vị (đồng)</Label>
+                      <Input
+                        id="violation-amount"
+                        inputMode="decimal"
+                        value={amount}
+                        onChange={(event) => setAmount(event.target.value)}
+                      />
+                    </div>
+                  </>
+                ) : (
+                  <p className="text-xs text-muted-foreground">Số tiền phạt được nhập khi ghi vi phạm.</p>
+                )}
+                <div>
+                  <Label htmlFor="violation-rule-note">Ghi chú</Label>
+                  <Input id="violation-rule-note" value={note} onChange={(event) => setNote(event.target.value)} />
                 </div>
               </>
             )}

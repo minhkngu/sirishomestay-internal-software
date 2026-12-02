@@ -1,0 +1,2 @@
+ALTER TABLE "hr_employment_terms" ADD COLUMN "monthly_days_off" integer;--> statement-breakpoint
+ALTER TABLE "hr_employment_terms" ADD CONSTRAINT "hr_terms_days_off_check" CHECK ("hr_employment_terms"."monthly_days_off" is null or "hr_employment_terms"."monthly_days_off" between 0 and 27);

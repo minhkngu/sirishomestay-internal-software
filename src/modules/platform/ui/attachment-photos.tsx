@@ -6,6 +6,7 @@ import { useState, useTransition } from 'react'
 import { RowDeleteButton } from '@/components/row-actions'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { cn } from '@/lib/utils'
 import { deleteFileAction } from '../server/files/actions'
 
 type Photo = { id: string; name?: string }
@@ -14,10 +15,13 @@ export function AttachmentPhotos({
   photos,
   readOnly = false,
   onDeleted,
+  compact = false,
 }: {
   photos: Photo[]
   readOnly?: boolean
   onDeleted?: () => void
+  /** Chỉ ảnh nhỏ bấm để phóng to, dùng trong ô bảng. */
+  compact?: boolean
 }) {
   const pathname = usePathname()
   const [toDelete, setToDelete] = useState<Photo | null>(null)
@@ -41,12 +45,12 @@ export function AttachmentPhotos({
         </p>
       )}
       {photos.length > 0 && (
-        <ul className="flex flex-wrap gap-3">
+        <ul className={cn('flex flex-wrap', compact ? 'gap-1.5' : 'gap-3')}>
           {photos.map((photo, index) => {
             const name = photo.name || `Ảnh ${index + 1}`
             const url = `/api/files/${photo.id}`
             return (
-              <li key={photo.id} className="w-24">
+              <li key={photo.id} className={compact ? 'w-10' : 'w-24'}>
                 <Dialog>
                   <DialogTrigger
                     aria-label={`Phóng to ${name}`}
@@ -62,14 +66,20 @@ export function AttachmentPhotos({
                     <img src={url} alt={name} className="mx-auto max-h-[75dvh] max-w-full rounded-md object-contain" />
                   </DialogContent>
                 </Dialog>
-                <div className="mt-1 flex items-center gap-1">
-                  <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={name}>
-                    {name}
-                  </span>
-                  {!readOnly && (
-                    <RowDeleteButton label={`Xoá ảnh ${name}`} disabled={pending} onClick={() => setToDelete(photo)} />
-                  )}
-                </div>
+                {!compact && (
+                  <div className="mt-1 flex items-center gap-1">
+                    <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={name}>
+                      {name}
+                    </span>
+                    {!readOnly && (
+                      <RowDeleteButton
+                        label={`Xoá ảnh ${name}`}
+                        disabled={pending}
+                        onClick={() => setToDelete(photo)}
+                      />
+                    )}
+                  </div>
+                )}
               </li>
             )
           })}

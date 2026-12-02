@@ -60,7 +60,8 @@ async function calculate(db: DB, month: string): Promise<PayrollDraft> {
     attendance,
     holidays,
     adjustments: adjustments.filter(
-      (a): a is typeof a & { kind: 'allowance' | 'violation' } => a.kind === 'allowance' || a.kind === 'violation',
+      (a): a is typeof a & { kind: 'allowance' | 'violation' | 'bonus' } =>
+        a.kind === 'allowance' || a.kind === 'violation' || a.kind === 'bonus',
     ),
     advances: advances.map((a) => ({
       ...a,

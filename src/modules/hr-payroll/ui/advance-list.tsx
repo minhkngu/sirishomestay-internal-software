@@ -1,0 +1,137 @@
+'use client'
+import { useState } from 'react'
+import { EmptyState } from '@/components/list/empty-state'
+import { MonthSwitcher } from '@/components/list/month-switcher'
+import { PageHeader } from '@/components/list/page-header'
+import { SummaryStrip } from '@/components/list/summary-strip'
+import { DeleteButton } from '@/components/delete-button'
+import { RowActions, RowEditButton } from '@/components/row-actions'
+import { Button } from '@/components/ui/button'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { formatDateVN } from '@/domain/dates'
+import { formatVND } from '@/domain/money'
+import { PAYMENT_METHOD_DISPLAY_LABELS } from '@/domain/payment-labels'
+import type { EmployeeOption } from '@/modules/hr'
+import { AttachmentPhotos } from '@/modules/platform/ui'
+import { deleteSalaryAdvanceAction } from '../actions'
+import { AdjustmentDialog } from './adjustment-dialog'
+
+type AdvanceRow = {
+  id: string
+  employeeId: string
+  paidOn: string
+  amount: number
+  method: string
+  receipts: { id: string; name: string }[]
+}
+
+export function AdvanceList({
+  month,
+  rows,
+  employees,
+  canEdit,
+}: {
+  month: string
+  rows: AdvanceRow[]
+  employees: EmployeeOption[]
+  canEdit: boolean
+}) {
+  const [adding, setAdding] = useState(false)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  // Lấy theo id để ảnh vừa thêm, xoá hiện ngay trong form sửa.
+  const editing = rows.find((row) => row.id === editingId)
+  const name = (id: string) => employees.find((employee) => employee.id === id)?.fullName ?? ''
+  return (
+    <div className="space-y-4">
+      <PageHeader
+        title="Ứng lương"
+        action={
+          canEdit ? (
+            <Button disabled={employees.length === 0} onClick={() => setAdding(true)}>
+              Ghi ứng lương
+            </Button>
+          ) : undefined
+        }
+      />
+      <SummaryStrip
+        items={[
+          { label: 'Ứng trong tháng', value: formatVND(rows.reduce((sum, r) => sum + r.amount, 0)), unit: '₫' },
+          { label: 'Nhân viên', value: String(new Set(rows.map((r) => r.employeeId)).size), unit: 'người' },
+          { label: 'Số khoản', value: String(rows.length), unit: 'khoản' },
+        ]}
+      />
+      <MonthSwitcher month={month} basePath="/hr/advances" />
+      {rows.length === 0 ? (
+        <EmptyState title="Chưa có khoản ứng nào trong tháng" />
+      ) : (
+        <div className="overflow-x-auto rounded-2xl border border-border/80 bg-card">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Ngày ứng</TableHead>
+                <TableHead>Nhân viên</TableHead>
+                <TableHead className="text-right">Số tiền</TableHead>
+                <TableHead>Hình thức chi</TableHead>
+                <TableHead>Biên nhận</TableHead>
+                {canEdit && <TableHead />}
+              </TableRow>
+            </TableHeader>
+            <TableBody className="tabular-nums">
+              {rows.map((row) => (
+                <TableRow key={row.id}>
+                  <TableCell>{formatDateVN(row.paidOn)}</TableCell>
+                  <TableCell className="font-medium">{name(row.employeeId)}</TableCell>
+                  <TableCell className="text-right font-semibold">{formatVND(row.amount)}</TableCell>
+                  <TableCell>{PAYMENT_METHOD_DISPLAY_LABELS[row.method]}</TableCell>
+                  <TableCell>
+                    {row.receipts.length > 0 ? <AttachmentPhotos photos={row.receipts} readOnly compact /> : '—'}
+                  </TableCell>
+                  {canEdit && (
+                    <TableCell className="text-right">
+                      <RowActions>
+                        <RowEditButton label="Sửa khoản ứng" onClick={() => setEditingId(row.id)} />
+                        <DeleteButton
+                          label="Xoá khoản ứng"
+                          title="Xoá khoản ứng này?"
+                          description={`${name(row.employeeId)}, ngày ${formatDateVN(row.paidOn)}, ${formatVND(row.amount)} ₫. Ảnh biên nhận cũng bị xoá.`}
+                          action={() => deleteSalaryAdvanceAction(row.id)}
+                        />
+                      </RowActions>
+                    </TableCell>
+                  )}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+      {editing && (
+        <AdjustmentDialog
+          month={month}
+          kind="advance"
+          editing={{
+            id: editing.id,
+            employeeId: editing.employeeId,
+            day: editing.paidOn,
+            amount: editing.amount,
+            note: '',
+            method: editing.method,
+          }}
+          receipts={editing.receipts}
+          employees={employees}
+          rules={[]}
+          onClose={() => setEditingId(null)}
+        />
+      )}
+      {adding && (
+        <AdjustmentDialog
+          month={month}
+          kind="advance"
+          employees={employees}
+          rules={[]}
+          onClose={() => setAdding(false)}
+        />
+      )}
+    </div>
+  )
+}

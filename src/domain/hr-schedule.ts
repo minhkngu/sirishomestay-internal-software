@@ -26,3 +26,18 @@ export function localDateTimeToIso(value: string): string {
   const [midnight] = dayBounds(match[1])
   return new Date(midnight.getTime() + (Number(match[2]) * 60 + Number(match[3])) * 60000).toISOString()
 }
+
+/** Ngược của `localDateTimeToIso`: giá trị cho ô datetime-local theo giờ Việt Nam. */
+export function isoToLocalDateTime(value: Date | string): string {
+  return new Intl.DateTimeFormat('sv-SE', {
+    timeZone: VN_TIME_ZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  })
+    .format(new Date(value))
+    .replace(' ', 'T')
+}

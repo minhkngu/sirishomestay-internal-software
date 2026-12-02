@@ -1,0 +1,2 @@
+ALTER TABLE "hr_violation_rules" ADD COLUMN "penalty_type" text DEFAULT 'level' NOT NULL;--> statement-breakpoint
+ALTER TABLE "hr_violation_rules" ADD CONSTRAINT "hr_violation_rules_penalty_type_check" CHECK ("hr_violation_rules"."penalty_type" in ('level','actual'));

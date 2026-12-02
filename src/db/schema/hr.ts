@@ -77,10 +77,17 @@ export const hrEmploymentTerms = pgTable(
     monthlySalary: numeric('monthly_salary', { precision: 16, scale: 2 }),
     overtimeRate: numeric('overtime_rate', { precision: 16, scale: 2 }),
     fixedAllowance: numeric('fixed_allowance', { precision: 16, scale: 2 }),
+    /** Diễn giải phụ cấp cố định (xăng xe, ăn trưa…). */
+    allowanceNote: text('allowance_note').notNull().default(''),
     weeklySchedule: jsonb('weekly_schedule').$type<WeeklySchedule>(),
+    /** Buồng phòng: số ngày được nghỉ mỗi tháng. Trống là mức cũ tính theo thứ nghỉ trong lịch tuần. */
+    monthlyDaysOff: integer('monthly_days_off'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex('hr_terms_employee_effective_unique').on(t.employeeId, t.effectiveDate)],
+  (t) => [
+    uniqueIndex('hr_terms_employee_effective_unique').on(t.employeeId, t.effectiveDate),
+    check('hr_terms_days_off_check', sql`${t.monthlyDaysOff} is null or ${t.monthlyDaysOff} between 0 and 27`),
+  ],
 ).enableRLS()
 
 export const hrHolidays = pgTable(
@@ -104,6 +111,8 @@ export const hrAttendance = pgTable(
     shiftId: uuid('shift_id').references(() => hrShifts.id),
     day: date('day').notNull(),
     kind: text('kind').notNull(),
+    /** Nghỉ không báo trước: buồng phòng tính 2 ngày nghỉ, CSKH phạt 2 ngày lương. */
+    noNotice: boolean('no_notice').notNull().default(false),
     paidMinutes: integer('paid_minutes'),
     plannedStart: timestamp('planned_start', { withTimezone: true }),
     plannedEnd: timestamp('planned_end', { withTimezone: true }),
@@ -128,6 +137,7 @@ export const hrAttendance = pgTable(
       'hr_attendance_kind_check',
       sql`${t.kind} in ('shift','unpaid_leave','paid_leave','overtime','holiday_work','variance')`,
     ),
+    check('hr_attendance_notice_check', sql`not ${t.noNotice} or ${t.kind} = 'unpaid_leave'`),
     check(
       'hr_attendance_actual_check',
       sql`${t.actualStart} is null or ${t.actualEnd} is null or ${t.actualEnd} > ${t.actualStart}`,
@@ -168,13 +178,21 @@ export const hrPayrollVersions = pgTable(
   ],
 ).enableRLS()
 
-export const hrViolationRules = pgTable('hr_violation_rules', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  code: text('code').notNull().unique(),
-  name: text('name').notNull(),
-  amount: numeric('amount', { precision: 16, scale: 2 }).notNull(),
-  active: boolean('active').notNull().default(true),
-}).enableRLS()
+export const hrViolationRules = pgTable(
+  'hr_violation_rules',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    name: text('name').notNull(),
+    /** level: phạt đúng `amount`; actual: nhập tiền khi ghi vi phạm, `amount` = 0. */
+    penaltyType: text('penalty_type').notNull().default('level'),
+    amount: numeric('amount', { precision: 16, scale: 2 }).notNull(),
+    /** Đơn vị đếm khi phạt theo mức: lần, khách, phòng… */
+    unit: text('unit').notNull().default('lần'),
+    note: text('note').notNull().default(''),
+    active: boolean('active').notNull().default(true),
+  },
+  (t) => [check('hr_violation_rules_penalty_type_check', sql`${t.penaltyType} in ('level','actual')`)],
+).enableRLS()
 export const hrAdjustments = pgTable(
   'hr_adjustments',
   {
@@ -186,6 +204,8 @@ export const hrAdjustments = pgTable(
     kind: text('kind').notNull(),
     amount: numeric('amount', { precision: 16, scale: 2 }).notNull(),
     description: text('description').notNull(),
+    /** Ghi chú người ghi nhập cho vi phạm; `description` là câu đã ghép để hiển thị. */
+    note: text('note').notNull().default(''),
     ruleId: uuid('rule_id').references(() => hrViolationRules.id),
     ruleAmountSnapshot: numeric('rule_amount_snapshot', { precision: 16, scale: 2 }),
     attendanceId: uuid('attendance_id').references(() => hrAttendance.id),
@@ -199,8 +219,9 @@ export const hrAdjustments = pgTable(
     uniqueIndex('hr_adjustments_attendance_unique')
       .on(t.attendanceId)
       .where(sql`${t.attendanceId} is not null`),
-    check('hr_adjustments_kind_check', sql`${t.kind} in ('allowance','violation')`),
-    check('hr_adjustments_amount_check', sql`${t.amount} >= 0`),
+    check('hr_adjustments_kind_check', sql`${t.kind} in ('allowance','violation','bonus')`),
+    // Chỉ khoản điều chỉnh (`allowance`) được âm, nghĩa là trừ.
+    check('hr_adjustments_amount_check', sql`${t.amount} >= 0 or ${t.kind} = 'allowance'`),
   ],
 ).enableRLS()
 export const hrSalaryAdvances = pgTable(
@@ -213,12 +234,17 @@ export const hrSalaryAdvances = pgTable(
     paidOn: date('paid_on').notNull(),
     amount: numeric('amount', { precision: 16, scale: 2 }).notNull(),
     startMonth: text('start_month').notNull(),
+    /** Hình thức chi: cash, transfer. Ảnh biên nhận lưu ở bảng `files` (advance_receipt). */
+    method: text('method').notNull().default('cash'),
     createdBy: uuid('created_by')
       .notNull()
       .references(() => userProfiles.id),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [check('hr_salary_advance_amount_check', sql`${t.amount} > 0`)],
+  (t) => [
+    check('hr_salary_advance_amount_check', sql`${t.amount} > 0`),
+    check('hr_salary_advance_method_check', sql`${t.method} in ('cash','transfer')`),
+  ],
 ).enableRLS()
 export const hrAdvanceRecoveries = pgTable(
   'hr_advance_recoveries',

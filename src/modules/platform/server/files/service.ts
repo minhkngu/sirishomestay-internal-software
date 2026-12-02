@@ -14,7 +14,15 @@ import {
 import { ForbiddenError, NotFoundError, ValidationError } from '@/domain/errors'
 import { recordAudit } from '../audit'
 import type { StorageAdapter } from '../storage/types'
-import { ALLOWED_TYPES, EXT, IMAGE_OWNERS, fileAccessPermission, resolveOwner, type OwnerType } from './owners'
+import {
+  ALLOWED_TYPES,
+  EXT,
+  FACILITYLESS_OWNERS,
+  IMAGE_OWNERS,
+  fileAccessPermission,
+  resolveOwner,
+  type OwnerType,
+} from './owners'
 
 export { fileAccessPermission }
 export type FileRow = typeof files.$inferSelect
@@ -33,7 +41,7 @@ export async function requestUpload(db: DB, ctx: AccessContext, storage: Storage
   assertCan(
     ctx,
     permission ?? fileAccessPermission(req.ownerType, req.meta),
-    req.ownerType === 'template' ? undefined : facilityKey(facilityId),
+    FACILITYLESS_OWNERS.includes(req.ownerType) ? undefined : facilityKey(facilityId),
   )
   if (locked) throw new ValidationError('Biên bản đã hoàn tất, không sửa được')
   const rule = ALLOWED_TYPES[req.ownerType]
@@ -94,7 +102,7 @@ async function loadFile(
   ;(view && ownerType !== 'tenant_document' ? assertCanView : assertCan)(
     ctx,
     permission,
-    ownerType === 'template' ? undefined : facilityKey(facilityId),
+    FACILITYLESS_OWNERS.includes(ownerType) ? undefined : facilityKey(facilityId),
   )
   if (!view && resolved?.locked) throw new ValidationError('Biên bản đã hoàn tất, không sửa được')
   if (ownerType === 'export' && !ctx.isAdmin) {
@@ -155,7 +163,7 @@ export async function listFiles(db: DB, ctx: AccessContext, ownerType: OwnerType
   ;(ownerType === 'tenant_document' ? assertCan : assertCanView)(
     ctx,
     permission ?? fileAccessPermission(ownerType),
-    ownerType === 'template' ? undefined : facilityKey(facilityId),
+    FACILITYLESS_OWNERS.includes(ownerType) ? undefined : facilityKey(facilityId),
   )
   return db
     .select()

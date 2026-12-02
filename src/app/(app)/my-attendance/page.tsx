@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { PageHeader } from '@/components/list/page-header'
 import { db } from '@/db/client'
 import { addMonths, formatDateVN, todayVN, VN_TIME_ZONE } from '@/domain/dates'
-import { ATTENDANCE_KIND_LABELS } from '@/domain/hr-labels'
+import { attendanceLabel } from '@/domain/hr-labels'
 import { getMyEmployee } from '@/modules/hr'
 import { listMyAttendanceMonth } from '@/modules/hr-attendance'
 import { getAccessContext } from '@/modules/platform'
@@ -55,7 +55,7 @@ export default async function MyAttendancePage({ searchParams }: { searchParams:
                   {records.map((row) => (
                     <tr className="border-t" key={row.id}>
                       <td className="p-3">{formatDateVN(row.day)}</td>
-                      <td>{ATTENDANCE_KIND_LABELS[row.kind] ?? row.kind}</td>
+                      <td>{attendanceLabel(row, employee.group)}</td>
                       <td>{time(row.actualStart)}</td>
                       <td>{time(row.actualEnd)}</td>
                       <td>{row.note || '—'}</td>

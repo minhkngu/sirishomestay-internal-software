@@ -1,0 +1,2 @@
+ALTER TABLE "hr_adjustments" DROP CONSTRAINT "hr_adjustments_kind_check";--> statement-breakpoint
+ALTER TABLE "hr_adjustments" ADD CONSTRAINT "hr_adjustments_kind_check" CHECK ("hr_adjustments"."kind" in ('allowance','violation','bonus'));
