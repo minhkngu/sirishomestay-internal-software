@@ -100,7 +100,7 @@ export function PurchaseList({
   const spent = shown.reduce((n, i) => n + i.summary.spent, 0)
   const missing = shown.reduce((n, i) => n + i.summary.remaining, 0)
   const unplaced = shown.filter((i) => i.status === 'received').length
-  const facilityName = (id: string) => facilities.find((f) => f.id === id)?.name ?? ''
+  const facilityName = (id: string | null) => (id ? (facilities.find((f) => f.id === id)?.name ?? '') : 'Mua chung')
 
   return (
     <div className="space-y-4">
@@ -227,7 +227,12 @@ export function PurchaseList({
                       <span>
                         · SL {i.quantity} {i.unit}
                       </span>
-                      <span className={cn('truncate rounded-full border px-1.5', facilityColor(i.facilityId))}>
+                      <span
+                        className={cn(
+                          'truncate rounded-full border px-1.5',
+                          i.facilityId ? facilityColor(i.facilityId) : 'border-border/70',
+                        )}
+                      >
                         {facilityName(i.facilityId)}
                       </span>
                       <span className="rounded-full border border-border/70 px-1.5">
@@ -341,6 +346,8 @@ export function PurchaseList({
       {quick?.kind === 'receive' && (
         <ReceiveDialog
           purchaseId={quick.item.id}
+          facilityId={quick.item.facilityId}
+          facilities={facilities}
           assetLabel={`${quick.item.code} · ${quick.item.name}`}
           trackingGroup={quick.item.trackingGroup}
           quantity={quick.item.quantity}

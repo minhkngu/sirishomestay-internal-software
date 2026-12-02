@@ -178,7 +178,7 @@ export async function updateAsset(
         .select({ id: purchases.id, facilityId: purchases.facilityId, trackingGroup: purchases.trackingGroup })
         .from(purchases)
         .where(eq(purchases.id, data.purchaseId))
-      if (!p || p.facilityId !== before.facilityId) {
+      if (!p || (p.facilityId && p.facilityId !== before.facilityId)) {
         throw new ValidationError('Lô mua hàng không tồn tại ở cơ sở này')
       }
       if (p.trackingGroup === 'stock') {

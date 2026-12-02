@@ -85,7 +85,7 @@ export function PurchaseDetailDialog({
 
   const { item, assets: batchAssets, unlinkedAssets, events } = detail
   const label = `${item.code} · ${item.name}`
-  const facilityName = facilities.find((f) => f.id === item.facilityId)?.name ?? ''
+  const facilityName = item.facilityId ? (facilities.find((f) => f.id === item.facilityId)?.name ?? '') : 'Mua chung'
   const s = item.summary
   const hasSpend = events.some((e) => e.type === 'deposit' || e.type === 'payment')
   const receivedEvent = events.find((e) => e.type === 'received')
@@ -337,7 +337,7 @@ export function PurchaseDetailDialog({
             name: item.name,
             brand: item.brand,
             model: item.model,
-            facilityId: item.facilityId,
+            facilityId: item.facilityId ?? '',
             quantity: item.quantity,
             expectedPrice: item.expectedPrice,
             note: detail.note,
@@ -364,6 +364,8 @@ export function PurchaseDetailDialog({
       {receiving && (
         <ReceiveDialog
           purchaseId={purchaseId}
+          facilityId={item.facilityId}
+          facilities={facilities}
           assetLabel={label}
           trackingGroup={item.trackingGroup}
           quantity={item.quantity}
@@ -381,7 +383,7 @@ export function PurchaseDetailDialog({
           assetLabel={label}
           trackingGroup={item.trackingGroup}
           unassignedAssets={unassignedAssets.map((a) => ({ id: a.id, code: a.code, name: a.name }))}
-          facilityId={item.facilityId}
+          facilityId={item.facilityId ?? facilities[0]?.id ?? ''}
           rooms={rooms}
           open
           onOpenChange={setAllocating}

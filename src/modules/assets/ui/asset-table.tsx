@@ -27,7 +27,7 @@ export type PurchaseRef = {
   id: string
   code: string
   name: string
-  facilityId: string
+  facilityId: string | null
 }
 
 export type AssetRow = {

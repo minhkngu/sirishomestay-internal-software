@@ -91,7 +91,7 @@ export function PurchaseFormDialog({
   const [name, setName] = useState(edit?.name ?? linkedAsset?.name ?? '')
   const [brand, setBrand] = useState(edit?.brand ?? linkedAsset?.brand ?? '')
   const [model, setModel] = useState(edit?.model ?? linkedAsset?.model ?? '')
-  const [facilityId, setFacilityId] = useState(edit?.facilityId ?? linkedAsset?.facilityId ?? facilities[0]?.id ?? '')
+  const [facilityId, setFacilityId] = useState(edit?.facilityId ?? linkedAsset?.facilityId ?? '')
   const [quantity, setQuantity] = useState(edit ? String(edit.quantity) : '1')
   const [price, setPrice] = useState(
     edit ? String(edit.expectedPrice) : linkedAsset ? String(linkedAsset.expectedPrice) : '',
@@ -161,7 +161,7 @@ export function PurchaseFormDialog({
         name,
         brand,
         model,
-        facilityId,
+        facilityId: facilityId || null,
         quantity: Number(quantity || 1),
         expectedPrice: Number(price || 0),
         note,
@@ -260,13 +260,16 @@ export function PurchaseFormDialog({
           </div>
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="pur-facility">Cơ sở</Label>
+          <Label htmlFor="pur-facility">Cơ sở (tuỳ chọn)</Label>
           <OptionSelect
             id="pur-facility"
-            value={facilityId}
-            onValueChange={setFacilityId}
+            value={facilityId || '__none__'}
+            onValueChange={(v) => setFacilityId(v === '__none__' ? '' : v)}
             disabled={!!edit || !!linkedAsset}
-            options={facilities.map((f) => ({ value: f.id, label: f.name }))}
+            options={[
+              { value: '__none__', label: 'Mua chung (chưa gắn cơ sở)' },
+              ...facilities.map((f) => ({ value: f.id, label: f.name })),
+            ]}
           />
         </div>
         {contactOptions && (
@@ -291,10 +294,7 @@ export function PurchaseFormDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Huỷ
           </Button>
-          <Button
-            disabled={pending || !facilityId || (edit || linkedAsset ? !name.trim() : !pickedModel)}
-            onClick={submit}
-          >
+          <Button disabled={pending || (edit || linkedAsset ? !name.trim() : !pickedModel)} onClick={submit}>
             {edit ? 'Lưu' : 'Tạo lô'}
           </Button>
         </div>

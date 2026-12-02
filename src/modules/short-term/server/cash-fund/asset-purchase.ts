@@ -14,7 +14,7 @@ const spendSchema = z
   .object({
     purchaseId: z.string().uuid().optional(),
     assetId: z.string().uuid().optional(),
-    facilityId: z.string().uuid(),
+    facilityId: z.string().uuid().nullable().optional(),
     purchaseKind: z.enum(['deposit', 'payment']),
     amount: z.number().int().positive('Số tiền phải lớn hơn 0'),
     occurredOn: isoDate,
@@ -42,7 +42,7 @@ export async function recordAssetPurchaseCash(
   input: unknown,
 ): Promise<AssetPurchaseCashRow> {
   const data = parseInput(spendSchema, input)
-  assertCan(ctx, 'assets', data.facilityId)
+  assertCan(ctx, 'assets', data.facilityId ?? undefined)
   return db.transaction(async (tx) => {
     const [found] = await tx
       .select({ id: shortTermCashCategories.id })
@@ -62,7 +62,7 @@ export async function recordAssetPurchaseCash(
         kind: 'cash_out',
         amount: data.amount,
         occurredOn: data.occurredOn,
-        facilityId: data.facilityId,
+        facilityId: data.facilityId ?? null,
         categoryId,
         note: noteOf(data.assetLabel, data.note),
         purchaseId: data.purchaseId ?? null,
@@ -75,7 +75,7 @@ export async function recordAssetPurchaseCash(
       action: 'create',
       entity: 'short_term_cash_transaction',
       entityId: row.id,
-      facilityId: data.facilityId,
+      facilityId: data.facilityId ?? undefined,
       summary: `Chi mua hàng ${data.purchaseKind === 'deposit' ? '(đặt cọc)' : '(thanh toán)'}: ${data.assetLabel}`,
       after: row,
     })

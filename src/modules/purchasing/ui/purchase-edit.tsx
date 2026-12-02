@@ -45,7 +45,7 @@ export function PurchaseEditDialog({
         name: item.name,
         brand: item.brand,
         model: item.model,
-        facilityId: item.facilityId,
+        facilityId: item.facilityId ?? '',
         quantity: item.quantity,
         expectedPrice: item.expectedPrice,
         note: detail.data.note,

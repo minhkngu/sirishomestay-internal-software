@@ -11,9 +11,7 @@ export const purchases = pgTable(
   {
     id: uuid('id').primaryKey().defaultRandom(),
     code: text('code').notNull().unique(),
-    facilityId: uuid('facility_id')
-      .notNull()
-      .references(() => facilities.id),
+    facilityId: uuid('facility_id').references(() => facilities.id),
     modelId: uuid('model_id').references(() => assetModels.id, { onDelete: 'set null' }),
     categoryId: uuid('category_id').references(() => assetCategories.id, { onDelete: 'set null' }),
     name: text('name').notNull(),

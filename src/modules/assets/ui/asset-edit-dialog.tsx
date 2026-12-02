@@ -33,7 +33,7 @@ export function AssetEditDialog({
   const [pending, start] = useTransition()
   const [error, setError] = useState<string | null>(null)
   const assetCategories = categories.filter((c) => c.isActive || c.id === asset.categoryId)
-  const facPurchases = purchases.filter((p) => p.facilityId === asset.facilityId)
+  const facPurchases = purchases.filter((p) => !p.facilityId || p.facilityId === asset.facilityId)
   const [v, setV] = useState({
     code: asset.code,
     name: asset.name,

@@ -32,7 +32,7 @@ export function AssetsPageClient({
   stock: StockRow[]
   categories: AssetCategoryRow[]
   models: AssetModelItem[]
-  purchases?: { id: string; code: string; name: string; facilityId: string }[]
+  purchases?: { id: string; code: string; name: string; facilityId: string | null }[]
   deletableAssetIds: string[]
   deletableStockIds: string[]
   rooms: { id: string; code: string; facilityId: string }[]

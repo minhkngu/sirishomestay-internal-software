@@ -7,7 +7,7 @@ export const createPurchaseSchema = z
   .object({
     modelId: z.string().uuid().optional(),
     assetId: z.string().uuid().optional(),
-    facilityId: z.string().uuid('Chọn cơ sở'),
+    facilityId: z.string().uuid('Chọn cơ sở').nullable().optional(),
     categoryId: z.string().uuid().optional(),
     name: z.string().trim().optional(),
     brand: z.string().trim().default(''),
@@ -42,6 +42,7 @@ export const patchSpendSchema = spendSchema.omit({ purchaseId: true })
 
 export const receiveSchema = z.object({
   purchaseId: z.string().uuid(),
+  facilityId: z.string().uuid('Chọn cơ sở nhận hàng').optional(),
   receivedOn: isoDate,
   receivedBy: z.string().uuid().optional(),
   note: z.string().trim().default(''),

@@ -1,4 +1,4 @@
-import { and, desc, eq, ilike, inArray, like, or, sql, type SQL } from 'drizzle-orm'
+import { and, desc, eq, ilike, inArray, isNull, like, or, sql, type SQL } from 'drizzle-orm'
 import { assetCategories, assetModels, assets, facilities, purchaseEvents, purchases } from '@/db'
 import type { DB } from '@/db/client'
 import {
@@ -54,7 +54,7 @@ import {
 export type PurchaseItem = {
   id: string
   code: string
-  facilityId: string
+  facilityId: string | null
   modelId: string | null
   categoryId: string | null
   categoryName: string
@@ -100,7 +100,7 @@ const labelOf = (p: { code: string; name: string }) => `${p.code} · ${p.name}`
 async function loadPurchase(tx: Pick<DB, 'select'>, ctx: AccessContext, purchaseId: string, view = false) {
   const [row] = await tx.select().from(purchases).where(eq(purchases.id, purchaseId))
   if (!row) throw new NotFoundError()
-  ;(view ? assertCanView : assertCan)(ctx, 'assets', row.facilityId)
+  ;(view ? assertCanView : assertCan)(ctx, 'assets', row.facilityId ?? undefined)
   return row
 }
 
@@ -142,9 +142,12 @@ async function addEvent(
 /** Tạo lô mua hàng 1-N: chọn từ mẫu chuẩn, gắn tài sản lẻ sẵn có, hoặc nhập tên thủ công. */
 export async function createPurchase(db: DB, ctx: AccessContext, input: unknown): Promise<{ purchaseId: string }> {
   const data = parseInput(createPurchaseSchema, input)
-  assertCan(ctx, 'assets', data.facilityId)
+  assertCan(ctx, 'assets', data.facilityId ?? undefined)
   return db.transaction(async (tx) => {
-    await tx.select({ id: facilities.id }).from(facilities).where(eq(facilities.id, data.facilityId)).for('update')
+    let facilityId = data.facilityId ?? null
+    if (facilityId) {
+      await tx.select({ id: facilities.id }).from(facilities).where(eq(facilities.id, facilityId)).for('update')
+    }
     let name = data.name?.trim() ?? ''
     let brand = data.brand
     let model = data.model
@@ -157,7 +160,8 @@ export async function createPurchase(db: DB, ctx: AccessContext, input: unknown)
       const [found] = await tx.select().from(assets).where(eq(assets.id, data.assetId))
       if (!found) throw new NotFoundError()
       assertCan(ctx, 'assets', found.facilityId)
-      if (found.facilityId !== data.facilityId) throw new ValidationError('Tài sản không thuộc cơ sở đã chọn')
+      if (facilityId && found.facilityId !== facilityId) throw new ValidationError('Tài sản không thuộc cơ sở đã chọn')
+      if (!facilityId) facilityId = found.facilityId
       if (found.purchaseId) throw new ValidationError('Tài sản này đã gắn lô mua hàng')
       linkedAsset = found
       if (!name) name = found.name
@@ -197,7 +201,7 @@ export async function createPurchase(db: DB, ctx: AccessContext, input: unknown)
       .insert(purchases)
       .values({
         code: await nextCode(tx),
-        facilityId: data.facilityId,
+        facilityId,
         modelId: data.modelId ?? linkedAsset?.modelId ?? null,
         categoryId,
         name,
@@ -230,7 +234,7 @@ export async function createPurchase(db: DB, ctx: AccessContext, input: unknown)
       action: 'create',
       entity: 'purchase',
       entityId: created.id,
-      facilityId: data.facilityId,
+      facilityId: facilityId ?? undefined,
       summary: `Tạo lô mua hàng ${created.code} — ${created.name} (SL ${created.quantity})`,
       after: created,
     })
@@ -349,7 +353,9 @@ export async function receivePurchase(db: DB, ctx: AccessContext, input: unknown
   await db.transaction(async (tx) => {
     const [locked] = await tx.select().from(purchases).where(eq(purchases.id, data.purchaseId)).for('update')
     if (!locked) throw new NotFoundError()
-    assertCan(ctx, 'assets', locked.facilityId)
+    const targetFacilityId = locked.facilityId ?? data.facilityId
+    if (!targetFacilityId) throw new ValidationError('Chọn cơ sở nhận hàng')
+    assertCan(ctx, 'assets', targetFacilityId)
     if (locked.state !== 'ordered') throw new ValidationError('Lô hàng đã nhập kho')
 
     const receiver = data.receivedBy ?? ctx.userId
@@ -366,7 +372,7 @@ export async function receivePurchase(db: DB, ctx: AccessContext, input: unknown
         ? await tx.select({ unit: assetModels.unit }).from(assetModels).where(eq(assetModels.id, locked.modelId))
         : []
       const stockRes = await receiveStockFromPurchaseInTransaction(tx as unknown as DB, ctx, {
-        facilityId: locked.facilityId,
+        facilityId: targetFacilityId,
         modelId: locked.modelId,
         categoryId: locked.categoryId,
         name: locked.name,
@@ -387,7 +393,7 @@ export async function receivePurchase(db: DB, ctx: AccessContext, input: unknown
               .where(eq(assetCategories.id, locked.categoryId))
           : []
         await createAssetsBatchInTransaction(tx as unknown as DB, ctx, {
-          facilityId: locked.facilityId,
+          facilityId: targetFacilityId,
           quantity: toCreate,
           codePrefix: cat?.codePrefix || locked.code,
           name: locked.name,
@@ -404,7 +410,14 @@ export async function receivePurchase(db: DB, ctx: AccessContext, input: unknown
 
     await tx
       .update(purchases)
-      .set({ state: 'received', receivedOn: data.receivedOn, receivedBy: receiver, stockItemId, updatedAt: new Date() })
+      .set({
+        facilityId: targetFacilityId,
+        state: 'received',
+        receivedOn: data.receivedOn,
+        receivedBy: receiver,
+        stockItemId,
+        updatedAt: new Date(),
+      })
       .where(eq(purchases.id, locked.id))
 
     await addEvent(tx, {
@@ -418,7 +431,7 @@ export async function receivePurchase(db: DB, ctx: AccessContext, input: unknown
       action: 'update',
       entity: 'purchase',
       entityId: locked.id,
-      facilityId: locked.facilityId,
+      facilityId: targetFacilityId,
       summary: `Nhập kho ${labelOf(locked)} (SL ${locked.quantity})`,
     })
   })
@@ -463,7 +476,13 @@ export async function listPurchases(db: DB, ctx: AccessContext, filter: unknown 
   const f = parseInput(purchaseFilterSchema, filter)
   const scope = facilityScope(ctx)
   const conds: (SQL | undefined)[] = []
-  if (scope !== 'all') conds.push(scope.length ? inArray(purchases.facilityId, scope) : sql`false`)
+  if (scope !== 'all') {
+    conds.push(
+      scope.length
+        ? or(isNull(purchases.facilityId), inArray(purchases.facilityId, scope))
+        : isNull(purchases.facilityId),
+    )
+  }
   if (f.facilityId) conds.push(eq(purchases.facilityId, f.facilityId))
   if (f.group) conds.push(eq(purchases.trackingGroup, f.group))
   if (f.q) {
@@ -544,7 +563,9 @@ export async function listPurchases(db: DB, ctx: AccessContext, filter: unknown 
 
 export async function getPurchaseDetail(db: DB, ctx: AccessContext, purchaseId: string): Promise<PurchaseDetailData> {
   const p = await loadPurchase(db, ctx, purchaseId, true)
-  const item = (await listPurchases(db, ctx, { facilityId: p.facilityId })).find((i) => i.id === purchaseId)
+  const item = (await listPurchases(db, ctx, p.facilityId ? { facilityId: p.facilityId } : {})).find(
+    (i) => i.id === purchaseId,
+  )
   if (!item) throw new NotFoundError()
   const [evs, batchAssets, facAssets] = await Promise.all([
     db
@@ -553,8 +574,8 @@ export async function getPurchaseDetail(db: DB, ctx: AccessContext, purchaseId: 
       .where(eq(purchaseEvents.purchaseId, purchaseId))
       .orderBy(desc(purchaseEvents.occurredOn), desc(purchaseEvents.createdAt)),
     listAssetsByPurchase(db, ctx, purchaseId),
-    p.trackingGroup !== 'stock' && can(ctx, 'assets', p.facilityId)
-      ? listAssets(db, ctx, { facilityId: p.facilityId })
+    p.trackingGroup !== 'stock' && can(ctx, 'assets', p.facilityId ?? undefined)
+      ? listAssets(db, ctx, p.facilityId ? { facilityId: p.facilityId } : {})
       : Promise.resolve([]),
   ])
   const names = await userNamesByIds(db, ctx, [...new Set(evs.map((e) => e.actorId))])
@@ -594,7 +615,7 @@ export async function getPurchaseForAsset(
 export async function deletePurchase(db: DB, ctx: AccessContext, purchaseId: string): Promise<void> {
   await db.transaction(async (tx) => {
     const p = await loadPurchase(tx, ctx, purchaseId)
-    assertCanDelete(ctx, 'assets', p.facilityId)
+    assertCanDelete(ctx, 'assets', p.facilityId ?? undefined)
     if (p.state === 'received') throw new ValidationError('Lô hàng đã nhập kho, không xoá được')
     const [spent] = await tx
       .select({ id: purchaseEvents.id })
@@ -613,7 +634,7 @@ export async function deletePurchase(db: DB, ctx: AccessContext, purchaseId: str
       action: 'delete',
       entity: 'purchase',
       entityId: purchaseId,
-      facilityId: p.facilityId,
+      facilityId: p.facilityId ?? undefined,
       summary: `Xoá lô mua hàng ${p.code} — ${p.name}`,
       before: p,
     })
@@ -627,7 +648,7 @@ registerContactEntityResolver('asset_purchase', async (db, ids, ctx) => {
     .where(inArray(purchases.id, ids))
   return new Map(
     rows
-      .filter((r) => canView(ctx, 'assets', r.facilityId))
+      .filter((r) => canView(ctx, 'assets', r.facilityId ?? undefined))
       .map((r) => [r.id, { title: r.name, sub: r.code, href: `/purchasing?open=${r.id}` }]),
   )
 })

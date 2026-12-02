@@ -46,7 +46,7 @@ export type CashIncidentOption = {
 export type CashPurchaseOption = {
   purchaseId: string
   label: string
-  facilityId: string
+  facilityId: string | null
   roomId: string | null
   remaining: number
 }
@@ -447,7 +447,7 @@ export function TransactionDialog({
                         options={purchases.map((p) => ({
                           id: p.purchaseId,
                           label: p.label,
-                          facilityId: p.facilityId,
+                          facilityId: p.facilityId ?? '',
                           roomId: p.roomId,
                           hint: p.remaining > 0 ? `Còn thiếu ${formatVND(p.remaining)}đ` : undefined,
                         }))}
