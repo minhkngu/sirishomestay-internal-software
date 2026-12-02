@@ -21,12 +21,14 @@ export function AssetEditDialog({
   categories = [],
   purchases = [],
   onClose,
+  onMove,
   onOpenPurchase,
 }: {
   asset: AssetRow
   categories?: AssetCategoryRow[]
   purchases?: PurchaseRef[]
   onClose: () => void
+  onMove?: (asset: AssetRow) => void
   onOpenPurchase?: (asset: AssetRow) => void
 }) {
   const router = useRouter()
@@ -186,22 +188,33 @@ export function AssetEditDialog({
           )}
         </div>
         <DialogFooter className="items-center sm:justify-between">
-          {onOpenPurchase ? (
-            <button
-              type="button"
-              onClick={() => onOpenPurchase({ ...asset, purchaseId: v.purchaseId || null })}
-              className="text-sm font-medium text-primary hover:underline"
-            >
-              {v.purchaseId ? 'Xem chi tiết lô mua' : 'Tạo đơn mua hàng'}
-            </button>
-          ) : (
-            <Link
-              href={asset.purchaseId ? `/purchasing?open=${asset.purchaseId}` : `/purchasing?newAssetId=${asset.id}`}
-              className="text-sm font-medium text-primary hover:underline"
-            >
-              {asset.purchaseId ? 'Xem đơn mua hàng' : 'Tạo đơn mua hàng'}
-            </Link>
-          )}
+          <div className="flex flex-wrap items-center gap-3">
+            {onMove && (
+              <button
+                type="button"
+                onClick={() => onMove(asset)}
+                className="text-sm font-medium text-primary hover:underline"
+              >
+                {asset.locationKind === 'unassigned' ? 'Phân bổ' : 'Đổi vị trí'}
+              </button>
+            )}
+            {onOpenPurchase ? (
+              <button
+                type="button"
+                onClick={() => onOpenPurchase({ ...asset, purchaseId: v.purchaseId || null })}
+                className="text-sm font-medium text-primary hover:underline"
+              >
+                {v.purchaseId ? 'Xem chi tiết lô mua' : 'Tạo đơn mua hàng'}
+              </button>
+            ) : (
+              <Link
+                href={asset.purchaseId ? `/purchasing?open=${asset.purchaseId}` : `/purchasing?newAssetId=${asset.id}`}
+                className="text-sm font-medium text-primary hover:underline"
+              >
+                {asset.purchaseId ? 'Xem đơn mua hàng' : 'Tạo đơn mua hàng'}
+              </Link>
+            )}
+          </div>
           <div className="flex gap-2">
             <Button variant="outline" onClick={onClose}>
               Huỷ

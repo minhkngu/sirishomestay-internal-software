@@ -8,7 +8,7 @@ import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Pager } from '@/components/list/pager'
 import { usePager } from '@/components/list/use-list-params'
-import { RowDeleteButton, RowEditButton } from '@/components/row-actions'
+import { RowDeleteButton, RowEditButton, RowPrimaryButton } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -102,6 +102,7 @@ export function AssetTable({
   const [state, setState] = useState('')
   const [checked, setChecked] = useState<string[]>([])
   const [moving, setMoving] = useState(false)
+  const [movingSingle, setMovingSingle] = useState<AssetRow | null>(null)
 
   const filterCategories = useMemo(() => categories.filter((c) => c.isActive), [categories])
 
@@ -260,7 +261,7 @@ export function AssetTable({
                 <th className="px-3 py-2.5">Vị trí</th>
                 <th className="px-3 py-2.5">Tình trạng</th>
                 <th className="px-3 py-2.5 text-right">Giá trị</th>
-                <th className="w-24 px-3 py-2.5" />
+                <th className="w-40 px-3 py-2.5" />
               </tr>
             </thead>
             <tbody>
@@ -318,7 +319,12 @@ export function AssetTable({
                     <td className="col-start-3 row-start-1 text-right font-medium tabular-nums lg:col-auto lg:row-auto lg:px-3 lg:py-3">
                       {formatVND(a.value)}
                     </td>
-                    <td className="col-span-3 col-start-1 flex justify-end gap-1 lg:col-auto lg:table-cell lg:px-3 lg:py-3 lg:text-right">
+                    <td className="col-span-3 col-start-1 flex items-center justify-end gap-1 whitespace-nowrap lg:col-auto lg:table-cell lg:px-3 lg:py-3 lg:text-right">
+                      {a.status !== 'disposed' && (
+                        <RowPrimaryButton onClick={() => setMovingSingle(a)}>
+                          {a.locationKind === 'unassigned' ? 'Phân bổ' : 'Đổi vị trí'}
+                        </RowPrimaryButton>
+                      )}
                       <RowEditButton label={`Sửa ${a.code}`} onClick={() => setEditing(a)} />
                       {deletableIds.includes(a.id) && (
                         <RowDeleteButton label={`Xoá ${a.code}`} onClick={() => setDeleting(a)} />
@@ -347,6 +353,14 @@ export function AssetTable({
           categories={categories}
           purchases={purchases}
           onClose={() => setEditing(null)}
+          onMove={
+            editing.status !== 'disposed'
+              ? (a) => {
+                  setEditing(null)
+                  setMovingSingle(a)
+                }
+              : undefined
+          }
           onOpenPurchase={
             onOpenPurchase
               ? (a) => {
@@ -373,6 +387,18 @@ export function AssetTable({
           router.refresh()
         }}
       />
+      {movingSingle && facilities.some((f) => f.id === movingSingle.facilityId) && (
+        <MoveDialog
+          facility={facilities.find((f) => f.id === movingSingle.facilityId)!}
+          count={1}
+          assetIds={[movingSingle.id]}
+          onCancel={() => setMovingSingle(null)}
+          onDone={() => {
+            setMovingSingle(null)
+            router.refresh()
+          }}
+        />
+      )}
       {moving && oneFacility && (
         <MoveDialog
           facility={facilities.find((f) => f.id === chosen[0].facilityId)!}
