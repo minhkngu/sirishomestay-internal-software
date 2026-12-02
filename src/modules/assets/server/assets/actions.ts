@@ -10,6 +10,7 @@ import {
   createAsset,
   deleteAsset,
   moveAssets,
+  replaceAsset,
   setAssetStatus,
   updateAsset,
   type AssetStatus,
@@ -56,5 +57,13 @@ export async function deleteAssetAction(id: string) {
     await deleteAsset(db, ctx, id)
     refresh()
     return {}
+  })
+}
+export async function replaceAssetAction(oldAssetId: string, input: unknown) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    const res = await replaceAsset(db, ctx, oldAssetId, input)
+    refresh()
+    return { newAssetId: res.newAsset.id }
   })
 }

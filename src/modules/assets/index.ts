@@ -1,19 +1,24 @@
 // Cổng phía server của module assets: chỉ những gì nơi ngoài module đang dùng.
 export {
   listAssets,
+  listAssetsByPurchase,
   listPurchasedAssetIds,
   getAssetPurchaseInfo,
   getAsset,
+  getAssetReplacementHistory,
   assetHistory,
   assetLocationLabel,
   listContractAssetOptions,
   createAsset,
   updateAsset,
   createAssetInTransaction,
+  createAssetsBatchInTransaction,
   moveAssetsInTransaction,
+  replaceAsset,
   setAssetStatusInTransaction,
   deleteAsset,
   deleteAssetInTransaction,
+  type Asset,
 } from './server/assets/service'
 export {
   listAssetCategories,
@@ -30,4 +35,4 @@ export {
   type AssetModel,
   type AssetModelRow,
 } from './server/models/service'
-export { listStock } from './server/stock/service'
+export { listStock, receiveStockFromPurchaseInTransaction } from './server/stock/service'

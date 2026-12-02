@@ -1,7 +1,17 @@
-import { and, asc, desc, eq, ilike, inArray, ne } from 'drizzle-orm'
+import { and, asc, desc, eq, ilike, inArray, like, ne } from 'drizzle-orm'
 import { ASSET_CONDITION } from '@/domain/asset-labels'
 import { z } from 'zod'
-import { assetMoves, assetPurchases, assets, facilities, handoverItems, handovers, rooms } from '@/db'
+import {
+  assetCategories,
+  assetModels,
+  assetMoves,
+  assetPurchases,
+  assets,
+  facilities,
+  handoverItems,
+  handovers,
+  rooms,
+} from '@/db'
 import type { DB } from '@/db/client'
 import { assertCan, assertCanDelete, can, facilityScope, type AccessContext, assertCanView } from '@/domain/access'
 import { NotFoundError, ValidationError } from '@/domain/errors'
@@ -17,14 +27,54 @@ export type { AssetStatus } from '@/domain/statuses'
 const createInput = z.object({
   code: z.string().trim().min(1, 'Nhập mã tài sản'),
   name: z.string().trim().min(1, 'Nhập tên tài sản'),
+  brand: z.string().trim().default(''),
   model: z.string().trim().default(''),
   category: z.string().trim().default(''),
+  categoryId: z.string().uuid().nullable().optional(),
+  modelId: z.string().uuid().nullable().optional(),
+  locationNote: z.string().trim().default(''),
+  purchaseId: z.string().uuid().nullable().optional(),
   value: z.number().int().min(0, 'Giá trị không hợp lệ').default(0),
   condition: z.string().trim().default(ASSET_CONDITION.good),
   facilityId: z.string().uuid(),
   location: z.object({ kind: z.enum(['room', 'common', 'warehouse', 'unassigned']), id: z.string().uuid() }),
 })
-const updateInput = createInput.omit({ facilityId: true, location: true }).partial()
+const updateInput = createInput.omit({ facilityId: true, location: true, purchaseId: true }).partial()
+
+async function resolveModelFields(
+  tx: Pick<DB, 'select'>,
+  data: { categoryId?: string | null; modelId?: string | null; category?: string; brand?: string; model?: string },
+) {
+  let categoryId = data.categoryId ?? null
+  let category = data.category ?? ''
+  let brand = data.brand ?? ''
+  let model = data.model ?? ''
+  if (data.modelId) {
+    const [m] = await tx
+      .select({
+        categoryId: assetModels.categoryId,
+        brand: assetModels.brand,
+        model: assetModels.model,
+        catName: assetCategories.name,
+      })
+      .from(assetModels)
+      .innerJoin(assetCategories, eq(assetCategories.id, assetModels.categoryId))
+      .where(eq(assetModels.id, data.modelId))
+    if (!m) throw new ValidationError('Mẫu chuẩn không tồn tại')
+    categoryId = m.categoryId
+    if (!category) category = m.catName
+    if (!brand) brand = m.brand
+    if (!model) model = m.model
+  } else if (categoryId && !category) {
+    const [c] = await tx
+      .select({ name: assetCategories.name })
+      .from(assetCategories)
+      .where(eq(assetCategories.id, categoryId))
+    if (!c) throw new ValidationError('Loại tài sản không tồn tại')
+    category = c.name
+  }
+  return { categoryId, category, brand, model }
+}
 
 function parse<T>(schema: z.ZodType<T>, input: unknown): T {
   const r = schema.safeParse(input)
@@ -67,14 +117,19 @@ export async function createAssetInTransaction(
     throw new ValidationError('Vị trí không thuộc cơ sở này')
   const [dup] = await tx.select({ id: assets.id }).from(assets).where(eq(assets.code, data.code))
   if (dup) throw new ValidationError('Mã tài sản đã tồn tại', { code: 'Mã tài sản đã tồn tại' })
+  const resolved = await resolveModelFields(tx, data)
   const { location, ...rest } = data
   const [a] = await tx
     .insert(assets)
     .values({
       ...rest,
+      categoryId: resolved.categoryId,
+      category: resolved.category,
+      brand: resolved.brand,
+      model: resolved.model,
       locationKind: location.kind,
       locationId: location.id,
-      searchText: buildSearchText([data.code, data.name, data.category]),
+      searchText: buildSearchText([data.code, data.name, resolved.brand, resolved.model, resolved.category]),
     })
     .returning()
   await recordAudit(tx, ctx, {
@@ -117,10 +172,36 @@ export async function updateAsset(
       const [dup] = await tx.select({ id: assets.id }).from(assets).where(eq(assets.code, data.code))
       if (dup) throw new ValidationError('Mã tài sản đã tồn tại', { code: 'Mã tài sản đã tồn tại' })
     }
-    const merged = { ...before, ...data }
+    const resolved =
+      data.modelId !== undefined || data.categoryId !== undefined
+        ? await resolveModelFields(tx, {
+            categoryId: data.categoryId !== undefined ? data.categoryId : before.categoryId,
+            modelId: data.modelId !== undefined ? data.modelId : before.modelId,
+            category: data.category ?? before.category,
+            brand: data.brand ?? before.brand,
+            model: data.model ?? before.model,
+          })
+        : {
+            categoryId: before.categoryId,
+            category: data.category ?? before.category,
+            brand: data.brand ?? before.brand,
+            model: data.model ?? before.model,
+          }
+    const patch = {
+      ...data,
+      categoryId: resolved.categoryId,
+      category: resolved.category,
+      brand: resolved.brand,
+      model: resolved.model,
+    }
+    const merged = { ...before, ...patch }
     const [after] = await tx
       .update(assets)
-      .set({ ...data, searchText: buildSearchText([merged.code, merged.name, merged.category]), updatedAt: new Date() })
+      .set({
+        ...patch,
+        searchText: buildSearchText([merged.code, merged.name, merged.brand, merged.model, merged.category]),
+        updatedAt: new Date(),
+      })
       .where(eq(assets.id, id))
       .returning()
     await recordAudit(tx, ctx, {
@@ -387,4 +468,198 @@ export async function getAssetPurchaseInfo(db: DB, assetId: string) {
     .from(assetPurchases)
     .where(eq(assetPurchases.assetId, assetId))
   return row ?? null
+}
+
+/** Sinh hàng loạt N tài sản khi nhập kho lô mua hàng; bỏ qua mọi mã đã tồn tại. */
+export async function createAssetsBatchInTransaction(
+  tx: DB,
+  ctx: AccessContext,
+  input: {
+    facilityId: string
+    quantity: number
+    codePrefix?: string
+    name: string
+    category?: string
+    categoryId?: string | null
+    modelId?: string | null
+    brand?: string
+    model?: string
+    value?: number
+    purchaseId: string
+  },
+): Promise<Asset[]> {
+  assertCan(ctx, 'assets', input.facilityId)
+  if (!Number.isSafeInteger(input.quantity) || input.quantity < 1) throw new ValidationError('Số lượng phải từ 1')
+  const [fac] = await tx.select({ id: facilities.id }).from(facilities).where(eq(facilities.id, input.facilityId)).for('update')
+  if (!fac) throw new NotFoundError()
+
+  const prefix = (input.codePrefix?.trim() || 'TS').toUpperCase()
+  const existing = await tx
+    .select({ code: assets.code })
+    .from(assets)
+    .where(like(assets.code, `${prefix}-%`))
+  const used = new Set(existing.map((r) => r.code))
+  const codes: string[] = []
+  for (let n = 1; codes.length < input.quantity; n++) {
+    const code = `${prefix}-${String(n).padStart(4, '0')}`
+    if (!used.has(code)) {
+      used.add(code)
+      codes.push(code)
+    }
+  }
+  const brand = input.brand ?? ''
+  const model = input.model ?? ''
+  const category = input.category ?? ''
+  const value = input.value ?? 0
+  const rows = await tx
+    .insert(assets)
+    .values(
+      codes.map((code) => ({
+        code,
+        name: input.name,
+        brand,
+        model,
+        category,
+        categoryId: input.categoryId ?? null,
+        modelId: input.modelId ?? null,
+        value,
+        condition: ASSET_CONDITION.good,
+        locationKind: 'unassigned',
+        locationId: input.facilityId,
+        facilityId: input.facilityId,
+        purchaseId: input.purchaseId,
+        searchText: buildSearchText([code, input.name, brand, model, category]),
+      })),
+    )
+    .returning()
+  await recordAudit(tx, ctx, {
+    action: 'create',
+    entity: 'asset',
+    entityId: input.purchaseId,
+    facilityId: input.facilityId,
+    summary: `Nhập kho ${rows.length} tài sản (${codes[0]}…${codes[codes.length - 1]})`,
+    after: { purchaseId: input.purchaseId, count: rows.length, codes },
+  })
+  return rows
+}
+
+/** Danh sách tài sản sinh ra từ một lô mua hàng. */
+export async function listAssetsByPurchase(db: DB, ctx: AccessContext, purchaseId: string): Promise<Asset[]> {
+  assertCanView(ctx, 'assets')
+  const scope = facilityScope(ctx)
+  const conds = [eq(assets.purchaseId, purchaseId)]
+  if (scope !== 'all') {
+    if (!scope.length) return []
+    conds.push(inArray(assets.facilityId, scope))
+  }
+  return db
+    .select()
+    .from(assets)
+    .where(and(...conds))
+    .orderBy(asc(assets.code))
+}
+
+const replaceInput = z.object({
+  newAssetId: z.string().uuid('Chọn tài sản thay thế'),
+  oldStatus: z.enum(['broken', 'disposed']).default('broken'),
+  reason: z.string().trim().default(''),
+})
+
+/** Thay thế tài sản cũ bằng tài sản dự phòng cùng cơ sở: đưa máy cũ về kho, đưa máy mới vào đúng vị trí máy cũ và ghi liên kết. */
+export async function replaceAsset(
+  db: DB,
+  ctx: AccessContext,
+  oldAssetId: string,
+  input: unknown,
+): Promise<{ oldAsset: Asset; newAsset: Asset }> {
+  const data = parse(replaceInput, input)
+  if (data.newAssetId === oldAssetId) throw new ValidationError('Không thể thay thế tài sản bằng chính nó')
+  return db.transaction(async (tx) => {
+    const oldFirst = await loadAsset(tx as unknown as DB, ctx, oldAssetId)
+    await tx.select({ id: facilities.id }).from(facilities).where(eq(facilities.id, oldFirst.facilityId)).for('update')
+    const oldAsset = await loadAsset(tx as unknown as DB, ctx, oldAssetId)
+    const newAsset = await loadAsset(tx as unknown as DB, ctx, data.newAssetId)
+    if (newAsset.facilityId !== oldAsset.facilityId)
+      throw new NotFoundError()
+    if (newAsset.status === 'disposed') throw new ValidationError('Tài sản thay thế đã thanh lý')
+    if (newAsset.locationKind === 'room')
+      throw new ValidationError('Tài sản thay thế đang nằm ở phòng khác, hãy tháo về kho hoặc chưa xếp trước')
+
+    const reason = data.reason || `Thay thế cho ${oldAsset.code}`
+    const [updatedOld] = await tx
+      .update(assets)
+      .set({
+        status: data.oldStatus,
+        locationKind: 'warehouse',
+        locationId: oldAsset.facilityId,
+        locationNote: '',
+        updatedAt: new Date(),
+      })
+      .where(eq(assets.id, oldAsset.id))
+      .returning()
+
+    if (oldAsset.locationKind !== 'warehouse' || oldAsset.locationId !== oldAsset.facilityId) {
+      await tx.insert(assetMoves).values({
+        assetId: oldAsset.id,
+        fromKind: oldAsset.locationKind,
+        fromId: oldAsset.locationId,
+        toKind: 'warehouse',
+        toId: oldAsset.facilityId,
+        movedBy: ctx.userId,
+        reason: `Thay thế bởi ${newAsset.code}${data.reason ? ` · ${data.reason}` : ''}`,
+      })
+    }
+
+    const [updatedNew] = await tx
+      .update(assets)
+      .set({
+        locationKind: oldAsset.locationKind,
+        locationId: oldAsset.locationId,
+        locationNote: oldAsset.locationNote,
+        replacedAssetId: oldAsset.id,
+        updatedAt: new Date(),
+      })
+      .where(eq(assets.id, newAsset.id))
+      .returning()
+
+    await tx.insert(assetMoves).values({
+      assetId: newAsset.id,
+      fromKind: newAsset.locationKind,
+      fromId: newAsset.locationId,
+      toKind: oldAsset.locationKind,
+      toId: oldAsset.locationId,
+      movedBy: ctx.userId,
+      reason,
+    })
+
+    await recordAudit(tx, ctx, {
+      action: 'update',
+      entity: 'asset',
+      entityId: oldAsset.id,
+      facilityId: oldAsset.facilityId,
+      summary: `Thay thế ${oldAsset.code} bằng ${newAsset.code}`,
+      before: { oldStatus: oldAsset.status, newLocation: newAsset.locationKind },
+      after: { oldStatus: data.oldStatus, newAssetId: newAsset.id },
+    })
+
+    return { oldAsset: updatedOld, newAsset: updatedNew }
+  })
+}
+
+/** Lịch sử thay thế của tài sản: máy trước đó (replacedFrom) và các máy sau này thay thế nó (replacedBy). */
+export async function getAssetReplacementHistory(
+  db: DB,
+  ctx: AccessContext,
+  assetId: string,
+): Promise<{ replacedFrom: Asset | null; replacedBy: Asset[] }> {
+  const current = await loadAsset(db, ctx, assetId, 'assets', true)
+  const replacedFrom = current.replacedAssetId
+    ? ((await db.select().from(assets).where(eq(assets.id, current.replacedAssetId)))[0] ?? null)
+    : null
+  const replacedBy = await db
+    .select()
+    .from(assets)
+    .where(eq(assets.replacedAssetId, assetId))
+    .orderBy(desc(assets.createdAt))
+  return { replacedFrom, replacedBy }
 }

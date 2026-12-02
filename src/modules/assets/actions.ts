@@ -3,6 +3,7 @@ export {
   createAssetAction,
   updateAssetAction,
   moveAssetsAction,
+  replaceAssetAction,
   setAssetStatusAction,
   deleteAssetAction,
 } from './server/assets/actions'

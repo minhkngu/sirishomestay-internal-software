@@ -198,3 +198,78 @@ export const consumeStock = (
   quantity: number,
   reason: string,
 ) => change(db, ctx, id, from, null, quantity, reason)
+
+/** Nhập kho vật tư/dụng cụ từ một lô mua hàng: tìm hoặc tạo stock_item theo mẫu rồi cộng số lượng vào kho cơ sở. */
+export async function receiveStockFromPurchaseInTransaction(
+  tx: DB,
+  ctx: AccessContext,
+  input: {
+    facilityId: string
+    modelId?: string | null
+    categoryId?: string | null
+    name: string
+    category?: string
+    unit?: string
+    quantity: number
+    purchaseCode: string
+  },
+): Promise<{ stockItemId: string }> {
+  assertCan(ctx, 'assets', input.facilityId)
+  if (!Number.isSafeInteger(input.quantity) || input.quantity <= 0) throw new ValidationError('Số lượng không hợp lệ')
+  const [fac] = await tx.select({ id: facilities.id }).from(facilities).where(eq(facilities.id, input.facilityId))
+  if (!fac) throw new NotFoundError()
+
+  let [item] = input.modelId
+    ? await tx
+        .select()
+        .from(stockItems)
+        .where(and(eq(stockItems.facilityId, input.facilityId), eq(stockItems.modelId, input.modelId)))
+    : await tx
+        .select()
+        .from(stockItems)
+        .where(and(eq(stockItems.facilityId, input.facilityId), eq(stockItems.name, input.name)))
+
+  if (!item) {
+    ;[item] = await tx
+      .insert(stockItems)
+      .values({
+        facilityId: input.facilityId,
+        name: input.name,
+        unit: input.unit?.trim() || 'cái',
+        category: input.category ?? '',
+        categoryId: input.categoryId ?? null,
+        modelId: input.modelId ?? null,
+      })
+      .returning()
+  }
+
+  await tx
+    .insert(stockLevels)
+    .values({ itemId: item.id, locationKind: 'warehouse', locationId: input.facilityId, quantity: input.quantity })
+    .onConflictDoUpdate({
+      target: [stockLevels.itemId, stockLevels.locationKind, stockLevels.locationId],
+      set: { quantity: sql`${stockLevels.quantity} + ${input.quantity}`, updatedAt: new Date() },
+    })
+
+  const [move] = await tx
+    .insert(stockMoves)
+    .values({
+      itemId: item.id,
+      toKind: 'warehouse',
+      toId: input.facilityId,
+      quantity: input.quantity,
+      reason: `Nhập kho từ lô ${input.purchaseCode}`,
+      movedBy: ctx.userId,
+    })
+    .returning()
+
+  await recordAudit(tx, ctx, {
+    action: 'create',
+    entity: 'stock_move',
+    entityId: move.id,
+    facilityId: input.facilityId,
+    summary: `Nhập kho vật tư ${item.name} (+${input.quantity}) từ ${input.purchaseCode}`,
+    after: move,
+  })
+  return { stockItemId: item.id }
+}
