@@ -23,6 +23,13 @@ import { LocationFilters } from './location-filters'
 import { MoveDialog } from './move-dialog'
 import type { TreeFacility } from './location-types'
 
+export type PurchaseRef = {
+  id: string
+  code: string
+  name: string
+  facilityId: string
+}
+
 export type AssetRow = {
   id: string
   code: string
@@ -66,6 +73,7 @@ export function AssetTable({
   assets,
   facilities,
   categories = [],
+  purchases = [],
   facilityId,
   location,
   onFacilityChange,
@@ -76,6 +84,7 @@ export function AssetTable({
   assets: AssetRow[]
   facilities: TreeFacility[]
   categories?: AssetCategoryRow[]
+  purchases?: PurchaseRef[]
   facilityId: string
   location: string
   onFacilityChange: (value: string) => void
@@ -275,36 +284,24 @@ export function AssetTable({
                         <Link href={`/assets/${a.id}`} className="font-medium text-foreground hover:text-primary">
                           {a.code}
                         </Link>
-                        {onOpenPurchase ? (
-                          <button
-                            type="button"
-                            onClick={() => onOpenPurchase(a)}
-                            className={cn(
-                              'rounded-full border px-1.5 py-0.5 text-[11px] hover:border-primary/40 hover:text-primary',
-                              a.purchaseId
-                                ? 'border-border/80 bg-muted/60 font-medium text-muted-foreground'
-                                : 'border-dashed border-border/80 text-muted-foreground',
-                            )}
-                          >
-                            {a.purchaseId
-                              ? `${a.purchaseCode ?? 'Lô mua'}${a.purchaseQty && a.purchaseQty > 1 ? ` (${a.purchaseQty})` : ''}`
-                              : '+ Mua'}
-                          </button>
-                        ) : a.purchaseId ? (
-                          <Link
-                            href={`/purchasing?open=${a.purchaseId}`}
-                            className="rounded-full border border-border/80 bg-muted/60 px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground hover:border-primary/40 hover:text-primary"
-                          >
-                            {a.purchaseCode ?? 'Lô mua'}
-                          </Link>
-                        ) : (
-                          <Link
-                            href={`/purchasing?newAssetId=${a.id}`}
-                            className="rounded-full border border-dashed border-border/80 px-1.5 py-0.5 text-[11px] text-muted-foreground hover:border-primary/40 hover:text-primary"
-                          >
-                            + Mua
-                          </Link>
-                        )}
+                        {a.purchaseId &&
+                          (onOpenPurchase ? (
+                            <button
+                              type="button"
+                              onClick={() => onOpenPurchase(a)}
+                              className="rounded-full border border-border/80 bg-muted/60 px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground hover:border-primary/40 hover:text-primary"
+                            >
+                              {a.purchaseCode ?? 'Lô mua'}
+                              {a.purchaseQty && a.purchaseQty > 1 ? ` (${a.purchaseQty})` : ''}
+                            </button>
+                          ) : (
+                            <Link
+                              href={`/purchasing?open=${a.purchaseId}`}
+                              className="rounded-full border border-border/80 bg-muted/60 px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground hover:border-primary/40 hover:text-primary"
+                            >
+                              {a.purchaseCode ?? 'Lô mua'}
+                            </Link>
+                          ))}
                       </div>
                       <div className="max-w-64 truncate text-[13px] text-muted-foreground">
                         {[a.name, [a.brand, a.model].filter(Boolean).join(' ')].filter(Boolean).join(' · ')}
@@ -348,6 +345,7 @@ export function AssetTable({
         <AssetEditDialog
           asset={editing}
           categories={categories}
+          purchases={purchases}
           onClose={() => setEditing(null)}
           onOpenPurchase={
             onOpenPurchase

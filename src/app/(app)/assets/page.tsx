@@ -89,6 +89,9 @@ async function Assets() {
         }
       })}
       stock={stock}
+      purchases={purchaseList
+        .filter((p) => p.trackingGroup !== 'stock')
+        .map((p) => ({ id: p.id, code: p.code, name: p.name, facilityId: p.facilityId }))}
       deletableAssetIds={list.filter((a) => canDelete(ctx, 'assets', a.facilityId)).map((a) => a.id)}
       deletableStockIds={[...new Set(stock.filter((r) => canDelete(ctx, 'assets', r.facilityId)).map((r) => r.itemId))]}
       rooms={allRooms.map((r) => ({ id: r.id, code: r.code, facilityId: r.facilityId }))}

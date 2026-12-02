@@ -1,13 +1,11 @@
 'use client'
 
-import Link from 'next/link'
 import { useMemo, useState } from 'react'
-import { Button } from '@/components/ui/button'
 import { formatVND } from '@/domain/money'
 import { cn } from '@/lib/utils'
 import { ASSET_CONDITION, ASSET_STATUS_LABELS } from '@/domain/asset-labels'
 import { AssetForm } from './asset-form'
-import { AssetTable, assetState, type AssetRow } from './asset-table'
+import { AssetTable, assetState, type AssetRow, type PurchaseRef } from './asset-table'
 import type { AssetCategoryRow } from './category-settings'
 import type { TreeFacility } from './location-types'
 import { ModelList, type AssetModelItem } from './model-list'
@@ -55,6 +53,7 @@ export function AssetsView({
   stock,
   categories = [],
   models = [],
+  purchases = [],
   deletableAssetIds = [],
   deletableStockIds = [],
   onOpenPurchase,
@@ -64,6 +63,7 @@ export function AssetsView({
   stock: StockRow[]
   categories?: AssetCategoryRow[]
   models?: AssetModelItem[]
+  purchases?: PurchaseRef[]
   deletableAssetIds?: string[]
   deletableStockIds?: string[]
   onOpenPurchase?: (asset: AssetRow) => void
@@ -111,9 +111,6 @@ export function AssetsView({
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          <Button variant="outline" render={<Link href="/purchasing" />}>
-            Mua hàng
-          </Button>
           {(tab === 'room_asset' || tab === 'infrastructure') && (
             <AssetForm facilities={tree} categories={categories} models={models} defaultGroup={tab} />
           )}
@@ -176,6 +173,7 @@ export function AssetsView({
           assets={roomAssets}
           facilities={tree}
           categories={categories}
+          purchases={purchases}
           facilityId={facilityId}
           location={location}
           onFacilityChange={(value) => {
@@ -192,6 +190,7 @@ export function AssetsView({
           assets={infraAssets}
           facilities={tree}
           categories={categories}
+          purchases={purchases}
           facilityId={facilityId}
           location={location}
           onFacilityChange={(value) => {

@@ -12,18 +12,20 @@ import { OptionSelect } from '@/components/option-select'
 import { ASSET_CONDITIONS, ASSET_STATUS_LABELS } from '@/domain/asset-labels'
 import type { AssetStatus } from '@/domain/statuses'
 import { setAssetStatusAction, updateAssetAction } from '../server/assets/actions'
-import type { AssetRow } from './asset-table'
+import type { AssetRow, PurchaseRef } from './asset-table'
 import type { AssetCategoryRow } from './category-settings'
 
-/** Sửa tài sản: mã, tên, loại, hãng, model, giá trị, tình trạng, vị trí chi tiết và trạng thái. */
+/** Sửa tài sản: mã, tên, loại, hãng, model, giá trị, tình trạng, vị trí chi tiết, lô mua và trạng thái. */
 export function AssetEditDialog({
   asset,
   categories = [],
+  purchases = [],
   onClose,
   onOpenPurchase,
 }: {
   asset: AssetRow
   categories?: AssetCategoryRow[]
+  purchases?: PurchaseRef[]
   onClose: () => void
   onOpenPurchase?: (asset: AssetRow) => void
 }) {
@@ -31,6 +33,7 @@ export function AssetEditDialog({
   const [pending, start] = useTransition()
   const [error, setError] = useState<string | null>(null)
   const assetCategories = categories.filter((c) => c.isActive || c.id === asset.categoryId)
+  const facPurchases = purchases.filter((p) => p.facilityId === asset.facilityId)
   const [v, setV] = useState({
     code: asset.code,
     name: asset.name,
@@ -38,6 +41,7 @@ export function AssetEditDialog({
     model: asset.model,
     categoryId: asset.categoryId ?? '',
     category: asset.category,
+    purchaseId: asset.purchaseId ?? '',
     locationNote: asset.locationNote,
     value: String(asset.value),
     condition: asset.condition,
@@ -55,6 +59,7 @@ export function AssetEditDialog({
         model: v.model,
         categoryId: v.categoryId || null,
         category: v.category,
+        purchaseId: v.purchaseId || null,
         locationNote: v.locationNote,
         value: Number(v.value) || 0,
         condition: v.condition,
@@ -153,6 +158,21 @@ export function AssetEditDialog({
                 placeholder="Ví dụ: Hầm xe, Hành lang tầng 3"
                 value={v.locationNote}
                 onChange={(e) => setV({ ...v, locationNote: e.target.value })}
+              />
+            </div>
+          )}
+          {facPurchases.length > 0 && (
+            <div className="grid gap-1.5 sm:col-span-2">
+              <Label htmlFor="ae-purchase">Lô mua hàng (gắn lô có sẵn)</Label>
+              <OptionSelect
+                id="ae-purchase"
+                ariaLabel="Lô mua hàng"
+                value={v.purchaseId}
+                onValueChange={(next) => setV({ ...v, purchaseId: next })}
+                options={[
+                  { value: '', label: 'Chưa gắn lô mua' },
+                  ...facPurchases.map((p) => ({ value: p.id, label: `${p.code} · ${p.name}` })),
+                ]}
               />
             </div>
           )}

@@ -20,7 +20,7 @@ import {
   listAssets,
 } from '@/modules/assets'
 import { listMaintenanceForAsset } from '@/modules/maintenance'
-import { getPurchaseForAsset, PURCHASE_STATUS_LABELS } from '@/modules/purchasing'
+import { getPurchaseForAsset, listPurchases, PURCHASE_STATUS_LABELS } from '@/modules/purchasing'
 import { AssetPurchaseSection } from './asset-purchase-section'
 
 export default async function AssetPage({ params }: { params: Promise<{ id: string }> }) {
@@ -46,6 +46,7 @@ async function Asset({ params }: { params: Promise<{ id: string }> }) {
     assetMoves,
     incidents,
     purchaseDetail,
+    facilityPurchases,
     replacement,
     maintenanceJobs,
     facilityAssets,
@@ -57,6 +58,7 @@ async function Asset({ params }: { params: Promise<{ id: string }> }) {
     assetHistory(db, ctx, id),
     canView(ctx, 'incidents') ? incidentsForAsset(db, ctx, id) : Promise.resolve([]),
     getPurchaseForAsset(db, ctx, id).catch(() => null),
+    listPurchases(db, ctx, { facilityId: a.facilityId }).catch(() => []),
     getAssetReplacementHistory(db, ctx, id),
     listMaintenanceForAsset(db, ctx, id).catch(() => []),
     listAssets(db, ctx, { facilityId: a.facilityId }),
@@ -151,6 +153,9 @@ async function Asset({ params }: { params: Promise<{ id: string }> }) {
           replacedBy: replacement.replacedBy.map((r) => ({ id: r.id, code: r.code, name: r.name })),
         }}
         candidates={candidates}
+        availablePurchases={facilityPurchases
+          .filter((p) => p.trackingGroup !== 'stock')
+          .map((p) => ({ id: p.id, code: p.code, name: p.name }))}
         models={models.map((m) => ({
           id: m.id,
           name: m.name,

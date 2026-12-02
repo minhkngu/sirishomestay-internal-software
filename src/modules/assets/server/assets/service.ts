@@ -40,7 +40,7 @@ const createInput = z.object({
   facilityId: z.string().uuid(),
   location: z.object({ kind: z.enum(['room', 'common', 'warehouse', 'unassigned']), id: z.string().uuid() }),
 })
-const updateInput = createInput.omit({ facilityId: true, location: true, purchaseId: true }).partial()
+const updateInput = createInput.omit({ facilityId: true, location: true }).partial()
 
 async function resolveModelFields(
   tx: Pick<DB, 'select'>,
@@ -172,6 +172,18 @@ export async function updateAsset(
     if (data.code && data.code !== before.code) {
       const [dup] = await tx.select({ id: assets.id }).from(assets).where(eq(assets.code, data.code))
       if (dup) throw new ValidationError('Mã tài sản đã tồn tại', { code: 'Mã tài sản đã tồn tại' })
+    }
+    if (data.purchaseId) {
+      const [p] = await tx
+        .select({ id: purchases.id, facilityId: purchases.facilityId, trackingGroup: purchases.trackingGroup })
+        .from(purchases)
+        .where(eq(purchases.id, data.purchaseId))
+      if (!p || p.facilityId !== before.facilityId) {
+        throw new ValidationError('Lô mua hàng không tồn tại ở cơ sở này')
+      }
+      if (p.trackingGroup === 'stock') {
+        throw new ValidationError('Không thể gắn tài sản vào lô vật tư')
+      }
     }
     const resolved =
       data.modelId !== undefined || data.categoryId !== undefined

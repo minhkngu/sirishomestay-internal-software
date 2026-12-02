@@ -2,10 +2,13 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useState } from 'react'
+import { useState, useTransition } from 'react'
+import { toast } from 'sonner'
+import { OptionSelect } from '@/components/option-select'
 import { Button } from '@/components/ui/button'
 import { formatDateVN } from '@/domain/dates'
 import { formatVND } from '@/domain/money'
+import { updateAssetAction } from '@/modules/assets/actions'
 import { ReplaceDialog, type ReplacementCandidate } from '@/modules/assets/ui'
 import type { ContactOption } from '@/modules/contacts/ui'
 import type { PurchaseEventItem, PurchaseItem } from '@/modules/purchasing'
@@ -22,6 +25,7 @@ export function AssetPurchaseSection({
   purchase,
   replacement,
   candidates,
+  availablePurchases = [],
   models,
   facilities,
   rooms,
@@ -50,6 +54,7 @@ export function AssetPurchaseSection({
     replacedBy: { id: string; code: string; name: string }[]
   }
   candidates: ReplacementCandidate[]
+  availablePurchases?: { id: string; code: string; name: string }[]
   models: PurchaseModelOption[]
   facilities: { id: string; name: string }[]
   rooms: { id: string; code: string; facilityId: string }[]
@@ -61,6 +66,8 @@ export function AssetPurchaseSection({
   const [detailPurchaseId, setDetailPurchaseId] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
   const [replacing, setReplacing] = useState(false)
+  const [pickedPurchaseId, setPickedPurchaseId] = useState('')
+  const [linking, startLink] = useTransition()
 
   return (
     <div className="grid gap-4 lg:grid-cols-2">
@@ -116,7 +123,40 @@ export function AssetPurchaseSection({
             <PurchaseTimeline events={purchase.events} canEdit={false} onEdit={() => {}} onDelete={() => {}} />
           </div>
         ) : (
-          <p className="text-sm text-muted-foreground">Chưa gắn lô mua hàng.</p>
+          <div className="space-y-3">
+            <p className="text-sm text-muted-foreground">Chưa gắn lô mua hàng.</p>
+            {canEdit && availablePurchases.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="min-w-0 flex-1">
+                  <OptionSelect
+                    ariaLabel="Gắn lô mua hàng có sẵn"
+                    value={pickedPurchaseId}
+                    onValueChange={setPickedPurchaseId}
+                    options={[
+                      { value: '', label: 'Chọn lô mua có sẵn…' },
+                      ...availablePurchases.map((p) => ({ value: p.id, label: `${p.code} · ${p.name}` })),
+                    ]}
+                  />
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={linking || !pickedPurchaseId}
+                  onClick={() =>
+                    startLink(async () => {
+                      const r = await updateAssetAction(asset.id, { purchaseId: pickedPurchaseId })
+                      if (!r.ok) return void toast.error(r.error)
+                      toast.success('Đã gắn lô mua hàng')
+                      setPickedPurchaseId('')
+                      router.refresh()
+                    })
+                  }
+                >
+                  Gắn vào lô
+                </Button>
+              </div>
+            )}
+          </div>
         )}
       </section>
 

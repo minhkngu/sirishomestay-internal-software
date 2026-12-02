@@ -19,6 +19,7 @@ export function AssetsPageClient({
   stock,
   categories,
   models,
+  purchases = [],
   deletableAssetIds,
   deletableStockIds,
   rooms,
@@ -31,6 +32,7 @@ export function AssetsPageClient({
   stock: StockRow[]
   categories: AssetCategoryRow[]
   models: AssetModelItem[]
+  purchases?: { id: string; code: string; name: string; facilityId: string }[]
   deletableAssetIds: string[]
   deletableStockIds: string[]
   rooms: { id: string; code: string; facilityId: string }[]
@@ -67,6 +69,7 @@ export function AssetsPageClient({
         stock={stock}
         categories={categories}
         models={models}
+        purchases={purchases}
         deletableAssetIds={deletableAssetIds}
         deletableStockIds={deletableStockIds}
         onOpenPurchase={handleOpenPurchase}
