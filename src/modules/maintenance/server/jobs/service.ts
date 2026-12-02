@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, gte, ilike, inArray, lte, sql, type SQL } from 'drizzle-orm'
-import { maintenanceJobs, maintenanceLogs, rooms, userPermissions, userProfiles } from '@/db'
+import { assets, maintenanceJobs, maintenanceLogs, rooms, userPermissions, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
 import {
   assertCan,
@@ -29,6 +29,7 @@ import { jobFilterSchema, jobInputSchema, logDoneSchema } from './schemas'
 export type MaintenanceJob = typeof maintenanceJobs.$inferSelect
 export type JobItem = MaintenanceJob & {
   roomCode: string | null
+  assetLabel: string | null
   status: DueStatus
   lastDoneOn: string | null
   lastDoneBy: string | null
@@ -76,6 +77,13 @@ async function checkRoom(tx: Pick<DB, 'select'>, facilityId: string, roomId: str
     throw new ValidationError('Phòng không thuộc toà đã chọn', { roomId: 'Phòng không thuộc toà đã chọn' })
 }
 
+async function checkAsset(tx: Pick<DB, 'select'>, facilityId: string, assetId: string | null) {
+  if (!assetId) return
+  const [a] = await tx.select({ f: assets.facilityId }).from(assets).where(eq(assets.id, assetId))
+  if (!a || a.f !== facilityId)
+    throw new ValidationError('Thiết bị không thuộc toà đã chọn', { assetId: 'Thiết bị không thuộc toà đã chọn' })
+}
+
 async function recomputeDue(tx: Pick<DB, 'select' | 'update'>, job: MaintenanceJob): Promise<string> {
   const logs = await tx
     .select({ d: maintenanceLogs.doneOn })
@@ -93,6 +101,7 @@ export async function createJob(db: DB, ctx: AccessContext, input: unknown): Pro
   const data = parseInput(jobInputSchema, input)
   assertCan(ctx, 'maintenance', data.facilityId)
   await checkRoom(db, data.facilityId, data.roomId)
+  await checkAsset(db, data.facilityId, data.assetId)
   const { contactIds, ...fields } = data
   const [row] = await db
     .insert(maintenanceJobs)
@@ -126,6 +135,7 @@ export async function updateJob(db: DB, ctx: AccessContext, id: string, input: u
     const before = await loadJob(tx, ctx, id)
     assertCan(ctx, 'maintenance', data.facilityId)
     await checkRoom(tx, data.facilityId, data.roomId)
+    await checkAsset(tx, data.facilityId, data.assetId)
     const { contactIds, ...fields } = data
     const [row] = await tx
       .update(maintenanceJobs)
@@ -198,9 +208,10 @@ export async function listJobs(db: DB, ctx: AccessContext, filter: unknown = {})
   if (f.tab === 'due') conds.push(eq(maintenanceJobs.isActive, true))
   if (f.tab === 'off') conds.push(eq(maintenanceJobs.isActive, false))
   const rows = await db
-    .select({ job: maintenanceJobs, roomCode: rooms.code })
+    .select({ job: maintenanceJobs, roomCode: rooms.code, assetCode: assets.code, assetName: assets.name })
     .from(maintenanceJobs)
     .leftJoin(rooms, eq(rooms.id, maintenanceJobs.roomId))
+    .leftJoin(assets, eq(assets.id, maintenanceJobs.assetId))
     .where(and(...conds))
     .orderBy(asc(maintenanceJobs.nextDueOn), asc(maintenanceJobs.name))
   const ids = rows.map((r) => r.job.id)
@@ -226,7 +237,7 @@ export async function listJobs(db: DB, ctx: AccessContext, filter: unknown = {})
   )
   const jobContacts = await listContactLinks(db, 'maintenance_job', ids)
   const today = todayVN()
-  return rows.map(({ job, roomCode }) => {
+  return rows.map(({ job, roomCode, assetCode, assetName }) => {
     const last = lastByJob.get(job.id)
     const by = last
       ? ((last.doneByUserId ? names.get(last.doneByUserId) : null) ?? contacts.get(last.id)?.[0]?.name ?? null)
@@ -234,6 +245,7 @@ export async function listJobs(db: DB, ctx: AccessContext, filter: unknown = {})
     return {
       ...job,
       roomCode,
+      assetLabel: assetCode && assetName ? `${assetCode} · ${assetName}` : null,
       status: dueStatus(job.nextDueOn, today),
       lastDoneOn: last?.doneOn ?? null,
       lastDoneBy: by,
@@ -241,6 +253,84 @@ export async function listJobs(db: DB, ctx: AccessContext, filter: unknown = {})
       contacts: jobContacts.get(job.id) ?? [],
     }
   })
+}
+
+async function buildLogItems(db: DB, ctx: AccessContext, logs: (typeof maintenanceLogs.$inferSelect)[]): Promise<JobLogItem[]> {
+  if (!logs.length) return []
+  const names = await userNamesByIds(
+    db,
+    ctx,
+    logs.map((l) => l.doneByUserId).filter((x): x is string => !!x),
+  )
+  const contacts = await listContactLinks(
+    db,
+    'maintenance_log',
+    logs.map((l) => l.id),
+  )
+  const items: JobLogItem[] = []
+  for (const l of logs) {
+    const photos = await listFiles(db, ctx, 'maintenance_log_photo', l.id).catch(() => [])
+    items.push({
+      id: l.id,
+      doneOn: l.doneOn,
+      doneByName: l.doneByUserId ? (names.get(l.doneByUserId) ?? null) : null,
+      contacts: contacts.get(l.id) ?? [],
+      cost: l.cost,
+      note: l.note,
+      photos: photos.map((p) => ({ id: p.id, name: p.name })),
+    })
+  }
+  return items
+}
+
+/** Danh sách lịch bảo trì định kỳ gắn với một thiết bị/hạ tầng cụ thể, kèm các lần làm gần đây. */
+export async function listMaintenanceForAsset(
+  db: DB,
+  ctx: AccessContext,
+  assetId: string,
+): Promise<Array<JobItem & { logs: JobLogItem[] }>> {
+  if (!canView(ctx, 'maintenance') && !canView(ctx, 'assets')) throw new ForbiddenError()
+  const [asset] = await db.select().from(assets).where(eq(assets.id, assetId))
+  if (!asset) return []
+  const scope = facilityScope(ctx)
+  if (scope !== 'all' && !scope.includes(asset.facilityId)) throw new NotFoundError()
+
+  const rows = await db
+    .select({ job: maintenanceJobs, roomCode: rooms.code })
+    .from(maintenanceJobs)
+    .leftJoin(rooms, eq(rooms.id, maintenanceJobs.roomId))
+    .where(eq(maintenanceJobs.assetId, assetId))
+    .orderBy(asc(maintenanceJobs.nextDueOn), asc(maintenanceJobs.name))
+  if (!rows.length) return []
+
+  const ids = rows.map((r) => r.job.id)
+  const allLogs = await db
+    .select()
+    .from(maintenanceLogs)
+    .where(inArray(maintenanceLogs.jobId, ids))
+    .orderBy(desc(maintenanceLogs.doneOn), desc(maintenanceLogs.createdAt))
+  const jobContacts = await listContactLinks(db, 'maintenance_job', ids)
+  const today = todayVN()
+  const assetLabel = `${asset.code} · ${asset.name}`
+
+  const out: Array<JobItem & { logs: JobLogItem[] }> = []
+  for (const { job, roomCode } of rows) {
+    const jobLogsRaw = allLogs.filter((l) => l.jobId === job.id)
+    const logItems = await buildLogItems(db, ctx, jobLogsRaw)
+    const last = logItems[0]
+    out.push({
+      ...job,
+      roomCode,
+      assetLabel,
+      status: dueStatus(job.nextDueOn, today),
+      lastDoneOn: last?.doneOn ?? null,
+      lastDoneBy: last?.doneByName ?? last?.contacts[0]?.name ?? null,
+      doneDates: jobLogsRaw.map((l) => l.doneOn),
+      contacts: jobContacts.get(job.id) ?? [],
+      logs: logItems,
+    })
+  }
+  return out
 }
 
 export async function getJobDetail(
