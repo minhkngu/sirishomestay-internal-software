@@ -208,6 +208,9 @@ describe('assets', () => {
     expect(created.every((x) => x.purchaseId === purchaseId && x.locationKind === 'unassigned')).toBe(true)
     const byPurchase = await listAssetsByPurchase(db, hung(), purchaseId)
     expect(byPurchase).toHaveLength(3)
+    await expect(deleteAsset(db, ctxOf(['assets', 'assets_delete'], [fb]), created[0].id)).rejects.toThrow(
+      ValidationError,
+    )
   })
 
   it('receiveStockFromPurchaseInTransaction tạo mới rồi cộng dồn đúng stock_item theo modelId', async () => {
@@ -263,6 +266,16 @@ describe('assets', () => {
     })
     const inRoom = await mk('ML-R301-2')
     await moveAssets(db, hung(), [inRoom.id], { kind: 'room', id: r301 }, 'Lắp phòng 301')
+    const inCommon = await createAsset(db, hung(), {
+      code: 'ML-COM',
+      name: 'Máy lạnh sảnh',
+      facilityId: fb,
+      location: { kind: 'common', id: fb },
+    })
+    const brokenSpare = await mk('ML-BROKEN')
+    await setAssetStatus(db, hung(), brokenSpare.id, 'broken')
+    const disposedOld = await mk('ML-DISP')
+    await setAssetStatus(db, hung(), disposedOld.id, 'disposed')
 
     await expect(
       replaceAsset(db, hung(), oldAsset.id, { newAssetId: oldAsset.id, oldStatus: 'broken' }),
@@ -273,6 +286,15 @@ describe('assets', () => {
     await expect(replaceAsset(db, hung(), oldAsset.id, { newAssetId: inRoom.id, oldStatus: 'broken' })).rejects.toThrow(
       ValidationError,
     )
+    await expect(
+      replaceAsset(db, hung(), oldAsset.id, { newAssetId: inCommon.id, oldStatus: 'broken' }),
+    ).rejects.toThrow(ValidationError)
+    await expect(
+      replaceAsset(db, hung(), oldAsset.id, { newAssetId: brokenSpare.id, oldStatus: 'broken' }),
+    ).rejects.toThrow(ValidationError)
+    await expect(
+      replaceAsset(db, hung(), disposedOld.id, { newAssetId: newAsset.id, oldStatus: 'disposed' }),
+    ).rejects.toThrow(ValidationError)
 
     const res = await replaceAsset(db, hung(), oldAsset.id, {
       newAssetId: newAsset.id,
@@ -281,6 +303,14 @@ describe('assets', () => {
     })
     expect(res.oldAsset).toMatchObject({ status: 'broken', locationKind: 'warehouse', locationId: fb })
     expect(res.newAsset).toMatchObject({ locationKind: 'room', locationId: r301, replacedAssetId: oldAsset.id })
+
+    // Tài sản đã có lịch sử thay thế không xoá được
+    await expect(deleteAsset(db, ctxOf(['assets', 'assets_delete'], [fb]), oldAsset.id)).rejects.toThrow(
+      ValidationError,
+    )
+    await expect(deleteAsset(db, ctxOf(['assets', 'assets_delete'], [fb]), res.newAsset.id)).rejects.toThrow(
+      ValidationError,
+    )
 
     const oldHist = await getAssetReplacementHistory(db, hung(), oldAsset.id)
     expect(oldHist.replacedFrom).toBeNull()

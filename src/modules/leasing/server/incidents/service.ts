@@ -485,18 +485,49 @@ export async function setIncidentStatus(
     return row
   })
 }
-export async function incidentsForAsset(db: Pick<DB, 'select'>, assetId: string) {
-  return db
+export async function incidentsForAsset(db: DB, ctx: AccessContext, assetId: string) {
+  assertCanView(ctx, 'incidents')
+  const scope = facilityScope(ctx)
+  const scopeCond =
+    scope === 'all' ? undefined : scope.length ? inArray(incidents.facilityId, scope) : inArray(incidents.id, [])
+  const rows = await db
     .select({
       id: incidents.id,
       title: incidents.title,
       status: incidents.status,
       createdAt: incidents.createdAt,
       cost: incidents.cost,
+      assigneeId: incidents.assigneeId,
     })
     .from(incidents)
-    .where(eq(incidents.assetId, assetId))
+    .where(and(eq(incidents.assetId, assetId), scopeCond))
     .orderBy(desc(incidents.createdAt))
+  const assigneeIds = [...new Set(rows.map((r) => r.assigneeId).filter((x): x is string => !!x))]
+  const [assignees, contacts] = await Promise.all([
+    assigneeIds.length
+      ? db
+          .select({ id: userProfiles.id, fullName: userProfiles.fullName })
+          .from(userProfiles)
+          .where(inArray(userProfiles.id, assigneeIds))
+      : Promise.resolve([]),
+    canView(ctx, 'contacts') && rows.length
+      ? listContactLinks(
+          db,
+          'incident',
+          rows.map((r) => r.id),
+        )
+      : Promise.resolve(new Map<string, ContactChipData[]>()),
+  ])
+  const assigneeMap = new Map(assignees.map((u) => [u.id, u.fullName]))
+  return rows.map((r) => ({
+    id: r.id,
+    title: r.title,
+    status: r.status,
+    createdAt: r.createdAt,
+    cost: r.cost,
+    assigneeName: r.assigneeId ? (assigneeMap.get(r.assigneeId) ?? null) : null,
+    contacts: contacts.get(r.id) ?? [],
+  }))
 }
 /** Người có nhóm quyền `incidents` tại cơ sở — để chọn người xử lý. */
 export async function listAssignees(db: DB, ctx: AccessContext, facilityId: string) {

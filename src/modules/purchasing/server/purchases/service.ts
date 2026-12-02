@@ -162,6 +162,7 @@ export async function createPurchase(db: DB, ctx: AccessContext, input: unknown)
       if (!brand) brand = found.brand
       if (!model) model = found.model
       if (!categoryId) categoryId = found.categoryId
+      if (!data.trackingGroup && !found.categoryId && found.locationKind === 'common') trackingGroup = 'infrastructure'
       if (expectedPrice === undefined) expectedPrice = found.value * data.quantity
     }
 
@@ -189,6 +190,7 @@ export async function createPurchase(db: DB, ctx: AccessContext, input: unknown)
 
     if (!name) throw new ValidationError('Nhập tên món hàng')
 
+    await tx.execute(sql`select pg_advisory_xact_lock(71002)`)
     const [created] = await tx
       .insert(purchases)
       .values({
@@ -540,7 +542,7 @@ export async function listPurchases(db: DB, ctx: AccessContext, filter: unknown 
 
 export async function getPurchaseDetail(db: DB, ctx: AccessContext, purchaseId: string): Promise<PurchaseDetailData> {
   const p = await loadPurchase(db, ctx, purchaseId, true)
-  const item = (await listPurchases(db, ctx, {})).find((i) => i.id === purchaseId)
+  const item = (await listPurchases(db, ctx, { facilityId: p.facilityId })).find((i) => i.id === purchaseId)
   if (!item) throw new NotFoundError()
   const [evs, batchAssets] = await Promise.all([
     db

@@ -9,12 +9,14 @@ export function PurchasePopup({
   label,
   facilities,
   rooms,
+  canEdit,
   canDelete,
 }: {
   purchaseId: string
   label: string
   facilities: { id: string; name: string }[]
   rooms: { id: string; code: string; facilityId: string }[]
+  canEdit: boolean
   canDelete: boolean
 }) {
   const [open, setOpen] = useState(false)
@@ -32,6 +34,7 @@ export function PurchasePopup({
           purchaseId={purchaseId}
           facilities={facilities}
           rooms={rooms}
+          canEdit={canEdit}
           canDelete={canDelete}
           open
           onOpenChange={setOpen}

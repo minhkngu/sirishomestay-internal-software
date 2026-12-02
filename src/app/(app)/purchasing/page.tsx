@@ -1,8 +1,8 @@
 import { notFound } from 'next/navigation'
 import { PageHeader } from '@/components/list/page-header'
 import { db } from '@/db/client'
-import { canDelete, assertCanView, canView } from '@/domain/access'
-import { listAssetModels, getAsset } from '@/modules/assets'
+import { can, canDelete, assertCanView, canView } from '@/domain/access'
+import { listAssetCategories, listAssetModels, getAsset } from '@/modules/assets'
 import { listContacts } from '@/modules/contacts'
 import { listFacilities, listRooms } from '@/modules/facilities'
 import { getAccessContext } from '@/modules/platform'
@@ -21,12 +21,13 @@ export default async function PurchasingPage({
     notFound()
   }
   const { open, newAssetId } = await searchParams
-  const [items, facilities, rooms, contacts, models, linkedAsset] = await Promise.all([
+  const [items, facilities, rooms, contacts, models, categories, linkedAsset] = await Promise.all([
     listPurchases(db, ctx, {}),
     listFacilities(db, ctx),
     listRooms(db, ctx, {}),
     canView(ctx, 'contacts') ? listContacts(db, ctx, {}) : Promise.resolve(null),
     listAssetModels(db, ctx, {}),
+    listAssetCategories(db, ctx, {}),
     newAssetId ? getAsset(db, ctx, newAssetId).catch(() => null) : Promise.resolve(null),
   ])
 
@@ -59,6 +60,8 @@ export default async function PurchasingPage({
           unit: m.unit,
           defaultPrice: m.defaultPrice,
         }))}
+        categories={categories.map((c) => ({ id: c.id, name: c.name, group: c.group }))}
+        canEdit={can(ctx, 'assets')}
         canDelete={canDelete(ctx, 'assets')}
         initialOpenId={openPurchaseId}
         initialNewAsset={

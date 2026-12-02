@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation'
 import { db } from '@/db/client'
-import { canDelete, assertCanView, canView } from '@/domain/access'
+import { can, canDelete, assertCanView, canView } from '@/domain/access'
 import { todayVN } from '@/domain/dates'
 import { INCIDENT_STATUS_LABELS } from '@/domain/incident-labels'
 import { listContactLinks } from '@/modules/contacts'
@@ -84,6 +84,7 @@ export default async function ShortTermCashPage({ searchParams }: { searchParams
       deleteFacilityIds={facs.filter((f) => canDelete(ctx, 'short_term_cash', f.id)).map((f) => f.id)}
       canDeleteGlobal={ctx.isAdmin || canDelete(ctx, 'short_term_cash')}
       canViewPurchases={canView(ctx, 'assets')}
+      canEditPurchases={can(ctx, 'assets')}
       canDeletePurchases={canDelete(ctx, 'assets')}
       incidents={incidentOptions}
       purchases={purchaseOptions}

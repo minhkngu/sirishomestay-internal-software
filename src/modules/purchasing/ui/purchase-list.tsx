@@ -18,7 +18,12 @@ import { deletePurchaseAction } from '../server/purchases/actions'
 import type { PurchaseItem } from '../server/purchases/service'
 import { PurchaseDetailDialog } from './purchase-detail'
 import { PurchaseEditDialog } from './purchase-edit'
-import { PurchaseFormDialog, type PurchaseLinkedAsset, type PurchaseModelOption } from './purchase-form'
+import {
+  PurchaseFormDialog,
+  type PurchaseCategoryOption,
+  type PurchaseLinkedAsset,
+  type PurchaseModelOption,
+} from './purchase-form'
 import { ReceiveDialog } from './receive-dialog'
 import { SpendDialog } from './spend-dialog'
 
@@ -43,6 +48,8 @@ export function PurchaseList({
   rooms,
   contactOptions,
   models = [],
+  categories = [],
+  canEdit = true,
   canDelete,
   initialOpenId,
   initialNewAsset,
@@ -52,6 +59,8 @@ export function PurchaseList({
   rooms: { id: string; code: string; facilityId: string }[]
   contactOptions: ContactOption[] | null
   models?: PurchaseModelOption[]
+  categories?: PurchaseCategoryOption[]
+  canEdit?: boolean
   canDelete: boolean
   initialOpenId?: string
   initialNewAsset?: PurchaseLinkedAsset
@@ -163,15 +172,17 @@ export function PurchaseList({
             options={[{ value: '', label: 'Mọi nhà cung cấp' }, ...suppliers]}
           />
         )}
-        <Button
-          className="ml-auto"
-          onClick={() => {
-            setNewAsset(undefined)
-            setAdding(true)
-          }}
-        >
-          Thêm lô mua hàng
-        </Button>
+        {canEdit && (
+          <Button
+            className="ml-auto"
+            onClick={() => {
+              setNewAsset(undefined)
+              setAdding(true)
+            }}
+          >
+            Thêm lô mua hàng
+          </Button>
+        )}
       </div>
 
       <div className="overflow-hidden rounded-2xl border border-border/70 bg-card">
@@ -255,15 +266,15 @@ export function PurchaseList({
                     )}
                   </div>
                   <span className="flex items-center justify-end gap-1">
-                    {act && (
+                    {canEdit && act && (
                       <RowPrimaryButton onClick={() => setQuick({ item: i, kind: act.kind })}>
                         {act.label}
                       </RowPrimaryButton>
                     )}
-                    {i.status === 'received' && i.trackingGroup !== 'stock' && (
+                    {canEdit && i.status === 'received' && i.trackingGroup !== 'stock' && (
                       <RowPrimaryButton onClick={() => setOpenId(i.id)}>Phân bổ</RowPrimaryButton>
                     )}
-                    <RowEditButton label={`Sửa ${i.name}`} onClick={() => setEditing(i)} />
+                    {canEdit && <RowEditButton label={`Sửa ${i.name}`} onClick={() => setEditing(i)} />}
                     {canDelete && <RowDeleteButton label={`Xoá ${i.name}`} onClick={() => setDeleting(i)} />}
                   </span>
                 </li>
@@ -290,11 +301,12 @@ export function PurchaseList({
           router.refresh()
         }}
       />
-      {adding && (
+      {canEdit && adding && (
         <PurchaseFormDialog
           facilities={facilities}
           contactOptions={contactOptions}
           models={models}
+          categories={categories}
           linkedAsset={newAsset}
           open
           onOpenChange={(o) => {
@@ -308,6 +320,7 @@ export function PurchaseList({
           purchaseId={openId}
           facilities={facilities}
           rooms={rooms}
+          canEdit={canEdit}
           canDelete={canDelete}
           open
           onOpenChange={(o) => !o && setOpenId(null)}

@@ -216,8 +216,13 @@ export async function receiveStockFromPurchaseInTransaction(
 ): Promise<{ stockItemId: string }> {
   assertCan(ctx, 'assets', input.facilityId)
   if (!Number.isSafeInteger(input.quantity) || input.quantity <= 0) throw new ValidationError('Số lượng không hợp lệ')
-  const [fac] = await tx.select({ id: facilities.id }).from(facilities).where(eq(facilities.id, input.facilityId))
+  const [fac] = await tx
+    .select({ id: facilities.id })
+    .from(facilities)
+    .where(eq(facilities.id, input.facilityId))
+    .for('update')
   if (!fac) throw new NotFoundError()
+  await tx.execute(sql`select pg_advisory_xact_lock(71003)`)
 
   let [item] = input.modelId
     ? await tx

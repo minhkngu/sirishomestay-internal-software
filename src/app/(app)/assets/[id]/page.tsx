@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { RequirePermission, getAccessContext } from '@/modules/platform'
 import { ASSET_CONDITION, ASSET_STATUS_LABELS } from '@/domain/asset-labels'
 import { db } from '@/db/client'
-import { canDelete, canView, type AccessContext } from '@/domain/access'
+import { can, canDelete, canView, type AccessContext } from '@/domain/access'
 import { formatDateVN, VN_TIME_ZONE } from '@/domain/dates'
 import { INCIDENT_STATUS_LABELS } from '@/domain/incident-labels'
 import { formatVND } from '@/domain/money'
@@ -55,7 +55,7 @@ async function Asset({ params }: { params: Promise<{ id: string }> }) {
     contacts,
   ] = await Promise.all([
     assetHistory(db, ctx, id),
-    incidentsForAsset(db, id),
+    canView(ctx, 'incidents') ? incidentsForAsset(db, ctx, id) : Promise.resolve([]),
     getPurchaseForAsset(db, ctx, id).catch(() => null),
     getAssetReplacementHistory(db, ctx, id),
     listMaintenanceForAsset(db, ctx, id).catch(() => []),
@@ -75,7 +75,10 @@ async function Asset({ params }: { params: Promise<{ id: string }> }) {
   )
 
   const candidates = facilityAssets
-    .filter((x) => x.id !== a.id && x.status !== 'disposed' && x.locationKind !== 'room')
+    .filter(
+      (x) =>
+        x.id !== a.id && x.status === 'in_use' && (x.locationKind === 'warehouse' || x.locationKind === 'unassigned'),
+    )
     .map((x) => ({
       id: x.id,
       code: x.code,
@@ -123,6 +126,7 @@ async function Asset({ params }: { params: Promise<{ id: string }> }) {
           name: a.name,
           brand: a.brand,
           model: a.model,
+          status: a.status,
           categoryId: a.categoryId,
           facilityId: a.facilityId,
           value: a.value,
@@ -160,6 +164,7 @@ async function Asset({ params }: { params: Promise<{ id: string }> }) {
         facilities={facilities.map((f) => ({ id: f.id, name: f.name }))}
         rooms={allRooms.map((r) => ({ id: r.id, code: r.code, facilityId: r.facilityId }))}
         contactOptions={contacts?.map((c) => ({ id: c.id, name: c.name, phone: c.phone, group: c.group })) ?? null}
+        canEdit={can(ctx, 'assets', a.facilityId)}
         canDelete={canDelete(ctx, 'assets', a.facilityId)}
       />
 
@@ -169,22 +174,29 @@ async function Asset({ params }: { params: Promise<{ id: string }> }) {
           <p className="text-sm text-muted-foreground">Chưa có sự cố nào gắn với tài sản này.</p>
         ) : (
           <ul className="divide-y divide-border/50 text-sm">
-            {incidents.map((inc) => (
-              <li key={inc.id} className="flex flex-wrap items-center justify-between gap-2 py-2 first:pt-0 last:pb-0">
-                <div className="min-w-0">
-                  <Link href={`/incidents/${inc.id}`} className="font-medium text-primary hover:underline">
-                    {inc.title}
-                  </Link>
-                  <span className="ml-2 text-xs text-muted-foreground">
-                    {formatDateVN(inc.createdAt.toISOString().slice(0, 10))}
+            {incidents.map((inc) => {
+              const handlers = [inc.assigneeName, ...inc.contacts.map((c) => c.name)].filter(Boolean).join(', ')
+              return (
+                <li
+                  key={inc.id}
+                  className="flex flex-wrap items-center justify-between gap-2 py-2 first:pt-0 last:pb-0"
+                >
+                  <div className="min-w-0">
+                    <Link href={`/incidents/${inc.id}`} className="font-medium text-primary hover:underline">
+                      {inc.title}
+                    </Link>
+                    <span className="ml-2 text-xs text-muted-foreground">
+                      {formatDateVN(inc.createdAt.toISOString().slice(0, 10))}
+                      {handlers ? ` · ${handlers}` : ''}
+                    </span>
+                  </div>
+                  <span className="text-xs text-muted-foreground">
+                    {INCIDENT_STATUS_LABELS[inc.status as IncidentStatus] ?? inc.status}
+                    {inc.cost != null ? ` · ${formatVND(inc.cost)}` : ''}
                   </span>
-                </div>
-                <span className="text-xs text-muted-foreground">
-                  {INCIDENT_STATUS_LABELS[inc.status as IncidentStatus] ?? inc.status}
-                  {inc.cost != null ? ` · ${formatVND(inc.cost)}` : ''}
-                </span>
-              </li>
-            ))}
+                </li>
+              )
+            })}
           </ul>
         )}
       </section>

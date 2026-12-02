@@ -172,20 +172,6 @@ export function JobFormDialog({
             />
           </div>
         </div>
-        {facAssets.length > 0 && (
-          <div className="space-y-1.5">
-            <Label htmlFor="job-asset">Thiết bị / Hạ tầng (tuỳ chọn)</Label>
-            <OptionSelect
-              id="job-asset"
-              value={assetId}
-              onValueChange={setAssetId}
-              options={[
-                { value: '', label: 'Không gắn thiết bị cụ thể' },
-                ...facAssets.map((a) => ({ value: a.id, label: `${a.code} · ${a.name}` })),
-              ]}
-            />
-          </div>
-        )}
         <div className="space-y-1.5">
           <span className="text-[13px] font-medium">Cách tính hạn</span>
           <Segmented

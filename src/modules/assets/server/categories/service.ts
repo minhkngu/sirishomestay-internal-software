@@ -80,6 +80,17 @@ export async function updateAssetCategory(
         .where(eq(assetCategories.name, data.name))
       if (dup) throw new ValidationError('Tên loại tài sản đã tồn tại', { name: 'Tên loại tài sản đã tồn tại' })
     }
+    if (data.group && data.group !== before.group) {
+      const [[hasModel], [hasAsset], [hasStock], [hasPurchase]] = await Promise.all([
+        tx.select({ id: assetModels.id }).from(assetModels).where(eq(assetModels.categoryId, id)).limit(1),
+        tx.select({ id: assets.id }).from(assets).where(eq(assets.categoryId, id)).limit(1),
+        tx.select({ id: stockItems.id }).from(stockItems).where(eq(stockItems.categoryId, id)).limit(1),
+        tx.select({ id: purchases.id }).from(purchases).where(eq(purchases.categoryId, id)).limit(1),
+      ])
+      if (hasModel || hasAsset || hasStock || hasPurchase) {
+        throw new ValidationError('Loại tài sản đã phát sinh dữ liệu, không đổi nhóm được')
+      }
+    }
     const [after] = await tx
       .update(assetCategories)
       .set({ ...data, updatedAt: new Date() })

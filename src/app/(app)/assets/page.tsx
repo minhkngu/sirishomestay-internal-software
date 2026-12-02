@@ -1,5 +1,5 @@
 import { db } from '@/db/client'
-import { canDelete, canView } from '@/domain/access'
+import { can, canDelete, canView } from '@/domain/access'
 import { RequirePermission, getAccessContext } from '@/modules/platform'
 import { listContacts } from '@/modules/contacts'
 import { listFacilities, listRooms } from '@/modules/facilities'
@@ -93,6 +93,7 @@ async function Assets() {
       deletableStockIds={[...new Set(stock.filter((r) => canDelete(ctx, 'assets', r.facilityId)).map((r) => r.itemId))]}
       rooms={allRooms.map((r) => ({ id: r.id, code: r.code, facilityId: r.facilityId }))}
       contactOptions={contacts?.map((c) => ({ id: c.id, name: c.name, phone: c.phone, group: c.group })) ?? null}
+      canEditPurchase={can(ctx, 'assets')}
       canDeletePurchase={canDelete(ctx, 'assets')}
     />
   )

@@ -214,6 +214,7 @@ export function JobList({
           jobId={openId}
           facilities={facilities}
           rooms={rooms}
+          assetOptions={assetOptions}
           staff={staff}
           contactOptions={contactOptions}
           userId={userId}

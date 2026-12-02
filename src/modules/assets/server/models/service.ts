@@ -2,7 +2,7 @@ import { and, asc, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { assetCategories, assetModels, assets, purchases, stockItems } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, assertCanView, type AccessContext } from '@/domain/access'
+import { assertCan, assertCanDelete, assertCanView, type AccessContext } from '@/domain/access'
 import type { AssetGroup } from '@/domain/asset-labels'
 import { NotFoundError, ValidationError } from '@/domain/errors'
 import { parseInput } from '@/lib/zod-errors'
@@ -109,7 +109,7 @@ export async function updateAssetModel(db: DB, ctx: AccessContext, id: string, i
 }
 
 export async function deleteAssetModel(db: DB, ctx: AccessContext, id: string): Promise<void> {
-  assertCan(ctx, 'assets')
+  assertCanDelete(ctx, 'assets')
   await db.transaction(async (tx) => {
     const [before] = await tx.select().from(assetModels).where(eq(assetModels.id, id))
     if (!before) throw new NotFoundError()

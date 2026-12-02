@@ -23,6 +23,7 @@ export function AssetsPageClient({
   deletableStockIds,
   rooms,
   contactOptions,
+  canEditPurchase,
   canDeletePurchase,
 }: {
   tree: TreeFacility[]
@@ -34,6 +35,7 @@ export function AssetsPageClient({
   deletableStockIds: string[]
   rooms: { id: string; code: string; facilityId: string }[]
   contactOptions: ContactOption[] | null
+  canEditPurchase: boolean
   canDeletePurchase: boolean
 }) {
   const [viewingPurchaseId, setViewingPurchaseId] = useState<string | null>(null)
@@ -74,6 +76,7 @@ export function AssetsPageClient({
           purchaseId={viewingPurchaseId}
           facilities={facilities}
           rooms={rooms}
+          canEdit={canEditPurchase}
           canDelete={canDeletePurchase}
           open
           onOpenChange={(o) => !o && setViewingPurchaseId(null)}

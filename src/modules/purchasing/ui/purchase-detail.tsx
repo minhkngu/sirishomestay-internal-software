@@ -26,6 +26,7 @@ export function PurchaseDetailDialog({
   purchaseId,
   facilities,
   rooms,
+  canEdit = true,
   canDelete,
   open,
   onOpenChange,
@@ -33,6 +34,7 @@ export function PurchaseDetailDialog({
   purchaseId: string
   facilities: { id: string; name: string }[]
   rooms: { id: string; code: string; facilityId: string }[]
+  canEdit?: boolean
   canDelete: boolean
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -53,8 +55,12 @@ export function PurchaseDetailDialog({
     let alive = true
     void getPurchaseDetailAction(purchaseId).then((r) => {
       if (!alive) return
-      if (r.ok) setDetail(r.data)
-      else setError(r.error)
+      if (r.ok) {
+        setError(null)
+        setDetail(r.data)
+      } else {
+        setError(r.error)
+      }
     })
     return () => {
       alive = false
@@ -123,19 +129,21 @@ export function PurchaseDetailDialog({
             {item.contacts.map((c) => (
               <ContactChip key={c.id} contact={c} />
             ))}
-            <span className="ml-auto flex flex-wrap gap-2">
-              {item.state === 'ordered' && (
-                <Button variant="outline" onClick={() => setReceiving(true)}>
-                  Nhập kho
-                </Button>
-              )}
-              {item.state === 'received' && unassignedAssets.length > 0 && (
-                <Button variant="outline" onClick={() => setAllocating(true)}>
-                  Phân bổ ({unassignedAssets.length})
-                </Button>
-              )}
-              <Button onClick={() => setSpending('new')}>Chi tiền</Button>
-            </span>
+            {canEdit && (
+              <span className="ml-auto flex flex-wrap gap-2">
+                {item.state === 'ordered' && (
+                  <Button variant="outline" onClick={() => setReceiving(true)}>
+                    Nhập kho
+                  </Button>
+                )}
+                {item.state === 'received' && unassignedAssets.length > 0 && (
+                  <Button variant="outline" onClick={() => setAllocating(true)}>
+                    Phân bổ ({unassignedAssets.length})
+                  </Button>
+                )}
+                <Button onClick={() => setSpending('new')}>Chi tiền</Button>
+              </span>
+            )}
           </div>
 
           <div className="grid gap-6 lg:grid-cols-[16rem_1fr]">
@@ -186,22 +194,24 @@ export function PurchaseDetailDialog({
                   </div>
                 )}
               </dl>
-              <div className="flex flex-wrap gap-2 border-t border-border/70 pt-3">
-                <DetailEditButton onClick={() => setEditingItem(true)} />
-                {canDelete && (
-                  <DetailDeleteButton
-                    disabled={hasSpend || item.state === 'received'}
-                    title={
-                      item.state === 'received'
-                        ? 'Lô đã nhập kho, không xoá được'
-                        : hasSpend
-                          ? 'Còn khoản chi, xoá các khoản chi trước'
-                          : undefined
-                    }
-                    onClick={() => setDeletingItem(true)}
-                  />
-                )}
-              </div>
+              {(canEdit || canDelete) && (
+                <div className="flex flex-wrap gap-2 border-t border-border/70 pt-3">
+                  {canEdit && <DetailEditButton onClick={() => setEditingItem(true)} />}
+                  {canDelete && (
+                    <DetailDeleteButton
+                      disabled={hasSpend || item.state === 'received'}
+                      title={
+                        item.state === 'received'
+                          ? 'Lô đã nhập kho, không xoá được'
+                          : hasSpend
+                            ? 'Còn khoản chi, xoá các khoản chi trước'
+                            : undefined
+                      }
+                      onClick={() => setDeletingItem(true)}
+                    />
+                  )}
+                </div>
+              )}
             </div>
 
             <div className="space-y-5">
@@ -231,7 +241,8 @@ export function PurchaseDetailDialog({
                 <p className="text-[13px] font-medium">Lịch sử lô hàng</p>
                 <PurchaseTimeline
                   events={events}
-                  canEdit
+                  canEdit={canEdit}
+                  canDelete={canDelete}
                   onEdit={(e) => {
                     if (e.cashTransactionId && (e.type === 'deposit' || e.type === 'payment') && e.amount != null)
                       setSpending({

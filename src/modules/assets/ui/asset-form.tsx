@@ -65,7 +65,10 @@ function AssetDialogForm({
   const [pending, start] = useTransition()
   const assetCategories = categories.filter((c) => c.isActive && c.group !== 'stock')
   const assetModels = models.filter((m) => m.isActive && m.group !== 'stock')
-  const defaultCat = assetCategories.find((c) => c.group === defaultGroup) ?? assetCategories[0]
+  const defaultCat =
+    defaultGroup === 'infrastructure'
+      ? assetCategories.find((c) => c.group === 'infrastructure')
+      : (assetCategories.find((c) => c.group === defaultGroup) ?? assetCategories[0])
   const firstFacId = facilities[0]?.id ?? ''
   const [v, setV] = useState({
     code: '',
@@ -102,7 +105,12 @@ function AssetDialogForm({
       brand: m.brand,
       model: m.model,
       value: m.defaultPrice ? String(m.defaultPrice) : prev.value,
-      where: m.group === 'infrastructure' ? `common:${prev.facilityId}` : prev.where,
+      where:
+        m.group === 'infrastructure'
+          ? `common:${prev.facilityId}`
+          : prev.where.startsWith('common:')
+            ? `warehouse:${prev.facilityId}`
+            : prev.where,
     }))
   }
 
@@ -114,7 +122,12 @@ function AssetDialogForm({
       category: c?.name ?? '',
       modelId:
         prev.modelId && assetModels.find((m) => m.id === prev.modelId)?.categoryId === categoryId ? prev.modelId : '',
-      where: c?.group === 'infrastructure' ? `common:${prev.facilityId}` : prev.where,
+      where:
+        c?.group === 'infrastructure'
+          ? `common:${prev.facilityId}`
+          : c?.group === 'room_asset' && prev.where.startsWith('common:')
+            ? `warehouse:${prev.facilityId}`
+            : prev.where,
     }))
   }
 

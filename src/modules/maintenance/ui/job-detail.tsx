@@ -25,6 +25,7 @@ export function JobDetailDialog({
   jobId,
   facilities,
   rooms,
+  assetOptions = [],
   staff,
   contactOptions,
   userId,
@@ -35,6 +36,7 @@ export function JobDetailDialog({
   jobId: string
   facilities: { id: string; name: string }[]
   rooms: { id: string; code: string; facilityId: string }[]
+  assetOptions?: { id: string; code: string; name: string; facilityId: string }[]
   staff: { id: string; name: string }[]
   contactOptions: ContactOption[] | null
   userId: string
@@ -79,7 +81,9 @@ export function JobDetailDialog({
     <>
       <FormDialog
         title={job.name}
-        description={`${job.roomCode ? `Phòng ${job.roomCode} · ` : 'Cả toà '}${facilityName}`}
+        description={[job.roomCode ? `Phòng ${job.roomCode}` : 'Cả toà', facilityName, job.assetLabel]
+          .filter(Boolean)
+          .join(' · ')}
         open={open}
         onOpenChange={onOpenChange}
         size="md"
@@ -185,6 +189,7 @@ export function JobDetailDialog({
           contactOptions={contactOptions}
           facilities={facilities}
           rooms={rooms}
+          assetOptions={assetOptions}
           open
           onOpenChange={(o) => {
             setEditing(o)

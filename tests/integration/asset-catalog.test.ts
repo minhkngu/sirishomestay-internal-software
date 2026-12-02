@@ -31,6 +31,7 @@ describe('asset-catalog', () => {
   let fa: string
   const settingsCtx = () => ctxOf(['settings'])
   const assetCtx = () => ctxOf(['assets'], [fa])
+  const assetDelCtx = () => ctxOf(['assets', 'assets_delete'], [fa])
   const assetViewCtx = () => ctxOf(['assets_view'], [fa])
 
   beforeEach(async () => {
@@ -111,17 +112,21 @@ describe('asset-catalog', () => {
       brand: 'Hikvision',
       model: 'DS-2CD',
     })
-    // Loại đã có mẫu -> không xoá được
+    // Loại đã có mẫu -> không xoá được và không đổi nhóm được
     await expect(deleteAssetCategory(db, settingsCtx(), cat.id)).rejects.toThrow(ValidationError)
+    await expect(updateAssetCategory(db, settingsCtx(), cat.id, { group: 'room_asset' })).rejects.toThrow(
+      ValidationError,
+    )
 
-    // Mẫu chưa gắn tài sản/lô -> xoá được
+    // Xoá mẫu cần quyền assets_delete; mẫu chưa gắn tài sản/lô -> xoá được
     const model2 = await createAssetModel(db, assetCtx(), {
       categoryId: cat.id,
       name: 'Camera Dahua',
       brand: 'Dahua',
       model: 'DH-1',
     })
-    await deleteAssetModel(db, assetCtx(), model2.id)
+    await expect(deleteAssetModel(db, assetCtx(), model2.id)).rejects.toThrow(ForbiddenError)
+    await deleteAssetModel(db, assetDelCtx(), model2.id)
 
     // Mẫu đã gắn tài sản -> không xoá được
     await db.insert(assets).values({
@@ -133,7 +138,7 @@ describe('asset-catalog', () => {
       categoryId: cat.id,
       modelId: model.id,
     })
-    await expect(deleteAssetModel(db, assetCtx(), model.id)).rejects.toThrow(ValidationError)
+    await expect(deleteAssetModel(db, assetDelCtx(), model.id)).rejects.toThrow(ValidationError)
 
     // Mẫu gắn vào lô mua -> cũng không xoá được
     const model3 = await createAssetModel(db, assetCtx(), {
@@ -152,6 +157,6 @@ describe('asset-catalog', () => {
       quantity: 4,
       createdBy: crypto.randomUUID(),
     })
-    await expect(deleteAssetModel(db, assetCtx(), model3.id)).rejects.toThrow(ValidationError)
+    await expect(deleteAssetModel(db, assetDelCtx(), model3.id)).rejects.toThrow(ValidationError)
   })
 })

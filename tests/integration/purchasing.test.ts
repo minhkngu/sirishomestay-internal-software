@@ -213,5 +213,12 @@ describe('mua hàng theo lô 1-N', () => {
     })
     await receivePurchase(db, buyer, { purchaseId, receivedOn: '2026-11-27' })
     expect((await listPurchases(db, buyer, { status: 'received' }))[0].summary.remaining).toBe(7_000_000)
+    await expect(
+      allocatePurchaseAssets(db, buyer, {
+        purchaseId,
+        assetIds: [],
+        to: { kind: 'room', id: room },
+      }),
+    ).rejects.toThrow(ValidationError)
   })
 })

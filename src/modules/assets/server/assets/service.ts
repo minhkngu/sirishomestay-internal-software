@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, ilike, inArray, like, ne } from 'drizzle-orm'
+import { and, asc, desc, eq, ilike, inArray, like, ne, sql } from 'drizzle-orm'
 import { ASSET_CONDITION } from '@/domain/asset-labels'
 import { z } from 'zod'
 import {
@@ -9,6 +9,7 @@ import {
   facilities,
   handoverItems,
   handovers,
+  maintenanceJobs,
   purchases,
   rooms,
 } from '@/db'
@@ -356,12 +357,18 @@ export async function deleteAsset(db: DB, ctx: AccessContext, id: string): Promi
 /** Xoá một tài sản chưa dùng ở đâu (chưa vào biên bản bàn giao). Dùng khi huỷ món hàng mua nhầm. */
 export async function deleteAssetInTransaction(tx: DB, ctx: AccessContext, id: string): Promise<void> {
   const a = await loadAsset(tx, ctx, id)
-  const [used] = await tx
-    .select({ id: handoverItems.id })
-    .from(handoverItems)
-    .where(eq(handoverItems.assetId, id))
-    .limit(1)
-  if (used) throw new ValidationError('Tài sản đã nằm trong biên bản bàn giao, không xoá được')
+  if (a.purchaseId) throw new ValidationError('Tài sản gắn với lô mua hàng, hãy thanh lý thay vì xoá')
+  if (a.replacedAssetId) throw new ValidationError('Tài sản đã có lịch sử thay thế, hãy thanh lý thay vì xoá')
+  const [[usedHandover], [usedMaint], [usedReplacement], [usedMove]] = await Promise.all([
+    tx.select({ id: handoverItems.id }).from(handoverItems).where(eq(handoverItems.assetId, id)).limit(1),
+    tx.select({ id: maintenanceJobs.id }).from(maintenanceJobs).where(eq(maintenanceJobs.assetId, id)).limit(1),
+    tx.select({ id: assets.id }).from(assets).where(eq(assets.replacedAssetId, id)).limit(1),
+    tx.select({ id: assetMoves.id }).from(assetMoves).where(eq(assetMoves.assetId, id)).limit(1),
+  ])
+  if (usedHandover) throw new ValidationError('Tài sản đã nằm trong biên bản bàn giao, không xoá được')
+  if (usedMaint || usedReplacement || usedMove) {
+    throw new ValidationError('Tài sản đã có lịch sử bảo trì, thay thế hoặc di chuyển; hãy thanh lý thay vì xoá')
+  }
   await tx.delete(assets).where(eq(assets.id, id))
   await recordAudit(tx, ctx, {
     action: 'delete',
@@ -504,6 +511,7 @@ export async function createAssetsBatchInTransaction(
   if (!fac) throw new NotFoundError()
 
   const prefix = (input.codePrefix?.trim() || 'TS').toUpperCase()
+  await tx.execute(sql`select pg_advisory_xact_lock(71001)`)
   const existing = await tx
     .select({ code: assets.code })
     .from(assets)
@@ -588,11 +596,12 @@ export async function replaceAsset(
     const oldFirst = await loadAsset(tx as unknown as DB, ctx, oldAssetId)
     await tx.select({ id: facilities.id }).from(facilities).where(eq(facilities.id, oldFirst.facilityId)).for('update')
     const oldAsset = await loadAsset(tx as unknown as DB, ctx, oldAssetId)
+    if (oldAsset.status === 'disposed') throw new ValidationError('Tài sản đã thanh lý, không thể thay thế')
     const newAsset = await loadAsset(tx as unknown as DB, ctx, data.newAssetId)
     if (newAsset.facilityId !== oldAsset.facilityId) throw new NotFoundError()
-    if (newAsset.status === 'disposed') throw new ValidationError('Tài sản thay thế đã thanh lý')
-    if (newAsset.locationKind === 'room')
-      throw new ValidationError('Tài sản thay thế đang nằm ở phòng khác, hãy tháo về kho hoặc chưa xếp trước')
+    if (newAsset.status !== 'in_use') throw new ValidationError('Tài sản thay thế phải đang hoạt động tốt')
+    if (newAsset.locationKind !== 'warehouse' && newAsset.locationKind !== 'unassigned')
+      throw new ValidationError('Chỉ thay thế bằng tài sản dự phòng đang ở kho hoặc chưa xếp')
 
     const reason = data.reason || `Thay thế cho ${oldAsset.code}`
     const [updatedOld] = await tx
@@ -662,13 +671,14 @@ export async function getAssetReplacementHistory(
   assetId: string,
 ): Promise<{ replacedFrom: Asset | null; replacedBy: Asset[] }> {
   const current = await loadAsset(db, ctx, assetId, 'assets', true)
-  const replacedFrom = current.replacedAssetId
+  const scope = facilityScope(ctx)
+  const inScope = (a: Asset) => scope === 'all' || scope.includes(a.facilityId)
+  const replacedFromRaw = current.replacedAssetId
     ? ((await db.select().from(assets).where(eq(assets.id, current.replacedAssetId)))[0] ?? null)
     : null
-  const replacedBy = await db
-    .select()
-    .from(assets)
-    .where(eq(assets.replacedAssetId, assetId))
-    .orderBy(desc(assets.createdAt))
+  const replacedFrom = replacedFromRaw && inScope(replacedFromRaw) ? replacedFromRaw : null
+  const replacedBy = (
+    await db.select().from(assets).where(eq(assets.replacedAssetId, assetId)).orderBy(desc(assets.createdAt))
+  ).filter(inScope)
   return { replacedFrom, replacedBy }
 }

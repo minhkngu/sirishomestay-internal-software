@@ -26,6 +26,12 @@ export type PurchaseModelOption = {
   defaultPrice: number
 }
 
+export type PurchaseCategoryOption = {
+  id: string
+  name: string
+  group: AssetGroup
+}
+
 export type PurchaseLinkedAsset = {
   id: string
   code: string
@@ -41,6 +47,7 @@ export function PurchaseFormDialog({
   facilities,
   contactOptions,
   models = [],
+  categories = [],
   open,
   onOpenChange,
   linkedAsset,
@@ -52,6 +59,8 @@ export function PurchaseFormDialog({
   contactOptions: ContactOption[] | null
   /** Danh mục mẫu chuẩn đang dùng để chọn khi tạo lô mua mới. */
   models?: PurchaseModelOption[]
+  /** Loại tài sản dùng khi không chọn mẫu chuẩn. */
+  categories?: PurchaseCategoryOption[]
   open: boolean
   onOpenChange: (open: boolean) => void
   /** Có thì tạo lô mua gắn với tài sản sẵn có này. */
@@ -74,6 +83,8 @@ export function PurchaseFormDialog({
   const router = useRouter()
   const [pickedModel, setPickedModel] = useState<PurchaseModelOption | undefined>(undefined)
   const [pickingModel, setPickingModel] = useState(false)
+  const [trackingGroup, setTrackingGroup] = useState<AssetGroup>('room_asset')
+  const [categoryId, setCategoryId] = useState('')
   const [name, setName] = useState(edit?.name ?? linkedAsset?.name ?? '')
   const [brand, setBrand] = useState(edit?.brand ?? linkedAsset?.brand ?? '')
   const [model, setModel] = useState(edit?.model ?? linkedAsset?.model ?? '')
@@ -92,6 +103,8 @@ export function PurchaseFormDialog({
     const found = models.find((m) => m.id === modelId)
     if (!found) return
     setPickedModel(found)
+    setTrackingGroup(found.group)
+    setCategoryId('')
     setName(found.name)
     setBrand(found.brand)
     setModel(found.model)
@@ -99,6 +112,17 @@ export function PurchaseFormDialog({
       const qty = Math.max(1, Number(quantity || 1))
       setPrice(found.defaultPrice ? String(found.defaultPrice * qty) : '')
     }
+  }
+
+  function clearPickedModel() {
+    setPickedModel(undefined)
+    setTrackingGroup('room_asset')
+    setCategoryId('')
+    setName('')
+    setBrand('')
+    setModel('')
+    setPrice('')
+    setPriceTouched(false)
   }
 
   function changeQuantity(nextQty: string) {
@@ -130,8 +154,11 @@ export function PurchaseFormDialog({
         return
       }
       const r = await createPurchaseAction({
-        ...(pickedModel ? { modelId: pickedModel.id } : {}),
-        ...(linkedAsset ? { assetId: linkedAsset.id, categoryId: linkedAsset.categoryId ?? undefined } : {}),
+        ...(pickedModel
+          ? { modelId: pickedModel.id }
+          : linkedAsset
+            ? { assetId: linkedAsset.id, categoryId: linkedAsset.categoryId ?? undefined }
+            : { trackingGroup, ...(categoryId ? { categoryId } : {}) }),
         name,
         brand,
         model,
@@ -179,11 +206,45 @@ export function PurchaseFormDialog({
                 Chọn mẫu
               </Button>
               {pickedModel && (
-                <Button type="button" variant="ghost" size="sm" onClick={() => setPickedModel(undefined)}>
+                <Button type="button" variant="ghost" size="sm" onClick={clearPickedModel}>
                   Bỏ chọn
                 </Button>
               )}
             </div>
+          </div>
+        )}
+        {!edit && !linkedAsset && !pickedModel && (
+          <div className={categories.length > 0 ? 'grid gap-3 sm:grid-cols-2' : 'space-y-1.5'}>
+            <div className="space-y-1.5">
+              <Label htmlFor="pur-group">Nhóm theo dõi</Label>
+              <OptionSelect
+                id="pur-group"
+                value={trackingGroup}
+                onValueChange={(v) => {
+                  const next = v as AssetGroup
+                  setTrackingGroup(next)
+                  setCategoryId('')
+                }}
+                options={(Object.keys(ASSET_GROUP_LABELS) as AssetGroup[]).map((g) => ({
+                  value: g,
+                  label: ASSET_GROUP_LABELS[g],
+                }))}
+              />
+            </div>
+            {categories.length > 0 && (
+              <div className="space-y-1.5">
+                <Label htmlFor="pur-cat">Loại (tuỳ chọn)</Label>
+                <OptionSelect
+                  id="pur-cat"
+                  value={categoryId}
+                  onValueChange={setCategoryId}
+                  options={[
+                    { value: '', label: 'Không chọn loại' },
+                    ...categories.filter((c) => c.group === trackingGroup).map((c) => ({ value: c.id, label: c.name })),
+                  ]}
+                />
+              </div>
+            )}
           </div>
         )}
         <div className="space-y-1.5">

@@ -26,6 +26,7 @@ export function AssetPurchaseSection({
   facilities,
   rooms,
   contactOptions,
+  canEdit,
   canDelete,
 }: {
   asset: {
@@ -34,6 +35,7 @@ export function AssetPurchaseSection({
     name: string
     brand: string
     model: string
+    status: string
     categoryId: string | null
     facilityId: string
     value: number
@@ -52,6 +54,7 @@ export function AssetPurchaseSection({
   facilities: { id: string; name: string }[]
   rooms: { id: string; code: string; facilityId: string }[]
   contactOptions: ContactOption[] | null
+  canEdit: boolean
   canDelete: boolean
 }) {
   const router = useRouter()
@@ -73,13 +76,13 @@ export function AssetPurchaseSection({
           </div>
           {purchase ? (
             <Button size="sm" variant="outline" onClick={() => setDetailPurchaseId(purchase.item.id)}>
-              Thao tác lô mua
+              {canEdit ? 'Thao tác lô mua' : 'Xem lô mua'}
             </Button>
-          ) : (
+          ) : canEdit ? (
             <Button size="sm" variant="outline" onClick={() => setCreating(true)}>
               Tạo đơn mua hàng
             </Button>
-          )}
+          ) : null}
         </div>
 
         {purchase ? (
@@ -120,9 +123,11 @@ export function AssetPurchaseSection({
       <section className="space-y-3 rounded-2xl border border-border/70 bg-card p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-medium">Lịch sử thay thế</h2>
-          <Button size="sm" variant="outline" onClick={() => setReplacing(true)}>
-            Thay thế tài sản
-          </Button>
+          {canEdit && asset.status !== 'disposed' && (
+            <Button size="sm" variant="outline" onClick={() => setReplacing(true)}>
+              Thay thế tài sản
+            </Button>
+          )}
         </div>
         <div className="space-y-2 text-sm">
           {replacement.replacedFrom && (
@@ -161,6 +166,7 @@ export function AssetPurchaseSection({
           purchaseId={detailPurchaseId}
           facilities={facilities}
           rooms={rooms}
+          canEdit={canEdit}
           canDelete={canDelete}
           open
           onOpenChange={(o) => {

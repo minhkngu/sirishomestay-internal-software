@@ -49,7 +49,7 @@ export const receiveSchema = z.object({
 
 export const allocateAssetsSchema = z.object({
   purchaseId: z.string().uuid(),
-  assetIds: z.array(z.string().uuid()).optional(),
+  assetIds: z.array(z.string().uuid()).min(1, 'Chọn ít nhất một tài sản').optional(),
   to: z.object({ kind: z.enum(['room', 'common', 'warehouse']), id: z.string().uuid() }),
   locationNote: z.string().trim().default(''),
   note: z.string().trim().default(''),

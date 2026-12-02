@@ -77,6 +77,7 @@ export function CashFundPage({
   onSpendPurchase,
   PurchaseLink,
   IncidentLink,
+  canEditPurchases = false,
   canDeletePurchases = false,
 }: {
   month: string
@@ -106,10 +107,12 @@ export function CashFundPage({
     label: string
     facilities: { id: string; name: string }[]
     rooms: { id: string; code: string; facilityId: string }[]
+    canEdit: boolean
     canDelete: boolean
   }>
   /** Nút mở popup xem nhanh sự cố. */
   IncidentLink?: ComponentType<{ id: string; title: string; className?: string }>
+  canEditPurchases?: boolean
   canDeletePurchases?: boolean
 }) {
   const router = useRouter()
@@ -456,6 +459,7 @@ export function CashFundPage({
                                 label={t.note || 'Xem lô mua hàng'}
                                 facilities={facilities.map((f) => ({ id: f.id, name: f.name }))}
                                 rooms={rooms}
+                                canEdit={canEditPurchases}
                                 canDelete={canDeletePurchases}
                               />
                             ) : (
@@ -539,6 +543,18 @@ export function CashFundPage({
                       <div className="flex items-start justify-between gap-2">
                         <div>
                           <div className="font-medium">{t.categoryName ?? CASH_TRANSACTION_KIND_LABELS[t.kind]}</div>
+                          {(t.purchaseId ?? t.assetId) && canViewPurchases && PurchaseLink ? (
+                            <PurchaseLink
+                              purchaseId={(t.purchaseId ?? t.assetId)!}
+                              label={t.note || 'Xem lô mua hàng'}
+                              facilities={facilities.map((f) => ({ id: f.id, name: f.name }))}
+                              rooms={rooms}
+                              canEdit={canEditPurchases}
+                              canDelete={canDeletePurchases}
+                            />
+                          ) : (
+                            t.note && <div className="text-xs text-muted-foreground">{t.note}</div>
+                          )}
                           <div className="text-xs text-muted-foreground tabular-nums">
                             {formatDateVN(t.occurredOn)} ·{' '}
                             {t.facilityCode
@@ -581,11 +597,13 @@ export function CashFundPage({
                               Hoàn tiền
                             </RowPrimaryButton>
                           )}
-                          <RowEditButton
-                            label={`Sửa giao dịch ${formatVND(t.amount)}đ`}
-                            disabled={pending}
-                            onClick={() => openEdit(t)}
-                          />
+                          {!t.assetId && !t.purchaseId && (
+                            <RowEditButton
+                              label={`Sửa giao dịch ${formatVND(t.amount)}đ`}
+                              disabled={pending}
+                              onClick={() => openEdit(t)}
+                            />
+                          )}
                         </div>
                       </div>
                     </div>

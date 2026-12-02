@@ -100,7 +100,7 @@ describe('sự cố và sửa chữa', () => {
     const ctx = context(['incidents', 'assets'], facilityId)
     const inc = await createIncident(db, ctx, { assetId, title: 'Máy lạnh không mát' })
     expect(inc.roomId).toBe(roomId)
-    expect(await incidentsForAsset(db, assetId)).toEqual([expect.objectContaining({ id: inc.id })])
+    expect(await incidentsForAsset(db, ctx, assetId)).toEqual([expect.objectContaining({ id: inc.id })])
     expect(Object.keys(await assetHistory(db, ctx, assetId)).sort()).toEqual(['handovers', 'moves'])
   })
   it('cơ sở khác → NotFoundError; thiếu quyền incidents → ForbiddenError', async () => {
