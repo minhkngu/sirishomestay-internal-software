@@ -17,7 +17,7 @@ import { AllocateDialog } from './allocate-dialog'
 import { PurchaseDetailDialog } from './purchase-detail'
 import { deletePurchaseAction } from '../server/purchases/actions'
 import { PurchaseEditDialog } from './purchase-edit'
-import { PurchaseFormDialog } from './purchase-form'
+import { PurchaseFormDialog, type PurchaseAssetOption } from './purchase-form'
 import { ReceiveDialog } from './receive-dialog'
 import { SpendDialog } from './spend-dialog'
 import { useRouter } from 'next/navigation'
@@ -43,15 +43,19 @@ export function PurchaseList({
   facilities,
   rooms,
   contactOptions,
+  assetOptions = [],
   canDelete,
   initialOpenId,
+  initialNewAsset,
 }: {
   items: PurchaseItem[]
   facilities: { id: string; name: string }[]
   rooms: { id: string; code: string; facilityId: string }[]
   contactOptions: ContactOption[] | null
+  assetOptions?: PurchaseAssetOption[]
   canDelete: boolean
   initialOpenId?: string
+  initialNewAsset?: PurchaseAssetOption
 }) {
   const router = useRouter()
   const [q, setQ] = useState('')
@@ -59,7 +63,8 @@ export function PurchaseList({
   const [roomId, setRoomId] = useState('')
   const [status, setStatus] = useState('')
   const [supplierId, setSupplierId] = useState('')
-  const [adding, setAdding] = useState(false)
+  const [adding, setAdding] = useState(!!initialNewAsset)
+  const [newAsset, setNewAsset] = useState(initialNewAsset)
   const [openId, setOpenId] = useState<string | null>(initialOpenId ?? null)
   const [quick, setQuick] = useState<{ item: PurchaseItem; kind: Action['kind'] } | null>(null)
   const [editing, setEditing] = useState<PurchaseItem | null>(null)
@@ -159,7 +164,13 @@ export function PurchaseList({
             options={[{ value: '', label: 'Mọi nhà cung cấp' }, ...suppliers]}
           />
         )}
-        <Button className="ml-auto" onClick={() => setAdding(true)}>
+        <Button
+          className="ml-auto"
+          onClick={() => {
+            setNewAsset(undefined)
+            setAdding(true)
+          }}
+        >
           Thêm món cần mua
         </Button>
       </div>
@@ -196,6 +207,7 @@ export function PurchaseList({
                     <span className="block truncate text-sm font-medium hover:underline">{i.name}</span>
                     <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
                       <span>{i.code}</span>
+                      <span>· SL {i.quantity}</span>
                       <span className={cn('truncate rounded-full border px-1.5', facilityColor(i.facilityId))}>
                         {facilityName(i.facilityId)}
                       </span>
@@ -258,7 +270,17 @@ export function PurchaseList({
         }}
       />
       {adding && (
-        <PurchaseFormDialog facilities={facilities} contactOptions={contactOptions} open onOpenChange={setAdding} />
+        <PurchaseFormDialog
+          facilities={facilities}
+          contactOptions={contactOptions}
+          assetOptions={assetOptions}
+          linkedAsset={newAsset}
+          open
+          onOpenChange={(o) => {
+            setAdding(o)
+            if (!o) setNewAsset(undefined)
+          }}
+        />
       )}
       {openId && (
         <PurchaseDetailDialog

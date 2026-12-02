@@ -1,12 +1,16 @@
 import { RequirePermission, getAccessContext } from '@/modules/platform'
 import { ASSET_CONDITION } from '@/domain/asset-labels'
 import { db } from '@/db/client'
-import type { AccessContext } from '@/domain/access'
+import { canDelete, canView, type AccessContext } from '@/domain/access'
 import { formatDateVN, VN_TIME_ZONE } from '@/domain/dates'
 import { formatVND } from '@/domain/money'
 import { orNotFound } from '@/lib/or-not-found'
+import { listContacts } from '@/modules/contacts'
+import { listFacilities, listRooms } from '@/modules/facilities'
 import { incidentsForAsset } from '@/modules/leasing'
 import { assetHistory, assetLocationLabel, getAsset } from '@/modules/assets'
+import { getPurchaseDetail, PURCHASE_STATUS_LABELS } from '@/modules/purchasing'
+import { AssetPurchaseSection } from './asset-purchase-section'
 
 export default async function AssetPage({ params }: { params: Promise<{ id: string }> }) {
   return (
@@ -26,7 +30,14 @@ async function Asset({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const ctx = await getAccessContext()
   const a = await orNotFound(getAsset(db, ctx, id))
-  const [assetMoves, incidents] = await Promise.all([assetHistory(db, ctx, id), incidentsForAsset(db, id)])
+  const [assetMoves, incidents, purchaseDetail, facilities, allRooms, contacts] = await Promise.all([
+    assetHistory(db, ctx, id),
+    incidentsForAsset(db, id),
+    getPurchaseDetail(db, ctx, id).catch(() => null),
+    listFacilities(db, ctx),
+    listRooms(db, ctx, {}),
+    canView(ctx, 'contacts') ? listContacts(db, ctx, {}) : Promise.resolve(null),
+  ])
   const history = { ...assetMoves, incidents }
   const moves = await Promise.all(
     history.moves.map(async (m) => ({
@@ -50,6 +61,29 @@ async function Asset({ params }: { params: Promise<{ id: string }> }) {
         <dt className="text-muted-foreground">Vị trí hiện tại</dt>
         <dd>{await placeName(ctx, a.locationKind, a.locationId)}</dd>
       </dl>
+      <AssetPurchaseSection
+        asset={{
+          id: a.id,
+          code: a.code,
+          name: a.name,
+          category: a.category,
+          facilityId: a.facilityId,
+          value: a.value,
+        }}
+        purchase={
+          purchaseDetail
+            ? {
+                item: purchaseDetail.item,
+                statusLabel: PURCHASE_STATUS_LABELS[purchaseDetail.item.status],
+                events: purchaseDetail.events,
+              }
+            : null
+        }
+        facilities={facilities.map((f) => ({ id: f.id, name: f.name }))}
+        rooms={allRooms.map((r) => ({ id: r.id, code: r.code, facilityId: r.facilityId }))}
+        contactOptions={contacts?.map((c) => ({ id: c.id, name: c.name, phone: c.phone, group: c.group })) ?? null}
+        canDelete={canDelete(ctx, 'assets', a.facilityId)}
+      />
       {history.handovers.length > 0 && (
         <>
           <h2 className="font-medium">Bàn giao</h2>

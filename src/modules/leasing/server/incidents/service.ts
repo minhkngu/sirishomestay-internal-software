@@ -5,8 +5,6 @@ import {
   facilities,
   incidentLinks,
   incidents,
-  leases,
-  oneOffCharges,
   rooms,
   userFacilities,
   userPermissions,
@@ -14,7 +12,6 @@ import {
 } from '@/db'
 import type { DB } from '@/db/client'
 import { assertCan, can, facilityScope, type AccessContext, assertCanView, canView } from '@/domain/access'
-import { todayVN } from '@/domain/dates'
 import { ForbiddenError, NotFoundError, ValidationError } from '@/domain/errors'
 import {
   listContactLinks,
@@ -35,7 +32,6 @@ const base = {
   priority: z.enum(['low', 'normal', 'high']).default('normal'),
   assigneeId: z.uuid().nullable().optional(),
   cost: z.number().int().nonnegative().nullable().optional(),
-  chargeToTenant: z.boolean().default(false),
 }
 const createSchema = z.object({
   ...base,
@@ -206,7 +202,6 @@ export async function getIncidentPeek(db: DB, ctx: AccessContext, id: string) {
     status: inc.status,
     priority: inc.priority,
     cost: inc.cost,
-    chargeToTenant: inc.chargeToTenant,
     createdAt: inc.createdAt.toISOString(),
     facilityName: fac?.name ?? null,
     roomCode: room?.code ?? null,
@@ -365,7 +360,6 @@ export async function createIncident(db: DB, ctx: AccessContext, input: unknown)
         priority: data.priority,
         assigneeId: data.assigneeId ?? null,
         cost: data.cost ?? null,
-        chargeToTenant: data.chargeToTenant,
         reportedBy: ctx.userId,
       })
       .returning()
@@ -392,8 +386,8 @@ export async function updateIncident(db: DB, ctx: AccessContext, id: string, inp
   const data = parse(updateSchema, input)
   return db.transaction(async (tx) => {
     const before = await load(tx as unknown as DB, ctx, id)
-    if (before.status === 'done' && (data.cost !== undefined || data.chargeToTenant !== undefined))
-      throw new ValidationError('Sự cố đã xong, không sửa chi phí hoặc tính phí')
+    if (before.status === 'done' && data.cost !== undefined)
+      throw new ValidationError('Sự cố đã xong, không sửa chi phí')
     const { relatedIds, contactIds, facilityId: wantFacility, ...fields } = data
     // Đổi vị trí: tính lại toà từ tài sản/phòng như lúc báo mới
     let patch: Partial<typeof incidents.$inferInsert> = { ...fields }
@@ -464,7 +458,7 @@ export async function deleteIncident(db: DB, ctx: AccessContext, id: string): Pr
   })
 }
 
-/** Chuyển `done` có `charge_to_tenant` và chi phí → phí phạt chưa tính cho hợp đồng đang ở phòng (chạy lại không tạo trùng). */
+/** Cập nhật trạng thái sự cố. */
 export async function setIncidentStatus(
   db: DB,
   ctx: AccessContext,
@@ -474,31 +468,9 @@ export async function setIncidentStatus(
   z.enum(['new', 'in_progress', 'done', 'cancelled']).parse(status)
   return db.transaction(async (tx) => {
     const before = await load(tx as unknown as DB, ctx, id)
-    let chargedOneOffId = before.chargedOneOffId
-    if (status === 'done' && before.chargeToTenant && (before.cost ?? 0) > 0 && !chargedOneOffId) {
-      if (!before.roomId) throw new ValidationError('Sự cố không gắn phòng nên không tính phí được')
-      const [lease] = await tx
-        .select()
-        .from(leases)
-        .where(and(eq(leases.roomId, before.roomId), eq(leases.status, 'active')))
-      if (!lease) throw new ValidationError('Phòng không có hợp đồng đang ở để tính phí')
-      const [charge] = await tx
-        .insert(oneOffCharges)
-        .values({
-          leaseId: lease.id,
-          kind: 'penalty',
-          description: `Sự cố: ${before.title}`,
-          date: todayVN(),
-          quantity: 1,
-          unitPrice: before.cost!,
-          source: `incident:${id}`,
-        })
-        .returning()
-      chargedOneOffId = charge.id
-    }
     const [row] = await tx
       .update(incidents)
-      .set({ status, chargedOneOffId, updatedAt: new Date() })
+      .set({ status, updatedAt: new Date() })
       .where(eq(incidents.id, id))
       .returning()
     await recordAudit(tx, ctx, {
@@ -508,7 +480,7 @@ export async function setIncidentStatus(
       facilityId: before.facilityId,
       summary: `Sự cố "${row.title}" → ${status}`,
       before: { status: before.status },
-      after: { status, chargedOneOffId },
+      after: { status },
     })
     return row
   })

@@ -449,6 +449,13 @@
       "when": 1796125435806,
       "tag": "0063_spicy_salo",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1796192496983,
+      "tag": "0064_awesome_black_tarantula",
+      "breakpoints": true
     }
   ]
 }

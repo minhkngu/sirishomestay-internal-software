@@ -1,6 +1,8 @@
 'use client'
 
+import Link from 'next/link'
 import { useMemo, useState } from 'react'
+import { Button } from '@/components/ui/button'
 import { formatVND } from '@/domain/money'
 import { cn } from '@/lib/utils'
 import { AssetForm } from './asset-form'
@@ -49,12 +51,14 @@ export function AssetsView({
   stock,
   deletableAssetIds = [],
   deletableStockIds = [],
+  onOpenPurchase,
 }: {
   tree: TreeFacility[]
   assets: AssetRow[]
   stock: StockRow[]
   deletableAssetIds?: string[]
   deletableStockIds?: string[]
+  onOpenPurchase?: (asset: AssetRow) => void
 }) {
   const [facilityId, setFacility] = useState('')
   const [location, setLocation] = useState('')
@@ -92,7 +96,12 @@ export function AssetsView({
           <h1 className="text-xl font-semibold tracking-tight text-foreground">Tài sản</h1>
           <p className="mt-1 text-sm text-muted-foreground">Theo dõi tài sản và vật tư theo từng vị trí.</p>
         </div>
-        {tab === 'assets' && <AssetForm facilities={tree} />}
+        <div className="flex shrink-0 items-center gap-2">
+          <Button variant="outline" render={<Link href="/purchasing" />}>
+            Mua hàng
+          </Button>
+          {tab === 'assets' && <AssetForm facilities={tree} />}
+        </div>
       </div>
 
       <div className="grid grid-cols-2 overflow-hidden rounded-2xl border border-border/70 bg-card lg:grid-cols-4">
@@ -157,6 +166,7 @@ export function AssetsView({
           }}
           onLocationChange={setLocation}
           deletableIds={deletableAssetIds}
+          onOpenPurchase={onOpenPurchase}
         />
       ) : (
         <StockTable

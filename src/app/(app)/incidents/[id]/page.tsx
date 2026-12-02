@@ -125,7 +125,6 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
           <dt className="text-xs font-medium text-muted-foreground">Chi phí</dt>
           <dd className="mt-0.5 font-medium tabular-nums text-foreground">
             {inc.cost != null ? formatVND(inc.cost) : '—'}
-            {inc.chargeToTenant ? ' · tính cho khách' : ''}
           </dd>
         </div>
         <div className="sm:col-span-2">

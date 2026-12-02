@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, ilike, inArray, ne } from 'drizzle-orm'
 import { ASSET_CONDITION } from '@/domain/asset-labels'
 import { z } from 'zod'
-import { assetMoves, assets, facilities, handoverItems, handovers, rooms } from '@/db'
+import { assetMoves, assetPurchases, assets, facilities, handoverItems, handovers, rooms } from '@/db'
 import type { DB } from '@/db/client'
 import { assertCan, assertCanDelete, can, facilityScope, type AccessContext, assertCanView } from '@/domain/access'
 import { NotFoundError, ValidationError } from '@/domain/errors'
@@ -368,4 +368,23 @@ export async function listContractAssetOptions(db: DB, ctx: AccessContext, facil
     .select()
     .from(assets)
     .where(and(inArray(assets.facilityId, facilityIds), ne(assets.status, 'disposed')))
+}
+
+/** Tập assetId có gắn đơn mua hàng. */
+export async function listPurchasedAssetIds(db: DB, assetIds: string[]): Promise<Set<string>> {
+  if (!assetIds.length) return new Set()
+  const rows = await db
+    .select({ assetId: assetPurchases.assetId })
+    .from(assetPurchases)
+    .where(inArray(assetPurchases.assetId, assetIds))
+  return new Set(rows.map((r) => r.assetId))
+}
+
+/** Thông tin đơn mua hàng của một tài sản (nếu có). */
+export async function getAssetPurchaseInfo(db: DB, assetId: string) {
+  const [row] = await db
+    .select({ quantity: assetPurchases.quantity, state: assetPurchases.state })
+    .from(assetPurchases)
+    .where(eq(assetPurchases.assetId, assetId))
+  return row ?? null
 }

@@ -56,6 +56,7 @@ export type PurchaseItem = {
   facilityId: string
   locationKind: string
   locationId: string
+  quantity: number
   expectedPrice: number
   state: PurchaseState
   status: PurchaseStatus
@@ -121,34 +122,48 @@ async function addEvent(
   })
 }
 
-/** Tạo món cần mua: tài sản ở vị trí "chưa xếp" của cơ sở, chưa có hàng. */
+/** Tạo món cần mua: gắn vào tài sản có sẵn (nếu truyền assetId) hoặc tạo mới tài sản ở vị trí "chưa xếp" của cơ sở. */
 export async function createPurchase(db: DB, ctx: AccessContext, input: unknown): Promise<{ assetId: string }> {
   const data = parseInput(createPurchaseSchema, input)
   assertCan(ctx, 'assets', data.facilityId)
   return db.transaction(async (tx) => {
-    const asset = await createAssetInTransaction(tx as unknown as DB, ctx, {
-      code: await nextCode(tx as unknown as DB),
-      name: data.name,
-      category: data.category,
-      value: data.expectedPrice,
-      facilityId: data.facilityId,
-      location: { kind: 'unassigned', id: data.facilityId },
-    })
+    let assetId = data.assetId
+    if (assetId) {
+      const [existing] = await tx.select().from(assets).where(eq(assets.id, assetId))
+      if (!existing) throw new NotFoundError()
+      assertCan(ctx, 'assets', existing.facilityId)
+      const [dup] = await tx
+        .select({ assetId: assetPurchases.assetId })
+        .from(assetPurchases)
+        .where(eq(assetPurchases.assetId, assetId))
+      if (dup) throw new ValidationError('Tài sản này đã gắn đơn mua hàng')
+    } else {
+      const asset = await createAssetInTransaction(tx as unknown as DB, ctx, {
+        code: await nextCode(tx as unknown as DB),
+        name: data.name,
+        category: data.category,
+        value: data.expectedPrice,
+        facilityId: data.facilityId,
+        location: { kind: 'unassigned', id: data.facilityId },
+      })
+      assetId = asset.id
+    }
     await tx.insert(assetPurchases).values({
-      assetId: asset.id,
+      assetId,
+      quantity: data.quantity,
       expectedPrice: data.expectedPrice,
       note: data.note,
       createdBy: ctx.userId,
     })
-    await addEvent(tx, { assetId: asset.id, type: 'created', occurredOn: todayVN(), actorId: ctx.userId })
+    await addEvent(tx, { assetId, type: 'created', occurredOn: todayVN(), actorId: ctx.userId })
     if (data.contactIds.length)
       await setContactLinks(tx as unknown as DB, ctx, {
         entityType: 'asset_purchase',
-        entityId: asset.id,
+        entityId: assetId,
         contactIds: data.contactIds,
         role: 'Nhà cung cấp',
       })
-    return { assetId: asset.id }
+    return { assetId }
   })
 }
 
@@ -175,7 +190,7 @@ export async function updatePurchase(db: DB, ctx: AccessContext, assetId: string
     })
     await tx
       .update(assetPurchases)
-      .set({ expectedPrice: data.expectedPrice, updatedAt: new Date() })
+      .set({ quantity: data.quantity, expectedPrice: data.expectedPrice, updatedAt: new Date() })
       .where(eq(assetPurchases.assetId, assetId))
     if (data.contactIds !== undefined)
       await setContactLinks(tx as unknown as DB, ctx, {
@@ -331,6 +346,7 @@ export async function listPurchases(db: DB, ctx: AccessContext, filter: unknown 
       facilityId: asset.facilityId,
       locationKind: asset.locationKind,
       locationId: asset.locationId,
+      quantity: purchase.quantity,
       expectedPrice: purchase.expectedPrice,
       state: purchase.state,
       status: purchaseStatus(purchase.state, asset.locationKind),

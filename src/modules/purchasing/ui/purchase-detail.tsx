@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { DetailDeleteButton, DetailEditButton } from '@/components/row-actions'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState, useTransition } from 'react'
@@ -86,6 +87,7 @@ export function PurchaseDetailDialog({
   const receivedEvent = events.find((e) => e.type === 'received')
 
   const rows: [string, string, boolean?][] = [
+    ['Số lượng', String(item.quantity)],
     ['Dự kiến', formatVND(item.expectedPrice)],
     ['Đã đặt cọc', formatVND(s.deposit)],
     ['Đã thanh toán', formatVND(s.paid)],
@@ -140,6 +142,14 @@ export function PurchaseDetailDialog({
                 </p>
               )}
               <dl className="space-y-1.5 border-t border-border/70 pt-3 text-sm">
+                <div className="flex justify-between gap-3">
+                  <dt className="text-muted-foreground">Tài sản</dt>
+                  <dd>
+                    <Link href={`/assets/${item.assetId}`} className="font-medium text-primary hover:underline">
+                      {item.code}
+                    </Link>
+                  </dd>
+                </div>
                 <div className="flex justify-between gap-3">
                   <dt className="text-muted-foreground">Vị trí</dt>
                   <dd>{item.locationKind === 'unassigned' ? 'Chưa xếp' : 'Đã xếp'}</dd>
@@ -201,6 +211,7 @@ export function PurchaseDetailDialog({
             name: item.name,
             category: detail.category,
             facilityId: item.facilityId,
+            quantity: item.quantity,
             expectedPrice: item.expectedPrice,
             contactIds: item.contacts.map((c) => c.id),
           }}

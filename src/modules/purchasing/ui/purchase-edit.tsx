@@ -45,6 +45,7 @@ export function PurchaseEditDialog({
         name: item.name,
         category: detail.data.category,
         facilityId: item.facilityId,
+        quantity: item.quantity,
         expectedPrice: item.expectedPrice,
         contactIds: item.contacts.map((c) => c.id),
       }}

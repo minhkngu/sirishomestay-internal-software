@@ -49,6 +49,7 @@ describe('mua hàng gắn tài sản', () => {
     const { assetId } = await createPurchase(db, buyer, {
       name: 'Máy lạnh Daikin',
       facilityId: fa,
+      quantity: 2,
       expectedPrice: 12_000_000,
     })
     await spendOnPurchase(db, buyer, { assetId, purchaseKind: 'deposit', amount: 5_000_000, occurredOn: '2026-11-20' })
@@ -63,6 +64,7 @@ describe('mua hàng gắn tài sản', () => {
     expect(detail.events.map((e) => e.type).sort()).toEqual(
       ['allocated', 'created', 'deposit', 'payment', 'received'].sort(),
     )
+    expect(detail.item.quantity).toBe(2)
     expect(detail.item.summary.remaining).toBe(4_000_000)
     expect(detail.item.status).toBe('allocated')
   })

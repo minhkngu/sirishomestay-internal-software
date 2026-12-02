@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
@@ -14,7 +15,15 @@ import { setAssetStatusAction, updateAssetAction } from '../server/assets/action
 import type { AssetRow } from './asset-table'
 
 /** Sửa tài sản: mã, tên, loại, giá trị, tình trạng và trạng thái (đang dùng, hỏng, đã thanh lý). Vị trí đổi bằng "Chuyển". */
-export function AssetEditDialog({ asset, onClose }: { asset: AssetRow; onClose: () => void }) {
+export function AssetEditDialog({
+  asset,
+  onClose,
+  onOpenPurchase,
+}: {
+  asset: AssetRow
+  onClose: () => void
+  onOpenPurchase?: (asset: AssetRow) => void
+}) {
   const router = useRouter()
   const [pending, start] = useTransition()
   const [error, setError] = useState<string | null>(null)
@@ -101,13 +110,31 @@ export function AssetEditDialog({ asset, onClose }: { asset: AssetRow; onClose: 
             </p>
           )}
         </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
-            Huỷ
-          </Button>
-          <Button disabled={pending || !v.code.trim() || !v.name.trim()} onClick={submit}>
-            Lưu
-          </Button>
+        <DialogFooter className="items-center sm:justify-between">
+          {onOpenPurchase ? (
+            <button
+              type="button"
+              onClick={() => onOpenPurchase(asset)}
+              className="text-sm font-medium text-primary hover:underline"
+            >
+              {asset.hasPurchase ? 'Xem lịch sử mua hàng' : 'Tạo đơn mua hàng'}
+            </button>
+          ) : (
+            <Link
+              href={asset.hasPurchase ? `/purchasing?open=${asset.id}` : `/purchasing?newAssetId=${asset.id}`}
+              className="text-sm font-medium text-primary hover:underline"
+            >
+              {asset.hasPurchase ? 'Xem đơn mua hàng' : 'Tạo đơn mua hàng'}
+            </Link>
+          )}
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={onClose}>
+              Huỷ
+            </Button>
+            <Button disabled={pending || !v.code.trim() || !v.name.trim()} onClick={submit}>
+              Lưu
+            </Button>
+          </div>
         </DialogFooter>
       </DialogContent>
     </Dialog>

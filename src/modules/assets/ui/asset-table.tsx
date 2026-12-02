@@ -33,6 +33,7 @@ export type AssetRow = {
   locationKind: string
   locationId: string
   facilityId: string
+  hasPurchase?: boolean
 }
 
 /** Nhãn trạng thái người dùng nhìn thấy: tài sản đang dùng hiện tình trạng, còn lại hiện trạng thái. */
@@ -60,6 +61,7 @@ export function AssetTable({
   onFacilityChange,
   onLocationChange,
   deletableIds = [],
+  onOpenPurchase,
 }: {
   assets: AssetRow[]
   facilities: TreeFacility[]
@@ -69,6 +71,8 @@ export function AssetTable({
   onLocationChange: (value: string) => void
   /** Tài sản người dùng có quyền Xoá (theo cơ sở). */
   deletableIds?: string[]
+  /** Mở popup mua hàng / lịch sử mua hàng ngay tại trang Tài sản (không chuyển trang). */
+  onOpenPurchase?: (asset: AssetRow) => void
 }) {
   const router = useRouter()
   const [editing, setEditing] = useState<AssetRow | null>(null)
@@ -226,9 +230,39 @@ export function AssetTable({
                       />
                     </td>
                     <td className="col-start-2 row-start-1 min-w-0 lg:col-auto lg:row-auto lg:px-3 lg:py-3">
-                      <Link href={`/assets/${a.id}`} className="font-medium text-foreground hover:text-primary">
-                        {a.code}
-                      </Link>
+                      <div className="flex items-center gap-1.5">
+                        <Link href={`/assets/${a.id}`} className="font-medium text-foreground hover:text-primary">
+                          {a.code}
+                        </Link>
+                        {onOpenPurchase ? (
+                          <button
+                            type="button"
+                            onClick={() => onOpenPurchase(a)}
+                            className={cn(
+                              'rounded-full border px-1.5 py-0.5 text-[11px] hover:border-primary/40 hover:text-primary',
+                              a.hasPurchase
+                                ? 'border-border/80 bg-muted/60 font-medium text-muted-foreground'
+                                : 'border-dashed border-border/80 text-muted-foreground',
+                            )}
+                          >
+                            {a.hasPurchase ? 'Mua hàng' : '+ Mua'}
+                          </button>
+                        ) : a.hasPurchase ? (
+                          <Link
+                            href={`/purchasing?open=${a.id}`}
+                            className="rounded-full border border-border/80 bg-muted/60 px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground hover:border-primary/40 hover:text-primary"
+                          >
+                            Mua hàng
+                          </Link>
+                        ) : (
+                          <Link
+                            href={`/purchasing?newAssetId=${a.id}`}
+                            className="rounded-full border border-dashed border-border/80 px-1.5 py-0.5 text-[11px] text-muted-foreground hover:border-primary/40 hover:text-primary"
+                          >
+                            + Mua
+                          </Link>
+                        )}
+                      </div>
                       <div className="max-w-64 truncate text-[13px] text-muted-foreground">{a.name}</div>
                     </td>
                     <td className="hidden text-muted-foreground lg:table-cell lg:px-3 lg:py-3">{a.category || '—'}</td>
@@ -264,7 +298,20 @@ export function AssetTable({
         <Pager {...pager} />
       </div>
 
-      {editing && <AssetEditDialog asset={editing} onClose={() => setEditing(null)} />}
+      {editing && (
+        <AssetEditDialog
+          asset={editing}
+          onClose={() => setEditing(null)}
+          onOpenPurchase={
+            onOpenPurchase
+              ? (a) => {
+                  setEditing(null)
+                  onOpenPurchase(a)
+                }
+              : undefined
+          }
+        />
+      )}
       <ConfirmDialog
         open={!!deleting}
         onOpenChange={(o) => !o && setDeleting(null)}

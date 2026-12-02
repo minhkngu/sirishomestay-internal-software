@@ -72,16 +72,14 @@ describe('sự cố và sửa chữa', () => {
     )
   })
 
-  it('xong + do khách + có chi phí → phí phạt chưa tính trên hợp đồng; chuyển xong lần nữa không tạo trùng', async () => {
+  it('xong có chi phí không tự tạo phí phạt cho khách; sự cố đã xong không sửa chi phí', async () => {
     const ctx = context(['incidents'], facilityId)
-    const inc = await createIncident(db, ctx, { roomId, title: 'Hỏng khoá', cost: 350000, chargeToTenant: true })
+    const inc = await createIncident(db, ctx, { roomId, title: 'Hỏng khoá', cost: 350000 })
     await setIncidentStatus(db, ctx, inc.id, 'in_progress')
     const done = await setIncidentStatus(db, ctx, inc.id, 'done')
-    await setIncidentStatus(db, ctx, inc.id, 'done')
     const charges = await db.select().from(oneOffCharges).where(eq(oneOffCharges.leaseId, leaseId))
-    expect(charges).toHaveLength(1)
-    expect(charges[0]).toMatchObject({ kind: 'penalty', unitPrice: 350000, quantity: 1, invoiceId: null })
-    expect(done.chargedOneOffId).toBe(charges[0].id)
+    expect(charges).toHaveLength(0)
+    expect(done.chargedOneOffId).toBeNull()
     await expect(updateIncident(db, ctx, inc.id, { cost: 1 })).rejects.toThrow('Sự cố đã xong')
   })
   it('lọc sự cố theo phòng', async () => {

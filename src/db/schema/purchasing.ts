@@ -7,6 +7,7 @@ export const assetPurchases = pgTable('asset_purchases', {
   assetId: uuid('asset_id')
     .primaryKey()
     .references(() => assets.id, { onDelete: 'cascade' }),
+  quantity: integer('quantity').notNull().default(1),
   expectedPrice: integer('expected_price').notNull().default(0),
   state: text('state').$type<PurchaseState>().notNull().default('ordered'),
   receivedOn: date('received_on', { mode: 'string' }),

@@ -4,16 +4,18 @@ const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Ngày không hợp lệ
 const money = z.number().int('Số tiền không hợp lệ').positive('Số tiền phải lớn hơn 0')
 
 export const createPurchaseSchema = z.object({
+  assetId: z.string().uuid().optional(),
   name: z.string().trim().min(1, 'Nhập tên món hàng'),
   category: z.string().trim().default(''),
   facilityId: z.string().uuid('Chọn cơ sở'),
+  quantity: z.number().int('Số lượng không hợp lệ').min(1, 'Số lượng phải từ 1').default(1),
   expectedPrice: z.number().int().min(0, 'Giá dự kiến không hợp lệ').default(0),
   contactIds: z.array(z.string().uuid()).max(20).default([]),
   note: z.string().trim().default(''),
 })
 
 export const updatePurchaseSchema = createPurchaseSchema
-  .pick({ name: true, category: true, expectedPrice: true })
+  .pick({ name: true, category: true, quantity: true, expectedPrice: true })
   .extend({
     contactIds: z.array(z.string().uuid()).max(20).optional(),
   })

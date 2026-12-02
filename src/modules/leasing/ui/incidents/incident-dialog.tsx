@@ -44,7 +44,6 @@ type Data = {
   status: string
   priority: string
   cost: number | null
-  chargeToTenant: boolean
   createdAt: string
   facilityName: string | null
   roomCode: string | null
@@ -118,7 +117,6 @@ export function IncidentDialog({
   const [priority, setPriority] = useState('normal')
   const [assigneeId, setAssigneeId] = useState('')
   const [cost, setCost] = useState('')
-  const [charge, setCharge] = useState(false)
   const [fieldError, setFieldError] = useState<string | null>(null)
   const [opts, setOpts] = useState<EditOptions | null>(null)
   const [facilityId, setFacilityId] = useState('')
@@ -136,7 +134,6 @@ export function IncidentDialog({
     setPriority(d.priority)
     setAssigneeId(d.assigneeId ?? '')
     setCost(d.cost == null ? '' : String(d.cost))
-    setCharge(d.chargeToTenant)
     setFacilityId(d.facilityId)
     setRoomId(d.roomId ?? '')
     setAssetId(d.assetId ?? '')
@@ -197,10 +194,7 @@ export function IncidentDialog({
         ['Tài sản', data.assetLabel ?? '—'],
         ['Người xử lý', data.assigneeName ?? 'Chưa giao'],
         ['Báo ngày', formatDateVN(data.createdAt.slice(0, 10))],
-        [
-          'Chi phí',
-          data.cost != null ? `${formatVND(data.cost)} đ${data.chargeToTenant ? ' (tính cho khách)' : ''}` : '—',
-        ],
+        ['Chi phí', data.cost != null ? `${formatVND(data.cost)} đ` : '—'],
       ]
     : []
 
@@ -258,7 +252,7 @@ export function IncidentDialog({
         assetId: assetId || null,
         relatedIds,
         ...(opts && opts.contactOptions.length + contactIds.length > 0 ? { contactIds } : {}),
-        ...(done ? {} : { cost: cost.trim() === '' ? null : Number(cost), chargeToTenant: charge }),
+        ...(done ? {} : { cost: cost.trim() === '' ? null : Number(cost) }),
       })
       if (!r.ok) {
         setFieldError(r.error)
@@ -368,10 +362,6 @@ export function IncidentDialog({
                 <Label htmlFor="ie-cost">Chi phí (VND)</Label>
                 <MoneyInput id="ie-cost" placeholder="0" disabled={done} value={cost} onValueChange={setCost} />
               </div>
-              <label className="flex items-center gap-2 self-end pb-2 text-sm">
-                <input type="checkbox" checked={charge} disabled={done} onChange={(e) => setCharge(e.target.checked)} />
-                Tính cho khách thuê
-              </label>
             </div>
             <HandlerKindField
               kind={kind}
