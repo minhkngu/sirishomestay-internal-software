@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
@@ -10,8 +11,9 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { MoneyInput } from '@/components/ui/money-input'
-import { ASSET_GROUP_LABELS, type AssetGroup } from '@/domain/asset-labels'
+import type { AssetGroup } from '@/domain/asset-labels'
 import { formatVND } from '@/domain/money'
+import { createAssetModelAction } from '@/modules/assets/actions'
 import { ContactField, type ContactOption } from '@/modules/contacts/ui'
 import { createPurchaseAction, updatePurchaseAction } from '../server/purchases/actions'
 
@@ -81,10 +83,11 @@ export function PurchaseFormDialog({
   onSaved?: (purchaseId?: string) => void
 }) {
   const router = useRouter()
+  const [extraModels, setExtraModels] = useState<PurchaseModelOption[]>([])
+  const allModels = [...models, ...extraModels]
   const [pickedModel, setPickedModel] = useState<PurchaseModelOption | undefined>(undefined)
   const [pickingModel, setPickingModel] = useState(false)
-  const [trackingGroup, setTrackingGroup] = useState<AssetGroup>('room_asset')
-  const [categoryId, setCategoryId] = useState('')
+  const [creatingModel, setCreatingModel] = useState(false)
   const [name, setName] = useState(edit?.name ?? linkedAsset?.name ?? '')
   const [brand, setBrand] = useState(edit?.brand ?? linkedAsset?.brand ?? '')
   const [model, setModel] = useState(edit?.model ?? linkedAsset?.model ?? '')
@@ -99,12 +102,10 @@ export function PurchaseFormDialog({
   const [error, setError] = useState<string | null>(null)
   const [pending, start] = useTransition()
 
-  function selectModel(modelId: string) {
-    const found = models.find((m) => m.id === modelId)
+  function selectModel(modelId: string, list: PurchaseModelOption[] = allModels) {
+    const found = list.find((m) => m.id === modelId)
     if (!found) return
     setPickedModel(found)
-    setTrackingGroup(found.group)
-    setCategoryId('')
     setName(found.name)
     setBrand(found.brand)
     setModel(found.model)
@@ -116,8 +117,6 @@ export function PurchaseFormDialog({
 
   function clearPickedModel() {
     setPickedModel(undefined)
-    setTrackingGroup('room_asset')
-    setCategoryId('')
     setName('')
     setBrand('')
     setModel('')
@@ -158,7 +157,7 @@ export function PurchaseFormDialog({
           ? { modelId: pickedModel.id }
           : linkedAsset
             ? { assetId: linkedAsset.id, categoryId: linkedAsset.categoryId ?? undefined }
-            : { trackingGroup, ...(categoryId ? { categoryId } : {}) }),
+            : {}),
         name,
         brand,
         model,
@@ -185,25 +184,28 @@ export function PurchaseFormDialog({
           : linkedAsset
             ? `Gắn với tài sản ${linkedAsset.code} · ${linkedAsset.name}.`
             : pickedModel
-              ? `${ASSET_GROUP_LABELS[pickedModel.group]} · ${pickedModel.categoryName}`
-              : 'Chọn mẫu chuẩn (hãng/model) rồi nhập số lượng, tổng giá và nhà cung cấp.'
+              ? `Loại: ${pickedModel.categoryName} · Đơn vị: ${pickedModel.unit}`
+              : 'Chọn tài sản / mẫu từ tab Tài sản hoặc tạo mới trực tiếp.'
       }
       open={open}
       onOpenChange={onOpenChange}
       size="sm"
     >
       <div className="space-y-4">
-        {!edit && !linkedAsset && models.length > 0 && (
+        {!edit && !linkedAsset && (
           <div className="space-y-1.5">
-            <Label>Mẫu chuẩn</Label>
-            <div className="flex items-center gap-2">
+            <Label>Tài sản cần mua (lấy từ Tài sản)</Label>
+            <div className="flex flex-wrap items-center gap-2">
               <div className="min-w-0 flex-1 truncate rounded-md border border-border/80 bg-muted/40 px-3 py-1.5 text-sm">
                 {pickedModel
                   ? `${pickedModel.name}${pickedModel.brand || pickedModel.model ? ` (${[pickedModel.brand, pickedModel.model].filter(Boolean).join(' ')})` : ''}`
-                  : 'Chưa chọn mẫu chuẩn'}
+                  : 'Chưa chọn — bấm Chọn hoặc Tạo mới'}
               </div>
               <Button type="button" variant="outline" size="sm" onClick={() => setPickingModel(true)}>
-                Chọn mẫu
+                Chọn từ Tài sản
+              </Button>
+              <Button type="button" variant="outline" size="sm" onClick={() => setCreatingModel(true)}>
+                + Tạo mới
               </Button>
               {pickedModel && (
                 <Button type="button" variant="ghost" size="sm" onClick={clearPickedModel}>
@@ -213,35 +215,24 @@ export function PurchaseFormDialog({
             </div>
           </div>
         )}
-        {!edit && !linkedAsset && !pickedModel && categories.length > 0 && (
-          <div className="space-y-1.5">
-            <Label htmlFor="pur-cat">Loại tài sản</Label>
-            <OptionSelect
-              id="pur-cat"
-              value={categoryId}
-              onValueChange={(nextId) => {
-                setCategoryId(nextId)
-                const found = categories.find((c) => c.id === nextId)
-                setTrackingGroup(found?.group ?? 'room_asset')
-              }}
-              options={[{ value: '', label: 'Chọn loại…' }, ...categories.map((c) => ({ value: c.id, label: c.name }))]}
-            />
-          </div>
+        {edit && (
+          <>
+            <div className="space-y-1.5">
+              <Label htmlFor="pur-name">Tên hàng</Label>
+              <Input id="pur-name" value={name} onChange={(e) => setName(e.target.value)} />
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="pur-brand">Hãng</Label>
+                <Input id="pur-brand" value={brand} onChange={(e) => setBrand(e.target.value)} placeholder="Daikin" />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="pur-model">Model</Label>
+                <Input id="pur-model" value={model} onChange={(e) => setModel(e.target.value)} placeholder="FTKB25" />
+              </div>
+            </div>
+          </>
         )}
-        <div className="space-y-1.5">
-          <Label htmlFor="pur-name">Tên hàng</Label>
-          <Input id="pur-name" value={name} onChange={(e) => setName(e.target.value)} />
-        </div>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="pur-brand">Hãng</Label>
-            <Input id="pur-brand" value={brand} onChange={(e) => setBrand(e.target.value)} placeholder="Daikin" />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="pur-model">Model</Label>
-            <Input id="pur-model" value={model} onChange={(e) => setModel(e.target.value)} placeholder="FTKB25" />
-          </div>
-        </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="pur-qty">Số lượng</Label>
@@ -300,33 +291,171 @@ export function PurchaseFormDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Huỷ
           </Button>
-          <Button disabled={pending || !name.trim() || !facilityId} onClick={submit}>
+          <Button
+            disabled={pending || !facilityId || (edit || linkedAsset ? !name.trim() : !pickedModel)}
+            onClick={submit}
+          >
             {edit ? 'Lưu' : 'Tạo lô'}
           </Button>
         </div>
       </div>
 
       {!edit && !linkedAsset && (
-        <PickerDialog
-          open={pickingModel}
-          onOpenChange={setPickingModel}
-          title="Chọn mẫu chuẩn"
-          description="Mẫu chuẩn đã chốt hãng và model dùng trong Tài sản."
-          items={models.map((m) => ({
-            id: m.id,
-            title: `${m.name}${m.brand || m.model ? ` · ${[m.brand, m.model].filter(Boolean).join(' ')}` : ''}`,
-            sub: `${m.categoryName} · ${m.unit}${m.defaultPrice ? ` · ~${formatVND(m.defaultPrice)} đ` : ''}`,
-            tag: ASSET_GROUP_LABELS[m.group],
-          }))}
-          selected={pickedModel ? [pickedModel.id] : []}
-          searchPlaceholder="Tìm tên, hãng, model…"
-          tagPlaceholder="Mọi nhóm"
-          emptyText="Chưa có mẫu chuẩn nào."
-          onConfirm={(ids) => {
-            if (ids[0]) selectModel(ids[0])
-          }}
-        />
+        <>
+          <PickerDialog
+            open={pickingModel}
+            onOpenChange={setPickingModel}
+            title="Chọn từ Tài sản"
+            description="Chọn mẫu tài sản / vật tư đã định nghĩa bên tab Tài sản."
+            items={allModels.map((m) => ({
+              id: m.id,
+              title: `${m.name}${m.brand || m.model ? ` · ${[m.brand, m.model].filter(Boolean).join(' ')}` : ''}`,
+              sub: `${m.categoryName} · ${m.unit}${m.defaultPrice ? ` · ~${formatVND(m.defaultPrice)} đ` : ''}`,
+              tag: m.categoryName,
+            }))}
+            selected={pickedModel ? [pickedModel.id] : []}
+            searchPlaceholder="Tìm tên, hãng, model…"
+            tagPlaceholder="Mọi loại"
+            emptyText="Chưa có mẫu nào bên Tài sản. Đóng popup và bấm + Tạo mới."
+            onConfirm={(ids) => {
+              if (ids[0]) selectModel(ids[0])
+            }}
+          />
+          {creatingModel && (
+            <QuickCreateModelDialog
+              categories={categories}
+              open
+              onOpenChange={setCreatingModel}
+              onCreated={(created) => {
+                const nextList = [...allModels, created]
+                setExtraModels((prev) => [...prev, created])
+                selectModel(created.id, nextList)
+                setCreatingModel(false)
+                router.refresh()
+              }}
+            />
+          )}
+        </>
       )}
+    </FormDialog>
+  )
+}
+
+function QuickCreateModelDialog({
+  categories,
+  open,
+  onOpenChange,
+  onCreated,
+}: {
+  categories: PurchaseCategoryOption[]
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onCreated: (model: PurchaseModelOption) => void
+}) {
+  const [categoryId, setCategoryId] = useState(categories[0]?.id ?? '')
+  const [name, setName] = useState('')
+  const [brand, setBrand] = useState('')
+  const [model, setModel] = useState('')
+  const [unit, setUnit] = useState('cái')
+  const [defaultPrice, setDefaultPrice] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [pending, start] = useTransition()
+
+  function submit() {
+    setError(null)
+    start(async () => {
+      const cat = categories.find((c) => c.id === categoryId)
+      if (!cat) return void setError('Chọn loại tài sản')
+      const r = await createAssetModelAction({
+        categoryId: cat.id,
+        name,
+        brand,
+        model,
+        unit: unit.trim() || 'cái',
+        defaultPrice: Number(defaultPrice || 0),
+      })
+      if (!r.ok) return void setError(r.error)
+      toast.success('Đã thêm mẫu mới vào Tài sản')
+      onCreated({
+        id: r.data.id,
+        name: name.trim(),
+        brand: brand.trim(),
+        model: model.trim(),
+        categoryName: cat.name,
+        group: cat.group,
+        unit: unit.trim() || 'cái',
+        defaultPrice: Number(defaultPrice || 0),
+      })
+    })
+  }
+
+  return (
+    <FormDialog
+      title="Tạo mới bên Tài sản"
+      description="Mẫu này sẽ lưu trực tiếp vào danh mục Tài sản để tái sử dụng khi mua hàng."
+      open={open}
+      onOpenChange={onOpenChange}
+      size="sm"
+    >
+      <div className="space-y-3">
+        <div className="space-y-1.5">
+          <Label htmlFor="qm-cat">Loại tài sản</Label>
+          <OptionSelect
+            id="qm-cat"
+            disabled={categories.length === 0}
+            value={categories.length > 0 ? categoryId : ''}
+            onValueChange={setCategoryId}
+            options={
+              categories.length > 0
+                ? categories.map((c) => ({ value: c.id, label: c.name }))
+                : [{ value: '', label: 'Chưa có loại tài sản' }]
+            }
+          />
+          {categories.length === 0 && (
+            <Link href="/settings?tab=asset-categories" className="text-xs text-primary hover:underline">
+              Thêm loại tài sản trong Cài đặt
+            </Link>
+          )}
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="qm-name">Tên tài sản / mẫu</Label>
+          <Input
+            id="qm-name"
+            placeholder="Máy lạnh Daikin 1HP"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="qm-brand">Hãng</Label>
+            <Input id="qm-brand" placeholder="Daikin" value={brand} onChange={(e) => setBrand(e.target.value)} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="qm-model">Model</Label>
+            <Input id="qm-model" placeholder="FTKB25" value={model} onChange={(e) => setModel(e.target.value)} />
+          </div>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="qm-unit">Đơn vị tính</Label>
+            <Input id="qm-unit" placeholder="cái" value={unit} onChange={(e) => setUnit(e.target.value)} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="qm-price">Giá tham khảo</Label>
+            <MoneyInput id="qm-price" value={defaultPrice} onValueChange={setDefaultPrice} placeholder="0" />
+          </div>
+        </div>
+        {error && <p className="text-sm text-destructive">{error}</p>}
+        <div className="flex justify-end gap-2 pt-1">
+          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+            Huỷ
+          </Button>
+          <Button type="button" disabled={pending || !categoryId || !name.trim()} onClick={submit}>
+            Lưu &amp; Chọn
+          </Button>
+        </div>
+      </div>
     </FormDialog>
   )
 }
