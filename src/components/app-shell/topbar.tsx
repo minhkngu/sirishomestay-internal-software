@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 
 export function Topbar({ onMenu, children }: { onMenu: () => void; children?: ReactNode }) {
   return (
-    <header className="sticky top-0 z-30 flex h-12 items-center gap-3 border-b border-border/70 bg-card px-4 md:px-6">
+    <header className="sticky top-0 z-30 flex h-12 items-center gap-3 border-b border-border/70 bg-card/95 backdrop-blur-sm px-4 md:px-6">
       <button
         type="button"
         onClick={onMenu}

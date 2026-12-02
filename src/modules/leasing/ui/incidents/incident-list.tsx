@@ -75,12 +75,57 @@ export function IncidentList({
       ),
     [items, mine, userId, selected, selectedRooms, prio, status, text],
   )
+  const stats = useMemo(() => {
+    let newCount = 0
+    let inProgressCount = 0
+    let doneCount = 0
+    for (const i of shown) {
+      if (i.status === 'new') newCount++
+      else if (i.status === 'in_progress') inProgressCount++
+      else if (i.status === 'done') doneCount++
+    }
+    return [
+      { label: 'Tổng sự cố', value: shown.length, tone: 'text-foreground' },
+      { label: 'Mới tiếp nhận', value: newCount, tone: newCount > 0 ? 'text-amber-700' : 'text-foreground' },
+      { label: 'Đang xử lý', value: inProgressCount, tone: 'text-foreground' },
+      { label: 'Hoàn tất', value: doneCount, tone: 'text-primary' },
+    ]
+  }, [shown])
+
   return (
-    <>
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 divide-y divide-border/70 overflow-hidden rounded-2xl border border-border/80 bg-card md:grid-cols-4 md:divide-x md:divide-y-0">
+        {stats.map((s) => (
+          <div key={s.label} className="px-5 py-3.5">
+            <div className="text-[13px] font-medium text-muted-foreground">{s.label}</div>
+            <div className={`mt-1 text-2xl font-semibold tracking-tight tabular-nums ${s.tone}`}>{s.value}</div>
+          </div>
+        ))}
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <ParamChips
+          param="mine"
+          defaultValue=""
+          items={[
+            { value: '', label: 'Tất cả' },
+            { value: '1', label: 'Việc của tôi' },
+          ]}
+        />
+        <ParamChips
+          param="view"
+          defaultValue=""
+          items={[
+            { value: '', label: 'Dạng bảng' },
+            { value: 'list', label: 'Dạng dòng' },
+          ]}
+        />
+      </div>
+
       <div className="flex flex-wrap items-center gap-2">
         <Input
           aria-label="Tìm sự cố"
-          placeholder="Tìm tiêu đề, phòng, tài sản"
+          placeholder="Tìm tiêu đề, phòng, tài sản…"
           className="order-first w-full sm:order-none sm:w-64"
           value={q}
           onChange={(e) => setQ(e.target.value)}
@@ -89,7 +134,7 @@ export function IncidentList({
         <RoomFilter rooms={rooms} facilities={facilities} />
         <OptionSelect
           ariaLabel="Lọc theo trạng thái"
-          className="w-full sm:w-44"
+          className="w-full sm:w-40"
           value={status}
           onValueChange={(v) => setListParams({ status: v || null })}
           options={[
@@ -101,7 +146,7 @@ export function IncidentList({
         />
         <OptionSelect
           ariaLabel="Lọc theo mức độ"
-          className="w-full sm:w-44"
+          className="w-full sm:w-40"
           value={prio}
           onValueChange={(v) => setListParams({ prio: v || null })}
           options={[
@@ -111,24 +156,6 @@ export function IncidentList({
             { value: 'low', label: 'Mức độ thấp' },
           ]}
         />
-        <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
-          <ParamChips
-            param="mine"
-            defaultValue=""
-            items={[
-              { value: '', label: 'Tất cả' },
-              { value: '1', label: 'Việc của tôi' },
-            ]}
-          />
-          <ParamChips
-            param="view"
-            defaultValue=""
-            items={[
-              { value: '', label: 'Dạng bảng' },
-              { value: 'list', label: 'Dạng dòng' },
-            ]}
-          />
-        </div>
       </div>
       {asRows ? (
         <IncidentRows
@@ -172,6 +199,6 @@ export function IncidentList({
           router.refresh()
         }}
       />
-    </>
+    </div>
   )
 }

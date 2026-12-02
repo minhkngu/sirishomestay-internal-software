@@ -38,9 +38,9 @@ export type BoardItem = {
 }
 
 const COLS = [
-  ['new', INCIDENT_STATUS_LABELS.new],
-  ['in_progress', INCIDENT_STATUS_LABELS.in_progress],
-  ['done', INCIDENT_STATUS_LABELS.done],
+  ['new', INCIDENT_STATUS_LABELS.new, 'bg-amber-500'],
+  ['in_progress', INCIDENT_STATUS_LABELS.in_progress, 'bg-sky-500'],
+  ['done', INCIDENT_STATUS_LABELS.done, 'bg-primary'],
 ] as const
 
 const NEXT: Record<string, ['in_progress' | 'done', string]> = {
@@ -74,13 +74,16 @@ export function IncidentBoard({
     <IconTipGroup>
       {dialog}
       <div className="grid gap-4 md:grid-cols-3">
-        {COLS.map(([status, label]) => {
+        {COLS.map(([status, label, dotClass]) => {
           const colItems = items.filter((i) => i.status === status)
           return (
-            <section key={status} className="space-y-3 rounded-2xl border border-border/80 bg-muted/20 p-3.5">
+            <section key={status} className="space-y-3 rounded-2xl border border-border/70 bg-muted/40 p-3.5">
               <div className="flex items-center justify-between px-1">
-                <h2 className="text-[13px] font-medium text-muted-foreground">{label}</h2>
-                <span className="rounded-full border border-border/70 bg-card px-2 py-0.5 text-[11px] font-semibold tabular-nums text-foreground">
+                <div className="flex items-center gap-2">
+                  <span className={cn('size-2 rounded-full', dotClass)} aria-hidden="true" />
+                  <h2 className="text-[13px] font-semibold text-foreground">{label}</h2>
+                </div>
+                <span className="rounded-full border border-border/70 bg-card px-2 py-0.5 text-[11px] font-semibold tabular-nums text-muted-foreground">
                   {colItems.length}
                 </span>
               </div>
@@ -92,60 +95,66 @@ export function IncidentBoard({
                   return (
                     <div
                       key={i.id}
-                      className="space-y-1.5 rounded-xl border border-border/80 bg-card p-3 transition-colors hover:border-border"
+                      className="space-y-2.5 rounded-xl border border-border/80 bg-card p-3.5 transition-colors hover:border-border"
                     >
                       <div className="flex items-start gap-1.5">
-                        <button
-                          type="button"
-                          className="min-w-0 flex-1 text-left text-sm font-semibold text-foreground hover:text-primary hover:underline"
-                          onClick={() => onOpen(i.id)}
-                        >
-                          {i.title}
-                        </button>
-                        {editableIds.includes(i.id) && (
-                          <RowEditButton label={`Sửa ${i.title}`} onClick={() => onOpen(i.id, true)} />
-                        )}
-                        {onDelete && deletableIds.includes(i.id) && (
-                          <RowDeleteButton label={`Xoá ${i.title}`} onClick={() => onDelete(i.id, i.title)} />
-                        )}
-                      </div>
-                      <div className="flex items-center justify-between gap-2">
-                        <LocationChip facilityId={i.facilityId} facilityName={i.facilityName} roomCode={i.roomCode} />
-                        <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{i.reportedOn}</span>
-                      </div>
-                      {meta && <p className="truncate text-xs text-muted-foreground">{meta}</p>}
-                      <IncidentContacts items={i.contacts} />
-                      {(NEXT[i.status] || (prio && i.priority !== 'normal') || i.relatedCount > 0) && (
-                        <div className="flex items-center justify-between gap-2 pt-0.5">
-                          {editableIds.includes(i.id) && NEXT[i.status] ? (
-                            <RowPrimaryButton disabled={pending} onClick={() => advance(i.id, NEXT[i.status][0])}>
-                              {NEXT[i.status][1]}
-                            </RowPrimaryButton>
-                          ) : (
-                            <span />
+                        <div className="min-w-0 flex-1 space-y-1">
+                          {prio && i.priority !== 'normal' && (
+                            <span
+                              className={cn(
+                                'inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium',
+                                prio.badge,
+                              )}
+                            >
+                              {prio.label}
+                            </span>
                           )}
-                          <div className="flex items-center gap-1.5">
-                            {prio && i.priority !== 'normal' && (
-                              <span
-                                className={cn(
-                                  'inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-medium',
-                                  prio.badge,
-                                )}
-                              >
-                                {prio.label}
-                              </span>
-                            )}
-                            {i.related.length > 0 && <RelatedBadge items={i.related} onOpen={onOpen} />}
-                          </div>
+                          <button
+                            type="button"
+                            className="block w-full text-left text-sm font-semibold leading-snug text-foreground hover:text-primary hover:underline"
+                            onClick={() => onOpen(i.id)}
+                          >
+                            {i.title}
+                          </button>
                         </div>
-                      )}
+                        <div className="flex shrink-0 items-center gap-0.5">
+                          {editableIds.includes(i.id) && (
+                            <RowEditButton label={`Sửa ${i.title}`} onClick={() => onOpen(i.id, true)} />
+                          )}
+                          {onDelete && deletableIds.includes(i.id) && (
+                            <RowDeleteButton label={`Xoá ${i.title}`} onClick={() => onDelete(i.id, i.title)} />
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <LocationChip facilityId={i.facilityId} facilityName={i.facilityName} roomCode={i.roomCode} />
+                        {meta && <p className="truncate text-xs text-muted-foreground">{meta}</p>}
+                        <IncidentContacts items={i.contacts} />
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 border-t border-border/50 pt-2">
+                        {editableIds.includes(i.id) && NEXT[i.status] ? (
+                          <RowPrimaryButton disabled={pending} onClick={() => advance(i.id, NEXT[i.status][0])}>
+                            {NEXT[i.status][1]}
+                          </RowPrimaryButton>
+                        ) : (
+                          <span />
+                        )}
+                        <div className="flex items-center gap-2">
+                          {i.related.length > 0 && <RelatedBadge items={i.related} onOpen={onOpen} />}
+                          <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
+                            {i.reportedOn}
+                          </span>
+                        </div>
+                      </div>
                     </div>
                   )
                 })}
 
                 {colItems.length === 0 && (
-                  <div className="rounded-xl border border-dashed border-border/70 p-6 text-center text-xs text-muted-foreground">
-                    Trống
+                  <div className="rounded-xl border border-dashed border-border/70 bg-card/50 p-6 text-center text-xs text-muted-foreground">
+                    Chưa có sự cố
                   </div>
                 )}
               </div>
