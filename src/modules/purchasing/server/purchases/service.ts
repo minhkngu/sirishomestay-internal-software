@@ -17,10 +17,12 @@ import { ValidationError } from '@/domain/errors'
 import { parseInput } from '@/lib/zod-errors'
 import {
   createAssetsBatchInTransaction,
+  deleteAssetInTransaction,
   listAssets,
   listAssetsByPurchase,
   moveAssetsInTransaction,
   receiveStockFromPurchaseInTransaction,
+  revertStockFromPurchaseInTransaction,
   type Asset,
 } from '@/modules/assets'
 import {
@@ -433,6 +435,53 @@ export async function receivePurchase(db: DB, ctx: AccessContext, input: unknown
       entityId: locked.id,
       facilityId: targetFacilityId,
       summary: `Nhập kho ${labelOf(locked)} (SL ${locked.quantity})`,
+    })
+  })
+}
+
+/** Chuyển lô đã nhập kho quay lại trạng thái Đã đặt (chỉ khi tài sản chưa xếp hoặc kho vật tư còn đủ tồn). */
+export async function revertPurchaseReceive(db: DB, ctx: AccessContext, purchaseId: string): Promise<void> {
+  await db.transaction(async (tx) => {
+    const [locked] = await tx.select().from(purchases).where(eq(purchases.id, purchaseId)).for('update')
+    if (!locked) throw new NotFoundError()
+    assertCan(ctx, 'assets', locked.facilityId ?? undefined)
+    if (locked.state !== 'received') throw new ValidationError('Lô hàng chưa ở trạng thái đã nhập kho')
+
+    if (locked.trackingGroup === 'stock') {
+      if (locked.stockItemId && locked.facilityId) {
+        await revertStockFromPurchaseInTransaction(tx as unknown as DB, ctx, {
+          stockItemId: locked.stockItemId,
+          facilityId: locked.facilityId,
+          quantity: locked.quantity,
+          purchaseCode: locked.code,
+        })
+      }
+    } else {
+      const linked = await tx.select().from(assets).where(eq(assets.purchaseId, locked.id))
+      if (linked.some((a) => a.locationKind !== 'unassigned')) {
+        throw new ValidationError('Có tài sản trong lô đã được phân bổ, hãy chuyển về chưa xếp hoặc gỡ khỏi lô trước')
+      }
+      if (linked.length) {
+        await tx.update(assets).set({ purchaseId: null }).where(eq(assets.purchaseId, locked.id))
+        for (const a of linked) {
+          await deleteAssetInTransaction(tx as unknown as DB, ctx, a.id)
+        }
+      }
+    }
+
+    await tx
+      .update(purchases)
+      .set({ state: 'ordered', receivedOn: null, receivedBy: null, stockItemId: null, updatedAt: new Date() })
+      .where(eq(purchases.id, locked.id))
+    await tx
+      .delete(purchaseEvents)
+      .where(and(eq(purchaseEvents.purchaseId, locked.id), inArray(purchaseEvents.type, ['received', 'allocated'])))
+    await recordAudit(tx, ctx, {
+      action: 'update',
+      entity: 'purchase',
+      entityId: locked.id,
+      facilityId: locked.facilityId ?? undefined,
+      summary: `Chuyển lô ${labelOf(locked)} về trạng thái Đã đặt`,
     })
   })
 }

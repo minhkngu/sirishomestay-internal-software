@@ -35,4 +35,8 @@ export {
   type AssetModel,
   type AssetModelRow,
 } from './server/models/service'
-export { listStock, receiveStockFromPurchaseInTransaction } from './server/stock/service'
+export {
+  listStock,
+  receiveStockFromPurchaseInTransaction,
+  revertStockFromPurchaseInTransaction,
+} from './server/stock/service'

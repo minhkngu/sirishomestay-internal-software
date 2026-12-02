@@ -278,3 +278,51 @@ export async function receiveStockFromPurchaseInTransaction(
   })
   return { stockItemId: item.id }
 }
+
+/** Hoàn tác nhập kho vật tư từ một lô mua hàng khi chuyển trạng thái lô về Đã đặt. */
+export async function revertStockFromPurchaseInTransaction(
+  tx: DB,
+  ctx: AccessContext,
+  input: {
+    stockItemId: string
+    facilityId: string
+    quantity: number
+    purchaseCode: string
+  },
+): Promise<void> {
+  assertCan(ctx, 'assets', input.facilityId)
+  const [updated] = await tx
+    .update(stockLevels)
+    .set({ quantity: sql`${stockLevels.quantity} - ${input.quantity}`, updatedAt: new Date() })
+    .where(
+      and(
+        eq(stockLevels.itemId, input.stockItemId),
+        eq(stockLevels.locationKind, 'warehouse'),
+        eq(stockLevels.locationId, input.facilityId),
+        gte(stockLevels.quantity, input.quantity),
+      ),
+    )
+    .returning()
+  if (!updated) throw new ValidationError('Kho vật tư không đủ tồn để hoàn tác nhập kho')
+
+  const [move] = await tx
+    .insert(stockMoves)
+    .values({
+      itemId: input.stockItemId,
+      fromKind: 'warehouse',
+      fromId: input.facilityId,
+      quantity: input.quantity,
+      reason: `Hoàn tác nhập kho từ lô ${input.purchaseCode}`,
+      movedBy: ctx.userId,
+    })
+    .returning()
+
+  await recordAudit(tx, ctx, {
+    action: 'create',
+    entity: 'stock_move',
+    entityId: move.id,
+    facilityId: input.facilityId,
+    summary: `Hoàn tác nhập kho vật tư (-${input.quantity}) từ ${input.purchaseCode}`,
+    after: move,
+  })
+}

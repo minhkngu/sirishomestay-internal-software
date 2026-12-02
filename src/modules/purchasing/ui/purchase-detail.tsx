@@ -15,7 +15,12 @@ import { formatVND } from '@/domain/money'
 import { updateAssetAction } from '@/modules/assets/actions'
 import { ContactChip } from '@/modules/contacts/ui'
 import { PURCHASE_STATUS_LABELS } from '../domain/purchase-state'
-import { deletePurchaseAction, deletePurchaseSpendAction, getPurchaseDetailAction } from '../server/purchases/actions'
+import {
+  deletePurchaseAction,
+  deletePurchaseSpendAction,
+  getPurchaseDetailAction,
+  revertPurchaseReceiveAction,
+} from '../server/purchases/actions'
 import type { PurchaseDetailData, PurchaseEventItem } from '../server/purchases/service'
 import { AllocateDialog } from './allocate-dialog'
 import { PurchaseFormDialog } from './purchase-form'
@@ -50,6 +55,7 @@ export function PurchaseDetailDialog({
   const [deletingSpend, setDeletingSpend] = useState<PurchaseEventItem | null>(null)
   const [deletingItem, setDeletingItem] = useState(false)
   const [editingItem, setEditingItem] = useState(false)
+  const [reverting, setReverting] = useState(false)
   const [pickedAssetId, setPickedAssetId] = useState('')
   const [pending, start] = useTransition()
 
@@ -123,9 +129,35 @@ export function PurchaseDetailDialog({
       >
         <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full border border-border/70 bg-muted/60 px-2 py-0.5 text-xs">
-              {PURCHASE_STATUS_LABELS[item.status]}
-            </span>
+            {canEdit ? (
+              <div className="w-44">
+                <OptionSelect
+                  ariaLabel="Trạng thái lô mua"
+                  value={item.status}
+                  onValueChange={(next) => {
+                    if (next === item.status) return
+                    if (next === 'ordered' && item.state === 'received') {
+                      setReverting(true)
+                    } else if (next === 'received' && item.state === 'ordered') {
+                      setReceiving(true)
+                    } else if (next === 'allocated' && item.state === 'received' && unassignedAssets.length > 0) {
+                      setAllocating(true)
+                    }
+                  }}
+                  options={[
+                    { value: 'ordered', label: PURCHASE_STATUS_LABELS.ordered },
+                    { value: 'received', label: PURCHASE_STATUS_LABELS.received },
+                    ...(item.trackingGroup !== 'stock' && (item.state === 'received' || item.status === 'allocated')
+                      ? [{ value: 'allocated', label: PURCHASE_STATUS_LABELS.allocated }]
+                      : []),
+                  ]}
+                />
+              </div>
+            ) : (
+              <span className="rounded-full border border-border/70 bg-muted/60 px-2 py-0.5 text-xs">
+                {PURCHASE_STATUS_LABELS[item.status]}
+              </span>
+            )}
             <span className="rounded-full border border-border/70 px-2 py-0.5 text-xs text-muted-foreground">
               {ASSET_GROUP_LABELS[item.trackingGroup]}
             </span>
@@ -406,6 +438,25 @@ export function PurchaseDetailDialog({
             if (!r.ok) return void toast.error(r.error)
             toast.success('Đã xoá khoản chi')
             setDeletingSpend(null)
+            done()
+          })
+        }}
+      />
+
+      <ConfirmDialog
+        open={reverting}
+        onOpenChange={setReverting}
+        title="Chuyển lô về trạng thái Đã đặt?"
+        description="Hệ thống sẽ hoàn tác lần nhập kho (xoá các tài sản chưa xếp hoặc trừ lại số lượng kho vật tư vừa cộng)."
+        confirmLabel="Chuyển về Đã đặt"
+        destructive
+        onConfirm={() => {
+          if (pending) return
+          start(async () => {
+            const r = await revertPurchaseReceiveAction(purchaseId)
+            if (!r.ok) return void toast.error(r.error)
+            toast.success('Đã chuyển lô về trạng thái Đã đặt')
+            setReverting(false)
             done()
           })
         }}
