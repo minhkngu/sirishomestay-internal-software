@@ -30,7 +30,7 @@ export function AssetEditDialog({
   const router = useRouter()
   const [pending, start] = useTransition()
   const [error, setError] = useState<string | null>(null)
-  const assetCategories = categories.filter((c) => (c.isActive || c.id === asset.categoryId) && c.group !== 'stock')
+  const assetCategories = categories.filter((c) => c.isActive || c.id === asset.categoryId)
   const [v, setV] = useState({
     code: asset.code,
     name: asset.name,

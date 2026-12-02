@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
@@ -9,6 +10,7 @@ import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/utils'
 import { createStockAction, stockMoveAction, updateStockAction } from '../server/stock/actions'
 import type { Location } from '../server/assets/service'
+import type { AssetCategoryRow } from './category-settings'
 import type { TreeFacility } from './location-types'
 import type { StockRow } from './stock-table'
 import { OptionSelect } from '@/components/option-select'
@@ -20,23 +22,34 @@ const toLocation = (value: string): Location => {
 
 export function AddStockItemDialog({
   facilities,
+  categories = [],
   open,
   onOpenChange,
 }: {
   facilities: TreeFacility[]
+  categories?: AssetCategoryRow[]
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      {open && <AddStockItemBody facilities={facilities} onClose={() => onOpenChange(false)} />}
+      {open && <AddStockItemBody facilities={facilities} categories={categories} onClose={() => onOpenChange(false)} />}
     </Dialog>
   )
 }
 
-function AddStockItemBody({ facilities, onClose }: { facilities: TreeFacility[]; onClose: () => void }) {
+function AddStockItemBody({
+  facilities,
+  categories,
+  onClose,
+}: {
+  facilities: TreeFacility[]
+  categories: AssetCategoryRow[]
+  onClose: () => void
+}) {
   const router = useRouter()
   const [pending, start] = useTransition()
+  const activeCategories = categories.filter((c) => c.isActive)
   const [facilityId, setFacility] = useState(facilities[0]?.id ?? '')
   const [name, setName] = useState('')
   const [unit, setUnit] = useState('')
@@ -82,12 +95,26 @@ function AddStockItemBody({ facilities, onClose }: { facilities: TreeFacility[];
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="stock-category">Loại</Label>
-            <Input
+            <OptionSelect
               id="stock-category"
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              placeholder="Vật tư"
+              ariaLabel="Loại"
+              disabled={activeCategories.length === 0}
+              value={activeCategories.length > 0 ? category : ''}
+              onValueChange={setCategory}
+              options={
+                activeCategories.length > 0
+                  ? [
+                      { value: '', label: 'Chọn loại…' },
+                      ...activeCategories.map((c) => ({ value: c.name, label: c.name })),
+                    ]
+                  : [{ value: '', label: 'Chưa có loại tài sản' }]
+              }
             />
+            {activeCategories.length === 0 && (
+              <Link href="/settings?tab=asset-categories" className="text-xs text-primary hover:underline">
+                Thêm loại tài sản trong Cài đặt
+              </Link>
+            )}
           </div>
         </div>
         {error && (
@@ -306,13 +333,16 @@ function StockMoveBody({
 /** Sửa vật tư: tên, đơn vị, loại. Cơ sở và số lượng không đổi ở đây (số lượng đổi bằng "Cập nhật kho"). */
 export function EditStockItemDialog({
   item,
+  categories = [],
   onClose,
 }: {
   item: Pick<StockRow, 'itemId' | 'name' | 'unit' | 'category'>
+  categories?: AssetCategoryRow[]
   onClose: () => void
 }) {
   const router = useRouter()
   const [pending, start] = useTransition()
+  const activeCategories = categories.filter((c) => c.isActive)
   const [name, setName] = useState(item.name)
   const [unit, setUnit] = useState(item.unit)
   const [category, setCategory] = useState(item.category)
@@ -345,7 +375,21 @@ export function EditStockItemDialog({
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor="se-category">Loại</Label>
-              <Input id="se-category" value={category} onChange={(e) => setCategory(e.target.value)} />
+              <OptionSelect
+                id="se-category"
+                ariaLabel="Loại"
+                disabled={activeCategories.length === 0}
+                value={activeCategories.length > 0 ? category : ''}
+                onValueChange={setCategory}
+                options={
+                  activeCategories.length > 0
+                    ? [
+                        { value: '', label: item.category || 'Chọn loại…' },
+                        ...activeCategories.map((c) => ({ value: c.name, label: c.name })),
+                      ]
+                    : [{ value: '', label: item.category || 'Chưa có loại tài sản' }]
+                }
+              />
             </div>
           </div>
           {error && (

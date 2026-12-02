@@ -213,38 +213,19 @@ export function PurchaseFormDialog({
             </div>
           </div>
         )}
-        {!edit && !linkedAsset && !pickedModel && (
-          <div className={categories.length > 0 ? 'grid gap-3 sm:grid-cols-2' : 'space-y-1.5'}>
-            <div className="space-y-1.5">
-              <Label htmlFor="pur-group">Nhóm theo dõi</Label>
-              <OptionSelect
-                id="pur-group"
-                value={trackingGroup}
-                onValueChange={(v) => {
-                  const next = v as AssetGroup
-                  setTrackingGroup(next)
-                  setCategoryId('')
-                }}
-                options={(Object.keys(ASSET_GROUP_LABELS) as AssetGroup[]).map((g) => ({
-                  value: g,
-                  label: ASSET_GROUP_LABELS[g],
-                }))}
-              />
-            </div>
-            {categories.length > 0 && (
-              <div className="space-y-1.5">
-                <Label htmlFor="pur-cat">Loại (tuỳ chọn)</Label>
-                <OptionSelect
-                  id="pur-cat"
-                  value={categoryId}
-                  onValueChange={setCategoryId}
-                  options={[
-                    { value: '', label: 'Không chọn loại' },
-                    ...categories.filter((c) => c.group === trackingGroup).map((c) => ({ value: c.id, label: c.name })),
-                  ]}
-                />
-              </div>
-            )}
+        {!edit && !linkedAsset && !pickedModel && categories.length > 0 && (
+          <div className="space-y-1.5">
+            <Label htmlFor="pur-cat">Loại tài sản</Label>
+            <OptionSelect
+              id="pur-cat"
+              value={categoryId}
+              onValueChange={(nextId) => {
+                setCategoryId(nextId)
+                const found = categories.find((c) => c.id === nextId)
+                setTrackingGroup(found?.group ?? 'room_asset')
+              }}
+              options={[{ value: '', label: 'Chọn loại…' }, ...categories.map((c) => ({ value: c.id, label: c.name }))]}
+            />
           </div>
         )}
         <div className="space-y-1.5">

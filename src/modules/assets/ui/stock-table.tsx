@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { removeDiacritics } from '@/domain/text'
 import { LocationFilters } from './location-filters'
+import type { AssetCategoryRow } from './category-settings'
 import type { TreeFacility } from './location-types'
 import { deleteStockAction } from '../server/stock/actions'
 import { AddStockItemDialog, EditStockItemDialog, StockMoveDialog } from './stock-dialogs'
@@ -30,6 +31,7 @@ export type StockRow = {
 export function StockTable({
   facilities,
   rows,
+  categories = [],
   facilityId,
   location,
   onFacilityChange,
@@ -38,6 +40,7 @@ export function StockTable({
 }: {
   facilities: TreeFacility[]
   rows: StockRow[]
+  categories?: AssetCategoryRow[]
   facilityId: string
   location: string
   onFacilityChange: (value: string) => void
@@ -157,7 +160,7 @@ export function StockTable({
 
       <Pager {...pager} />
 
-      {editing && <EditStockItemDialog item={editing} onClose={() => setEditing(null)} />}
+      {editing && <EditStockItemDialog item={editing} categories={categories} onClose={() => setEditing(null)} />}
       <ConfirmDialog
         open={!!deleting}
         onOpenChange={(o) => !o && setDeleting(null)}
@@ -174,7 +177,7 @@ export function StockTable({
           router.refresh()
         }}
       />
-      <AddStockItemDialog facilities={facilities} open={addOpen} onOpenChange={setAddOpen} />
+      <AddStockItemDialog facilities={facilities} categories={categories} open={addOpen} onOpenChange={setAddOpen} />
       <StockMoveDialog rows={rows} facilities={facilities} open={moveOpen} onOpenChange={setMoveOpen} />
     </div>
   )

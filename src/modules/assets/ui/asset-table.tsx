@@ -66,7 +66,6 @@ export function AssetTable({
   assets,
   facilities,
   categories = [],
-  group,
   facilityId,
   location,
   onFacilityChange,
@@ -77,7 +76,6 @@ export function AssetTable({
   assets: AssetRow[]
   facilities: TreeFacility[]
   categories?: AssetCategoryRow[]
-  group?: 'room_asset' | 'infrastructure'
   facilityId: string
   location: string
   onFacilityChange: (value: string) => void
@@ -96,10 +94,7 @@ export function AssetTable({
   const [checked, setChecked] = useState<string[]>([])
   const [moving, setMoving] = useState(false)
 
-  const filterCategories = useMemo(
-    () => categories.filter((c) => c.isActive && (group ? c.group === group : c.group !== 'stock')),
-    [categories, group],
-  )
+  const filterCategories = useMemo(() => categories.filter((c) => c.isActive), [categories])
 
   const roomCode = useMemo(
     () => new Map(facilities.flatMap((f) => f.rooms.map((r) => [r.id, `Phòng ${r.code}`] as const))),

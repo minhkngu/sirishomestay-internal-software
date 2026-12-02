@@ -64,8 +64,8 @@ function AssetDialogForm({
 }) {
   const router = useRouter()
   const [pending, start] = useTransition()
-  const assetCategories = categories.filter((c) => c.isActive && c.group !== 'stock')
-  const assetModels = models.filter((m) => m.isActive && m.group !== 'stock')
+  const assetCategories = categories.filter((c) => c.isActive)
+  const assetModels = models.filter((m) => m.isActive)
   const defaultCat =
     defaultGroup === 'infrastructure'
       ? assetCategories.find((c) => c.group === 'infrastructure')
