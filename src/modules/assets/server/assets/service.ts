@@ -5,11 +5,11 @@ import {
   assetCategories,
   assetModels,
   assetMoves,
-  assetPurchases,
   assets,
   facilities,
   handoverItems,
   handovers,
+  purchases,
   rooms,
 } from '@/db'
 import type { DB } from '@/db/client'
@@ -451,22 +451,28 @@ export async function listContractAssetOptions(db: DB, ctx: AccessContext, facil
     .where(and(inArray(assets.facilityId, facilityIds), ne(assets.status, 'disposed')))
 }
 
-/** Tập assetId có gắn đơn mua hàng. */
+/** Tập assetId có gắn lô mua hàng. */
 export async function listPurchasedAssetIds(db: DB, assetIds: string[]): Promise<Set<string>> {
   if (!assetIds.length) return new Set()
   const rows = await db
-    .select({ assetId: assetPurchases.assetId })
-    .from(assetPurchases)
-    .where(inArray(assetPurchases.assetId, assetIds))
-  return new Set(rows.map((r) => r.assetId))
+    .select({ id: assets.id, purchaseId: assets.purchaseId })
+    .from(assets)
+    .where(inArray(assets.id, assetIds))
+  return new Set(rows.filter((r) => !!r.purchaseId).map((r) => r.id))
 }
 
-/** Thông tin đơn mua hàng của một tài sản (nếu có). */
+/** Thông tin lô mua hàng của một tài sản (nếu có). */
 export async function getAssetPurchaseInfo(db: DB, assetId: string) {
   const [row] = await db
-    .select({ quantity: assetPurchases.quantity, state: assetPurchases.state })
-    .from(assetPurchases)
-    .where(eq(assetPurchases.assetId, assetId))
+    .select({
+      purchaseId: purchases.id,
+      code: purchases.code,
+      quantity: purchases.quantity,
+      state: purchases.state,
+    })
+    .from(assets)
+    .innerJoin(purchases, eq(purchases.id, assets.purchaseId))
+    .where(eq(assets.id, assetId))
   return row ?? null
 }
 

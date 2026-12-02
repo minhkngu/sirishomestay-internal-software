@@ -32,7 +32,7 @@ describe('chi mua hàng từ quỹ tiền mặt', () => {
   let db: DB
   let fa: string
   let fb: string
-  const assetId = crypto.randomUUID()
+  const purchaseId = crypto.randomUUID()
 
   beforeEach(async () => {
     db = await createTestDb()
@@ -43,7 +43,7 @@ describe('chi mua hàng từ quỹ tiền mặt', () => {
 
   const spend = (ctx: AccessContext, facilityId = fa, amount = 5_000_000) =>
     recordAssetPurchaseCash(db, ctx, {
-      assetId,
+      purchaseId,
       facilityId,
       purchaseKind: 'deposit',
       amount,
@@ -58,7 +58,7 @@ describe('chi mua hàng từ quỹ tiền mặt', () => {
     const row = await spend(buyer)
     expect(row.kind).toBe('cash_out')
     expect(row.purchaseKind).toBe('deposit')
-    expect(row.assetId).toBe(assetId)
+    expect(row.purchaseId).toBe(purchaseId)
     const after = (await listCashFundOverview(db, ctxOf(['short_term_cash'], [fa]))).summary.currentBalance
     expect(before - after).toBe(5_000_000)
     await expect(listCashFundOverview(db, buyer)).rejects.toThrow(ForbiddenError)
@@ -162,7 +162,7 @@ describe('chi mua hàng từ quỹ tiền mặt', () => {
     const buyer = ctxOf(['assets'], [fa])
     await spend(buyer)
     await recordAssetPurchaseCash(db, buyer, {
-      assetId,
+      purchaseId,
       facilityId: fa,
       purchaseKind: 'payment',
       amount: 1_000_000,
@@ -172,8 +172,8 @@ describe('chi mua hàng từ quỹ tiền mặt', () => {
     })
     const history = await listCashLinkHistory(db, ctxOf(['short_term_cash'], [fa]), {
       incidentIds: [],
-      assetIds: [assetId],
+      assetIds: [purchaseId],
     })
-    expect(history[assetId].map((r) => r.occurredOn)).toEqual(['2026-10-05', '2026-11-20'])
+    expect(history[purchaseId].map((r) => r.occurredOn)).toEqual(['2026-10-05', '2026-11-20'])
   })
 })

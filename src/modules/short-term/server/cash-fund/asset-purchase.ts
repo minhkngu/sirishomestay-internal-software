@@ -1,4 +1,4 @@
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, eq, inArray, or } from 'drizzle-orm'
 import { shortTermCashCategories, shortTermCashTransactions } from '@/db'
 import type { DB } from '@/db/client'
 import { assertCan, assertCanDelete, NotFoundError, type AccessContext, canView } from '@/domain/access'
@@ -10,15 +10,18 @@ export type AssetPurchaseCashRow = typeof shortTermCashTransactions.$inferSelect
 
 const PURCHASE_CATEGORY = 'Mua sắm'
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Ngày không hợp lệ')
-const spendSchema = z.object({
-  assetId: z.string().uuid(),
-  facilityId: z.string().uuid(),
-  purchaseKind: z.enum(['deposit', 'payment']),
-  amount: z.number().int().positive('Số tiền phải lớn hơn 0'),
-  occurredOn: isoDate,
-  note: z.string().trim().default(''),
-  assetLabel: z.string().trim().default(''),
-})
+const spendSchema = z
+  .object({
+    purchaseId: z.string().uuid().optional(),
+    assetId: z.string().uuid().optional(),
+    facilityId: z.string().uuid(),
+    purchaseKind: z.enum(['deposit', 'payment']),
+    amount: z.number().int().positive('Số tiền phải lớn hơn 0'),
+    occurredOn: isoDate,
+    note: z.string().trim().default(''),
+    assetLabel: z.string().trim().default(''),
+  })
+  .refine((d) => !!(d.purchaseId || d.assetId), { message: 'Thiếu mã lô mua hàng' })
 const patchSchema = z.object({
   purchaseKind: z.enum(['deposit', 'payment']),
   amount: z.number().int().positive('Số tiền phải lớn hơn 0'),
@@ -62,7 +65,8 @@ export async function recordAssetPurchaseCash(
         facilityId: data.facilityId,
         categoryId,
         note: noteOf(data.assetLabel, data.note),
-        assetId: data.assetId,
+        purchaseId: data.purchaseId ?? null,
+        assetId: data.assetId ?? null,
         purchaseKind: data.purchaseKind,
         recordedBy: ctx.userId,
       })
@@ -81,7 +85,7 @@ export async function recordAssetPurchaseCash(
 
 async function loadPurchaseTx(tx: Pick<DB, 'select'>, ctx: AccessContext, id: string): Promise<AssetPurchaseCashRow> {
   const [row] = await tx.select().from(shortTermCashTransactions).where(eq(shortTermCashTransactions.id, id))
-  if (!row || !row.assetId || !row.facilityId) throw new NotFoundError()
+  if (!row || (!row.purchaseId && !row.assetId) || !row.facilityId) throw new NotFoundError()
   assertCan(ctx, 'assets', row.facilityId)
   return row
 }
@@ -140,13 +144,13 @@ export async function deleteAssetPurchaseCash(db: DB, ctx: AccessContext, txId: 
 export async function listAssetPurchaseCash(
   db: DB,
   ctx: AccessContext,
-  assetIds: string[],
+  ids: string[],
 ): Promise<AssetPurchaseCashRow[]> {
-  if (!assetIds.length) return []
+  if (!ids.length) return []
   const rows = await db
     .select()
     .from(shortTermCashTransactions)
-    .where(inArray(shortTermCashTransactions.assetId, assetIds))
+    .where(or(inArray(shortTermCashTransactions.purchaseId, ids), inArray(shortTermCashTransactions.assetId, ids)))
     .orderBy(shortTermCashTransactions.occurredOn, shortTermCashTransactions.createdAt)
   return rows.filter(
     (r) => r.facilityId && (ctx.isAdmin || ctx.facilityIds.has(r.facilityId)) && canView(ctx, 'assets'),

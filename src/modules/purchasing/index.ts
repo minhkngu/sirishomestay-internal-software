@@ -6,12 +6,15 @@ export {
   updatePurchaseSpend,
   deletePurchaseSpend,
   receivePurchase,
-  allocatePurchase,
+  allocatePurchaseAssets,
   listPurchases,
   getPurchaseDetail,
+  getPurchaseForAsset,
   deletePurchase,
+  updatePurchase,
   type PurchaseItem,
   type PurchaseEventItem,
+  type PurchaseDetailData,
 } from './server/purchases/service'
 export {
   summarizePurchase,

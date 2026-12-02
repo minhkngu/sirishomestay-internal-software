@@ -104,6 +104,4 @@ FROM "asset_purchase_events" e
 WHERE EXISTS (SELECT 1 FROM "purchases" p WHERE p."id" = e."asset_id")
 ON CONFLICT ("id") DO NOTHING;--> statement-breakpoint
 UPDATE "short_term_cash_transactions" SET "purchase_id" = "asset_id"
-WHERE "asset_id" IS NOT NULL AND "purchase_id" IS NULL;--> statement-breakpoint
-UPDATE "contact_links" SET "entity_type" = 'purchase'
-WHERE "entity_type" = 'asset_purchase';
+WHERE "asset_id" IS NOT NULL AND "purchase_id" IS NULL;

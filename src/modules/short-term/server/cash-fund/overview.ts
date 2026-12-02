@@ -34,8 +34,9 @@ export type CashTransactionItem = {
   categoryName: string | null
   categoryDirection: CashCategoryDirection | null
   note: string
-  /** Khoản chi mua hàng: id tài sản của món hàng. */
+  /** Khoản chi mua hàng: id tài sản cũ hoặc id lô mua hàng. */
   assetId: string | null
+  purchaseId: string | null
   /** Chi sửa chữa: id sự cố. */
   incidentId: string | null
   advancedByUserId: string | null
@@ -108,6 +109,7 @@ export async function listCashFundOverview(
       categoryDirection: shortTermCashCategories.direction,
       note: shortTermCashTransactions.note,
       assetId: shortTermCashTransactions.assetId,
+      purchaseId: shortTermCashTransactions.purchaseId,
       incidentId: shortTermCashTransactions.incidentId,
       advancedByUserId: shortTermCashTransactions.advancedByUserId,
       reimbursedAt: shortTermCashTransactions.reimbursedAt,
@@ -193,6 +195,7 @@ export async function listCashFundOverview(
     categoryDirection: r.categoryDirection ?? null,
     note: r.note,
     assetId: r.assetId,
+    purchaseId: r.purchaseId,
     incidentId: r.incidentId,
     advancedByUserId: r.advancedByUserId,
     advancedByName: r.advancedByUserId ? (userNameMap.get(r.advancedByUserId) ?? null) : null,

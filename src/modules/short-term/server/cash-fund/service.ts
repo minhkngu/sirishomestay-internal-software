@@ -179,6 +179,7 @@ export async function listCashLinkHistory(
   const links = [
     opts.incidentIds.length ? inArray(shortTermCashTransactions.incidentId, opts.incidentIds) : undefined,
     opts.assetIds.length ? inArray(shortTermCashTransactions.assetId, opts.assetIds) : undefined,
+    opts.assetIds.length ? inArray(shortTermCashTransactions.purchaseId, opts.assetIds) : undefined,
   ].filter((c) => c !== undefined)
   if (!links.length) return {}
   const scopeCond =
@@ -191,6 +192,7 @@ export async function listCashLinkHistory(
     .select({
       incidentId: shortTermCashTransactions.incidentId,
       assetId: shortTermCashTransactions.assetId,
+      purchaseId: shortTermCashTransactions.purchaseId,
       occurredOn: shortTermCashTransactions.occurredOn,
       amount: shortTermCashTransactions.amount,
       note: shortTermCashTransactions.note,
@@ -200,7 +202,7 @@ export async function listCashLinkHistory(
     .orderBy(asc(shortTermCashTransactions.occurredOn), asc(shortTermCashTransactions.createdAt))
   const out: Record<string, { occurredOn: string; amount: number; note: string }[]> = {}
   for (const r of rows) {
-    const key = r.assetId ?? r.incidentId
+    const key = r.purchaseId ?? r.assetId ?? r.incidentId
     if (key) (out[key] ??= []).push({ occurredOn: r.occurredOn, amount: r.amount, note: r.note })
   }
   return out
@@ -381,7 +383,8 @@ export async function updateCashTransaction(
     const [before] = await tx.select().from(shortTermCashTransactions).where(eq(shortTermCashTransactions.id, id))
     if (!before) throw new NotFoundError()
     assertCan(ctx, 'short_term_cash', before.facilityId ?? undefined)
-    if (before.assetId) throw new ValidationError('Khoản chi mua hàng chỉ sửa hoặc xoá ở màn Mua hàng')
+    if (before.assetId || before.purchaseId)
+      throw new ValidationError('Khoản chi mua hàng chỉ sửa hoặc xoá ở màn Mua hàng')
 
     if (before.kind === 'staff_advance' && before.reimbursedAt && data.kind !== 'staff_advance') {
       throw new ValidationError('Cần huỷ trạng thái đã hoàn trước khi đổi loại giao dịch')
@@ -762,7 +765,8 @@ export async function deleteCashTransaction(db: DB, ctx: AccessContext, id: stri
     const [before] = await tx.select().from(shortTermCashTransactions).where(eq(shortTermCashTransactions.id, id))
     if (!before) throw new NotFoundError()
     assertCan(ctx, 'short_term_cash', before.facilityId ?? undefined)
-    if (before.assetId) throw new ValidationError('Khoản chi mua hàng chỉ sửa hoặc xoá ở màn Mua hàng')
+    if (before.assetId || before.purchaseId)
+      throw new ValidationError('Khoản chi mua hàng chỉ sửa hoặc xoá ở màn Mua hàng')
     assertCanDelete(ctx, 'short_term_cash', before.facilityId ?? undefined)
 
     if (before.changeReturnAdvanceTxId) {

@@ -7,11 +7,12 @@ import { db } from '@/db/client'
 import { toActionResult } from '@/lib/action-result'
 import { getAccessContext } from '@/modules/platform'
 import {
-  allocatePurchase,
+  allocatePurchaseAssets,
   createPurchase,
   deletePurchase,
   deletePurchaseSpend,
   getPurchaseDetail,
+  getPurchaseForAsset,
   receivePurchase,
   setPurchaseContacts,
   spendOnPurchase,
@@ -21,7 +22,7 @@ import {
 
 function refresh() {
   revalidatePath('/purchasing')
-  revalidatePath('/assets')
+  revalidatePath('/assets', 'layout')
   revalidatePath('/short-term-cash')
 }
 
@@ -34,12 +35,12 @@ export async function createPurchaseAction(input: unknown) {
   })
 }
 
-export async function setPurchaseContactsAction(assetId: string, contactIds: string[]) {
+export async function setPurchaseContactsAction(purchaseId: string, contactIds: string[]) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
-    await setPurchaseContacts(db, ctx, assetId, contactIds)
+    await setPurchaseContacts(db, ctx, purchaseId, contactIds)
     refresh()
-    return { assetId }
+    return { purchaseId }
   })
 }
 
@@ -79,33 +80,38 @@ export async function receivePurchaseAction(input: unknown) {
   })
 }
 
-export async function allocatePurchaseAction(input: unknown) {
+export async function allocatePurchaseAssetsAction(input: unknown) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
-    await allocatePurchase(db, ctx, input)
+    await allocatePurchaseAssets(db, ctx, input)
     refresh()
     return {}
   })
 }
 
-export async function deletePurchaseAction(assetId: string) {
+export async function deletePurchaseAction(purchaseId: string) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
-    await deletePurchase(db, ctx, assetId)
+    await deletePurchase(db, ctx, purchaseId)
     refresh()
-    return { assetId }
+    return { purchaseId }
   })
 }
 
-export async function getPurchaseDetailAction(assetId: string) {
+export async function getPurchaseDetailAction(purchaseId: string) {
   const ctx = await getAccessContext()
-  return toActionResult(() => getPurchaseDetail(db, ctx, assetId))
+  return toActionResult(() => getPurchaseDetail(db, ctx, purchaseId))
 }
 
-export async function updatePurchaseAction(assetId: string, input: unknown) {
+export async function getPurchaseForAssetAction(assetId: string) {
+  const ctx = await getAccessContext()
+  return toActionResult(() => getPurchaseForAsset(db, ctx, assetId))
+}
+
+export async function updatePurchaseAction(purchaseId: string, input: unknown) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
-    await updatePurchase(db, ctx, assetId, input)
+    await updatePurchase(db, ctx, purchaseId, input)
     refresh()
     return {}
   })

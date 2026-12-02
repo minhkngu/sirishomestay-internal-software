@@ -3,43 +3,55 @@ import { z } from 'zod'
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Ngày không hợp lệ')
 const money = z.number().int('Số tiền không hợp lệ').positive('Số tiền phải lớn hơn 0')
 
-export const createPurchaseSchema = z.object({
-  assetId: z.string().uuid().optional(),
+export const createPurchaseSchema = z
+  .object({
+    modelId: z.string().uuid().optional(),
+    assetId: z.string().uuid().optional(),
+    facilityId: z.string().uuid('Chọn cơ sở'),
+    categoryId: z.string().uuid().optional(),
+    name: z.string().trim().optional(),
+    brand: z.string().trim().default(''),
+    model: z.string().trim().default(''),
+    trackingGroup: z.enum(['room_asset', 'infrastructure', 'stock']).optional(),
+    quantity: z.number().int('Số lượng không hợp lệ').min(1, 'Số lượng phải từ 1').default(1),
+    expectedPrice: z.number().int().min(0, 'Giá dự kiến không hợp lệ').optional(),
+    contactIds: z.array(z.string().uuid()).max(20).default([]),
+    note: z.string().trim().default(''),
+  })
+  .refine((d) => !!(d.modelId || d.assetId || d.name), { message: 'Chọn mẫu chuẩn hoặc nhập tên món hàng' })
+
+export const updatePurchaseSchema = z.object({
   name: z.string().trim().min(1, 'Nhập tên món hàng'),
-  category: z.string().trim().default(''),
-  facilityId: z.string().uuid('Chọn cơ sở'),
+  brand: z.string().trim().default(''),
+  model: z.string().trim().default(''),
   quantity: z.number().int('Số lượng không hợp lệ').min(1, 'Số lượng phải từ 1').default(1),
   expectedPrice: z.number().int().min(0, 'Giá dự kiến không hợp lệ').default(0),
-  contactIds: z.array(z.string().uuid()).max(20).default([]),
   note: z.string().trim().default(''),
+  contactIds: z.array(z.string().uuid()).max(20).optional(),
 })
 
-export const updatePurchaseSchema = createPurchaseSchema
-  .pick({ name: true, category: true, quantity: true, expectedPrice: true })
-  .extend({
-    contactIds: z.array(z.string().uuid()).max(20).optional(),
-  })
-
 export const spendSchema = z.object({
-  assetId: z.string().uuid(),
+  purchaseId: z.string().uuid(),
   purchaseKind: z.enum(['deposit', 'payment']),
   amount: money,
   occurredOn: isoDate,
   note: z.string().trim().default(''),
 })
 
-export const patchSpendSchema = spendSchema.omit({ assetId: true })
+export const patchSpendSchema = spendSchema.omit({ purchaseId: true })
 
 export const receiveSchema = z.object({
-  assetId: z.string().uuid(),
+  purchaseId: z.string().uuid(),
   receivedOn: isoDate,
   receivedBy: z.string().uuid().optional(),
   note: z.string().trim().default(''),
 })
 
-export const allocateSchema = z.object({
-  assetId: z.string().uuid(),
+export const allocateAssetsSchema = z.object({
+  purchaseId: z.string().uuid(),
+  assetIds: z.array(z.string().uuid()).optional(),
   to: z.object({ kind: z.enum(['room', 'common', 'warehouse']), id: z.string().uuid() }),
+  locationNote: z.string().trim().default(''),
   note: z.string().trim().default(''),
 })
 
@@ -47,4 +59,5 @@ export const purchaseFilterSchema = z.object({
   q: z.string().trim().optional(),
   facilityId: z.string().uuid().optional(),
   status: z.enum(['ordered', 'received', 'allocated']).optional(),
+  group: z.enum(['room_asset', 'infrastructure', 'stock']).optional(),
 })
