@@ -7,10 +7,12 @@ import { useEffect, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { FormDialog } from '@/components/form-dialog'
+import { OptionSelect } from '@/components/option-select'
 import { Button } from '@/components/ui/button'
 import { ASSET_GROUP_LABELS } from '@/domain/asset-labels'
 import { formatDateVN } from '@/domain/dates'
 import { formatVND } from '@/domain/money'
+import { updateAssetAction } from '@/modules/assets/actions'
 import { ContactChip } from '@/modules/contacts/ui'
 import { PURCHASE_STATUS_LABELS } from '../domain/purchase-state'
 import { deletePurchaseAction, deletePurchaseSpendAction, getPurchaseDetailAction } from '../server/purchases/actions'
@@ -48,6 +50,7 @@ export function PurchaseDetailDialog({
   const [deletingSpend, setDeletingSpend] = useState<PurchaseEventItem | null>(null)
   const [deletingItem, setDeletingItem] = useState(false)
   const [editingItem, setEditingItem] = useState(false)
+  const [pickedAssetId, setPickedAssetId] = useState('')
   const [pending, start] = useTransition()
 
   const [tick, setTick] = useState(0)
@@ -80,7 +83,7 @@ export function PurchaseDetailDialog({
     )
   }
 
-  const { item, assets: batchAssets, events } = detail
+  const { item, assets: batchAssets, unlinkedAssets, events } = detail
   const label = `${item.code} · ${item.name}`
   const facilityName = facilities.find((f) => f.id === item.facilityId)?.name ?? ''
   const s = item.summary
@@ -181,7 +184,9 @@ export function PurchaseDetailDialog({
                   <div className="flex justify-between gap-3">
                     <dt className="text-muted-foreground">Kho vật tư</dt>
                     <dd>
-                      Đã cộng +{item.quantity} {item.unit}
+                      <Link href="/assets" className="text-primary hover:underline">
+                        Đã cộng +{item.quantity} {item.unit}
+                      </Link>
                     </dd>
                   </div>
                 )}
@@ -215,25 +220,84 @@ export function PurchaseDetailDialog({
             </div>
 
             <div className="space-y-5">
-              {batchAssets.length > 0 && (
+              {item.trackingGroup !== 'stock' && (
                 <div className="space-y-2">
-                  <p className="text-[13px] font-medium">Tài sản trong lô ({batchAssets.length})</p>
-                  <div className="max-h-52 overflow-y-auto rounded-xl border border-border/70">
-                    <ul className="divide-y divide-border/60 text-sm">
-                      {batchAssets.map((a) => (
-                        <li key={a.id} className="flex items-center justify-between gap-2 px-3 py-2">
-                          <Link href={`/assets/${a.id}`} className="font-medium text-primary hover:underline">
-                            {a.code}
-                          </Link>
-                          <span className="min-w-0 flex-1 truncate text-muted-foreground">{a.name}</span>
-                          <span className="shrink-0 text-xs text-muted-foreground">
-                            {locText(a.locationKind, a.locationId)}
-                            {a.locationNote ? ` · ${a.locationNote}` : ''}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[13px] font-medium">Tài sản trong lô ({batchAssets.length})</p>
+                    <Link href="/assets" className="text-xs text-primary hover:underline">
+                      Mở trang Tài sản
+                    </Link>
                   </div>
+                  {batchAssets.length > 0 ? (
+                    <div className="max-h-52 overflow-y-auto rounded-xl border border-border/70">
+                      <ul className="divide-y divide-border/60 text-sm">
+                        {batchAssets.map((a) => (
+                          <li key={a.id} className="flex items-center justify-between gap-2 px-3 py-2">
+                            <Link href={`/assets/${a.id}`} className="font-medium text-primary hover:underline">
+                              {a.code}
+                            </Link>
+                            <span className="min-w-0 flex-1 truncate text-muted-foreground">{a.name}</span>
+                            <span className="shrink-0 text-xs text-muted-foreground">
+                              {locText(a.locationKind, a.locationId)}
+                              {a.locationNote ? ` · ${a.locationNote}` : ''}
+                            </span>
+                            {canEdit && item.state === 'ordered' && (
+                              <button
+                                type="button"
+                                disabled={pending}
+                                onClick={() =>
+                                  start(async () => {
+                                    const r = await updateAssetAction(a.id, { purchaseId: null })
+                                    if (!r.ok) return void toast.error(r.error)
+                                    toast.success(`Đã gỡ ${a.code} khỏi lô`)
+                                    done()
+                                  })
+                                }
+                                className="text-xs text-muted-foreground hover:text-destructive"
+                              >
+                                Gỡ
+                              </button>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">
+                      Chưa gắn tài sản nào. Có thể nhập kho để tự sinh mã mới hoặc gắn tài sản có sẵn bên dưới.
+                    </p>
+                  )}
+                  {canEdit && unlinkedAssets.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <div className="min-w-0 flex-1">
+                        <OptionSelect
+                          ariaLabel="Gắn tài sản có sẵn"
+                          value={pickedAssetId}
+                          onValueChange={setPickedAssetId}
+                          options={[
+                            { value: '', label: 'Gắn tài sản có sẵn vào lô…' },
+                            ...unlinkedAssets.map((a) => ({ value: a.id, label: `${a.code} · ${a.name}` })),
+                          ]}
+                        />
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={pending || !pickedAssetId}
+                        onClick={() =>
+                          start(async () => {
+                            const r = await updateAssetAction(pickedAssetId, { purchaseId })
+                            if (!r.ok) return void toast.error(r.error)
+                            toast.success('Đã gắn tài sản vào lô')
+                            setPickedAssetId('')
+                            done()
+                          })
+                        }
+                      >
+                        Gắn
+                      </Button>
+                    </div>
+                  )}
                 </div>
               )}
 

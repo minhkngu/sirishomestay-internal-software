@@ -17,6 +17,7 @@ import { ValidationError } from '@/domain/errors'
 import { parseInput } from '@/lib/zod-errors'
 import {
   createAssetsBatchInTransaction,
+  listAssets,
   listAssetsByPurchase,
   moveAssetsInTransaction,
   receiveStockFromPurchaseInTransaction,
@@ -87,6 +88,7 @@ export type PurchaseEventItem = {
 export type PurchaseDetailData = {
   item: PurchaseItem
   assets: Asset[]
+  unlinkedAssets: { id: string; code: string; name: string }[]
   events: PurchaseEventItem[]
   note: string
   /** null: không có quyền Liên hệ. */
@@ -544,18 +546,22 @@ export async function getPurchaseDetail(db: DB, ctx: AccessContext, purchaseId: 
   const p = await loadPurchase(db, ctx, purchaseId, true)
   const item = (await listPurchases(db, ctx, { facilityId: p.facilityId })).find((i) => i.id === purchaseId)
   if (!item) throw new NotFoundError()
-  const [evs, batchAssets] = await Promise.all([
+  const [evs, batchAssets, facAssets] = await Promise.all([
     db
       .select()
       .from(purchaseEvents)
       .where(eq(purchaseEvents.purchaseId, purchaseId))
       .orderBy(desc(purchaseEvents.occurredOn), desc(purchaseEvents.createdAt)),
     listAssetsByPurchase(db, ctx, purchaseId),
+    p.trackingGroup !== 'stock' && can(ctx, 'assets', p.facilityId)
+      ? listAssets(db, ctx, { facilityId: p.facilityId })
+      : Promise.resolve([]),
   ])
   const names = await userNamesByIds(db, ctx, [...new Set(evs.map((e) => e.actorId))])
   return {
     item,
     assets: batchAssets,
+    unlinkedAssets: facAssets.filter((a) => !a.purchaseId).map((a) => ({ id: a.id, code: a.code, name: a.name })),
     note: p.note,
     contactOptions: can(ctx, 'contacts')
       ? (await listContacts(db, ctx, {})).map((c) => ({ id: c.id, name: c.name, phone: c.phone, group: c.group }))
