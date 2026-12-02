@@ -34,6 +34,27 @@ export type PurchaseCategoryOption = {
   group: AssetGroup
 }
 
+export type PurchaseAssetOption = {
+  id: string
+  code: string
+  name: string
+  brand: string
+  model: string
+  category: string
+  categoryId: string | null
+  value: number
+  facilityId: string
+  purchaseId: string | null
+}
+
+export type PurchaseStockOption = {
+  id: string
+  name: string
+  unit: string
+  category: string
+  facilityId: string
+}
+
 export type PurchaseLinkedAsset = {
   id: string
   code: string
@@ -45,11 +66,28 @@ export type PurchaseLinkedAsset = {
   expectedPrice: number
 }
 
+type PickedTarget = {
+  pickerId: string
+  kind: 'model' | 'asset' | 'stock'
+  id: string
+  label: string
+  sub: string
+  name: string
+  brand: string
+  model: string
+  categoryId: string | null
+  trackingGroup: AssetGroup
+  defaultPrice: number
+  linkAssetId?: string
+}
+
 export function PurchaseFormDialog({
   facilities,
   contactOptions,
   models = [],
   categories = [],
+  assetOptions = [],
+  stockOptions = [],
   open,
   onOpenChange,
   linkedAsset,
@@ -61,8 +99,12 @@ export function PurchaseFormDialog({
   contactOptions: ContactOption[] | null
   /** Danh mục mẫu chuẩn đang dùng để chọn khi tạo lô mua mới. */
   models?: PurchaseModelOption[]
-  /** Loại tài sản dùng khi không chọn mẫu chuẩn. */
+  /** Loại tài sản dùng khi tạo mới mẫu. */
   categories?: PurchaseCategoryOption[]
+  /** Toàn bộ tài sản hiện có ở tab Tài sản. */
+  assetOptions?: PurchaseAssetOption[]
+  /** Toàn bộ vật tư hiện có ở tab Tài sản. */
+  stockOptions?: PurchaseStockOption[]
   open: boolean
   onOpenChange: (open: boolean) => void
   /** Có thì tạo lô mua gắn với tài sản sẵn có này. */
@@ -85,7 +127,7 @@ export function PurchaseFormDialog({
   const router = useRouter()
   const [extraModels, setExtraModels] = useState<PurchaseModelOption[]>([])
   const allModels = [...models, ...extraModels]
-  const [pickedModel, setPickedModel] = useState<PurchaseModelOption | undefined>(undefined)
+  const [picked, setPicked] = useState<PickedTarget | undefined>(undefined)
   const [pickingModel, setPickingModel] = useState(false)
   const [creatingModel, setCreatingModel] = useState(false)
   const [name, setName] = useState(edit?.name ?? linkedAsset?.name ?? '')
@@ -105,7 +147,19 @@ export function PurchaseFormDialog({
   function selectModel(modelId: string, list: PurchaseModelOption[] = allModels) {
     const found = list.find((m) => m.id === modelId)
     if (!found) return
-    setPickedModel(found)
+    setPicked({
+      pickerId: `model:${found.id}`,
+      kind: 'model',
+      id: found.id,
+      label: `${found.name}${found.brand || found.model ? ` (${[found.brand, found.model].filter(Boolean).join(' ')})` : ''}`,
+      sub: `Loại: ${found.categoryName} · Đơn vị: ${found.unit}`,
+      name: found.name,
+      brand: found.brand,
+      model: found.model,
+      categoryId: null,
+      trackingGroup: found.group,
+      defaultPrice: found.defaultPrice,
+    })
     setName(found.name)
     setBrand(found.brand)
     setModel(found.model)
@@ -115,8 +169,63 @@ export function PurchaseFormDialog({
     }
   }
 
-  function clearPickedModel() {
-    setPickedModel(undefined)
+  function selectFromPicker(pickerId: string) {
+    if (pickerId.startsWith('model:')) {
+      selectModel(pickerId.slice('model:'.length))
+      return
+    }
+    if (pickerId.startsWith('asset:')) {
+      const a = assetOptions.find((x) => x.id === pickerId.slice('asset:'.length))
+      if (!a) return
+      setPicked({
+        pickerId,
+        kind: 'asset',
+        id: a.id,
+        label: `${a.code} · ${a.name}${a.brand || a.model ? ` (${[a.brand, a.model].filter(Boolean).join(' ')})` : ''}`,
+        sub: a.category ? `Loại: ${a.category}` : 'Tài sản',
+        name: a.name,
+        brand: a.brand,
+        model: a.model,
+        categoryId: a.categoryId,
+        trackingGroup: 'room_asset',
+        defaultPrice: a.value,
+        linkAssetId: a.purchaseId ? undefined : a.id,
+      })
+      setName(a.name)
+      setBrand(a.brand)
+      setModel(a.model)
+      if (!facilityId) setFacilityId(a.facilityId)
+      if (!priceTouched) {
+        const qty = Math.max(1, Number(quantity || 1))
+        setPrice(a.value ? String(a.value * qty) : '')
+      }
+      return
+    }
+    if (pickerId.startsWith('stock:')) {
+      const s = stockOptions.find((x) => x.id === pickerId.slice('stock:'.length))
+      if (!s) return
+      setPicked({
+        pickerId,
+        kind: 'stock',
+        id: s.id,
+        label: s.name,
+        sub: `${s.category || 'Vật tư'} · ${s.unit}`,
+        name: s.name,
+        brand: '',
+        model: '',
+        categoryId: null,
+        trackingGroup: 'stock',
+        defaultPrice: 0,
+      })
+      setName(s.name)
+      setBrand('')
+      setModel('')
+      if (!facilityId) setFacilityId(s.facilityId)
+    }
+  }
+
+  function clearPicked() {
+    setPicked(undefined)
     setName('')
     setBrand('')
     setModel('')
@@ -126,9 +235,9 @@ export function PurchaseFormDialog({
 
   function changeQuantity(nextQty: string) {
     setQuantity(nextQty)
-    if (!priceTouched && pickedModel?.defaultPrice) {
+    if (!priceTouched && picked?.defaultPrice) {
       const n = Math.max(1, Number(nextQty || 1))
-      setPrice(String(pickedModel.defaultPrice * n))
+      setPrice(String(picked.defaultPrice * n))
     }
   }
 
@@ -152,12 +261,21 @@ export function PurchaseFormDialog({
         router.refresh()
         return
       }
+      const qtyNum = Number(quantity || 1)
       const r = await createPurchaseAction({
-        ...(pickedModel
-          ? { modelId: pickedModel.id }
-          : linkedAsset
-            ? { assetId: linkedAsset.id, categoryId: linkedAsset.categoryId ?? undefined }
-            : {}),
+        ...(picked?.kind === 'model'
+          ? { modelId: picked.id }
+          : picked?.kind === 'asset'
+            ? {
+                ...(picked.linkAssetId && qtyNum === 1 ? { assetId: picked.linkAssetId } : {}),
+                ...(picked.categoryId ? { categoryId: picked.categoryId } : {}),
+                trackingGroup: picked.trackingGroup,
+              }
+            : picked?.kind === 'stock'
+              ? { trackingGroup: 'stock' }
+              : linkedAsset
+                ? { assetId: linkedAsset.id, categoryId: linkedAsset.categoryId ?? undefined }
+                : {}),
         name,
         brand,
         model,
@@ -183,9 +301,9 @@ export function PurchaseFormDialog({
           ? undefined
           : linkedAsset
             ? `Gắn với tài sản ${linkedAsset.code} · ${linkedAsset.name}.`
-            : pickedModel
-              ? `Loại: ${pickedModel.categoryName} · Đơn vị: ${pickedModel.unit}`
-              : 'Chọn tài sản / mẫu từ tab Tài sản hoặc tạo mới trực tiếp.'
+            : picked
+              ? picked.sub
+              : 'Chọn tài sản / vật tư / mẫu từ tab Tài sản hoặc tạo mới trực tiếp.'
       }
       open={open}
       onOpenChange={onOpenChange}
@@ -197,9 +315,7 @@ export function PurchaseFormDialog({
             <Label>Tài sản cần mua (lấy từ Tài sản)</Label>
             <div className="flex flex-wrap items-center gap-2">
               <div className="min-w-0 flex-1 truncate rounded-md border border-border/80 bg-muted/40 px-3 py-1.5 text-sm">
-                {pickedModel
-                  ? `${pickedModel.name}${pickedModel.brand || pickedModel.model ? ` (${[pickedModel.brand, pickedModel.model].filter(Boolean).join(' ')})` : ''}`
-                  : 'Chưa chọn — bấm Chọn hoặc Tạo mới'}
+                {picked ? picked.label : 'Chưa chọn — bấm Chọn hoặc Tạo mới'}
               </div>
               <Button type="button" variant="outline" size="sm" onClick={() => setPickingModel(true)}>
                 Chọn từ Tài sản
@@ -207,8 +323,8 @@ export function PurchaseFormDialog({
               <Button type="button" variant="outline" size="sm" onClick={() => setCreatingModel(true)}>
                 + Tạo mới
               </Button>
-              {pickedModel && (
-                <Button type="button" variant="ghost" size="sm" onClick={clearPickedModel}>
+              {picked && (
+                <Button type="button" variant="ghost" size="sm" onClick={clearPicked}>
                   Bỏ chọn
                 </Button>
               )}
@@ -294,7 +410,7 @@ export function PurchaseFormDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Huỷ
           </Button>
-          <Button disabled={pending || (edit || linkedAsset ? !name.trim() : !pickedModel)} onClick={submit}>
+          <Button disabled={pending || (edit || linkedAsset ? !name.trim() : !picked)} onClick={submit}>
             {edit ? 'Lưu' : 'Tạo lô'}
           </Button>
         </div>
@@ -306,19 +422,33 @@ export function PurchaseFormDialog({
             open={pickingModel}
             onOpenChange={setPickingModel}
             title="Chọn từ Tài sản"
-            description="Chọn mẫu tài sản / vật tư đã định nghĩa bên tab Tài sản."
-            items={allModels.map((m) => ({
-              id: m.id,
-              title: `${m.name}${m.brand || m.model ? ` · ${[m.brand, m.model].filter(Boolean).join(' ')}` : ''}`,
-              sub: `${m.categoryName} · ${m.unit}${m.defaultPrice ? ` · ~${formatVND(m.defaultPrice)} đ` : ''}`,
-              tag: m.categoryName,
-            }))}
-            selected={pickedModel ? [pickedModel.id] : []}
-            searchPlaceholder="Tìm tên, hãng, model…"
+            description="Toàn bộ tài sản, vật tư và mẫu chuẩn hiện có bên tab Tài sản."
+            items={[
+              ...assetOptions.map((a) => ({
+                id: `asset:${a.id}`,
+                title: `${a.code} · ${a.name}${a.brand || a.model ? ` (${[a.brand, a.model].filter(Boolean).join(' ')})` : ''}`,
+                sub: `${a.category || 'Tài sản'}${a.value ? ` · ~${formatVND(a.value)} đ` : ''}`,
+                tag: a.category || 'Tài sản',
+              })),
+              ...allModels.map((m) => ({
+                id: `model:${m.id}`,
+                title: `${m.name}${m.brand || m.model ? ` · ${[m.brand, m.model].filter(Boolean).join(' ')}` : ''}`,
+                sub: `Mẫu · ${m.categoryName} · ${m.unit}${m.defaultPrice ? ` · ~${formatVND(m.defaultPrice)} đ` : ''}`,
+                tag: m.categoryName,
+              })),
+              ...stockOptions.map((s) => ({
+                id: `stock:${s.id}`,
+                title: s.name,
+                sub: `Vật tư · ${s.category || 'Chưa phân loại'} · ${s.unit}`,
+                tag: s.category || 'Vật tư',
+              })),
+            ]}
+            selected={picked ? [picked.pickerId] : []}
+            searchPlaceholder="Tìm mã, tên, hãng, model…"
             tagPlaceholder="Mọi loại"
-            emptyText="Chưa có mẫu nào bên Tài sản. Đóng popup và bấm + Tạo mới."
+            emptyText="Chưa có mục nào bên Tài sản. Đóng popup và bấm + Tạo mới."
             onConfirm={(ids) => {
-              if (ids[0]) selectModel(ids[0])
+              if (ids[0]) selectFromPicker(ids[0])
             }}
           />
           {creatingModel && (

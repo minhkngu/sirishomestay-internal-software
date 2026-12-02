@@ -623,7 +623,7 @@ export async function getPurchaseDetail(db: DB, ctx: AccessContext, purchaseId: 
       .where(eq(purchaseEvents.purchaseId, purchaseId))
       .orderBy(desc(purchaseEvents.occurredOn), desc(purchaseEvents.createdAt)),
     listAssetsByPurchase(db, ctx, purchaseId),
-    p.trackingGroup !== 'stock' && can(ctx, 'assets', p.facilityId ?? undefined)
+    can(ctx, 'assets', p.facilityId ?? undefined)
       ? listAssets(db, ctx, p.facilityId ? { facilityId: p.facilityId } : {})
       : Promise.resolve([]),
   ])

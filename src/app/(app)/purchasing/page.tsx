@@ -2,7 +2,7 @@ import { notFound } from 'next/navigation'
 import { PageHeader } from '@/components/list/page-header'
 import { db } from '@/db/client'
 import { can, canDelete, assertCanView, canView } from '@/domain/access'
-import { listAssetCategories, listAssetModels, getAsset } from '@/modules/assets'
+import { listAssetCategories, listAssetModels, listAssets, listStock, getAsset } from '@/modules/assets'
 import { listContacts } from '@/modules/contacts'
 import { listFacilities, listRooms } from '@/modules/facilities'
 import { getAccessContext } from '@/modules/platform'
@@ -21,15 +21,20 @@ export default async function PurchasingPage({
     notFound()
   }
   const { open, newAssetId } = await searchParams
-  const [items, facilities, rooms, contacts, models, categories, linkedAsset] = await Promise.all([
-    listPurchases(db, ctx, {}),
-    listFacilities(db, ctx),
-    listRooms(db, ctx, {}),
-    canView(ctx, 'contacts') ? listContacts(db, ctx, {}) : Promise.resolve(null),
-    listAssetModels(db, ctx, {}),
-    listAssetCategories(db, ctx, {}),
-    newAssetId ? getAsset(db, ctx, newAssetId).catch(() => null) : Promise.resolve(null),
-  ])
+  const [items, facilities, rooms, contacts, models, categories, assetList, stockList, linkedAsset] = await Promise.all(
+    [
+      listPurchases(db, ctx, {}),
+      listFacilities(db, ctx),
+      listRooms(db, ctx, {}),
+      canView(ctx, 'contacts') ? listContacts(db, ctx, {}) : Promise.resolve(null),
+      listAssetModels(db, ctx, {}),
+      listAssetCategories(db, ctx, {}),
+      listAssets(db, ctx, {}),
+      listStock(db, ctx, {}),
+      newAssetId ? getAsset(db, ctx, newAssetId).catch(() => null) : Promise.resolve(null),
+    ],
+  )
+  const uniqueStock = Array.from(new Map(stockList.map((s) => [s.itemId, s])).values())
 
   const openPurchaseId =
     open && items.some((i) => i.id === open)
@@ -61,6 +66,25 @@ export default async function PurchasingPage({
           defaultPrice: m.defaultPrice,
         }))}
         categories={categories.map((c) => ({ id: c.id, name: c.name, group: c.group }))}
+        assetOptions={assetList.map((a) => ({
+          id: a.id,
+          code: a.code,
+          name: a.name,
+          brand: a.brand,
+          model: a.model,
+          category: a.category,
+          categoryId: a.categoryId,
+          value: a.value,
+          facilityId: a.facilityId,
+          purchaseId: a.purchaseId,
+        }))}
+        stockOptions={uniqueStock.map((s) => ({
+          id: s.itemId,
+          name: s.name,
+          unit: s.unit,
+          category: s.category,
+          facilityId: s.facilityId,
+        }))}
         canEdit={can(ctx, 'assets')}
         canDelete={canDelete(ctx, 'assets')}
         initialOpenId={openPurchaseId}
