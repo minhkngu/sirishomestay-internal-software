@@ -61,7 +61,10 @@ export async function createAssetModel(db: DB, ctx: AccessContext, input: unknow
   assertCan(ctx, 'assets')
   const data = parseInput(modelInput, input)
   return db.transaction(async (tx) => {
-    const [cat] = await tx.select({ id: assetCategories.id }).from(assetCategories).where(eq(assetCategories.id, data.categoryId))
+    const [cat] = await tx
+      .select({ id: assetCategories.id })
+      .from(assetCategories)
+      .where(eq(assetCategories.id, data.categoryId))
     if (!cat) throw new ValidationError('Loại tài sản không tồn tại', { categoryId: 'Loại tài sản không tồn tại' })
     const [row] = await tx.insert(assetModels).values(data).returning()
     await recordAudit(tx, ctx, {

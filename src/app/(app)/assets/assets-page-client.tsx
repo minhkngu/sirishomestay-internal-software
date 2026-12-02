@@ -1,15 +1,24 @@
 'use client'
 
 import { useState } from 'react'
-import { AssetsView, type AssetRow, type StockRow, type TreeFacility } from '@/modules/assets/ui'
+import {
+  AssetsView,
+  type AssetCategoryRow,
+  type AssetModelItem,
+  type AssetRow,
+  type StockRow,
+  type TreeFacility,
+} from '@/modules/assets/ui'
 import type { ContactOption } from '@/modules/contacts/ui'
-import { PurchaseDetailDialog, PurchaseFormDialog } from '@/modules/purchasing/ui'
+import { PurchaseDetailDialog, PurchaseFormDialog, type PurchaseModelOption } from '@/modules/purchasing/ui'
 
-/** Bọc AssetsView để mở nhanh popup chi tiết / tạo đơn mua hàng ngay tại trang Tài sản, không chuyển trang. */
+/** Bọc AssetsView để mở nhanh popup chi tiết lô / tạo đơn mua hàng ngay tại trang Tài sản, không chuyển trang. */
 export function AssetsPageClient({
   tree,
   assets,
   stock,
+  categories,
+  models,
   deletableAssetIds,
   deletableStockIds,
   rooms,
@@ -19,6 +28,8 @@ export function AssetsPageClient({
   tree: TreeFacility[]
   assets: AssetRow[]
   stock: StockRow[]
+  categories: AssetCategoryRow[]
+  models: AssetModelItem[]
   deletableAssetIds: string[]
   deletableStockIds: string[]
   rooms: { id: string; code: string; facilityId: string }[]
@@ -28,9 +39,21 @@ export function AssetsPageClient({
   const [viewingPurchaseId, setViewingPurchaseId] = useState<string | null>(null)
   const [creatingPurchaseAsset, setCreatingPurchaseAsset] = useState<AssetRow | null>(null)
   const facilities = tree.map((f) => ({ id: f.id, name: f.name }))
+  const purchaseModels: PurchaseModelOption[] = models
+    .filter((m) => m.isActive)
+    .map((m) => ({
+      id: m.id,
+      name: m.name,
+      brand: m.brand,
+      model: m.model,
+      categoryName: m.categoryName,
+      group: m.group,
+      unit: m.unit,
+      defaultPrice: m.defaultPrice,
+    }))
 
   function handleOpenPurchase(asset: AssetRow) {
-    if (asset.hasPurchase) setViewingPurchaseId(asset.id)
+    if (asset.purchaseId) setViewingPurchaseId(asset.purchaseId)
     else setCreatingPurchaseAsset(asset)
   }
 
@@ -40,13 +63,15 @@ export function AssetsPageClient({
         tree={tree}
         assets={assets}
         stock={stock}
+        categories={categories}
+        models={models}
         deletableAssetIds={deletableAssetIds}
         deletableStockIds={deletableStockIds}
         onOpenPurchase={handleOpenPurchase}
       />
       {viewingPurchaseId && (
         <PurchaseDetailDialog
-          assetId={viewingPurchaseId}
+          purchaseId={viewingPurchaseId}
           facilities={facilities}
           rooms={rooms}
           canDelete={canDeletePurchase}
@@ -58,20 +83,22 @@ export function AssetsPageClient({
         <PurchaseFormDialog
           facilities={facilities}
           contactOptions={contactOptions}
+          models={purchaseModels}
           linkedAsset={{
             id: creatingPurchaseAsset.id,
             code: creatingPurchaseAsset.code,
             name: creatingPurchaseAsset.name,
-            category: creatingPurchaseAsset.category,
+            brand: creatingPurchaseAsset.brand,
+            model: creatingPurchaseAsset.model,
+            categoryId: creatingPurchaseAsset.categoryId,
             facilityId: creatingPurchaseAsset.facilityId,
             expectedPrice: creatingPurchaseAsset.value,
           }}
           open
           onOpenChange={(o) => !o && setCreatingPurchaseAsset(null)}
-          onSaved={() => {
-            const id = creatingPurchaseAsset.id
+          onSaved={(createdPurchaseId) => {
             setCreatingPurchaseAsset(null)
-            setViewingPurchaseId(id)
+            if (createdPurchaseId) setViewingPurchaseId(createdPurchaseId)
           }}
         />
       )}

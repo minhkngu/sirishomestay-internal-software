@@ -18,6 +18,7 @@ import { ASSET_CONDITION, ASSET_STATE_OPTIONS, ASSET_STATUS_LABELS } from '@/dom
 import { removeDiacritics } from '@/domain/text'
 import { deleteAssetAction } from '../server/assets/actions'
 import { AssetEditDialog } from './asset-edit-dialog'
+import type { AssetCategoryRow } from './category-settings'
 import { LocationFilters } from './location-filters'
 import { MoveDialog } from './move-dialog'
 import type { TreeFacility } from './location-types'
@@ -26,14 +27,22 @@ export type AssetRow = {
   id: string
   code: string
   name: string
+  brand: string
+  model: string
   category: string
+  categoryId: string | null
+  modelId: string | null
+  group: 'room_asset' | 'infrastructure'
+  locationNote: string
   value: number
   condition: string
   status: string
   locationKind: string
   locationId: string
   facilityId: string
-  hasPurchase?: boolean
+  purchaseId: string | null
+  purchaseCode: string | null
+  purchaseQty: number | null
 }
 
 /** Nhãn trạng thái người dùng nhìn thấy: tài sản đang dùng hiện tình trạng, còn lại hiện trạng thái. */
@@ -56,6 +65,7 @@ function stateTone(state: string): string {
 export function AssetTable({
   assets,
   facilities,
+  categories = [],
   facilityId,
   location,
   onFacilityChange,
@@ -65,6 +75,7 @@ export function AssetTable({
 }: {
   assets: AssetRow[]
   facilities: TreeFacility[]
+  categories?: AssetCategoryRow[]
   facilityId: string
   location: string
   onFacilityChange: (value: string) => void
@@ -99,7 +110,7 @@ export function AssetTable({
   const shown = assets.filter((a) => {
     if (state && assetState(a) !== state) return false
     if (q.trim()) {
-      const haystack = `${a.code} ${a.name} ${a.category} ${where(a).top} ${where(a).sub}`
+      const haystack = `${a.code} ${a.name} ${a.brand} ${a.model} ${a.category} ${a.locationNote} ${where(a).top} ${where(a).sub}`
       return removeDiacritics(haystack).toLowerCase().includes(removeDiacritics(q).toLowerCase().trim())
     }
     return true
@@ -230,7 +241,7 @@ export function AssetTable({
                       />
                     </td>
                     <td className="col-start-2 row-start-1 min-w-0 lg:col-auto lg:row-auto lg:px-3 lg:py-3">
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <Link href={`/assets/${a.id}`} className="font-medium text-foreground hover:text-primary">
                           {a.code}
                         </Link>
@@ -240,19 +251,21 @@ export function AssetTable({
                             onClick={() => onOpenPurchase(a)}
                             className={cn(
                               'rounded-full border px-1.5 py-0.5 text-[11px] hover:border-primary/40 hover:text-primary',
-                              a.hasPurchase
+                              a.purchaseId
                                 ? 'border-border/80 bg-muted/60 font-medium text-muted-foreground'
                                 : 'border-dashed border-border/80 text-muted-foreground',
                             )}
                           >
-                            {a.hasPurchase ? 'Mua hàng' : '+ Mua'}
+                            {a.purchaseId
+                              ? `${a.purchaseCode ?? 'Lô mua'}${a.purchaseQty && a.purchaseQty > 1 ? ` (${a.purchaseQty})` : ''}`
+                              : '+ Mua'}
                           </button>
-                        ) : a.hasPurchase ? (
+                        ) : a.purchaseId ? (
                           <Link
-                            href={`/purchasing?open=${a.id}`}
+                            href={`/purchasing?open=${a.purchaseId}`}
                             className="rounded-full border border-border/80 bg-muted/60 px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground hover:border-primary/40 hover:text-primary"
                           >
-                            Mua hàng
+                            {a.purchaseCode ?? 'Lô mua'}
                           </Link>
                         ) : (
                           <Link
@@ -263,11 +276,14 @@ export function AssetTable({
                           </Link>
                         )}
                       </div>
-                      <div className="max-w-64 truncate text-[13px] text-muted-foreground">{a.name}</div>
+                      <div className="max-w-64 truncate text-[13px] text-muted-foreground">
+                        {[a.name, [a.brand, a.model].filter(Boolean).join(' ')].filter(Boolean).join(' · ')}
+                      </div>
                     </td>
                     <td className="hidden text-muted-foreground lg:table-cell lg:px-3 lg:py-3">{a.category || '—'}</td>
                     <td className="col-start-2 row-start-2 truncate text-[13px] text-muted-foreground lg:col-auto lg:row-auto lg:px-3 lg:py-3 lg:text-sm lg:text-foreground">
                       {loc.top} · {loc.sub}
+                      {a.locationNote ? ` (${a.locationNote})` : ''}
                     </td>
                     <td className="col-start-3 row-start-2 justify-self-end lg:col-auto lg:row-auto lg:justify-self-auto lg:px-3 lg:py-3">
                       {stateChip(a)}
@@ -301,6 +317,7 @@ export function AssetTable({
       {editing && (
         <AssetEditDialog
           asset={editing}
+          categories={categories}
           onClose={() => setEditing(null)}
           onOpenPurchase={
             onOpenPurchase

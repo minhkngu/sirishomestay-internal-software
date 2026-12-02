@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { facilities, rooms, auditLogs } from '@/db'
+import { facilities, rooms, auditLogs, stockMoves } from '@/db'
 import {
   createAsset,
   createAssetsBatchInTransaction,
@@ -16,7 +16,6 @@ import {
 } from '@/modules/assets/server/assets/service'
 import { createAssetCategory, createAssetModel } from '@/modules/assets'
 import { listStock, receiveStockFromPurchaseInTransaction } from '@/modules/assets/server/stock/service'
-import { stockMoves } from '@/db'
 import { eq } from 'drizzle-orm'
 import { ForbiddenError, NotFoundError, ValidationError } from '@/domain/errors'
 import type { AccessContext, Permission } from '@/domain/access'
@@ -265,12 +264,12 @@ describe('assets', () => {
     const inRoom = await mk('ML-R301-2')
     await moveAssets(db, hung(), [inRoom.id], { kind: 'room', id: r301 }, 'Lắp phòng 301')
 
-    await expect(replaceAsset(db, hung(), oldAsset.id, { newAssetId: oldAsset.id, oldStatus: 'broken' })).rejects.toThrow(
-      ValidationError,
-    )
-    await expect(replaceAsset(db, hung(), oldAsset.id, { newAssetId: otherFac.id, oldStatus: 'broken' })).rejects.toThrow(
-      NotFoundError,
-    )
+    await expect(
+      replaceAsset(db, hung(), oldAsset.id, { newAssetId: oldAsset.id, oldStatus: 'broken' }),
+    ).rejects.toThrow(ValidationError)
+    await expect(
+      replaceAsset(db, hung(), oldAsset.id, { newAssetId: otherFac.id, oldStatus: 'broken' }),
+    ).rejects.toThrow(NotFoundError)
     await expect(replaceAsset(db, hung(), oldAsset.id, { newAssetId: inRoom.id, oldStatus: 'broken' })).rejects.toThrow(
       ValidationError,
     )

@@ -1,17 +1,28 @@
 'use client'
 
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { formatDateVN } from '@/domain/dates'
 import { formatVND } from '@/domain/money'
+import { ReplaceDialog, type ReplacementCandidate } from '@/modules/assets/ui'
 import type { ContactOption } from '@/modules/contacts/ui'
 import type { PurchaseEventItem, PurchaseItem } from '@/modules/purchasing'
-import { PurchaseDetailDialog, PurchaseFormDialog, PurchaseTimeline } from '@/modules/purchasing/ui'
+import {
+  PurchaseDetailDialog,
+  PurchaseFormDialog,
+  PurchaseTimeline,
+  type PurchaseModelOption,
+} from '@/modules/purchasing/ui'
 
-/** Khối lịch sử mua hàng gắn ngay trong trang chi tiết tài sản, mở popup thao tác tại chỗ không chuyển trang. */
+/** Khối truy xuất nguồn gốc lô mua hàng và lịch sử thay thế ngay trong trang chi tiết tài sản. */
 export function AssetPurchaseSection({
   asset,
   purchase,
+  replacement,
+  candidates,
+  models,
   facilities,
   rooms,
   contactOptions,
@@ -21,7 +32,9 @@ export function AssetPurchaseSection({
     id: string
     code: string
     name: string
-    category: string
+    brand: string
+    model: string
+    categoryId: string | null
     facilityId: string
     value: number
   }
@@ -30,67 +43,131 @@ export function AssetPurchaseSection({
     statusLabel: string
     events: PurchaseEventItem[]
   } | null
+  replacement: {
+    replacedFrom: { id: string; code: string; name: string } | null
+    replacedBy: { id: string; code: string; name: string }[]
+  }
+  candidates: ReplacementCandidate[]
+  models: PurchaseModelOption[]
   facilities: { id: string; name: string }[]
   rooms: { id: string; code: string; facilityId: string }[]
   contactOptions: ContactOption[] | null
   canDelete: boolean
 }) {
   const router = useRouter()
-  const [detailOpen, setDetailOpen] = useState(false)
+  const [detailPurchaseId, setDetailPurchaseId] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
+  const [replacing, setReplacing] = useState(false)
 
   return (
-    <section className="max-w-2xl space-y-3 rounded-2xl border border-border/70 bg-card p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 className="font-medium">Lịch sử mua hàng</h2>
-          {purchase && (
-            <span className="rounded-full border border-border/70 bg-muted/60 px-2 py-0.5 text-xs">
-              {purchase.statusLabel}
-            </span>
+    <div className="grid gap-4 lg:grid-cols-2">
+      <section className="space-y-3 rounded-2xl border border-border/70 bg-card p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="font-medium">Nguồn gốc lô mua</h2>
+            {purchase && (
+              <span className="rounded-full border border-border/70 bg-muted/60 px-2 py-0.5 text-xs">
+                {purchase.item.code} · {purchase.statusLabel}
+              </span>
+            )}
+          </div>
+          {purchase ? (
+            <Button size="sm" variant="outline" onClick={() => setDetailPurchaseId(purchase.item.id)}>
+              Thao tác lô mua
+            </Button>
+          ) : (
+            <Button size="sm" variant="outline" onClick={() => setCreating(true)}>
+              Tạo đơn mua hàng
+            </Button>
           )}
         </div>
+
         {purchase ? (
-          <Button size="sm" variant="outline" onClick={() => setDetailOpen(true)}>
-            Thao tác mua hàng
-          </Button>
-        ) : (
-          <Button size="sm" variant="outline" onClick={() => setCreating(true)}>
-            Tạo đơn mua hàng
-          </Button>
-        )}
-      </div>
-
-      {purchase ? (
-        <div className="space-y-3">
-          <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
-            <span>
-              <span className="text-muted-foreground">Số lượng: </span>
-              <span className="font-medium tabular-nums">{purchase.item.quantity}</span>
-            </span>
-            <span>
-              <span className="text-muted-foreground">Đã chi / Dự kiến: </span>
-              <span className="font-medium tabular-nums">
-                {formatVND(purchase.item.summary.spent)} / {formatVND(purchase.item.expectedPrice)}
+          <div className="space-y-3">
+            <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
+              <span>
+                <span className="text-muted-foreground">Số lượng cả lô: </span>
+                <span className="font-medium tabular-nums">
+                  {purchase.item.quantity} {purchase.item.unit}
+                </span>
               </span>
-            </span>
+              <span>
+                <span className="text-muted-foreground">Đã chi / Dự kiến: </span>
+                <span className="font-medium tabular-nums">
+                  {formatVND(purchase.item.summary.spent)} / {formatVND(purchase.item.expectedPrice)}
+                </span>
+              </span>
+              {purchase.item.receivedOn && (
+                <span>
+                  <span className="text-muted-foreground">Ngày nhập kho: </span>
+                  <span className="font-medium">{formatDateVN(purchase.item.receivedOn)}</span>
+                </span>
+              )}
+              {purchase.item.contacts.length > 0 && (
+                <span>
+                  <span className="text-muted-foreground">Nhà cung cấp: </span>
+                  <span className="font-medium">{purchase.item.contacts.map((c) => c.name).join(', ')}</span>
+                </span>
+              )}
+            </div>
+            <PurchaseTimeline events={purchase.events} canEdit={false} onEdit={() => {}} onDelete={() => {}} />
           </div>
-          <PurchaseTimeline events={purchase.events} canEdit={false} onEdit={() => {}} onDelete={() => {}} />
-        </div>
-      ) : (
-        <p className="text-sm text-muted-foreground">Chưa có lịch sử mua hàng.</p>
-      )}
+        ) : (
+          <p className="text-sm text-muted-foreground">Chưa gắn lô mua hàng.</p>
+        )}
+      </section>
 
-      {detailOpen && (
+      <section className="space-y-3 rounded-2xl border border-border/70 bg-card p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-medium">Lịch sử thay thế</h2>
+          <Button size="sm" variant="outline" onClick={() => setReplacing(true)}>
+            Thay thế tài sản
+          </Button>
+        </div>
+        <div className="space-y-2 text-sm">
+          {replacement.replacedFrom && (
+            <p>
+              <span className="text-muted-foreground">Thay thế cho máy cũ: </span>
+              <Link
+                href={`/assets/${replacement.replacedFrom.id}`}
+                className="font-medium text-primary hover:underline"
+              >
+                {replacement.replacedFrom.code} — {replacement.replacedFrom.name}
+              </Link>
+            </p>
+          )}
+          {replacement.replacedBy.length > 0 && (
+            <div>
+              <span className="text-muted-foreground">Đã được thay thế bởi: </span>
+              <ul className="mt-1 space-y-1">
+                {replacement.replacedBy.map((r) => (
+                  <li key={r.id}>
+                    <Link href={`/assets/${r.id}`} className="font-medium text-primary hover:underline">
+                      {r.code} — {r.name}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {!replacement.replacedFrom && replacement.replacedBy.length === 0 && (
+            <p className="text-muted-foreground">Chưa có lịch sử thay thế.</p>
+          )}
+        </div>
+      </section>
+
+      {detailPurchaseId && (
         <PurchaseDetailDialog
-          assetId={asset.id}
+          purchaseId={detailPurchaseId}
           facilities={facilities}
           rooms={rooms}
           canDelete={canDelete}
           open
           onOpenChange={(o) => {
-            setDetailOpen(o)
-            if (!o) router.refresh()
+            if (!o) {
+              setDetailPurchaseId(null)
+              router.refresh()
+            }
           }}
         />
       )}
@@ -99,22 +176,34 @@ export function AssetPurchaseSection({
         <PurchaseFormDialog
           facilities={facilities}
           contactOptions={contactOptions}
+          models={models}
           linkedAsset={{
             id: asset.id,
             code: asset.code,
             name: asset.name,
-            category: asset.category,
+            brand: asset.brand,
+            model: asset.model,
+            categoryId: asset.categoryId,
             facilityId: asset.facilityId,
             expectedPrice: asset.value,
           }}
           open
           onOpenChange={setCreating}
-          onSaved={() => {
+          onSaved={(createdId) => {
             setCreating(false)
-            setDetailOpen(true)
+            if (createdId) setDetailPurchaseId(createdId)
           }}
         />
       )}
-    </section>
+
+      {replacing && (
+        <ReplaceDialog
+          oldAsset={{ id: asset.id, code: asset.code, name: asset.name }}
+          candidates={candidates}
+          open
+          onOpenChange={setReplacing}
+        />
+      )}
+    </div>
   )
 }

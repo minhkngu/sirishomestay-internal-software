@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { CategorySettings, type AssetCategoryRow } from '@/modules/assets/ui'
 import { AmenitySettings, FeeSettings, type AmenityRow } from '@/modules/facilities/ui'
 import { MeterTypeSettings, type MeterTypeRow } from '@/modules/meters/ui'
 import type { CashCategoryRow } from '@/modules/short-term'
@@ -35,6 +36,7 @@ type Props = {
   units: Unit[]
   feeTypes: FeeT[]
   amenities: AmenityRow[]
+  assetCategories: AssetCategoryRow[]
   meterTypes: MeterTypeRow[]
   cashCategories: CashCategoryRow[] | null
 }
@@ -189,6 +191,7 @@ export function SettingsTabs({
   prices,
   defaults,
   amenities,
+  assetCategories,
   meterTypes,
   cashCategories,
 }: Props) {
@@ -199,6 +202,7 @@ export function SettingsTabs({
         <TabsTrigger value="fees">Phí dịch vụ</TabsTrigger>
         <TabsTrigger value="meter-types">Loại đồng hồ</TabsTrigger>
         <TabsTrigger value="amenities">Tiện ích</TabsTrigger>
+        <TabsTrigger value="asset-categories">Loại tài sản</TabsTrigger>
         {cashCategories && <TabsTrigger value="short-term-cash">Quỹ ngắn hạn</TabsTrigger>}
         <TabsTrigger value="bank">Tài khoản nhận tiền</TabsTrigger>
       </TabsList>
@@ -210,6 +214,9 @@ export function SettingsTabs({
       </TabsContent>
       <TabsContent value="amenities">
         <AmenitySettings amenities={amenities} />
+      </TabsContent>
+      <TabsContent value="asset-categories">
+        <CategorySettings categories={assetCategories} />
       </TabsContent>
       {cashCategories && (
         <TabsContent value="short-term-cash">

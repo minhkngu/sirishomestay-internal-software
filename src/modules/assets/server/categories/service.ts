@@ -45,7 +45,10 @@ export async function createAssetCategory(db: DB, ctx: AccessContext, input: unk
   assertCan(ctx, 'settings')
   const data = parseInput(categoryInput, input)
   return db.transaction(async (tx) => {
-    const [dup] = await tx.select({ id: assetCategories.id }).from(assetCategories).where(eq(assetCategories.name, data.name))
+    const [dup] = await tx
+      .select({ id: assetCategories.id })
+      .from(assetCategories)
+      .where(eq(assetCategories.name, data.name))
     if (dup) throw new ValidationError('Tên loại tài sản đã tồn tại', { name: 'Tên loại tài sản đã tồn tại' })
     const [row] = await tx.insert(assetCategories).values(data).returning()
     await recordAudit(tx, ctx, {

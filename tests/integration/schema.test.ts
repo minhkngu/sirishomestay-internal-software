@@ -119,13 +119,11 @@ describe('schema', () => {
       .values({ name: 'Máy lạnh', group: 'room_asset', codePrefix: 'ML' })
       .returning()
     expect(cat.group).toBe('room_asset')
+    expect(await dbError(db.insert(assetCategories).values({ name: 'Máy lạnh', group: 'room_asset' }))).toMatch(
+      /unique|duplicate/i,
+    )
     expect(
-      await dbError(db.insert(assetCategories).values({ name: 'Máy lạnh', group: 'room_asset' })),
-    ).toMatch(/unique|duplicate/i)
-    expect(
-      await dbError(
-        db.insert(assetCategories).values({ name: 'Sai nhóm', group: 'other' as 'room_asset' }),
-      ),
+      await dbError(db.insert(assetCategories).values({ name: 'Sai nhóm', group: 'other' as 'room_asset' })),
     ).toMatch(/check/i)
 
     const [p] = await db

@@ -496,7 +496,11 @@ export async function createAssetsBatchInTransaction(
 ): Promise<Asset[]> {
   assertCan(ctx, 'assets', input.facilityId)
   if (!Number.isSafeInteger(input.quantity) || input.quantity < 1) throw new ValidationError('Số lượng phải từ 1')
-  const [fac] = await tx.select({ id: facilities.id }).from(facilities).where(eq(facilities.id, input.facilityId)).for('update')
+  const [fac] = await tx
+    .select({ id: facilities.id })
+    .from(facilities)
+    .where(eq(facilities.id, input.facilityId))
+    .for('update')
   if (!fac) throw new NotFoundError()
 
   const prefix = (input.codePrefix?.trim() || 'TS').toUpperCase()
@@ -585,8 +589,7 @@ export async function replaceAsset(
     await tx.select({ id: facilities.id }).from(facilities).where(eq(facilities.id, oldFirst.facilityId)).for('update')
     const oldAsset = await loadAsset(tx as unknown as DB, ctx, oldAssetId)
     const newAsset = await loadAsset(tx as unknown as DB, ctx, data.newAssetId)
-    if (newAsset.facilityId !== oldAsset.facilityId)
-      throw new NotFoundError()
+    if (newAsset.facilityId !== oldAsset.facilityId) throw new NotFoundError()
     if (newAsset.status === 'disposed') throw new ValidationError('Tài sản thay thế đã thanh lý')
     if (newAsset.locationKind === 'room')
       throw new ValidationError('Tài sản thay thế đang nằm ở phòng khác, hãy tháo về kho hoặc chưa xếp trước')

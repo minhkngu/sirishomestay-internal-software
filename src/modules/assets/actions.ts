@@ -12,15 +12,5 @@ export {
   updateAssetCategoryAction,
   deleteAssetCategoryAction,
 } from './server/categories/actions'
-export {
-  createAssetModelAction,
-  updateAssetModelAction,
-  deleteAssetModelAction,
-} from './server/models/actions'
-export {
-  createStockItemAction,
-  updateStockItemAction,
-  deleteStockItemAction,
-  adjustStockAction,
-  moveStockAction,
-} from './server/stock/actions'
+export { createAssetModelAction, updateAssetModelAction, deleteAssetModelAction } from './server/models/actions'
+export { createStockAction, stockMoveAction, updateStockAction, deleteStockAction } from './server/stock/actions'

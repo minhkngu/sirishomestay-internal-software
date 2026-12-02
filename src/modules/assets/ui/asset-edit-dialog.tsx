@@ -13,29 +13,36 @@ import { ASSET_CONDITIONS, ASSET_STATUS_LABELS } from '@/domain/asset-labels'
 import type { AssetStatus } from '@/domain/statuses'
 import { setAssetStatusAction, updateAssetAction } from '../server/assets/actions'
 import type { AssetRow } from './asset-table'
+import type { AssetCategoryRow } from './category-settings'
 
-/** Sửa tài sản: mã, tên, loại, giá trị, tình trạng và trạng thái (đang dùng, hỏng, đã thanh lý). Vị trí đổi bằng "Chuyển". */
+/** Sửa tài sản: mã, tên, loại, hãng, model, giá trị, tình trạng, vị trí chi tiết và trạng thái. */
 export function AssetEditDialog({
   asset,
+  categories = [],
   onClose,
   onOpenPurchase,
 }: {
   asset: AssetRow
+  categories?: AssetCategoryRow[]
   onClose: () => void
   onOpenPurchase?: (asset: AssetRow) => void
 }) {
   const router = useRouter()
   const [pending, start] = useTransition()
   const [error, setError] = useState<string | null>(null)
+  const assetCategories = categories.filter((c) => (c.isActive || c.id === asset.categoryId) && c.group !== 'stock')
   const [v, setV] = useState({
     code: asset.code,
     name: asset.name,
+    brand: asset.brand,
+    model: asset.model,
+    categoryId: asset.categoryId ?? '',
     category: asset.category,
+    locationNote: asset.locationNote,
     value: String(asset.value),
     condition: asset.condition,
     status: asset.status as AssetStatus,
   })
-  // Tình trạng nhập tay có thể là giá trị ngoài danh sách chọn (như khi bàn giao đánh dấu mất): vẫn giữ để không mất dữ liệu
   const conditions = [...new Set<string>([...ASSET_CONDITIONS, asset.condition].filter(Boolean))]
 
   function submit() {
@@ -44,7 +51,11 @@ export function AssetEditDialog({
       const r = await updateAssetAction(asset.id, {
         code: v.code,
         name: v.name,
+        brand: v.brand,
+        model: v.model,
+        categoryId: v.categoryId || null,
         category: v.category,
+        locationNote: v.locationNote,
         value: Number(v.value) || 0,
         condition: v.condition,
       })
@@ -74,8 +85,32 @@ export function AssetEditDialog({
             <Input id="ae-name" value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} />
           </div>
           <div className="grid gap-1.5">
+            <Label htmlFor="ae-brand">Hãng</Label>
+            <Input id="ae-brand" value={v.brand} onChange={(e) => setV({ ...v, brand: e.target.value })} />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="ae-model">Model</Label>
+            <Input id="ae-model" value={v.model} onChange={(e) => setV({ ...v, model: e.target.value })} />
+          </div>
+          <div className="grid gap-1.5">
             <Label htmlFor="ae-category">Loại</Label>
-            <Input id="ae-category" value={v.category} onChange={(e) => setV({ ...v, category: e.target.value })} />
+            {assetCategories.length > 0 ? (
+              <OptionSelect
+                id="ae-category"
+                ariaLabel="Loại"
+                value={v.categoryId}
+                onValueChange={(next) => {
+                  const found = assetCategories.find((c) => c.id === next)
+                  setV({ ...v, categoryId: next, category: found?.name ?? v.category })
+                }}
+                options={[
+                  { value: '', label: v.category || 'Chọn loại…' },
+                  ...assetCategories.map((c) => ({ value: c.id, label: c.name })),
+                ]}
+              />
+            ) : (
+              <Input id="ae-category" value={v.category} onChange={(e) => setV({ ...v, category: e.target.value })} />
+            )}
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="ae-value">Giá trị</Label>
@@ -104,6 +139,17 @@ export function AssetEditDialog({
               }))}
             />
           </div>
+          {(asset.group === 'infrastructure' || asset.locationKind === 'common' || v.locationNote) && (
+            <div className="grid gap-1.5 sm:col-span-2">
+              <Label htmlFor="ae-loc-note">Vị trí chi tiết</Label>
+              <Input
+                id="ae-loc-note"
+                placeholder="Ví dụ: Hầm xe, Hành lang tầng 3"
+                value={v.locationNote}
+                onChange={(e) => setV({ ...v, locationNote: e.target.value })}
+              />
+            </div>
+          )}
           {error && (
             <p role="alert" className="text-sm text-destructive sm:col-span-2">
               {error}
@@ -117,14 +163,14 @@ export function AssetEditDialog({
               onClick={() => onOpenPurchase(asset)}
               className="text-sm font-medium text-primary hover:underline"
             >
-              {asset.hasPurchase ? 'Xem lịch sử mua hàng' : 'Tạo đơn mua hàng'}
+              {asset.purchaseId ? 'Xem lịch sử lô mua' : 'Tạo đơn mua hàng'}
             </button>
           ) : (
             <Link
-              href={asset.hasPurchase ? `/purchasing?open=${asset.id}` : `/purchasing?newAssetId=${asset.id}`}
+              href={asset.purchaseId ? `/purchasing?open=${asset.purchaseId}` : `/purchasing?newAssetId=${asset.id}`}
               className="text-sm font-medium text-primary hover:underline"
             >
-              {asset.hasPurchase ? 'Xem đơn mua hàng' : 'Tạo đơn mua hàng'}
+              {asset.purchaseId ? 'Xem đơn mua hàng' : 'Tạo đơn mua hàng'}
             </Link>
           )}
           <div className="flex gap-2">

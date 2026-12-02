@@ -50,9 +50,9 @@ describe('asset-catalog', () => {
     expect(tm.group).toBe('infrastructure')
     expect(dv.group).toBe('stock')
 
-    await expect(
-      createAssetCategory(db, assetCtx(), { name: 'Tủ lạnh', group: 'room_asset' }),
-    ).rejects.toThrow(ForbiddenError)
+    await expect(createAssetCategory(db, assetCtx(), { name: 'Tủ lạnh', group: 'room_asset' })).rejects.toThrow(
+      ForbiddenError,
+    )
     await expect(updateAssetCategory(db, assetCtx(), ml.id, { name: 'Máy lạnh 2' })).rejects.toThrow(ForbiddenError)
     await expect(deleteAssetCategory(db, assetCtx(), ml.id)).rejects.toThrow(ForbiddenError)
 
@@ -68,13 +68,17 @@ describe('asset-catalog', () => {
 
   it('chặn trùng tên loại tài sản', async () => {
     await createAssetCategory(db, settingsCtx(), { name: 'Máy lạnh', group: 'room_asset', codePrefix: 'ML' })
-    await expect(
-      createAssetCategory(db, settingsCtx(), { name: 'Máy lạnh', group: 'room_asset' }),
-    ).rejects.toThrow(ValidationError)
+    await expect(createAssetCategory(db, settingsCtx(), { name: 'Máy lạnh', group: 'room_asset' })).rejects.toThrow(
+      ValidationError,
+    )
   })
 
   it('quản lý danh mục mẫu chuẩn (hãng, model) và vẫn giữ dữ liệu khi ẩn mẫu', async () => {
-    const cat = await createAssetCategory(db, settingsCtx(), { name: 'Máy lạnh', group: 'room_asset', codePrefix: 'ML' })
+    const cat = await createAssetCategory(db, settingsCtx(), {
+      name: 'Máy lạnh',
+      group: 'room_asset',
+      codePrefix: 'ML',
+    })
     const m = await createAssetModel(db, assetCtx(), {
       categoryId: cat.id,
       name: 'Máy lạnh Daikin 1HP',
@@ -96,7 +100,11 @@ describe('asset-catalog', () => {
   })
 
   it('chặn xoá loại hoặc mẫu đã có dữ liệu tham chiếu (mẫu, tài sản, lô mua)', async () => {
-    const cat = await createAssetCategory(db, settingsCtx(), { name: 'Camera', group: 'infrastructure', codePrefix: 'CAM' })
+    const cat = await createAssetCategory(db, settingsCtx(), {
+      name: 'Camera',
+      group: 'infrastructure',
+      codePrefix: 'CAM',
+    })
     const model = await createAssetModel(db, assetCtx(), {
       categoryId: cat.id,
       name: 'Camera Hikvision',

@@ -5,15 +5,19 @@ import { useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { formatVND } from '@/domain/money'
 import { cn } from '@/lib/utils'
+import { ASSET_CONDITION, ASSET_STATUS_LABELS } from '@/domain/asset-labels'
 import { AssetForm } from './asset-form'
 import { AssetTable, assetState, type AssetRow } from './asset-table'
-import { ASSET_CONDITION, ASSET_STATUS_LABELS } from '@/domain/asset-labels'
+import type { AssetCategoryRow } from './category-settings'
 import type { TreeFacility } from './location-types'
+import { ModelList, type AssetModelItem } from './model-list'
 import { StockTable, type StockRow } from './stock-table'
 
 const TABS = [
-  { id: 'assets', label: 'Tài sản' },
+  { id: 'room_asset', label: 'Tài sản phòng' },
+  { id: 'infrastructure', label: 'Hạ tầng' },
   { id: 'stock', label: 'Vật tư' },
+  { id: 'models', label: 'Mẫu chuẩn' },
 ] as const
 
 function SummaryCell({
@@ -49,6 +53,8 @@ export function AssetsView({
   tree,
   assets,
   stock,
+  categories = [],
+  models = [],
   deletableAssetIds = [],
   deletableStockIds = [],
   onOpenPurchase,
@@ -56,12 +62,15 @@ export function AssetsView({
   tree: TreeFacility[]
   assets: AssetRow[]
   stock: StockRow[]
+  categories?: AssetCategoryRow[]
+  models?: AssetModelItem[]
   deletableAssetIds?: string[]
   deletableStockIds?: string[]
   onOpenPurchase?: (asset: AssetRow) => void
 }) {
   const [facilityId, setFacility] = useState('')
   const [location, setLocation] = useState('')
+  const [tab, setTab] = useState<(typeof TABS)[number]['id']>('room_asset')
 
   const shownAssets = useMemo(() => {
     const match = (kind: string, id: string) => {
@@ -71,6 +80,10 @@ export function AssetsView({
     }
     return assets.filter((a) => (!facilityId || a.facilityId === facilityId) && match(a.locationKind, a.locationId))
   }, [assets, facilityId, location])
+
+  const roomAssets = useMemo(() => shownAssets.filter((a) => a.group === 'room_asset'), [shownAssets])
+  const infraAssets = useMemo(() => shownAssets.filter((a) => a.group === 'infrastructure'), [shownAssets])
+
   const shownStock = useMemo(() => {
     const match = (kind: string | null, id: string | null) => {
       if (!location) return true
@@ -87,27 +100,31 @@ export function AssetsView({
       assetState(a),
     ),
   ).length
-  const [tab, setTab] = useState<(typeof TABS)[number]['id']>('assets')
 
   return (
     <div className="space-y-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-xl font-semibold tracking-tight text-foreground">Tài sản</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Theo dõi tài sản và vật tư theo từng vị trí.</p>
+          <h1 className="text-xl font-semibold tracking-tight text-foreground">Tài sản &amp; Hạ tầng</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Quản lý tài sản phòng, hạ tầng toà nhà, vật tư dụng cụ và danh mục mẫu chuẩn.
+          </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <Button variant="outline" render={<Link href="/purchasing" />}>
             Mua hàng
           </Button>
-          {tab === 'assets' && <AssetForm facilities={tree} />}
+          {(tab === 'room_asset' || tab === 'infrastructure') && (
+            <AssetForm facilities={tree} categories={categories} models={models} defaultGroup={tab} />
+          )}
         </div>
       </div>
 
       <div className="grid grid-cols-2 overflow-hidden rounded-2xl border border-border/70 bg-card lg:grid-cols-4">
         <SummaryCell
-          label="Tài sản"
+          label="Tài sản / Hạ tầng"
           value={String(shownAssets.length)}
+          suffix={`(${infraAssets.length} hạ tầng)`}
           className="border-b border-border/60 lg:border-b-0 lg:border-r"
         />
         <SummaryCell
@@ -131,7 +148,7 @@ export function AssetsView({
         />
       </div>
 
-      <div className="flex gap-6 border-b border-border/70" role="tablist" aria-label="Tài sản và vật tư">
+      <div className="flex flex-wrap gap-6 border-b border-border/70" role="tablist" aria-label="Nhóm tài sản">
         {TABS.map((t) => {
           const active = tab === t.id
           return (
@@ -154,10 +171,11 @@ export function AssetsView({
         })}
       </div>
 
-      {tab === 'assets' ? (
+      {tab === 'room_asset' && (
         <AssetTable
-          assets={shownAssets}
+          assets={roomAssets}
           facilities={tree}
+          categories={categories}
           facilityId={facilityId}
           location={location}
           onFacilityChange={(value) => {
@@ -168,7 +186,24 @@ export function AssetsView({
           deletableIds={deletableAssetIds}
           onOpenPurchase={onOpenPurchase}
         />
-      ) : (
+      )}
+      {tab === 'infrastructure' && (
+        <AssetTable
+          assets={infraAssets}
+          facilities={tree}
+          categories={categories}
+          facilityId={facilityId}
+          location={location}
+          onFacilityChange={(value) => {
+            setFacility(value)
+            setLocation('')
+          }}
+          onLocationChange={setLocation}
+          deletableIds={deletableAssetIds}
+          onOpenPurchase={onOpenPurchase}
+        />
+      )}
+      {tab === 'stock' && (
         <StockTable
           facilities={tree}
           rows={shownStock}
@@ -182,6 +217,7 @@ export function AssetsView({
           deletableItemIds={deletableStockIds}
         />
       )}
+      {tab === 'models' && <ModelList models={models} categories={categories} />}
     </div>
   )
 }
