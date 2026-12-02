@@ -112,12 +112,7 @@ export function ReplaceMeterDialog({
         </div>
       </div>
       <label className="flex items-center gap-2 text-xs text-muted-foreground">
-        <input
-          type="checkbox"
-          checked={estimated}
-          onChange={(e) => toggleEstimated(e.target.checked)}
-          className="size-3.5 rounded border-border text-primary focus:ring-primary/30"
-        />
+        <input type="checkbox" checked={estimated} onChange={(e) => toggleEstimated(e.target.checked)} />
         Không đọc được chỉ số cuối, ước tính
       </label>
       {estimated && (

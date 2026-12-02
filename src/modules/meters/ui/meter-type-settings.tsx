@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { RowDeleteButton } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Msg, useRun } from '@/components/use-run'
@@ -62,14 +63,11 @@ export function MeterTypeSettings({ types }: { types: MeterTypeRow[] }) {
                       Lưu
                     </Button>
                     {!t.isSystem && (
-                      <Button
-                        size="sm"
-                        variant="outline"
+                      <RowDeleteButton
+                        label={`Xoá loại đồng hồ ${t.name}`}
                         disabled={pending}
                         onClick={() => run(() => deleteMeterTypeAction(t.id), 'Đã xoá')}
-                      >
-                        Xoá
-                      </Button>
+                      />
                     )}
                   </td>
                 </tr>

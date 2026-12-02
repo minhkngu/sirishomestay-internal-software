@@ -1,11 +1,10 @@
 'use client'
 
+import { DetailDeleteButton } from '@/components/row-actions'
 import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
-import { Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
-import { Button } from '@/components/ui/button'
 import { deleteTenantAction } from '../server/tenants/actions'
 
 export function TenantDeleteButton({ id, name }: { id: string; name: string }) {
@@ -15,17 +14,7 @@ export function TenantDeleteButton({ id, name }: { id: string; name: string }) {
 
   return (
     <>
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        disabled={pending}
-        className="gap-1.5 rounded-xl border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
-        onClick={() => setAsk(true)}
-      >
-        <Trash2 className="size-3.5" />
-        <span>Xoá khách</span>
-      </Button>
+      <DetailDeleteButton disabled={pending} onClick={() => setAsk(true)} />
       <ConfirmDialog
         open={ask}
         onOpenChange={setAsk}

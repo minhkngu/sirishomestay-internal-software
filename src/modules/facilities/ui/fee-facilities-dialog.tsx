@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -21,6 +21,8 @@ type Props = {
   selected: Record<string, boolean>
   prices: Record<string, number>
   onSelectedChange: (next: Record<string, boolean>) => void
+  /** Thay nút mặc định (ví dụ icon trong dòng bảng); nhận hàm mở hộp thoại. */
+  renderTrigger?: (open: () => void) => ReactNode
 }
 
 function initialDraft(
@@ -37,7 +39,7 @@ function initialDraft(
 }
 
 /** Nút + popup chọn toà áp dụng phí và đặt giá riêng. Tick/nhập giá chỉ là nháp, bấm Áp dụng mới lưu một lần. */
-export function FeeFacilitiesDialog({ fee, facilities, selected, prices, onSelectedChange }: Props) {
+export function FeeFacilitiesDialog({ fee, facilities, selected, prices, onSelectedChange, renderTrigger }: Props) {
   const [open, setOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -73,9 +75,13 @@ export function FeeFacilitiesDialog({ fee, facilities, selected, prices, onSelec
 
   return (
     <>
-      <Button type="button" size="sm" variant="outline" onClick={openDialog}>
-        Áp dụng theo toà
-      </Button>
+      {renderTrigger ? (
+        renderTrigger(openDialog)
+      ) : (
+        <Button type="button" size="sm" variant="outline" onClick={openDialog}>
+          Áp dụng theo toà
+        </Button>
+      )}
       <Dialog
         open={open}
         onOpenChange={(next) => {

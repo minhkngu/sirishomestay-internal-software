@@ -1,8 +1,8 @@
 # Kiến trúc Siris
 
-Tài liệu cho người (và agent) tiếp tục sửa repo. Đọc trước khi thêm tính năng, dời file hay đổi quy tắc import. Tóm tắt luật nằm ở mục Architecture của `CLAUDE.md`; file này giải thích chi tiết, trạng thái hiện tại và các bẫy.
+Tài liệu cho người (và agent) tiếp tục sửa repo. Đọc trước khi thêm tính năng, dời file hay đổi quy tắc import. Bản đồ và luật chi tiết được duy trì tại đây; `CLAUDE.md` giữ lệnh và quy ước làm việc.
 
-Cập nhật lần cuối: 23/11/2026.
+Cập nhật lần cuối: 01/12/2026.
 
 ## 1. Các module
 
@@ -11,13 +11,16 @@ Repo là **Modular monolith**: mỗi mảng nghiệp vụ là một module ở `
 | Tầng | Module | Phụ trách |
 |---|---|---|
 | 1 | `platform` | phiên đăng nhập, nhật ký, tệp và lưu trữ, cài đặt chung |
-| 2 | `users` | người dùng, nhóm quyền, cơ sở được cấp |
+| 2 | `users` | người dùng, vai trò mẫu, quyền theo menu, cơ sở được cấp |
 | 2 | `tenants` | khách thuê, giấy tờ tuỳ thân |
 | 2 | `facilities` | cơ sở, phòng, tiện ích, loại phí và giá |
 | 2 | `documents` | mẫu giấy tờ, mẫu hoá đơn, xem sẵn mẫu, dựng PDF/Word/PNG |
 | 3 | `assets` | tài sản, kho, chuyển tài sản |
 | 3 | `meters` | đồng hồ (mỗi phòng có sẵn điện, nước — mục 4), loại đồng hồ, chỉ số và lịch sử chỉ số |
 | 4 | `leasing` | cọc, hợp đồng, phụ lục, bàn giao, sổ cọc, phí phát sinh, hoá đơn (hàng loạt, hoá đơn lẻ, hoá đơn đầu giữ chỉ số riêng), thu tiền, sự cố |
+| 2 | `contacts` | danh bạ thợ, nhà cung cấp, đối tác; liên kết đa hình tới sự cố, món mua hàng, lần làm việc định kỳ |
+| 4 | `maintenance` | việc bảo trì, vệ sinh định kỳ theo toà/phòng, các lần làm (người làm, giá, ảnh), tính hạn kế tiếp |
+| 5 | `purchasing` | món hàng mua (tài sản tạo trước), chi cọc/thanh toán từ quỹ tiền mặt, nhập kho, phân bổ, lịch sử mua hàng |
 | 4 | `short-term` | lượt lưu trú ngắn hạn, hồ sơ khách ngắn hạn (tách riêng với `tenants`), lịch dọn phòng chu kỳ 4 ngày, lịch dọn ngày mai, quỹ tiền mặt ngắn hạn & hoàn ứng nhân viên |
 | 5 | `import` | nhập Excel |
 | 5 | `dashboard` | nhắc việc |
@@ -46,7 +49,7 @@ src/modules/registrations.ts   import mọi file có register* (mục 5); điể
 ```
 
 Luật:
-- **Tầng:** 1 `platform`; 2 `users`, `tenants`, `facilities`, `documents`; 3 `assets`, `meters`; 4 `leasing`, `short-term`; 5 `import`, `dashboard`, `cashbook`. Module chỉ import module **tầng thấp hơn**, chỉ qua `index.ts`/`actions.ts`/`ui.ts`. Thứ tự tầng nằm ở `MODULE_TIERS`, export từ `eslint.config.mjs` (nguồn duy nhất; `tests/unit/architecture/import-graph.ts` import lại). Mảng mới: thêm vào đó.
+- **Tầng:** 1 `platform`; 2 `users`, `tenants`, `facilities`, `documents`, `contacts`; 3 `assets`, `meters`; 4 `leasing`, `short-term`, `maintenance`; 5 `import`, `dashboard`, `cashbook`, `purchasing`. Module chỉ import module **tầng thấp hơn**, chỉ qua `index.ts`/`actions.ts`/`ui.ts`. Thứ tự tầng nằm ở `MODULE_TIERS`, export từ `eslint.config.mjs` (nguồn duy nhất; `tests/unit/architecture/import-graph.ts` import lại). Mảng mới: thêm vào đó.
 - **Trong module:** `ui` → `domain`, cổng `actions.ts` và `server/**/actions.ts` của chính module, `src/components`, `src/domain`, `src/lib`; `import type` từ `index.ts`/`server/**` của chính module và `index.ts` của module tầng thấp hơn (giá trị thì không, để code server không lọt vào bundle trình duyệt); `ui.ts`/`actions.ts` của module tầng thấp hơn. `server` → `domain`, `server` của chính module, `src/db`, `src/domain`, `src/lib`, `index.ts` của module tầng thấp hơn. `domain` → `domain` của chính module, `src/domain`.
 - **`src/proxy.ts`** chỉ import `src/lib`, `src/domain` (và package ngoài): chạy trước mọi route nên không kéo module, `src/db`, `src/components`. ESLint kiểm (file category `proxy`) và `modules.test.ts` kiểm lại (`proxy chỉ import lib/domain`).
 - **Component client trong `src/app`** (file có `'use client'` ở câu lệnh đầu) không import **giá trị** từ `index.ts` của module (cổng server; `import type` thì được); dùng `ui.ts`/`actions.ts`. ESLint không phân biệt `'use client'` nên chỉ `modules.test.ts` kiểm (`client import cổng server`).
@@ -55,7 +58,7 @@ Luật:
 - **Đặt file:** file domain chỉ một module dùng → vào module đó; hai module trở lên → ở lại `src/domain`. Component đi theo module của server nó import; import hai module ngang tầng → đặt cạnh route trong `src/app`.
 - **`src/modules/registrations.ts`:** import được mọi module; chỉ điểm vào được import nó: `src/app` và `server/**/actions.ts` của module; cổng `actions.ts` chỉ re-export, không import.
 - **Hằng số và nhãn một nguồn:** mỗi khái niệm (giới hạn int4 `MAX_MONEY`/`MAX_INT4`, múi giờ `VN_TIME_ZONE`, nhãn trạng thái, phương thức thu tiền, giới hạn tải lên…) chỉ định nghĩa một lần. Một module dùng thì đặt ở `src/modules/<m>/domain/`; từ hai module (hoặc module + `src/domain`) thì đặt ở `src/domain/`. Chỗ chữ khác nhau có chủ ý (bản dài/ngắn, nhãn cố ý gộp như `signStatusLabel`) thì giữ nhiều map có tên trong cùng file nguồn. `tests/unit/architecture/constants.test.ts` chặn viết lại một số giá trị.
-- **Công cụ kiểm:** `eslint-plugin-boundaries` trong `eslint.config.mjs` kiểm mọi luật trên (`npm run lint`); luật `import/no-duplicates` gộp import giá trị trùng nguồn nhưng không bắt kiểu `{ X, type Y }` lẫn trong cùng câu import, nên gộp tay; `tests/unit/architecture/modules.test.ts` dựng đồ thị import (bỏ `import type`) và kiểm lại tầng, cổng công khai, dùng chung không import module, `src/proxy.ts`, component client trong `src/app`.
+- **Công cụ kiểm:** `eslint-plugin-boundaries` trong `eslint.config.mjs` kiểm ranh giới tĩnh (`npm run lint`); không phân biệt component client trong `src/app`; luật `import/no-duplicates` gộp import giá trị trùng nguồn nhưng không bắt kiểu `{ X, type Y }` lẫn trong cùng câu import, nên gộp tay; `tests/unit/architecture/modules.test.ts` dựng đồ thị import (bỏ `import type`) và kiểm lại tầng, cổng công khai, dùng chung không import module, `src/proxy.ts`, component client trong `src/app`.
 
 ### Vì sao chia như vậy
 
@@ -64,9 +67,18 @@ Luật:
 - **Gán mẫu hoá đơn** cho hợp đồng/hoá đơn ghi bảng của `leasing` nên thuộc `leasing`, không thuộc `documents` (`src/modules/leasing/server/invoices/template-assignment.ts`).
 - **`documents`** không biết hợp đồng hay hoá đơn: module tầng trên đăng ký loader cho nó (mục 5).
 
+### Vị trí triển khai hiện tại
+
+- Hợp đồng: `server/contracts/deposits.ts`, `lease-queries.ts`, `leases.ts`, `lifecycle.ts`; trang chi tiết tách nhánh cọc và thuê. Cổng `leasing/index.ts` tái xuất API công khai trực tiếp từ file sở hữu.
+- Hóa đơn: `server/invoices/queries.ts` đọc, `payments.ts` xử lý phiếu thu, `amounts.ts` tổng hợp dòng và tiền đã thu theo lô; `service.ts` còn nghiệp vụ lập và sửa hóa đơn. Giao diện chỉ số tách tại `ui/invoices/meter-readings-panel.tsx`.
+- Phụ lục: `server/addenda/queries.ts` đọc và xem trước, `service.ts` ghi; lịch sử đồng hồ nằm ở `meters/server/meters/history.ts`.
+- Quỹ ngắn hạn: `server/cash-fund/overview.ts` đọc tổng quan, `guest-credits.ts` xử lý tiền có và `guest-credit-lock.ts` giữ khóa khi thay đổi số dư.
+- `registrations.ts` gọi `registerIncidentFileOwner()` tường minh; các resolver/loader/hook khác còn đăng ký khi import. Mỗi entry point vẫn nạp điểm ghép; xem `docs/bao-cao-khoi-tao-module.md`.
+- Xóa tệp: `files.deletion_requested_at` giữ yêu cầu đang dọn object; tệp bị ẩn và không cấp URL mới. Cách chạy lại và thứ tự migration/rollback ở `docs/van-hanh-xoa-tep.md`.
+
 ## 4. Quy tắc nghiệp vụ cần biết trước khi sửa
 
-- **Quyền:** 7 nhóm (`src/domain/access.ts`). Có `settings` là admin, thấy mọi cơ sở. Người khác chỉ thấy cơ sở được cấp. `assertCan` ném `NotFoundError` khi ngoài phạm vi cơ sở (không lộ sự tồn tại), `ForbiddenError` khi thiếu nhóm quyền. Khách mất cơ sở dùng `NO_FACILITY` (chỉ admin thấy). Số passport/CCCD bị che (`maskId`) với người không có `tenants_contracts`.
+- **Quyền:** mỗi trang menu có quyền Sửa (tên quyền gốc, ví dụ `tenants`: ghi dữ liệu, kiểm bằng `can`/`assertCan`), quyền Xem riêng (`*_view`: chỉ xem, lấy thông tin; Sửa đã gồm Xem) và trang có thao tác xoá có thêm quyền Xoá (`*_delete`, cần quyền Sửa). Đọc dữ liệu kiểm bằng `canView`/`assertCanView`, ghi bằng `can`/`assertCan`; trang `audit`, `import` không có quyền Xem riêng. Danh mục, nhóm theo menu và `canDelete`/`assertCanDelete` ở `src/domain/access.ts`. Admin là cột `user_profiles.is_admin` (có mọi quyền, thấy mọi cơ sở), không còn là quyền `settings`; `settings` chỉ là quyền trang Cài đặt. Vai trò (`roles`, module `users`) là mẫu tick sẵn: gán vai trò chỉ chép quyền sang người dùng, không giữ liên kết; vai trò Admin là vai trò hệ thống, không sửa hoặc xoá được. Người không phải admin không cấp được quyền mình không có và không sửa được admin. Mật khẩu do admin tự đặt (không lưu, không ghi nhật ký). Người khác chỉ thấy cơ sở được cấp. `assertCan` ném `NotFoundError` khi ngoài phạm vi cơ sở (không lộ sự tồn tại), `ForbiddenError` khi thiếu quyền. Khách mất cơ sở dùng `NO_FACILITY` (chỉ admin thấy). Số passport/CCCD bị che (`maskId`) với người không có quyền `tenants` ở cơ sở đó.
 - **Hoá đơn tháng N** (`src/modules/leasing/domain/invoice-builder.ts`): tiền phòng + phí cố định của kỳ N (trả trước); điện, nước, phí theo lần của tháng N−1 (trả sau). Có chia ngày lẻ (`proration.ts`) và hệ số kỳ.
 - **Phí hợp đồng:** lưu ở `lease_fee_snapshots` (chụp giá lúc ký). Điện, nước là dòng phí gắn đúng một đồng hồ của phòng (bảng `lease_fee_meters`; mức dùng tính ở `src/modules/leasing/domain/meter-fee-usage.ts`), đơn giá lấy từ hợp đồng; không còn kiểu cũ (`lease_fees`, `feeModel`, bảng giá cơ sở `utility_rates`).
 - **Hợp đồng cọc → hợp đồng thuê:** mỗi phòng tối đa 1 hợp đồng cọc `pending` và 1 hợp đồng `active` (unique index có điều kiện trong `src/db/schema/contracts.ts`).
@@ -111,5 +123,13 @@ Luật:
 
 ## 7. Giữ tài liệu này đúng
 
-- PR đổi luật import, thêm module, đổi tầng: cập nhật bảng mục 1, mục 3, `CLAUDE.md` (Architecture) và `MODULE_TIERS` trong `eslint.config.mjs`.
+- PR đổi luật import, thêm module, đổi tầng: cập nhật bảng mục 1, mục 3 và `MODULE_TIERS` trong `eslint.config.mjs`; `CLAUDE.md` chỉ cần cập nhật khi thay đổi lệnh hoặc quy ước làm việc.
 - Phát hiện bẫy mới: thêm một dòng vào mục 5.
+
+## Liên hệ, mua hàng, bảo trì định kỳ (bẫy đã biết)
+- Khoản chi mua hàng là dòng `cash_out` trong `short_term_cash_transactions` có `asset_id` và `purchase_kind` (CHECK: cả hai cùng có hoặc cùng trống). Chỉ sửa, xoá ở màn Mua hàng (`updateAssetPurchaseCash`, `deleteAssetPurchaseCash`); màn Quỹ tiền mặt chung chặn sửa, xoá dòng có `asset_id`. `asset_id` không có khoá ngoại vì `short-term` (tầng 4) không phụ thuộc `assets` (tầng 3 nhưng bảng của `purchasing` tầng 5 dùng nó).
+- Người chỉ có quyền Tài sản chi được qua `recordAssetPurchaseCash` (kiểm quyền Tài sản tại cơ sở, không cần Quỹ tiền mặt) và không đọc được số dư quỹ.
+- Liên kết liên hệ là bảng đa hình `contact_links` (không khoá ngoại tới thực thể); module sở hữu thực thể gọi `setContactLinks` khi xoá thực thể và đăng ký `registerContactEntityResolver` để hồ sơ liên hệ dựng được tiêu đề.
+- Ràng buộc CHECK quyền trong `src/db/schema/users.ts` là danh sách viết tay: thêm quyền mới ở `src/domain/access.ts` thì phải thêm vào đó (có test so khớp) và sinh migration.
+- Việc định kỳ lưu `next_due_on` tính sẵn; đổi quy tắc, ghi hoặc xoá lần làm thì tính lại bằng `nextDueOn` (`domain/due-date.ts`). Lịch cố định không dồn nợ khi làm trễ.
+- Ảnh xác minh việc định kỳ: owner type `maintenance_log_photo`; ảnh tải sau khi lần ghi đã tạo (cần `logId`).

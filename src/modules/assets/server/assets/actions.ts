@@ -6,7 +6,15 @@ import { revalidatePath } from 'next/cache'
 import { db } from '@/db/client'
 import { toActionResult } from '@/lib/action-result'
 import { getAccessContext } from '@/modules/platform'
-import { createAsset, moveAssets, setAssetStatus, updateAsset, type AssetStatus, type Location } from './service'
+import {
+  createAsset,
+  deleteAsset,
+  moveAssets,
+  setAssetStatus,
+  updateAsset,
+  type AssetStatus,
+  type Location,
+} from './service'
 
 const refresh = () => revalidatePath('/assets', 'layout')
 
@@ -38,6 +46,14 @@ export async function setAssetStatusAction(id: string, status: AssetStatus) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
     await setAssetStatus(db, ctx, id, status)
+    refresh()
+    return {}
+  })
+}
+export async function deleteAssetAction(id: string) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    await deleteAsset(db, ctx, id)
     refresh()
     return {}
   })

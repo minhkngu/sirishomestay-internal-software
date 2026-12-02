@@ -3,17 +3,19 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { Building, ChevronDown } from 'lucide-react'
 import { Checkbox } from '@/components/ui/checkbox'
-import { setListParams, useFacilitySelection } from './use-list-params'
+import { setListParams, setFacilitySelection, useFacilitySelection } from './use-list-params'
 
 export function FacilityFilter({
   facilities,
   align = 'left',
   onChange,
+  rooms,
 }: {
   facilities: { id: string; name: string }[]
   /** `right` khi bộ lọc nằm sát mép phải, để khung chọn mở vào trong thay vì tràn ra ngoài màn hình. */
   align?: 'left' | 'right'
   onChange?: (ids: string[]) => void
+  rooms?: { id: string; facilityId: string }[]
 }) {
   const allowed = useMemo(() => facilities.map((f) => f.id), [facilities])
   const checked = useFacilitySelection(allowed)
@@ -43,7 +45,8 @@ export function FacilityFilter({
   }, [])
 
   function update(ids: string[]) {
-    setListParams({ toa: ids.join(',') || null })
+    if (rooms) setFacilitySelection(ids, rooms, facilities.length)
+    else setListParams({ toa: ids.join(',') || null })
     onChange?.(ids)
   }
 
@@ -55,7 +58,7 @@ export function FacilityFilter({
         <ChevronDown className="size-4 text-muted-foreground transition-transform group-open:rotate-180" />
       </summary>
       <div
-        className={`absolute ${align === 'right' ? 'right-0' : 'left-0'} z-30 mt-1.5 w-60 rounded-xl border border-border bg-popover p-1.5 shadow-md`}
+        className={`absolute ${align === 'right' ? 'right-0' : 'left-0'} z-30 mt-1.5 w-60 rounded-xl max-sm:fixed max-sm:inset-x-4 max-sm:w-auto border border-border bg-popover p-1.5 shadow-md`}
       >
         <div className="flex items-center justify-between px-2 pt-1 pb-1.5">
           <span className="text-[13px] font-medium text-muted-foreground">Toà</span>

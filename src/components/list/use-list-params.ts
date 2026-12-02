@@ -22,10 +22,41 @@ export function setListParams(patch: Record<string, string | null>): void {
   window.history.replaceState(null, '', `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`)
 }
 
+/** Đổi toà và loại phòng không còn phù hợp trong cùng một cập nhật URL. */
+export function setFacilitySelection(
+  ids: string[],
+  rooms: { id: string; facilityId: string }[],
+  facilityCount: number,
+) {
+  const selected = parseFacilityFilter(new URLSearchParams(window.location.search).get('phong') ?? undefined)
+  const allowed = new Set(
+    rooms.filter((room) => (ids.length ? ids.includes(room.facilityId) : facilityCount <= 1)).map((room) => room.id),
+  )
+  const keep = selected.filter((id) => allowed.has(id))
+  setListParams({ toa: ids.join(',') || null, phong: keep.join(',') || null })
+}
+
 /** Danh sách cơ sở đang chọn trên URL, bỏ id không thuộc quyền. */
 export function useFacilitySelection(allowedIds: string[]): string[] {
   const raw = useListParam('toa')
   return useMemo(() => parseFacilityFilter(raw ?? undefined).filter((id) => allowedIds.includes(id)), [raw, allowedIds])
+}
+
+/** Danh sách phòng đang chọn trên URL (tham số `phong`), bỏ id không thuộc quyền. */
+export function useRoomSelection(allowedIds: string[]): string[] {
+  const raw = useListParam('phong')
+  return useMemo(() => parseFacilityFilter(raw ?? undefined).filter((id) => allowedIds.includes(id)), [raw, allowedIds])
+}
+
+/** Dòng có khớp bộ lọc toà, phòng không. Chưa chọn gì thì khớp mọi dòng; chọn phòng thì dòng phải có phòng đó. */
+export function matchesPlace(
+  toa: string[],
+  phong: string[],
+  place: { facilityId: string | null; roomId: string | null },
+): boolean {
+  if (toa.length && (!place.facilityId || !toa.includes(place.facilityId))) return false
+  if (phong.length && (!place.roomId || !phong.includes(place.roomId))) return false
+  return true
 }
 
 export type PagerProps = {

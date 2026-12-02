@@ -14,7 +14,16 @@ export type ReminderKind =
   | 'pending_deposits'
   | 'photos_expiring'
   | 'housekeeping_tomorrow'
-export type ReminderItem = { label: string; sub: string; href: string; severity: Severity }
+  | 'maintenance_due'
+/** `facilityId`, `roomId` để lọc theo toà, phòng ở trang Nhắc việc (không có phòng thì để trống). */
+export type ReminderItem = {
+  label: string
+  sub: string
+  href: string
+  severity: Severity
+  facilityId?: string
+  roomId?: string | null
+}
 export type Reminder = { kind: ReminderKind; title: string; count: number; href: string; items: ReminderItem[] }
 
 /** Dữ liệu thô đã gom theo cơ sở; hàm thuần lọc theo quyền/cơ sở và dựng thẻ nhắc việc. */
@@ -27,6 +36,7 @@ export type Snapshot = {
     total: number
     paid: number
     tenantName: string
+    roomId?: string | null
   }[]
   visas: { tenantId: string; name: string; facilityId: string; visaExpiry: string }[]
   leases: {
@@ -38,16 +48,40 @@ export type Snapshot = {
     endDate: string
     signStatus: string
     followedUp: boolean
+    roomId?: string
   }[]
   metersMissing: { roomId: string; roomCode: string; facilityId: string }[]
   facilities: { id: string; name: string; expectedInvoiceDay: number; leasesWithoutInvoice: number }[]
-  incidents: { id: string; title: string; facilityId: string; priority: string; status: string }[]
-  pendingDeposits: { entryId: string; leaseId: string | null; label: string; facilityId: string; amount: number }[]
+  incidents: {
+    id: string
+    title: string
+    facilityId: string
+    priority: string
+    status: string
+    roomId?: string | null
+  }[]
+  pendingDeposits: {
+    entryId: string
+    leaseId: string | null
+    label: string
+    facilityId: string
+    amount: number
+    roomId?: string | null
+  }[]
   photos: { facilityId: string; deleteAfter: string; name: string }[]
   housekeepingTomorrowUnnotified?: number
+  maintenance?: {
+    jobId: string
+    name: string
+    facilityId: string
+    roomCode: string | null
+    roomId?: string | null
+    nextDueOn: string
+    status: 'overdue' | 'soon'
+  }[]
 }
 export type ReminderSettings = { visaWarningDays: number; contractWarningDays: number }
-export const MAX_ITEMS = 8
+export const MAX_ITEMS = 200
 
 const daysBetween = (a: string, b: string) =>
   Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000)
@@ -74,13 +108,15 @@ export function buildReminders(s: Snapshot, ctx: AccessContext, today: string, s
     'Hoá đơn quá hạn',
     '/invoices?view=overdue',
     s.invoices
-      .filter((i) => ok('billing', i.facilityId) && i.dueDate && i.dueDate < today && i.total > i.paid)
+      .filter((i) => ok('invoices', i.facilityId) && i.dueDate && i.dueDate < today && i.total > i.paid)
       .sort((a, b) => a.dueDate!.localeCompare(b.dueDate!))
       .map((i) => ({
         label: `${i.code} · ${i.tenantName}`,
         sub: `Còn ${(i.total - i.paid).toLocaleString('vi-VN')} · hạn ${formatDateVN(i.dueDate)}`,
         href: `/invoices/${i.id}`,
         severity: 'danger' as const,
+        facilityId: i.facilityId,
+        roomId: i.roomId ?? null,
       })),
   )
   add(
@@ -88,13 +124,15 @@ export function buildReminders(s: Snapshot, ctx: AccessContext, today: string, s
     'Visa sắp hết hạn',
     '/tenants?kind=foreign',
     s.visas
-      .filter((v) => ok('tenants_contracts', v.facilityId) && v.visaExpiry <= addDays(today, settings.visaWarningDays))
+      .filter((v) => ok('tenants', v.facilityId) && v.visaExpiry <= addDays(today, settings.visaWarningDays))
       .sort((a, b) => a.visaExpiry.localeCompare(b.visaExpiry))
       .map((v) => ({
         label: v.name,
         sub: `${facilityName(v.facilityId)} · ${formatDateVN(v.visaExpiry)}`,
         href: `/tenants/${v.tenantId}`,
         severity: daysBetween(today, v.visaExpiry) <= 0 ? ('danger' as const) : ('warning' as const),
+        facilityId: v.facilityId,
+        roomId: null,
       })),
   )
   add(
@@ -104,9 +142,7 @@ export function buildReminders(s: Snapshot, ctx: AccessContext, today: string, s
     s.leases
       .filter(
         (l) =>
-          ok('tenants_contracts', l.facilityId) &&
-          !l.followedUp &&
-          l.endDate <= addDays(today, settings.contractWarningDays),
+          ok('contracts', l.facilityId) && !l.followedUp && l.endDate <= addDays(today, settings.contractWarningDays),
       )
       .sort((a, b) => a.endDate.localeCompare(b.endDate))
       .map((l) => ({
@@ -114,6 +150,8 @@ export function buildReminders(s: Snapshot, ctx: AccessContext, today: string, s
         sub: `${l.tenantName} · ${departureNote(l.endDate, today)}`,
         href: `/contracts/${l.id}`,
         severity: l.endDate <= today ? ('danger' as const) : ('warning' as const),
+        facilityId: l.facilityId,
+        roomId: l.roomId ?? null,
       })),
   )
   add(
@@ -121,12 +159,14 @@ export function buildReminders(s: Snapshot, ctx: AccessContext, today: string, s
     'Hợp đồng chưa ký',
     '/contracts?view=unsigned',
     s.leases
-      .filter((l) => ok('tenants_contracts', l.facilityId) && l.signStatus !== 'signed')
+      .filter((l) => ok('contracts', l.facilityId) && l.signStatus !== 'signed')
       .map((l) => ({
         label: `${l.code} · phòng ${l.roomCode}`,
         sub: l.tenantName,
         href: `/contracts/${l.id}`,
         severity: 'info' as const,
+        facilityId: l.facilityId,
+        roomId: l.roomId ?? null,
       })),
   )
   add(
@@ -140,6 +180,8 @@ export function buildReminders(s: Snapshot, ctx: AccessContext, today: string, s
         sub: facilityName(m.facilityId),
         href: '/meters',
         severity: 'warning' as const,
+        facilityId: m.facilityId,
+        roomId: m.roomId,
       })),
   )
   add(
@@ -148,13 +190,15 @@ export function buildReminders(s: Snapshot, ctx: AccessContext, today: string, s
     '/invoices/generate',
     s.facilities
       .filter(
-        (f) => ok('billing', f.id) && f.leasesWithoutInvoice > 0 && Number(today.slice(8)) >= f.expectedInvoiceDay,
+        (f) => ok('invoices', f.id) && f.leasesWithoutInvoice > 0 && Number(today.slice(8)) >= f.expectedInvoiceDay,
       )
       .map((f) => ({
         label: f.name,
         sub: `${f.leasesWithoutInvoice} hợp đồng chưa có hoá đơn tháng ${today.slice(5, 7)}`,
         href: '/invoices/generate',
         severity: 'warning' as const,
+        facilityId: f.id,
+        roomId: null,
       })),
   )
   add(
@@ -169,6 +213,8 @@ export function buildReminders(s: Snapshot, ctx: AccessContext, today: string, s
         sub: `${facilityName(i.facilityId)} · ${i.status === 'new' ? INCIDENT_STATUS_LABELS.new : INCIDENT_STATUS_LABELS.in_progress}`,
         href: `/incidents/${i.id}`,
         severity: i.priority === 'high' ? ('danger' as const) : ('info' as const),
+        facilityId: i.facilityId,
+        roomId: i.roomId ?? null,
       })),
   )
   add(
@@ -176,12 +222,14 @@ export function buildReminders(s: Snapshot, ctx: AccessContext, today: string, s
     'Cọc chờ thu',
     '/contracts?view=deposits',
     s.pendingDeposits
-      .filter((d) => ok('billing', d.facilityId))
+      .filter((d) => ok('invoices', d.facilityId))
       .map((d) => ({
         label: d.label,
         sub: `${d.amount.toLocaleString('vi-VN')} đ`,
         href: d.leaseId ? `/contracts/${d.leaseId}` : '/contracts?view=deposits',
         severity: 'info' as const,
+        facilityId: d.facilityId,
+        roomId: d.roomId ?? null,
       })),
   )
   add(
@@ -196,8 +244,30 @@ export function buildReminders(s: Snapshot, ctx: AccessContext, today: string, s
             sub: `${facilityName(p.facilityId)} · xoá ${formatDateVN(p.deleteAfter)}`,
             href: '/settings',
             severity: 'warning' as const,
+            facilityId: p.facilityId,
+            roomId: null,
           }))
       : [],
+  )
+  add(
+    'maintenance_due',
+    'Bảo trì định kỳ đến hạn',
+    '/maintenance',
+    (s.maintenance ?? [])
+      .filter((m) => ok('maintenance', m.facilityId))
+      .sort((a, b) => a.nextDueOn.localeCompare(b.nextDueOn))
+      .map((m) => ({
+        label: m.name,
+        sub: `${m.roomCode ? `Phòng ${m.roomCode} · ` : 'Cả toà '}${facilityName(m.facilityId)} · ${
+          m.status === 'overdue'
+            ? `quá hạn ${-daysBetween(today, m.nextDueOn)} ngày`
+            : `hạn ${formatDateVN(m.nextDueOn)}`
+        }`,
+        href: `/maintenance?open=${m.jobId}`,
+        severity: m.status === 'overdue' ? ('danger' as const) : ('warning' as const),
+        facilityId: m.facilityId,
+        roomId: m.roomId ?? null,
+      })),
   )
   if ((s.housekeepingTomorrowUnnotified ?? 0) > 0 && (can(ctx, 'housekeeping') || can(ctx, 'short_term_guests'))) {
     const cnt = s.housekeepingTomorrowUnnotified!

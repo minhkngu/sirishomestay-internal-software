@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/utils'
-import { createStockAction, stockMoveAction } from '../server/stock/actions'
+import { createStockAction, stockMoveAction, updateStockAction } from '../server/stock/actions'
 import type { Location } from '../server/assets/service'
 import type { TreeFacility } from './location-types'
 import type { StockRow } from './stock-table'
@@ -300,5 +300,69 @@ function StockMoveBody({
         </Button>
       </DialogFooter>
     </DialogContent>
+  )
+}
+
+/** Sửa vật tư: tên, đơn vị, loại. Cơ sở và số lượng không đổi ở đây (số lượng đổi bằng "Cập nhật kho"). */
+export function EditStockItemDialog({
+  item,
+  onClose,
+}: {
+  item: Pick<StockRow, 'itemId' | 'name' | 'unit' | 'category'>
+  onClose: () => void
+}) {
+  const router = useRouter()
+  const [pending, start] = useTransition()
+  const [name, setName] = useState(item.name)
+  const [unit, setUnit] = useState(item.unit)
+  const [category, setCategory] = useState(item.category)
+  const [error, setError] = useState<string | null>(null)
+
+  const submit = () =>
+    start(async () => {
+      setError(null)
+      const result = await updateStockAction(item.itemId, { name, unit, category })
+      if (!result.ok) return void setError(result.error)
+      onClose()
+      router.refresh()
+    })
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Sửa vật tư</DialogTitle>
+        </DialogHeader>
+        <div className="grid gap-3">
+          <div className="grid gap-1.5">
+            <Label htmlFor="se-name">Tên vật tư</Label>
+            <Input id="se-name" value={name} onChange={(e) => setName(e.target.value)} />
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-1.5">
+              <Label htmlFor="se-unit">Đơn vị</Label>
+              <Input id="se-unit" value={unit} onChange={(e) => setUnit(e.target.value)} />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="se-category">Loại</Label>
+              <Input id="se-category" value={category} onChange={(e) => setCategory(e.target.value)} />
+            </div>
+          </div>
+          {error && (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          )}
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            Huỷ
+          </Button>
+          <Button disabled={pending || !name.trim() || !unit.trim()} onClick={submit}>
+            Lưu
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }

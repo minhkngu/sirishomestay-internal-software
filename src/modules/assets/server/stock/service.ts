@@ -2,7 +2,7 @@ import { and, eq, gte, inArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { facilities, rooms, stockItems, stockLevels, stockMoves } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, facilityScope, type AccessContext } from '@/domain/access'
+import { assertCan, assertCanDelete, facilityScope, type AccessContext, assertCanView } from '@/domain/access'
 import { NotFoundError, ValidationError } from '@/domain/errors'
 import { recordAudit } from '@/modules/platform'
 import type { Location } from '../assets/service'
@@ -33,8 +33,53 @@ export async function createStockItem(db: DB, ctx: AccessContext, input: unknown
     return item
   })
 }
+/** Sửa tên, đơn vị, loại của vật tư (không đổi cơ sở). */
+export async function updateStockItem(db: DB, ctx: AccessContext, id: string, input: unknown) {
+  const parsed = itemInput.omit({ facilityId: true }).safeParse(input)
+  if (!parsed.success) throw new ValidationError('Thông tin vật tư chưa hợp lệ')
+  return db.transaction(async (tx) => {
+    const [before] = await tx.select().from(stockItems).where(eq(stockItems.id, id))
+    if (!before) throw new NotFoundError()
+    assertCan(ctx, 'assets', before.facilityId)
+    const [after] = await tx.update(stockItems).set(parsed.data).where(eq(stockItems.id, id)).returning()
+    await recordAudit(tx, ctx, {
+      action: 'update',
+      entity: 'stock_item',
+      entityId: id,
+      facilityId: before.facilityId,
+      summary: `Sửa vật tư ${after.name}`,
+      before,
+      after,
+    })
+    return after
+  })
+}
+
+/** Xoá vật tư: cần quyền Xoá và không còn tồn ở vị trí nào (xuất hết trước). Lịch sử nhập xuất của vật tư xoá theo. */
+export async function deleteStockItem(db: DB, ctx: AccessContext, id: string): Promise<void> {
+  await db.transaction(async (tx) => {
+    const [item] = await tx.select().from(stockItems).where(eq(stockItems.id, id))
+    if (!item) throw new NotFoundError()
+    assertCanDelete(ctx, 'assets', item.facilityId)
+    const levels = await tx.select().from(stockLevels).where(eq(stockLevels.itemId, id))
+    if (levels.some((l) => l.quantity > 0))
+      throw new ValidationError('Vật tư còn tồn kho, hãy xuất hoặc chuyển hết trước khi xoá')
+    await tx.delete(stockMoves).where(eq(stockMoves.itemId, id))
+    await tx.delete(stockLevels).where(eq(stockLevels.itemId, id))
+    await tx.delete(stockItems).where(eq(stockItems.id, id))
+    await recordAudit(tx, ctx, {
+      action: 'delete',
+      entity: 'stock_item',
+      entityId: id,
+      facilityId: item.facilityId,
+      summary: `Xoá vật tư ${item.name}`,
+      before: item,
+    })
+  })
+}
+
 export async function listStock(db: DB, ctx: AccessContext, opts: { facilityId?: string; location?: Location }) {
-  assertCan(ctx, 'assets', opts.facilityId)
+  assertCanView(ctx, 'assets', opts.facilityId)
   const scope = facilityScope(ctx)
   if (scope !== 'all' && !scope.length) return []
   const conds = []

@@ -326,7 +326,7 @@ test('phí mặc định theo cơ sở tự thêm và có thể xóa hoặc thê
     await page.getByLabel('Số lượng lấy từ').click()
     await page.getByRole('option', { name: 'Theo phòng' }).click()
     await page.getByRole('button', { name: 'Tạo loại phí' }).click()
-    const card = page.getByRole('article', { name: feeName })
+    const card = page.getByRole('listitem', { name: feeName })
     await expect(card).toBeVisible()
     await card.getByRole('button', { name: 'Áp dụng theo toà' }).click()
     const dialog = page.getByRole('dialog')
@@ -347,7 +347,10 @@ test('phí mặc định theo cơ sở tự thêm và có thể xóa hoặc thê
     page.on('dialog', (dialog) => dialog.accept())
     await page.goto('/settings')
     await page.getByRole('tab', { name: 'Phí dịch vụ' }).click()
-    const card = page.getByRole('article', { name: feeName })
-    if (await card.count()) await card.getByRole('button', { name: 'Lưu trữ' }).click()
+    const card = page.getByRole('listitem', { name: feeName })
+    if (await card.count()) {
+      await card.getByRole('button', { name: `Lưu trữ phí ${feeName}` }).click()
+      await page.getByRole('dialog').getByRole('button', { name: 'Lưu trữ' }).click()
+    }
   }
 })

@@ -5,6 +5,7 @@ import { useState, useTransition } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { PdfInline } from '@/components/pdf-inline'
+import { RowDeleteButton, RowEditButton } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
 import { defaultInvoiceTemplateFor } from '../domain/invoice-template-html'
 import {
@@ -166,9 +167,6 @@ export function InvoiceTemplatesManager({ templates }: { templates: Tpl[] }) {
                           </span>
                         )}
                         <div className="ml-auto flex items-center gap-1.5">
-                          <Button size="xs" variant="outline" onClick={() => setEditing({ template: t, kind })}>
-                            {t.hasBody ? 'Sửa' : 'Soạn lại'}
-                          </Button>
                           {!t.isDefault && (
                             <Button
                               size="xs"
@@ -179,15 +177,13 @@ export function InvoiceTemplatesManager({ templates }: { templates: Tpl[] }) {
                               Đặt mặc định
                             </Button>
                           )}
+                          <RowEditButton
+                            label={`${t.hasBody ? 'Sửa' : 'Soạn lại'} mẫu ${t.name}`}
+                            tooltip={t.hasBody ? 'Sửa' : 'Soạn lại'}
+                            onClick={() => setEditing({ template: t, kind })}
+                          />
                           {!t.isDefault && !t.isSystem && (
-                            <Button
-                              size="xs"
-                              variant="ghost"
-                              className="text-muted-foreground hover:text-destructive"
-                              onClick={() => setDeleting(t)}
-                            >
-                              Xoá
-                            </Button>
+                            <RowDeleteButton label={`Xoá mẫu ${t.name}`} onClick={() => setDeleting(t)} />
                           )}
                         </div>
                       </div>

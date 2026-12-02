@@ -2,7 +2,7 @@ import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, or } from 'drizzle
 import { z } from 'zod'
 import { facilities, files, housekeepingTasks, rooms, shortTermGuests, shortTermStays, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, facilityScope, type AccessContext } from '@/domain/access'
+import { assertCan, assertCanDelete, facilityScope, type AccessContext, assertCanView } from '@/domain/access'
 import { todayVN } from '@/domain/dates'
 import { NotFoundError, ValidationError } from '@/domain/errors'
 import { recordAudit, registerOwnerResolver } from '@/modules/platform'
@@ -47,10 +47,10 @@ export type ShortTermStayListItem = {
 }
 
 export async function listShortTermStays(db: DB, ctx: AccessContext, rawFilter?: unknown) {
-  assertCan(ctx, 'short_term_guests')
+  assertCanView(ctx, 'short_term_guests')
   const filter = parseWithValidation(stayListFilterSchema, rawFilter)
   const scope = facilityScope(ctx)
-  if (filter?.facilityId) assertCan(ctx, 'short_term_guests', filter.facilityId)
+  if (filter?.facilityId) assertCanView(ctx, 'short_term_guests', filter.facilityId)
 
   const scopeCond =
     scope === 'all'
@@ -155,7 +155,7 @@ export async function getShortTermStayDetail(db: DB, ctx: AccessContext, stayId:
     .where(eq(shortTermStays.id, stayId))
 
   if (!stay) throw new NotFoundError()
-  assertCan(ctx, 'short_term_guests', stay.facilityId ?? undefined)
+  assertCanView(ctx, 'short_term_guests', stay.facilityId ?? undefined)
 
   const guests = await db
     .select()
@@ -180,6 +180,7 @@ export async function getShortTermStayDetail(db: DB, ctx: AccessContext, stayId:
               eq(files.ownerType, 'short_term_guest_document'),
               inArray(files.ownerId, guestIds),
               isNotNull(files.confirmedAt),
+              isNull(files.deletionRequestedAt),
             ),
           )
       : []
@@ -511,6 +512,8 @@ export async function removeShortTermGuest(db: DB, ctx: AccessContext, rawInput:
   const [stay] = await db.select().from(shortTermStays).where(eq(shortTermStays.id, input.stayId))
   if (!stay) throw new NotFoundError()
   assertCan(ctx, 'short_term_guests', stay.facilityId ?? undefined)
+  // Hàm này xoá hồ sơ của một khách trong lượt lưu trú nên cần quyền Xoá.
+  assertCanDelete(ctx, 'short_term_guests', stay.facilityId ?? undefined)
 
   const existing = await db
     .select({ id: shortTermGuests.id, isPrimary: shortTermGuests.isPrimary })
@@ -542,6 +545,7 @@ export async function deleteShortTermStay(db: DB, ctx: AccessContext, rawInput: 
   const [stay] = await db.select().from(shortTermStays).where(eq(shortTermStays.id, input.stayId))
   if (!stay) throw new NotFoundError()
   assertCan(ctx, 'short_term_guests', stay.facilityId ?? undefined)
+  assertCanDelete(ctx, 'short_term_guests', stay.facilityId ?? undefined)
 
   await db.transaction(async (tx) => {
     await tx.delete(shortTermStays).where(eq(shortTermStays.id, stay.id))

@@ -13,7 +13,7 @@ import { defaultInvoiceTemplate, type InvoiceTemplateConfig } from '../../domain
 export async function renderInvoiceFromTemplate(
   data: InvoicePdfData,
   html: { body: string; style: TemplateStyle },
-  options: { sample?: boolean } = {},
+  options: { sample?: boolean; onField?: (key: string, value: string) => void } = {},
 ): Promise<Uint8Array> {
   const qr = await invoiceQr(data, options.sample)
   const t = data.tenant
@@ -40,10 +40,14 @@ export async function renderInvoiceFromTemplate(
       note: data.note,
     },
   }
-  const { doc } = renderTemplate(html.body, {
-    ...buildTemplateData(data.kind === 'termination' ? 'invoice_termination' : 'invoice_monthly', entities),
-    ngay_lap: formatDateVN(data.issueDate),
-  })
+  const { doc } = renderTemplate(
+    html.body,
+    {
+      ...buildTemplateData(data.kind === 'termination' ? 'invoice_termination' : 'invoice_monthly', entities),
+      ngay_lap: formatDateVN(data.issueDate),
+    },
+    options.onField,
+  )
   return renderTemplatePdf(doc, html.style, { qr })
 }
 async function invoiceQr(data: InvoicePdfData, sample?: boolean) {

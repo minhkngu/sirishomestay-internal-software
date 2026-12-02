@@ -1,12 +1,9 @@
 'use client'
 
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
-import { Check, HandCoins, Pencil, Trash2, Undo2 } from 'lucide-react'
-import { Button, buttonVariants } from '@/components/ui/button'
-import { cn } from '@/lib/utils'
+import { RowDeleteButton, RowEditLink, RowPrimaryButton } from '@/components/row-actions'
 import { CollectPaymentDialog } from './collect-payment-dialog'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { approveInvoiceAction, deleteInvoiceAction, unapproveInvoiceAction } from '../../server/invoices/actions'
@@ -16,12 +13,15 @@ export function InvoiceRowActions({
   id,
   code,
   draft,
+  canDelete,
   unapproveBlock,
   collect,
 }: {
   id: string
   code: string
   draft: boolean
+  /** Có quyền Xoá hoá đơn ở cơ sở này không (ẩn nút xoá khi false). */
+  canDelete: boolean
   /** Lý do không bỏ duyệt được (null = bỏ duyệt được). */ unapproveBlock: string | null
   collect: { leaseId: string; roomCode: string; tenantName: string; debt: number; refundInvoiceId?: string } | null
 }) {
@@ -54,67 +54,36 @@ export function InvoiceRowActions({
   )
   if (!draft) {
     return (
-      <div className="flex items-center gap-1">
-        {collect ? (
+      <div className="flex items-center justify-end gap-1">
+        {collect && (
           <>
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              aria-label={`${collect.refundInvoiceId ? 'Hoàn tiền' : 'Thu tiền'} ${code}`}
+            <RowPrimaryButton
               title={collect.refundInvoiceId ? 'Hoàn tiền cho khách' : 'Thu tiền'}
               onClick={() => setCollecting(true)}
             >
-              <HandCoins className="size-4 text-emerald-700" aria-hidden="true" />
-            </Button>
+              {collect.refundInvoiceId ? 'Hoàn tiền' : 'Thu tiền'}
+            </RowPrimaryButton>
             {collecting && <CollectPaymentDialog open onOpenChange={setCollecting} {...collect} />}
           </>
-        ) : (
-          <span className="size-8" aria-hidden="true" />
         )}
-        <Button
-          size="icon-sm"
-          variant="ghost"
+        <RowPrimaryButton
           disabled={pending || unapproveBlock !== null}
-          aria-label={`Bỏ duyệt ${code}`}
           title={unapproveBlock ?? 'Bỏ duyệt'}
           onClick={() => run(() => unapproveInvoiceAction(id), 'Đã bỏ duyệt, hoá đơn về nháp')}
         >
-          <Undo2 className="size-4" aria-hidden="true" />
-        </Button>
+          Bỏ duyệt
+        </RowPrimaryButton>
         {dialog}
       </div>
     )
   }
   return (
-    <div className="flex items-center gap-1">
-      <Button
-        size="icon-sm"
-        variant="ghost"
-        disabled={pending}
-        aria-label={`Duyệt ${code}`}
-        title="Duyệt"
-        onClick={() => run(() => approveInvoiceAction(id, {}), 'Đã duyệt hoá đơn')}
-      >
-        <Check className="size-4 text-primary" aria-hidden="true" />
-      </Button>
-      <Link
-        href={`/invoices/${id}`}
-        aria-label={`Sửa ${code}`}
-        title="Sửa"
-        className={cn(buttonVariants({ size: 'icon-sm', variant: 'ghost' }))}
-      >
-        <Pencil className="size-4" aria-hidden="true" />
-      </Link>
-      <Button
-        size="icon-sm"
-        variant="ghost"
-        disabled={pending}
-        aria-label={`Xoá ${code}`}
-        title="Xoá"
-        onClick={() => setConfirm('delete')}
-      >
-        <Trash2 className="size-4 text-rose-600" aria-hidden="true" />
-      </Button>
+    <div className="flex items-center justify-end gap-1">
+      <RowPrimaryButton disabled={pending} onClick={() => run(() => approveInvoiceAction(id, {}), 'Đã duyệt hoá đơn')}>
+        Duyệt
+      </RowPrimaryButton>
+      <RowEditLink label={`Sửa ${code}`} href={`/invoices/${id}`} />
+      {canDelete && <RowDeleteButton label={`Xoá ${code}`} disabled={pending} onClick={() => setConfirm('delete')} />}
       {dialog}
     </div>
   )

@@ -2,12 +2,20 @@
 import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
+import { OptionSelect } from '@/components/option-select'
+import { PickerDialog, type PickerItem } from '@/components/picker-dialog'
+import { RowRemoveButton } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+import { useInRouteModal } from '@/components/route-modal-context'
+import { ContactField, type ContactOption } from '@/modules/contacts/ui'
 import { createIncidentAction } from '../../server/incidents/actions'
+import { HandlerKindField, type HandlerKind } from './handler-kind-field'
+import { HandlerSuggestions } from './handler-suggestions'
+import { IncidentPeek } from './incident-peek'
 
 const PRIORITY_OPTIONS = [
   { value: 'low', label: 'Thấp' },
@@ -15,38 +23,119 @@ const PRIORITY_OPTIONS = [
   { value: 'high', label: 'Cao' },
 ]
 
+type Place = { id: string; name: string }
+type RoomOption = { id: string; code: string; facilityId: string }
+type AssetOption = {
+  id: string
+  code: string
+  name: string
+  category: string
+  facilityId: string
+  roomId: string | null
+}
+/** Sự cố cũ để gắn tham khảo. `place` là dòng mô tả sẵn (toà, phòng, trạng thái, ngày). */
+export type PastIncident = {
+  id: string
+  title: string
+  place: string
+  status: string
+  facilityId: string
+  roomId: string | null
+  assetId: string | null
+}
+
 export function IncidentForm({
-  roomId,
-  assetId,
-  facilityId,
-  assignees,
+  facilities,
+  rooms,
+  assets,
+  assigneesByFacility,
+  contactOptions,
+  pastIncidents,
+  initial,
 }: {
-  roomId?: string
-  assetId?: string
-  facilityId?: string
-  assignees: { id: string; name: string }[]
+  facilities: Place[]
+  rooms: RoomOption[]
+  assets: AssetOption[]
+  assigneesByFacility: Record<string, { id: string; name: string }[]>
+  /** null: người dùng không có quyền Liên hệ, ẩn ô thợ / nhà cung cấp. */
+  contactOptions: ContactOption[] | null
+  pastIncidents: PastIncident[]
+  initial: { facilityId?: string; roomId?: string; assetId?: string }
 }) {
   const router = useRouter()
+  const inModal = useInRouteModal()
   const [pending, start] = useTransition()
   const [error, setError] = useState<string | null>(null)
   const [priority, setPriority] = useState('normal')
+  const [facilityId, setFacilityId] = useState(initial.facilityId ?? facilities[0]?.id ?? '')
+  const [roomId, setRoomId] = useState(initial.roomId ?? '')
+  const [assetId, setAssetId] = useState(initial.assetId ?? '')
   const [assigneeId, setAssigneeId] = useState('')
+  const [pickingAsset, setPickingAsset] = useState(false)
+  const [pickingLinks, setPickingLinks] = useState(false)
+  const [relatedIds, setRelatedIds] = useState<string[]>([])
+  const [contactIds, setContactIds] = useState<string[]>([])
+  const [kind, setKind] = useState<HandlerKind>('staff')
+  const [titleText, setTitleText] = useState('')
+  const [descText, setDescText] = useState('')
+
+  const roomsOfFacility = rooms.filter((r) => r.facilityId === facilityId)
+  // Tài sản của toà; đã chọn phòng thì chỉ hiện tài sản đang ở phòng đó
+  const assetsHere = assets.filter((a) => a.facilityId === facilityId && (!roomId || a.roomId === roomId))
   const assigneeOptions = [
     { value: '', label: '— Chưa giao —' },
-    ...assignees.map((a) => ({ value: a.id, label: a.name })),
+    ...(assigneesByFacility[facilityId] ?? []).map((a) => ({ value: a.id, label: a.name })),
   ]
+  const facilityOptions = facilities.map((f) => ({ value: f.id, label: f.name }))
+  const roomOptions = [
+    { value: '', label: 'Khu chung (không gắn phòng)' },
+    ...roomsOfFacility.map((r) => ({ value: r.id, label: `Phòng ${r.code}` })),
+  ]
+  const assetItems: PickerItem[] = assetsHere.map((a) => ({
+    id: a.id,
+    title: `${a.code} · ${a.name}`,
+    sub: a.roomId ? `Phòng ${rooms.find((r) => r.id === a.roomId)?.code ?? ''}` : 'Khu chung hoặc kho',
+    tag: a.category || undefined,
+  }))
+  const chosenAsset = assets.find((a) => a.id === assetId)
+  // Sự cố cũ: cùng tài sản trước, rồi cùng phòng, rồi cùng toà, rồi còn lại
+  const rank = (i: PastIncident) =>
+    assetId && i.assetId === assetId ? 0 : roomId && i.roomId === roomId ? 1 : i.facilityId === facilityId ? 2 : 3
+  const pastItems: PickerItem[] = [...pastIncidents]
+    .sort((a, b) => rank(a) - rank(b))
+    .map((i) => ({ id: i.id, title: i.title, sub: i.place, tag: i.status }))
+  const linked = relatedIds.map((id) => pastIncidents.find((i) => i.id === id)).filter((i): i is PastIncident => !!i)
+
+  function changeFacility(id: string) {
+    setFacilityId(id)
+    setRoomId('')
+    setAssetId('')
+    setAssigneeId('')
+  }
+  function changeRoom(id: string) {
+    setRoomId(id)
+    const asset = assets.find((a) => a.id === assetId)
+    if (asset && id && asset.roomId !== id) setAssetId('')
+  }
+  function changeAsset(id: string) {
+    setAssetId(id)
+    const asset = assets.find((a) => a.id === id)
+    if (asset?.roomId) setRoomId(asset.roomId)
+  }
   return (
     <form
-      className="grid max-w-lg gap-3.5 text-sm"
+      className="grid max-w-2xl gap-3.5 text-sm"
       onSubmit={(e) => {
         e.preventDefault()
         const f = new FormData(e.currentTarget)
         setError(null)
         start(async () => {
           const r = await createIncidentAction({
-            roomId,
-            assetId,
             facilityId,
+            roomId: roomId || undefined,
+            assetId: assetId || undefined,
+            relatedIds,
+            contactIds,
             title: String(f.get('title')),
             description: String(f.get('description') ?? ''),
             priority,
@@ -56,23 +145,83 @@ export function IncidentForm({
             setError(r.error)
             return
           }
-          toast.success('Đã báo sự cố — thêm ảnh ở trang chi tiết')
-          router.push(`/incidents/${r.data.id}`)
+          const id = r.data.id
+          toast.success('Đã báo sự cố', {
+            description: 'Thêm ảnh ở trang chi tiết nếu cần.',
+            action: { label: 'Xem', onClick: () => router.push(`/incidents/${id}`) },
+          })
+          // Không tải lại trang: popup thì đóng về danh sách, trang đầy đủ thì về danh sách; danh sách tự cập nhật
+          if (inModal) router.back()
+          else router.push('/incidents')
+          router.refresh()
         })
       }}
     >
+      <fieldset className="grid gap-3 rounded-xl border border-border/70 p-3 sm:grid-cols-3">
+        <legend className="px-1 text-[13px] font-medium">Vị trí sự cố</legend>
+        <div className="space-y-1.5">
+          <Label htmlFor="inc-facility" className="text-[13px] font-medium">
+            Toà
+          </Label>
+          <OptionSelect id="inc-facility" value={facilityId} onValueChange={changeFacility} options={facilityOptions} />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="inc-room" className="text-[13px] font-medium">
+            Phòng
+          </Label>
+          <OptionSelect id="inc-room" value={roomId} onValueChange={changeRoom} options={roomOptions} />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="inc-asset" className="text-[13px] font-medium">
+            Tài sản
+          </Label>
+          <div className="flex gap-1.5">
+            <Button
+              id="inc-asset"
+              type="button"
+              variant="outline"
+              className="min-w-0 flex-1 justify-start font-normal"
+              aria-haspopup="dialog"
+              onClick={() => setPickingAsset(true)}
+            >
+              <span className="truncate">
+                {chosenAsset ? `${chosenAsset.code} · ${chosenAsset.name}` : 'Chọn tài sản…'}
+              </span>
+            </Button>
+            {chosenAsset && <RowRemoveButton label="Bỏ tài sản đã chọn" onClick={() => changeAsset('')} />}
+          </div>
+        </div>
+      </fieldset>
       <div className="space-y-1.5">
         <Label htmlFor="inc-title" className="text-[13px] font-medium">
           Tiêu đề
         </Label>
-        <Input id="inc-title" name="title" required />
+        <Input id="inc-title" name="title" required onChange={(e) => setTitleText(e.target.value)} />
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="inc-desc" className="text-[13px] font-medium">
           Mô tả
         </Label>
-        <Textarea id="inc-desc" name="description" rows={3} />
+        <Textarea id="inc-desc" name="description" rows={3} onChange={(e) => setDescText(e.target.value)} />
       </div>
+      <HandlerSuggestions
+        title={titleText}
+        description={descText}
+        staffIds={(assigneesByFacility[facilityId] ?? []).map((a) => a.id)}
+        contactIds={(contactOptions ?? []).map((c) => c.id)}
+        chosenStaffId={assigneeId}
+        chosenContactIds={contactIds}
+        onPickStaff={(id) => {
+          setKind('staff')
+          setAssigneeId(id)
+          setContactIds([])
+        }}
+        onPickContact={(id) => {
+          setKind('external')
+          setAssigneeId('')
+          setContactIds((c) => [...c, id])
+        }}
+      />
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1.5">
           <Label htmlFor="inc-priority" className="text-[13px] font-medium">
@@ -91,16 +240,22 @@ export function IncidentForm({
             </SelectContent>
           </Select>
         </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="inc-assignee" className="text-[13px] font-medium">
-            Người xử lý
-          </Label>
+      </div>
+      <HandlerKindField
+        kind={kind}
+        onKindChange={(k) => {
+          setKind(k)
+          if (k === 'external') setAssigneeId('')
+          else setContactIds([])
+        }}
+        allowExternal={!!contactOptions}
+        staff={
           <Select
             value={assigneeId}
             onValueChange={(v) => setAssigneeId(v == null ? '' : String(v))}
             items={assigneeOptions}
           >
-            <SelectTrigger id="inc-assignee" aria-label="Người xử lý" className="h-9 w-full">
+            <SelectTrigger id="inc-assignee" aria-label="Nhân viên xử lý" className="h-9 w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -111,7 +266,50 @@ export function IncidentForm({
               ))}
             </SelectContent>
           </Select>
+        }
+        external={
+          <ContactField
+            options={contactOptions ?? []}
+            value={contactIds}
+            onChange={setContactIds}
+            facilities={facilities}
+            label="Chọn thợ, nhà cung cấp"
+          />
+        }
+      />
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[13px] font-medium">Sự cố cũ để tham khảo</span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            aria-haspopup="dialog"
+            onClick={() => setPickingLinks(true)}
+          >
+            {linked.length ? 'Sửa danh sách' : 'Gắn sự cố cũ'}
+          </Button>
         </div>
+        {linked.length === 0 ? (
+          <p className="text-xs text-muted-foreground">
+            Chưa gắn. Gắn sự cố đã xảy ra ở cùng phòng hoặc tài sản để người xử lý xem lại cách đã làm.
+          </p>
+        ) : (
+          <ul className="flex flex-wrap gap-1.5">
+            {linked.map((i) => (
+              <li
+                key={i.id}
+                className="inline-flex max-w-full items-center gap-1 rounded-lg border border-border/70 py-0.5 pl-2.5 pr-0.5"
+              >
+                <IncidentPeek id={i.id} title={i.title} className="truncate text-left text-sm underline" />
+                <RowRemoveButton
+                  label={`Bỏ ${i.title}`}
+                  onClick={() => setRelatedIds((cur) => cur.filter((x) => x !== i.id))}
+                />
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
       {error && <p className="text-sm text-destructive">{error}</p>}
       <div className="flex justify-end pt-1">
@@ -119,6 +317,38 @@ export function IncidentForm({
           Báo sự cố
         </Button>
       </div>
+      {pickingAsset && (
+        <PickerDialog
+          open
+          onOpenChange={(o) => !o && setPickingAsset(false)}
+          title="Chọn tài sản"
+          description={
+            roomId ? 'Đang lọc theo phòng đã chọn.' : 'Đang lọc theo toà đã chọn. Chọn phòng ở trên để thu hẹp.'
+          }
+          items={assetItems}
+          selected={assetId ? [assetId] : []}
+          searchPlaceholder="Tìm theo mã hoặc tên tài sản"
+          tagPlaceholder="Mọi loại tài sản"
+          emptyText="Không có tài sản nào ở vị trí này."
+          onConfirm={(ids) => changeAsset(ids[0] ?? '')}
+        />
+      )}
+      {pickingLinks && (
+        <PickerDialog
+          open
+          multiple
+          onOpenChange={(o) => !o && setPickingLinks(false)}
+          title="Gắn sự cố cũ"
+          description="Sự cố cùng tài sản, cùng phòng hiện lên đầu."
+          items={pastItems}
+          selected={relatedIds}
+          searchPlaceholder="Tìm theo tiêu đề sự cố"
+          tagPlaceholder="Mọi trạng thái"
+          confirmLabel="Gắn vào sự cố"
+          emptyText="Chưa có sự cố nào để gắn."
+          onConfirm={(ids) => setRelatedIds(ids.slice(0, 10))}
+        />
+      )}
     </form>
   )
 }

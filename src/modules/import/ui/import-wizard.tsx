@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from 'react'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import {
   parseWorkbookAction,
   previewImportAction,
@@ -165,10 +166,17 @@ export function ImportWizard() {
               }))}
             />
           </div>
-          <Button variant="outline" size="sm" onClick={downloadSample}>
+          <Button variant="outline" onClick={downloadSample}>
             Tải file mẫu
           </Button>
-          <input type="file" accept=".xlsx" disabled={pending} onChange={(e) => upload(e.target.files?.[0])} />
+          <Input
+            type="file"
+            accept=".xlsx"
+            aria-label="Chọn file Excel"
+            className="w-full sm:w-72"
+            disabled={pending}
+            onChange={(e) => upload(e.target.files?.[0])}
+          />
           <p className="text-xs text-muted-foreground">Tối đa 10MB, 5.000 dòng. Dòng đầu tiên là tiêu đề cột.</p>
         </div>
       )}

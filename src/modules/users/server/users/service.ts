@@ -1,48 +1,89 @@
 import { and, asc, eq } from 'drizzle-orm'
-import { userProfiles, userFacilities, userPermissions } from '@/db'
+import { roles, userProfiles, userFacilities, userPermissions } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, type AccessContext, type Permission } from '@/domain/access'
+import { ForbiddenError, type AccessContext, type Permission } from '@/domain/access'
 import { ValidationError } from '@/domain/errors'
 import { recordAudit } from '@/modules/platform'
+import { assertDeleteNeedsUse } from '../roles/service'
+import { userAccessInput, userProfileInput, type UserAccessInput, type UserProfileInput } from './schemas'
 
-export type UserAccessInput = {
-  fullName: string
-  facilityIds: string[]
-  permissions: Permission[]
-  isActive: boolean
-}
+export type { UserAccessInput }
 
 const SELF_LOCK = 'Không thể tự gỡ quyền quản trị của chính bạn'
 
-/** Thay toàn bộ cơ sở và nhóm quyền của người dùng (chỉ nhóm `settings`). */
-export async function saveUserAccess(
-  db: DB,
+function parseOrThrow<T>(
+  schema: { safeParse: (v: unknown) => { success: true; data: T } | { success: false; error: import('zod').ZodError } },
+  input: unknown,
+): T {
+  const parsed = schema.safeParse(input)
+  if (parsed.success) return parsed.data
+  const fieldErrors: Record<string, string> = {}
+  for (const issue of parsed.error.issues) fieldErrors[String(issue.path[0] ?? '_')] ??= issue.message
+  throw new ValidationError(parsed.error.issues[0]?.message ?? 'Thông tin chưa hợp lệ', fieldErrors)
+}
+
+/** Kiểm dữ liệu quyền và chống tự nâng quyền; trả về danh sách quyền đã bỏ trùng. */
+async function checkAccess(
+  tx: Pick<DB, 'select'>,
   ctx: AccessContext,
-  userId: string,
-  input: UserAccessInput,
-): Promise<void> {
-  assertCan(ctx, 'settings')
-  if (userId === ctx.userId && (!input.permissions.includes('settings') || !input.isActive)) {
+  input: { isAdmin: boolean; roleId: string | null; permissions: Permission[] },
+): Promise<Permission[]> {
+  const permissions = [...new Set(input.permissions)]
+  assertDeleteNeedsUse(permissions)
+  if (input.roleId) {
+    const [role] = await tx.select().from(roles).where(eq(roles.id, input.roleId))
+    if (!role) throw new ValidationError('Không tìm thấy vai trò', { roleId: 'Không tìm thấy vai trò' })
+    if (role.isSystem && !input.isAdmin)
+      throw new ValidationError('Vai trò Admin cần bật quyền admin', { roleId: 'Vai trò Admin cần bật quyền admin' })
+  }
+  return permissions
+}
+
+/** Chỉ admin được thêm, sửa, khoá, xoá người dùng khác. */
+function assertAdmin(ctx: AccessContext): void {
+  if (!ctx.isAdmin) throw new ForbiddenError()
+}
+
+/** Đặt mật khẩu: admin đặt cho bất kỳ ai; người khác chỉ đổi được mật khẩu của chính mình. */
+export async function assertCanSetPassword(db: Pick<DB, 'select'>, ctx: AccessContext, userId: string): Promise<void> {
+  if (!ctx.isAdmin && userId !== ctx.userId) throw new ForbiddenError()
+  const [target] = await db.select({ id: userProfiles.id }).from(userProfiles).where(eq(userProfiles.id, userId))
+  if (!target) throw new ValidationError('Không tìm thấy người dùng')
+}
+
+/** Thay toàn bộ cơ sở, quyền, vai trò và trạng thái của người dùng. */
+export async function saveUserAccess(db: DB, ctx: AccessContext, userId: string, rawInput: unknown): Promise<void> {
+  assertAdmin(ctx)
+  const input = parseOrThrow(userAccessInput, rawInput)
+  if (userId === ctx.userId && (!input.isActive || (ctx.isAdmin && !input.isAdmin))) {
     throw new ValidationError(SELF_LOCK)
   }
   await db.transaction(async (tx) => {
     const [before] = await tx.select().from(userProfiles).where(eq(userProfiles.id, userId))
     if (!before) throw new ValidationError('Không tìm thấy người dùng')
+    const permissions = await checkAccess(tx, ctx, input)
     const oldFacilities = await tx.select().from(userFacilities).where(eq(userFacilities.userId, userId))
     const oldPermissions = await tx.select().from(userPermissions).where(eq(userPermissions.userId, userId))
 
     await tx
       .update(userProfiles)
-      .set({ fullName: input.fullName, isActive: input.isActive, updatedAt: new Date() })
+      .set({
+        fullName: input.fullName,
+        isActive: input.isActive,
+        isAdmin: input.isAdmin,
+        roleId: input.roleId,
+        updatedAt: new Date(),
+      })
       .where(eq(userProfiles.id, userId))
     await tx.delete(userFacilities).where(eq(userFacilities.userId, userId))
     await tx.delete(userPermissions).where(eq(userPermissions.userId, userId))
-    const facilityIds = [...new Set(input.facilityIds)]
-    const permissions = [...new Set(input.permissions)]
+    // Admin có mọi quyền ở mọi cơ sở nên không giữ dòng quyền hay cơ sở riêng
+    const facilityIds = input.isAdmin ? [] : [...new Set(input.facilityIds)]
+    const savedPermissions = input.isAdmin ? [] : permissions
     if (facilityIds.length)
       await tx.insert(userFacilities).values(facilityIds.map((facilityId) => ({ userId, facilityId })))
-    if (permissions.length)
-      await tx.insert(userPermissions).values(permissions.map((permission) => ({ userId, permission })))
+    if (savedPermissions.length)
+      await tx.insert(userPermissions).values(savedPermissions.map((permission) => ({ userId, permission })))
 
     await recordAudit(tx, ctx, {
       action: 'update',
@@ -52,10 +93,56 @@ export async function saveUserAccess(
       before: {
         fullName: before.fullName,
         isActive: before.isActive,
+        isAdmin: before.isAdmin,
+        roleId: before.roleId,
         facilityIds: oldFacilities.map((f) => f.facilityId),
         permissions: oldPermissions.map((p) => p.permission),
       },
-      after: { ...input, facilityIds, permissions },
+      after: {
+        fullName: input.fullName,
+        isActive: input.isActive,
+        isAdmin: input.isAdmin,
+        roleId: input.roleId,
+        facilityIds,
+        permissions: savedPermissions,
+      },
+    })
+  })
+}
+
+/** Lỗi khoá ngoại (23503) có thể nằm ở `cause` của lỗi do driver bọc. */
+function isForeignKeyViolation(e: unknown): boolean {
+  for (
+    let cur = e as { code?: string; cause?: unknown } | undefined, i = 0;
+    cur && i < 4;
+    cur = cur.cause as typeof cur, i++
+  )
+    if (cur.code === '23503') return true
+  return false
+}
+
+/** Xoá hồ sơ người dùng (quyền, cơ sở xoá theo). Người đã ghi nhận dữ liệu thì không xoá được, nên khoá tài khoản. */
+export async function deleteUserProfile(db: DB, ctx: AccessContext, userId: string): Promise<void> {
+  assertAdmin(ctx)
+  if (userId === ctx.userId) throw new ValidationError('Không thể tự xoá tài khoản của chính bạn')
+  await db.transaction(async (tx) => {
+    const [before] = await tx.select().from(userProfiles).where(eq(userProfiles.id, userId))
+    if (!before) throw new ValidationError('Không tìm thấy người dùng')
+    try {
+      await tx.transaction(async (inner) => {
+        await inner.delete(userProfiles).where(eq(userProfiles.id, userId))
+      })
+    } catch (e) {
+      if (isForeignKeyViolation(e))
+        throw new ValidationError('Người dùng đã có dữ liệu ghi nhận, không xoá được. Hãy khoá tài khoản thay vì xoá.')
+      throw e
+    }
+    await recordAudit(tx, ctx, {
+      action: 'delete',
+      entity: 'user',
+      entityId: userId,
+      summary: `Xoá người dùng ${before.email}`,
+      before: { email: before.email, fullName: before.fullName, isAdmin: before.isAdmin, roleId: before.roleId },
     })
   })
 }
@@ -65,23 +152,41 @@ export async function createUserProfile(
   db: DB,
   ctx: AccessContext,
   authUserId: string,
-  input: { email: string; fullName: string; facilityIds: string[]; permissions: Permission[] },
+  rawInput: unknown,
 ): Promise<void> {
-  assertCan(ctx, 'settings')
+  assertAdmin(ctx)
+  const input: UserProfileInput = parseOrThrow(userProfileInput, rawInput)
   await db.transaction(async (tx) => {
-    await tx.insert(userProfiles).values({ id: authUserId, email: input.email, fullName: input.fullName })
-    const facilityIds = [...new Set(input.facilityIds)]
+    const permissions = await checkAccess(tx, ctx, input)
+    await tx.insert(userProfiles).values({
+      id: authUserId,
+      email: input.email,
+      fullName: input.fullName,
+      isAdmin: input.isAdmin,
+      roleId: input.roleId,
+    })
+    const facilityIds = input.isAdmin ? [] : [...new Set(input.facilityIds)]
+    const savedPermissions = input.isAdmin ? [] : permissions
     if (facilityIds.length)
       await tx.insert(userFacilities).values(facilityIds.map((facilityId) => ({ userId: authUserId, facilityId })))
-    await tx
-      .insert(userPermissions)
-      .values([...new Set(input.permissions)].map((permission) => ({ userId: authUserId, permission })))
+    if (savedPermissions.length)
+      await tx
+        .insert(userPermissions)
+        .values(savedPermissions.map((permission) => ({ userId: authUserId, permission })))
     await recordAudit(tx, ctx, {
       action: 'create',
       entity: 'user',
       summary: 'Tạo người dùng',
       entityId: authUserId,
-      after: { ...input },
+      // Liệt kê từng trường để không lọt dữ liệu nhạy cảm vào nhật ký
+      after: {
+        email: input.email,
+        fullName: input.fullName,
+        isAdmin: input.isAdmin,
+        roleId: input.roleId,
+        facilityIds,
+        permissions: savedPermissions,
+      },
     })
   })
 }

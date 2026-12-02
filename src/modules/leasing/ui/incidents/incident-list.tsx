@@ -1,46 +1,177 @@
 'use client'
 
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { toast } from 'sonner'
+import { ConfirmDialog } from '@/components/confirm-dialog'
+import { Input } from '@/components/ui/input'
 import { FacilityFilter } from '@/components/list/facility-filter'
+import { RoomFilter, type RoomFilterRoom } from '@/components/list/room-filter'
 import { ParamChips } from '@/components/list/param-chips'
-import { useFacilitySelection, useListParam } from '@/components/list/use-list-params'
+import {
+  matchesPlace,
+  setListParams,
+  useFacilitySelection,
+  useListParam,
+  useRoomSelection,
+} from '@/components/list/use-list-params'
+import { OptionSelect } from '@/components/option-select'
 import { IncidentBoard, type BoardItem } from './incident-board'
+import { IncidentDialog } from './incident-dialog'
+import { deleteIncidentAction } from '../../server/incidents/actions'
+import { IncidentRows } from './incident-rows'
 
-export type IncidentItem = BoardItem & { facilityId: string; assigneeId: string | null }
+export type IncidentItem = BoardItem & { assigneeId: string | null }
 
 export function IncidentList({
   items,
   facilities,
+  rooms,
   userId,
+  deletableIds = [],
+  editableIds = [],
 }: {
   items: IncidentItem[]
   facilities: { id: string; name: string }[]
+  rooms: RoomFilterRoom[]
   userId: string
+  /** Sự cố người dùng được xoá (admin hoặc người báo, chưa tính phí cho khách). */
+  deletableIds?: string[]
+  editableIds?: string[]
 }) {
+  const router = useRouter()
+  const [deleting, setDeleting] = useState<{ id: string; title: string } | null>(null)
   const mine = useListParam('mine') === '1'
   const allowed = useMemo(() => facilities.map((f) => f.id), [facilities])
   const selected = useFacilitySelection(allowed)
+  const roomIds = useMemo(() => rooms.map((r) => r.id), [rooms])
+  const selectedRooms = useRoomSelection(roomIds)
+  const prio = useListParam('prio') ?? ''
+  const status = useListParam('status') ?? ''
+  const asRows = useListParam('view') === 'list'
+  const [open, setOpen] = useState<{ id: string; edit: boolean; title?: string } | null>(null)
+  const [q, setQ] = useState('')
+  const text = q
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/gi, 'd')
+    .toLowerCase()
+    .trim()
   const shown = useMemo(
     () =>
       items.filter(
-        (i) => (!mine || i.assigneeId === userId) && (selected.length === 0 || selected.includes(i.facilityId)),
+        (i) =>
+          (!mine || i.assigneeId === userId) &&
+          matchesPlace(selected, selectedRooms, { facilityId: i.facilityId, roomId: i.roomId ?? null }) &&
+          (!prio || i.priority === prio) &&
+          (!status || i.status === status) &&
+          (!text ||
+            `${i.title} ${i.place} ${i.assetLabel ?? ''}`
+              .normalize('NFD')
+              .replace(/[\u0300-\u036f]/g, '')
+              .replace(/đ/gi, 'd')
+              .toLowerCase()
+              .includes(text)),
       ),
-    [items, mine, userId, selected],
+    [items, mine, userId, selected, selectedRooms, prio, status, text],
   )
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
-        <ParamChips
-          param="mine"
-          defaultValue=""
-          items={[
-            { value: '', label: 'Tất cả' },
-            { value: '1', label: 'Việc của tôi' },
+        <Input
+          aria-label="Tìm sự cố"
+          placeholder="Tìm tiêu đề, phòng, tài sản"
+          className="order-first w-full sm:order-none sm:w-64"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
+        <FacilityFilter rooms={rooms} facilities={facilities} />
+        <RoomFilter rooms={rooms} facilities={facilities} />
+        <OptionSelect
+          ariaLabel="Lọc theo trạng thái"
+          className="w-full sm:w-44"
+          value={status}
+          onValueChange={(v) => setListParams({ status: v || null })}
+          options={[
+            { value: '', label: 'Mọi trạng thái' },
+            { value: 'new', label: 'Mới' },
+            { value: 'in_progress', label: 'Đang xử lý' },
+            { value: 'done', label: 'Xong' },
           ]}
         />
-        <FacilityFilter facilities={facilities} />
+        <OptionSelect
+          ariaLabel="Lọc theo mức độ"
+          className="w-full sm:w-44"
+          value={prio}
+          onValueChange={(v) => setListParams({ prio: v || null })}
+          options={[
+            { value: '', label: 'Mọi mức độ' },
+            { value: 'high', label: 'Mức độ cao' },
+            { value: 'normal', label: 'Bình thường' },
+            { value: 'low', label: 'Mức độ thấp' },
+          ]}
+        />
+        <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+          <ParamChips
+            param="mine"
+            defaultValue=""
+            items={[
+              { value: '', label: 'Tất cả' },
+              { value: '1', label: 'Việc của tôi' },
+            ]}
+          />
+          <ParamChips
+            param="view"
+            defaultValue=""
+            items={[
+              { value: '', label: 'Dạng bảng' },
+              { value: 'list', label: 'Dạng dòng' },
+            ]}
+          />
+        </div>
       </div>
-      <IncidentBoard items={shown} />
+      {asRows ? (
+        <IncidentRows
+          items={shown}
+          onOpen={(id, edit = false, title) => setOpen({ id, edit, title })}
+          editableIds={editableIds}
+          deletableIds={deletableIds}
+          onDelete={(id, title) => setDeleting({ id, title })}
+        />
+      ) : (
+        <IncidentBoard
+          items={shown}
+          onOpen={(id, edit = false, title) => setOpen({ id, edit, title })}
+          editableIds={editableIds}
+          deletableIds={deletableIds}
+          onDelete={(id, title) => setDeleting({ id, title })}
+        />
+      )}
+      {open && (
+        <IncidentDialog
+          key={`${open.id}-${open.edit}`}
+          id={open.id}
+          startEditing={open.edit}
+          titleHint={open.title}
+          onClose={() => setOpen(null)}
+        />
+      )}
+      <ConfirmDialog
+        open={!!deleting}
+        onOpenChange={(o) => !o && setDeleting(null)}
+        title={`Xoá sự cố "${deleting?.title ?? ''}"?`}
+        description="Sự cố bị xoá cùng liên kết thợ, nhà cung cấp. Sự cố đã tính phí cho khách thì không xoá được."
+        confirmLabel="Xoá"
+        destructive
+        onConfirm={async () => {
+          if (!deleting) return
+          const r = await deleteIncidentAction(deleting.id)
+          if (!r.ok) return void toast.error(r.error)
+          toast.success('Đã xoá sự cố')
+          setDeleting(null)
+          router.refresh()
+        }}
+      />
     </>
   )
 }

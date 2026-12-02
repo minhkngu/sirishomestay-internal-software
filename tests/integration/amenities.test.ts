@@ -12,7 +12,7 @@ function ctxOf(perms: Permission[]): AccessContext {
     fullName: 'A',
     permissions: new Set(perms),
     facilityIds: new Set(),
-    isAdmin: perms.includes('settings'),
+    isAdmin: false,
   }
 }
 

@@ -18,18 +18,14 @@ Web nội bộ cho nhân viên Siris quản lý cơ sở, phòng, khách thuê, 
 - Lint: `npm run lint` (kèm `eslint-plugin-boundaries` kiểm tra quy tắc import ở mục Architecture)
 - Typecheck: `npm run typecheck`
 - Test: `npm test`
-- E2E: `E2E_BASE_URL=<môi trường thử có NEXT_PUBLIC_DEMO_MODE=1> npm run test:e2e`; kiểm tra trước bằng `node scripts/e2e-preflight.mjs`
+- E2E: `E2E_BASE_URL=<môi trường thử có NEXT_PUBLIC_DEMO_MODE=1> npm run test:e2e`; kiểm tra trước bằng `node scripts/e2e-preflight.mjs`. Ca ghi cô lập cần `E2E_ISOLATED=1` và `E2E_DATABASE_URL` trỏ PostgreSQL demo cục bộ.
+- Dọn tệp chờ xóa: `npm run files:retry-deletions -- <id-quan-tri>` (xem `docs/van-hanh-xoa-tep.md`)
 - Migration: sửa `src/db/schema/`, rồi `npm run db:generate` (không sửa tay file trong `drizzle/`)
 - Định dạng: npm run format (CI chạy format:check)
 
 ## Architecture
-- Style: Modular monolith, mỗi module chia lớp bên trong. Chosen because một team, một lần deploy, nghiệp vụ chia rõ theo mảng, còn N-Layer làm một tính năng rải qua 5–6 thư mục.
-- Modules: `src/modules/<mảng>/` gồm `domain/` (quy tắc thuần, kèm unit test), `server/` (service, actions, schemas), `ui/` (component) và ba cổng công khai `index.ts` (server), `actions.ts` (server action), `ui.ts` (component). Mảng: platform, users, tenants, facilities, documents, assets, meters, leasing, short-term, import, dashboard, cashbook. Dùng chung: `src/domain/` (tiền, ngày, lỗi, quyền), `src/components/`, `src/lib/`, `src/db/` (client + schema mọi bảng). `src/app/` route mỏng, ghép module. `src/modules/registrations.ts` đăng ký resolver/loader/hook.
-- Dependency rules: tầng 1 platform; tầng 2 users, tenants, facilities, documents; tầng 3 assets, meters; tầng 4 leasing, short-term; tầng 5 import, dashboard, cashbook. Module chỉ import module tầng thấp hơn, qua cổng công khai (tầng ở `MODULE_TIERS` trong `eslint.config.mjs`). Trong module: `ui` → `domain`, `actions` của chính module, chỉ `import type` từ code server (`index.ts` module khác cũng vậy); `server` → `domain`, `db`, `lib`; `domain` → `src/domain`. Dùng chung không import module. Ghi bảng của module khác chỉ qua API module đó. `src/db` chỉ `import type` từ `src/domain`; `src/proxy.ts` chỉ import `lib`, `domain`; component `'use client'` trong `src/app` không import giá trị từ `index.ts` module (test kiểm). `src/app` không tự truy vấn DB (ESLint chặn `@/db`, `drizzle-orm`; chỉ cho `@/db/client` để truyền vào service).
-- New code: vào `src/modules/<mảng>/` của mảng sở hữu.
-- Chi tiết: đọc [docs/architecture.md](docs/architecture.md) trước khi sửa — bảng module, luồng yêu cầu, quy tắc nghiệp vụ, bẫy đã biết. Đổi cấu trúc thì cập nhật file đó.
-
-- Điện nước: mỗi phòng luôn có sẵn hai đồng hồ điện, nước (tạo cùng phòng, không xoá được; chỉ thêm đồng hồ khác). Điện, nước là phí của hợp đồng tính theo đồng hồ: mỗi dòng phí gắn đúng một đồng hồ của phòng đó, đồng hồ đã gắn không dùng cho phí khác, đơn giá lấy từ hợp đồng (giá trong Cài đặt chỉ là giá tham khảo). Không có kiểu tính theo bảng giá cơ sở.
+- Style: Modular monolith; mỗi mảng có `domain/`, `server/`, `ui/` và cổng công khai. Đặt mã mới trong module sở hữu nghiệp vụ.
+- Đọc [docs/architecture.md](docs/architecture.md) trước khi sửa: bản đồ module, tầng phụ thuộc, cách đăng ký và quy tắc nghiệp vụ. `MODULE_TIERS` trong `eslint.config.mjs` là nguồn thứ tự tầng cho công cụ kiểm.
 
 ## Conventions
 - Service nhận `(db, ctx, input)`, `ctx` từ `getAccessContext()`; kiểm quyền bằng `can()` ở `src/domain/access.ts`.

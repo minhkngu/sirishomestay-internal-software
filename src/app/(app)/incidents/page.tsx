@@ -3,17 +3,18 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { buttonVariants } from '@/components/ui/button'
 import { db } from '@/db/client'
-import { assertCan } from '@/domain/access'
+import { assertCanView, can } from '@/domain/access'
 import { IncidentList } from '@/modules/leasing/ui'
-import { listIncidents } from '@/modules/leasing'
+import { canDeleteIncident, incidentBoardExtras, listIncidents } from '@/modules/leasing'
+import { formatDateVN } from '@/domain/dates'
 import { getAccessContext } from '@/modules/platform'
-import { listFacilities, roomCodesByIds } from '@/modules/facilities'
+import { listFacilities, listRooms, roomCodesByIds } from '@/modules/facilities'
 import { userNamesByIds } from '@/modules/users'
 
 export default async function IncidentsPage() {
   const ctx = await getAccessContext()
   try {
-    assertCan(ctx, 'incidents')
+    assertCanView(ctx, 'incidents')
   } catch {
     notFound()
   }
@@ -30,19 +31,28 @@ export default async function IncidentsPage() {
     list.map((i) => i.roomId).filter((x): x is string => !!x),
   )
   const facilities = await listFacilities(db, ctx)
+  const allRooms = await listRooms(db, ctx, {})
+  const extras = await incidentBoardExtras(db, ctx, list)
   return (
     <div className="space-y-4">
       <PageHeader
         title="Sự cố & sửa chữa"
         action={
-          <Link href="/incidents/new" className={buttonVariants()}>
-            Báo sự cố
-          </Link>
+          can(ctx, 'incidents') ? (
+            <Link href="/incidents/new" className={buttonVariants()}>
+              Báo sự cố
+            </Link>
+          ) : undefined
         }
       />
       <IncidentList
         userId={ctx.userId}
+        editableIds={list.filter((i) => can(ctx, 'incidents', i.facilityId)).map((i) => i.id)}
+        deletableIds={list
+          .filter((i) => can(ctx, 'incidents', i.facilityId) && canDeleteIncident(ctx, i))
+          .map((i) => i.id)}
         facilities={facilities.map((f) => ({ id: f.id, name: f.name }))}
+        rooms={allRooms.map((r) => ({ id: r.id, code: r.code, facilityId: r.facilityId }))}
         items={list
           .filter((i) => i.status !== 'cancelled')
           .map((i) => ({
@@ -52,8 +62,16 @@ export default async function IncidentsPage() {
             status: i.status,
             assigneeName: (i.assigneeId ? people.get(i.assigneeId) : undefined) ?? null,
             place: `${facilities.find((f) => f.id === i.facilityId)?.name ?? ''}${i.roomId ? ` · Phòng ${roomCodes.get(i.roomId) ?? ''}` : ''}`,
+            facilityName: facilities.find((f) => f.id === i.facilityId)?.name ?? '',
+            roomCode: i.roomId ? (roomCodes.get(i.roomId) ?? null) : null,
+            roomId: i.roomId,
             facilityId: i.facilityId,
             assigneeId: i.assigneeId,
+            assetLabel: (i.assetId ? extras.assetLabels.get(i.assetId) : undefined) ?? null,
+            reportedOn: formatDateVN(i.createdAt.toISOString().slice(0, 10)),
+            related: extras.related.get(i.id) ?? [],
+            contacts: extras.contacts.get(i.id) ?? [],
+            relatedCount: extras.related.get(i.id)?.length ?? 0,
           }))}
       />
     </div>

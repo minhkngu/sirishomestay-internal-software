@@ -18,7 +18,10 @@ export function FacilityList({ facilities, canManage = false }: { facilities: Fa
         <thead className="border-b border-border/70">
           <tr>
             {['Mã', 'Tên', 'Địa chỉ', 'Số phòng', ...(canManage ? ['Thao tác'] : [])].map((h) => (
-              <th key={h} className="px-3.5 py-2.5 text-[13px] font-medium text-muted-foreground">
+              <th
+                key={h}
+                className={`px-3.5 py-2.5 text-[13px] font-medium text-muted-foreground ${h === 'Thao tác' ? 'text-right' : ''}`}
+              >
                 {h}
               </th>
             ))}

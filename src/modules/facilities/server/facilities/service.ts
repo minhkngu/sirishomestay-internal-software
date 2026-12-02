@@ -60,7 +60,7 @@ export async function createFacility(db: DB, ctx: AccessContext, input: Facility
 }
 
 export async function updateFacility(db: DB, ctx: AccessContext, id: string, input: unknown): Promise<Facility> {
-  assertCan(ctx, 'settings')
+  assertCan(ctx, 'settings', id)
   const data = facilityUpdateInput.parse(input)
   return db.transaction(async (tx) => {
     const [before] = await tx.select().from(facilities).where(eq(facilities.id, id))
@@ -87,7 +87,7 @@ export async function updateFacility(db: DB, ctx: AccessContext, id: string, inp
 
 /** Không xoá cứng: ngừng/dùng lại cơ sở. Chỉ ngừng được khi không còn hợp đồng thuê đang hiệu lực. */
 export async function setFacilityActive(db: DB, ctx: AccessContext, id: string, isActive: boolean): Promise<Facility> {
-  assertCan(ctx, 'settings')
+  assertCan(ctx, 'settings', id)
   return db.transaction(async (tx) => {
     const [before] = await tx.select().from(facilities).where(eq(facilities.id, id))
     if (!before) throw new NotFoundError()
@@ -120,7 +120,7 @@ export async function setFacilityActive(db: DB, ctx: AccessContext, id: string, 
 
 /** Xoá hẳn cơ sở cùng các phòng và toàn bộ dữ liệu đi kèm (hợp đồng, công tơ, hoá đơn...). Lỗi giữa chừng thì hoàn tác hết. */
 export async function deleteFacility(db: DB, ctx: AccessContext, id: string): Promise<void> {
-  assertCan(ctx, 'settings')
+  assertCan(ctx, 'settings', id)
   await db.transaction(async (tx) => {
     const [before] = await tx.select().from(facilities).where(eq(facilities.id, id))
     if (!before) throw new NotFoundError()

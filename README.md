@@ -44,6 +44,16 @@ Công nghệ: Next.js 16 (App Router), React 19, TypeScript, Tailwind v4 + shadc
 
 **Thu chi** (`/cashbook`): sổ chung các khoản thực thu, thực chi (thu tiền thuê, thu và hoàn cọc, chi sửa chữa, điện nước, lương, khác) với dải tổng quan Thu, Chi, Chênh lệch, Cọc đang giữ; lọc theo tháng, cơ sở. Mọi khoản đều sửa, xoá được và có nhật ký; sửa thu tiền thuê không vượt phần còn nợ. Khoản thu hoá đơn có dòng cọc hiện thành hai dòng riêng: Thu cọc và Thu tiền thuê. Khoản chờ thu không hiện; trừ cọc, mất cọc, dùng ví và gộp vào thanh lý không tính vào thu chi.
 
+**Khách ngắn hạn, dọn phòng, quỹ tiền mặt:** lượt ở có popup xem, sửa, xoá; quỹ tiền mặt gồm hộp tiền, nhân viên ứng tiền, tiền dư của khách; khoản chi gắn sự cố hoặc món hàng chọn trong popup kèm lịch sử các lần chi; lịch dọn phòng theo ngày.
+
+**Liên hệ, Mua hàng, Bảo trì định kỳ:** danh bạ thợ, nhà cung cấp, đối tác gắn vào sự cố, đơn mua và việc định kỳ (mỗi việc có người liên hệ riêng). Mua hàng, bảo trì, liên hệ sửa, xoá ngay trên dòng. Việc bảo trì định kỳ tính hạn theo chu kỳ và hiện ở Nhắc việc.
+
+**Người dùng và quyền:** chỉ quản trị viên được sửa hồ sơ, đặt mật khẩu, nhóm quyền của người khác; quyền xem tách riêng quyền sửa.
+
+**Sửa, xoá đủ ở mọi danh sách:** tài sản, kho, biên bản bàn giao, tiền dư khách, khoản thu tiền mặt (đủ lựa chọn như lúc tạo), huỷ hợp đồng cọc, gỡ phụ lục. Nút thao tác trên dòng đồng bộ: nút chính (Xem/Sửa) rồi ⋯, Xoá luôn nằm cuối, dùng chung `src/components/row-actions.tsx` (quy ước ở `docs/front-end-design.md`, có test kiểm).
+
+**Bộ lọc toà, phòng:** mọi danh sách, tab liên quan tới phòng đều có cả lọc Toà và lọc Phòng (tham số URL `toa`, `phong`; component `src/components/list/room-filter.tsx`). Phải chọn toà trước rồi mới chọn được phòng; bỏ chọn toà thì phòng của toà đó cũng bỏ theo. Thanh lọc không tràn ngang ở màn hình điện thoại.
+
 ## Yêu cầu
 
 - Node.js ≥ 20.9 (CI dùng phiên bản trong `.nvmrc`), npm
@@ -100,11 +110,14 @@ src/
 | 2 | `users` | người dùng, nhóm quyền, cơ sở được cấp |
 | 2 | `tenants` | khách thuê, giấy tờ tuỳ thân |
 | 2 | `facilities` | cơ sở, phòng, tiện ích, loại phí và giá |
+| 2 | `contacts` | danh bạ liên hệ (thợ, nhà cung cấp, đối tác) |
 | 2 | `documents` | mẫu giấy tờ, mẫu hoá đơn, xem sẵn mẫu, dựng PDF/Word/PNG |
 | 3 | `assets` | tài sản, kho, chuyển tài sản |
 | 3 | `meters` | đồng hồ (mỗi phòng có sẵn điện, nước), loại đồng hồ, chỉ số và lịch sử chỉ số |
 | 4 | `leasing` | cọc, hợp đồng, phụ lục, bàn giao, sổ cọc, phí phát sinh, hoá đơn (hàng loạt, hoá đơn lẻ, hoá đơn đầu), thu tiền, sự cố |
-| 5 | `import`, `dashboard`, `cashbook` | nhập Excel; nhắc việc; Thu chi (sổ thực thu, thực chi) |
+| 4 | `maintenance` | việc bảo trì, vệ sinh định kỳ |
+| 4 | `short-term` | khách ngắn hạn, lịch dọn phòng, quỹ tiền mặt |
+| 5 | `import`, `dashboard`, `cashbook`, `purchasing` | nhập Excel; nhắc việc; Thu chi (sổ thực thu, thực chi); mua hàng |
 
 Quy tắc (ESLint và `tests/unit/architecture` kiểm, CI chặn PR vi phạm):
 - Module chỉ import module ở tầng thấp hơn, và chỉ qua `index.ts` / `actions.ts` / `ui.ts`.

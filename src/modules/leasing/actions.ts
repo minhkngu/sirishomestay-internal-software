@@ -41,6 +41,7 @@ export {
 } from './server/contracts/actions'
 export {
   completeHandoverAction,
+  deleteHandoverAction,
   exportHandoverAction,
   saveHandoverAction,
   startHandoverAction,

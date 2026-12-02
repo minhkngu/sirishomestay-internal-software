@@ -1,11 +1,30 @@
-import { and, desc, eq, inArray } from 'drizzle-orm'
+import { and, desc, eq, inArray, ne } from 'drizzle-orm'
 import { z } from 'zod'
-import { assets, incidents, leases, oneOffCharges, rooms, userFacilities, userPermissions, userProfiles } from '@/db'
+import {
+  assets,
+  facilities,
+  incidentLinks,
+  incidents,
+  leases,
+  oneOffCharges,
+  rooms,
+  userFacilities,
+  userPermissions,
+  userProfiles,
+} from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, facilityScope, type AccessContext } from '@/domain/access'
+import { assertCan, can, facilityScope, type AccessContext, assertCanView, canView } from '@/domain/access'
 import { todayVN } from '@/domain/dates'
-import { NotFoundError, ValidationError } from '@/domain/errors'
-import { recordAudit, registerOwnerResolver } from '@/modules/platform'
+import { ForbiddenError, NotFoundError, ValidationError } from '@/domain/errors'
+import {
+  listContactLinks,
+  listContacts,
+  registerContactEntityResolver,
+  setContactLinks,
+  type ContactChipData,
+} from '@/modules/contacts'
+import { listFiles, recordAudit, registerOwnerResolver } from '@/modules/platform'
+import { suggestHandlers, type HandlerSuggestion, type PastHandledIncident } from '../../domain/handler-suggestions'
 
 export type Incident = typeof incidents.$inferSelect
 import type { IncidentStatus } from '@/domain/statuses'
@@ -23,8 +42,21 @@ const createSchema = z.object({
   facilityId: z.uuid().optional(),
   roomId: z.uuid().nullable().optional(),
   assetId: z.uuid().nullable().optional(),
+  /** Sự cố cũ gắn vào để tham khảo. */
+  relatedIds: z.array(z.uuid()).max(10, 'Gắn tối đa 10 sự cố').default([]),
+  /** Người xử lý: thợ, nhà cung cấp từ danh bạ Liên hệ. */
+  contactIds: z.array(z.uuid()).max(20, 'Tối đa 20 liên hệ').default([]),
 })
-const updateSchema = z.object(base).partial()
+const updateSchema = z
+  .object({
+    ...base,
+    facilityId: z.uuid().optional(),
+    roomId: z.uuid().nullable().optional(),
+    assetId: z.uuid().nullable().optional(),
+    relatedIds: z.array(z.uuid()).max(10, 'Gắn tối đa 10 sự cố').optional(),
+    contactIds: z.array(z.uuid()).max(20, 'Tối đa 20 liên hệ').optional(),
+  })
+  .partial()
 function parse<T>(schema: z.ZodType<T>, input: unknown): T {
   const r = schema.safeParse(input)
   if (!r.success)
@@ -34,10 +66,10 @@ function parse<T>(schema: z.ZodType<T>, input: unknown): T {
     )
   return r.data
 }
-async function load(db: Pick<DB, 'select'>, ctx: AccessContext, id: string): Promise<Incident> {
+async function load(db: Pick<DB, 'select'>, ctx: AccessContext, id: string, view = false): Promise<Incident> {
   const [row] = await db.select().from(incidents).where(eq(incidents.id, id))
   if (!row) throw new NotFoundError()
-  assertCan(ctx, 'incidents', row.facilityId)
+  ;(view ? assertCanView : assertCan)(ctx, 'incidents', row.facilityId)
   return row
 }
 async function assigneeOk(db: Pick<DB, 'select'>, facilityId: string, id: string | null | undefined) {
@@ -61,7 +93,7 @@ export async function listIncidents(
     assigneeId?: string
   } = {},
 ): Promise<Incident[]> {
-  assertCan(ctx, 'incidents', opts.facilityId)
+  assertCanView(ctx, 'incidents', opts.facilityId)
   const scope = facilityScope(ctx)
   if (scope !== 'all' && scope.length === 0) return []
   const conds = []
@@ -84,7 +116,222 @@ export async function listIncidents(
     .orderBy(desc(incidents.createdAt))
 }
 export async function getIncident(db: DB, ctx: AccessContext, id: string) {
-  return load(db, ctx, id)
+  return load(db, ctx, id, true)
+}
+
+const linkIds = z.array(z.uuid()).max(10, 'Gắn tối đa 10 sự cố')
+
+/** Thay toàn bộ danh sách sự cố cũ gắn vào `incidentId`; mỗi sự cố gắn phải thuộc phạm vi của người dùng và không phải chính nó. */
+async function replaceLinks(
+  tx: Pick<DB, 'select' | 'insert' | 'delete'>,
+  ctx: AccessContext,
+  incidentId: string,
+  ids: string[],
+) {
+  const unique = [...new Set(ids)].filter((id) => id !== incidentId)
+  if (unique.length) {
+    const found = await tx
+      .select({ id: incidents.id, facilityId: incidents.facilityId })
+      .from(incidents)
+      .where(inArray(incidents.id, unique))
+    if (found.length !== unique.length) throw new NotFoundError()
+    for (const f of found) assertCan(ctx, 'incidents', f.facilityId)
+  }
+  await tx.delete(incidentLinks).where(eq(incidentLinks.incidentId, incidentId))
+  if (unique.length)
+    await tx.insert(incidentLinks).values(unique.map((relatedIncidentId) => ({ incidentId, relatedIncidentId })))
+}
+
+/** Gắn lại danh sách sự cố cũ để tham khảo cho một sự cố đã có. */
+export async function setIncidentLinks(db: DB, ctx: AccessContext, id: string, input: unknown): Promise<void> {
+  const ids = parse(linkIds, input)
+  await db.transaction(async (tx) => {
+    const row = await load(tx, ctx, id)
+    await replaceLinks(tx, ctx, id, ids)
+    await recordAudit(tx, ctx, {
+      action: 'update',
+      entity: 'incident',
+      entityId: id,
+      facilityId: row.facilityId,
+      summary: `Gắn ${ids.length} sự cố cũ vào: ${row.title}`,
+    })
+  })
+}
+
+/** Sự cố cũ đã gắn vào một sự cố (chỉ trả những sự cố trong phạm vi người dùng), mới nhất trước. */
+export async function listIncidentLinks(db: DB, ctx: AccessContext, id: string) {
+  await load(db, ctx, id, true)
+  const rows = await db
+    .select({
+      id: incidents.id,
+      title: incidents.title,
+      status: incidents.status,
+      facilityId: incidents.facilityId,
+      roomId: incidents.roomId,
+      createdAt: incidents.createdAt,
+    })
+    .from(incidentLinks)
+    .innerJoin(incidents, eq(incidents.id, incidentLinks.relatedIncidentId))
+    .where(eq(incidentLinks.incidentId, id))
+    .orderBy(desc(incidents.createdAt))
+  const scope = facilityScope(ctx)
+  return scope === 'all' ? rows : rows.filter((r) => scope.includes(r.facilityId))
+}
+
+/** Thông tin đủ để xem nhanh một sự cố trong ô nhỏ bên cạnh (không cần mở trang chi tiết). */
+export async function getIncidentPeek(db: DB, ctx: AccessContext, id: string) {
+  const inc = await load(db, ctx, id, true)
+  const [[fac], [room], [asset], [assignee], photos] = await Promise.all([
+    db.select({ name: facilities.name }).from(facilities).where(eq(facilities.id, inc.facilityId)),
+    inc.roomId ? db.select({ code: rooms.code }).from(rooms).where(eq(rooms.id, inc.roomId)) : Promise.resolve([]),
+    inc.assetId
+      ? db.select({ code: assets.code, name: assets.name }).from(assets).where(eq(assets.id, inc.assetId))
+      : Promise.resolve([]),
+    inc.assigneeId
+      ? db.select({ name: userProfiles.fullName }).from(userProfiles).where(eq(userProfiles.id, inc.assigneeId))
+      : Promise.resolve([]),
+    listFiles(db, ctx, 'incident_photo', id),
+  ])
+  return {
+    id: inc.id,
+    facilityId: inc.facilityId,
+    roomId: inc.roomId,
+    assetId: inc.assetId,
+    assigneeId: inc.assigneeId,
+    assignees: await listAssignees(db, ctx, inc.facilityId).catch(() => []),
+    canDelete: can(ctx, 'incidents', inc.facilityId) && canDeleteIncident(ctx, inc),
+    canEdit: can(ctx, 'incidents', inc.facilityId),
+    title: inc.title,
+    description: inc.description,
+    status: inc.status,
+    priority: inc.priority,
+    cost: inc.cost,
+    chargeToTenant: inc.chargeToTenant,
+    createdAt: inc.createdAt.toISOString(),
+    facilityName: fac?.name ?? null,
+    roomCode: room?.code ?? null,
+    assetLabel: asset ? `${asset.code} · ${asset.name}` : null,
+    assigneeName: assignee?.name ?? null,
+    photos: photos.map((p) => ({ id: p.id, name: p.name })),
+    links: (await listIncidentLinks(db, ctx, id)).map((l) => ({ id: l.id, title: l.title, status: l.status })),
+    contacts: ((await listContactLinks(db, 'incident', [id])).get(id) ?? []) as ContactChipData[],
+  }
+}
+
+/** Dữ liệu cho form sửa sự cố trong popup: toà, phòng, tài sản, người xử lý theo toà và sự cố cũ có thể gắn. */
+export async function getIncidentEditOptions(db: DB, ctx: AccessContext, id: string) {
+  await load(db, ctx, id)
+  const scope = facilityScope(ctx)
+  const inScope = <T extends { facilityId: string }>(rows: T[]) =>
+    scope === 'all' ? rows : rows.filter((r) => scope.includes(r.facilityId))
+  const [facs, roomRows, assetRows, past] = await Promise.all([
+    db.select({ id: facilities.id, name: facilities.name }).from(facilities).orderBy(facilities.name),
+    db.select({ id: rooms.id, code: rooms.code, facilityId: rooms.facilityId }).from(rooms).orderBy(rooms.code),
+    canView(ctx, 'assets')
+      ? db
+          .select({
+            id: assets.id,
+            code: assets.code,
+            name: assets.name,
+            category: assets.category,
+            facilityId: assets.facilityId,
+            locationKind: assets.locationKind,
+            locationId: assets.locationId,
+          })
+          .from(assets)
+          .where(ne(assets.status, 'disposed'))
+          .orderBy(assets.code)
+      : Promise.resolve([]),
+    db.select().from(incidents).orderBy(desc(incidents.createdAt)).limit(300),
+  ])
+  const facilityRows = scope === 'all' ? facs : facs.filter((f) => scope.includes(f.id))
+  const roomCode = new Map(roomRows.map((r) => [r.id, r.code]))
+  const facName = new Map(facs.map((f) => [f.id, f.name]))
+  const links = await db
+    .select({ id: incidentLinks.relatedIncidentId })
+    .from(incidentLinks)
+    .where(eq(incidentLinks.incidentId, id))
+  return {
+    facilities: facilityRows,
+    rooms: inScope(roomRows),
+    assets: inScope(assetRows).map((a) => ({
+      id: a.id,
+      code: a.code,
+      name: a.name,
+      category: a.category,
+      facilityId: a.facilityId,
+      roomId: a.locationKind === 'room' ? a.locationId : null,
+    })),
+    assigneesByFacility: Object.fromEntries(
+      await Promise.all(
+        facilityRows.map(async (f) => [f.id, await listAssignees(db, ctx, f.id).catch(() => [])] as const),
+      ),
+    ),
+    pastIncidents: inScope(past)
+      .filter((i) => i.id !== id)
+      .map((i) => ({
+        id: i.id,
+        title: i.title,
+        status: i.status,
+        facilityId: i.facilityId,
+        roomId: i.roomId,
+        assetId: i.assetId,
+        place: [
+          facName.get(i.facilityId),
+          i.roomId ? `Phòng ${roomCode.get(i.roomId) ?? ''}` : undefined,
+          i.createdAt.toISOString().slice(0, 10),
+        ]
+          .filter(Boolean)
+          .join(' · '),
+      })),
+    relatedIds: links.map((l) => l.id),
+    contactIds: ((await listContactLinks(db, 'incident', [id])).get(id) ?? []).map((c) => c.id),
+    contactOptions: can(ctx, 'contacts')
+      ? (await listContacts(db, ctx, {})).map((c) => ({ id: c.id, name: c.name, phone: c.phone, group: c.group }))
+      : [],
+  }
+}
+
+/** Tên tài sản và số sự cố cũ đã gắn của từng sự cố, để thẻ trên bảng hiện đủ ngữ cảnh. */
+export async function incidentBoardExtras(db: DB, ctx: AccessContext, rows: Incident[]) {
+  const assetIds = [...new Set(rows.map((r) => r.assetId).filter((x): x is string => !!x))]
+  const ids = rows.map((r) => r.id)
+  const [assetRows, linkRows] = await Promise.all([
+    assetIds.length
+      ? db
+          .select({ id: assets.id, code: assets.code, name: assets.name })
+          .from(assets)
+          .where(inArray(assets.id, assetIds))
+      : Promise.resolve([]),
+    ids.length
+      ? db
+          .select({
+            from: incidentLinks.incidentId,
+            id: incidents.id,
+            title: incidents.title,
+            status: incidents.status,
+            facilityId: incidents.facilityId,
+          })
+          .from(incidentLinks)
+          .innerJoin(incidents, eq(incidents.id, incidentLinks.relatedIncidentId))
+          .where(inArray(incidentLinks.incidentId, ids))
+          .orderBy(desc(incidents.createdAt))
+      : Promise.resolve([]),
+  ])
+  // Sự cố cũ gắn kèm có sẵn tiêu đề và trạng thái để thẻ hiện ngay, không cần tải lại; chỉ những cái trong phạm vi người dùng
+  const scope = facilityScope(ctx)
+  const related = new Map<string, { id: string; title: string; status: string }[]>()
+  for (const l of linkRows) {
+    if (scope !== 'all' && !scope.includes(l.facilityId)) continue
+    const list = related.get(l.from) ?? []
+    list.push({ id: l.id, title: l.title, status: l.status })
+    related.set(l.from, list)
+  }
+  return {
+    assetLabels: new Map(assetRows.map((a) => [a.id, `${a.code} · ${a.name}`])),
+    related,
+    contacts: await listContactLinks(db, 'incident', ids),
+  }
 }
 
 export async function createIncident(db: DB, ctx: AccessContext, input: unknown): Promise<Incident> {
@@ -122,6 +369,14 @@ export async function createIncident(db: DB, ctx: AccessContext, input: unknown)
         reportedBy: ctx.userId,
       })
       .returning()
+    await replaceLinks(tx, ctx, row.id, data.relatedIds)
+    if (data.contactIds.length)
+      await setContactLinks(tx as unknown as DB, ctx, {
+        entityType: 'incident',
+        entityId: row.id,
+        contactIds: data.contactIds,
+        role: 'Người xử lý',
+      })
     await recordAudit(tx, ctx, {
       action: 'create',
       entity: 'incident',
@@ -139,12 +394,42 @@ export async function updateIncident(db: DB, ctx: AccessContext, id: string, inp
     const before = await load(tx as unknown as DB, ctx, id)
     if (before.status === 'done' && (data.cost !== undefined || data.chargeToTenant !== undefined))
       throw new ValidationError('Sự cố đã xong, không sửa chi phí hoặc tính phí')
-    if (data.assigneeId !== undefined) await assigneeOk(tx, before.facilityId, data.assigneeId)
+    const { relatedIds, contactIds, facilityId: wantFacility, ...fields } = data
+    // Đổi vị trí: tính lại toà từ tài sản/phòng như lúc báo mới
+    let patch: Partial<typeof incidents.$inferInsert> = { ...fields }
+    if (wantFacility !== undefined || data.roomId !== undefined || data.assetId !== undefined) {
+      let facilityId = wantFacility ?? before.facilityId
+      let roomId = data.roomId !== undefined ? data.roomId : before.roomId
+      const assetId = data.assetId !== undefined ? data.assetId : before.assetId
+      if (assetId && data.assetId !== undefined) {
+        const [a] = await tx.select().from(assets).where(eq(assets.id, assetId))
+        if (!a) throw new NotFoundError()
+        facilityId = a.facilityId
+        if (!roomId && a.locationKind === 'room') roomId = a.locationId
+      }
+      if (roomId) {
+        const [r] = await tx.select().from(rooms).where(eq(rooms.id, roomId))
+        if (!r) throw new NotFoundError()
+        facilityId = r.facilityId
+      }
+      assertCan(ctx, 'incidents', facilityId)
+      patch = { ...patch, facilityId, roomId, assetId }
+    }
+    if (data.assigneeId !== undefined)
+      await assigneeOk(tx, (patch.facilityId as string) ?? before.facilityId, data.assigneeId)
     const [row] = await tx
       .update(incidents)
-      .set({ ...data, updatedAt: new Date() })
+      .set({ ...patch, updatedAt: new Date() })
       .where(eq(incidents.id, id))
       .returning()
+    if (relatedIds !== undefined) await replaceLinks(tx, ctx, id, relatedIds)
+    if (contactIds !== undefined)
+      await setContactLinks(tx as unknown as DB, ctx, {
+        entityType: 'incident',
+        entityId: id,
+        contactIds,
+        role: 'Người xử lý',
+      })
     await recordAudit(tx, ctx, {
       action: 'update',
       entity: 'incident',
@@ -157,6 +442,28 @@ export async function updateIncident(db: DB, ctx: AccessContext, id: string, inp
     return row
   })
 }
+/** Chỉ admin hoặc người đã báo sự cố được xoá; sự cố đã tính phí cho khách thì không xoá (phí đã nằm trong hợp đồng). */
+export const canDeleteIncident = (ctx: AccessContext, row: Pick<Incident, 'reportedBy' | 'chargedOneOffId'>) =>
+  !row.chargedOneOffId && (ctx.isAdmin || row.reportedBy === ctx.userId)
+
+export async function deleteIncident(db: DB, ctx: AccessContext, id: string): Promise<void> {
+  await db.transaction(async (tx) => {
+    const before = await load(tx as unknown as DB, ctx, id)
+    if (before.chargedOneOffId) throw new ValidationError('Sự cố đã tính phí cho khách, không xoá được')
+    if (!canDeleteIncident(ctx, before)) throw new ForbiddenError('Chỉ admin hoặc người báo sự cố được xoá')
+    await setContactLinks(tx as unknown as DB, ctx, { entityType: 'incident', entityId: id, contactIds: [] })
+    await tx.delete(incidents).where(eq(incidents.id, id))
+    await recordAudit(tx, ctx, {
+      action: 'delete',
+      entity: 'incident',
+      entityId: id,
+      facilityId: before.facilityId,
+      summary: `Xoá sự cố: ${before.title}`,
+      before,
+    })
+  })
+}
+
 /** Chuyển `done` có `charge_to_tenant` và chi phí → phí phạt chưa tính cho hợp đồng đang ở phòng (chạy lại không tạo trùng). */
 export async function setIncidentStatus(
   db: DB,
@@ -221,7 +528,7 @@ export async function incidentsForAsset(db: Pick<DB, 'select'>, assetId: string)
 }
 /** Người có nhóm quyền `incidents` tại cơ sở — để chọn người xử lý. */
 export async function listAssignees(db: DB, ctx: AccessContext, facilityId: string) {
-  assertCan(ctx, 'incidents', facilityId)
+  assertCanView(ctx, 'incidents', facilityId)
   const rows = await db
     .select({ id: userProfiles.id, name: userProfiles.fullName })
     .from(userProfiles)
@@ -236,8 +543,130 @@ export async function listAssignees(db: DB, ctx: AccessContext, facilityId: stri
     )
   return rows
 }
-registerOwnerResolver('incident_photo', async (db, id) => {
-  const [row] = await db.select({ f: incidents.facilityId }).from(incidents).where(eq(incidents.id, id))
-  if (!row) throw new NotFoundError()
-  return { facilityId: row.f }
+export function registerIncidentFileOwner() {
+  registerOwnerResolver('incident_photo', async (db, id) => {
+    const [row] = await db.select({ f: incidents.facilityId }).from(incidents).where(eq(incidents.id, id))
+    if (!row) throw new NotFoundError()
+    return { facilityId: row.f }
+  })
+}
+
+registerContactEntityResolver('incident', async (db, ids, ctx) => {
+  const rows = await db
+    .select({
+      id: incidents.id,
+      title: incidents.title,
+      createdAt: incidents.createdAt,
+      facilityId: incidents.facilityId,
+    })
+    .from(incidents)
+    .where(inArray(incidents.id, ids))
+  return new Map(
+    rows
+      .filter((r) => canView(ctx, 'incidents', r.facilityId))
+      .map((r) => [r.id, { title: r.title, sub: r.createdAt.toISOString().slice(0, 10), href: `/incidents/${r.id}` }]),
+  )
 })
+
+/**
+ * Gợi ý ai nên xử lý sự cố, dựa trên các sự cố đã xong có nội dung giống (tiêu đề, mô tả).
+ * Chỉ xét sự cố trong phạm vi cơ sở của người dùng; người xử lý là nhân viên hoặc liên hệ đã gắn.
+ */
+export async function suggestIncidentHandlers(
+  db: DB,
+  ctx: AccessContext,
+  input: { title: string; description?: string },
+): Promise<HandlerSuggestion[]> {
+  assertCanView(ctx, 'incidents')
+  const title = (input.title ?? '').slice(0, 300)
+  if (title.trim().length < 3) return []
+  const scope = facilityScope(ctx)
+  if (scope !== 'all' && scope.length === 0) return []
+  const rows = await db
+    .select({
+      id: incidents.id,
+      title: incidents.title,
+      description: incidents.description,
+      assigneeId: incidents.assigneeId,
+      assigneeName: userProfiles.fullName,
+    })
+    .from(incidents)
+    .leftJoin(userProfiles, eq(userProfiles.id, incidents.assigneeId))
+    .where(and(eq(incidents.status, 'done'), scope === 'all' ? undefined : inArray(incidents.facilityId, scope)))
+    .orderBy(desc(incidents.createdAt))
+    .limit(500)
+  const contactsByIncident = canView(ctx, 'contacts')
+    ? await listContactLinks(
+        db,
+        'incident',
+        rows.map((r) => r.id),
+      )
+    : new Map<string, ContactChipData[]>()
+  const history: PastHandledIncident[] = rows.map((r) => ({
+    id: r.id,
+    title: r.title,
+    description: r.description,
+    handlers: [
+      ...(r.assigneeId && r.assigneeName ? [{ kind: 'staff' as const, id: r.assigneeId, name: r.assigneeName }] : []),
+      ...(contactsByIncident.get(r.id) ?? []).map((c) => ({ kind: 'contact' as const, id: c.id, name: c.name })),
+    ],
+  }))
+  return suggestHandlers({ title, description: (input.description ?? '').slice(0, 2000) }, history)
+}
+
+/** Dữ liệu cho popup "Nhận xử lý": người xử lý hiện có, nhân viên và liên hệ có thể chọn. */
+export async function getIncidentHandlerOptions(db: DB, ctx: AccessContext, id: string) {
+  const row = await load(db, ctx, id)
+  const contactIds = ((await listContactLinks(db, 'incident', [id])).get(id) ?? []).map((c) => c.id)
+  return {
+    id: row.id,
+    title: row.title,
+    description: row.description,
+    facilityId: row.facilityId,
+    status: row.status,
+    hasHandler: !!row.assigneeId || contactIds.length > 0,
+    assignees: await listAssignees(db, ctx, row.facilityId).catch(() => []),
+    contactOptions: can(ctx, 'contacts')
+      ? (await listContacts(db, ctx, {})).map((c) => ({ id: c.id, name: c.name, phone: c.phone, group: c.group }))
+      : [],
+    currentUserId: ctx.userId,
+  }
+}
+
+const acceptSchema = z.object({
+  assigneeId: z.uuid().nullable().optional(),
+  contactIds: z.array(z.uuid()).max(20, 'Tối đa 20 liên hệ').default([]),
+})
+
+/** Nhận xử lý: ghi người xử lý (nhân viên hoặc bên ngoài) và chuyển sự cố mới sang đang xử lý. */
+export async function acceptIncident(db: DB, ctx: AccessContext, id: string, input: unknown): Promise<Incident> {
+  const data = parse(acceptSchema, input)
+  if (!data.assigneeId && data.contactIds.length === 0)
+    throw new ValidationError('Chọn người xử lý', { assigneeId: 'Chọn người xử lý' })
+  return db.transaction(async (tx) => {
+    const before = await load(tx as unknown as DB, ctx, id)
+    if (before.status !== 'new') throw new ValidationError('Sự cố không còn ở trạng thái mới')
+    await assigneeOk(tx, before.facilityId, data.assigneeId)
+    const [row] = await tx
+      .update(incidents)
+      .set({ assigneeId: data.assigneeId ?? null, status: 'in_progress', updatedAt: new Date() })
+      .where(eq(incidents.id, id))
+      .returning()
+    await setContactLinks(tx as unknown as DB, ctx, {
+      entityType: 'incident',
+      entityId: id,
+      contactIds: data.contactIds,
+      role: 'Người xử lý',
+    })
+    await recordAudit(tx, ctx, {
+      action: 'update',
+      entity: 'incident',
+      entityId: id,
+      facilityId: before.facilityId,
+      summary: `Nhận xử lý sự cố "${row.title}"`,
+      before: { status: before.status, assigneeId: before.assigneeId },
+      after: { status: row.status, assigneeId: row.assigneeId, contactIds: data.contactIds },
+    })
+    return row
+  })
+}

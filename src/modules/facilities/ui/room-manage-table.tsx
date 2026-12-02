@@ -117,7 +117,6 @@ export function RoomManageTable({
                     aria-label="Chọn tất cả phòng"
                     checked={allSelected}
                     onChange={toggleAll}
-                    className="size-4 accent-primary"
                   />
                 </th>
               )}
@@ -156,7 +155,6 @@ export function RoomManageTable({
                           aria-label={`Chọn phòng ${r.code}`}
                           checked={isChecked}
                           onChange={() => toggle(r.id)}
-                          className="size-4 accent-primary"
                         />
                       )}
                     </td>

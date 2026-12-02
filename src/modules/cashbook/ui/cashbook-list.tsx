@@ -2,15 +2,22 @@
 
 import { useRouter } from 'next/navigation'
 import { useMemo, useState } from 'react'
-import { Pencil, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { MonthField } from '@/components/month-field'
 import { FacilityFilter } from '@/components/list/facility-filter'
+import { RoomFilter, roomIdLookup } from '@/components/list/room-filter'
 import { PageHeader } from '@/components/list/page-header'
 import { Pager } from '@/components/list/pager'
 import { ParamChips } from '@/components/list/param-chips'
-import { useFacilitySelection, useListParam, usePager } from '@/components/list/use-list-params'
+import {
+  matchesPlace,
+  useFacilitySelection,
+  useListParam,
+  usePager,
+  useRoomSelection,
+} from '@/components/list/use-list-params'
+import { RowDeleteButton, RowEditButton } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { summarize, type LedgerRow } from '@/domain/cashbook'
@@ -62,6 +69,8 @@ export function CashbookList({
   leases,
   expenses,
   month,
+  deleteExpenseFacilityIds,
+  deleteDepositFacilityIds,
 }: {
   rows: LedgerRow[]
   depositHeld: number
@@ -71,11 +80,18 @@ export function CashbookList({
   /** Chi tiết khoản chi theo id, để mở popup sửa. */
   expenses: Record<string, ExpenseDetail>
   month: string
+  /** Cơ sở có quyền Xoá Thu chi (xoá khoản chi). */
+  deleteExpenseFacilityIds: string[]
+  /** Cơ sở có quyền Xoá Hoá đơn (xoá dòng sổ cọc). */
+  deleteDepositFacilityIds: string[]
 }) {
   const router = useRouter()
   const kind = useListParam('loai') ?? 'all'
   const allowed = useMemo(() => facilities.map((f) => f.id), [facilities])
   const selected = useFacilitySelection(allowed)
+  const roomIds = useMemo(() => rooms.map((r) => r.id), [rooms])
+  const selectedRooms = useRoomSelection(roomIds)
+  const roomOf = useMemo(() => roomIdLookup(rooms), [rooms])
   const [q, setQ] = useState('')
   const [dialog, setDialog] = useState<null | 'expense' | 'rent' | 'deposit'>(null)
   const [editing, setEditing] = useState<ExpenseDetail | null>(null)
@@ -84,8 +100,11 @@ export function CashbookList({
   const names = useMemo(() => Object.fromEntries(facilities.map((f) => [f.id, f.name])), [facilities])
 
   const scoped = useMemo(
-    () => rows.filter((r) => selected.length === 0 || selected.includes(r.facilityId)),
-    [rows, selected],
+    () =>
+      rows.filter((r) =>
+        matchesPlace(selected, selectedRooms, { facilityId: r.facilityId, roomId: roomOf(r.facilityId, r.roomCode) }),
+      ),
+    [rows, selected, selectedRooms, roomOf],
   )
   const text = q.trim().toLowerCase()
   const filtered = useMemo(
@@ -98,7 +117,11 @@ export function CashbookList({
     [scoped, kind, text],
   )
   const { income, expense, net } = summarize(filtered)
-  const { pageRows, pager } = usePager(filtered, 'cashbook', `${kind}|${month}|${text}|${selected.join(',')}`)
+  const { pageRows, pager } = usePager(
+    filtered,
+    'cashbook',
+    `${kind}|${month}|${text}|${selected.join(',')}|${selectedRooms.join(',')}`,
+  )
 
   const remove = async (row: LedgerRow) => {
     const r = row.source === 'deposit' ? await deleteDepositEntryAction(row.id) : await deleteExpenseAction(row.id)
@@ -113,49 +136,24 @@ export function CashbookList({
   const actions = (r: LedgerRow) =>
     r.source === 'wallet' ? null : r.source === 'expense' ? (
       <div className="flex justify-end gap-1">
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Sửa khoản chi"
-          title="Sửa"
-          onClick={() => setEditing(expenses[r.id] ?? null)}
-        >
-          <Pencil className="size-4" />
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Xoá khoản chi"
-          title="Xoá"
-          onClick={() => setRemoving(r)}
-        >
-          <Trash2 className="size-4" />
-        </Button>
+        <RowEditButton label="Sửa khoản chi" onClick={() => setEditing(expenses[r.id] ?? null)} />
+        {deleteExpenseFacilityIds.includes(r.facilityId) && (
+          <RowDeleteButton label="Xoá khoản chi" onClick={() => setRemoving(r)} />
+        )}
       </div>
     ) : (
       <div className="flex justify-end gap-1">
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label={r.source === 'payment' ? 'Sửa khoản thu' : 'Sửa khoản cọc'}
-          title="Sửa"
+        <RowEditButton
+          label={r.source === 'payment' ? 'Sửa khoản thu' : 'Sửa khoản cọc'}
           onClick={() => setEditingEntry(r)}
-        >
-          <Pencil className="size-4" />
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label={r.source === 'payment' ? 'Xoá khoản thu' : 'Xoá khoản cọc'}
-          title="Xoá"
-          onClick={() => setRemoving(r)}
-        >
-          <Trash2 className="size-4" />
-        </Button>
+        />
+        {/* Gỡ khoản thu luôn được (chuyển vào ví, trả lại khách); riêng "nhập nhầm" popup tự kiểm quyền Xoá. */}
+        {(r.source === 'payment' || deleteDepositFacilityIds.includes(r.facilityId)) && (
+          <RowDeleteButton
+            label={r.source === 'payment' ? 'Xoá khoản thu' : 'Xoá khoản cọc'}
+            onClick={() => setRemoving(r)}
+          />
+        )}
       </div>
     )
   const amountCell = (r: LedgerRow) => (
@@ -221,7 +219,8 @@ export function CashbookList({
             className="h-9 w-full sm:w-64"
           />
           <div className="flex flex-wrap items-center gap-2">
-            <FacilityFilter facilities={facilities} align="right" />
+            <FacilityFilter rooms={rooms} facilities={facilities} align="right" />
+            <RoomFilter rooms={rooms} facilities={facilities} align="right" />
             <MonthField
               ariaLabel="Tháng"
               value={month === 'all' ? '' : month}
@@ -249,7 +248,7 @@ export function CashbookList({
               <th className="p-3 font-medium">Bên liên quan</th>
               <th className="p-3 font-medium">Ghi chú</th>
               <th className="p-3 text-right font-medium">Số tiền</th>
-              <th className="p-3">
+              <th className="sticky right-0 bg-card p-3">
                 <span className="sr-only">Thao tác</span>
               </th>
             </tr>
@@ -281,7 +280,7 @@ export function CashbookList({
                   {r.note || '—'}
                 </td>
                 <td className="p-3 text-right whitespace-nowrap">{amountCell(r)}</td>
-                <td className="p-3 whitespace-nowrap">{actions(r)}</td>
+                <td className="sticky right-0 bg-card p-3 whitespace-nowrap">{actions(r)}</td>
               </tr>
             ))}
             {filtered.length === 0 && (

@@ -3,6 +3,9 @@
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { AlertTriangle, CalendarPlus, ChevronLeft, ChevronRight, Plus } from 'lucide-react'
+import { FacilityFilter } from '@/components/list/facility-filter'
+import { RoomFilter } from '@/components/list/room-filter'
+import { matchesPlace, useFacilitySelection, useRoomSelection } from '@/components/list/use-list-params'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -27,6 +30,7 @@ export function HousekeepingPage({
   rooms,
   activeStays,
   canClean,
+  deleteFacilityIds,
 }: {
   month: string
   initialTab: 'calendar' | 'tomorrow'
@@ -39,6 +43,7 @@ export function HousekeepingPage({
   assignees?: { id: string; fullName: string }[]
   activeStays: ActiveStayForHousekeeping[]
   canClean: boolean
+  deleteFacilityIds: string[]
 }) {
   const router = useRouter()
   const { error, run } = useRun()
@@ -62,7 +67,11 @@ export function HousekeepingPage({
     [tasks, activeOptimistic],
   )
 
-  const [facilityId, setFacilityId] = useState('all')
+  // Bộ lọc toà, phòng dùng chung cho cả hai tab (tham số URL toa, phong)
+  const facilityOptions = useMemo(() => facilities.map((f) => ({ id: f.id, name: f.name })), [facilities])
+  const selectedToa = useFacilitySelection(useMemo(() => facilities.map((f) => f.id), [facilities]))
+  const selectedPhong = useRoomSelection(useMemo(() => rooms.map((r) => r.id), [rooms]))
+  const facilityId = selectedToa.length === 1 ? selectedToa[0] : 'all'
   const [status, setStatus] = useState<'all' | HousekeepingStatus>('all')
   const [selectedTask, setSelectedTask] = useState<HousekeepingTaskItem | null>(null)
   const [manualOpen, setManualOpen] = useState(false)
@@ -71,15 +80,17 @@ export function HousekeepingPage({
 
   const filteredTasks = useMemo(() => {
     return localTasks.filter((t) => {
-      if (facilityId !== 'all' && t.facilityId !== facilityId) return false
+      if (!matchesPlace(selectedToa, selectedPhong, { facilityId: t.facilityId, roomId: t.roomId })) return false
       if (status !== 'all' && t.status !== status) return false
       return true
     })
-  }, [localTasks, facilityId, status])
+  }, [localTasks, selectedToa, selectedPhong, status])
 
   const filteredTomorrow = useMemo(() => {
-    return tomorrowItems.filter((t) => facilityId === 'all' || t.facilityId === facilityId)
-  }, [tomorrowItems, facilityId])
+    return tomorrowItems.filter((t) =>
+      matchesPlace(selectedToa, selectedPhong, { facilityId: t.facilityId, roomId: t.roomId }),
+    )
+  }, [tomorrowItems, selectedToa, selectedPhong])
 
   const staleCount = useMemo(
     () => filteredTasks.filter((t) => Boolean(t.staleRoomChangeWarning)).length,
@@ -150,6 +161,11 @@ export function HousekeepingPage({
 
       <Msg error={error} ok={null} />
 
+      <div className="flex flex-wrap items-center gap-2">
+        <FacilityFilter rooms={rooms} facilities={facilityOptions} />
+        <RoomFilter rooms={rooms} facilities={facilityOptions} />
+      </div>
+
       <Tabs value={tab} onValueChange={(v) => setTab(v as 'calendar' | 'tomorrow')}>
         <TabsList>
           <TabsTrigger value="calendar">Lịch dọn (Theo tháng)</TabsTrigger>
@@ -159,27 +175,6 @@ export function HousekeepingPage({
         <TabsContent value="calendar" className="space-y-4 pt-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
-              <Select
-                value={facilityId}
-                items={[
-                  { value: 'all', label: 'Tất cả cơ sở' },
-                  ...facilities.map((f) => ({ value: f.id, label: f.name })),
-                ]}
-                onValueChange={(v) => setFacilityId(v ?? 'all')}
-              >
-                <SelectTrigger className="h-9 w-44">
-                  <SelectValue placeholder="Tất cả cơ sở" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Tất cả cơ sở</SelectItem>
-                  {facilities.map((f) => (
-                    <SelectItem key={f.id} value={f.id}>
-                      {f.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-
               <Select
                 value={status}
                 items={[
@@ -262,29 +257,6 @@ export function HousekeepingPage({
         </TabsContent>
 
         <TabsContent value="tomorrow" className="space-y-4 pt-2">
-          <div className="flex items-center gap-2">
-            <Select
-              value={facilityId}
-              items={[
-                { value: 'all', label: 'Tất cả cơ sở' },
-                ...facilities.map((f) => ({ value: f.id, label: f.name })),
-              ]}
-              onValueChange={(v) => setFacilityId(v ?? 'all')}
-            >
-              <SelectTrigger className="h-9 w-48">
-                <SelectValue placeholder="Tất cả cơ sở" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Tất cả cơ sở</SelectItem>
-                {facilities.map((f) => (
-                  <SelectItem key={f.id} value={f.id}>
-                    {f.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
           <TomorrowTab date={tomorrowDate} items={filteredTomorrow} canClean={canClean} />
         </TabsContent>
       </Tabs>
@@ -297,6 +269,7 @@ export function HousekeepingPage({
           if (!o) setSelectedTask(null)
         }}
         canClean={canClean}
+        deleteFacilityIds={deleteFacilityIds}
       />
 
       <ManualTaskDialog

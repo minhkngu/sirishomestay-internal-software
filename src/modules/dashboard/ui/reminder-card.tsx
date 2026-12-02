@@ -14,7 +14,7 @@ export function ReminderCard({
   children: ReactNode
 }) {
   return (
-    <section className="flex flex-col justify-between rounded-2xl border border-border/80 bg-card p-5">
+    <section className="flex min-w-0 flex-col justify-between rounded-2xl border border-border/80 bg-card p-5">
       <div>
         <div className="mb-4 flex items-center justify-between gap-2 border-b border-border/60 pb-3">
           <div className="flex items-center gap-2">

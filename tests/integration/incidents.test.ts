@@ -1,3 +1,4 @@
+import '@/modules/registrations'
 import { eq } from 'drizzle-orm'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { assets, facilities, leases, oneOffCharges, rooms, tenants } from '@/db'
@@ -9,6 +10,8 @@ import {
   createIncident,
   incidentsForAsset,
   listIncidents,
+  listIncidentLinks,
+  getIncidentPeek,
   setIncidentStatus,
   updateIncident,
 } from '@/modules/leasing/server/incidents/service'
@@ -59,6 +62,16 @@ describe('sự cố và sửa chữa', () => {
       .returning()
     assetId = a.id
   })
+  it('người chỉ xem đọc được liên kết và popup sự cố trong phạm vi', async () => {
+    const inc = await createIncident(db, context(['incidents'], facilityId), { roomId, title: 'Hỏng đèn' })
+    const viewer = context(['incidents_view'], facilityId)
+    await expect(listIncidentLinks(db, viewer, inc.id)).resolves.toEqual([])
+    await expect(getIncidentPeek(db, viewer, inc.id)).resolves.toMatchObject({ canEdit: false, canDelete: false })
+    await expect(listIncidentLinks(db, context(['incidents_view'], crypto.randomUUID()), inc.id)).rejects.toThrow(
+      NotFoundError,
+    )
+  })
+
   it('xong + do khách + có chi phí → phí phạt chưa tính trên hợp đồng; chuyển xong lần nữa không tạo trùng', async () => {
     const ctx = context(['incidents'], facilityId)
     const inc = await createIncident(db, ctx, { roomId, title: 'Hỏng khoá', cost: 350000, chargeToTenant: true })

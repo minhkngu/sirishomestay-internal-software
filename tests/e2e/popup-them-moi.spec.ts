@@ -70,7 +70,10 @@ test.describe('thao tác thêm mới hiện popup, không tải trang mới', ()
     const title = `Sự cố thử ${Date.now()}`
     await page.getByLabel('Tiêu đề').fill(title)
     await page.getByRole('dialog').getByRole('button', { name: 'Báo sự cố' }).click()
-    await expect(page.getByRole('heading', { name: title })).toBeVisible()
+    // Báo xong đóng popup và ở lại trang phòng, sự cố mới hiện trong danh sách của phòng
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(page).toHaveURL(/\/rooms\//)
+    await expect(page.getByText(title)).toBeVisible()
   })
 
   test('Thêm phòng hiện popup, tạo xong đóng popup và ô phòng mới hiện ở danh sách', async ({ page }) => {

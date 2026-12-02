@@ -8,13 +8,16 @@ import { toActionResult } from '@/lib/action-result'
 import { getAccessContext } from '@/modules/platform'
 import {
   applyGuestCredit,
+  createGuestCredit,
+  updateGuestCredit,
+  deleteGuestCredit,
+  deleteGuestCreditUsage,
+} from './guest-credits'
+import {
   collectBoxCash,
   createCashCategory,
   createCashTransaction,
-  createGuestCredit,
   deleteCashTransaction,
-  deleteGuestCredit,
-  deleteGuestCreditUsage,
   reimburseStaffAdvance,
   returnCashChange,
   undoReimburseStaffAdvance,
@@ -145,5 +148,14 @@ export async function deleteGuestCreditAction(creditId: string) {
   return toActionResult(async () => {
     await deleteGuestCredit(db, ctx, creditId)
     revalidatePath('/short-term-cash')
+  })
+}
+
+export async function updateGuestCreditAction(creditId: string, input: unknown) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    const res = await updateGuestCredit(db, ctx, creditId, input)
+    revalidatePath('/short-term-cash')
+    return res
   })
 }

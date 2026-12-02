@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation'
 import { db } from '@/db/client'
-import { can } from '@/domain/access'
+import { can, canDelete, canView } from '@/domain/access'
 import { todayVN } from '@/domain/dates'
 import { listFacilities, listRooms } from '@/modules/facilities'
 import { getAccessContext } from '@/modules/platform'
@@ -13,7 +13,7 @@ export default async function HousekeepingRoutePage({
   searchParams: Promise<{ month?: string; tab?: string }>
 }) {
   const ctx = await getAccessContext()
-  if (!can(ctx, 'housekeeping') && !can(ctx, 'short_term_guests')) {
+  if (!canView(ctx, 'housekeeping') && !canView(ctx, 'short_term_guests')) {
     notFound()
   }
 
@@ -42,6 +42,7 @@ export default async function HousekeepingRoutePage({
       assignees={monthData.assignees.map((a) => ({ id: a.id, fullName: a.fullName }))}
       activeStays={activeStays}
       canClean={can(ctx, 'housekeeping')}
+      deleteFacilityIds={facilities.filter((f) => canDelete(ctx, 'housekeeping', f.id)).map((f) => f.id)}
     />
   )
 }

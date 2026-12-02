@@ -2,11 +2,11 @@
 
 import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
-import { Pencil, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { PopupLink } from '@/components/popup-link'
 import { StatusDot } from '@/components/list/status-dot'
+import { RowActions, RowDeleteButton, RowEditButton } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { HoverTip } from '@/components/ui/tooltip'
@@ -25,12 +25,18 @@ export function TenantTable({
   visaWarningDays = 30,
   roomsByTenant = {},
   depositsByTenant = {},
+  deleteFacilityIds,
+  canDeleteGlobal,
 }: {
   tenants: Tenant[]
   facilityNames?: Record<string, string>
   visaWarningDays?: number
   roomsByTenant?: Record<string, TenantRoom[]>
   depositsByTenant?: Record<string, TenantRoom[]>
+  /** Cơ sở có quyền Xoá Khách thuê. */
+  deleteFacilityIds: string[]
+  /** Quyền Xoá cho khách chưa gắn cơ sở nào. */
+  canDeleteGlobal: boolean
 }) {
   const router = useRouter()
   const today = todayVN()
@@ -40,7 +46,13 @@ export function TenantTable({
   const [pending, start] = useTransition()
   const headerCheckboxRef = useRef<HTMLInputElement>(null)
 
-  const pageIds = useMemo(() => tenants.map((t) => t.id), [tenants])
+  const mayDelete = (t: Tenant) => (t.homeFacilityId ? deleteFacilityIds.includes(t.homeFacilityId) : canDeleteGlobal)
+  // Ô chọn chỉ dùng để xoá hàng loạt nên chỉ hiện ở khách mà người dùng được xoá
+  const pageIds = useMemo(
+    () => tenants.filter(mayDelete).map((t) => t.id),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [tenants, deleteFacilityIds, canDeleteGlobal],
+  )
   const selectedIds = useMemo(() => {
     const idSet = new Set(pageIds)
     return checked.filter((id) => idSet.has(id))
@@ -77,17 +89,15 @@ export function TenantTable({
           <thead className="border-b border-border/70 text-left">
             <tr>
               <th className="w-10 p-3">
-                <input
-                  ref={headerCheckboxRef}
-                  type="checkbox"
-                  aria-label="Chọn tất cả khách"
-                  checked={allSelected}
-                  onChange={toggleAll}
-                  className="size-4 accent-primary"
-                />
-              </th>
-              <th className="px-3 py-2.5 text-left text-[13px] font-medium text-muted-foreground whitespace-nowrap">
-                Thao tác
+                {pageIds.length > 0 && (
+                  <input
+                    ref={headerCheckboxRef}
+                    type="checkbox"
+                    aria-label="Chọn tất cả khách"
+                    checked={allSelected}
+                    onChange={toggleAll}
+                  />
+                )}
               </th>
               <th className="px-3 py-2.5 text-[13px] font-medium text-muted-foreground">Tên</th>
               <th className="px-3 py-2.5 text-[13px] font-medium text-muted-foreground whitespace-nowrap">Loại</th>
@@ -99,6 +109,7 @@ export function TenantTable({
                 Phòng / Toà
               </th>
               <th className="px-3 py-2.5 text-[13px] font-medium text-muted-foreground whitespace-nowrap">Visa</th>
+              <th className="sticky right-0 w-24 bg-card px-3 py-2.5" />
             </tr>
           </thead>
           <tbody className="divide-y divide-border/50">
@@ -108,39 +119,14 @@ export function TenantTable({
               return (
                 <tr key={t.id} className={cn('transition-colors hover:bg-muted/30', isChecked && 'bg-primary/5')}>
                   <td className="p-3">
-                    <input
-                      type="checkbox"
-                      aria-label={`Chọn khách ${name}`}
-                      checked={isChecked}
-                      onChange={() => toggle(t.id)}
-                      className="size-4 accent-primary"
-                    />
-                  </td>
-                  <td className="p-3 text-left whitespace-nowrap">
-                    <div className="inline-flex items-center justify-start gap-0.5">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-xs"
-                        disabled={pending}
-                        aria-label={`Chỉnh nhanh khách ${name}`}
-                        className="text-muted-foreground hover:text-foreground"
-                        onClick={() => setEditing(t)}
-                      >
-                        <Pencil className="size-3.5" />
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-xs"
-                        disabled={pending}
-                        aria-label={`Xoá khách ${name}`}
-                        className="text-muted-foreground hover:text-destructive"
-                        onClick={() => setAskTarget({ ids: [t.id], label: `khách ${name}` })}
-                      >
-                        <Trash2 className="size-3.5" />
-                      </Button>
-                    </div>
+                    {mayDelete(t) && (
+                      <input
+                        type="checkbox"
+                        aria-label={`Chọn khách ${name}`}
+                        checked={isChecked}
+                        onChange={() => toggle(t.id)}
+                      />
+                    )}
                   </td>
                   <td className="p-3 whitespace-nowrap">
                     <PopupLink
@@ -172,6 +158,18 @@ export function TenantTable({
                     ) : (
                       '—'
                     )}
+                  </td>
+                  <td className="sticky right-0 bg-card p-3 whitespace-nowrap">
+                    <RowActions>
+                      <RowEditButton label={`Sửa khách ${name}`} disabled={pending} onClick={() => setEditing(t)} />
+                      {mayDelete(t) && (
+                        <RowDeleteButton
+                          label={`Xoá khách ${name}`}
+                          disabled={pending}
+                          onClick={() => setAskTarget({ ids: [t.id], label: `khách ${name}` })}
+                        />
+                      )}
+                    </RowActions>
                   </td>
                 </tr>
               )

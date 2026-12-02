@@ -16,9 +16,14 @@ import {
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { AlertTriangle, CheckCircle2, Plus, StickyNote, XCircle } from 'lucide-react'
-import { todayVN } from '@/domain/dates'
+import { formatDateVN, todayVN } from '@/domain/dates'
 import { cn } from '@/lib/utils'
-import { HOUSEKEEPING_STATUS_LABELS, type HousekeepingStatus } from '../../domain/constants'
+import {
+  CONTACT_CHANNEL_LABELS,
+  HOUSEKEEPING_STATUS_LABELS,
+  type ContactChannel,
+  type HousekeepingStatus,
+} from '../../domain/constants'
 import type { HousekeepingTaskItem } from '../../index'
 
 const WEEKDAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']
@@ -39,6 +44,26 @@ const FACILITY_COLORS = [
   'bg-cyan-100 text-cyan-800 border-cyan-200',
   'bg-lime-100 text-lime-800 border-lime-200',
 ]
+
+/** Màu cả thẻ theo toà (cùng thứ tự với FACILITY_COLORS). */
+const FACILITY_CARDS = [
+  'border-sky-300 bg-sky-50 text-sky-950',
+  'border-violet-300 bg-violet-50 text-violet-950',
+  'border-teal-300 bg-teal-50 text-teal-950',
+  'border-orange-300 bg-orange-50 text-orange-950',
+  'border-pink-300 bg-pink-50 text-pink-950',
+  'border-indigo-300 bg-indigo-50 text-indigo-950',
+  'border-cyan-300 bg-cyan-50 text-cyan-950',
+  'border-lime-300 bg-lime-50 text-lime-950',
+]
+
+/** Thẻ lượt dọn: màu theo toà; đã dọn thì mờ đi kèm dấu tick, từ chối thì xám. */
+function cardStyle(status: HousekeepingStatus, facilityColor: string): string {
+  if (status === 'declined') return STATUS_STYLE.declined
+  const base = FACILITY_CARDS[Math.max(0, FACILITY_COLORS.indexOf(facilityColor))]
+  // Đã dọn: giữ nguyên màu toà, thêm vạch xanh lá bên trái và tick để nhận ra ngay
+  return status === 'done' ? `${base} border-l-4 border-l-emerald-600` : base
+}
 
 function buildMonthGrid(month: string): { date: string; inMonth: boolean }[] {
   const [y, m] = month.split('-').map(Number)
@@ -76,8 +101,53 @@ function TaskCardBody({ task, facilityColor }: { task: HousekeepingTaskItem; fac
         </span>
       )}
       {task.note && <StickyNote className="size-3 shrink-0 opacity-70" aria-label="Có ghi chú" />}
-      {task.status === 'done' && <CheckCircle2 className="size-3.5 shrink-0 text-emerald-600" />}
+      {task.status === 'done' && <CheckCircle2 className="size-4 shrink-0 text-emerald-700" />}
       {task.status === 'declined' && <XCircle className="size-3.5 shrink-0 text-slate-500" />}
+    </div>
+  )
+}
+
+/** Mọi thông tin của lượt dọn hiện khi rê chuột vào thẻ, để khỏi mở chi tiết mới biết. */
+function TaskHoverDetails({ task }: { task: HousekeepingTaskItem }) {
+  const rows: [string, string][] = [
+    ['Toà', task.facilityName],
+    ['Phòng', `P.${task.roomCode}`],
+    ['Ngày dọn', formatDateVN(task.scheduledDate)],
+    ['Trạng thái', HOUSEKEEPING_STATUS_LABELS[task.status]],
+    ['Nguồn', task.source === 'auto' ? 'Tự động theo lượt ở' : 'Thêm tay'],
+  ]
+  if (task.guestName) rows.push(['Khách', task.guestName])
+  if (task.contactChannel)
+    rows.push([
+      'Liên hệ',
+      `${CONTACT_CHANNEL_LABELS[task.contactChannel as ContactChannel] ?? task.contactChannel}${task.contactHandle ? `: ${task.contactHandle}` : ''}`,
+    ])
+  if (task.assignedName) rows.push(['Người dọn', task.assignedName])
+  rows.push(['Báo khách', task.guestNotifiedAt ? 'Đã báo' : 'Chưa báo'])
+  return (
+    <div
+      role="tooltip"
+      className="pointer-events-none invisible absolute bottom-full left-0 z-50 mb-2 w-max max-w-72 space-y-1.5 rounded-xl border border-border bg-white px-3 py-2.5 text-xs leading-snug text-neutral-900 opacity-0 shadow-xl ring-1 ring-black/5 transition-opacity group-hover:visible group-hover:opacity-100 dark:bg-neutral-900 dark:text-neutral-50"
+    >
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+        {rows.map(([k, v]) => (
+          <div key={k} className="contents">
+            <dt className="text-neutral-500 dark:text-neutral-400">{k}</dt>
+            <dd className="font-semibold break-words">{v}</dd>
+          </div>
+        ))}
+      </dl>
+      {task.staleRoomChangeWarning && (
+        <p className="font-medium text-rose-600">
+          Khách đã đổi sang P.{task.staleRoomChangeWarning.newRoomCode}, lượt dọn này có thể thừa.
+        </p>
+      )}
+      {task.note && (
+        <div className="border-t border-border/70 pt-1">
+          <p className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">Ghi chú</p>
+          <p className="whitespace-pre-wrap">{task.note}</p>
+        </div>
+      )}
     </div>
   )
 }
@@ -110,23 +180,14 @@ function SortableTaskCard({
       style={style}
       {...(canDrag ? { ...attributes, ...listeners } : {})}
       onClick={onClick}
-      title={task.note ? `Ghi chú: ${task.note}` : undefined}
       className={cn(
         'group relative cursor-pointer rounded-md border px-1.5 py-1 text-left text-[11px] transition hover:ring-1 hover:ring-primary/40',
-        STATUS_STYLE[task.status],
+        cardStyle(task.status, facilityColor),
         isDragging && 'opacity-30',
       )}
     >
       <TaskCardBody task={task} facilityColor={facilityColor} />
-      {task.note && !isDragging && (
-        <div
-          role="tooltip"
-          className="pointer-events-none invisible absolute bottom-full left-0 z-40 mb-1.5 w-max max-w-60 rounded-lg border border-border bg-popover px-2.5 py-1.5 text-[11px] leading-snug whitespace-pre-wrap text-popover-foreground opacity-0 shadow-sm transition-opacity group-hover:visible group-hover:opacity-100"
-        >
-          <p className="mb-0.5 text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">Ghi chú</p>
-          <p>{task.note}</p>
-        </div>
-      )}
+      {!isDragging && <TaskHoverDetails task={task} />}
     </div>
   )
 }
@@ -245,7 +306,13 @@ export function MonthCalendar({
       map.set(t.scheduledDate, list)
     }
     for (const list of map.values()) {
-      list.sort((a, b) => a.sortOrder - b.sortOrder || a.roomCode.localeCompare(b.roomCode))
+      // Mặc định nhóm theo toà; trong cùng toà theo thứ tự kéo thả (sortOrder) rồi mã phòng
+      list.sort(
+        (a, b) =>
+          a.facilityName.localeCompare(b.facilityName, 'vi') ||
+          a.sortOrder - b.sortOrder ||
+          a.roomCode.localeCompare(b.roomCode, 'vi', { numeric: true }),
+      )
     }
     return map
   }, [tasks])
@@ -343,7 +410,7 @@ export function MonthCalendar({
               <div
                 className={cn(
                   'w-40 rounded-md border px-1.5 py-1 text-left text-[11px] shadow-lg',
-                  STATUS_STYLE[activeTask.status],
+                  cardStyle(activeTask.status, facilityColors.get(activeTask.facilityId) ?? FACILITY_COLORS[0]),
                 )}
               >
                 <TaskCardBody
@@ -412,7 +479,10 @@ export function MonthCalendar({
                 key={t.id}
                 type="button"
                 onClick={() => onSelectTask(t)}
-                className={cn('w-full rounded-xl border p-3 text-left text-sm', STATUS_STYLE[t.status])}
+                className={cn(
+                  'w-full rounded-xl border p-3 text-left text-sm',
+                  cardStyle(t.status, facilityColors.get(t.facilityId) ?? FACILITY_COLORS[0]),
+                )}
               >
                 <div className="flex items-center justify-between font-semibold">
                   <span>

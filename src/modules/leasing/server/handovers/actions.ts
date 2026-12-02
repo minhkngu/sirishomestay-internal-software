@@ -11,6 +11,7 @@ import { toActionResult } from '@/lib/action-result'
 import { getAccessContext, getStorage } from '@/modules/platform'
 import {
   completeHandover,
+  deleteHandover,
   exportHandover,
   saveHandover,
   startHandover,
@@ -56,4 +57,13 @@ export async function completeHandoverAction(id: string) {
 export async function exportHandoverAction(id: string, templateId?: string) {
   const ctx = await getAccessContext()
   return toActionResult(() => exportHandover(db, ctx, getStorage(), id, templateId))
+}
+
+export async function deleteHandoverAction(id: string) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    await deleteHandover(db, ctx, getStorage(), id)
+    revalidatePath('/contracts', 'layout')
+    return {}
+  })
 }

@@ -106,7 +106,7 @@ export async function previewTemplateAction(input: {
 }) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
-    assertCan(ctx, 'settings')
+    assertCan(ctx, 'templates')
     if (!['formal', 'modern'].includes(input.style)) throw new ValidationError('Kiểu trình bày không hợp lệ')
     if (!input.body.trim()) throw new ValidationError('Nhập nội dung mẫu')
     if (input.body.length > 200_000) throw new ValidationError('Nội dung mẫu quá dài')

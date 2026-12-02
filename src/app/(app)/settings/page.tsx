@@ -32,7 +32,7 @@ async function Settings({ ctx }: { ctx: Awaited<ReturnType<typeof getAccessConte
       listFeeDefaults(db, ctx),
       listAmenities(db, ctx, { includeArchived: true }),
       listMeterTypes(db),
-      listCashCategories(db, ctx, { includeInactive: true }),
+      ctx.isAdmin ? listCashCategories(db, ctx, { includeInactive: true }) : null,
     ])
   return (
     <div className="space-y-4">

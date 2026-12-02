@@ -3,7 +3,7 @@ import { ASSET_CONDITION } from '@/domain/asset-labels'
 import { z } from 'zod'
 import { assetMoves, assets, facilities, handoverItems, handovers, rooms } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, can, facilityScope, type AccessContext } from '@/domain/access'
+import { assertCan, assertCanDelete, can, facilityScope, type AccessContext, assertCanView } from '@/domain/access'
 import { NotFoundError, ValidationError } from '@/domain/errors'
 import { buildSearchText, removeDiacritics } from '@/domain/text'
 import { recordAudit } from '@/modules/platform'
@@ -54,9 +54,14 @@ export async function createAsset(db: DB, ctx: AccessContext, input: unknown): P
   return db.transaction((tx) => createAssetInTransaction(tx as unknown as DB, ctx, input))
 }
 
-export async function createAssetInTransaction(tx: DB, ctx: AccessContext, input: unknown): Promise<Asset> {
+export async function createAssetInTransaction(
+  tx: DB,
+  ctx: AccessContext,
+  input: unknown,
+  permission: 'assets' | 'import' = 'assets',
+): Promise<Asset> {
   const data = parse(createInput, input)
-  assertCan(ctx, 'assets', data.facilityId)
+  assertCan(ctx, permission, data.facilityId)
   await tx.select({ id: facilities.id }).from(facilities).where(eq(facilities.id, data.facilityId)).for('update')
   if ((await locationFacility(tx, data.location)) !== data.facilityId)
     throw new ValidationError('Vị trí không thuộc cơ sở này')
@@ -83,19 +88,31 @@ export async function createAssetInTransaction(tx: DB, ctx: AccessContext, input
   return a
 }
 
-async function loadAsset(db: Pick<DB, 'select'>, ctx: AccessContext, id: string): Promise<Asset> {
+async function loadAsset(
+  db: Pick<DB, 'select'>,
+  ctx: AccessContext,
+  id: string,
+  permission: 'assets' | 'import' = 'assets',
+  view = false,
+): Promise<Asset> {
   const [a] = await db.select().from(assets).where(eq(assets.id, id))
   if (!a) throw new NotFoundError()
-  assertCan(ctx, 'assets', a.facilityId)
+  ;(view ? assertCanView : assertCan)(ctx, permission, a.facilityId)
   return a
 }
 
-export const getAsset = (db: DB, ctx: AccessContext, id: string) => loadAsset(db, ctx, id)
+export const getAsset = (db: DB, ctx: AccessContext, id: string) => loadAsset(db, ctx, id, 'assets', true)
 
-export async function updateAsset(db: DB, ctx: AccessContext, id: string, input: unknown): Promise<Asset> {
+export async function updateAsset(
+  db: DB,
+  ctx: AccessContext,
+  id: string,
+  input: unknown,
+  permission: 'assets' | 'import' = 'assets',
+): Promise<Asset> {
   const data = parse(updateInput, input)
   return db.transaction(async (tx) => {
-    const before = await loadAsset(tx, ctx, id)
+    const before = await loadAsset(tx, ctx, id, permission)
     if (data.code && data.code !== before.code) {
       const [dup] = await tx.select({ id: assets.id }).from(assets).where(eq(assets.code, data.code))
       if (dup) throw new ValidationError('Mã tài sản đã tồn tại', { code: 'Mã tài sản đã tồn tại' })
@@ -124,7 +141,7 @@ export async function listAssets(
   ctx: AccessContext,
   opts: { facilityId?: string; facilityIds?: string[]; location?: Location; q?: string; status?: AssetStatus },
 ): Promise<Asset[]> {
-  assertCan(ctx, 'assets', opts.facilityId)
+  assertCanView(ctx, 'assets', opts.facilityId)
   const scope = facilityScope(ctx)
   if (scope !== 'all' && scope.length === 0) return []
   const conds = []
@@ -225,6 +242,56 @@ export async function setAssetStatus(db: DB, ctx: AccessContext, id: string, sta
   await db.transaction((tx) => setAssetStatusInTransaction(tx as unknown as DB, ctx, id, status))
 }
 
+/** Lỗi khoá ngoại (23503) có thể nằm ở `cause` của lỗi do driver bọc. */
+function isForeignKeyViolation(e: unknown): boolean {
+  for (
+    let cur = e as { code?: string; cause?: unknown } | undefined, i = 0;
+    cur && i < 4;
+    cur = cur.cause as typeof cur, i++
+  )
+    if (cur.code === '23503') return true
+  return false
+}
+
+/**
+ * Xoá tài sản từ danh sách: cần quyền Xoá. Tài sản đã có lịch sử (bàn giao, sự cố, mua hàng) thì chặn
+ * và gợi ý thanh lý, để lịch sử không mất dấu.
+ */
+export async function deleteAsset(db: DB, ctx: AccessContext, id: string): Promise<void> {
+  const [row] = await db.select().from(assets).where(eq(assets.id, id))
+  if (!row) throw new NotFoundError()
+  assertCanDelete(ctx, 'assets', row.facilityId)
+  try {
+    await db.transaction(async (tx) => {
+      await deleteAssetInTransaction(tx as unknown as DB, ctx, id)
+    })
+  } catch (e) {
+    if (isForeignKeyViolation(e))
+      throw new ValidationError('Tài sản đã có lịch sử sử dụng (sự cố, mua hàng, di chuyển), hãy thanh lý thay vì xoá')
+    throw e
+  }
+}
+
+/** Xoá một tài sản chưa dùng ở đâu (chưa vào biên bản bàn giao). Dùng khi huỷ món hàng mua nhầm. */
+export async function deleteAssetInTransaction(tx: DB, ctx: AccessContext, id: string): Promise<void> {
+  const a = await loadAsset(tx, ctx, id)
+  const [used] = await tx
+    .select({ id: handoverItems.id })
+    .from(handoverItems)
+    .where(eq(handoverItems.assetId, id))
+    .limit(1)
+  if (used) throw new ValidationError('Tài sản đã nằm trong biên bản bàn giao, không xoá được')
+  await tx.delete(assets).where(eq(assets.id, id))
+  await recordAudit(tx, ctx, {
+    action: 'delete',
+    entity: 'asset',
+    entityId: id,
+    facilityId: a.facilityId,
+    summary: `Xoá tài sản ${a.code} — ${a.name}`,
+    before: a,
+  })
+}
+
 export async function setAssetStatusInTransaction(
   tx: DB,
   ctx: AccessContext,
@@ -258,7 +325,7 @@ export async function setAssetStatusInTransaction(
 
 /** Lịch sử của tài sản: di chuyển (bàn giao). */
 export async function assetHistory(db: DB, ctx: AccessContext, id: string) {
-  await loadAsset(db, ctx, id)
+  await loadAsset(db, ctx, id, 'assets', true)
   const moves = await db.select().from(assetMoves).where(eq(assetMoves.assetId, id)).orderBy(desc(assetMoves.movedAt))
   const hs = await db
     .select({

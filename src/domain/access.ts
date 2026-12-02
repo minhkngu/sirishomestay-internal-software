@@ -1,43 +1,152 @@
-export const PERMISSIONS = [
-  'tenants_contracts',
-  'delete_contracts',
-  'billing',
+export const USE_PERMISSIONS = [
+  'tenants',
+  'contracts',
   'meters',
+  'invoices',
+  'cashbook',
   'assets',
   'incidents',
+  'contacts',
+  'maintenance',
   'short_term_guests',
   'housekeeping',
   'short_term_cash',
+  'users',
+  'templates',
+  'import',
   'settings',
+  'audit',
 ] as const
-
+export type UsePermission = (typeof USE_PERMISSIONS)[number]
+export const DELETE_PERMISSIONS = [
+  'tenants_delete',
+  'contracts_delete',
+  'meters_delete',
+  'invoices_delete',
+  'cashbook_delete',
+  'assets_delete',
+  'contacts_delete',
+  'maintenance_delete',
+  'short_term_guests_delete',
+  'housekeeping_delete',
+  'short_term_cash_delete',
+] as const
+export type DeletePermission = (typeof DELETE_PERMISSIONS)[number]
+/** Quyền Xem (chỉ xem, lấy thông tin): có quyền Sửa của cùng mục thì đã gồm quyền Xem. */
+export const VIEW_PERMISSIONS = [
+  'tenants_view',
+  'contracts_view',
+  'meters_view',
+  'invoices_view',
+  'cashbook_view',
+  'assets_view',
+  'incidents_view',
+  'contacts_view',
+  'maintenance_view',
+  'short_term_guests_view',
+  'housekeeping_view',
+  'short_term_cash_view',
+  'users_view',
+  'templates_view',
+  'settings_view',
+] as const
+export type ViewPermission = (typeof VIEW_PERMISSIONS)[number]
+export const PERMISSIONS = [...USE_PERMISSIONS, ...VIEW_PERMISSIONS, ...DELETE_PERMISSIONS] as const
 export type Permission = (typeof PERMISSIONS)[number]
-
+export const DELETE_PERMISSION_OF: Partial<Record<UsePermission, DeletePermission>> = {
+  tenants: 'tenants_delete',
+  contracts: 'contracts_delete',
+  meters: 'meters_delete',
+  invoices: 'invoices_delete',
+  cashbook: 'cashbook_delete',
+  assets: 'assets_delete',
+  contacts: 'contacts_delete',
+  maintenance: 'maintenance_delete',
+  short_term_guests: 'short_term_guests_delete',
+  housekeeping: 'housekeeping_delete',
+  short_term_cash: 'short_term_cash_delete',
+}
+export const VIEW_PERMISSION_OF: Partial<Record<UsePermission, ViewPermission>> = {
+  tenants: 'tenants_view',
+  contracts: 'contracts_view',
+  meters: 'meters_view',
+  invoices: 'invoices_view',
+  cashbook: 'cashbook_view',
+  assets: 'assets_view',
+  incidents: 'incidents_view',
+  contacts: 'contacts_view',
+  maintenance: 'maintenance_view',
+  short_term_guests: 'short_term_guests_view',
+  housekeeping: 'housekeeping_view',
+  short_term_cash: 'short_term_cash_view',
+  users: 'users_view',
+  templates: 'templates_view',
+  settings: 'settings_view',
+}
+export const PERMISSION_GROUPS: {
+  section: 'long_term' | 'assets_incidents' | 'short_term' | 'system'
+  label: string
+  items: UsePermission[]
+}[] = [
+  {
+    section: 'long_term',
+    label: 'Khách dài hạn',
+    items: ['tenants', 'contracts', 'meters', 'invoices', 'cashbook'],
+  },
+  {
+    section: 'assets_incidents',
+    label: 'Tài sản, sự cố & vận hành',
+    items: ['assets', 'incidents', 'contacts', 'maintenance'],
+  },
+  { section: 'short_term', label: 'Khách ngắn hạn', items: ['short_term_guests', 'housekeeping', 'short_term_cash'] },
+  { section: 'system', label: 'Hệ thống', items: ['users', 'templates', 'import', 'settings', 'audit'] },
+]
 export const PERMISSION_LABELS: Record<Permission, string> = {
-  tenants_contracts: 'Khách & hợp đồng',
-  delete_contracts: 'Xoá hợp đồng',
-  billing: 'Hoá đơn, thu chi',
-  meters: 'Ghi điện nước',
-  assets: 'Tài sản & kho',
-  incidents: 'Sự cố & sửa chữa',
+  tenants: 'Khách thuê',
+  contracts: 'Hợp đồng',
+  meters: 'Chỉ số',
+  invoices: 'Hoá đơn',
+  cashbook: 'Thu chi',
+  assets: 'Tài sản',
+  incidents: 'Sự cố',
+  contacts: 'Liên hệ',
+  maintenance: 'Bảo trì định kỳ',
   short_term_guests: 'Khách ngắn hạn',
   housekeeping: 'Dọn phòng',
-  short_term_cash: 'Quỹ tiền mặt ngắn hạn',
+  short_term_cash: 'Quỹ tiền mặt',
+  users: 'Người dùng',
+  templates: 'Mẫu giấy tờ',
+  import: 'Nhập dữ liệu',
   settings: 'Cài đặt',
+  audit: 'Nhật ký',
+  tenants_view: 'Xem khách thuê',
+  contracts_view: 'Xem hợp đồng',
+  meters_view: 'Xem chỉ số',
+  invoices_view: 'Xem hoá đơn',
+  cashbook_view: 'Xem thu chi',
+  assets_view: 'Xem tài sản',
+  incidents_view: 'Xem sự cố',
+  contacts_view: 'Xem liên hệ',
+  maintenance_view: 'Xem bảo trì định kỳ',
+  short_term_guests_view: 'Xem khách ngắn hạn',
+  housekeeping_view: 'Xem dọn phòng',
+  short_term_cash_view: 'Xem quỹ tiền mặt',
+  users_view: 'Xem người dùng',
+  templates_view: 'Xem mẫu giấy tờ',
+  settings_view: 'Xem cài đặt',
+  tenants_delete: 'Xoá khách thuê',
+  contracts_delete: 'Xoá hợp đồng',
+  meters_delete: 'Xoá chỉ số',
+  invoices_delete: 'Xoá hoá đơn',
+  cashbook_delete: 'Xoá thu chi',
+  assets_delete: 'Xoá khoản chi mua hàng và món hàng',
+  contacts_delete: 'Xoá liên hệ',
+  maintenance_delete: 'Xoá việc định kỳ',
+  short_term_guests_delete: 'Xoá khách ngắn hạn',
+  housekeeping_delete: 'Xoá lịch dọn phòng',
+  short_term_cash_delete: 'Xoá quỹ tiền mặt',
 }
-
-export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
-  tenants_contracts: 'Xem và sửa khách thuê, hợp đồng, giấy tờ tuỳ thân',
-  delete_contracts: 'Xoá hợp đồng và dữ liệu liên quan trong cơ sở được cấp',
-  billing: 'Lập hoá đơn, thu tiền, thu chi, sổ cọc',
-  meters: 'Ghi chỉ số điện nước',
-  assets: 'Quản lý tài sản, kho, chuyển tài sản',
-  incidents: 'Xử lý sự cố và sửa chữa',
-  short_term_guests: 'Xem và sửa hồ sơ khách ngắn hạn, giấy tờ tuỳ thân',
-  housekeeping: 'Xem lịch dọn phòng, phân công, đánh dấu đã dọn / báo không dọn',
-  short_term_cash: 'Ghi nhận thu/chi tiền mặt, nạp/rút quỹ và theo dõi nhân viên ứng tiền mảng ngắn hạn',
-  settings: 'Người dùng, giá, loại phí, mẫu giấy tờ, nhập dữ liệu — thấy mọi cơ sở',
-}
+export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = { ...PERMISSION_LABELS }
 
 import { ForbiddenError, NotFoundError } from './errors'
 
@@ -49,7 +158,7 @@ export type AccessContext = {
   fullName: string
   permissions: Set<Permission>
   facilityIds: Set<string>
-  /** true khi có nhóm quyền `settings` */
+  /** Quyền quản trị toàn hệ thống. */
   isAdmin: boolean
 }
 
@@ -67,6 +176,25 @@ export function can(ctx: AccessContext, perm: Permission, facilityId?: string): 
   return facilityId === undefined || ctx.facilityIds.has(facilityId)
 }
 
+/** Xem được: có quyền Xem hoặc quyền Sửa của mục đó (quyền Sửa đã gồm Xem). Ghi dữ liệu vẫn dùng `can` / `assertCan`. */
+export function canView(ctx: AccessContext, perm: UsePermission, facilityId?: string): boolean {
+  if (can(ctx, perm, facilityId)) return true
+  const view = VIEW_PERMISSION_OF[perm]
+  return view !== undefined && can(ctx, view, facilityId)
+}
+
+export function assertCanView(ctx: AccessContext, perm: UsePermission, facilityId?: string): void {
+  if (facilityId !== undefined && !inScope(ctx, facilityId)) throw new NotFoundError()
+  if (!canView(ctx, perm, facilityId)) throw new ForbiddenError()
+}
+
+/** Quyền người dùng có trong nhóm, tính cả quyền Xem được suy ra từ quyền Sửa. Dùng khi kiểm tra có được cấp quyền đó cho người khác không. */
+export function holdsPermission(ctx: AccessContext, perm: Permission): boolean {
+  if (ctx.isAdmin || ctx.permissions.has(perm)) return true
+  const use = (Object.keys(VIEW_PERMISSION_OF) as UsePermission[]).find((u) => VIEW_PERMISSION_OF[u] === perm)
+  return use !== undefined && ctx.permissions.has(use)
+}
+
 /** Ném NotFoundError khi cơ sở ngoài phạm vi (không lộ sự tồn tại), ForbiddenError khi thiếu nhóm quyền. */
 export function assertCan(ctx: AccessContext, perm: Permission, facilityId?: string): void {
   if (facilityId !== undefined && !inScope(ctx, facilityId)) throw new NotFoundError()
@@ -77,13 +205,30 @@ export function facilityScope(ctx: AccessContext): string[] | 'all' {
   return ctx.isAdmin ? 'all' : [...ctx.facilityIds]
 }
 
-/** Số passport/CCCD và ảnh giấy tờ chỉ người có nhóm "Khách & hợp đồng" tại cơ sở đó xem được. */
+/** Số passport/CCCD và ảnh giấy tờ chỉ người có quyền Khách thuê tại cơ sở đó xem được. */
 export function canViewTenantIdentity(ctx: AccessContext, facilityId: string): boolean {
-  return can(ctx, 'tenants_contracts', facilityId)
+  return can(ctx, 'tenants', facilityId)
 }
 
 /** "012345678901" → "•••••8901" */
 export function maskId(s: string | null | undefined): string {
   if (!s) return ''
   return '•••••' + s.slice(-4)
+}
+
+export function canDelete(ctx: AccessContext, perm: UsePermission, facilityId?: string): boolean {
+  const deletePermission = DELETE_PERMISSION_OF[perm]
+  return deletePermission !== undefined && can(ctx, perm, facilityId) && can(ctx, deletePermission, facilityId)
+}
+
+export function assertCanDelete(ctx: AccessContext, perm: UsePermission, facilityId?: string): void {
+  if (facilityId !== undefined && !inScope(ctx, facilityId)) throw new NotFoundError()
+  if (!canDelete(ctx, perm, facilityId)) throw new ForbiddenError()
+}
+
+export function missingUsePermissions(perms: Permission[]): UsePermission[] {
+  return USE_PERMISSIONS.filter((perm) => {
+    const deletePermission = DELETE_PERMISSION_OF[perm]
+    return deletePermission !== undefined && perms.includes(deletePermission) && !perms.includes(perm)
+  })
 }

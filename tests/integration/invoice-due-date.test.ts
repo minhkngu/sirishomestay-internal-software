@@ -18,7 +18,7 @@ const context = (permissions: Permission[], facilityId: string): AccessContext =
 
 describe('hạn thanh toán trên hoá đơn', () => {
   let db: DB, facilityId: string, invoiceId: string
-  const ctx = () => context(['billing'], facilityId)
+  const ctx = () => context(['invoices'], facilityId)
   const due = async () => (await db.select().from(invoices).where(eq(invoices.id, invoiceId)))[0].dueDate
   beforeEach(async () => {
     db = await createTestDb()

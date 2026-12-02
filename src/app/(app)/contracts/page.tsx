@@ -1,10 +1,10 @@
 import { PageHeader } from '@/components/list/page-header'
-import { listFacilities } from '@/modules/facilities'
+import { listFacilities, listRooms } from '@/modules/facilities'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { buttonVariants } from '@/components/ui/button'
 import { db } from '@/db/client'
-import { assertCan, can } from '@/domain/access'
+import { canDelete, assertCanView } from '@/domain/access'
 import { PendingFileCleanup } from '@/modules/leasing/ui'
 import { todayVN } from '@/domain/dates'
 import { getAccessContext, getSettings, countPendingContractFiles } from '@/modules/platform'
@@ -19,16 +19,17 @@ export default async function ContractsPage({ searchParams }: { searchParams: Pr
   const sp = await searchParams
   const ctx = await getAccessContext()
   try {
-    assertCan(ctx, 'tenants_contracts')
+    assertCanView(ctx, 'contracts')
   } catch {
     notFound()
   }
   // Nạp mọi hợp đồng trong quyền một lần; lọc theo tab, cơ sở và phân trang làm ở trình duyệt
-  const [settings, facs, leases, deposits] = await Promise.all([
+  const [settings, facs, leases, deposits, allRooms] = await Promise.all([
     getSettings(db),
     listFacilities(db, ctx),
     listLeases(db, ctx, {}),
     listDepositContracts(db, ctx, { status: 'pending' }),
+    listRooms(db, ctx, {}),
   ])
   const { deletes: pendingFiles, restores: pendingRestoreFiles } = await countPendingContractFiles(db, ctx)
   const modalKind = sp.new === 'deposit' ? 'deposit' : sp.new === 'lease' ? 'lease' : null
@@ -61,9 +62,10 @@ export default async function ContractsPage({ searchParams }: { searchParams: Pr
         leases={leases}
         deposits={deposits}
         facilities={facs.map((f) => ({ id: f.id, name: f.name }))}
+        rooms={allRooms.map((r) => ({ id: r.id, code: r.code, facilityId: r.facilityId }))}
         today={todayVN()}
         warningDays={settings.contractWarningDays}
-        deleteFacilityIds={facs.filter((f) => can(ctx, 'delete_contracts', f.id)).map((f) => f.id)}
+        deleteFacilityIds={facs.filter((f) => canDelete(ctx, 'contracts', f.id)).map((f) => f.id)}
       />
       {modalKind && (
         <NewContractQueryModal kind={modalKind} closeHref={closeHref}>

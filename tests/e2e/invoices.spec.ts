@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import postgres from 'postgres'
 import { chooseSelectOption, fillMeterReadings, meterValue, pickDate, pickTerm } from './helpers'
 
 test.skip(!process.env.E2E_BASE_URL, 'Cần E2E_BASE_URL trỏ tới môi trường thử có dữ liệu mẫu')
@@ -6,6 +7,17 @@ async function login(page: Page, name: RegExp) {
   await page.goto('/login')
   await page.getByRole('button', { name }).click()
   await expect(page.getByRole('heading', { name: 'Nhắc việc' })).toBeVisible()
+}
+
+async function selectMonth(page: Page, year: number, month: number) {
+  await page.getByLabel('Tháng', { exact: true }).click()
+  const yearLabel = page.getByLabel('Năm trước').locator('..').locator('span')
+  let shownYear = Number(await yearLabel.innerText())
+  while (shownYear !== year) {
+    await page.getByLabel(shownYear < year ? 'Năm sau' : 'Năm trước').click()
+    shownYear += shownYear < year ? 1 : -1
+  }
+  await page.getByRole('button', { name: `Thg ${month}`, exact: true }).click()
 }
 
 test('tạo hoá đơn hàng loạt → sửa kỳ → duyệt → thu một phần', async ({ page }) => {
@@ -30,10 +42,9 @@ test('tạo hoá đơn hàng loạt → sửa kỳ → duyệt → thu một ph�
   // Ghi thu theo hợp đồng ở danh sách hoá đơn: icon thu tiền mở popup, mặc định điền tổng dư nợ
   await page.goto('/invoices')
   await page.waitForLoadState('networkidle')
-  await page
-    .getByRole('button', { name: /^Thu tiền / })
-    .first()
-    .click()
+  await page.getByLabel('Số dòng').click()
+  await page.getByRole('option', { name: '100' }).click()
+  await page.getByRole('button', { name: 'Thu tiền', exact: true }).first().click()
   await expect(page.getByLabel('Số tiền thu')).not.toHaveValue('')
   await page.getByLabel('Số tiền thu').fill('1000000')
   await page.getByRole('button', { name: 'Ghi thu', exact: true }).click()
@@ -80,7 +91,7 @@ test('luồng xuyên suốt: tạo khách → cọc → hợp đồng thuê → 
   await expect(page).toHaveURL(/\/contracts\/[a-f0-9-]+$/, { timeout: 60_000 })
   const leaseUrl = page.url()
 
-  await page.getByRole('button', { name: 'Check-in', exact: true }).click()
+  await page.getByRole('link', { name: 'Sửa Biên bản check-in' }).click()
   await expect(page).toHaveURL(/\/handovers\//)
   await page.getByRole('button', { name: 'Hoàn tất' }).click()
   await expect(page.getByText('Đã hoàn tất biên bản')).toBeVisible()
@@ -88,7 +99,7 @@ test('luồng xuyên suốt: tạo khách → cọc → hợp đồng thuê → 
   // Hợp đồng không tự sinh hoá đơn: tạo hàng loạt cho cơ sở của phòng, kỳ 12/2026 (tháng bắt đầu hợp đồng)
   await page.goto('/invoices/generate')
   await chooseSelectOption(page, 'Toà', facilityName)
-  await page.getByLabel('Tháng', { exact: true }).fill('2026-12')
+  await selectMonth(page, 2026, 12)
   await page.getByRole('button', { name: 'Xem trước' }).click()
   const createDrafts = page.getByRole('button', { name: /^Tạo \d+ hoá đơn nháp$/ })
   await expect(createDrafts).toBeEnabled()
@@ -101,7 +112,9 @@ test('luồng xuyên suốt: tạo khách → cọc → hợp đồng thuê → 
   // thanh lý hợp đồng vừa tạo: hoá đơn thanh lý nháp, duyệt xong hợp đồng kết thúc
   await page.goto('/contracts')
   await page.waitForLoadState('networkidle')
-  await page.getByRole('row').filter({ hasText: name }).getByRole('button', { name: 'Thanh lý hợp đồng' }).click()
+  await page.getByPlaceholder('Tìm mã hợp đồng, khách thuê, phòng…').fill(name)
+  await page.getByRole('row').filter({ hasText: name }).getByRole('button', { name: 'Thao tác khác' }).click()
+  await page.getByRole('menuitem', { name: 'Thanh lý hợp đồng' }).click()
   await pickDate(page, 'Ngày trả phòng', '2026-12-10')
   for (const input of await page
     .getByText('Chỉ số tại ngày trả phòng')
@@ -109,10 +122,8 @@ test('luồng xuyên suốt: tạo khách → cọc → hợp đồng thuê → 
     .locator('input[type=number]')
     .all())
     await input.fill(String(meterValue()))
-  await page.getByRole('button', { name: 'Xem trước tiền' }).click()
-  await expect(page.getByText(/Hoá đơn thanh lý \(nháp\)/)).toBeVisible()
-  await page.getByRole('button', { name: 'Lưu phụ lục' }).click()
-  await expect(page.getByText('Đã lưu phụ lục')).toBeVisible()
+  await page.getByRole('button', { name: 'Xác nhận thanh lý' }).click()
+  await expect(page.getByText('Đã thanh lý hợp đồng')).toBeVisible()
   await page.goto('/invoices?view=draft')
   await page
     .getByRole('row')
@@ -124,7 +135,7 @@ test('luồng xuyên suốt: tạo khách → cọc → hợp đồng thuê → 
   await page.getByRole('button', { name: 'Duyệt hoá đơn' }).click()
   await expect(page.getByText(/Chưa thu|Chờ hoàn khách/).first()).toBeVisible()
   await page.goto(leaseUrl)
-  await expect(page.getByText('Đã kết thúc')).toBeVisible()
+  await expect(page.getByText('Đã kết thúc').first()).toBeVisible()
 })
 
 test('bấm mã hoá đơn xem PDF, tải ảnh ngay trong popup; trang chi tiết không còn khối xuất', async ({ page }) => {
@@ -142,7 +153,7 @@ test('bấm mã hoá đơn xem PDF, tải ảnh ngay trong popup; trang chi ti�
   const pdf = await page.request.get(previewUrl!)
   expect(pdf.ok()).toBe(true)
   expect(pdf.headers()['content-type']).toContain('application/pdf')
-  const download = page.waitForEvent('download')
+  const download = page.waitForEvent('download', { predicate: (file) => /\.png$/i.test(file.suggestedFilename()) })
   await dialog.getByRole('button', { name: 'Tải ảnh' }).click()
   expect((await download).suggestedFilename()).toMatch(/\.png$/i)
   await page.keyboard.press('Escape')
@@ -152,22 +163,55 @@ test('bấm mã hoá đơn xem PDF, tải ảnh ngay trong popup; trang chi ti�
 })
 
 test('tạo hoá đơn lẻ từ popup: toà → phòng → tháng → xem trước chưa lưu → lưu thay đổi mới tạo', async ({ page }) => {
-  await login(page, /^Admin/)
-  await page.goto('/invoices')
-  await page.waitForLoadState('networkidle')
-  await page.getByRole('link', { name: 'Tạo hoá đơn lẻ' }).click()
-  await page.getByLabel('Toà', { exact: true }).click()
-  // Chọn toà có hợp đồng thuê (toà thử không có phòng để lập hoá đơn)
-  await page
-    .getByRole('option', { name: /Bình Thạnh|Thảo Điền/ })
-    .first()
-    .click()
-  await page.getByLabel('Phòng', { exact: true }).click()
-  await page.getByRole('option').first().click()
-  // Chọn xong tháng chỉ hiện bản xem trước chưa lưu; hoá đơn chỉ được tạo khi bấm Lưu thay đổi
-  await page.getByLabel('Tháng').fill('2031-07')
-  await expect(page.getByRole('button', { name: 'Lưu thay đổi' })).toBeVisible()
-  await expect(page.getByText('Chưa lưu').first()).toBeVisible()
+  const databaseUrl = process.env.E2E_DATABASE_URL
+  if (
+    process.env.E2E_ISOLATED !== '1' ||
+    !databaseUrl ||
+    !['localhost', '127.0.0.1'].includes(new URL(databaseUrl).hostname)
+  )
+    throw new Error('Ca này cần E2E_ISOLATED=1 và E2E_DATABASE_URL trỏ PostgreSQL demo cục bộ')
+  const sql = postgres(databaseUrl, { prepare: false })
+  const suffix = crypto.randomUUID().slice(0, 8)
+  let roomId = '',
+    tenantId = '',
+    leaseId = ''
+  try {
+    const [facility] = await sql`select id from facilities where code='BT' and is_demo=true limit 1`
+    if (!facility) throw new Error('Cần cơ sở demo Bình Thạnh')
+    const [room] =
+      await sql`insert into rooms (facility_id,code,is_demo) values (${facility.id}, ${'E2E-' + suffix},true) returning id`
+    roomId = room.id
+    const [tenant] =
+      await sql`insert into tenants (home_facility_id,kind,full_name,phone,id_number,is_demo) values (${facility.id},'vietnamese',${'Khách hóa đơn ' + suffix},${'E2E-' + suffix},${'E2E-' + suffix},true) returning id`
+    tenantId = tenant.id
+    const [lease] =
+      await sql`insert into leases (code,room_id,tenant_id,start_date,end_date,monthly_rent,deposit_amount,is_demo) values (${'E2E-' + suffix},${roomId},${tenantId},'2026-01-01','2027-12-31',1000000,0,true) returning id`
+    leaseId = lease.id
+    await login(page, /^Admin/)
+    await page.goto('/invoices')
+    await page.waitForLoadState('networkidle')
+    await page.getByRole('link', { name: 'Tạo hoá đơn lẻ' }).click()
+    await page.getByLabel('Toà', { exact: true }).click()
+    await page
+      .getByRole('option', { name: /Bình Thạnh/ })
+      .first()
+      .click()
+    await page.waitForLoadState('networkidle')
+    await page.getByLabel('Phòng', { exact: true }).click()
+    await page.getByRole('option', { name: new RegExp(suffix) }).click()
+    await expect(page).toHaveURL(/lease=/)
+    // Chọn xong tháng chỉ hiện bản xem trước; chưa tạo hoá đơn khi chưa bấm Lưu.
+    await selectMonth(page, 2027, 1)
+    await expect(page.getByRole('button', { name: 'Lưu thay đổi' })).toBeVisible()
+    await expect(page.getByText('Chưa lưu').first()).toBeVisible()
+    const [{ count }] = await sql`select count(*)::int as count from invoices where lease_id=${leaseId}`
+    expect(count).toBe(0)
+  } finally {
+    if (leaseId) await sql`delete from leases where id=${leaseId}`
+    if (tenantId) await sql`delete from tenants where id=${tenantId}`
+    if (roomId) await sql`delete from rooms where id=${roomId}`
+    await sql.end()
+  }
 })
 
 test('thêm phí ngoài vào hoá đơn nháp bằng hộp thoại chọn phí giống màn hợp đồng', async ({ page }) => {

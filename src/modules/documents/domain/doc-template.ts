@@ -15,14 +15,18 @@ export type DocBlock =
   | { type: 'qr' }
 
 type Fmt = { bold?: boolean; italic?: boolean; underline?: boolean }
-type Ctx = { data: Record<string, unknown>; warnings: string[] }
+type Ctx = { data: Record<string, unknown>; warnings: string[]; onField?: (key: string, value: string) => void }
 type Scope = Record<string, unknown>[]
 
 /** Giá trị của chỗ điền: tìm trong phạm vi trong cùng (phần tử của vòng lặp) trước, rồi ra ngoài; thiếu thì ghi cảnh báo. */
 function lookup(key: string, scope: Scope, ctx: Ctx): string {
   for (const level of scope) {
     const v = level[key]
-    if (v !== undefined && v !== null) return String(v)
+    if (v !== undefined && v !== null) {
+      const text = String(v)
+      ctx.onField?.(key, text)
+      return text
+    }
   }
   if (!ctx.warnings.includes(key)) ctx.warnings.push(key)
   return ''
@@ -190,8 +194,12 @@ function blocksOf(nodes: Node[], scope: Scope, ctx: Ctx): DocBlock[] {
 }
 
 /** Đọc HTML của mẫu thành cây tài liệu và điền dữ liệu; chỗ điền thiếu dữ liệu để trống và ghi tên vào `warnings`. */
-export function renderTemplate(html: string, data: Record<string, unknown>): { doc: DocBlock[]; warnings: string[] } {
-  const ctx: Ctx = { data, warnings: [] }
+export function renderTemplate(
+  html: string,
+  data: Record<string, unknown>,
+  onField?: Ctx['onField'],
+): { doc: DocBlock[]; warnings: string[] } {
+  const ctx: Ctx = { data, warnings: [], onField }
   const root = parse(html)
   return { doc: blocksOf(root.childNodes, [data], ctx), warnings: ctx.warnings }
 }

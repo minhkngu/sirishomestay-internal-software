@@ -13,12 +13,20 @@ import {
   UserRoundPlus,
   CircleStop,
 } from 'lucide-react'
+import {
+  DetailDeleteButton,
+  DetailEditButton,
+  RowActions,
+  RowDeleteButton,
+  RowEditButton,
+  RowMoreMenu,
+} from '@/components/row-actions'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
-import { IconTip, IconTipGroup } from '@/components/ui/tooltip'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import {
+  cancelDepositContractAction,
   quickContractDataAction,
   previewContractRestoreAction,
   restoreContractAction,
@@ -30,12 +38,13 @@ import { TerminationWizard } from './termination-wizard'
 import { RoomChangeWizard } from './room-change-dialog'
 import { BareSelect } from './contract-form-ui'
 
-type Action = 'edit' | 'delete' | 'termination' | 'assignment' | 'extension' | 'transfer' | 'restore'
+type Action = 'edit' | 'delete' | 'cancel' | 'termination' | 'assignment' | 'extension' | 'transfer' | 'restore'
 type Data = Extract<Awaited<ReturnType<typeof quickContractDataAction>>, { ok: true }>['data']
 type Preview = Extract<Awaited<ReturnType<typeof previewContractRestoreAction>>, { ok: true }>['data']
 const ACTIONS = [
   { key: 'edit', label: 'Sửa hợp đồng', icon: FilePenLine },
   { key: 'delete', label: 'Xóa hợp đồng', icon: Trash2 },
+  { key: 'cancel', label: 'Huỷ hợp đồng cọc', icon: CircleStop },
   { key: 'termination', label: 'Thanh lý hợp đồng', icon: CircleStop },
   { key: 'assignment', label: 'Chuyển nhượng hợp đồng', icon: UserRoundPlus },
   { key: 'extension', label: 'Gia hạn hợp đồng', icon: CalendarPlus },
@@ -49,6 +58,7 @@ export function ContractRowActions({
   active,
   canDelete,
   redirectAfterDelete,
+  canCancelDeposit = false,
   presentation = 'row',
   renderCreatePerson,
   renderCreateFee,
@@ -58,6 +68,8 @@ export function ContractRowActions({
   active: boolean
   canDelete: boolean
   redirectAfterDelete?: string
+  /** Hợp đồng cọc còn chờ thì cho huỷ (mất cọc hoặc hoàn cọc). */
+  canCancelDeposit?: boolean
   /** 'row' xếp mọi thao tác thành một hàng biểu tượng; 'detail' đưa thao tác chính ra nút có nhãn, phần còn lại vào menu. */ presentation?:
     'row' | 'detail'
   /** Các mục sửa kèm theo (phí phát sinh, mẫu hoá đơn, giấy tờ, sổ cọc...) do tầng route cấp vì chúng thuộc nhiều tính năng. */ renderCreatePerson?: RenderCreatePerson
@@ -70,6 +82,7 @@ export function ContractRowActions({
   const [preview, setPreview] = useState<Preview | null>(null)
   const [error, setError] = useState('')
   const [recipient, setRecipient] = useState('')
+  const [cancelOutcome, setCancelOutcome] = useState<'forfeit' | 'refund'>('refund')
   const [date, setDate] = useState('')
   const [pending, start] = useTransition()
   // Nạp dữ liệu từ lúc rê chuột/focus vào biểu tượng để popup có nội dung ngay khi bấm
@@ -98,6 +111,7 @@ export function ContractRowActions({
     setRecipient('')
     setDate('')
     start(async () => {
+      if (next === 'cancel') return
       if (next === 'restore') {
         const result = await previewContractRestoreAction(kind, id)
         if (result.ok) setPreview(result.data)
@@ -119,75 +133,39 @@ export function ContractRowActions({
   const available = ACTIONS.filter(
     (item) =>
       (item.key !== 'delete' || canDelete) &&
+      (item.key !== 'cancel' || (kind === 'deposit' && canCancelDeposit)) &&
       (item.key !== 'edit' || kind !== 'lease' || active) &&
       (!['termination', 'assignment', 'extension', 'transfer'].includes(item.key) || (kind === 'lease' && active)),
   )
-  const rest = available.filter((item) => item.key !== 'edit')
+  // Sửa và Xoá là nút riêng; menu chỉ giữ các thao tác khác (thanh lý, gia hạn, chuyển phòng…)
+  const others = available.filter((item) => item.key !== 'edit' && item.key !== 'delete')
   const canEdit = kind !== 'lease' || active
   return (
     <>
       {presentation === 'row' ? (
-        <div className="flex items-center gap-0.5">
+        <RowActions>
+          <RowMoreMenu
+            items={others.map((item) => ({
+              key: item.key,
+              label: item.label,
+              icon: <item.icon className="size-4" />,
+              onSelect: () => open(item.key),
+            }))}
+          />
           {canEdit && (
-            <IconTipGroup>
-              <IconTip label="Sửa hợp đồng">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label="Sửa hợp đồng"
-                  className="text-muted-foreground hover:text-foreground"
-                  onPointerEnter={prefetch}
-                  onFocus={prefetch}
-                  onClick={() => open('edit')}
-                >
-                  <FilePenLine className="size-4" />
-                </Button>
-              </IconTip>
-            </IconTipGroup>
-          )}
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              aria-label="Thao tác khác"
-              className={cn(
-                buttonVariants({ variant: 'ghost', size: 'icon-xs' }),
-                'text-muted-foreground hover:text-foreground',
-              )}
-            >
-              <MoreHorizontal className="size-4" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-max min-w-52 [&_[role=menuitem]]:whitespace-nowrap">
-              {(canEdit ? rest : available).map((item) => (
-                <DropdownMenuItem
-                  key={item.key}
-                  variant={item.key === 'delete' ? 'destructive' : 'default'}
-                  onClick={() => open(item.key)}
-                >
-                  <item.icon className="size-4" />
-                  {item.label}
-                </DropdownMenuItem>
-              ))}
-              {(canEdit ? rest : available).length === 0 && (
-                <DropdownMenuItem disabled>Không có thao tác khác</DropdownMenuItem>
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-      ) : (
-        <div className="flex items-center gap-2">
-          {canEdit && (
-            <Button
-              type="button"
-              size="sm"
-              variant={kind === 'lease' ? 'default' : 'outline'}
+            <RowEditButton
+              label="Sửa hợp đồng"
               onPointerEnter={prefetch}
               onFocus={prefetch}
               onClick={() => open('edit')}
-            >
-              <FilePenLine className="size-3.5" />
-              Sửa hợp đồng
-            </Button>
+            />
           )}
+          {canDelete && <RowDeleteButton label="Xoá hợp đồng" onClick={() => open('delete')} />}
+        </RowActions>
+      ) : (
+        <div className="flex items-center gap-2">
+          {canEdit && <DetailEditButton onPointerEnter={prefetch} onFocus={prefetch} onClick={() => open('edit')} />}
+          {canDelete && <DetailDeleteButton onClick={() => open('delete')} />}
           <DropdownMenu>
             <DropdownMenuTrigger
               aria-label="Thao tác khác"
@@ -196,17 +174,13 @@ export function ContractRowActions({
               <MoreHorizontal className="size-4" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className={menuClass}>
-              {rest.map((item) => (
-                <DropdownMenuItem
-                  key={item.key}
-                  variant={item.key === 'delete' ? 'destructive' : 'default'}
-                  onClick={() => open(item.key)}
-                >
+              {others.map((item) => (
+                <DropdownMenuItem key={item.key} onClick={() => open(item.key)}>
                   <item.icon className="size-4" />
                   {item.label}
                 </DropdownMenuItem>
               ))}
-              {rest.length === 0 && <DropdownMenuItem disabled>Không có thao tác khác</DropdownMenuItem>}
+              {others.length === 0 && <DropdownMenuItem disabled>Không có thao tác khác</DropdownMenuItem>}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -345,6 +319,59 @@ export function ContractRowActions({
                 Lưu phụ lục
               </Button>
             </form>
+          )}
+          {action === 'cancel' && (
+            <div className="space-y-4">
+              <p>
+                Hợp đồng cọc chuyển sang đã huỷ. Tiền cọc đang giữ được ghi theo lựa chọn bên dưới; không hoàn tác được.
+              </p>
+              <div className="space-y-2" role="radiogroup" aria-label="Xử lý tiền cọc">
+                {(
+                  [
+                    ['refund', 'Hoàn cọc', 'Ghi khoản hoàn cọc chờ trả lại cho khách.'],
+                    ['forfeit', 'Mất cọc', 'Khách mất toàn bộ tiền cọc đang giữ.'],
+                  ] as const
+                ).map(([v, title, hint]) => (
+                  <button
+                    key={v}
+                    type="button"
+                    role="radio"
+                    aria-checked={cancelOutcome === v}
+                    onClick={() => setCancelOutcome(v)}
+                    className={cn(
+                      'flex w-full items-start gap-2.5 rounded-lg border px-3 py-2 text-left transition-colors',
+                      cancelOutcome === v ? 'border-primary bg-primary/5' : 'border-border/70 hover:bg-muted/50',
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        'mt-0.5 size-4 shrink-0 rounded-full border-2',
+                        cancelOutcome === v
+                          ? 'border-primary bg-primary shadow-[inset_0_0_0_2px_var(--background)]'
+                          : 'border-muted-foreground/40',
+                      )}
+                    />
+                    <span>
+                      <span className="block text-sm font-medium">{title}</span>
+                      <span className="block text-xs text-muted-foreground">{hint}</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <Button
+                variant="destructive"
+                disabled={pending}
+                onClick={() =>
+                  start(async () => {
+                    const result = await cancelDepositContractAction(id, cancelOutcome)
+                    if (!result.ok) setError(result.error)
+                    else close()
+                  })
+                }
+              >
+                Xác nhận huỷ hợp đồng cọc
+              </Button>
+            </div>
           )}
           {preview && action === 'restore' && (
             <div className="space-y-3">

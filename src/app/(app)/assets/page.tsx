@@ -1,4 +1,5 @@
 import { db } from '@/db/client'
+import { canDelete } from '@/domain/access'
 import { RequirePermission, getAccessContext } from '@/modules/platform'
 import { listFacilities, listRooms } from '@/modules/facilities'
 import { listAssets, listStock } from '@/modules/assets'
@@ -39,6 +40,8 @@ async function Assets() {
         facilityId: a.facilityId,
       }))}
       stock={stock}
+      deletableAssetIds={list.filter((a) => canDelete(ctx, 'assets', a.facilityId)).map((a) => a.id)}
+      deletableStockIds={[...new Set(stock.filter((r) => canDelete(ctx, 'assets', r.facilityId)).map((r) => r.itemId))]}
     />
   )
 }

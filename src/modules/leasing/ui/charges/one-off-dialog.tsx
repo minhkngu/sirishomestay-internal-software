@@ -17,10 +17,13 @@ export function OneOffDialog({
   leaseId,
   charges = [],
   readOnly = false,
+  canDelete = false,
 }: {
   leaseId: string
   charges?: Charge[]
   /** Chỉ xem danh sách phí đã thêm, không có nút thêm hay gỡ. */ readOnly?: boolean
+  /** Có quyền Xoá hoá đơn không (ẩn nút gỡ phí khi false). */
+  canDelete?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const [pending, startTransition] = useTransition()
@@ -122,7 +125,7 @@ export function OneOffDialog({
                   {c.quantity} × {formatVND(c.unitPrice)}
                 </span>
                 <span className="text-xs">{c.invoiceId ? 'Đã tính' : 'Chưa tính'}</span>{' '}
-                {!readOnly && !c.invoiceId && (
+                {!readOnly && canDelete && !c.invoiceId && (
                   <button
                     className="text-primary hover:underline"
                     disabled={pending}

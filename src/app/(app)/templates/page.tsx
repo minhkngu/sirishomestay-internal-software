@@ -10,7 +10,7 @@ import { TemplatesView } from '@/modules/documents/ui'
 
 export default async function TemplatesPage() {
   return (
-    <RequirePermission perm="settings">
+    <RequirePermission perm="templates">
       <Templates />
     </RequirePermission>
   )

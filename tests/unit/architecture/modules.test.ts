@@ -74,13 +74,16 @@ describe('MODULE_TIERS', () => {
       tenants: 2,
       facilities: 2,
       documents: 2,
+      contacts: 2,
       assets: 3,
       meters: 3,
       leasing: 4,
       'short-term': 4,
+      maintenance: 4,
       import: 5,
       dashboard: 5,
       cashbook: 5,
+      purchasing: 5,
     })
   })
 

@@ -1,8 +1,9 @@
 'use client'
 
+import { DetailDeleteButton } from '@/components/row-actions'
 import { useState } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, ExternalLink, Trash2 } from 'lucide-react'
+import { AlertTriangle, ExternalLink } from 'lucide-react'
 import { FormDialog } from '@/components/form-dialog'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
@@ -18,17 +19,21 @@ export function TaskDetailDialog({
   open,
   onOpenChange,
   canClean,
+  deleteFacilityIds,
 }: {
   task: HousekeepingTaskItem | null
   open: boolean
   onOpenChange: (open: boolean) => void
   canClean: boolean
+  /** Cơ sở có quyền Xoá Dọn phòng. */
+  deleteFacilityIds: string[]
 }) {
   const { pending, error, run } = useRun()
   const [status, setStatus] = useState<HousekeepingStatus>(task?.status ?? 'pending')
   const [note, setNote] = useState(task?.note ?? '')
 
   if (!task) return null
+  const canDeleteTask = canClean && deleteFacilityIds.includes(task.facilityId)
 
   function save() {
     if (!task) return
@@ -72,7 +77,7 @@ export function TaskDetailDialog({
                 có thể đã bị quên xoá.
               </span>
             </div>
-            {canClean && (
+            {canDeleteTask && (
               <Button size="xs" variant="destructive" onClick={quickDelete} disabled={pending}>
                 Xoá lịch cũ
               </Button>
@@ -135,13 +140,7 @@ export function TaskDetailDialog({
         <Msg error={error} ok={null} />
 
         <div className="flex items-center justify-between gap-2">
-          {canClean ? (
-            <Button type="button" variant="ghost" size="sm" onClick={quickDelete} disabled={pending}>
-              <Trash2 className="mr-1 size-4 text-destructive" /> Xoá lượt dọn
-            </Button>
-          ) : (
-            <div />
-          )}
+          {canDeleteTask ? <DetailDeleteButton onClick={quickDelete} disabled={pending} /> : <div />}
           <div className="flex gap-2">
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Đóng

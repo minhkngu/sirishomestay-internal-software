@@ -1,4 +1,6 @@
-import { and, asc, desc, eq, gte, inArray, isNull, ne, or, sql } from 'drizzle-orm'
+import { linkedMeterIdsForLease } from './linked-meters'
+import { documentIdentity } from '@/modules/tenants'
+import { and, asc, desc, eq, gte, inArray, isNull, ne, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { ASSET_CONDITION } from '@/domain/asset-labels'
 import {
@@ -27,11 +29,9 @@ import {
   tenants,
 } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, type AccessContext } from '@/domain/access'
-import { resolveFeePrice } from '../../domain/fee-price'
+import { assertCan, type AccessContext, assertCanView } from '@/domain/access'
 import { SIGN_RANK } from '../../domain/sign-status'
 import type { SignStatus } from '@/domain/statuses'
-import { listFeeTypePrices } from '@/modules/facilities'
 import { midPeriodAdjustments } from '../../domain/adjustments'
 import { contractTermsAt } from '../../domain/contract-terms'
 import { addDays, formatDateVN, todayVN } from '@/domain/dates'
@@ -39,6 +39,7 @@ import { depositBalance, depositDiffEntry } from '@/domain/deposit'
 import { NotFoundError, ValidationError } from '@/domain/errors'
 import type { DocEntities } from '@/domain/template-fields'
 import { meterFeeUsage } from '../../domain/meter-fee-usage'
+import { meterPriceAt } from '../../domain/meter-price'
 import { buildTerminationInvoice, RENT_REFUND_MODES } from '../../domain/liquidation'
 import type {
   ContractFee,
@@ -167,24 +168,6 @@ function parse<T>(schema: z.ZodType<T>, input: unknown): T {
   return r.data
 }
 
-class Rollback<T> extends Error {
-  constructor(readonly value: T) {
-    super('rollback')
-  }
-}
-/** Chạy thử toàn bộ nghiệp vụ trong transaction rồi huỷ — dùng cho bước "Xem trước tiền". */
-async function dryRun<T>(db: DB, fn: (tx: DB) => Promise<T>): Promise<T> {
-  try {
-    await db.transaction(async (tx) => {
-      throw new Rollback(await fn(tx as unknown as DB))
-    })
-  } catch (e) {
-    if (e instanceof Rollback) return e.value as T
-    throw e
-  }
-  throw new Error('unreachable')
-}
-
 async function lockLease(tx: DB, ctx: AccessContext, leaseId: string) {
   await tx.execute(sql`select id from leases where id = ${leaseId} for update`)
   const [row] = await tx
@@ -194,7 +177,7 @@ async function lockLease(tx: DB, ctx: AccessContext, leaseId: string) {
     .innerJoin(facilities, eq(facilities.id, rooms.facilityId))
     .where(eq(leases.id, leaseId))
   if (!row) throw new NotFoundError()
-  assertCan(ctx, 'tenants_contracts', row.facilityId)
+  assertCan(ctx, 'contracts', row.facilityId)
   if (row.l.status !== 'active') throw new ValidationError('Hợp đồng đã kết thúc')
   return row
 }
@@ -302,14 +285,6 @@ async function applyAdjustments(
 
 async function activeMeters(tx: DB, roomId: string) {
   return (await tx.select().from(meters).where(eq(meters.roomId, roomId))).filter((m) => !m.removedOn)
-}
-async function linkedMeterIdsForLease(db: DB, leaseId: string): Promise<Set<string>> {
-  const rows = await db
-    .select({ meterId: leaseFeeMeters.meterId })
-    .from(leaseFeeMeters)
-    .innerJoin(leaseFeeSnapshots, eq(leaseFeeSnapshots.id, leaseFeeMeters.leaseFeeId))
-    .where(and(eq(leaseFeeSnapshots.leaseId, leaseId), eq(leaseFeeSnapshots.quantitySource, 'meter')))
-  return new Set(rows.map((x) => x.meterId))
 }
 /** Chốt chỉ số tại ngày thay đổi: đồng hồ cần chốt của các phòng liên quan phải có chỉ số, không được giảm. Không tính tiền từ chỉ số thiếu. */
 async function recordReadings(
@@ -898,7 +873,14 @@ export async function createTermination(
             : [...segments, { meterId: r.meterId, start: opening, end: r.value }]
       }
       const usage = segments.reduce((n, x) => n + Math.max(x.end - x.start, 0), 0)
-      meterFees.push({ leaseFeeId: f.leaseFeeId!, name: f.name, unit: f.unit, usage, unitPrice: f.unitPrice, segments })
+      meterFees.push({
+        leaseFeeId: f.leaseFeeId!,
+        name: f.name,
+        unit: f.unit,
+        usage,
+        unitPrice: meterPriceAt(f, all, utilStart),
+        segments,
+      })
     }
     const built = buildTerminationInvoice({
       terms,
@@ -1044,23 +1026,6 @@ export async function getTerminationCheckoutAssets(
 }
 
 export type AddendumKind = 'occupants' | 'extension' | 'transfer' | 'termination'
-const CREATORS = {
-  occupants: createOccupantChange,
-  extension: createExtension,
-  transfer: createTransfer,
-  termination: createTermination,
-} as const
-/** Bước "Xem trước tiền": chạy đúng nghiệp vụ tạo phụ lục rồi huỷ, không lưu gì. */
-export async function previewAddendum(
-  db: DB,
-  ctx: AccessContext,
-  kind: AddendumKind,
-  leaseId: string,
-  input: unknown,
-): Promise<AddendumResult> {
-  return dryRun(db, (tx) => CREATORS[kind](tx, ctx, leaseId, input))
-}
-
 export async function listAddenda(db: DB, ctx: AccessContext, leaseId: string) {
   const [row] = await db
     .select({ facilityId: rooms.facilityId })
@@ -1068,7 +1033,7 @@ export async function listAddenda(db: DB, ctx: AccessContext, leaseId: string) {
     .innerJoin(rooms, eq(rooms.id, leases.roomId))
     .where(eq(leases.id, leaseId))
   if (!row) throw new NotFoundError()
-  assertCan(ctx, 'tenants_contracts', row.facilityId)
+  assertCanView(ctx, 'contracts', row.facilityId)
   return db
     .select()
     .from(addenda)
@@ -1085,7 +1050,7 @@ async function loadAddendum(db: DB, ctx: AccessContext, id: string) {
     .innerJoin(rooms, eq(rooms.id, leases.roomId))
     .where(eq(addenda.id, id))
   if (!row) throw new NotFoundError()
-  assertCan(ctx, 'tenants_contracts', row.facilityId)
+  assertCan(ctx, 'contracts', row.facilityId)
   return row
 }
 export async function setAddendumSignStatus(
@@ -1104,7 +1069,13 @@ export async function setAddendumSignStatus(
       throw new ValidationError('Cần tải tệp phụ lục đã ký')
     if (signedFileId) {
       const [file] = await tx.select().from(files).where(eq(files.id, signedFileId))
-      if (!file || file.ownerType !== 'signed_addendum' || file.ownerId !== id || !file.confirmedAt)
+      if (
+        !file ||
+        file.ownerType !== 'signed_addendum' ||
+        file.ownerId !== id ||
+        !file.confirmedAt ||
+        file.deletionRequestedAt
+      )
         throw new ValidationError('Tệp phụ lục đã ký chưa được tải lên')
     }
     await tx
@@ -1162,11 +1133,12 @@ for (const docType of Object.values(DOC)) {
     const [oldRoom] = a.oldRoomId ? await db.select().from(rooms).where(eq(rooms.id, a.oldRoomId)) : [null]
     const [oldTenant] = a.oldTenantId ? await db.select().from(tenants).where(eq(tenants.id, a.oldTenantId)) : [null]
     const [newTenant] = a.newTenantId ? await db.select().from(tenants).where(eq(tenants.id, a.newTenantId)) : [null]
+    const identity = documentIdentity(ctx)
     const person = (p: typeof tenants.$inferSelect | null) =>
       p
         ? {
             name: p.kind === 'company' ? (p.companyName ?? '') : (p.fullName ?? ''),
-            idDocument: p.kind === 'company' ? p.taxCode : p.kind === 'foreign' ? p.passportNumber : p.idNumber,
+            idDocument: p.kind === 'company' ? p.taxCode : identity.number(p),
           }
         : undefined
     const t = row.tenant
@@ -1180,7 +1152,7 @@ for (const docType of Object.values(DOC)) {
         fullName: t.fullName,
         companyName: t.companyName,
         taxCode: t.taxCode,
-        idDocument: t.kind === 'foreign' ? t.passportNumber : t.idNumber,
+        idDocument: identity.number(t),
         phone: t.phone,
         email: t.email,
       },
@@ -1201,10 +1173,16 @@ for (const docType of Object.values(DOC)) {
         newRoomCode: a.newRoomId ? row.room.code : null,
       },
     }
-    return { facilityId, baseName: `phu-luc-${row.l.code}-${a.effectiveDate}`, entities }
+    return {
+      facilityId,
+      identityTenantIds: identity.tenantIds,
+      onField: identity.onField,
+      baseName: `phu-luc-${row.l.code}-${a.effectiveDate}`,
+      entities,
+    }
   })
 }
-registerExportOwnerResolver(async (db, id) => {
+registerExportOwnerResolver('contracts', async (db, id) => {
   const [row] = await db
     .select({ f: rooms.facilityId })
     .from(addenda)
@@ -1226,115 +1204,3 @@ registerOwnerResolver('signed_addendum', async (db, id) => {
 })
 
 /** Dữ liệu cho các wizard phụ lục: phòng trống cùng cơ sở, đồng hồ đang chạy, khách cá nhân có thể làm người ở, loại phí. */
-export async function addendumFormData(db: DB, ctx: AccessContext, leaseId: string) {
-  const [row] = await db
-    .select({ l: leases, facilityId: rooms.facilityId })
-    .from(leases)
-    .innerJoin(rooms, eq(rooms.id, leases.roomId))
-    .where(eq(leases.id, leaseId))
-  if (!row) throw new NotFoundError()
-  assertCan(ctx, 'tenants_contracts', row.facilityId)
-  const roomRows = await db
-    .select()
-    .from(rooms)
-    .where(and(eq(rooms.facilityId, row.facilityId), eq(rooms.isActive, true)))
-    .orderBy(asc(rooms.code))
-  const busy = new Set(
-    (await db.select({ r: leases.roomId }).from(leases).where(eq(leases.status, 'active'))).map((x) => x.r),
-  )
-  const held = new Set(
-    (
-      await db
-        .select({ r: depositContracts.roomId })
-        .from(depositContracts)
-        .where(and(eq(depositContracts.status, 'pending'), ne(depositContracts.tenantId, row.l.tenantId)))
-    ).map((x) => x.r),
-  )
-  const free = roomRows.filter((r) => !busy.has(r.id) && !held.has(r.id))
-  const ids = [row.l.roomId, ...free.map((r) => r.id)]
-  const meterRows = await db
-    .select()
-    .from(meters)
-    .where(and(inArray(meters.roomId, ids), isNull(meters.removedOn)))
-  const readingRows = meterRows.length
-    ? await db
-        .select({
-          meterId: meterReadings.meterId,
-          value: meterReadings.value,
-          readOn: meterReadings.readOn,
-          opening: meterReadings.opening,
-        })
-        .from(meterReadings)
-        .where(
-          inArray(
-            meterReadings.meterId,
-            meterRows.map((m) => m.id),
-          ),
-        )
-    : []
-  const latestByMeter = new Map<string, { value: number; readOn: string | null }>()
-  // 3 lần chốt gần nhất (mới nhất trước) để tham khảo; cùng ngày thì số lớn hơn là lần sau
-  const recentByMeter = new Map<string, { value: number; readOn: string | null; opening: number | null }[]>()
-  const byMeter = new Map<string, typeof readingRows>()
-  for (const r of readingRows) byMeter.set(r.meterId, [...(byMeter.get(r.meterId) ?? []), r])
-  for (const [meterId, rows] of byMeter) {
-    const newestFirst = [...rows].sort((a, b) =>
-      a.readOn < b.readOn ? 1 : a.readOn > b.readOn ? -1 : b.value - a.value,
-    )
-    latestByMeter.set(meterId, { value: newestFirst[0].value, readOn: newestFirst[0].readOn })
-    recentByMeter.set(
-      meterId,
-      newestFirst.slice(0, 3).map((r, i) => ({
-        value: r.value,
-        readOn: r.readOn,
-        // Số đầu đã lưu, hoặc số cuối của lần chốt liền trước nó
-        opening: r.opening ?? newestFirst[i + 1]?.value ?? null,
-      })),
-    )
-  }
-  const ms = meterRows.map((m) => ({
-    meterId: m.id,
-    roomId: m.roomId,
-    utility: m.utility as 'electric' | 'water',
-    serial: m.serial,
-    latestReading: latestByMeter.get(m.id) ?? { value: m.startReading, readOn: null },
-    recent: recentByMeter.get(m.id) ?? [],
-  }))
-  const linkedMeterIds = await linkedMeterIdsForLease(db, leaseId)
-  const terminationMeters = ms.filter((m) => m.roomId === row.l.roomId && linkedMeterIds.has(m.meterId))
-  const people = await db
-    .select({ id: tenants.id, name: tenants.fullName })
-    .from(tenants)
-    .where(
-      and(ne(tenants.kind, 'company'), or(eq(tenants.homeFacilityId, row.facilityId), isNull(tenants.homeFacilityId))),
-    )
-    .orderBy(asc(tenants.fullName))
-  const fees = await db
-    .select({ id: feeTypes.id, name: feeTypes.name, defaultPrice: feeTypes.defaultPrice })
-    .from(feeTypes)
-  const prices = await listFeeTypePrices(db, ctx)
-  const resolvedFees = fees.map((fee) => ({
-    ...fee,
-    defaultPrice: resolveFeePrice(fee.defaultPrice, prices[fee.id], row.facilityId),
-  }))
-  // Kỳ cuối: hoá đơn phủ tới ngày kết thúc hợp đồng (bỏ hoá đơn thanh lý)
-  const [finalInvoice] = await db
-    .select({ id: invoices.id })
-    .from(invoices)
-    .where(and(eq(invoices.leaseId, leaseId), gte(invoices.periodEnd, row.l.endDate), ne(invoices.kind, 'termination')))
-    .limit(1)
-  return {
-    currentRoomId: row.l.roomId,
-    finalInvoiceExists: !!finalInvoice,
-    startDate: row.l.startDate,
-    endDate: row.l.endDate,
-    monthlyRent: row.l.monthlyRent,
-    depositAmount: row.l.depositAmount,
-    freeRooms: free.map((r) => ({ id: r.id, code: r.code })),
-    meters: ms,
-    terminationMeters,
-    people: people.map((p) => ({ id: p.id, name: p.name ?? '' })),
-    fees: resolvedFees,
-    today: todayVN(),
-  }
-}

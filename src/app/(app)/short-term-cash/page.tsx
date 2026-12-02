@@ -1,7 +1,9 @@
 import { notFound } from 'next/navigation'
 import { db } from '@/db/client'
-import { assertCan } from '@/domain/access'
+import { canDelete, assertCanView, canView } from '@/domain/access'
 import { todayVN } from '@/domain/dates'
+import { INCIDENT_STATUS_LABELS } from '@/domain/incident-labels'
+import { listContactLinks } from '@/modules/contacts'
 import { listFacilities, listRooms } from '@/modules/facilities'
 import { getAccessContext } from '@/modules/platform'
 import {
@@ -9,14 +11,20 @@ import {
   listCashCategories,
   listCashFundOverview,
   listCashFundStaff,
+  listCashLinkHistory,
   listGuestCredits,
 } from '@/modules/short-term'
+import { listIncidents } from '@/modules/leasing'
+import { IncidentPeek } from '@/modules/leasing/ui'
+import { spendOnPurchaseAction } from '@/modules/purchasing/actions'
+import { listPurchases } from '@/modules/purchasing'
 import { CashFundPage } from '@/modules/short-term/ui'
+import { PurchasePopup } from './purchase-popup'
 
 export default async function ShortTermCashPage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
   const ctx = await getAccessContext()
   try {
-    assertCan(ctx, 'short_term_cash')
+    assertCanView(ctx, 'short_term_cash')
   } catch {
     notFound()
   }
@@ -24,7 +32,7 @@ export default async function ShortTermCashPage({ searchParams }: { searchParams
   const sp = await searchParams
   const month = sp.month === 'all' ? 'all' : /^\d{4}-\d{2}$/.test(sp.month ?? '') ? sp.month! : todayVN().slice(0, 7)
 
-  const [overview, credits, categories, facs, rooms, stays, staff] = await Promise.all([
+  const [overview, credits, categories, facs, rooms, stays, staff, incidentRows, purchaseRows] = await Promise.all([
     listCashFundOverview(db, ctx, { month }),
     listGuestCredits(db, ctx),
     listCashCategories(db, ctx, { includeInactive: true }),
@@ -32,7 +40,35 @@ export default async function ShortTermCashPage({ searchParams }: { searchParams
     listRooms(db, ctx, {}),
     listActiveStaysForHousekeeping(db, ctx),
     listCashFundStaff(db, ctx),
+    canView(ctx, 'incidents') ? listIncidents(db, ctx, {}) : Promise.resolve([]),
+    canView(ctx, 'assets') ? listPurchases(db, ctx, {}) : Promise.resolve([]),
   ])
+
+  const incidentContacts = await listContactLinks(
+    db,
+    'incident',
+    incidentRows.map((i) => i.id),
+  )
+  const incidentOptions = incidentRows.map((i) => ({
+    id: i.id,
+    title: i.title,
+    facilityId: i.facilityId,
+    roomId: i.roomId,
+    assigneeId: i.assigneeId,
+    status: INCIDENT_STATUS_LABELS[i.status],
+    contacts: (incidentContacts.get(i.id) ?? []).map((c) => ({ id: c.id, name: c.name })),
+  }))
+  const purchaseOptions = purchaseRows.map((p) => ({
+    assetId: p.assetId,
+    label: `${p.code} · ${p.name}`,
+    facilityId: p.facilityId,
+    roomId: p.locationKind === 'room' ? p.locationId : null,
+    remaining: p.summary.remaining,
+  }))
+  const linkHistory = await listCashLinkHistory(db, ctx, {
+    incidentIds: incidentOptions.map((i) => i.id),
+    assetIds: purchaseOptions.map((p) => p.assetId),
+  })
 
   return (
     <CashFundPage
@@ -45,6 +81,16 @@ export default async function ShortTermCashPage({ searchParams }: { searchParams
       stays={stays}
       staff={staff}
       currentUserId={ctx.userId}
+      deleteFacilityIds={facs.filter((f) => canDelete(ctx, 'short_term_cash', f.id)).map((f) => f.id)}
+      canDeleteGlobal={ctx.isAdmin || canDelete(ctx, 'short_term_cash')}
+      canViewPurchases={canView(ctx, 'assets')}
+      canDeletePurchases={canDelete(ctx, 'assets')}
+      incidents={incidentOptions}
+      purchases={purchaseOptions}
+      linkHistory={linkHistory}
+      onSpendPurchase={spendOnPurchaseAction}
+      PurchaseLink={PurchasePopup}
+      IncidentLink={IncidentPeek}
     />
   )
 }

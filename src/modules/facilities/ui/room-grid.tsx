@@ -4,7 +4,8 @@ import { useMemo, useState } from 'react'
 import { LayoutGrid, List, Search } from 'lucide-react'
 import { EmptyState } from '@/components/list/empty-state'
 import { FacilityFilter } from '@/components/list/facility-filter'
-import { useFacilitySelection } from '@/components/list/use-list-params'
+import { RoomFilter } from '@/components/list/room-filter'
+import { matchesPlace, useFacilitySelection, useRoomSelection } from '@/components/list/use-list-params'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
 import { hasTenant, vacancySummary } from '../domain/room-occupancy'
@@ -29,11 +30,12 @@ export function RoomGrid({ rooms, facilities }: { rooms: GridRoom[]; facilities:
   const [statusFilter, setStatusFilter] = useState('all')
   const allowed = useMemo(() => facilities.map((f) => f.id), [facilities])
   const selected = useFacilitySelection(allowed)
+  const selectedRooms = useRoomSelection(useMemo(() => rooms.map((r) => r.id), [rooms]))
   const facilityNames = useMemo(() => Object.fromEntries(facilities.map((f) => [f.id, f.name])), [facilities])
 
   const scoped = useMemo(
-    () => rooms.filter((r) => selected.length === 0 || selected.includes(r.facilityId)),
-    [rooms, selected],
+    () => rooms.filter((r) => matchesPlace(selected, selectedRooms, { facilityId: r.facilityId, roomId: r.id })),
+    [rooms, selected, selectedRooms],
   )
   const shown = useMemo(() => {
     const q = query.trim().toLocaleLowerCase('vi')
@@ -71,7 +73,11 @@ export function RoomGrid({ rooms, facilities }: { rooms: GridRoom[]; facilities:
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-2">
-          <FacilityFilter facilities={facilities} />
+          <FacilityFilter rooms={rooms} facilities={facilities} />
+          <RoomFilter
+            rooms={rooms.map((r) => ({ id: r.id, code: r.code, facilityId: r.facilityId }))}
+            facilities={facilities}
+          />
           <div className="relative min-w-52 flex-1 sm:w-60 sm:flex-initial">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
             <input

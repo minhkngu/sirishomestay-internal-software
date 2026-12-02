@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { drizzle } from 'drizzle-orm/postgres-js'
 import postgres from 'postgres'
 import { createClient } from '@supabase/supabase-js'
-import { userProfiles, userPermissions } from '../src/db'
+import { userProfiles } from '../src/db'
 
 try {
   process.loadEnvFile('.env.local')
@@ -31,8 +31,7 @@ async function main() {
 
   const client = postgres(url, { prepare: false })
   const db = drizzle(client)
-  await db.insert(userProfiles).values({ id: data.user.id, email, fullName: name })
-  await db.insert(userPermissions).values({ userId: data.user.id, permission: 'settings' })
+  await db.insert(userProfiles).values({ id: data.user.id, email, fullName: name, isAdmin: true })
   await client.end()
 
   console.log(`Đã tạo quản trị viên ${email}\nMật khẩu tạm (chỉ hiện một lần): ${password}`)

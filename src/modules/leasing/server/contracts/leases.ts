@@ -142,7 +142,7 @@ export async function updateLeaseOccupants(
     if (!lease) throw new NotFoundError()
     if (lease.status === 'ended') throw new ValidationError('Hợp đồng đã thanh lý, không thể sửa')
     const room = await loadRoom(tx, ctx, lease.roomId)
-    assertCan(ctx, 'tenants_contracts', room.facilityId)
+    assertCan(ctx, 'contracts', room.facilityId)
     const ids = [...new Set(occupantIds)]
     if (ids.length === 0)
       throw new ValidationError('Chọn ít nhất một người ở', { occupantIds: 'Chọn ít nhất một người ở' })

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { eq } from 'drizzle-orm'
-import { facilities, leases, payments, rooms, tenants, tenantWalletEntries } from '@/db'
+import { auditLogs, facilities, leases, payments, rooms, tenants, tenantWalletEntries } from '@/db'
 import type { DB } from '@/db/client'
 import type { AccessContext, Permission } from '@/domain/access'
 import { ForbiddenError, ValidationError } from '@/domain/errors'
@@ -29,7 +29,7 @@ const context = (permissions: Permission[], facilityId: string): AccessContext =
 
 describe('ghi thu theo hợp đồng', () => {
   let db: DB, facilityId: string, leaseId: string
-  const ctx = () => context(['billing'], facilityId)
+  const ctx = () => context(['invoices', 'cashbook'], facilityId)
   const pay = (amount: number) => ({ paidOn: '2026-08-10', amount, method: 'cash' as const })
   const paidBy = async () =>
     Object.fromEntries((await listInvoices(db, ctx(), {})).map((i) => [i.periodStart.slice(0, 7), i.paid]))
@@ -199,7 +199,7 @@ describe('ghi thu theo hợp đồng', () => {
       expect(await totals()).toMatchObject({ income: 20000000, expense: 9000000 })
     })
     it('nhập nhầm: rút tiền dư của phiếu, dòng thu biến mất', async () => {
-      const me = ctx()
+      const me = context(['invoices', 'invoices_delete', 'cashbook'], facilityId)
       const { july, august } = await setup(me)
       await removePayment(db, me, july.id, { kind: 'mistake' })
       expect(await leaseWalletBalance(db, ctx(), leaseId)).toBe(2000000)
@@ -246,7 +246,7 @@ describe('ghi thu theo hợp đồng', () => {
         depositAmount: 0,
       })
       .returning()
-    const ctxB = context(['billing'], fB.id)
+    const ctxB = context(['invoices'], fB.id)
     const [inv] = await createDrafts(db, ctxB, { facilityId: fB.id, period: '2026-07' })
     await approveInvoice(db, ctxB, inv.id, {})
     return { tenantId: lease.tenantId, facilityB: fB.id, leaseB: l2.id, ctxB }
@@ -283,5 +283,37 @@ describe('ghi thu theo hợp đồng', () => {
     ])
     expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1)
     expect(await leaseWalletBalance(db, ctx(), leaseId)).toBe(0)
+  })
+  it('lỗi trước commit hoàn tác cùng phiếu thu, ví và nhật ký', async () => {
+    const beforeAudit = await db.select().from(auditLogs)
+    const failing = new Proxy(db, {
+      get(target, prop, receiver) {
+        if (prop === 'transaction') {
+          return async (fn: (tx: DB) => Promise<unknown>) =>
+            target.transaction(async (tx) => {
+              await fn(tx as unknown as DB)
+              throw new Error('Lỗi thử trước commit')
+            })
+        }
+        return Reflect.get(target, prop, receiver)
+      },
+    })
+    await expect(recordLeasePayment(failing, ctx(), leaseId, pay(20000000))).rejects.toThrow('Lỗi thử trước commit')
+    expect(await db.select().from(payments)).toHaveLength(0)
+    expect(await db.select().from(tenantWalletEntries)).toHaveLength(0)
+    expect(await db.select().from(auditLogs)).toHaveLength(beforeAudit.length)
+    expect(await leaseDebt(db, ctx(), leaseId)).toBe(18000000)
+  })
+
+  it('hai lần gỡ cùng phiếu chỉ ghi một hiệu ứng vào ví', async () => {
+    await recordLeasePayment(db, ctx(), leaseId, pay(1000000))
+    const [payment] = await db.select().from(payments)
+    const results = await Promise.allSettled([
+      removePayment(db, ctx(), payment.id),
+      removePayment(db, ctx(), payment.id),
+    ])
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1)
+    expect(await leaseWalletBalance(db, ctx(), leaseId)).toBe(1000000)
+    expect(await db.select().from(payments)).toHaveLength(0)
   })
 })

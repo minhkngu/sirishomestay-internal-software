@@ -1,4 +1,6 @@
-import { and, asc, eq, gte, inArray, isNotNull, lte, ne, sql } from 'drizzle-orm'
+import { readInvoiceAmounts } from '@/modules/leasing'
+import { listDueMaintenance } from '@/modules/maintenance'
+import { and, asc, eq, gte, inArray, isNotNull, isNull, lte, ne, sql } from 'drizzle-orm'
 import {
   addenda,
   depositContracts,
@@ -6,18 +8,16 @@ import {
   facilities,
   files,
   incidents,
-  invoiceLines,
   invoices,
   leaseOccupants,
   leases,
   meterReadings,
   meters,
-  payments,
   rooms,
   tenants,
 } from '@/db'
 import type { DB } from '@/db/client'
-import { can, facilityScope, type AccessContext } from '@/domain/access'
+import { can, facilityScope, type AccessContext, canView } from '@/domain/access'
 import { addDays, hourVN, todayVN } from '@/domain/dates'
 import { buildReminders, type Reminder, type Snapshot } from '../../domain/reminders'
 import { getSettings } from '@/modules/platform'
@@ -70,7 +70,7 @@ export async function getExpiringVisas(
   today?: string,
   now?: Date,
 ): Promise<ExpiringVisa[]> {
-  if (!can(ctx, 'tenants_contracts')) return []
+  if (!canView(ctx, 'tenants')) return []
   const scope = facilityScope(ctx)
   if (scope !== 'all' && scope.length === 0) return []
   const base = today ?? todayVN(now)
@@ -125,8 +125,8 @@ export async function getDashboard(
       `${new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 1)).toISOString().slice(0, 7)}-01`,
       -1,
     )
-  const wantBilling = can(ctx, 'billing'),
-    wantTenants = can(ctx, 'tenants_contracts')
+  const wantBilling = can(ctx, 'invoices'),
+    wantTenants = can(ctx, 'tenants')
   const [settings, facilityRows, activeLeases, roomRows] = await Promise.all([
     getSettings(db),
     db.select().from(facilities).where(inScope(facilities.id)),
@@ -169,34 +169,25 @@ export async function getDashboard(
   let overdueDebt = 0
   if (wantBilling) {
     const rows = await db
-      .select({ inv: invoices, tenantName: sql<string>`coalesce(${tenants.fullName}, ${tenants.companyName}, '')` })
+      .select({
+        inv: invoices,
+        roomId: leases.roomId,
+        tenantName: sql<string>`coalesce(${tenants.fullName}, ${tenants.companyName}, '')`,
+      })
       .from(invoices)
       .innerJoin(leases, eq(leases.id, invoices.leaseId))
       .innerJoin(tenants, eq(tenants.id, leases.tenantId))
       .where(and(eq(invoices.status, 'approved'), inScope(invoices.facilityId)))
     const ids = rows.map((r) => r.inv.id)
-    const [sums, paid] = ids.length
-      ? await Promise.all([
-          db
-            .select({ id: invoiceLines.invoiceId, n: sql<number>`sum(${invoiceLines.amount})::float8` })
-            .from(invoiceLines)
-            .where(inArray(invoiceLines.invoiceId, ids))
-            .groupBy(invoiceLines.invoiceId),
-          db
-            .select({ id: payments.invoiceId, n: sql<number>`sum(${payments.amount})::float8` })
-            .from(payments)
-            .where(inArray(payments.invoiceId, ids))
-            .groupBy(payments.invoiceId),
-        ])
-      : [[], []]
+    const amounts = await readInvoiceAmounts(db, ids)
     invoiceRows = rows.map((r) => ({
       id: r.inv.id,
       code: r.inv.code,
       facilityId: r.inv.facilityId,
       dueDate: r.inv.dueDate,
       tenantName: r.tenantName,
-      total: sums.find((x) => x.id === r.inv.id)?.n ?? 0,
-      paid: paid.find((x) => x.id === r.inv.id)?.n ?? 0,
+      roomId: r.roomId,
+      ...amounts.get(r.inv.id)!,
     }))
     overdueDebt = invoiceRows
       .filter((i) => i.dueDate && i.dueDate < today && i.total > i.paid)
@@ -298,12 +289,19 @@ export async function getDashboard(
           .select()
           .from(incidents)
           .where(and(ne(incidents.status, 'done'), ne(incidents.status, 'cancelled'), inScope(incidents.facilityId)))
-      ).map((i) => ({ id: i.id, title: i.title, facilityId: i.facilityId, priority: i.priority, status: i.status }))
+      ).map((i) => ({
+        id: i.id,
+        title: i.title,
+        facilityId: i.facilityId,
+        priority: i.priority,
+        status: i.status,
+        roomId: i.roomId,
+      }))
     : []
   let pendingDeposits: Snapshot['pendingDeposits'] = []
   if (wantBilling) {
     const rows = await db
-      .select({ e: depositEntries, leaseCode: leases.code, leaseRoom: rooms.facilityId })
+      .select({ e: depositEntries, leaseCode: leases.code, leaseRoom: rooms.facilityId, roomId: leases.roomId })
       .from(depositEntries)
       .innerJoin(leases, eq(leases.id, depositEntries.leaseId))
       .innerJoin(rooms, eq(rooms.id, leases.roomId))
@@ -313,6 +311,7 @@ export async function getDashboard(
       leaseId: r.e.leaseId,
       label: `${r.leaseCode} · ${r.e.type === 'refund' ? 'hoàn cọc' : 'thu cọc'}`,
       facilityId: r.leaseRoom,
+      roomId: r.roomId,
       amount: r.e.amount,
     }))
   }
@@ -322,7 +321,12 @@ export async function getDashboard(
           .select()
           .from(files)
           .where(
-            and(isNotNull(files.deleteAfter), gte(files.deleteAfter, today), lte(files.deleteAfter, addDays(today, 7))),
+            and(
+              isNotNull(files.deleteAfter),
+              isNull(files.deletionRequestedAt),
+              gte(files.deleteAfter, today),
+              lte(files.deleteAfter, addDays(today, 7)),
+            ),
           )
       ).map((f) => ({ facilityId: f.facilityId ?? '', deleteAfter: f.deleteAfter!, name: f.name }))
     : []
@@ -339,12 +343,14 @@ export async function getDashboard(
     pendingDeposits,
     photos,
     housekeepingTomorrowUnnotified,
-    leases: wantTenants
+    maintenance: await listDueMaintenance(db, ctx, { withinDays: 7, today }),
+    leases: can(ctx, 'contracts')
       ? activeLeases.map((x) => ({
           id: x.l.id,
           code: x.l.code,
           facilityId: x.facilityId,
           roomCode: x.roomCode,
+          roomId: x.l.roomId,
           tenantName: x.tenantName,
           endDate: x.l.endDate,
           signStatus: x.l.signStatus,

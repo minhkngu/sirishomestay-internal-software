@@ -66,7 +66,7 @@ describe('vòng đời một khách: cọc → hợp đồng → thu, ví → ch
   let depositId: string, leaseA: string, leaseB: string
   let sepInvoice: string, novInvoiceA: string, terminationA: string, novInvoiceB: string, terminationB: string
   let sepFirstPayment: string
-  const ctx = () => context(['tenants_contracts', 'billing', 'delete_contracts'], facilityId)
+  const ctx = () => context(['tenants', 'contracts', 'invoices', 'cashbook', 'contracts_delete'], facilityId)
 
   const linesOf = (invoiceId: string) => db.select().from(invoiceLines).where(eq(invoiceLines.invoiceId, invoiceId))
   const totalOf = async (invoiceId: string) => (await linesOf(invoiceId)).reduce((n, l) => n + l.amount, 0)

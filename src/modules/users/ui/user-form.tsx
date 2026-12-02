@@ -2,133 +2,170 @@
 
 import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
+import { ConfirmDialog } from '@/components/confirm-dialog'
+import { OptionSelect } from '@/components/option-select'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { PERMISSIONS, PERMISSION_DESCRIPTIONS, PERMISSION_LABELS, type Permission } from '@/domain/access'
-import { createUser, resetUserPassword, updateUser } from '../server/users/actions'
+import type { Permission } from '@/domain/access'
+import { generatePassword } from '../domain/password'
+import { createUser, updateUser } from '../server/users/actions'
+import { PasswordDialog } from './password-dialog'
+import { PermissionGrid } from './permission-grid'
+
+type RoleOption = { id: string; name: string; permissions: Permission[]; isSystem: boolean }
 
 type Props = {
   facilities: { id: string; name: string }[]
+  roles: RoleOption[]
+  /** Có thì gọi sau khi lưu xong (dùng trong popup) thay cho chuyển về /users. */
+  onSaved?: () => void
   user?: {
     id: string
     email: string
     fullName: string
     isActive: boolean
+    isAdmin: boolean
+    roleId: string | null
     facilityIds: string[]
     permissions: Permission[]
   }
 }
 
-export function UserForm({ facilities, user }: Props) {
+const NO_ROLE = ''
+
+export function UserForm({ facilities, roles, user, onSaved }: Props) {
   const router = useRouter()
   const [pending, start] = useTransition()
   const [email, setEmail] = useState(user?.email ?? '')
   const [fullName, setFullName] = useState(user?.fullName ?? '')
+  const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [isActive, setIsActive] = useState(user?.isActive ?? true)
+  const [roleId, setRoleId] = useState(user?.roleId ?? NO_ROLE)
   const [facilityIds, setFacilityIds] = useState<string[]>(user?.facilityIds ?? [])
   const [permissions, setPermissions] = useState<Permission[]>(user?.permissions ?? [])
+  const [touched, setTouched] = useState(false)
+  const [pendingRole, setPendingRole] = useState<string | null>(null)
+  const [settingPassword, setSettingPassword] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
-  const [password, setPassword] = useState<string | null>(null)
 
+  const role = roles.find((r) => r.id === roleId)
+  const isAdmin = role?.isSystem ?? false
   const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v])
+
+  function applyRole(id: string) {
+    const next = roles.find((r) => r.id === id)
+    setRoleId(id)
+    if (next) setPermissions(next.isSystem ? [] : next.permissions)
+    setTouched(false)
+  }
+  function chooseRole(id: string) {
+    if (id === roleId) return
+    // Đã chỉnh tay quyền thì hỏi trước khi thay bằng quyền của vai trò
+    if (touched && id !== NO_ROLE) setPendingRole(id)
+    else applyRole(id)
+  }
 
   function submit() {
     setError(null)
     setFieldErrors({})
     start(async () => {
-      if (user) {
-        const r = await updateUser(user.id, { fullName, facilityIds, permissions, isActive })
-        if (!r.ok) {
-          setError(r.error)
-          setFieldErrors(r.fieldErrors ?? {})
-          return
-        }
-        router.push('/users')
-        router.refresh()
-      } else {
-        const r = await createUser({ email, fullName, facilityIds, permissions })
-        if (!r.ok) {
-          setError(r.error)
-          setFieldErrors(r.fieldErrors ?? {})
-          return
-        }
-        setPassword(r.data.password)
+      const access = {
+        fullName,
+        facilityIds: isAdmin ? [] : facilityIds,
+        permissions: isAdmin ? [] : permissions,
+        isAdmin,
+        roleId: roleId || null,
       }
+      const r = user
+        ? await updateUser(user.id, { ...access, isActive })
+        : await createUser({ ...access, email, password })
+      if (!r.ok) {
+        setError(r.error)
+        setFieldErrors(r.fieldErrors ?? {})
+        return
+      }
+      if (onSaved) onSaved()
+      else router.push('/users')
+      router.refresh()
     })
-  }
-
-  function reset() {
-    if (!user) return
-    start(async () => {
-      const r = await resetUserPassword(user.id)
-      if (r.ok) setPassword(r.data.password)
-      else setError(r.error)
-    })
-  }
-
-  if (password) {
-    return (
-      <div className="max-w-md space-y-3 rounded-md border bg-card p-4">
-        <p className="font-medium">Mật khẩu tạm (chỉ hiện một lần — hãy gửi cho nhân viên):</p>
-        <code className="block rounded bg-muted p-2 text-lg">{password}</code>
-        <Button
-          onClick={() => {
-            router.push('/users')
-            router.refresh()
-          }}
-        >
-          Xong
-        </Button>
-      </div>
-    )
   }
 
   return (
     <div className="max-w-xl space-y-5">
-      <div className="space-y-2">
+      <div className="space-y-1.5">
         <Label htmlFor="email">Email</Label>
         <Input id="email" value={email} onChange={(e) => setEmail(e.target.value)} disabled={!!user} />
         {fieldErrors.email && <p className="text-sm text-destructive">{fieldErrors.email}</p>}
       </div>
-      <div className="space-y-2">
+      <div className="space-y-1.5">
         <Label htmlFor="fullName">Họ tên</Label>
         <Input id="fullName" value={fullName} onChange={(e) => setFullName(e.target.value)} />
         {fieldErrors.fullName && <p className="text-sm text-destructive">{fieldErrors.fullName}</p>}
       </div>
+      {!user && (
+        <div className="space-y-1.5">
+          <Label htmlFor="password">Mật khẩu</Label>
+          <div className="flex gap-2">
+            <Input
+              id="password"
+              type={showPassword ? 'text' : 'password'}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setPassword(generatePassword())
+                setShowPassword(true)
+              }}
+            >
+              Tạo ngẫu nhiên
+            </Button>
+          </div>
+          {fieldErrors.password && <p className="text-sm text-destructive">{fieldErrors.password}</p>}
+        </div>
+      )}
+      <div className="space-y-1.5">
+        <Label htmlFor="role">Vai trò</Label>
+        <OptionSelect
+          id="role"
+          value={roleId}
+          onValueChange={chooseRole}
+          options={[{ value: NO_ROLE, label: 'Không vai trò' }, ...roles.map((r) => ({ value: r.id, label: r.name }))]}
+        />
+        {fieldErrors.roleId && <p className="text-sm text-destructive">{fieldErrors.roleId}</p>}
+      </div>
       <fieldset className="space-y-2">
         <legend className="text-sm font-medium">Cơ sở được truy cập</legend>
-        {facilities.map((f) => (
-          <label key={f.id} className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={facilityIds.includes(f.id)}
-              onChange={() => setFacilityIds(toggle(facilityIds, f.id))}
-            />
-            {f.name}
-          </label>
-        ))}
+        {isAdmin ? (
+          <p className="text-sm text-muted-foreground">Tất cả cơ sở</p>
+        ) : (
+          facilities.map((f) => (
+            <label key={f.id} className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={facilityIds.includes(f.id)}
+                onChange={() => setFacilityIds(toggle(facilityIds, f.id))}
+              />
+              {f.name}
+            </label>
+          ))
+        )}
       </fieldset>
       <fieldset className="space-y-2">
-        <legend className="text-sm font-medium">Nhóm quyền</legend>
-        {PERMISSIONS.map((p) => (
-          <label key={p} className="flex items-start gap-2 text-sm">
-            <input
-              className="mt-1"
-              type="checkbox"
-              checked={permissions.includes(p)}
-              onChange={() => setPermissions(toggle(permissions, p))}
-            />
-            <span>
-              {PERMISSION_LABELS[p]}
-              <span className="block text-xs text-muted-foreground">{PERMISSION_DESCRIPTIONS[p]}</span>
-              {p === 'settings' && permissions.includes('settings') && (
-                <span className="block text-xs text-primary">Thấy mọi cơ sở</span>
-              )}
-            </span>
-          </label>
-        ))}
+        <legend className="text-sm font-medium">Quyền</legend>
+        <PermissionGrid
+          value={permissions}
+          disabled={isAdmin}
+          onChange={(next) => {
+            setPermissions(next)
+            setTouched(true)
+          }}
+        />
         {fieldErrors.permissions && <p className="text-sm text-destructive">{fieldErrors.permissions}</p>}
       </fieldset>
       {user && (
@@ -142,11 +179,30 @@ export function UserForm({ facilities, user }: Props) {
           {user ? 'Lưu' : 'Tạo người dùng'}
         </Button>
         {user && (
-          <Button variant="outline" onClick={reset} disabled={pending}>
+          <Button variant="outline" onClick={() => setSettingPassword(true)} disabled={pending}>
             Đặt lại mật khẩu
           </Button>
         )}
       </div>
+      {user && (
+        <PasswordDialog
+          userId={user.id}
+          userName={user.fullName}
+          open={settingPassword}
+          onOpenChange={setSettingPassword}
+        />
+      )}
+      <ConfirmDialog
+        open={pendingRole !== null}
+        onOpenChange={(o) => !o && setPendingRole(null)}
+        title={`Thay quyền đang chọn bằng quyền của vai trò ${roles.find((r) => r.id === pendingRole)?.name ?? ''}?`}
+        description="Các quyền bạn đã chỉnh tay sẽ mất."
+        confirmLabel="Thay quyền"
+        onConfirm={() => {
+          if (pendingRole) applyRole(pendingRole)
+          setPendingRole(null)
+        }}
+      />
     </div>
   )
 }

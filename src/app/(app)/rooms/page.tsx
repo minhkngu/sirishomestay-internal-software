@@ -1,3 +1,4 @@
+import { can } from '@/domain/access'
 import { PageHeader } from '@/components/list/page-header'
 import { db } from '@/db/client'
 import { getAccessContext } from '@/modules/platform'
@@ -11,7 +12,7 @@ export default async function RoomsPage() {
   const [facs, rooms, amenities] = await Promise.all([
     listFacilities(db, ctx),
     listRoomsWithStatus(db, ctx, { includeInactive: true }),
-    ctx.isAdmin ? listAmenities(db, ctx) : Promise.resolve([]),
+    can(ctx, 'settings') ? listAmenities(db, ctx) : Promise.resolve([]),
   ])
   const facilities = facs.map((f) => ({ id: f.id, name: f.name }))
   return (
@@ -19,7 +20,7 @@ export default async function RoomsPage() {
       <PageHeader
         title="Phòng"
         action={
-          ctx.isAdmin ? (
+          can(ctx, 'settings') ? (
             <RoomPanels facilities={facilities} amenities={amenities.map((a) => ({ id: a.id, name: a.name }))} />
           ) : undefined
         }
@@ -37,7 +38,7 @@ export default async function RoomsPage() {
           depositBalance: r.depositBalance,
           leaseEndDate: r.leaseEndDate,
           isActive: r.isActive,
-          ...(ctx.isAdmin && {
+          ...(can(ctx, 'settings') && {
             manage: {
               floor: r.floor,
               roomType: r.roomType,

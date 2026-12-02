@@ -7,7 +7,7 @@ import { ROOM_STATUS_LABELS } from '@/domain/room-status'
 import { getAccessContext, getSettings } from '@/modules/platform'
 import { listFacilities, listFeeDefaults, listFeeTypes, listFeeUnits, listFeeTypePrices } from '@/modules/facilities'
 import { listRoomsWithStatus, getDepositContract } from '@/modules/leasing'
-import { searchTenants, displayName } from '@/modules/tenants'
+import { listContractTenants, displayName } from '@/modules/tenants'
 import { listContractAssetOptions } from '@/modules/assets'
 import { listRoomMeterOptions } from '@/modules/meters'
 import { depositBalance } from '@/domain/deposit'
@@ -21,7 +21,7 @@ export type NewContractSP = { kind?: string; room?: string; tenant?: string; dep
 export async function NewContract({ sp, showHeading = true }: { sp: NewContractSP; showHeading?: boolean }) {
   const ctx = await getAccessContext()
   try {
-    assertCan(ctx, 'tenants_contracts')
+    assertCan(ctx, 'contracts')
   } catch {
     notFound()
   }
@@ -29,7 +29,7 @@ export async function NewContract({ sp, showHeading = true }: { sp: NewContractS
   const [facs, tenants, feeTypes, units, settings, prices, feeDefaults, templates, invoiceTemplates] =
     await Promise.all([
       listFacilities(db, ctx),
-      searchTenants(db, ctx, { limit: 500 }),
+      listContractTenants(db, ctx, 500),
       listFeeTypes(db, ctx),
       listFeeUnits(db),
       getSettings(db),

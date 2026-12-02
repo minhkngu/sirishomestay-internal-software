@@ -1,15 +1,20 @@
 'use client'
 
 import { useMemo, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { PackagePlus, Search } from 'lucide-react'
+import { toast } from 'sonner'
+import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Pager } from '@/components/list/pager'
 import { usePager } from '@/components/list/use-list-params'
+import { RowDeleteButton, RowEditButton } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { removeDiacritics } from '@/domain/text'
 import { LocationFilters } from './location-filters'
 import type { TreeFacility } from './location-types'
-import { AddStockItemDialog, StockMoveDialog } from './stock-dialogs'
+import { deleteStockAction } from '../server/stock/actions'
+import { AddStockItemDialog, EditStockItemDialog, StockMoveDialog } from './stock-dialogs'
 
 export type StockRow = {
   itemId: string
@@ -29,6 +34,7 @@ export function StockTable({
   location,
   onFacilityChange,
   onLocationChange,
+  deletableItemIds = [],
 }: {
   facilities: TreeFacility[]
   rows: StockRow[]
@@ -36,7 +42,12 @@ export function StockTable({
   location: string
   onFacilityChange: (value: string) => void
   onLocationChange: (value: string) => void
+  /** Vật tư người dùng có quyền Xoá (theo cơ sở). */
+  deletableItemIds?: string[]
 }) {
+  const router = useRouter()
+  const [editing, setEditing] = useState<StockRow | null>(null)
+  const [deleting, setDeleting] = useState<StockRow | null>(null)
   const [q, setQ] = useState('')
   const [addOpen, setAddOpen] = useState(false)
   const [moveOpen, setMoveOpen] = useState(false)
@@ -101,6 +112,7 @@ export function StockTable({
               <th className="px-3 py-2.5">Vật tư</th>
               <th className="px-3 py-2.5">Vị trí</th>
               <th className="px-3 py-2.5 text-right">Số lượng</th>
+              <th className="w-24 px-3 py-2.5" />
             </tr>
           </thead>
           <tbody>
@@ -123,12 +135,18 @@ export function StockTable({
                   <td className="col-start-2 row-start-1 text-right font-medium tabular-nums lg:col-auto lg:row-auto lg:px-3 lg:py-3">
                     {r.quantity ?? 0}
                   </td>
+                  <td className="col-span-2 col-start-1 flex justify-end gap-1 lg:col-auto lg:col-span-1 lg:table-cell lg:px-3 lg:py-3 lg:text-right">
+                    <RowEditButton label={`Sửa ${r.name}`} onClick={() => setEditing(r)} />
+                    {deletableItemIds.includes(r.itemId) && (
+                      <RowDeleteButton label={`Xoá ${r.name}`} onClick={() => setDeleting(r)} />
+                    )}
+                  </td>
                 </tr>
               )
             })}
             {shown.length === 0 && (
               <tr>
-                <td colSpan={3} className="px-4 py-12 text-center text-sm text-muted-foreground">
+                <td colSpan={4} className="px-4 py-12 text-center text-sm text-muted-foreground">
                   Không có vật tư phù hợp.
                 </td>
               </tr>
@@ -139,6 +157,23 @@ export function StockTable({
 
       <Pager {...pager} />
 
+      {editing && <EditStockItemDialog item={editing} onClose={() => setEditing(null)} />}
+      <ConfirmDialog
+        open={!!deleting}
+        onOpenChange={(o) => !o && setDeleting(null)}
+        title={`Xoá vật tư ${deleting?.name ?? ''}?`}
+        description="Chỉ xoá được khi không còn tồn ở vị trí nào. Lịch sử nhập xuất của vật tư xoá theo."
+        confirmLabel="Xoá"
+        destructive
+        onConfirm={async () => {
+          if (!deleting) return
+          const r = await deleteStockAction(deleting.itemId)
+          if (!r.ok) return void toast.error(r.error)
+          toast.success('Đã xoá vật tư')
+          setDeleting(null)
+          router.refresh()
+        }}
+      />
       <AddStockItemDialog facilities={facilities} open={addOpen} onOpenChange={setAddOpen} />
       <StockMoveDialog rows={rows} facilities={facilities} open={moveOpen} onOpenChange={setMoveOpen} />
     </div>

@@ -1,16 +1,30 @@
 import { PGlite } from '@electric-sql/pglite'
-import { drizzle } from 'drizzle-orm/pglite'
+import { readMigrationFiles } from 'drizzle-orm/migrator'
+import { PgDialect } from 'drizzle-orm/pg-core'
+import { drizzle, PgliteSession } from 'drizzle-orm/pglite'
 import { migrate } from 'drizzle-orm/pglite/migrator'
 import path from 'node:path'
 import * as schema from '@/db'
 import type { DB } from '@/db/client'
+import journal from '../../drizzle/meta/_journal.json'
+
+const migrationConfig = { migrationsFolder: path.resolve(process.cwd(), 'drizzle') }
+
+export async function migrateUntil(db: PGlite, tag: string): Promise<void> {
+  const lastEntry = journal.entries.findIndex((entry) => entry.tag === tag)
+  if (lastEntry < 0) throw new Error(`Không tìm thấy migration ${tag}`)
+
+  const dialect = new PgDialect()
+  const session = new PgliteSession<Record<string, never>, Record<string, never>>(db, dialect, undefined)
+  await dialect.migrate(readMigrationFiles(migrationConfig).slice(0, lastEntry + 1), session, migrationConfig)
+}
 
 // Chạy migration một lần cho mỗi tệp test rồi lưu thư mục dữ liệu; mỗi test nạp lại bản sao, nhanh hơn chạy lại toàn bộ migration.
 let migratedDataDir: Promise<File | Blob> | undefined
 
 async function buildMigratedDataDir(): Promise<File | Blob> {
   const client = new PGlite()
-  await migrate(drizzle(client), { migrationsFolder: path.resolve(process.cwd(), 'drizzle') })
+  await migrate(drizzle(client), migrationConfig)
   const dump = await client.dumpDataDir('none')
   await client.close()
   return dump

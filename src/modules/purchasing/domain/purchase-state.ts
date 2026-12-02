@@ -1,0 +1,48 @@
+import type { PurchaseEventType, PurchaseState } from '@/domain/purchase'
+
+export type { PurchaseEventType, PurchaseState }
+/** Trạng thái hiển thị: đã xếp = đã nhận và không còn ở "chưa xếp". */
+export type PurchaseStatus = 'ordered' | 'received' | 'allocated'
+
+export const PURCHASE_STATUS_LABELS: Record<PurchaseStatus, string> = {
+  ordered: 'Đã đặt',
+  received: 'Đã nhận chưa xếp',
+  allocated: 'Đã xếp',
+}
+
+export const PURCHASE_EVENT_LABELS: Record<PurchaseEventType, string> = {
+  created: 'Tạo món hàng',
+  deposit: 'Đặt cọc',
+  payment: 'Thanh toán',
+  received: 'Nhập kho',
+  allocated: 'Phân bổ',
+}
+
+export type PurchaseSummary = {
+  deposit: number
+  paid: number
+  spent: number
+  remaining: number
+  overBudget: boolean
+}
+
+export function summarizePurchase(
+  expectedPrice: number,
+  payments: { purchaseKind: 'deposit' | 'payment'; amount: number }[],
+): PurchaseSummary {
+  const deposit = payments.filter((p) => p.purchaseKind === 'deposit').reduce((n, p) => n + p.amount, 0)
+  const paid = payments.filter((p) => p.purchaseKind === 'payment').reduce((n, p) => n + p.amount, 0)
+  const spent = deposit + paid
+  return {
+    deposit,
+    paid,
+    spent,
+    remaining: Math.max(0, expectedPrice - spent),
+    overBudget: spent > expectedPrice,
+  }
+}
+
+export function purchaseStatus(state: PurchaseState, locationKind: string): PurchaseStatus {
+  if (state === 'ordered') return 'ordered'
+  return locationKind === 'unassigned' ? 'received' : 'allocated'
+}

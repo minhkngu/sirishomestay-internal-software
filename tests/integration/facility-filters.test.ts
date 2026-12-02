@@ -1,9 +1,10 @@
+import '@/modules/registrations'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { facilities, rooms, tenants, leases, invoices, assets, incidents } from '@/db'
 import type { DB } from '@/db/client'
 import type { AccessContext } from '@/domain/access'
 import { searchTenants } from '@/modules/tenants/server/tenants/service'
-import { listLeases } from '@/modules/leasing/server/contracts/service'
+import { listLeases } from '@/modules/leasing/server/contracts/lease-queries'
 import { listInvoices } from '@/modules/leasing/server/invoices/service'
 import { listAssets } from '@/modules/assets/server/assets/service'
 import { listIncidents } from '@/modules/leasing/server/incidents/service'
@@ -64,7 +65,7 @@ beforeEach(async () => {
     fullName: 'A',
     isAdmin: false,
     facilityIds: new Set(ids.slice(0, 2)),
-    permissions: new Set(['tenants_contracts', 'billing', 'assets', 'incidents']),
+    permissions: new Set(['tenants', 'contracts', 'invoices', 'cashbook', 'assets', 'incidents']),
   }
   admin = { ...ctx, isAdmin: true }
 })

@@ -1,9 +1,11 @@
+import '@/modules/registrations'
 import { expect, it } from 'vitest'
 import { eq } from 'drizzle-orm'
 import { addenda, facilities, files, leaseOccupants, leases, rooms, tenants } from '@/db'
 import { createTestDb } from '../helpers/db'
-import { createLease } from '@/modules/leasing/server/contracts/service'
-import { addendumFormData, createAssignment, setAddendumSignStatus } from '@/modules/leasing/server/addenda/service'
+import { createLease } from '@/modules/leasing/server/contracts/leases'
+import { addendumFormData } from '@/modules/leasing/server/addenda/queries'
+import { createAssignment, setAddendumSignStatus } from '@/modules/leasing/server/addenda/service'
 import type { AccessContext } from '@/domain/access'
 import { previewContractRestore, restoreContract } from '@/modules/leasing/server/contracts/restore'
 import { MemoryStorage } from '@/modules/platform/server/storage/memory'
@@ -61,7 +63,7 @@ it('chuyển nhượng đổi người đứng tên và người ở, giữ nguy
   const editor: AccessContext = {
     ...ctx,
     isAdmin: false,
-    permissions: new Set(['tenants_contracts']),
+    permissions: new Set(['tenants', 'contracts']),
     facilityIds: new Set([facility.id]),
   }
   expect((await addendumFormData(db, editor, lease.id)).people.map((p) => p.id)).not.toContain(outside.id)

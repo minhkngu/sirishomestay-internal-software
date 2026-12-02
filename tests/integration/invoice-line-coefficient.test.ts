@@ -18,7 +18,7 @@ const context = (permissions: Permission[], facilityId: string): AccessContext =
 
 describe('thời gian và hệ số riêng từng dòng', () => {
   let db: DB, facilityId: string, invoiceId: string
-  const ctx = () => context(['billing'], facilityId)
+  const ctx = () => context(['invoices'], facilityId)
   const lines = async () => db.select().from(invoiceLines).where(eq(invoiceLines.invoiceId, invoiceId))
   const rent = async () => (await lines()).find((l) => l.type === 'rent')!
   const fee = async () => (await lines()).find((l) => l.type === 'fee')!

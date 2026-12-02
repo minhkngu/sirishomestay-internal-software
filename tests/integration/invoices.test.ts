@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
   facilities,
+  feeTypes,
+  feeUnits,
   invoiceLines,
   leaseFeeMeters,
   leaseFeeSnapshots,
@@ -17,6 +19,8 @@ import type { DB } from '@/db/client'
 import type { AccessContext, Permission } from '@/domain/access'
 import { ForbiddenError, NotFoundError, ValidationError } from '@/domain/errors'
 import { eq } from 'drizzle-orm'
+import { getInvoiceDetail } from '@/modules/leasing/server/invoices/queries'
+import { invoiceFeeOptions } from '@/modules/leasing/domain/invoice-fee-options'
 import { addOneOff } from '@/modules/leasing/server/charges/service'
 import {
   saveInvoiceFeeQuantities,
@@ -76,8 +80,30 @@ describe('hoá đơn và thu tiền', () => {
       .returning()
     leaseId = lease.id
   })
+  it('giữ đơn giá hóa đơn đã lưu khi giá loại phí hiện tại thay đổi', async () => {
+    const ctx = context(['invoices'], facilityId)
+    const [unit] = await db.insert(feeUnits).values({ name: 'lần' }).returning()
+    const [type] = await db
+      .insert(feeTypes)
+      .values({ name: 'Dọn', unitId: unit.id, defaultPrice: 120000, quantityFrom: 'room' })
+      .returning()
+    await db.insert(leaseFeeSnapshots).values({
+      leaseId,
+      feeTypeId: type.id,
+      name: type.name,
+      unit: unit.name,
+      quantitySource: 'room',
+      unitPrice: 120000,
+    })
+    const [invoice] = await createDrafts(db, ctx, { facilityId, period: '2026-12' })
+    await db.update(feeTypes).set({ defaultPrice: 150000 }).where(eq(feeTypes.id, type.id))
+    const [current] = await db.select().from(feeTypes).where(eq(feeTypes.id, type.id))
+    expect(invoiceFeeOptions([current], [unit], {})[0].defaultPrice).toBe(150000)
+    const detail = await getInvoiceDetail(db, ctx, invoice.id)
+    expect(detail.lines.find((line) => line.description.startsWith('Dọn'))?.unitPrice).toBe(120000)
+  })
   it('lưu số lượng phí theo kỳ vào hóa đơn nháp và từ chối sửa sau duyệt', async () => {
-    const ctx = context(['billing'], facilityId)
+    const ctx = context(['invoices'], facilityId)
     const [fee] = await db
       .insert(leaseFeeSnapshots)
       .values({ leaseId, name: 'Dọn', unit: 'lần', quantitySource: 'period_input', unitPrice: 7000 })
@@ -109,7 +135,7 @@ describe('hoá đơn và thu tiền', () => {
   })
 
   it('không duyệt hóa đơn snapshot khi thiếu số lượng phí', async () => {
-    const ctx = context(['billing'], facilityId)
+    const ctx = context(['invoices'], facilityId)
     const [fee] = await db
       .insert(leaseFeeSnapshots)
       .values({ leaseId, name: 'Dọn', unit: 'lần', quantitySource: 'period_input', unitPrice: 7000 })
@@ -121,7 +147,7 @@ describe('hoá đơn và thu tiền', () => {
   })
 
   it('không cho sửa hoặc xóa dòng phí snapshot trực tiếp trong hóa đơn', async () => {
-    const ctx = context(['billing'], facilityId)
+    const ctx = context(['invoices'], facilityId)
     const [fee] = await db
       .insert(leaseFeeSnapshots)
       .values({ leaseId, name: 'Dọn', unit: 'lần', quantitySource: 'period_input', unitPrice: 7000 })
@@ -149,7 +175,7 @@ describe('hoá đơn và thu tiền', () => {
   })
 
   it('khoá mô tả, giá của dòng tiền phòng và dòng phí hợp đồng; dòng khác vẫn sửa được', async () => {
-    const ctx = context(['billing'], facilityId)
+    const ctx = context(['invoices'], facilityId)
     await db
       .insert(leaseFeeSnapshots)
       .values({ leaseId, name: 'Phòng', unit: 'phòng', quantitySource: 'room', unitPrice: 300000 })
@@ -184,7 +210,7 @@ describe('hoá đơn và thu tiền', () => {
   })
 
   it('giữ thành tiền phí theo kỳ lẻ khi sửa mô tả hóa đơn', async () => {
-    const ctx = context(['billing'], facilityId)
+    const ctx = context(['invoices'], facilityId)
     await db.update(leases).set({ startDate: '2026-12-16' }).where(eq(leases.id, leaseId))
     const [fee] = await db
       .insert(leaseFeeSnapshots)
@@ -207,7 +233,7 @@ describe('hoá đơn và thu tiền', () => {
   })
 
   it('đổi tháng hóa đơn yêu cầu nhập lại số lượng theo kỳ', async () => {
-    const ctx = context(['billing'], facilityId)
+    const ctx = context(['invoices'], facilityId)
     const [fee] = await db
       .insert(leaseFeeSnapshots)
       .values({ leaseId, name: 'Dọn', unit: 'lần', quantitySource: 'period_input', unitPrice: 7000 })
@@ -221,7 +247,7 @@ describe('hoá đơn và thu tiền', () => {
   })
 
   it('hóa đơn phí đồng hồ dùng đúng đơn giá hợp đồng, không cộng điện nước ngầm', async () => {
-    const ctx = context(['billing'], facilityId)
+    const ctx = context(['invoices'], facilityId)
     const [fee] = await db
       .insert(leaseFeeSnapshots)
       .values({ leaseId, name: 'Bất kỳ', unit: 'đơn vị', quantitySource: 'meter', unitPrice: 5000 })
@@ -238,7 +264,7 @@ describe('hoá đơn và thu tiền', () => {
   })
 
   it('tạo nháp, tránh trùng, sửa kỳ ba tháng và theo dõi thu tiền', async () => {
-    const ctx = context(['billing'], facilityId)
+    const ctx = context(['invoices', 'invoices_delete'], facilityId)
     const [meter] = await db
       .insert(meters)
       .values({ roomId, utility: 'electric', installedOn: '2026-01-01', startReading: 0 })
@@ -291,7 +317,7 @@ describe('hoá đơn và thu tiền', () => {
     )
   })
   it('sửa dòng, gỡ thu, liệt kê, công nợ và chặn sai cơ sở', async () => {
-    const ctx = context(['billing'], facilityId)
+    const ctx = context(['invoices'], facilityId)
     const [row] = await createDrafts(db, ctx, { facilityId, period: '2026-12' })
     const rentLine = (await db.select().from(invoiceLines).where(eq(invoiceLines.invoiceId, row.id))).find(
       (l) => l.type === 'rent',
@@ -320,20 +346,20 @@ describe('hoá đơn và thu tiền', () => {
     await removePayment(db, ctx, pay.id)
     expect((await tenantBalance(db, ctx, (await db.select().from(leases))[0].tenantId)).paid).toBe(0)
     const [other] = await db.insert(facilities).values({ code: 'BT', name: 'Bình Thạnh' }).returning()
-    await expect(updateLines(db, context(['billing'], other.id), row.id, [])).rejects.toThrow(NotFoundError)
-    await expect(listInvoices(db, context(['billing'], other.id), { facilityId })).rejects.toThrow(NotFoundError)
-    expect(await listInvoices(db, context(['billing'], other.id))).toHaveLength(0)
+    await expect(updateLines(db, context(['invoices'], other.id), row.id, [])).rejects.toThrow(NotFoundError)
+    await expect(listInvoices(db, context(['invoices'], other.id), { facilityId })).rejects.toThrow(NotFoundError)
+    expect(await listInvoices(db, context(['invoices'], other.id))).toHaveLength(0)
   })
   it('kỳ thanh toán 3 tháng: nháp tháng 10 phủ 01/10–31/12, tháng 11 và 12 không sinh hoá đơn', async () => {
     await db.update(leases).set({ billingCycleMonths: 3, startDate: '2026-10-01' }).where(eq(leases.id, leaseId))
-    const ctx = context(['billing'], facilityId)
+    const ctx = context(['invoices'], facilityId)
     const [row] = await createDrafts(db, ctx, { facilityId, period: '2026-10' })
     expect([row.periodStart, row.periodEnd]).toEqual(['2026-10-01', '2026-12-31'])
     expect(await createDrafts(db, ctx, { facilityId, period: '2026-11' })).toHaveLength(0)
     expect(await createDrafts(db, ctx, { facilityId, period: '2026-12' })).toHaveLength(0)
   })
   it('hoá đơn ghi đè lẻ ngày days_30 khi cài đặt actual_days', async () => {
-    const ctx = context(['billing'], facilityId)
+    const ctx = context(['invoices'], facilityId)
     const [row] = await createDrafts(db, ctx, { facilityId, period: '2026-02' })
     await setPeriod(db, ctx, row.id, { start: '2026-02-01', end: '2026-02-14', proration: 'days_30' })
     const rent = (await db.select().from(invoiceLines).where(eq(invoiceLines.invoiceId, row.id))).find(
@@ -342,7 +368,7 @@ describe('hoá đơn và thu tiền', () => {
     expect(rent.amount).toBe(Math.round((9000000 * 14) / 30))
   })
   it('hoá đơn tổng âm: khoản thu âm bằng tổng → Đã hoàn; hoá đơn dương nhận số âm → lỗi', async () => {
-    const ctx = context(['billing'], facilityId)
+    const ctx = context(['invoices'], facilityId)
     const [inv] = await db
       .insert(invoices)
       .values({
@@ -373,7 +399,7 @@ describe('hoá đơn và thu tiền', () => {
     expect(invoiceStatus(-2080000, 0, 'approved', '2026-12-20', '2026-12-12')).toBe('refund_pending')
   })
   it('sửa hoá đơn đã duyệt → có audit kèm trước/sau', async () => {
-    const ctx = context(['billing'], facilityId)
+    const ctx = context(['invoices'], facilityId)
     const [row] = await createDrafts(db, ctx, { facilityId, period: '2026-12' })
     await approveInvoice(db, ctx, row.id, { dueDate: '2027-01-05' })
     const rentRow = (await db.select().from(invoiceLines).where(eq(invoiceLines.invoiceId, row.id))).find(
@@ -388,7 +414,7 @@ describe('hoá đơn và thu tiền', () => {
     expect(log?.after).toBeTruthy()
   })
   it('xuất phiếu thu từ một khoản thu → có file doc_type receipt', async () => {
-    const ctx = context(['billing'], facilityId)
+    const ctx = context(['invoices'], facilityId)
     const storage = new MemoryStorage()
     const [row] = await createDrafts(db, ctx, { facilityId, period: '2026-12' })
     await approveInvoice(db, ctx, row.id, { dueDate: '2027-01-05' })

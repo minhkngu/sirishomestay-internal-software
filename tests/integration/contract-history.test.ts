@@ -1,16 +1,13 @@
+import '@/modules/registrations'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { eq } from 'drizzle-orm'
 import { contractVersions, facilities, invoices, rooms, tenants } from '@/db'
 import type { DB } from '@/db/client'
 import type { AccessContext } from '@/domain/access'
 import { createTestDb } from '../helpers/db'
-import {
-  createDepositContract,
-  createLease,
-  deleteContract,
-  updateDepositContract,
-  updateLease,
-} from '@/modules/leasing/server/contracts/service'
+import { createDepositContract, updateDepositContract } from '@/modules/leasing/server/contracts/deposits'
+import { createLease, updateLease } from '@/modules/leasing/server/contracts/leases'
+import { deleteContract } from '@/modules/leasing/server/contracts/lifecycle'
 import { createExtension, createTermination } from '@/modules/leasing/server/addenda/service'
 import { MemoryStorage } from '@/modules/platform/server/storage/memory'
 

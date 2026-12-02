@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm'
 import { facilities, rooms, tenants } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, type AccessContext } from '@/domain/access'
+import { assertCan, can, facilityKey, type AccessContext } from '@/domain/access'
 import { todayVN } from '@/domain/dates'
 import { ValidationError } from '@/domain/errors'
 import { recordAudit } from '@/modules/platform'
@@ -20,11 +20,15 @@ const DUP_FIELD_MSG: Record<string, string> = {
 }
 
 /** Báo các dòng khách trỏ tới mã cơ sở chưa tồn tại (dùng ở bước xem trước). */
-export async function findMissingFacilities(db: DB, rows: NormalizedRow[]): Promise<ImportError[]> {
-  const known = new Set((await db.select({ code: facilities.code }).from(facilities)).map((f) => f.code))
+export async function findMissingFacilities(db: DB, ctx: AccessContext, rows: NormalizedRow[]): Promise<ImportError[]> {
+  const known = new Set(
+    (await db.select({ id: facilities.id, code: facilities.code }).from(facilities))
+      .filter((f) => can(ctx, 'import', f.id))
+      .map((f) => f.code),
+  )
   const out: ImportError[] = []
   for (const r of rows) {
-    if (r.target !== 'rooms' && !known.has(r.facilityCode)) {
+    if ((r.target !== 'rooms' || !ctx.isAdmin) && !known.has(r.facilityCode)) {
       out.push({ row: r.row, field: 'facilityCode', message: `Không tìm thấy cơ sở "${r.facilityCode}"` })
     }
   }
@@ -59,7 +63,7 @@ async function resolveTenant(
 }
 
 /** Xem trước: báo trùng với CSDL và trùng giữa các dòng trong file (không ghi gì). */
-export async function findImportConflicts(db: DB, rows: NormalizedRow[]): Promise<ImportError[]> {
+export async function findImportConflicts(db: DB, ctx: AccessContext, rows: NormalizedRow[]): Promise<ImportError[]> {
   const facByCode = new Map((await db.select().from(facilities)).map((f) => [f.code, f.id]))
   const out: ImportError[] = []
   const seenPhone = new Map<string, string>()
@@ -69,7 +73,9 @@ export async function findImportConflicts(db: DB, rows: NormalizedRow[]): Promis
     const fid = facByCode.get(r.facilityCode)
     if (!fid) continue
     const row = toTenantRow({ ...r.data, homeFacilityId: fid })
-    const { conflict } = await resolveTenant(db, row)
+    assertCan(ctx, 'import', fid)
+    const { conflict, existing } = await resolveTenant(db, row)
+    if (existing) assertCan(ctx, 'import', facilityKey(existing.homeFacilityId))
     if (conflict) {
       out.push({ row: r.row, field: conflict.field, message: conflict.message })
       continue
@@ -94,14 +100,14 @@ export async function findImportConflicts(db: DB, rows: NormalizedRow[]): Promis
   return out
 }
 
-/** Nhập trong một transaction, upsert idempotent. Chỉ nhóm `settings`. */
+/** Nhập trong một transaction, upsert idempotent. Chỉ nhóm `import`. */
 export async function runImport(
   db: DB,
   ctx: AccessContext,
   target: ImportTarget,
   rowsIn: NormalizedRow[],
 ): Promise<{ created: number; updated: number }> {
-  assertCan(ctx, 'settings')
+  assertCan(ctx, 'import')
   return db.transaction(async (tx) => {
     let created = 0
     let updated = 0
@@ -125,6 +131,7 @@ export async function runImport(
     for (const r of rowsIn) {
       if (r.target === 'rooms' && target === 'rooms') {
         let fac = facByCode.get(r.facilityCode)
+        assertCan(ctx, 'import', facilityKey(fac?.id ?? null))
         if (!fac) {
           ;[fac] = await tx
             .insert(facilities)
@@ -194,8 +201,10 @@ export async function runImport(
       } else if (r.target === 'tenants' && target === 'tenants') {
         const fac = facByCode.get(r.facilityCode)
         if (!fac) throw new ValidationError(`Dòng ${r.row}: Không tìm thấy cơ sở "${r.facilityCode}"`)
+        assertCan(ctx, 'import', fac.id)
         const row = toTenantRow({ ...r.data, homeFacilityId: fac.id })
         const { existing, conflict } = await resolveTenant(tx, row)
+        if (existing) assertCan(ctx, 'import', facilityKey(existing.homeFacilityId))
         if (conflict)
           throw new ValidationError(`Dòng ${r.row}: ${conflict.message}`, { [conflict.field]: conflict.message })
 

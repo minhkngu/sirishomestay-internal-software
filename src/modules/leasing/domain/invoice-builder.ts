@@ -2,6 +2,7 @@ import { contractTermsAt, termSegments } from './contract-terms'
 import { addDays, daysInMonth, formatDateVN } from '@/domain/dates'
 import { ValidationError } from '@/domain/errors'
 import { meterFeeUsage } from './meter-fee-usage'
+import { meterPriceAt } from './meter-price'
 import { fullMonthCoefficient, monthsCoefficient, prorateFraction } from './proration'
 import type {
   ISODate,
@@ -196,6 +197,8 @@ export function buildMonthlyInvoice(input: MonthlyInvoiceInput): {
     }
     if (f.quantitySource === 'meter' && terms.startDate <= prevEnd && terms.endDate >= prevStart) {
       const link = input.feeMeterLinks?.find((x) => x.leaseFeeId === f.leaseFeeId)
+      // Giá của tháng dùng: gia hạn đổi giá thì tháng thuộc hạn cũ vẫn tính giá cũ
+      const price = meterPriceAt(f, input.addenda, prevStart)
       const linked = input.meters.find((m) => m.id === link?.meterId)
       if (!linked) {
         warnings.push(`Chưa có đồng hồ ${f.name}`)
@@ -219,7 +222,7 @@ export function buildMonthlyInvoice(input: MonthlyInvoiceInput): {
             type: 'fee',
             description: f.name,
             quantity: 0,
-            unitPrice: f.unitPrice,
+            unitPrice: price,
             amount: 0,
             meta: { leaseFeeId: f.leaseFeeId, unit: f.unit },
           })
@@ -229,8 +232,8 @@ export function buildMonthlyInvoice(input: MonthlyInvoiceInput): {
           type: 'fee',
           description: f.name,
           quantity: total.usage,
-          unitPrice: f.unitPrice,
-          amount: Math.round(total.usage * f.unitPrice),
+          unitPrice: price,
+          amount: Math.round(total.usage * price),
           meta: { leaseFeeId: f.leaseFeeId, unit: f.unit, segments: total.segments },
         })
       } catch (e) {
@@ -241,7 +244,7 @@ export function buildMonthlyInvoice(input: MonthlyInvoiceInput): {
           type: 'fee',
           description: f.name,
           quantity: 0,
-          unitPrice: f.unitPrice,
+          unitPrice: price,
           amount: 0,
           meta: { leaseFeeId: f.leaseFeeId, unit: f.unit },
         })

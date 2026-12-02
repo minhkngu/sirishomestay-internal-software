@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { ConfirmDialog } from '@/components/confirm-dialog'
+import { RowActions, RowDeleteButton, RowEditButton, RowPrimaryButton } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -40,10 +41,15 @@ export function FacilityQuickActions({ facility }: { facility: Facility }) {
     })
 
   return (
-    <div className="flex flex-wrap items-center justify-end gap-1.5">
-      <Button
-        variant="outline"
-        size="xs"
+    <RowActions className="flex-wrap">
+      <RowPrimaryButton
+        onClick={() => (facility.isActive ? setAsk('stop') : run(() => setFacilityActiveAction(facility.id, true)))}
+        disabled={pending}
+      >
+        {facility.isActive ? 'Ngừng' : 'Dùng lại'}
+      </RowPrimaryButton>
+      <RowEditButton
+        label={`Sửa ${facility.name}`}
         disabled={pending}
         onClick={() => {
           setV({ code: facility.code, name: facility.name, address: facility.address })
@@ -51,20 +57,8 @@ export function FacilityQuickActions({ facility }: { facility: Facility }) {
           setFe({})
           setOpen(true)
         }}
-      >
-        Sửa
-      </Button>
-      <Button
-        variant="outline"
-        size="xs"
-        disabled={pending}
-        onClick={() => (facility.isActive ? setAsk('stop') : run(() => setFacilityActiveAction(facility.id, true)))}
-      >
-        {facility.isActive ? 'Ngừng' : 'Dùng lại'}
-      </Button>
-      <Button variant="destructive" size="xs" disabled={pending} onClick={() => setAsk('delete')}>
-        Xoá
-      </Button>
+      />
+      <RowDeleteButton label={`Xoá ${facility.name}`} disabled={pending} onClick={() => setAsk('delete')} />
       <ConfirmDialog
         open={ask === 'stop'}
         onOpenChange={(o) => !o && setAsk(null)}
@@ -136,6 +130,6 @@ export function FacilityQuickActions({ facility }: { facility: Facility }) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </RowActions>
   )
 }

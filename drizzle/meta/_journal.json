@@ -358,6 +358,97 @@
       "when": 1795929962346,
       "tag": "0050_wakeful_grey_gargoyle",
       "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1795947933678,
+      "tag": "0051_amused_drax",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1795947934718,
+      "tag": "0052_chuyen-quyen-moi",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1795947935556,
+      "tag": "0053_brave_living_mummy",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1795955676853,
+      "tag": "0054_fancy_praxagora",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1795959388966,
+      "tag": "0055_natural_glorian",
+      "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1795959683254,
+      "tag": "0056_normal_onslaught",
+      "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1795959809327,
+      "tag": "0057_curved_raider",
+      "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1795960186294,
+      "tag": "0058_crazy_scarlet_witch",
+      "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1795960251637,
+      "tag": "0059_modern_kylun",
+      "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1795971807465,
+      "tag": "0060_perpetual_hitman",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1795971808558,
+      "tag": "0061_noi-dung-chi-sua-chua-mua-sam",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1796008261912,
+      "tag": "0062_quyen-xem",
+      "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1796125435806,
+      "tag": "0063_spicy_salo",
+      "breakpoints": true
     }
   ]
 }

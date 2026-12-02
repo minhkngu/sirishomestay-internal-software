@@ -1,3 +1,4 @@
+import { readInvoiceAmounts } from '../invoices/amounts'
 import { and, desc, eq, inArray, ne, sql } from 'drizzle-orm'
 import {
   addenda,
@@ -158,28 +159,19 @@ export async function loadRoomChangeBlockers(tx: DB, leaseId: string): Promise<R
     .orderBy(invoices.periodStart)
   if (!rows.length) return { drafts: [], unpaid: [] }
   const ids = rows.map((r) => r.id)
-  const [totals, paids] = await Promise.all([
-    tx
-      .select({ id: invoiceLines.invoiceId, n: sql<number>`sum(${invoiceLines.amount})::float8` })
-      .from(invoiceLines)
-      .where(inArray(invoiceLines.invoiceId, ids))
-      .groupBy(invoiceLines.invoiceId),
-    tx
-      .select({ id: payments.invoiceId, n: sql<number>`sum(${payments.amount})::float8` })
-      .from(payments)
-      .where(inArray(payments.invoiceId, ids))
-      .groupBy(payments.invoiceId),
-  ])
-  const sum = (list: { id: string; n: number }[], id: string) => list.find((x) => x.id === id)?.n ?? 0
+  const amounts = await readInvoiceAmounts(tx, ids)
   const period = (start: string) => `${start.slice(5, 7)}/${start.slice(0, 4)}`
   return {
     drafts: rows.filter((r) => r.status === 'draft').map((r) => ({ code: r.code, period: period(r.periodStart) })),
     unpaid: rows
-      .filter((r) => r.status === 'approved' && sum(totals, r.id) > 0 && sum(totals, r.id) - sum(paids, r.id) > 0)
+      .filter((r) => {
+        const { total, paid } = amounts.get(r.id)!
+        return r.status === 'approved' && total > 0 && total - paid > 0
+      })
       .map((r) => ({
         code: r.code,
         period: period(r.periodStart),
-        owed: sum(totals, r.id) - sum(paids, r.id),
+        owed: amounts.get(r.id)!.total - amounts.get(r.id)!.paid,
       })),
   }
 }

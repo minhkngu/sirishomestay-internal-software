@@ -3,7 +3,8 @@
 import { useMemo } from 'react'
 import { FacilityFilter } from '@/components/list/facility-filter'
 import { Pager } from '@/components/list/pager'
-import { useFacilitySelection, useListParam, usePager } from '@/components/list/use-list-params'
+import { RoomFilter, type RoomFilterRoom } from '@/components/list/room-filter'
+import { useFacilitySelection, useListParam, usePager, useRoomSelection } from '@/components/list/use-list-params'
 import { matchesTenantQuery } from '@/domain/list-filters'
 import type { Tenant } from '../server/tenants/service'
 import { TenantSearch } from './tenant-search'
@@ -13,14 +14,20 @@ export function TenantList({
   tenants,
   facilities,
   visaWarningDays,
+  rooms,
   roomsByTenant,
   depositsByTenant = {},
+  deleteFacilityIds,
+  canDeleteGlobal,
 }: {
   tenants: Tenant[]
   facilities: { id: string; name: string }[]
   visaWarningDays: number
-  roomsByTenant: Record<string, { code: string; facilityId: string }[]>
-  depositsByTenant?: Record<string, { code: string; facilityId: string }[]>
+  rooms: RoomFilterRoom[]
+  roomsByTenant: Record<string, { id?: string; code: string; facilityId: string }[]>
+  depositsByTenant?: Record<string, { id?: string; code: string; facilityId: string }[]>
+  deleteFacilityIds: string[]
+  canDeleteGlobal: boolean
 }) {
   const q = useListParam('q') ?? ''
   const rawKind = useListParam('kind') ?? ''
@@ -29,6 +36,8 @@ export function TenantList({
   const stay = ['staying', 'not_staying'].includes(rawStay) ? rawStay : ''
   const allowed = useMemo(() => facilities.map((f) => f.id), [facilities])
   const selected = useFacilitySelection(allowed)
+  const roomIds = useMemo(() => rooms.map((r) => r.id), [rooms])
+  const selectedRooms = useRoomSelection(roomIds)
   const names = useMemo(() => Object.fromEntries(facilities.map((f) => [f.id, f.name])), [facilities])
 
   const filtered = useMemo(
@@ -46,16 +55,26 @@ export function TenantList({
           !depositRooms.some((r) => selected.includes(r.facilityId))
         )
           return false
+        if (
+          selectedRooms.length > 0 &&
+          ![...activeRooms, ...depositRooms].some((r) => r.id && selectedRooms.includes(r.id))
+        )
+          return false
         return matchesTenantQuery(t.searchText, q)
       }),
-    [tenants, roomsByTenant, depositsByTenant, q, kind, stay, selected],
+    [tenants, roomsByTenant, depositsByTenant, q, kind, stay, selected, selectedRooms],
   )
-  const { pageRows, pager } = usePager(filtered, 'tenants', `${q}|${kind}|${stay}|${selected.join(',')}`)
+  const { pageRows, pager } = usePager(
+    filtered,
+    'tenants',
+    `${q}|${kind}|${stay}|${selected.join(',')}|${selectedRooms.join(',')}`,
+  )
 
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
-        <FacilityFilter facilities={facilities} />
+        <FacilityFilter rooms={rooms} facilities={facilities} />
+        <RoomFilter rooms={rooms} facilities={facilities} />
         <div className="min-w-64 flex-1">
           <TenantSearch />
         </div>
@@ -66,6 +85,8 @@ export function TenantList({
         visaWarningDays={visaWarningDays}
         roomsByTenant={roomsByTenant}
         depositsByTenant={depositsByTenant}
+        deleteFacilityIds={deleteFacilityIds}
+        canDeleteGlobal={canDeleteGlobal}
       />
       <Pager {...pager} />
     </>

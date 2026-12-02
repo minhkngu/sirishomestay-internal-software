@@ -31,7 +31,7 @@ const hkOnlyCtx = (facilityId: string): AccessContext => ({
   userId: '00000000-0000-0000-0000-000000000011',
   email: 'hk@siris.vn',
   fullName: 'Buồng phòng',
-  permissions: new Set(['housekeeping']),
+  permissions: new Set(['housekeeping', 'housekeeping_delete']),
   facilityIds: new Set([facilityId]),
   isAdmin: false,
 })
@@ -272,5 +272,21 @@ describe('housekeeping integration', () => {
       scheduledDate: '2026-11-03',
     })
     expect(manual.stayId).toBe(guestProfile.id)
+  })
+
+  it('quyền Xem đọc được lịch dọn nhưng không ghi được', async () => {
+    const viewer: AccessContext = {
+      userId: '00000000-0000-0000-0000-000000000012',
+      email: 'v@siris.vn',
+      fullName: 'Người xem',
+      permissions: new Set(['housekeeping_view']),
+      facilityIds: new Set([f1]),
+      isAdmin: false,
+    }
+    await expect(listHousekeepingMonth(db, viewer, { month: '2026-11' })).resolves.toBeTruthy()
+    await expect(listTomorrowHousekeeping(db, viewer)).resolves.toBeTruthy()
+    await expect(
+      createManualHousekeepingTask(db, viewer, { facilityId: f1, roomId: r1, scheduledDate: '2026-11-20' }),
+    ).rejects.toThrow(ForbiddenError)
   })
 })

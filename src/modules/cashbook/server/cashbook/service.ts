@@ -1,12 +1,12 @@
 import { and, asc, eq, inArray, notInArray, sql, type SQL } from 'drizzle-orm'
 import { depositEntries, expenses, invoiceLines, invoices, leases, payments, rooms, tenants } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, can, type AccessContext } from '@/domain/access'
+import { assertCan, assertCanDelete, can, type AccessContext } from '@/domain/access'
 import { depositHeld, depositMovement, expenseLabel, type LedgerRow } from '@/domain/cashbook'
 import { splitPaymentsDepositFirst, transferCredit } from '@/domain/deposit'
 import { VN_TIME_ZONE } from '@/domain/dates'
 import { NotFoundError, ValidationError } from '@/domain/errors'
-import { listWalletCashEntries, WALLET_ENTRY_LABELS } from '@/modules/leasing'
+import { listWalletCashEntries, WALLET_ENTRY_LABELS, readInvoiceAmounts } from '@/modules/leasing'
 import { displayName } from '@/modules/tenants'
 import { recordAudit } from '@/modules/platform'
 import { expenseInput } from './schemas'
@@ -18,9 +18,9 @@ const NONE = ['00000000-0000-0000-0000-000000000000']
 
 /** Cơ sở người dùng được xem sổ quỹ (null = mọi cơ sở). */
 function scopeOf(ctx: AccessContext, facilityId?: string): string[] | null {
-  assertCan(ctx, 'billing')
+  assertCan(ctx, 'cashbook')
   if (facilityId) {
-    assertCan(ctx, 'billing', facilityId)
+    assertCan(ctx, 'cashbook', facilityId)
     return [facilityId]
   }
   return ctx.isAdmin ? null : [...ctx.facilityIds]
@@ -264,7 +264,7 @@ export async function addExpense(db: DB, ctx: AccessContext, input: unknown) {
       Object.fromEntries(parsed.error.issues.map((i) => [String(i.path[0] ?? '_'), i.message])),
     )
   const data = parsed.data
-  assertCan(ctx, 'billing', data.facilityId)
+  assertCan(ctx, 'cashbook', data.facilityId)
   await assertRoomInFacility(db, data.roomId ?? null, data.facilityId)
   return db.transaction(async (tx) => {
     const [row] = await tx
@@ -293,8 +293,8 @@ export async function updateExpense(db: DB, ctx: AccessContext, id: string, inpu
   return db.transaction(async (tx) => {
     const [before] = await tx.select().from(expenses).where(eq(expenses.id, id))
     if (!before) throw new NotFoundError()
-    assertCan(ctx, 'billing', before.facilityId)
-    assertCan(ctx, 'billing', data.facilityId)
+    assertCan(ctx, 'cashbook', before.facilityId)
+    assertCan(ctx, 'cashbook', data.facilityId)
     await assertRoomInFacility(tx as unknown as DB, data.roomId ?? null, data.facilityId)
     const [after] = await tx
       .update(expenses)
@@ -317,7 +317,8 @@ export async function deleteExpense(db: DB, ctx: AccessContext, id: string): Pro
   await db.transaction(async (tx) => {
     const [before] = await tx.select().from(expenses).where(eq(expenses.id, id))
     if (!before) throw new NotFoundError()
-    assertCan(ctx, 'billing', before.facilityId)
+    assertCan(ctx, 'cashbook', before.facilityId)
+    assertCanDelete(ctx, 'cashbook', before.facilityId)
     await tx.delete(expenses).where(eq(expenses.id, id))
     await recordAudit(tx, ctx, {
       action: 'delete',
@@ -355,7 +356,7 @@ export async function listLeaseTargets(
     .innerJoin(tenants, eq(tenants.id, leases.tenantId))
     .where(and(eq(leases.status, 'active'), inScope(rooms.facilityId, scope)))
     .orderBy(asc(rooms.code))
-  const allowed = rows.filter((r) => can(ctx, 'billing', r.facilityId))
+  const allowed = rows.filter((r) => can(ctx, 'cashbook', r.facilityId))
   const leaseIds = allowed.map((r) => r.leaseId)
   const debt = new Map<string, number>()
   if (leaseIds.length) {
@@ -366,23 +367,10 @@ export async function listLeaseTargets(
       .where(and(inArray(invoices.leaseId, leaseIds), eq(invoices.status, 'approved')))
     const ids = inv.map((i) => i.id)
     if (ids.length) {
-      const [totals, paids] = await Promise.all([
-        db
-          .select({ id: invoiceLines.invoiceId, n: sql<number>`sum(${invoiceLines.amount})::float8` })
-          .from(invoiceLines)
-          .where(inArray(invoiceLines.invoiceId, ids))
-          .groupBy(invoiceLines.invoiceId),
-        db
-          .select({ id: payments.invoiceId, n: sql<number>`sum(${payments.amount})::float8` })
-          .from(payments)
-          .where(inArray(payments.invoiceId, ids))
-          .groupBy(payments.invoiceId),
-      ])
-      const total = new Map(totals.map((t) => [t.id, t.n]))
-      const paid = new Map(paids.map((t) => [t.id, t.n]))
+      const amounts = await readInvoiceAmounts(db, ids)
       for (const i of inv) {
-        const t = total.get(i.id) ?? 0
-        const owed = t - (paid.get(i.id) ?? 0)
+        const { total: t, paid } = amounts.get(i.id)!
+        const owed = t - paid
         if (t > 0 && owed > 0) debt.set(i.leaseId, (debt.get(i.leaseId) ?? 0) + owed)
       }
     }

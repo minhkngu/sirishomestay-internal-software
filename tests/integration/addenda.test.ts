@@ -1,3 +1,4 @@
+import '@/modules/registrations'
 import { eq } from 'drizzle-orm'
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
@@ -22,19 +23,19 @@ import {
   pendingAdjustments,
   rooms,
   tenants,
+  tenantWalletEntries,
 } from '@/db'
 import type { DB } from '@/db/client'
 import type { AccessContext, Permission } from '@/domain/access'
 import { ForbiddenError, NotFoundError, ValidationError } from '@/domain/errors'
 import {
-  addendumFormData,
   createExtension,
   createOccupantChange,
   createTermination,
   createTransfer,
-  previewAddendum,
 } from '@/modules/leasing/server/addenda/service'
-import { updateLeaseOccupants } from '@/modules/leasing/server/contracts/service'
+import { addendumFormData, previewAddendum } from '@/modules/leasing/server/addenda/queries'
+import { updateLeaseOccupants } from '@/modules/leasing/server/contracts/leases'
 import { saveHandover, startHandover } from '@/modules/leasing/server/handovers/service'
 import {
   approveInvoice,
@@ -57,7 +58,7 @@ const context = (permissions: Permission[], facilityId: string): AccessContext =
 })
 describe('phụ lục hợp đồng', () => {
   let db: DB, facilityId: string, leaseId: string, roomId: string, room2Id: string, tenantId: string, invoiceId: string
-  const ctx = () => context(['tenants_contracts', 'billing'], facilityId)
+  const ctx = () => context(['tenants', 'contracts', 'invoices'], facilityId)
   beforeEach(async () => {
     db = await createTestDb()
     const [facility] = await db.insert(facilities).values({ code: 'TD', name: 'Thảo Điền' }).returning()
@@ -463,6 +464,31 @@ describe('phụ lục hợp đồng', () => {
       expect((await db.select().from(depositEntries)).filter((e) => e.status === 'pending')).toHaveLength(0)
     })
   })
+  it('xem trước chuyển phòng và thanh lý không ghi ví, cọc hay hóa đơn', async () => {
+    const counts = async () => ({
+      wallet: (await db.select().from(tenantWalletEntries)).length,
+      deposits: (await db.select().from(depositEntries)).length,
+      invoices: (await db.select().from(invoices)).length,
+      addenda: (await db.select().from(addenda)).length,
+    })
+    const before = await counts()
+    const transfer = await previewAddendum(db, ctx(), 'transfer', leaseId, {
+      effectiveDate: '2026-11-16',
+      newRoomId: room2Id,
+      readings: [],
+    })
+    expect(transfer.addendum.oldRoomId).toBe(roomId)
+    expect(await counts()).toEqual(before)
+    expect((await db.select().from(leases).where(eq(leases.id, leaseId)))[0].roomId).toBe(roomId)
+    const termination = await previewAddendum(db, ctx(), 'termination', leaseId, {
+      endDate: '2026-11-20',
+      forfeit: { mode: 'none' },
+      readings: [],
+    })
+    expect(termination.invoice).not.toBeNull()
+    expect(await counts()).toEqual(before)
+  })
+
   it('đổi người ở: chỉ nhận khách cá nhân và cập nhật danh sách người ở', async () => {
     const [company] = await db
       .insert(tenants)
@@ -605,7 +631,7 @@ describe('phụ lục hợp đồng', () => {
   it('sai cơ sở hoặc thiếu quyền → Không tìm thấy', async () => {
     const [other] = await db.insert(facilities).values({ code: 'BT', name: 'Bình Thạnh' }).returning()
     await expect(
-      createExtension(db, context(['tenants_contracts'], other.id), leaseId, {
+      createExtension(db, context(['tenants', 'contracts'], other.id), leaseId, {
         effectiveDate: '2026-11-16',
         newEndDate: '2027-06-30',
       }),
@@ -832,7 +858,7 @@ describe('phụ lục hợp đồng', () => {
   })
   it('người chỉ có billing tạo phụ lục → ForbiddenError', async () => {
     await expect(
-      createExtension(db, context(['billing'], facilityId), leaseId, {
+      createExtension(db, context(['invoices'], facilityId), leaseId, {
         effectiveDate: '2026-11-16',
         newEndDate: '2027-06-30',
       }),

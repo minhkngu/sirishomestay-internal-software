@@ -1,9 +1,10 @@
 'use client'
 
+import { RowDeleteButton } from '@/components/row-actions'
 import { DateField } from '@/components/date-field'
 import { useRouter } from 'next/navigation'
 import { useState, useTransition, type ReactNode } from 'react'
-import { Plus, Trash2 } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { MoneyInput } from '@/components/ui/money-input'
@@ -308,7 +309,6 @@ export function TerminationWizard({
                         type="checkbox"
                         checked={a.damaged}
                         onChange={(e) => patchAsset(a.assetId, { damaged: e.target.checked })}
-                        className="size-3.5 accent-primary"
                       />
                       <span>Hư hỏng</span>
                     </label>
@@ -323,7 +323,6 @@ export function TerminationWizard({
                             ...(nextMissing && !a.penalty && a.value > 0 ? { penalty: String(a.value) } : {}),
                           })
                         }}
-                        className="size-3.5 accent-destructive"
                       />
                       <span>Mất tài sản</span>
                     </label>
@@ -428,15 +427,10 @@ export function TerminationWizard({
                   setPenalties((prev) => prev.map((x) => (x.id === p.id ? { ...x, amount: val } : x)))
                 }
               />
-              <Button
-                type="button"
-                size="icon-xs"
-                variant="ghost"
-                aria-label="Xoá khoản phạt"
+              <RowDeleteButton
+                label="Xoá khoản phạt"
                 onClick={() => setPenalties((prev) => prev.filter((x) => x.id !== p.id))}
-              >
-                <Trash2 className="size-3.5 text-destructive" />
-              </Button>
+              />
             </div>
           ))}
           {penaltyIncomplete && (

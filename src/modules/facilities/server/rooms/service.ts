@@ -1,7 +1,7 @@
 import { and, asc, eq, ilike, inArray } from 'drizzle-orm'
 import { amenities, leases, roomAmenities, rooms } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, can, facilityScope, NotFoundError, type AccessContext } from '@/domain/access'
+import { assertCan, facilityScope, NotFoundError, type AccessContext, canView } from '@/domain/access'
 import { ValidationError } from '@/domain/errors'
 import { todayVN } from '@/domain/dates'
 import { recordAudit } from '@/modules/platform'
@@ -79,7 +79,7 @@ export async function getRoom(db: DB, ctx: AccessContext, id: string): Promise<R
   if (!r) throw new NotFoundError()
   const scope = facilityScope(ctx)
   if (scope !== 'all' && !scope.includes(r.facilityId)) throw new NotFoundError()
-  return can(ctx, 'tenants_contracts', r.facilityId) || can(ctx, 'billing', r.facilityId)
+  return canView(ctx, 'contracts', r.facilityId) || canView(ctx, 'invoices', r.facilityId)
     ? r
     : { ...r, listPrice: null }
 }
@@ -111,7 +111,7 @@ export async function listRooms(
     .where(and(...conds))
     .orderBy(asc(rooms.code))
   return result.map((r) =>
-    can(ctx, 'tenants_contracts', r.facilityId) || can(ctx, 'billing', r.facilityId) ? r : { ...r, listPrice: null },
+    canView(ctx, 'contracts', r.facilityId) || canView(ctx, 'invoices', r.facilityId) ? r : { ...r, listPrice: null },
   )
 }
 
@@ -129,6 +129,7 @@ export async function countRoomsByFacility(db: DB, facilityIds: string[]): Promi
 export async function createRoom(db: DB, ctx: AccessContext, input: RoomInput): Promise<Room> {
   assertCan(ctx, 'settings')
   const data = roomInput.parse(input)
+  assertCan(ctx, 'settings', data.facilityId)
   await getFacility(db, ctx, data.facilityId)
   const { amenityIds, ...roomData } = data
   return db.transaction(async (tx) => {
@@ -167,6 +168,7 @@ export async function updateRoom(
   return db.transaction(async (tx) => {
     const [before] = await tx.select().from(rooms).where(eq(rooms.id, id))
     if (!before) throw new NotFoundError()
+    assertCan(ctx, 'settings', before.facilityId)
     if (data.code && data.code !== before.code) {
       const [dup] = await tx
         .select({ id: rooms.id })
@@ -203,6 +205,7 @@ export async function setRoomActive(db: DB, ctx: AccessContext, id: string, isAc
   return db.transaction(async (tx) => {
     const [before] = await tx.select().from(rooms).where(eq(rooms.id, id))
     if (!before) throw new NotFoundError()
+    assertCan(ctx, 'settings', before.facilityId)
     if (!isActive) {
       const [busy] = await tx
         .select({ id: leases.id })
@@ -231,6 +234,7 @@ export async function deleteRoom(db: DB, ctx: AccessContext, id: string): Promis
   await db.transaction(async (tx) => {
     const [before] = await tx.select().from(rooms).where(eq(rooms.id, id))
     if (!before) throw new NotFoundError()
+    assertCan(ctx, 'settings', before.facilityId)
     await deleteCascade(tx, 'rooms', 'id', [id])
     await recordAudit(tx, ctx, {
       action: 'delete',
@@ -258,6 +262,7 @@ export async function updateRoomsBulk(db: DB, ctx: AccessContext, input: BulkRoo
   return db.transaction(async (tx) => {
     const found = await tx.select().from(rooms).where(inArray(rooms.id, uniqueIds))
     if (!found.length) throw new NotFoundError()
+    for (const room of found) assertCan(ctx, 'settings', room.facilityId)
     const after = await tx
       .update(rooms)
       .set({ ...patch, updatedAt: new Date() })
@@ -296,6 +301,7 @@ export async function setRoomsActiveBulk(
   return db.transaction(async (tx) => {
     const found = await tx.select().from(rooms).where(inArray(rooms.id, uniqueIds))
     if (!found.length) throw new NotFoundError()
+    for (const room of found) assertCan(ctx, 'settings', room.facilityId)
     const foundIds = found.map((r) => r.id)
     if (!isActive) {
       const busy = await tx
@@ -339,6 +345,7 @@ export async function deleteRoomsBulk(db: DB, ctx: AccessContext, ids: string[])
   return db.transaction(async (tx) => {
     const found = await tx.select().from(rooms).where(inArray(rooms.id, uniqueIds))
     if (!found.length) throw new NotFoundError()
+    for (const room of found) assertCan(ctx, 'settings', room.facilityId)
     const foundIds = found.map((r) => r.id)
     await deleteCascade(tx, 'rooms', 'id', foundIds)
     for (const r of found) {

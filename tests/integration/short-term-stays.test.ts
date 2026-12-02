@@ -31,7 +31,7 @@ const guestStaffCtx = (facilityId: string): AccessContext => ({
   userId: '00000000-0000-0000-0000-000000000002',
   email: 'st@siris.vn',
   fullName: 'Lễ tân',
-  permissions: new Set(['short_term_guests']),
+  permissions: new Set(['short_term_guests', 'short_term_guests_delete']),
   facilityIds: new Set([facilityId]),
   isAdmin: false,
 })
