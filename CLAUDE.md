@@ -43,3 +43,4 @@ Web nội bộ cho nhân viên Siris quản lý cơ sở, phòng, khách thuê, 
 - Ngoài ra chỉ test khi web báo lỗi; không tự chạy test sau mỗi lần sửa.
 - Khi người dùng yêu cầu thêm hoặc sửa chức năng trong phiên: vẫn cập nhật các test liên quan trong `tests/` (không chạy), để kiểm sau lúc chuẩn bị PR.
 - Không hỏi có nên push, commit hay tạo PR. Người dùng cần thì tự bảo.
+- Dữ liệu mẫu và kiểm thử: khi làm việc, sau khi tạo dữ liệu mẫu và test dữ liệu phải xoá sạch, không được cập nhật vào DB chính.
