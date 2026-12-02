@@ -15,6 +15,11 @@ export function Sidebar({
   className?: string
 }) {
   const pathname = usePathname()
+  const activeHref = items
+    .filter((item) =>
+      item.href === '/' ? pathname === '/' : pathname === item.href || pathname.startsWith(`${item.href}/`),
+    )
+    .sort((a, b) => b.href.length - a.href.length)[0]?.href
   const grouped = NAV_SECTION_ORDER.map((section) => ({
     section,
     label: NAV_SECTION_LABELS[section],
@@ -32,7 +37,7 @@ export function Sidebar({
               </div>
             )}
             {group.items.map((i) => {
-              const active = i.href === '/' ? pathname === '/' : pathname.startsWith(i.href)
+              const active = i.href === activeHref
               const Icon = i.icon
               return (
                 <Link

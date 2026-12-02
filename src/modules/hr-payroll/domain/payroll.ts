@@ -1,0 +1,544 @@
+import { addDays, daysInMonth } from '@/domain/dates'
+import { dayBounds } from '@/domain/hr-schedule'
+import { getPaidSegments, roundAbsentMinutes } from '@/domain/hr-attendance'
+
+type Terms = {
+  employeeId: string
+  effectiveDate: string
+  hourlyRate: string | null
+  monthlySalary: string | null
+  overtimeRate: string | null
+  fixedAllowance: string | null
+  weeklySchedule: Record<string, { start: string; end: string; breakMinutes: number } | null> | null
+}
+type Employee = { id: string; fullName: string; group: string; startDate: string; endDate: string | null }
+type Shift = {
+  id: string
+  employeeId: string
+  startsAt: Date | string
+  endsAt: Date | string
+  deletedAt: Date | string | null
+}
+type Attendance = {
+  id: string
+  employeeId: string
+  shiftId: string | null
+  day: string
+  kind: string
+  plannedStart: Date | string | null
+  plannedEnd: Date | string | null
+  actualStart: Date | string | null
+  actualEnd: Date | string | null
+  unpaidBreaks: { start: string; end: string }[]
+  plannedBreaks?: { start: string; end: string }[]
+  paidMinutes?: number | null
+}
+type Adjustment = {
+  id: string
+  employeeId: string
+  day: string
+  kind: 'allowance' | 'violation'
+  ruleAmountSnapshot?: string | null
+  amount: string
+  description: string
+}
+type Advance = { id: string; employeeId: string; paidOn: string; startMonth: string; remaining: string }
+export type PayrollInput = {
+  month: string
+  employees: Employee[]
+  terms: Terms[]
+  shifts: Shift[]
+  attendance: Attendance[]
+  holidays: { day: string; multiplier: string }[]
+  adjustments: Adjustment[]
+  advances: Advance[]
+}
+export type PayrollLine = {
+  kind: string
+  amount: number
+  description: string
+  sourceId?: string
+  effectiveDate?: string
+  minutes?: number
+}
+export type EmployeePayroll = {
+  employeeId: string
+  fullName: string
+  lines: PayrollLine[]
+  gross: number
+  payable: number
+  advanceRecoveries: { advanceId: string; amount: number }[]
+  missing: string[]
+}
+export type PayrollDraft = {
+  evidence?: Omit<PayrollInput, 'employees'>
+  month: string
+  employees: EmployeePayroll[]
+  missing: string[]
+  total: number
+}
+
+type Fraction = { n: bigint; d: bigint }
+function decimal(value: string | number): Fraction {
+  const text = String(value),
+    [whole, fraction = ''] = text.split('.')
+  return { n: BigInt(whole + fraction), d: BigInt(10) ** BigInt(fraction.length) }
+}
+function amount(rate: string, minutes: number, multiplier = '1'): number {
+  const a = decimal(rate),
+    b = decimal(multiplier),
+    m = decimal(minutes)
+  return rounded({ n: a.n * b.n * m.n, d: a.d * b.d * m.d * BigInt(60) })
+}
+function rounded(value: Fraction): number {
+  const sign = value.n < BigInt(0) ? -BigInt(1) : BigInt(1)
+  const n = value.n * sign
+  const result = Number(sign * ((n * BigInt(2) + value.d) / (BigInt(2) * value.d)))
+  if (!Number.isSafeInteger(result)) throw new RangeError('Số tiền tính được vượt giới hạn an toàn')
+  return result
+}
+function prorate(value: string, numerator: number, denominator: number): number {
+  const v = decimal(value)
+  return rounded({ n: v.n * BigInt(numerator), d: v.d * BigInt(denominator) })
+}
+const sumMoney = (values: number[]) =>
+  values.reduce((total, value) => {
+    const sum = total + value
+    if (!Number.isSafeInteger(sum)) throw new RangeError('Tổng tiền vượt giới hạn an toàn')
+    return sum
+  }, 0)
+const iso = (v: Date | string) => new Date(v).toISOString()
+const termsFor = (terms: Terms[], employeeId: string, day: string) =>
+  terms
+    .filter((t) => t.employeeId === employeeId && t.effectiveDate <= day)
+    .sort((a, b) => b.effectiveDate.localeCompare(a.effectiveDate))[0]
+const weekday = (day: string) => String(new Date(`${day}T00:00:00Z`).getUTCDay())
+const scheduled = (term: Terms | undefined, day: string) => term?.weeklySchedule?.[weekday(day)] ?? null
+const monthDays = (month: string) => Array.from({ length: daysInMonth(month) }, (_, i) => addDays(`${month}-01`, i))
+type Interval = [number, number]
+function mergeIntervals(intervals: Interval[]): Interval[] {
+  const merged: Interval[] = []
+  for (const [start, end] of intervals.filter(([a, b]) => b > a).sort((a, b) => a[0] - b[0])) {
+    const last = merged[merged.length - 1]
+    if (last && start <= last[1]) last[1] = Math.max(last[1], end)
+    else merged.push([start, end])
+  }
+  return merged
+}
+function subtractIntervals(intervals: Interval[], exclusions: Interval[]): Interval[] {
+  let result = intervals
+  for (const [cutStart, cutEnd] of exclusions)
+    result = result.flatMap(([start, end]) => {
+      if (cutEnd <= start || cutStart >= end) return [[start, end] as Interval]
+      return [
+        [start, Math.min(end, cutStart)],
+        [Math.max(start, cutEnd), end],
+      ].filter(([a, b]) => b > a) as Interval[]
+    })
+  return result
+}
+
+/** Hàm thuần: tất cả dữ liệu tính và số dư ứng đều do service cung cấp. */
+export function calculateMonthlyPayroll(input: PayrollInput): PayrollDraft {
+  const days = monthDays(input.month),
+    [periodStart] = dayBounds(days[0]),
+    [, periodEnd] = dayBounds(days[days.length - 1])
+  const result: EmployeePayroll[] = []
+  for (const employee of input.employees) {
+    const lines: PayrollLine[] = [],
+      missing: string[] = []
+    const activeDays = days.filter((day) => day >= employee.startDate && (!employee.endDate || day <= employee.endDate))
+    const attendance = input.attendance.filter((a) => a.employeeId === employee.id)
+    if (employee.group === 'housekeeping') {
+      const versions = input.terms
+        .filter((v) => v.employeeId === employee.id)
+        .sort((a, b) => a.effectiveDate.localeCompare(b.effectiveDate))
+      // Ngày trước khi vào làm dùng lịch đầu tiên để xác định mẫu số cả tháng.
+      const termForDay = (day: string) =>
+        termsFor(versions, employee.id, day) ?? (day < employee.startDate ? versions[0] : undefined)
+      const standardDays = days.filter((day) => scheduled(termForDay(day), day))
+      if (activeDays.length && standardDays.length === 0) missing.push('Thiếu lịch chuẩn hoặc mẫu số công chuẩn bằng 0')
+      let base: Fraction = { n: BigInt(0), d: BigInt(1) },
+        fixed: Fraction = { n: BigInt(0), d: BigInt(1) }
+      const add = (sum: Fraction, value: string): Fraction => {
+        const x = decimal(value)
+        return { n: sum.n * x.d + x.n * sum.d, d: sum.d * x.d }
+      }
+      for (const day of activeDays) {
+        const term = termForDay(day),
+          schedule = scheduled(term, day)
+        if (!term) {
+          missing.push(`Thiếu mức lương ngày ${day}`)
+          continue
+        }
+        if (!standardDays.length) continue
+        if (!term.monthlySalary) {
+          missing.push(`Thiếu lương tháng ngày ${day}`)
+          continue
+        }
+        if (attendance.some((a) => a.day === day && a.kind === 'unpaid_leave'))
+          lines.push({
+            kind: 'unpaid_leave',
+            amount: -prorate(term.monthlySalary, 1, standardDays.length),
+            description: `Nghỉ không lương ${day}`,
+            effectiveDate: term.effectiveDate,
+          })
+        if (!schedule) continue
+        base = add(base, term.monthlySalary)
+        if (term.fixedAllowance) fixed = add(fixed, term.fixedAllowance)
+      }
+      if (standardDays.length) {
+        lines.unshift({
+          kind: 'base',
+          amount: rounded({ n: base.n, d: base.d * BigInt(standardDays.length) }),
+          description: `Lương theo ${standardDays.length} ngày công chuẩn`,
+        })
+        if (fixed.n)
+          lines.push({
+            kind: 'fixed_allowance',
+            amount: rounded({ n: fixed.n, d: fixed.d * BigInt(standardDays.length) }),
+            description: 'Phụ cấp cố định',
+          })
+      }
+      for (const a of attendance.filter((v) => ['overtime', 'holiday_work', 'variance'].includes(v.kind))) {
+        if (!a.actualStart || !a.actualEnd) {
+          if (a.day.startsWith(input.month)) missing.push(`Thiếu giờ ${a.day}`)
+          continue
+        }
+        const actualStart = iso(a.actualStart),
+          actualEnd = iso(a.actualEnd)
+        if (a.kind !== 'variance' && (new Date(actualStart) >= periodEnd || new Date(actualEnd) <= periodStart))
+          continue
+        const originalTerms = termForDay(a.day),
+          originalSchedule = scheduled(originalTerms, a.day)
+        if (a.kind === 'variance') {
+          if (!originalTerms?.monthlySalary || !originalSchedule || !standardDays.length) {
+            const intersects =
+              a.plannedStart &&
+              a.plannedEnd &&
+              new Date(a.plannedStart) < periodEnd &&
+              new Date(a.plannedEnd) > periodStart
+            if (a.day.startsWith(input.month) || intersects) missing.push(`Thiếu lịch hoặc lương ngày ${a.day}`)
+            continue
+          }
+          const [midnight] = dayBounds(a.day)
+          const toMinutes = (v: string) => {
+            const [h, m] = v.split(':').map(Number)
+            return h * 60 + m
+          }
+          const startMinutes = toMinutes(originalSchedule.start),
+            endMinutes = toMinutes(originalSchedule.end)
+          const plannedStart = a.plannedStart
+            ? new Date(a.plannedStart)
+            : new Date(midnight.getTime() + startMinutes * 60000)
+          const plannedEnd = a.plannedEnd
+            ? new Date(a.plannedEnd)
+            : new Date(midnight.getTime() + (endMinutes <= startMinutes ? endMinutes + 1440 : endMinutes) * 60000)
+          if (plannedStart >= periodEnd || plannedEnd <= periodStart) continue
+          const ps = plannedStart.getTime(),
+            pe = plannedEnd.getTime()
+          const baseline = mergeIntervals(
+            (a.plannedBreaks ?? []).map((interval) => [
+              Math.max(ps, Date.parse(interval.start)),
+              Math.min(pe, Date.parse(interval.end)),
+            ]),
+          )
+          const standardMinutes = (pe - ps - baseline.reduce((sum, [start, end]) => sum + end - start, 0)) / 60000
+          if (standardMinutes <= 0) {
+            missing.push(`Khung giờ chuẩn không hợp lệ ${a.day}`)
+            continue
+          }
+          const late = roundAbsentMinutes((Date.parse(actualStart) - ps) / 60000) * 60000
+          const early = roundAbsentMinutes((pe - Date.parse(actualEnd)) / 60000) * 60000
+          const absent: Interval[] = [
+            [ps, Math.min(pe, ps + late)],
+            [Math.max(ps, pe - early), pe],
+          ]
+          const breaks = mergeIntervals(
+            a.unpaidBreaks.map((interval) => [
+              Math.max(ps, Date.parse(interval.start)),
+              Math.min(pe, Date.parse(interval.end)),
+            ]),
+          )
+          const losses = mergeIntervals([
+            ...subtractIntervals(absent, baseline),
+            ...subtractIntervals(breaks, baseline),
+          ])
+          let budget = standardMinutes * 60000
+          for (const [start, end] of losses) {
+            const clippedEnd = Math.min(end, start + budget)
+            budget -= clippedEnd - start
+            if (clippedEnd <= start) break
+            const from = new Date(start).toISOString(),
+              to = new Date(clippedEnd).toISOString()
+            const segments = getPaidSegments({ plannedStart: from, plannedEnd: to, actualStart: from, actualEnd: to })
+            for (const segment of segments.filter((value) => value.day.startsWith(input.month))) {
+              const term = termForDay(segment.day)
+              if (!term?.monthlySalary) {
+                missing.push(`Thiếu mức lương ngày ${segment.day}`)
+                continue
+              }
+              const salary = decimal(term.monthlySalary),
+                minutes = decimal(segment.minutes)
+              lines.push({
+                kind: 'variance',
+                amount: -rounded({
+                  n: salary.n * minutes.n,
+                  d: salary.d * minutes.d * BigInt(standardDays.length * standardMinutes),
+                }),
+                description: `Thiếu công ${segment.day}`,
+                sourceId: a.id,
+                minutes: segment.minutes,
+                effectiveDate: term.effectiveDate,
+              })
+            }
+          }
+          continue
+        }
+
+        const standardIntervals =
+          a.kind === 'overtime'
+            ? [addDays(days[0], -1), ...days].flatMap((day) => {
+                const term = termForDay(day),
+                  schedule = scheduled(term, day)
+                if (!schedule || day < employee.startDate || (employee.endDate && day > employee.endDate)) return []
+                const [midnight] = dayBounds(day)
+                const minutes = (value: string) => {
+                  const [hours, mins] = value.split(':').map(Number)
+                  return hours * 60 + mins
+                }
+                const start = minutes(schedule.start),
+                  end = minutes(schedule.end)
+                return [
+                  {
+                    start: new Date(midnight.getTime() + start * 60000).toISOString(),
+                    end: new Date(midnight.getTime() + (end <= start ? end + 1440 : end) * 60000).toISOString(),
+                  },
+                ]
+              })
+            : []
+        const segments = getPaidSegments({
+          plannedStart: actualStart,
+          plannedEnd: actualEnd,
+          actualStart,
+          actualEnd,
+          unpaidBreaks: [...a.unpaidBreaks, ...standardIntervals],
+        })
+        for (const segment of segments.filter((s) => s.day.startsWith(input.month))) {
+          const term = termForDay(segment.day),
+            holiday = input.holidays.find((h) => h.day === segment.day)
+          if (!term) {
+            missing.push(`Thiếu đơn giá ${segment.day}`)
+            continue
+          }
+          if (a.kind === 'holiday_work' && !holiday) {
+            missing.push(`Chưa cấu hình ngày lễ ${segment.day}`)
+            continue
+          }
+          if (!holiday) {
+            if (!term.overtimeRate) {
+              missing.push(`Thiếu đơn giá tăng ca ${segment.day}`)
+              continue
+            }
+            lines.push({
+              kind: 'overtime',
+              amount: amount(term.overtimeRate, segment.minutes),
+              description: `Tăng ca ${segment.day}`,
+              sourceId: a.id,
+              minutes: segment.minutes,
+              effectiveDate: term.effectiveDate,
+            })
+            continue
+          }
+          const schedule = scheduled(term, segment.day) ?? originalSchedule
+          if (!term.monthlySalary || !schedule || !standardDays.length) {
+            missing.push(`Thiếu lương hoặc lịch chuẩn ${segment.day}`)
+            continue
+          }
+          const toMinutes = (v: string) => {
+            const [h, m] = v.split(':').map(Number)
+            return h * 60 + m
+          }
+          const standardMinutes =
+            ((toMinutes(schedule.end) - toMinutes(schedule.start) + 1440) % 1440) - schedule.breakMinutes
+          if (standardMinutes <= 0) {
+            missing.push(`Khung giờ chuẩn không hợp lệ ${segment.day}`)
+            continue
+          }
+          const salary = decimal(term.monthlySalary),
+            mult = decimal(holiday.multiplier),
+            minutes = decimal(segment.minutes)
+          lines.push({
+            kind: 'holiday',
+            amount: rounded({
+              n: salary.n * mult.n * minutes.n,
+              d: salary.d * mult.d * minutes.d * BigInt(standardDays.length * standardMinutes),
+            }),
+            description: `Làm ngày lễ ${segment.day}`,
+            sourceId: a.id,
+            minutes: segment.minutes,
+            effectiveDate: term.effectiveDate,
+          })
+        }
+      }
+    } else {
+      for (const leave of attendance.filter(
+        (v) => v.kind === 'paid_leave' && !v.shiftId && v.day.startsWith(input.month),
+      )) {
+        const term = termsFor(input.terms, employee.id, leave.day)
+        if (!term?.hourlyRate || leave.paidMinutes == null) {
+          missing.push(`Thiếu đơn giá hoặc số phút nghỉ hưởng lương ${leave.day}`)
+          continue
+        }
+        lines.push({
+          kind: 'paid_leave',
+          amount: amount(term.hourlyRate, leave.paidMinutes),
+          description: `Nghỉ hưởng lương ${leave.day}`,
+          sourceId: leave.id,
+          minutes: leave.paidMinutes,
+          effectiveDate: term.effectiveDate,
+        })
+      }
+      const shifts = input.shifts.filter(
+        (s) =>
+          s.employeeId === employee.id &&
+          !s.deletedAt &&
+          new Date(s.startsAt) < periodEnd &&
+          new Date(s.endsAt) > periodStart,
+      )
+      for (const shift of shifts)
+        if (!attendance.some((a) => a.shiftId === shift.id && ['shift', 'paid_leave', 'unpaid_leave'].includes(a.kind)))
+          missing.push(`Ca ${shift.id} chưa có chấm công`)
+      for (const a of attendance.filter(
+        (v) =>
+          (v.kind === 'shift' || v.kind === 'paid_leave') &&
+          v.plannedStart &&
+          v.plannedEnd &&
+          new Date(v.plannedStart) < periodEnd &&
+          new Date(v.plannedEnd) > periodStart,
+      )) {
+        if (a.kind === 'shift' && (!a.actualStart || !a.actualEnd)) {
+          missing.push(`Ca ${a.shiftId ?? a.id} thiếu giờ vào hoặc giờ ra`)
+          continue
+        }
+        const segments = getPaidSegments({
+          plannedStart: iso(a.plannedStart!),
+          plannedEnd: iso(a.plannedEnd!),
+          actualStart: iso(a.actualStart ?? a.plannedStart!),
+          actualEnd: iso(a.actualEnd ?? a.plannedEnd!),
+          unpaidBreaks: a.unpaidBreaks,
+        })
+        for (const segment of segments.filter((s) => s.day.startsWith(input.month))) {
+          const term = termsFor(input.terms, employee.id, segment.day)
+          if (!term?.hourlyRate) {
+            missing.push(`Thiếu đơn giá giờ ngày ${segment.day}`)
+            continue
+          }
+          const multiplier = input.holidays.find((h) => h.day === segment.day)?.multiplier ?? '1'
+          lines.push({
+            kind: multiplier === '1' ? 'shift' : 'holiday',
+            amount: amount(term.hourlyRate, segment.minutes, multiplier),
+            description: `Ca ${segment.day}${segment.isNight ? ' (giờ đêm)' : ''}`,
+            sourceId: a.id,
+            minutes: segment.minutes,
+            effectiveDate: term.effectiveDate,
+          })
+        }
+      }
+      const paidShiftIntervals = attendance.flatMap((record) => {
+        if (!['shift', 'paid_leave'].includes(record.kind) || !record.plannedStart || !record.plannedEnd) return []
+        if (record.kind === 'shift' && (!record.actualStart || !record.actualEnd)) return []
+        return getPaidSegments({
+          plannedStart: iso(record.plannedStart),
+          plannedEnd: iso(record.plannedEnd),
+          actualStart: iso(record.actualStart ?? record.plannedStart),
+          actualEnd: iso(record.actualEnd ?? record.plannedEnd),
+          unpaidBreaks: record.unpaidBreaks,
+        }).map((segment) => ({ start: segment.start, end: segment.end }))
+      })
+      for (const extra of attendance.filter((record) => ['overtime', 'holiday_work'].includes(record.kind))) {
+        if (!extra.actualStart || !extra.actualEnd) {
+          if (extra.day.startsWith(input.month)) missing.push(`Thiếu giờ ${extra.day}`)
+          continue
+        }
+        const from = iso(extra.actualStart),
+          to = iso(extra.actualEnd)
+        if (new Date(from) >= periodEnd || new Date(to) <= periodStart) continue
+        const segments = getPaidSegments({
+          plannedStart: from,
+          plannedEnd: to,
+          actualStart: from,
+          actualEnd: to,
+          unpaidBreaks: [...extra.unpaidBreaks, ...paidShiftIntervals],
+        })
+        for (const segment of segments.filter((value) => value.day.startsWith(input.month))) {
+          const term = termsFor(input.terms, employee.id, segment.day)
+          if (!term?.hourlyRate) {
+            missing.push(`Thiếu đơn giá giờ ngày ${segment.day}`)
+            continue
+          }
+          const holiday = input.holidays.find((item) => item.day === segment.day)
+          if (extra.kind === 'holiday_work' && !holiday) {
+            missing.push(`Chưa cấu hình ngày lễ ${segment.day}`)
+            continue
+          }
+          lines.push({
+            kind: holiday ? 'holiday' : 'overtime',
+            amount: amount(term.hourlyRate, segment.minutes, holiday?.multiplier ?? '1'),
+            description: `${holiday ? 'Làm ngày lễ' : 'Tăng ca'} ${segment.day}`,
+            sourceId: extra.id,
+            minutes: segment.minutes,
+            effectiveDate: term.effectiveDate,
+          })
+        }
+      }
+    }
+    for (const a of input.adjustments.filter((v) => v.employeeId === employee.id && v.day.startsWith(input.month)))
+      lines.push({
+        kind: a.kind,
+        amount: (a.kind === 'violation' ? -1 : 1) * rounded(decimal(a.amount)),
+        description: a.description,
+        sourceId: a.id,
+      })
+    const gross = sumMoney(lines.map((line) => line.amount))
+    let remaining = Math.max(0, gross)
+    const advanceRecoveries: EmployeePayroll['advanceRecoveries'] = []
+    for (const advance of input.advances
+      .filter(
+        (a) =>
+          a.employeeId === employee.id && a.startMonth <= input.month && a.paidOn < addDays(days[days.length - 1], 1),
+      )
+      .sort((a, b) => a.paidOn.localeCompare(b.paidOn) || a.id.localeCompare(b.id))) {
+      const recovery = Math.min(remaining, rounded(decimal(advance.remaining)))
+      if (recovery > 0) {
+        advanceRecoveries.push({ advanceId: advance.id, amount: recovery })
+        lines.push({ kind: 'advance', amount: -recovery, description: 'Thu hồi ứng lương', sourceId: advance.id })
+        remaining -= recovery
+      }
+    }
+    result.push({
+      employeeId: employee.id,
+      fullName: employee.fullName,
+      lines,
+      gross,
+      payable: sumMoney(lines.map((line) => line.amount)),
+      advanceRecoveries,
+      missing: [...new Set(missing)],
+    })
+  }
+  return {
+    month: input.month,
+    evidence: {
+      month: input.month,
+      terms: input.terms,
+      shifts: input.shifts,
+      attendance: input.attendance,
+      holidays: input.holidays,
+      adjustments: input.adjustments,
+      advances: input.advances,
+    },
+    employees: result,
+    missing: result.flatMap((employee) => employee.missing.map((reason) => `${employee.fullName}: ${reason}`)),
+    total: sumMoney(result.map((employee) => employee.payable)),
+  }
+}

@@ -70,11 +70,16 @@ describe('MODULE_TIERS', () => {
   it('khớp thứ tự tầng đã chốt', () => {
     expect(MODULE_TIERS).toEqual({
       platform: 1,
+      'hr-core': 1,
       users: 2,
       tenants: 2,
       facilities: 2,
       documents: 2,
       contacts: 2,
+      hr: 2,
+      'hr-schedule': 3,
+      'hr-attendance': 4,
+      'hr-payroll': 5,
       assets: 3,
       meters: 3,
       leasing: 4,

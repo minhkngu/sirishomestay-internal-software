@@ -1,4 +1,7 @@
 import { db } from '@/db/client'
+import { can } from '@/domain/access'
+import { listHolidays } from '@/modules/hr-attendance'
+import { listViolationRules } from '@/modules/hr-payroll'
 import { RequirePermission, getAccessContext, getSettings } from '@/modules/platform'
 import {
   listFacilities,
@@ -22,18 +25,31 @@ export default async function SettingsPage() {
 }
 
 async function Settings({ ctx }: { ctx: Awaited<ReturnType<typeof getAccessContext>> }) {
-  const [settings, facilities, units, feeTypes, prices, defaults, amenities, meterTypes, cashCategories] =
-    await Promise.all([
-      getSettings(db),
-      listFacilities(db, ctx),
-      listFeeUnits(db),
-      listFeeTypes(db, ctx, { includeArchived: true }),
-      listFeeTypePrices(db, ctx),
-      listFeeDefaults(db, ctx),
-      listAmenities(db, ctx, { includeArchived: true }),
-      listMeterTypes(db),
-      ctx.isAdmin ? listCashCategories(db, ctx, { includeInactive: true }) : null,
-    ])
+  const [
+    settings,
+    facilities,
+    units,
+    feeTypes,
+    prices,
+    defaults,
+    amenities,
+    meterTypes,
+    cashCategories,
+    holidays,
+    violationRules,
+  ] = await Promise.all([
+    getSettings(db),
+    listFacilities(db, ctx),
+    listFeeUnits(db),
+    listFeeTypes(db, ctx, { includeArchived: true }),
+    listFeeTypePrices(db, ctx),
+    listFeeDefaults(db, ctx),
+    listAmenities(db, ctx, { includeArchived: true }),
+    listMeterTypes(db),
+    ctx.isAdmin ? listCashCategories(db, ctx, { includeInactive: true }) : null,
+    listHolidays(db, ctx),
+    listViolationRules(db, ctx),
+  ])
   return (
     <div className="space-y-4">
       <h1 className="text-xl font-semibold">Cài đặt</h1>
@@ -47,6 +63,9 @@ async function Settings({ ctx }: { ctx: Awaited<ReturnType<typeof getAccessConte
         prices={prices}
         facilities={facilities.map((f) => ({ id: f.id, name: f.name }))}
         cashCategories={cashCategories}
+        holidays={holidays}
+        violationRules={violationRules}
+        canEditHrSettings={can(ctx, 'settings')}
       />
     </div>
   )

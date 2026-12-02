@@ -1,0 +1,1 @@
+ALTER TABLE "hr_adjustments" ADD COLUMN "rule_amount_snapshot" numeric(16, 2);

@@ -14,6 +14,8 @@ import { CashCategorySettings } from '@/modules/short-term/ui'
 import { Msg, useRun } from '@/components/use-run'
 import { updateSettingsAction } from '@/modules/platform/actions'
 import type { Settings } from '@/modules/platform'
+import type { Holiday } from '@/modules/hr-attendance'
+import { HrSettings } from './hr-settings'
 
 type Fac = { id: string; name: string }
 type Unit = { id: string; name: string }
@@ -37,6 +39,9 @@ type Props = {
   amenities: AmenityRow[]
   meterTypes: MeterTypeRow[]
   cashCategories: CashCategoryRow[] | null
+  holidays: Holiday[]
+  violationRules: { id: string; code: string; name: string; amount: string; active: boolean }[]
+  canEditHrSettings: boolean
 }
 
 function GeneralTab({ s }: { s: Settings }) {
@@ -191,17 +196,26 @@ export function SettingsTabs({
   amenities,
   meterTypes,
   cashCategories,
+  holidays,
+  violationRules,
+  canEditHrSettings,
 }: Props) {
   return (
     <Tabs defaultValue="general">
-      <TabsList>
-        <TabsTrigger value="general">Chung</TabsTrigger>
-        <TabsTrigger value="fees">Phí dịch vụ</TabsTrigger>
-        <TabsTrigger value="meter-types">Loại đồng hồ</TabsTrigger>
-        <TabsTrigger value="amenities">Tiện ích</TabsTrigger>
-        {cashCategories && <TabsTrigger value="short-term-cash">Quỹ ngắn hạn</TabsTrigger>}
-        <TabsTrigger value="bank">Tài khoản nhận tiền</TabsTrigger>
-      </TabsList>
+      <div className="max-w-full overflow-x-auto">
+        <TabsList>
+          <TabsTrigger value="general">Chung</TabsTrigger>
+          <TabsTrigger value="fees">Phí dịch vụ</TabsTrigger>
+          <TabsTrigger value="meter-types">Loại đồng hồ</TabsTrigger>
+          <TabsTrigger value="amenities">Tiện ích</TabsTrigger>
+          {cashCategories && <TabsTrigger value="short-term-cash">Quỹ ngắn hạn</TabsTrigger>}
+          <TabsTrigger value="bank">Tài khoản nhận tiền</TabsTrigger>
+          <TabsTrigger value="hr">Nhân sự</TabsTrigger>
+        </TabsList>
+      </div>
+      <TabsContent value="hr">
+        <HrSettings holidays={holidays} rules={violationRules} canEdit={canEditHrSettings} />
+      </TabsContent>
       <TabsContent value="general">
         <GeneralTab s={settings} />
       </TabsContent>

@@ -5,6 +5,8 @@ import {
   Boxes,
   Building2,
   CalendarCheck,
+  CalendarDays,
+  ClipboardCheck,
   Contact,
   ClipboardList,
   DoorOpen,
@@ -46,8 +48,15 @@ export type NavItem = {
 
 export const NAV_ITEMS: NavItem[] = [
   { href: '/', label: 'Nhắc việc', icon: BellRing, section: 'general' },
+  { href: '/my-schedule', label: 'Lịch của tôi', icon: CalendarCheck, section: 'general' },
+  { href: '/my-attendance', label: 'Chấm công của tôi', icon: ClipboardCheck, section: 'general' },
+  { href: '/my-payroll', label: 'Lương của tôi', icon: Banknote, section: 'general' },
   { href: '/facilities', label: 'Cơ sở', icon: Building2, section: 'general' },
   { href: '/rooms', label: 'Phòng', icon: DoorOpen, section: 'general' },
+  { href: '/hr', label: 'Hồ sơ nhân viên', icon: Users, section: 'general', requires: 'hr' },
+  { href: '/hr/schedule', label: 'Lịch làm việc', icon: CalendarDays, section: 'general', requires: 'hr_schedule' },
+  { href: '/hr/attendance', label: 'Chấm công', icon: ClipboardCheck, section: 'general', requires: 'hr_attendance' },
+  { href: '/hr/payroll', label: 'Bảng lương', icon: Banknote, section: 'general', requires: 'hr_payroll' },
 
   { href: '/tenants', label: 'Khách thuê', icon: Users, section: 'long_term', requires: 'tenants' },
   { href: '/contracts', label: 'Hợp đồng', icon: FileText, section: 'long_term', requires: 'contracts' },
@@ -89,8 +98,8 @@ export const NAV_ITEMS: NavItem[] = [
   },
 
   { href: '/users', label: 'Người dùng', icon: UserCog, section: 'system', requires: 'users' },
+  { href: '/settings', label: 'Cài đặt', icon: Settings, section: 'system', requires: 'settings' },
   { href: '/templates', label: 'Mẫu giấy tờ', icon: ClipboardList, section: 'system', requires: 'templates' },
   { href: '/import', label: 'Nhập dữ liệu', icon: FileUp, section: 'system', requires: 'import' },
-  { href: '/settings', label: 'Cài đặt', icon: Settings, section: 'system', requires: 'settings' },
   { href: '/audit', label: 'Nhật ký', icon: History, section: 'system', requires: 'audit' },
 ]

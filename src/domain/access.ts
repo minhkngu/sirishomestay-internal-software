@@ -1,4 +1,8 @@
 export const USE_PERMISSIONS = [
+  'hr',
+  'hr_schedule',
+  'hr_attendance',
+  'hr_payroll',
   'tenants',
   'contracts',
   'meters',
@@ -34,6 +38,10 @@ export const DELETE_PERMISSIONS = [
 export type DeletePermission = (typeof DELETE_PERMISSIONS)[number]
 /** Quyền Xem (chỉ xem, lấy thông tin): có quyền Sửa của cùng mục thì đã gồm quyền Xem. */
 export const VIEW_PERMISSIONS = [
+  'hr_view',
+  'hr_schedule_view',
+  'hr_attendance_view',
+  'hr_payroll_view',
   'tenants_view',
   'contracts_view',
   'meters_view',
@@ -67,6 +75,10 @@ export const DELETE_PERMISSION_OF: Partial<Record<UsePermission, DeletePermissio
   short_term_cash: 'short_term_cash_delete',
 }
 export const VIEW_PERMISSION_OF: Partial<Record<UsePermission, ViewPermission>> = {
+  hr: 'hr_view',
+  hr_schedule: 'hr_schedule_view',
+  hr_attendance: 'hr_attendance_view',
+  hr_payroll: 'hr_payroll_view',
   tenants: 'tenants_view',
   contracts: 'contracts_view',
   meters: 'meters_view',
@@ -84,7 +96,7 @@ export const VIEW_PERMISSION_OF: Partial<Record<UsePermission, ViewPermission>> 
   settings: 'settings_view',
 }
 export const PERMISSION_GROUPS: {
-  section: 'long_term' | 'assets_incidents' | 'short_term' | 'system'
+  section: 'long_term' | 'assets_incidents' | 'short_term' | 'hr' | 'system'
   label: string
   items: UsePermission[]
 }[] = [
@@ -99,9 +111,18 @@ export const PERMISSION_GROUPS: {
     items: ['assets', 'incidents', 'contacts', 'maintenance'],
   },
   { section: 'short_term', label: 'Khách ngắn hạn', items: ['short_term_guests', 'housekeeping', 'short_term_cash'] },
+  { section: 'hr', label: 'Nhân sự', items: ['hr', 'hr_schedule', 'hr_attendance', 'hr_payroll'] },
   { section: 'system', label: 'Hệ thống', items: ['users', 'templates', 'import', 'settings', 'audit'] },
 ]
 export const PERMISSION_LABELS: Record<Permission, string> = {
+  hr: 'Hồ sơ nhân viên',
+  hr_schedule: 'Lịch làm việc',
+  hr_attendance: 'Chấm công',
+  hr_payroll: 'Bảng lương',
+  hr_schedule_view: 'Xem lịch làm việc',
+  hr_attendance_view: 'Xem chấm công',
+  hr_payroll_view: 'Xem bảng lương',
+  hr_view: 'Xem hồ sơ nhân viên',
   tenants: 'Khách thuê',
   contracts: 'Hợp đồng',
   meters: 'Chỉ số',

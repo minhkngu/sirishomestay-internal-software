@@ -1,0 +1,72 @@
+import { z } from 'zod'
+import { MAX_MONEY } from '@/domain/money'
+const amount = z
+  .string()
+  .regex(/^\d+(\.\d{1,2})?$/)
+  .refine((value) => Number(value) <= MAX_MONEY, 'Số tiền vượt giới hạn')
+  .nullable()
+  .default(null)
+const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+const scheduleDay = z
+  .object({ start: time, end: time, breakMinutes: z.number().int().min(0).max(1439), breakStart: time.optional() })
+  .refine((value) => {
+    const minutes = (text: string) => {
+      const [hour, minute] = text.split(':').map(Number)
+      return hour * 60 + minute
+    }
+    const duration = (minutes(value.end) - minutes(value.start) + 1440) % 1440
+    const breakOffset = value.breakStart ? (minutes(value.breakStart) - minutes(value.start) + 1440) % 1440 : null
+    return (
+      duration > 0 &&
+      value.breakMinutes < duration &&
+      (breakOffset === null || breakOffset + value.breakMinutes <= duration)
+    )
+  }, 'Khung giờ và thời gian nghỉ không hợp lệ')
+  .nullable()
+export const termsSchema = z.object({
+  id: z.string().uuid().optional(),
+  employeeId: z.string().uuid(),
+  effectiveDate: z.iso.date(),
+  hourlyRate: amount,
+  monthlySalary: amount,
+  overtimeRate: amount,
+  fixedAllowance: amount,
+  weeklySchedule: z
+    .record(z.string().regex(/^[0-6]$/), scheduleDay)
+    .nullable()
+    .default(null),
+})
+export const holidaySchema = z.object({
+  day: z.iso.date(),
+  name: z.string().trim().min(1),
+  multiplier: z
+    .string()
+    .regex(/^\d+(\.\d{1,4})?$/)
+    .refine((v) => Number(v) > 0, 'Hệ số phải lớn hơn 0'),
+})
+const minuteDateTime = z.iso
+  .datetime({ offset: true })
+  .refine((value) => /:00(?:\.000)?(?:Z|[+-]\d{2}:\d{2})$/.test(value), 'Giờ phải theo phút')
+const datetime = minuteDateTime.nullable().default(null)
+export const attendanceSchema = z
+  .object({
+    id: z.string().uuid().optional(),
+    employeeId: z.string().uuid(),
+    shiftId: z.string().uuid().nullable().default(null),
+    paidMinutes: z.number().int().min(0).nullable().default(null),
+    day: z.iso.date(),
+    kind: z.enum(['shift', 'unpaid_leave', 'paid_leave', 'overtime', 'holiday_work', 'variance']),
+    actualStart: datetime,
+    actualEnd: datetime,
+    unpaidBreaks: z
+      .array(
+        z.object({ start: minuteDateTime, end: minuteDateTime }).refine((v) => Date.parse(v.end) > Date.parse(v.start)),
+      )
+      .default([]),
+    note: z.string().trim().max(2000).default(''),
+  })
+  .refine((v) => !v.actualStart || !v.actualEnd || Date.parse(v.actualEnd) > Date.parse(v.actualStart), {
+    path: ['actualEnd'],
+    message: 'Giờ ra phải sau giờ vào',
+  })
+export const generateSchema = z.object({ employeeId: z.string().uuid(), weekStart: z.iso.date() })

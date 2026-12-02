@@ -22,3 +22,5 @@ export * from './schema/short-term'
 export * from './schema/contacts'
 export * from './schema/purchasing'
 export * from './schema/maintenance'
+
+export * from './schema/hr'

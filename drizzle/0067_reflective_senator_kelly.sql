@@ -1,0 +1,1 @@
+ALTER TABLE "hr_attendance" ADD COLUMN "paid_minutes" integer;
