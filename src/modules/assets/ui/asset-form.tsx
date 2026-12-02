@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Plus } from 'lucide-react'
@@ -224,25 +225,22 @@ function AssetDialogForm({
         </div>
         <div className="grid gap-1.5">
           <Label htmlFor="asset-category">Loại tài sản</Label>
-          {assetCategories.length > 0 ? (
-            <OptionSelect
-              id="asset-category"
-              ariaLabel="Loại tài sản"
-              value={v.categoryId}
-              onValueChange={pickCategory}
-              options={[
-                { value: '', label: 'Chọn loại…' },
-                ...assetCategories.map((c) => ({ value: c.id, label: c.name })),
-              ]}
-            />
-          ) : (
-            <Input
-              id="asset-category"
-              aria-label="Loại"
-              value={v.category}
-              onChange={(e) => setV({ ...v, category: e.target.value })}
-              placeholder="Nội thất"
-            />
+          <OptionSelect
+            id="asset-category"
+            ariaLabel="Loại tài sản"
+            disabled={assetCategories.length === 0}
+            value={assetCategories.length > 0 ? v.categoryId : ''}
+            onValueChange={pickCategory}
+            options={
+              assetCategories.length > 0
+                ? [{ value: '', label: 'Chọn loại…' }, ...assetCategories.map((c) => ({ value: c.id, label: c.name }))]
+                : [{ value: '', label: 'Chưa có loại tài sản' }]
+            }
+          />
+          {assetCategories.length === 0 && (
+            <Link href="/settings?tab=asset-categories" className="text-xs text-primary hover:underline">
+              Thêm loại tài sản trong Cài đặt
+            </Link>
           )}
         </div>
         <div className="grid gap-1.5">

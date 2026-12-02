@@ -176,6 +176,7 @@ export function AssetsView({
           assets={roomAssets}
           facilities={tree}
           categories={categories}
+          group="room_asset"
           facilityId={facilityId}
           location={location}
           onFacilityChange={(value) => {
@@ -192,6 +193,7 @@ export function AssetsView({
           assets={infraAssets}
           facilities={tree}
           categories={categories}
+          group="infrastructure"
           facilityId={facilityId}
           location={location}
           onFacilityChange={(value) => {

@@ -93,23 +93,29 @@ export function AssetEditDialog({
             <Input id="ae-model" value={v.model} onChange={(e) => setV({ ...v, model: e.target.value })} />
           </div>
           <div className="grid gap-1.5">
-            <Label htmlFor="ae-category">Loại</Label>
-            {assetCategories.length > 0 ? (
-              <OptionSelect
-                id="ae-category"
-                ariaLabel="Loại"
-                value={v.categoryId}
-                onValueChange={(next) => {
-                  const found = assetCategories.find((c) => c.id === next)
-                  setV({ ...v, categoryId: next, category: found?.name ?? v.category })
-                }}
-                options={[
-                  { value: '', label: v.category || 'Chọn loại…' },
-                  ...assetCategories.map((c) => ({ value: c.id, label: c.name })),
-                ]}
-              />
-            ) : (
-              <Input id="ae-category" value={v.category} onChange={(e) => setV({ ...v, category: e.target.value })} />
+            <Label htmlFor="ae-category">Loại tài sản</Label>
+            <OptionSelect
+              id="ae-category"
+              ariaLabel="Loại tài sản"
+              disabled={assetCategories.length === 0}
+              value={assetCategories.length > 0 ? v.categoryId : ''}
+              onValueChange={(next) => {
+                const found = assetCategories.find((c) => c.id === next)
+                setV({ ...v, categoryId: next, category: found?.name ?? v.category })
+              }}
+              options={
+                assetCategories.length > 0
+                  ? [
+                      { value: '', label: v.category || 'Chọn loại…' },
+                      ...assetCategories.map((c) => ({ value: c.id, label: c.name })),
+                    ]
+                  : [{ value: '', label: v.category || 'Chưa có loại tài sản' }]
+              }
+            />
+            {assetCategories.length === 0 && (
+              <Link href="/settings?tab=asset-categories" className="text-xs text-primary hover:underline">
+                Thêm loại tài sản trong Cài đặt
+              </Link>
             )}
           </div>
           <div className="grid gap-1.5">

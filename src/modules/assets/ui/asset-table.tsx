@@ -66,6 +66,7 @@ export function AssetTable({
   assets,
   facilities,
   categories = [],
+  group,
   facilityId,
   location,
   onFacilityChange,
@@ -76,6 +77,7 @@ export function AssetTable({
   assets: AssetRow[]
   facilities: TreeFacility[]
   categories?: AssetCategoryRow[]
+  group?: 'room_asset' | 'infrastructure'
   facilityId: string
   location: string
   onFacilityChange: (value: string) => void
@@ -89,9 +91,15 @@ export function AssetTable({
   const [editing, setEditing] = useState<AssetRow | null>(null)
   const [deleting, setDeleting] = useState<AssetRow | null>(null)
   const [q, setQ] = useState('')
+  const [categoryId, setCategoryId] = useState('')
   const [state, setState] = useState('')
   const [checked, setChecked] = useState<string[]>([])
   const [moving, setMoving] = useState(false)
+
+  const filterCategories = useMemo(
+    () => categories.filter((c) => c.isActive && (group ? c.group === group : c.group !== 'stock')),
+    [categories, group],
+  )
 
   const roomCode = useMemo(
     () => new Map(facilities.flatMap((f) => f.rooms.map((r) => [r.id, `Phòng ${r.code}`] as const))),
@@ -107,7 +115,11 @@ export function AssetTable({
     return { top: 'Chưa xếp', sub }
   }
 
+  const selectedCategory = filterCategories.find((c) => c.id === categoryId)
   const shown = assets.filter((a) => {
+    if (categoryId && a.categoryId !== categoryId && (!selectedCategory || a.category !== selectedCategory.name)) {
+      return false
+    }
     if (state && assetState(a) !== state) return false
     if (q.trim()) {
       const haystack = `${a.code} ${a.name} ${a.brand} ${a.model} ${a.category} ${a.locationNote} ${where(a).top} ${where(a).sub}`
@@ -115,7 +127,7 @@ export function AssetTable({
     }
     return true
   })
-  const { pageRows, pager } = usePager(shown, 'assets', `${facilityId}|${location}|${state}|${q}`)
+  const { pageRows, pager } = usePager(shown, 'assets', `${facilityId}|${location}|${categoryId}|${state}|${q}`)
   const chosen = assets.filter((a) => checked.includes(a.id))
   const oneFacility = new Set(chosen.map((a) => a.facilityId)).size === 1
   const toggle = (id: string) => setChecked(checked.includes(id) ? checked.filter((x) => x !== id) : [...checked, id])
@@ -159,6 +171,29 @@ export function AssetTable({
           onFacilityChange={onFacilityChange}
           onLocationChange={onLocationChange}
         />
+        <Select
+          value={categoryId || 'all'}
+          onValueChange={(value) => setCategoryId(value && value !== 'all' ? value : '')}
+          items={[
+            { value: 'all', label: 'Loại tài sản' },
+            ...filterCategories.map((c) => ({ value: c.id, label: c.name })),
+          ]}
+        >
+          <SelectTrigger
+            aria-label="Lọc loại tài sản"
+            className="h-9 gap-2 border-border/80 bg-card px-2.5 text-[13px]"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent align="start">
+            <SelectItem value="all">Loại tài sản</SelectItem>
+            {filterCategories.map((c) => (
+              <SelectItem key={c.id} value={c.id}>
+                {c.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <Select
           value={state || 'all'}
           onValueChange={(value) => setState(value && value !== 'all' ? value : '')}
