@@ -59,7 +59,7 @@ export const operationsSeed: SeedModule = {
         name: 'Máy lạnh Daikin 1.5HP',
         brand: 'Daikin',
         model: 'FTKA35VMVM',
-        trackingGroup: 'room_asset',
+        trackingGroup: 'asset',
         quantity: 1,
         expectedPrice: 12_000_000,
         state: 'received',

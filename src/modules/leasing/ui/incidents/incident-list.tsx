@@ -48,6 +48,7 @@ export function IncidentList({
   const selectedRooms = useRoomSelection(roomIds)
   const prio = useListParam('prio') ?? ''
   const status = useListParam('status') ?? ''
+  const scope = useListParam('scope') ?? ''
   const asRows = useListParam('view') === 'list'
   const [open, setOpen] = useState<{ id: string; edit: boolean; title?: string } | null>(null)
   const [q, setQ] = useState('')
@@ -65,6 +66,7 @@ export function IncidentList({
           matchesPlace(selected, selectedRooms, { facilityId: i.facilityId, roomId: i.roomId ?? null }) &&
           (!prio || i.priority === prio) &&
           (!status || i.status === status) &&
+          (!scope || (scope === 'asset' ? !!i.assetLabel : !i.assetLabel)) &&
           (!text ||
             `${i.title} ${i.place} ${i.assetLabel ?? ''}`
               .normalize('NFD')
@@ -73,7 +75,7 @@ export function IncidentList({
               .toLowerCase()
               .includes(text)),
       ),
-    [items, mine, userId, selected, selectedRooms, prio, status, text],
+    [items, mine, userId, selected, selectedRooms, prio, status, scope, text],
   )
   const stats = useMemo(() => {
     let newCount = 0
@@ -154,6 +156,17 @@ export function IncidentList({
             { value: 'high', label: 'Mức độ cao' },
             { value: 'normal', label: 'Bình thường' },
             { value: 'low', label: 'Mức độ thấp' },
+          ]}
+        />
+        <OptionSelect
+          ariaLabel="Lọc theo phạm vi"
+          className="w-full sm:w-44"
+          value={scope}
+          onValueChange={(v) => setListParams({ scope: v || null })}
+          options={[
+            { value: '', label: 'Mọi phạm vi' },
+            { value: 'place', label: 'Phòng / Toà nhà' },
+            { value: 'asset', label: 'Liên quan tài sản' },
           ]}
         />
       </div>

@@ -39,19 +39,19 @@ describe('asset-catalog', () => {
     fa = (await db.insert(facilities).values({ code: 'TD', name: 'Thảo Điền' }).returning())[0].id
   })
 
-  it('người có quyền settings tạo/sửa/ẩn loại theo 3 nhóm; quyền assets chỉ đọc được danh sách loại', async () => {
-    const ml = await createAssetCategory(db, settingsCtx(), { name: 'Máy lạnh', group: 'room_asset', codePrefix: 'ML' })
+  it('người có quyền settings tạo/sửa/ẩn loại theo 2 nhóm; quyền assets chỉ đọc được danh sách loại', async () => {
+    const ml = await createAssetCategory(db, settingsCtx(), { name: 'Máy lạnh', group: 'asset', codePrefix: 'ML' })
     const tm = await createAssetCategory(db, settingsCtx(), {
       name: 'Thang máy',
-      group: 'infrastructure',
+      group: 'asset',
       codePrefix: 'TM',
     })
     const dv = await createAssetCategory(db, settingsCtx(), { name: 'Đồ vải', group: 'stock' })
-    expect(ml.group).toBe('room_asset')
-    expect(tm.group).toBe('infrastructure')
+    expect(ml.group).toBe('asset')
+    expect(tm.group).toBe('asset')
     expect(dv.group).toBe('stock')
 
-    await expect(createAssetCategory(db, assetCtx(), { name: 'Tủ lạnh', group: 'room_asset' })).rejects.toThrow(
+    await expect(createAssetCategory(db, assetCtx(), { name: 'Tủ lạnh', group: 'asset' })).rejects.toThrow(
       ForbiddenError,
     )
     await expect(updateAssetCategory(db, assetCtx(), ml.id, { name: 'Máy lạnh 2' })).rejects.toThrow(ForbiddenError)
@@ -68,8 +68,8 @@ describe('asset-catalog', () => {
   })
 
   it('chặn trùng tên loại tài sản', async () => {
-    await createAssetCategory(db, settingsCtx(), { name: 'Máy lạnh', group: 'room_asset', codePrefix: 'ML' })
-    await expect(createAssetCategory(db, settingsCtx(), { name: 'Máy lạnh', group: 'room_asset' })).rejects.toThrow(
+    await createAssetCategory(db, settingsCtx(), { name: 'Máy lạnh', group: 'asset', codePrefix: 'ML' })
+    await expect(createAssetCategory(db, settingsCtx(), { name: 'Máy lạnh', group: 'asset' })).rejects.toThrow(
       ValidationError,
     )
   })
@@ -77,7 +77,7 @@ describe('asset-catalog', () => {
   it('quản lý danh mục mẫu chuẩn (hãng, model) và vẫn giữ dữ liệu khi ẩn mẫu', async () => {
     const cat = await createAssetCategory(db, settingsCtx(), {
       name: 'Máy lạnh',
-      group: 'room_asset',
+      group: 'asset',
       codePrefix: 'ML',
     })
     const m = await createAssetModel(db, assetCtx(), {
@@ -97,13 +97,13 @@ describe('asset-catalog', () => {
     expect(all).toHaveLength(1)
     expect(all[0].defaultPrice).toBe(9_000_000)
     expect(all[0].categoryName).toBe('Máy lạnh')
-    expect(all[0].group).toBe('room_asset')
+    expect(all[0].group).toBe('asset')
   })
 
   it('chặn xoá loại hoặc mẫu đã có dữ liệu tham chiếu (mẫu, tài sản, lô mua)', async () => {
     const cat = await createAssetCategory(db, settingsCtx(), {
       name: 'Camera',
-      group: 'infrastructure',
+      group: 'asset',
       codePrefix: 'CAM',
     })
     const model = await createAssetModel(db, assetCtx(), {
@@ -114,7 +114,7 @@ describe('asset-catalog', () => {
     })
     // Loại đã có mẫu -> không xoá được và không đổi nhóm được
     await expect(deleteAssetCategory(db, settingsCtx(), cat.id)).rejects.toThrow(ValidationError)
-    await expect(updateAssetCategory(db, settingsCtx(), cat.id, { group: 'room_asset' })).rejects.toThrow(
+    await expect(updateAssetCategory(db, settingsCtx(), cat.id, { group: 'stock' })).rejects.toThrow(
       ValidationError,
     )
 
@@ -153,7 +153,7 @@ describe('asset-catalog', () => {
       modelId: model3.id,
       categoryId: cat.id,
       name: 'Camera Ezviz',
-      trackingGroup: 'infrastructure',
+      trackingGroup: 'asset',
       quantity: 4,
       createdBy: crypto.randomUUID(),
     })

@@ -1,11 +1,11 @@
 import { db } from '@/db/client'
-import { can, canDelete, canView } from '@/domain/access'
+import { canDelete } from '@/domain/access'
 import { RequirePermission, getAccessContext } from '@/modules/platform'
-import { listContacts } from '@/modules/contacts'
 import { listFacilities, listRooms } from '@/modules/facilities'
 import { listAssetCategories, listAssetModels, listAssets, listStock } from '@/modules/assets'
-import { listPurchases } from '@/modules/purchasing'
-import { AssetsPageClient } from './assets-page-client'
+import { AssetsView } from '@/modules/assets/ui'
+import { listPurchaseHoverMap, listPurchases } from '@/modules/purchasing'
+import { receivePurchaseAction } from '@/modules/purchasing/actions'
 
 export default async function AssetsPage() {
   return (
@@ -22,23 +22,45 @@ async function Assets() {
   const tree = facs.map((f) => ({
     id: f.id,
     name: f.name,
+    commonLocations: f.commonLocations ?? [],
     rooms: allRooms.filter((r) => r.facilityId === f.id).map((r) => ({ id: r.id, code: r.code })),
   }))
-  const [list, stock, categories, models, purchaseList, contacts] = await Promise.all([
+  const [list, stock, categories, models, purchasesList] = await Promise.all([
     listAssets(db, ctx, {}),
     listStock(db, ctx, {}),
     listAssetCategories(db, ctx, { includeInactive: true }),
     listAssetModels(db, ctx, { includeInactive: true }),
     listPurchases(db, ctx, {}),
-    canView(ctx, 'contacts') ? listContacts(db, ctx, {}) : Promise.resolve(null),
   ])
-
-  const catGroup = new Map(categories.map((c) => [c.id, c.group]))
-  const purchaseMap = new Map(purchaseList.map((p) => [p.id, { code: p.code, qty: p.quantity }]))
+  const pendingPurchases = purchasesList
+    .filter(
+      (p) =>
+        p.state === 'ordered' &&
+        (p.trackingGroup === 'stock' ? p.quantity > 0 : p.quantity - p.assetCount > 0),
+    )
+    .map((p) => ({
+      id: p.id,
+      code: p.code,
+      name: p.name,
+      categoryName: p.categoryName,
+      trackingGroup: p.trackingGroup,
+      facilityId: p.facilityId,
+      quantity: p.quantity,
+      assetCount: p.assetCount,
+      unit: p.unit,
+    }))
+  const purchaseMap = await listPurchaseHoverMap(
+    db,
+    ctx,
+    list.map((a) => a.purchaseId).filter((x): x is string => !!x),
+  )
 
   return (
-    <AssetsPageClient
+    <AssetsView
       tree={tree}
+      purchaseMap={purchaseMap}
+      pendingPurchases={pendingPurchases}
+      onReceivePurchase={receivePurchaseAction}
       categories={categories.map((c) => ({
         id: c.id,
         name: c.name,
@@ -61,43 +83,27 @@ async function Assets() {
         note: m.note,
         isActive: m.isActive,
       }))}
-      assets={list.map((a) => {
-        const g = a.categoryId ? catGroup.get(a.categoryId) : undefined
-        const group: 'room_asset' | 'infrastructure' =
-          g === 'infrastructure' || (!g && a.locationKind === 'common') ? 'infrastructure' : 'room_asset'
-        const pInfo = a.purchaseId ? purchaseMap.get(a.purchaseId) : undefined
-        return {
-          id: a.id,
-          code: a.code,
-          name: a.name,
-          brand: a.brand,
-          model: a.model,
-          category: a.category,
-          categoryId: a.categoryId,
-          modelId: a.modelId,
-          group,
-          locationNote: a.locationNote,
-          value: a.value,
-          condition: a.condition,
-          status: a.status,
-          locationKind: a.locationKind,
-          locationId: a.locationId,
-          facilityId: a.facilityId,
-          purchaseId: a.purchaseId,
-          purchaseCode: pInfo?.code ?? null,
-          purchaseQty: pInfo?.qty ?? null,
-        }
-      })}
+      assets={list.map((a) => ({
+        id: a.id,
+        code: a.code,
+        name: a.name,
+        brand: a.brand,
+        model: a.model,
+        category: a.category,
+        categoryId: a.categoryId,
+        modelId: a.modelId,
+        locationNote: a.locationNote,
+        value: a.value,
+        condition: a.condition,
+        status: a.status,
+        locationKind: a.locationKind,
+        locationId: a.locationId,
+        facilityId: a.facilityId,
+        purchaseId: a.purchaseId,
+      }))}
       stock={stock}
-      purchases={purchaseList
-        .filter((p) => p.trackingGroup !== 'stock')
-        .map((p) => ({ id: p.id, code: p.code, name: p.name, facilityId: p.facilityId }))}
       deletableAssetIds={list.filter((a) => canDelete(ctx, 'assets', a.facilityId)).map((a) => a.id)}
       deletableStockIds={[...new Set(stock.filter((r) => canDelete(ctx, 'assets', r.facilityId)).map((r) => r.itemId))]}
-      rooms={allRooms.map((r) => ({ id: r.id, code: r.code, facilityId: r.facilityId }))}
-      contactOptions={contacts?.map((c) => ({ id: c.id, name: c.name, phone: c.phone, group: c.group })) ?? null}
-      canEditPurchase={can(ctx, 'assets')}
-      canDeletePurchase={canDelete(ctx, 'assets')}
     />
   )
 }

@@ -1,12 +1,13 @@
-import { and, asc, eq } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, ne } from 'drizzle-orm'
 import { z } from 'zod'
 import { assetCategories, assetModels, assets, purchases, stockItems } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, assertCanDelete, assertCanView, type AccessContext } from '@/domain/access'
+import { assertCan, assertCanDelete, assertCanView, facilityScope, type AccessContext } from '@/domain/access'
 import type { AssetGroup } from '@/domain/asset-labels'
 import { NotFoundError, ValidationError } from '@/domain/errors'
 import { parseInput } from '@/lib/zod-errors'
 import { recordAudit } from '@/modules/platform'
+import { ensureCategoryByName } from '../categories/service'
 
 export type AssetModel = typeof assetModels.$inferSelect
 export type AssetModelRow = AssetModel & {
@@ -16,8 +17,10 @@ export type AssetModelRow = AssetModel & {
 }
 
 const modelInput = z.object({
-  categoryId: z.string().uuid('Chọn loại tài sản'),
-  name: z.string().trim().min(1, 'Nhập tên mẫu tài sản'),
+  categoryId: z.string().uuid('Chọn loại tài sản').optional(),
+  categoryName: z.string().trim().optional(),
+  group: z.enum(['asset', 'stock']).optional(),
+  name: z.string().trim().min(1, 'Nhập tên sản phẩm'),
   brand: z.string().trim().default(''),
   model: z.string().trim().default(''),
   unit: z.string().trim().min(1, 'Nhập đơn vị tính').default('cái'),
@@ -61,12 +64,32 @@ export async function createAssetModel(db: DB, ctx: AccessContext, input: unknow
   assertCan(ctx, 'assets')
   const data = parseInput(modelInput, input)
   return db.transaction(async (tx) => {
-    const [cat] = await tx
-      .select({ id: assetCategories.id })
-      .from(assetCategories)
-      .where(eq(assetCategories.id, data.categoryId))
-    if (!cat) throw new ValidationError('Loại tài sản không tồn tại', { categoryId: 'Loại tài sản không tồn tại' })
-    const [row] = await tx.insert(assetModels).values(data).returning()
+    let categoryId = data.categoryId
+    if (categoryId) {
+      const [cat] = await tx
+        .select({ id: assetCategories.id })
+        .from(assetCategories)
+        .where(eq(assetCategories.id, categoryId))
+      if (!cat) throw new ValidationError('Loại tài sản không tồn tại', { categoryId: 'Loại tài sản không tồn tại' })
+    } else if (data.categoryName) {
+      const cat = await ensureCategoryByName(tx, ctx, data.categoryName, data.group ?? 'asset')
+      categoryId = cat.id
+    } else {
+      throw new ValidationError('Chọn hoặc nhập loại sản phẩm', { categoryId: 'Chọn hoặc nhập loại sản phẩm' })
+    }
+    const [row] = await tx
+      .insert(assetModels)
+      .values({
+        categoryId,
+        name: data.name,
+        brand: data.brand,
+        model: data.model,
+        unit: data.unit,
+        defaultPrice: data.defaultPrice,
+        note: data.note,
+        isActive: data.isActive,
+      })
+      .returning()
     await recordAudit(tx, ctx, {
       action: 'create',
       entity: 'asset_model',
@@ -84,16 +107,30 @@ export async function updateAssetModel(db: DB, ctx: AccessContext, id: string, i
   return db.transaction(async (tx) => {
     const [before] = await tx.select().from(assetModels).where(eq(assetModels.id, id))
     if (!before) throw new NotFoundError()
-    if (data.categoryId) {
+    let nextCategoryId = data.categoryId
+    if (nextCategoryId) {
       const [cat] = await tx
         .select({ id: assetCategories.id })
         .from(assetCategories)
-        .where(eq(assetCategories.id, data.categoryId))
+        .where(eq(assetCategories.id, nextCategoryId))
       if (!cat) throw new ValidationError('Loại tài sản không tồn tại', { categoryId: 'Loại tài sản không tồn tại' })
+    } else if (data.categoryName) {
+      const cat = await ensureCategoryByName(tx, ctx, data.categoryName, data.group ?? 'asset')
+      nextCategoryId = cat.id
+    }
+    const patch = {
+      ...(nextCategoryId ? { categoryId: nextCategoryId } : {}),
+      ...(data.name !== undefined ? { name: data.name } : {}),
+      ...(data.brand !== undefined ? { brand: data.brand } : {}),
+      ...(data.model !== undefined ? { model: data.model } : {}),
+      ...(data.unit !== undefined ? { unit: data.unit } : {}),
+      ...(data.defaultPrice !== undefined ? { defaultPrice: data.defaultPrice } : {}),
+      ...(data.note !== undefined ? { note: data.note } : {}),
+      ...(data.isActive !== undefined ? { isActive: data.isActive } : {}),
     }
     const [after] = await tx
       .update(assetModels)
-      .set({ ...data, updatedAt: new Date() })
+      .set({ ...patch, updatedAt: new Date() })
       .where(eq(assetModels.id, id))
       .returning()
     await recordAudit(tx, ctx, {
@@ -129,5 +166,137 @@ export async function deleteAssetModel(db: DB, ctx: AccessContext, id: string): 
       summary: `Xoá mẫu chuẩn ${before.name}`,
       before,
     })
+  })
+}
+
+/** Đồng bộ tài sản & vật tư chưa gắn danh mục vào bảng `asset_models` và tự gắn `modelId` + `categoryId`. */
+export async function syncAssetsToCatalog(
+  db: DB,
+  ctx: AccessContext,
+): Promise<{ modelsCreated: number; assetsLinked: number; stockLinked: number }> {
+  assertCan(ctx, 'assets')
+  const scope = facilityScope(ctx)
+  if (scope !== 'all' && scope.length === 0) return { modelsCreated: 0, assetsLinked: 0, stockLinked: 0 }
+
+  return db.transaction(async (tx) => {
+    const assetConds = [isNull(assets.modelId), ne(assets.status, 'disposed')]
+    const stockConds = [isNull(stockItems.modelId)]
+    if (scope !== 'all') {
+      assetConds.push(inArray(assets.facilityId, scope))
+      stockConds.push(inArray(stockItems.facilityId, scope))
+    }
+
+    const unlinkedAssets = await tx.select().from(assets).where(and(...assetConds))
+    const unlinkedStock = await tx.select().from(stockItems).where(and(...stockConds))
+    const existingModels = await tx.select().from(assetModels)
+    const existingCats = await tx.select().from(assetCategories)
+
+    const catById = new Map(existingCats.map((c) => [c.id, c]))
+    const catByKey = new Map(existingCats.map((c) => [c.name.trim().toLowerCase(), c]))
+    const modelKey = (catId: string, name: string, brand: string, model: string) =>
+      `${catId}|${name.trim().toLowerCase()}|${brand.trim().toLowerCase()}|${model.trim().toLowerCase()}`
+    const modelByKey = new Map(existingModels.map((m) => [modelKey(m.categoryId, m.name, m.brand, m.model), m]))
+
+    let modelsCreated = 0
+    let assetsLinked = 0
+    let stockLinked = 0
+
+    const resolveCategory = async (categoryId: string | null, rawName: string, group: AssetGroup) => {
+      if (categoryId && catById.has(categoryId)) return catById.get(categoryId)!
+      const fallbackName = rawName.trim() || (group === 'stock' ? 'Vật tư' : 'Khác')
+      const cached = catByKey.get(fallbackName.toLowerCase())
+      if (cached) return cached
+      const ensured = await ensureCategoryByName(tx as unknown as DB, ctx, fallbackName, group)
+      catById.set(ensured.id, ensured)
+      catByKey.set(ensured.name.trim().toLowerCase(), ensured)
+      return ensured
+    }
+
+    const resolveModel = async (opts: {
+      categoryId: string
+      name: string
+      brand: string
+      model: string
+      unit: string
+      defaultPrice: number
+    }) => {
+      const k = modelKey(opts.categoryId, opts.name, opts.brand, opts.model)
+      const existing = modelByKey.get(k)
+      if (existing) return existing
+      const [created] = await tx
+        .insert(assetModels)
+        .values({
+          categoryId: opts.categoryId,
+          name: opts.name.trim(),
+          brand: opts.brand.trim(),
+          model: opts.model.trim(),
+          unit: opts.unit.trim() || 'cái',
+          defaultPrice: Math.max(0, opts.defaultPrice),
+        })
+        .returning()
+      modelByKey.set(k, created)
+      modelsCreated++
+      return created
+    }
+
+    const assetUpdates = new Map<string, { modelId: string; categoryId: string; category: string; ids: string[] }>()
+    for (const a of unlinkedAssets) {
+      const cat = await resolveCategory(a.categoryId, a.category, 'asset')
+      const mdl = await resolveModel({
+        categoryId: cat.id,
+        name: a.name,
+        brand: a.brand,
+        model: a.model,
+        unit: 'cái',
+        defaultPrice: a.value,
+      })
+      const bucketKey = `${mdl.id}|${cat.id}`
+      const bucket = assetUpdates.get(bucketKey) ?? { modelId: mdl.id, categoryId: cat.id, category: cat.name, ids: [] }
+      bucket.ids.push(a.id)
+      assetUpdates.set(bucketKey, bucket)
+      assetsLinked++
+    }
+    for (const b of assetUpdates.values()) {
+      await tx
+        .update(assets)
+        .set({ modelId: b.modelId, categoryId: b.categoryId, category: b.category, updatedAt: new Date() })
+        .where(inArray(assets.id, b.ids))
+    }
+
+    const stockUpdates = new Map<string, { modelId: string; categoryId: string; category: string; ids: string[] }>()
+    for (const s of unlinkedStock) {
+      const cat = await resolveCategory(s.categoryId, s.category, 'stock')
+      const mdl = await resolveModel({
+        categoryId: cat.id,
+        name: s.name,
+        brand: '',
+        model: '',
+        unit: s.unit || 'cái',
+        defaultPrice: 0,
+      })
+      const bucketKey = `${mdl.id}|${cat.id}`
+      const bucket = stockUpdates.get(bucketKey) ?? { modelId: mdl.id, categoryId: cat.id, category: cat.name, ids: [] }
+      bucket.ids.push(s.id)
+      stockUpdates.set(bucketKey, bucket)
+      stockLinked++
+    }
+    for (const b of stockUpdates.values()) {
+      await tx
+        .update(stockItems)
+        .set({ modelId: b.modelId, categoryId: b.categoryId, category: b.category, updatedAt: new Date() })
+        .where(inArray(stockItems.id, b.ids))
+    }
+
+    if (modelsCreated > 0 || assetsLinked > 0 || stockLinked > 0) {
+      await recordAudit(tx, ctx, {
+        action: 'update',
+        entity: 'asset_model',
+        entityId: ctx.userId,
+        summary: `Đồng bộ Danh mục: +${modelsCreated} sản phẩm, gắn ${assetsLinked} tài sản, ${stockLinked} vật tư`,
+        after: { modelsCreated, assetsLinked, stockLinked },
+      })
+    }
+
+    return { modelsCreated, assetsLinked, stockLinked }
   })
 }

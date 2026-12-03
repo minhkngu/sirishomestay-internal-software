@@ -1,6 +1,7 @@
 // Cổng server action của module assets.
 export {
   createAssetAction,
+  createExistingAssetsAction,
   updateAssetAction,
   moveAssetsAction,
   replaceAssetAction,

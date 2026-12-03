@@ -116,14 +116,14 @@ describe('schema', () => {
   it('loại tài sản, lô mua hàng và khoản chi mua hàng theo purchaseId', async () => {
     const [cat] = await db
       .insert(assetCategories)
-      .values({ name: 'Máy lạnh', group: 'room_asset', codePrefix: 'ML' })
+      .values({ name: 'Máy lạnh', group: 'asset', codePrefix: 'ML' })
       .returning()
-    expect(cat.group).toBe('room_asset')
-    expect(await dbError(db.insert(assetCategories).values({ name: 'Máy lạnh', group: 'room_asset' }))).toMatch(
+    expect(cat.group).toBe('asset')
+    expect(await dbError(db.insert(assetCategories).values({ name: 'Máy lạnh', group: 'asset' }))).toMatch(
       /unique|duplicate/i,
     )
     expect(
-      await dbError(db.insert(assetCategories).values({ name: 'Sai nhóm', group: 'other' as 'room_asset' })),
+      await dbError(db.insert(assetCategories).values({ name: 'Sai nhóm', group: 'other' as 'asset' })),
     ).toMatch(/check/i)
 
     const [p] = await db

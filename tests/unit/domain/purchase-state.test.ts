@@ -16,9 +16,9 @@ describe('tổng hợp mua hàng', () => {
     expect(s.remaining).toBe(0)
   })
   it('trạng thái: đã đặt, đã nhận chưa xếp hết, đã xếp đủ hoặc vật tư', () => {
-    expect(purchaseStatus('ordered', 'room_asset', 0, 0)).toBe('ordered')
-    expect(purchaseStatus('received', 'room_asset', 2, 1)).toBe('received')
-    expect(purchaseStatus('received', 'room_asset', 2, 2)).toBe('allocated')
+    expect(purchaseStatus('ordered', 'asset', 0, 0)).toBe('ordered')
+    expect(purchaseStatus('received', 'asset', 2, 1)).toBe('received')
+    expect(purchaseStatus('received', 'asset', 2, 2)).toBe('allocated')
     expect(purchaseStatus('received', 'stock', 0, 0)).toBe('allocated')
   })
 })

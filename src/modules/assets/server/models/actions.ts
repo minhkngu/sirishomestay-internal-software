@@ -9,6 +9,7 @@ import { getAccessContext } from '@/modules/platform'
 import { createAssetModel, deleteAssetModel, updateAssetModel } from './service'
 
 const refresh = () => {
+  revalidatePath('/catalog', 'layout')
   revalidatePath('/assets', 'layout')
   revalidatePath('/purchasing', 'layout')
 }

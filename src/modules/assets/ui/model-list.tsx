@@ -12,10 +12,11 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { MoneyInput } from '@/components/ui/money-input'
-import type { AssetGroup } from '@/domain/asset-labels'
+import { ASSET_GROUP_LABELS, type AssetGroup } from '@/domain/asset-labels'
 import { formatVND } from '@/domain/money'
 import { removeDiacritics } from '@/domain/text'
 import { createAssetModelAction, deleteAssetModelAction, updateAssetModelAction } from '../server/models/actions'
+import { CategoryCombobox } from './category-combobox'
 import type { AssetCategoryRow } from './category-settings'
 
 export type AssetModelItem = {
@@ -72,22 +73,11 @@ export function ModelList({ models, categories }: { models: AssetModelItem[]; ca
           onValueChange={setCategoryId}
           options={[{ value: '', label: 'Mọi loại' }, ...activeCategories.map((c) => ({ value: c.id, label: c.name }))]}
         />
-        <Button
-          size="sm"
-          className="ml-auto h-9"
-          disabled={activeCategories.length === 0}
-          onClick={() => setAdding(true)}
-        >
+        <Button size="sm" className="ml-auto h-9" onClick={() => setAdding(true)}>
           <Plus className="size-4" />
-          Thêm vào danh mục
+          Thêm sản phẩm
         </Button>
       </div>
-
-      {activeCategories.length === 0 && (
-        <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-          Chưa có loại tài sản nào trong Cài đặt. Vào mục Cài đặt → Loại tài sản để tạo trước.
-        </p>
-      )}
 
       <div className="overflow-hidden rounded-2xl border border-border/70 bg-card">
         <table className="w-full text-sm">
@@ -111,7 +101,10 @@ export function ModelList({ models, categories }: { models: AssetModelItem[]; ca
                 <td className="px-3 py-2.5 text-muted-foreground">
                   {[m.brand, m.model].filter(Boolean).join(' · ') || '—'}
                 </td>
-                <td className="px-3 py-2.5">{m.categoryName}</td>
+                <td className="px-3 py-2.5">
+                  <div>{m.categoryName}</div>
+                  <div className="text-xs text-muted-foreground">{ASSET_GROUP_LABELS[m.group]}</div>
+                </td>
                 <td className="px-3 py-2.5 text-muted-foreground">{m.unit}</td>
                 <td className="px-3 py-2.5 text-right font-medium tabular-nums">{formatVND(m.defaultPrice)}</td>
                 <td className="px-3 py-2.5 text-right">
@@ -164,19 +157,25 @@ export function ModelList({ models, categories }: { models: AssetModelItem[]; ca
   )
 }
 
-function ModelFormDialog({
+export function ModelFormDialog({
   categories,
   edit,
+  initialName = '',
+  onCreated,
   onClose,
 }: {
   categories: AssetCategoryRow[]
   edit?: AssetModelItem
+  initialName?: string
+  onCreated?: (m: AssetModelItem) => void
   onClose: () => void
 }) {
   const router = useRouter()
   const [pending, start] = useTransition()
-  const [categoryId, setCategoryId] = useState(edit?.categoryId ?? categories[0]?.id ?? '')
-  const [name, setName] = useState(edit?.name ?? '')
+  const [categoryId, setCategoryId] = useState(edit?.categoryId ?? '')
+  const [categoryName, setCategoryName] = useState(edit?.categoryName ?? '')
+  const [group, setGroup] = useState<AssetGroup>(edit?.group ?? 'asset')
+  const [name, setName] = useState(edit?.name ?? initialName)
   const [brand, setBrand] = useState(edit?.brand ?? '')
   const [model, setModel] = useState(edit?.model ?? '')
   const [unit, setUnit] = useState(edit?.unit ?? 'cái')
@@ -189,7 +188,9 @@ function ModelFormDialog({
     setError(null)
     start(async () => {
       const payload = {
-        categoryId,
+        categoryId: categoryId || undefined,
+        categoryName: categoryId ? undefined : categoryName,
+        group,
         name,
         brand,
         model,
@@ -198,9 +199,34 @@ function ModelFormDialog({
         note,
         isActive,
       }
-      const r = edit ? await updateAssetModelAction(edit.id, payload) : await createAssetModelAction(payload)
+      if (edit) {
+        const r = await updateAssetModelAction(edit.id, payload)
+        if (!r.ok) return void setError(r.error)
+        toast.success('Đã lưu sản phẩm')
+        onClose()
+        router.refresh()
+        return
+      }
+      const r = await createAssetModelAction(payload)
       if (!r.ok) return void setError(r.error)
-      toast.success(edit ? 'Đã lưu mẫu chuẩn' : 'Đã thêm mẫu chuẩn')
+      const matched = categories.find(
+        (c) => c.id === categoryId || c.name.trim().toLowerCase() === categoryName.trim().toLowerCase(),
+      )
+      toast.success('Đã thêm sản phẩm vào danh mục')
+      onCreated?.({
+        id: r.data.id,
+        categoryId: matched?.id ?? categoryId,
+        categoryName: matched?.name ?? categoryName.trim(),
+        group: matched?.group ?? group,
+        codePrefix: matched?.codePrefix ?? '',
+        name: name.trim(),
+        brand: brand.trim(),
+        model: model.trim(),
+        unit: unit.trim() || 'cái',
+        defaultPrice: Number(defaultPrice || 0),
+        note: note.trim(),
+        isActive: true,
+      })
       onClose()
       router.refresh()
     })
@@ -208,21 +234,43 @@ function ModelFormDialog({
 
   return (
     <FormDialog
-      title={edit ? 'Sửa mẫu chuẩn' : 'Thêm mẫu chuẩn'}
-      description="Chốt tên, loại, hãng và model dùng thống nhất khi mua hàng và quản lý tài sản."
+      title={edit ? 'Sửa sản phẩm' : 'Thêm sản phẩm vào danh mục'}
+      description="Chọn hoặc gõ tên loại mới, chọn kiểu quản lý (từng chiếc hoặc số lượng) dùng thống nhất khi mua hàng."
       open
       onOpenChange={(o) => !o && onClose()}
       size="sm"
     >
       <div className="space-y-3.5">
-        <div className="space-y-1.5">
-          <Label htmlFor="mdl-cat">Loại tài sản</Label>
-          <OptionSelect
-            id="mdl-cat"
-            value={categoryId}
-            onValueChange={setCategoryId}
-            options={categories.map((c) => ({ value: c.id, label: c.name }))}
-          />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="mdl-cat">Loại</Label>
+            <CategoryCombobox
+              id="mdl-cat"
+              categories={categories}
+              value={categoryName}
+              onChange={(nextName, matchedId) => {
+                setCategoryName(nextName)
+                setCategoryId(matchedId ?? '')
+                if (matchedId) {
+                  const found = categories.find((c) => c.id === matchedId)
+                  if (found) setGroup(found.group)
+                }
+              }}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="mdl-group">Kiểu quản lý</Label>
+            <OptionSelect
+              id="mdl-group"
+              ariaLabel="Kiểu quản lý"
+              value={group}
+              onValueChange={(next) => setGroup(next as AssetGroup)}
+              options={[
+                { value: 'asset', label: ASSET_GROUP_LABELS.asset },
+                { value: 'stock', label: ASSET_GROUP_LABELS.stock },
+              ]}
+            />
+          </div>
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="mdl-name">Tên mẫu</Label>
@@ -268,7 +316,7 @@ function ModelFormDialog({
           <Button variant="outline" onClick={onClose}>
             Huỷ
           </Button>
-          <Button disabled={pending || !name.trim() || !categoryId} onClick={submit}>
+          <Button disabled={pending || !name.trim() || (!categoryId && !categoryName.trim())} onClick={submit}>
             {edit ? 'Lưu' : 'Thêm'}
           </Button>
         </div>

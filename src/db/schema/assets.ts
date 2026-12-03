@@ -4,7 +4,7 @@ import { sql } from 'drizzle-orm'
 import { type AnyPgColumn, boolean, check, integer, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 import { facilities } from './facilities'
 
-/** Loại tài sản cố định quản lý trong Cài đặt, chia 3 nhóm theo dõi. */
+/** Loại tài sản / vật tư, phân theo 2 kiểu quản lý (asset | stock). */
 export const assetCategories = pgTable(
   'asset_categories',
   {
@@ -17,7 +17,7 @@ export const assetCategories = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [check('asset_categories_group_check', sql`${t.group} in ('room_asset','infrastructure','stock')`)],
+  (t) => [check('asset_categories_group_check', sql`${t.group} in ('asset','stock')`)],
 )
 
 /** Danh mục mẫu chuẩn (tài sản gì, hãng gì, model gì) dùng chung khi mua hàng và tạo tài sản. */

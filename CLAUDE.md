@@ -39,8 +39,8 @@ Web nội bộ cho nhân viên Siris quản lý cơ sở, phòng, khách thuê, 
 - Giao diện: theo [docs/front-end-design.md](docs/front-end-design.md) (bố cục danh sách, bộ lọc, bảng, hộp thoại, màu, ô tiền, điện thoại).
 
 ## Quy trình làm việc với Claude
-- Chỉ chạy test (unit, integration, e2e, lint) khi chuẩn bị mở PR.
-- Ngoài ra chỉ test khi web báo lỗi; không tự chạy test sau mỗi lần sửa.
+- Chỉ chạy kiểm tra (unit, integration, e2e, lint, typecheck, format:check) khi chuẩn bị mở PR hoặc khi người dùng yêu cầu.
+- Ngoài ra chỉ kiểm tra/test khi web báo lỗi; không tự chạy test, lint, typecheck hay format:check sau mỗi lần sửa.
 - Khi người dùng yêu cầu thêm hoặc sửa chức năng trong phiên: vẫn cập nhật các test liên quan trong `tests/` (không chạy), để kiểm sau lúc chuẩn bị PR.
 - Không hỏi có nên push, commit hay tạo PR. Người dùng cần thì tự bảo.
 - Dữ liệu mẫu và kiểm thử: khi làm việc, sau khi tạo dữ liệu mẫu và test dữ liệu phải xoá sạch, không được cập nhật vào DB chính.

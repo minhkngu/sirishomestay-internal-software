@@ -31,9 +31,8 @@ export function AllocateDialog({
   onOpenChange: (open: boolean) => void
   onDone: () => void
 }) {
-  const [kind, setKind] = useState<'warehouse' | 'common' | 'room'>(
-    trackingGroup === 'infrastructure' ? 'common' : 'warehouse',
-  )
+  const [kind, setKind] = useState<'warehouse' | 'common' | 'room'>('warehouse')
+  void trackingGroup
   const [roomId, setRoomId] = useState('')
   const [locationNote, setLocationNote] = useState('')
   const [note, setNote] = useState('')

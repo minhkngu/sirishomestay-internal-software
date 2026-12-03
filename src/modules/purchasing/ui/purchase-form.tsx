@@ -1,19 +1,23 @@
 'use client'
 
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
+import { Check, ChevronDown, Plus, Search } from 'lucide-react'
+import { RowRemoveButton } from '@/components/row-actions'
 import { FormDialog } from '@/components/form-dialog'
 import { OptionSelect } from '@/components/option-select'
-import { PickerDialog } from '@/components/picker-dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { MoneyInput } from '@/components/ui/money-input'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import type { AssetGroup } from '@/domain/asset-labels'
 import { formatVND } from '@/domain/money'
+import { removeDiacritics } from '@/domain/text'
+import { cn } from '@/lib/utils'
 import { createAssetModelAction } from '@/modules/assets/actions'
+import { CategoryCombobox } from '@/modules/assets/ui'
 import { ContactField, type ContactOption } from '@/modules/contacts/ui'
 import { createPurchaseAction, updatePurchaseAction } from '../server/purchases/actions'
 
@@ -42,17 +46,6 @@ export type PurchaseStockOption = {
   facilityId: string
 }
 
-export type PurchaseLinkedAsset = {
-  id: string
-  code: string
-  name: string
-  brand: string
-  model: string
-  categoryId: string | null
-  facilityId: string
-  expectedPrice: number
-}
-
 type PickedTarget = {
   pickerId: string
   kind: 'model' | 'stock'
@@ -75,7 +68,6 @@ export function PurchaseFormDialog({
   stockOptions = [],
   open,
   onOpenChange,
-  linkedAsset,
   edit,
   onSaved,
 }: {
@@ -90,11 +82,10 @@ export function PurchaseFormDialog({
   stockOptions?: PurchaseStockOption[]
   open: boolean
   onOpenChange: (open: boolean) => void
-  /** Có thì tạo lô mua gắn với tài sản sẵn có này. */
-  linkedAsset?: PurchaseLinkedAsset
-  /** Có thì sửa lô hàng này (không đổi cơ sở / mẫu). */
+  /** Có thì sửa lô hàng này (không đổi cơ sở; đã nhập kho không đổi sản phẩm). */
   edit?: {
     id: string
+    modelId?: string | null
     name: string
     brand: string
     model: string
@@ -110,18 +101,53 @@ export function PurchaseFormDialog({
   const router = useRouter()
   const [extraModels, setExtraModels] = useState<PurchaseModelOption[]>([])
   const allModels = [...models, ...extraModels]
-  const [picked, setPicked] = useState<PickedTarget | undefined>(undefined)
+  const initialEditModel = edit?.modelId ? models.find((m) => m.id === edit.modelId) : undefined
+  const [picked, setPicked] = useState<PickedTarget | undefined>(() => {
+    if (!edit) return undefined
+    if (initialEditModel) {
+      return {
+        pickerId: `model:${initialEditModel.id}`,
+        kind: 'model',
+        id: initialEditModel.id,
+        label: `${initialEditModel.name}${initialEditModel.brand || initialEditModel.model ? ` (${[initialEditModel.brand, initialEditModel.model].filter(Boolean).join(' ')})` : ''}`,
+        sub: `Loại: ${initialEditModel.categoryName} · Đơn vị: ${initialEditModel.unit}`,
+        name: initialEditModel.name,
+        brand: initialEditModel.brand,
+        model: initialEditModel.model,
+        categoryId: null,
+        trackingGroup: initialEditModel.group,
+        defaultPrice: initialEditModel.defaultPrice,
+      }
+    }
+    return {
+      pickerId: edit.modelId ? `model:${edit.modelId}` : '',
+      kind: 'model',
+      id: edit.modelId ?? '',
+      label: `${edit.name}${edit.brand || edit.model ? ` (${[edit.brand, edit.model].filter(Boolean).join(' ')})` : ''}`,
+      sub: 'Sản phẩm từ lô mua hàng',
+      name: edit.name,
+      brand: edit.brand,
+      model: edit.model,
+      categoryId: null,
+      trackingGroup: 'asset',
+      defaultPrice: 0,
+    }
+  })
   const [pickingModel, setPickingModel] = useState(false)
+  const [productSearch, setProductSearch] = useState('')
   const [creatingModel, setCreatingModel] = useState(false)
-  const [name, setName] = useState(edit?.name ?? linkedAsset?.name ?? '')
-  const [brand, setBrand] = useState(edit?.brand ?? linkedAsset?.brand ?? '')
-  const [model, setModel] = useState(edit?.model ?? linkedAsset?.model ?? '')
-  const [facilityId, setFacilityId] = useState(edit?.facilityId ?? linkedAsset?.facilityId ?? '')
+  const [initialModelName, setInitialModelName] = useState('')
+  const [name, setName] = useState(edit?.name ?? '')
+  const [brand, setBrand] = useState(edit?.brand ?? '')
+  const [model, setModel] = useState(edit?.model ?? '')
+  const [facilityId, setFacilityId] = useState(edit?.facilityId ?? '')
   const [quantity, setQuantity] = useState(edit ? String(edit.quantity) : '1')
-  const [price, setPrice] = useState(
-    edit ? String(edit.expectedPrice) : linkedAsset ? String(linkedAsset.expectedPrice) : '',
+  const [priceMode, setPriceMode] = useState<'unit' | 'total'>(edit ? 'total' : 'unit')
+  const [unitPrice, setUnitPrice] = useState(
+    edit && edit.expectedPrice ? String(Math.round(edit.expectedPrice / Math.max(1, edit.quantity))) : '',
   )
-  const [priceTouched, setPriceTouched] = useState(!!edit || !!linkedAsset)
+  const [price, setPrice] = useState(edit ? String(edit.expectedPrice) : '')
+  const [priceTouched, setPriceTouched] = useState(!!edit)
   const [note, setNote] = useState(edit?.note ?? '')
   const [contactIds, setContactIds] = useState<string[]>(edit?.contactIds ?? [])
   const [error, setError] = useState<string | null>(null)
@@ -148,6 +174,7 @@ export function PurchaseFormDialog({
     setModel(found.model)
     if (!priceTouched) {
       const qty = Math.max(1, Number(quantity || 1))
+      setUnitPrice(found.defaultPrice ? String(found.defaultPrice) : '')
       setPrice(found.defaultPrice ? String(found.defaultPrice * qty) : '')
     }
   }
@@ -185,16 +212,37 @@ export function PurchaseFormDialog({
     setName('')
     setBrand('')
     setModel('')
+    setUnitPrice('')
     setPrice('')
     setPriceTouched(false)
   }
 
   function changeQuantity(nextQty: string) {
     setQuantity(nextQty)
-    if (!priceTouched && picked?.defaultPrice) {
-      const n = Math.max(1, Number(nextQty || 1))
-      setPrice(String(picked.defaultPrice * n))
+    const n = Math.max(1, Number(nextQty || 1))
+    if (priceMode === 'unit') {
+      const u = Number(unitPrice || 0)
+      setPrice(u > 0 ? String(u * n) : '')
+    } else {
+      const t = Number(price || 0)
+      setUnitPrice(t > 0 ? String(Math.round(t / n)) : '')
     }
+  }
+
+  function changeUnitPrice(nextUnit: string) {
+    setPriceTouched(true)
+    setUnitPrice(nextUnit)
+    const n = Math.max(1, Number(quantity || 1))
+    const u = Number(nextUnit || 0)
+    setPrice(nextUnit ? String(u * n) : '')
+  }
+
+  function changeTotalPrice(nextTotal: string) {
+    setPriceTouched(true)
+    setPrice(nextTotal)
+    const n = Math.max(1, Number(quantity || 1))
+    const t = Number(nextTotal || 0)
+    setUnitPrice(nextTotal ? String(Math.round(t / n)) : '')
   }
 
   const submit = () => {
@@ -202,6 +250,7 @@ export function PurchaseFormDialog({
     start(async () => {
       if (edit) {
         const r = await updatePurchaseAction(edit.id, {
+          ...(picked?.kind === 'model' && picked.id ? { modelId: picked.id } : {}),
           name,
           brand,
           model,
@@ -222,9 +271,7 @@ export function PurchaseFormDialog({
           ? { modelId: picked.id }
           : picked?.kind === 'stock'
             ? { trackingGroup: 'stock' }
-            : linkedAsset
-              ? { assetId: linkedAsset.id, categoryId: linkedAsset.categoryId ?? undefined }
-              : {}),
+            : {}),
         name,
         brand,
         model,
@@ -248,94 +295,192 @@ export function PurchaseFormDialog({
       description={
         edit
           ? undefined
-          : linkedAsset
-            ? `Gắn với tài sản ${linkedAsset.code} · ${linkedAsset.name}.`
-            : picked
-              ? picked.sub
-              : 'Chọn tài sản / vật tư / mẫu từ tab Tài sản hoặc tạo mới trực tiếp.'
+          : picked
+            ? picked.sub
+            : 'Chọn sản phẩm từ Danh mục hoặc tạo mới trực tiếp.'
       }
       open={open}
       onOpenChange={onOpenChange}
       size="sm"
     >
       <div className="space-y-4">
-        {!edit && !linkedAsset && (
+        {
           <div className="space-y-1.5">
-            <Label>Tài sản cần mua (lấy từ Tài sản)</Label>
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="min-w-0 flex-1 truncate rounded-md border border-border/80 bg-muted/40 px-3 py-1.5 text-sm">
-                {picked ? picked.label : 'Chưa chọn — bấm Chọn hoặc Tạo mới'}
-              </div>
-              <Button type="button" variant="outline" size="sm" onClick={() => setPickingModel(true)}>
-                Chọn từ Tài sản
-              </Button>
-              <Button type="button" variant="outline" size="sm" onClick={() => setCreatingModel(true)}>
-                + Tạo mới
-              </Button>
-              {picked && (
-                <Button type="button" variant="ghost" size="sm" onClick={clearPicked}>
-                  Bỏ chọn
-                </Button>
-              )}
-            </div>
-          </div>
-        )}
-        {edit && (
-          <>
-            <div className="space-y-1.5">
-              <Label htmlFor="pur-name">Tên hàng</Label>
-              <Input id="pur-name" value={name} onChange={(e) => setName(e.target.value)} />
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label htmlFor="pur-brand">Hãng</Label>
-                <Input id="pur-brand" value={brand} onChange={(e) => setBrand(e.target.value)} placeholder="Daikin" />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="pur-model">Model</Label>
-                <Input id="pur-model" value={model} onChange={(e) => setModel(e.target.value)} placeholder="FTKB25" />
-              </div>
-            </div>
-          </>
-        )}
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="pur-qty">Số lượng</Label>
-            <Input
-              id="pur-qty"
-              type="number"
-              min={1}
-              step={1}
-              disabled={edit?.state === 'received'}
-              value={quantity}
-              onChange={(e) => changeQuantity(e.target.value)}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="pur-price">Tổng giá dự kiến</Label>
-            <MoneyInput
-              id="pur-price"
-              value={price}
-              onValueChange={(v) => {
-                setPriceTouched(true)
-                setPrice(v)
+            <Label>Sản phẩm cần mua</Label>
+            <Popover
+              open={pickingModel}
+              onOpenChange={(next) => {
+                if (edit?.state === 'received') return
+                setPickingModel(next)
+                if (!next) setProductSearch('')
               }}
-              placeholder="0"
-            />
+            >
+              <PopoverTrigger
+                type="button"
+                disabled={edit?.state === 'received'}
+                aria-label="Chọn sản phẩm cần mua"
+                className={cn(
+                  'flex min-h-9 w-full items-center justify-between gap-2 rounded-md border border-input bg-transparent px-2.5 py-1 text-left text-sm shadow-xs transition-colors hover:bg-muted/30 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60',
+                  !picked && 'text-muted-foreground',
+                )}
+              >
+                <span className="min-w-0 flex-1 truncate">
+                  {picked ? (
+                    <span className="inline-flex max-w-full items-center gap-0.5 rounded-md bg-muted py-0.5 pl-2 pr-0.5 text-xs font-medium text-foreground">
+                      <span className="truncate">{picked.label}</span>
+                      {edit?.state !== 'received' && (
+                        <RowRemoveButton label="Bỏ chọn sản phẩm" onClick={clearPicked} />
+                      )}
+                    </span>
+                  ) : (
+                    'Chọn hoặc tạo sản phẩm…'
+                  )}
+                </span>
+                <ChevronDown
+                  className={cn('size-4 shrink-0 text-muted-foreground transition-transform', pickingModel && 'rotate-180')}
+                />
+              </PopoverTrigger>
+              <PopoverContent align="start" className="w-80 gap-1.5 p-2">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    autoFocus
+                    value={productSearch}
+                    onChange={(e) => setProductSearch(e.target.value)}
+                    placeholder="Tìm tên, hãng, model, loại…"
+                    className="h-8 pl-8 text-xs"
+                    autoComplete="off"
+                  />
+                </div>
+                <div role="listbox" className="max-h-56 space-y-0.5 overflow-y-auto pt-0.5">
+                  {[
+                    ...allModels.map((m) => ({
+                      id: `model:${m.id}`,
+                      title: `${m.name}${m.brand || m.model ? ` · ${[m.brand, m.model].filter(Boolean).join(' ')}` : ''}`,
+                      sub: `${m.categoryName} · ${m.unit}${m.defaultPrice ? ` · ~${formatVND(m.defaultPrice)} đ` : ''}`,
+                      tag: m.group === 'stock' ? 'Vật tư' : 'Tài sản',
+                    })),
+                    ...stockOptions.map((s) => ({
+                      id: `stock:${s.id}`,
+                      title: s.name,
+                      sub: `${s.category || 'Chưa phân loại'} · ${s.unit}`,
+                      tag: 'Vật tư',
+                    })),
+                  ]
+                    .filter((item) => {
+                      const q = removeDiacritics(productSearch).trim().toLowerCase()
+                      if (!q) return true
+                      return removeDiacritics(`${item.title} ${item.sub} ${item.tag}`).toLowerCase().includes(q)
+                    })
+                    .map((item) => {
+                      const selected = picked?.pickerId === item.id
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          role="option"
+                          aria-selected={selected}
+                          onClick={() => {
+                            selectFromPicker(item.id)
+                            setPickingModel(false)
+                            setProductSearch('')
+                          }}
+                          className={cn(
+                            'flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-accent',
+                            selected && 'bg-accent/70',
+                          )}
+                        >
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate font-medium text-foreground">{item.title}</span>
+                            <span className="block truncate text-[11px] text-muted-foreground">{item.sub}</span>
+                          </span>
+                          <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                            {item.tag}
+                          </span>
+                          {selected && <Check className="size-3.5 shrink-0 text-primary" />}
+                        </button>
+                      )
+                    })}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setInitialModelName(productSearch.trim())
+                    setPickingModel(false)
+                    setProductSearch('')
+                    setCreatingModel(true)
+                  }}
+                  className="flex w-full items-center gap-1.5 rounded-md border-t border-border/60 px-2 pt-2 pb-1 text-left text-xs font-medium text-primary hover:bg-accent"
+                >
+                  <Plus className="size-3.5 shrink-0" />
+                  <span>{productSearch.trim() ? `Tạo sản phẩm “${productSearch.trim()}”` : 'Tạo sản phẩm mới'}</span>
+                </button>
+              </PopoverContent>
+            </Popover>
           </div>
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="pur-facility">Cơ sở (tuỳ chọn)</Label>
-          <OptionSelect
-            id="pur-facility"
-            value={facilityId || '__none__'}
-            onValueChange={(v) => setFacilityId(v === '__none__' ? '' : v)}
-            disabled={!!edit || !!linkedAsset}
-            options={[
-              { value: '__none__', label: 'Mua chung (chưa gắn cơ sở)' },
-              ...facilities.map((f) => ({ value: f.id, label: f.name })),
-            ]}
-          />
+        }
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[13px] font-medium text-muted-foreground">Số lượng &amp; Giá dự kiến</span>
+            <div className="inline-flex rounded-lg border border-border/80 bg-muted/50 p-0.5 text-xs">
+              <button
+                type="button"
+                onClick={() => setPriceMode('unit')}
+                className={
+                  priceMode === 'unit'
+                    ? 'rounded-md bg-background px-2 py-0.5 font-medium text-foreground shadow-xs'
+                    : 'px-2 py-0.5 text-muted-foreground hover:text-foreground'
+                }
+              >
+                Theo đơn giá
+              </button>
+              <button
+                type="button"
+                onClick={() => setPriceMode('total')}
+                className={
+                  priceMode === 'total'
+                    ? 'rounded-md bg-background px-2 py-0.5 font-medium text-foreground shadow-xs'
+                    : 'px-2 py-0.5 text-muted-foreground hover:text-foreground'
+                }
+              >
+                Theo tổng giá
+              </button>
+            </div>
+          </div>
+          <div className="grid grid-cols-3 gap-2.5">
+            <div className="space-y-1.5">
+              <Label htmlFor="pur-qty">Số lượng</Label>
+              <Input
+                id="pur-qty"
+                type="number"
+                min={1}
+                step={1}
+                disabled={edit?.state === 'received'}
+                value={quantity}
+                onChange={(e) => changeQuantity(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="pur-unit-price">Đơn giá</Label>
+              <MoneyInput
+                id="pur-unit-price"
+                disabled={priceMode !== 'unit'}
+                value={unitPrice}
+                onValueChange={changeUnitPrice}
+                placeholder="0"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="pur-price">Tổng giá</Label>
+              <MoneyInput
+                id="pur-price"
+                disabled={priceMode !== 'total'}
+                value={price}
+                onValueChange={changeTotalPrice}
+                placeholder="0"
+              />
+            </div>
+          </div>
         </div>
         {contactOptions && (
           <div className="space-y-1.5">
@@ -346,6 +491,7 @@ export function PurchaseFormDialog({
               onChange={setContactIds}
               facilities={facilities}
               multiple={false}
+              defaultGroup="supplier"
               label="Chọn nhà cung cấp"
             />
           </div>
@@ -359,56 +505,26 @@ export function PurchaseFormDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Huỷ
           </Button>
-          <Button disabled={pending || (edit || linkedAsset ? !name.trim() : !picked)} onClick={submit}>
+          <Button disabled={pending || (edit ? !name.trim() : !picked)} onClick={submit}>
             {edit ? 'Lưu' : 'Tạo lô'}
           </Button>
         </div>
       </div>
 
-      {!edit && !linkedAsset && (
-        <>
-          <PickerDialog
-            open={pickingModel}
-            onOpenChange={setPickingModel}
-            title="Chọn mẫu chuẩn / vật tư"
-            description="Chọn mẫu tài sản hoặc vật tư để đặt mua mới (tài sản cũ đã có gắn ở Sửa tài sản hoặc Chi tiết lô)."
-            items={[
-              ...allModels.map((m) => ({
-                id: `model:${m.id}`,
-                title: `${m.name}${m.brand || m.model ? ` · ${[m.brand, m.model].filter(Boolean).join(' ')}` : ''}`,
-                sub: `Mẫu · ${m.categoryName} · ${m.unit}${m.defaultPrice ? ` · ~${formatVND(m.defaultPrice)} đ` : ''}`,
-                tag: m.categoryName,
-              })),
-              ...stockOptions.map((s) => ({
-                id: `stock:${s.id}`,
-                title: s.name,
-                sub: `Vật tư · ${s.category || 'Chưa phân loại'} · ${s.unit}`,
-                tag: s.category || 'Vật tư',
-              })),
-            ]}
-            selected={picked ? [picked.pickerId] : []}
-            searchPlaceholder="Tìm tên, hãng, model…"
-            tagPlaceholder="Mọi loại"
-            emptyText="Chưa có mẫu nào bên Tài sản. Đóng popup và bấm + Tạo mới."
-            onConfirm={(ids) => {
-              if (ids[0]) selectFromPicker(ids[0])
-            }}
-          />
-          {creatingModel && (
-            <QuickCreateModelDialog
-              categories={categories}
-              open
-              onOpenChange={setCreatingModel}
-              onCreated={(created) => {
-                const nextList = [...allModels, created]
-                setExtraModels((prev) => [...prev, created])
-                selectModel(created.id, nextList)
-                setCreatingModel(false)
-                router.refresh()
-              }}
-            />
-          )}
-        </>
+      {creatingModel && (
+        <QuickCreateModelDialog
+          categories={categories}
+          initialName={initialModelName}
+          open
+          onOpenChange={setCreatingModel}
+          onCreated={(created) => {
+            const nextList = [...allModels, created]
+            setExtraModels((prev) => [...prev, created])
+            selectModel(created.id, nextList)
+            setCreatingModel(false)
+            router.refresh()
+          }}
+        />
       )}
     </FormDialog>
   )
@@ -416,17 +532,20 @@ export function PurchaseFormDialog({
 
 function QuickCreateModelDialog({
   categories,
+  initialName = '',
   open,
   onOpenChange,
   onCreated,
 }: {
   categories: PurchaseCategoryOption[]
+  initialName?: string
   open: boolean
   onOpenChange: (open: boolean) => void
   onCreated: (model: PurchaseModelOption) => void
 }) {
-  const [categoryId, setCategoryId] = useState(categories[0]?.id ?? '')
-  const [name, setName] = useState('')
+  const [categoryName, setCategoryName] = useState('')
+  const [group, setGroup] = useState<AssetGroup>('asset')
+  const [name, setName] = useState(initialName)
   const [brand, setBrand] = useState('')
   const [model, setModel] = useState('')
   const [unit, setUnit] = useState('cái')
@@ -437,10 +556,12 @@ function QuickCreateModelDialog({
   function submit() {
     setError(null)
     start(async () => {
-      const cat = categories.find((c) => c.id === categoryId)
-      if (!cat) return void setError('Chọn loại tài sản')
+      const matched = categories.find((c) => c.name.trim().toLowerCase() === categoryName.trim().toLowerCase())
+      if (!matched && !categoryName.trim()) return void setError('Nhập hoặc chọn loại sản phẩm')
       const r = await createAssetModelAction({
-        categoryId: cat.id,
+        categoryId: matched?.id,
+        categoryName: matched ? undefined : categoryName.trim(),
+        group,
         name,
         brand,
         model,
@@ -448,14 +569,14 @@ function QuickCreateModelDialog({
         defaultPrice: Number(defaultPrice || 0),
       })
       if (!r.ok) return void setError(r.error)
-      toast.success('Đã thêm mẫu mới vào Tài sản')
+      toast.success('Đã thêm sản phẩm vào Danh mục')
       onCreated({
         id: r.data.id,
         name: name.trim(),
         brand: brand.trim(),
         model: model.trim(),
-        categoryName: cat.name,
-        group: cat.group,
+        categoryName: matched?.name ?? categoryName.trim(),
+        group: matched?.group ?? group,
         unit: unit.trim() || 'cái',
         defaultPrice: Number(defaultPrice || 0),
       })
@@ -464,31 +585,42 @@ function QuickCreateModelDialog({
 
   return (
     <FormDialog
-      title="Tạo mới bên Tài sản"
-      description="Mẫu này sẽ lưu trực tiếp vào danh mục Tài sản để tái sử dụng khi mua hàng."
+      title="Tạo sản phẩm mới"
+      description="Sản phẩm sẽ lưu vào Danh mục để tái sử dụng khi mua hàng."
       open={open}
       onOpenChange={onOpenChange}
       size="sm"
     >
       <div className="space-y-3">
-        <div className="space-y-1.5">
-          <Label htmlFor="qm-cat">Loại tài sản</Label>
-          <OptionSelect
-            id="qm-cat"
-            disabled={categories.length === 0}
-            value={categories.length > 0 ? categoryId : ''}
-            onValueChange={setCategoryId}
-            options={
-              categories.length > 0
-                ? categories.map((c) => ({ value: c.id, label: c.name }))
-                : [{ value: '', label: 'Chưa có loại tài sản' }]
-            }
-          />
-          {categories.length === 0 && (
-            <Link href="/settings?tab=asset-categories" className="text-xs text-primary hover:underline">
-              Thêm loại tài sản trong Cài đặt
-            </Link>
-          )}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="qm-cat">Loại</Label>
+            <CategoryCombobox
+              id="qm-cat"
+              categories={categories}
+              value={categoryName}
+              onChange={(next, matchedId) => {
+                setCategoryName(next)
+                if (matchedId) {
+                  const matched = categories.find((c) => c.id === matchedId)
+                  if (matched) setGroup(matched.group)
+                }
+              }}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="qm-group">Kiểu quản lý</Label>
+            <OptionSelect
+              id="qm-group"
+              ariaLabel="Kiểu quản lý"
+              value={group}
+              onValueChange={(next) => setGroup(next as AssetGroup)}
+              options={[
+                { value: 'asset', label: 'Tài sản (từng chiếc)' },
+                { value: 'stock', label: 'Vật tư (số lượng)' },
+              ]}
+            />
+          </div>
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="qm-name">Tên tài sản / mẫu</Label>
@@ -524,7 +656,7 @@ function QuickCreateModelDialog({
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             Huỷ
           </Button>
-          <Button type="button" disabled={pending || !categoryId || !name.trim()} onClick={submit}>
+          <Button type="button" disabled={pending || !categoryName.trim() || !name.trim()} onClick={submit}>
             Lưu &amp; Chọn
           </Button>
         </div>

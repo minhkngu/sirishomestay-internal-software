@@ -4,18 +4,13 @@ import { useMemo, useState } from 'react'
 import { formatVND } from '@/domain/money'
 import { cn } from '@/lib/utils'
 import { ASSET_CONDITION, ASSET_STATUS_LABELS } from '@/domain/asset-labels'
-import { AssetForm } from './asset-form'
-import { AssetTable, assetState, type AssetRow, type PurchaseRef } from './asset-table'
+import { AssetForm, type PendingPurchaseOption, type ReceivePurchaseFn } from './asset-form'
+import { AssetTable, assetState, type AssetRow } from './asset-table'
 import type { AssetCategoryRow } from './category-settings'
 import type { TreeFacility } from './location-types'
-import { ModelList, type AssetModelItem } from './model-list'
-import { StockTable, type StockRow } from './stock-table'
-
-const TABS = [
-  { id: 'models', label: 'Danh mục tài sản' },
-  { id: 'assets', label: 'Vị trí tài sản' },
-  { id: 'stock', label: 'Vật tư' },
-] as const
+import type { AssetModelItem } from './model-list'
+import type { PurchaseHoverInfo } from './purchase-hover-badge'
+import type { StockRow } from './stock-table'
 
 function SummaryCell({
   label,
@@ -52,24 +47,25 @@ export function AssetsView({
   stock,
   categories = [],
   models = [],
-  purchases = [],
+  purchaseMap = {},
+  pendingPurchases = [],
+  onReceivePurchase,
   deletableAssetIds = [],
   deletableStockIds = [],
-  onOpenPurchase,
 }: {
   tree: TreeFacility[]
   assets: AssetRow[]
   stock: StockRow[]
   categories?: AssetCategoryRow[]
   models?: AssetModelItem[]
-  purchases?: PurchaseRef[]
+  purchaseMap?: Record<string, PurchaseHoverInfo>
+  pendingPurchases?: PendingPurchaseOption[]
+  onReceivePurchase?: ReceivePurchaseFn
   deletableAssetIds?: string[]
   deletableStockIds?: string[]
-  onOpenPurchase?: (asset: AssetRow) => void
 }) {
   const [facilityId, setFacility] = useState('')
   const [location, setLocation] = useState('')
-  const [tab, setTab] = useState<(typeof TABS)[number]['id']>('models')
 
   const shownAssets = useMemo(() => {
     const match = (kind: string, id: string) => {
@@ -79,8 +75,6 @@ export function AssetsView({
     }
     return assets.filter((a) => (!facilityId || a.facilityId === facilityId) && match(a.locationKind, a.locationId))
   }, [assets, facilityId, location])
-
-  const infraCount = useMemo(() => shownAssets.filter((a) => a.group === 'infrastructure').length, [shownAssets])
 
   const shownStock = useMemo(() => {
     const match = (kind: string | null, id: string | null) => {
@@ -103,21 +97,27 @@ export function AssetsView({
     <div className="space-y-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-xl font-semibold tracking-tight text-foreground">Tài sản &amp; Hạ tầng</h1>
+          <h1 className="text-xl font-semibold tracking-tight text-foreground">Tài sản &amp; Vật tư</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Quản lý tài sản phòng, hạ tầng toà nhà, vật tư dụng cụ và danh mục mẫu chuẩn.
+            Sắp xếp vị trí, phân bổ và theo dõi tài sản, hạ tầng, vật tư đang có tại các cơ sở.
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          {tab === 'assets' && <AssetForm facilities={tree} categories={categories} models={models} />}
+          <AssetForm
+            facilities={tree}
+            categories={categories}
+            models={models}
+            pendingPurchases={pendingPurchases}
+            onReceivePurchase={onReceivePurchase}
+          />
         </div>
       </div>
 
       <div className="grid grid-cols-2 overflow-hidden rounded-2xl border border-border/70 bg-card lg:grid-cols-4">
         <SummaryCell
-          label="Tài sản / Hạ tầng"
+          label="Tài sản"
           value={String(shownAssets.length)}
-          suffix={infraCount > 0 ? `(${infraCount} hạ tầng)` : undefined}
+          suffix="chiếc"
           className="border-b border-border/60 lg:border-b-0 lg:border-r"
         />
         <SummaryCell
@@ -141,62 +141,24 @@ export function AssetsView({
         />
       </div>
 
-      <div className="flex flex-wrap gap-6 border-b border-border/70" role="tablist" aria-label="Nhóm tài sản">
-        {TABS.map((t) => {
-          const active = tab === t.id
-          return (
-            <button
-              key={t.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => setTab(t.id)}
-              className={cn(
-                '-mb-px flex items-baseline gap-2 border-b-2 px-0.5 pb-2.5 text-sm transition-colors',
-                active
-                  ? 'border-primary font-medium text-foreground'
-                  : 'border-transparent text-muted-foreground hover:text-foreground',
-              )}
-            >
-              {t.label}
-            </button>
-          )
-        })}
-      </div>
-
-      {tab === 'assets' && (
-        <AssetTable
-          assets={shownAssets}
-          facilities={tree}
-          categories={categories}
-          purchases={purchases}
-          facilityId={facilityId}
-          location={location}
-          onFacilityChange={(value) => {
-            setFacility(value)
-            setLocation('')
-          }}
-          onLocationChange={setLocation}
-          deletableIds={deletableAssetIds}
-          onOpenPurchase={onOpenPurchase}
-        />
-      )}
-      {tab === 'stock' && (
-        <StockTable
-          facilities={tree}
-          rows={shownStock}
-          categories={categories}
-          facilityId={facilityId}
-          location={location}
-          onFacilityChange={(value) => {
-            setFacility(value)
-            setLocation('')
-          }}
-          onLocationChange={setLocation}
-          deletableItemIds={deletableStockIds}
-        />
-      )}
-      {tab === 'models' && <ModelList models={models} categories={categories} />}
+      <AssetTable
+        assets={shownAssets}
+        allAssets={assets}
+        stock={shownStock}
+        facilities={tree}
+        categories={categories}
+        models={models}
+        purchaseMap={purchaseMap}
+        facilityId={facilityId}
+        location={location}
+        onFacilityChange={(value) => {
+          setFacility(value)
+          setLocation('')
+        }}
+        onLocationChange={setLocation}
+        deletableIds={deletableAssetIds}
+        deletableStockIds={deletableStockIds}
+      />
     </div>
   )
 }

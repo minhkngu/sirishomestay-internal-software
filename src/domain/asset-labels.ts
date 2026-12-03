@@ -15,7 +15,7 @@ export const ASSET_STATUS_LABELS: Record<AssetStatus, string> = {
   disposed: 'Đã thanh lý',
 }
 
-/** Các giá trị lọc "Tình trạng" ở danh sách tài sản (tình trạng hoặc trạng thái đang hiển thị). */
+/** Các giá trị lọc / chọn "Trạng thái" thống nhất ở danh sách & form sửa tài sản. */
 export const ASSET_STATE_OPTIONS = [
   ASSET_CONDITION.good,
   ASSET_CONDITION.scratched,
@@ -23,11 +23,28 @@ export const ASSET_STATE_OPTIONS = [
   ASSET_STATUS_LABELS.disposed,
 ] as const
 
-/** Nhóm theo dõi tài sản: tài sản phòng, hạ tầng toà nhà, hoặc vật tư theo số lượng. */
-export type AssetGroup = 'room_asset' | 'infrastructure' | 'stock'
+export type AssetUnifiedState = (typeof ASSET_STATE_OPTIONS)[number]
+
+/** Quy đổi (condition, status) trong DB sang 1 trường Trạng thái thống nhất trên UI. */
+export function getAssetUnifiedState(condition: string, status: AssetStatus): AssetUnifiedState {
+  if (status === 'disposed') return ASSET_STATUS_LABELS.disposed
+  if (status === 'broken' || condition === ASSET_CONDITION.damaged) return ASSET_STATUS_LABELS.broken
+  if (condition === ASSET_CONDITION.scratched) return ASSET_CONDITION.scratched
+  return ASSET_CONDITION.good
+}
+
+/** Quy đổi trạng thái thống nhất sang cặp (condition, status) lưu DB. */
+export function toAssetConditionStatus(state: AssetUnifiedState): { condition?: string; status: AssetStatus } {
+  if (state === ASSET_STATUS_LABELS.disposed) return { status: 'disposed' }
+  if (state === ASSET_STATUS_LABELS.broken) return { condition: ASSET_CONDITION.damaged, status: 'broken' }
+  if (state === ASSET_CONDITION.scratched) return { condition: ASSET_CONDITION.scratched, status: 'in_use' }
+  return { condition: ASSET_CONDITION.good, status: 'in_use' }
+}
+
+/** Kiểu quản lý: tài sản theo dõi từng chiếc có mã riêng, hoặc vật tư theo số lượng. */
+export type AssetGroup = 'asset' | 'stock'
 
 export const ASSET_GROUP_LABELS: Record<AssetGroup, string> = {
-  room_asset: 'Tài sản phòng',
-  infrastructure: 'Hạ tầng toà nhà',
-  stock: 'Vật tư / Dụng cụ',
+  asset: 'Tài sản (từng chiếc)',
+  stock: 'Vật tư (số lượng)',
 }

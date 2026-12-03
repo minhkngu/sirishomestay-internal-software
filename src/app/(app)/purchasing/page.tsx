@@ -12,7 +12,7 @@ import { PurchaseList } from '@/modules/purchasing/ui'
 export default async function PurchasingPage({
   searchParams,
 }: {
-  searchParams: Promise<{ open?: string; newAssetId?: string }>
+  searchParams: Promise<{ open?: string }>
 }) {
   const ctx = await getAccessContext()
   try {
@@ -20,8 +20,8 @@ export default async function PurchasingPage({
   } catch {
     notFound()
   }
-  const { open, newAssetId } = await searchParams
-  const [items, facilities, rooms, contacts, models, categories, stockList, linkedAsset] = await Promise.all([
+  const { open } = await searchParams
+  const [items, facilities, rooms, contacts, models, categories, stockList] = await Promise.all([
     listPurchases(db, ctx, {}),
     listFacilities(db, ctx),
     listRooms(db, ctx, {}),
@@ -29,7 +29,6 @@ export default async function PurchasingPage({
     listAssetModels(db, ctx, {}),
     listAssetCategories(db, ctx, {}),
     listStock(db, ctx, {}),
-    newAssetId ? getAsset(db, ctx, newAssetId).catch(() => null) : Promise.resolve(null),
   ])
   const uniqueStock = Array.from(new Map(stockList.map((s) => [s.itemId, s])).values())
 
@@ -44,14 +43,19 @@ export default async function PurchasingPage({
     <div className="space-y-4">
       <PageHeader title="Mua hàng" />
       <p className="-mt-2 text-sm text-muted-foreground">
-        Chọn mẫu chuẩn (hãng, model), số lượng, tổng giá và nhà cung cấp. Khi nhập kho, tài sản phòng/hạ tầng sẽ tự sinh
+        Chọn mẫu chuẩn (hãng, model), số lượng, tổng giá và nhà cung cấp. Khi hàng về, tài sản phòng/hạ tầng sẽ tự sinh
         đủ mã; dụng cụ/đồ vải cộng thẳng vào kho Vật tư.
       </p>
       <PurchaseList
         items={items}
         facilities={facilities.map((f) => ({ id: f.id, name: f.name }))}
         rooms={rooms.map((r) => ({ id: r.id, code: r.code, facilityId: r.facilityId }))}
-        contactOptions={contacts?.map((c) => ({ id: c.id, name: c.name, phone: c.phone, group: c.group })) ?? null}
+        contactOptions={
+          contacts
+            ?.slice()
+            .sort((a, b) => Number(b.group === 'supplier') - Number(a.group === 'supplier'))
+            .map((c) => ({ id: c.id, name: c.name, phone: c.phone, group: c.group })) ?? null
+        }
         models={models.map((m) => ({
           id: m.id,
           name: m.name,
@@ -73,20 +77,6 @@ export default async function PurchasingPage({
         canEdit={can(ctx, 'assets')}
         canDelete={canDelete(ctx, 'assets')}
         initialOpenId={openPurchaseId}
-        initialNewAsset={
-          linkedAsset && !linkedAsset.purchaseId
-            ? {
-                id: linkedAsset.id,
-                code: linkedAsset.code,
-                name: linkedAsset.name,
-                brand: linkedAsset.brand,
-                model: linkedAsset.model,
-                categoryId: linkedAsset.categoryId,
-                facilityId: linkedAsset.facilityId,
-                expectedPrice: linkedAsset.value,
-              }
-            : undefined
-        }
       />
     </div>
   )

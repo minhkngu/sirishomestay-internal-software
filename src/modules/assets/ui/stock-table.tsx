@@ -14,11 +14,14 @@ import { removeDiacritics } from '@/domain/text'
 import { LocationFilters } from './location-filters'
 import type { AssetCategoryRow } from './category-settings'
 import type { TreeFacility } from './location-types'
+import type { AssetModelItem } from './model-list'
 import { deleteStockAction } from '../server/stock/actions'
 import { AddStockItemDialog, EditStockItemDialog, StockMoveDialog } from './stock-dialogs'
 
 export type StockRow = {
   itemId: string
+  modelId?: string | null
+  categoryId?: string | null
   name: string
   unit: string
   category: string
@@ -32,6 +35,7 @@ export function StockTable({
   facilities,
   rows,
   categories = [],
+  models = [],
   facilityId,
   location,
   onFacilityChange,
@@ -41,6 +45,7 @@ export function StockTable({
   facilities: TreeFacility[]
   rows: StockRow[]
   categories?: AssetCategoryRow[]
+  models?: AssetModelItem[]
   facilityId: string
   location: string
   onFacilityChange: (value: string) => void
@@ -99,7 +104,7 @@ export function StockTable({
         />
         <div className="flex gap-2 sm:ml-auto">
           <Button variant="outline" size="sm" className="h-9" onClick={() => setAddOpen(true)}>
-            Thêm vật tư
+            Nhập vật tư có sẵn
           </Button>
           <Button size="sm" className="h-9" onClick={() => setMoveOpen(true)}>
             <PackagePlus className="size-4" />
@@ -177,7 +182,12 @@ export function StockTable({
           router.refresh()
         }}
       />
-      <AddStockItemDialog facilities={facilities} categories={categories} open={addOpen} onOpenChange={setAddOpen} />
+      <AddStockItemDialog
+        facilities={facilities}
+        models={models}
+        open={addOpen}
+        onOpenChange={setAddOpen}
+      />
       <StockMoveDialog rows={rows} facilities={facilities} open={moveOpen} onOpenChange={setMoveOpen} />
     </div>
   )

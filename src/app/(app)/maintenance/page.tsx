@@ -4,7 +4,7 @@ import { db } from '@/db/client'
 import { canDelete, assertCanView, canView } from '@/domain/access'
 import { todayVN } from '@/domain/dates'
 import { listContacts } from '@/modules/contacts'
-import { listAssetCategories, listAssets } from '@/modules/assets'
+import { listAssets } from '@/modules/assets'
 import { listFacilities, listRooms } from '@/modules/facilities'
 import { listJobs, listJobStaff, maintenanceMonthStats } from '@/modules/maintenance'
 import { JobList } from '@/modules/maintenance/ui'
@@ -18,7 +18,7 @@ export default async function MaintenancePage({ searchParams }: { searchParams: 
     notFound()
   }
   const { open } = await searchParams
-  const [jobs, facilities, rooms, staff, contacts, stats, allAssets, assetCategories] = await Promise.all([
+  const [jobs, facilities, rooms, staff, contacts, stats, allAssets] = await Promise.all([
     listJobs(db, ctx, { tab: 'all' }),
     listFacilities(db, ctx),
     listRooms(db, ctx, {}),
@@ -26,9 +26,7 @@ export default async function MaintenancePage({ searchParams }: { searchParams: 
     canView(ctx, 'contacts') ? listContacts(db, ctx, {}) : Promise.resolve(null),
     maintenanceMonthStats(db, ctx, todayVN()),
     canView(ctx, 'assets') ? listAssets(db, ctx, {}) : Promise.resolve([]),
-    canView(ctx, 'assets') ? listAssetCategories(db, ctx, { includeInactive: true }) : Promise.resolve([]),
   ])
-  const infraCategoryIds = new Set(assetCategories.filter((c) => c.group === 'infrastructure').map((c) => c.id))
   return (
     <div className="space-y-4">
       <PageHeader title="Bảo trì định kỳ" />
@@ -40,11 +38,7 @@ export default async function MaintenancePage({ searchParams }: { searchParams: 
         facilities={facilities.map((f) => ({ id: f.id, name: f.name }))}
         rooms={rooms.map((r) => ({ id: r.id, code: r.code, facilityId: r.facilityId }))}
         assetOptions={allAssets
-          .filter(
-            (a) =>
-              a.status !== 'disposed' &&
-              (a.locationKind === 'common' || (a.categoryId ? infraCategoryIds.has(a.categoryId) : false)),
-          )
+          .filter((a) => a.status !== 'disposed' && a.locationKind === 'common')
           .map((a) => ({ id: a.id, code: a.code, name: a.name, facilityId: a.facilityId }))}
         staff={staff}
         contactOptions={contacts?.map((c) => ({ id: c.id, name: c.name, phone: c.phone, group: c.group })) ?? null}

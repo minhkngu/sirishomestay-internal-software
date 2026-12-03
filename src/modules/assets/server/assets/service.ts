@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, ilike, inArray, like, ne, sql } from 'drizzle-orm'
-import { ASSET_CONDITION } from '@/domain/asset-labels'
+import { ASSET_CONDITION, ASSET_STATE_OPTIONS, toAssetConditionStatus } from '@/domain/asset-labels'
 import { z } from 'zod'
 import {
   assetCategories,
@@ -18,6 +18,7 @@ import { assertCan, assertCanDelete, can, facilityScope, type AccessContext, ass
 import { NotFoundError, ValidationError } from '@/domain/errors'
 import { buildSearchText, removeDiacritics } from '@/domain/text'
 import { recordAudit } from '@/modules/platform'
+import { ensureCategoryByName } from '../categories/service'
 
 export type Asset = typeof assets.$inferSelect
 export type LocationKind = 'room' | 'common' | 'warehouse' | 'unassigned'
@@ -32,6 +33,7 @@ const createInput = z.object({
   model: z.string().trim().default(''),
   category: z.string().trim().default(''),
   categoryId: z.string().uuid().nullable().optional(),
+  categoryName: z.string().trim().optional(),
   modelId: z.string().uuid().nullable().optional(),
   locationNote: z.string().trim().default(''),
   purchaseId: z.string().uuid().nullable().optional(),
@@ -40,7 +42,15 @@ const createInput = z.object({
   facilityId: z.string().uuid(),
   location: z.object({ kind: z.enum(['room', 'common', 'warehouse', 'unassigned']), id: z.string().uuid() }),
 })
-const updateInput = createInput.omit({ facilityId: true, location: true }).partial()
+const createBatchInput = createInput.omit({ code: true, purchaseId: true }).extend({
+  code: z.string().trim().optional(),
+  codePrefix: z.string().trim().optional(),
+  quantity: z.number().int().min(1, 'Số lượng phải từ 1').max(500, 'Tối đa 500 tài sản mỗi lần'),
+})
+const updateInput = createInput
+  .omit({ facilityId: true, location: true, purchaseId: true })
+  .extend({ state: z.enum(ASSET_STATE_OPTIONS).optional() })
+  .partial()
 
 async function resolveModelFields(
   tx: Pick<DB, 'select'>,
@@ -118,8 +128,15 @@ export async function createAssetInTransaction(
     throw new ValidationError('Vị trí không thuộc cơ sở này')
   const [dup] = await tx.select({ id: assets.id }).from(assets).where(eq(assets.code, data.code))
   if (dup) throw new ValidationError('Mã tài sản đã tồn tại', { code: 'Mã tài sản đã tồn tại' })
-  const resolved = await resolveModelFields(tx, data)
-  const { location, ...rest } = data
+  const { location, categoryName, ...rest } = data
+  let categoryId = rest.categoryId
+  let category = rest.category
+  if (!rest.modelId && !categoryId && categoryName) {
+    const cat = await ensureCategoryByName(tx, ctx, categoryName, 'asset')
+    categoryId = cat.id
+    if (!category) category = cat.name
+  }
+  const resolved = await resolveModelFields(tx, { ...rest, categoryId, category })
   const [a] = await tx
     .insert(assets)
     .values({
@@ -173,35 +190,33 @@ export async function updateAsset(
       const [dup] = await tx.select({ id: assets.id }).from(assets).where(eq(assets.code, data.code))
       if (dup) throw new ValidationError('Mã tài sản đã tồn tại', { code: 'Mã tài sản đã tồn tại' })
     }
-    if (data.purchaseId) {
-      const [p] = await tx
-        .select({ id: purchases.id, facilityId: purchases.facilityId, trackingGroup: purchases.trackingGroup })
-        .from(purchases)
-        .where(eq(purchases.id, data.purchaseId))
-      if (!p || (p.facilityId && p.facilityId !== before.facilityId)) {
-        throw new ValidationError('Lô mua hàng không tồn tại ở cơ sở này')
-      }
-      if (p.trackingGroup === 'stock') {
-        throw new ValidationError('Không thể gắn tài sản vào lô vật tư')
-      }
+    const { state, categoryName, ...restData } = data
+    let nextCategoryId = restData.categoryId
+    let nextCategory = restData.category
+    if (!restData.modelId && !nextCategoryId && categoryName) {
+      const cat = await ensureCategoryByName(tx, ctx, categoryName, 'asset')
+      nextCategoryId = cat.id
+      if (!nextCategory) nextCategory = cat.name
     }
     const resolved =
-      data.modelId !== undefined || data.categoryId !== undefined
+      restData.modelId !== undefined || nextCategoryId !== undefined
         ? await resolveModelFields(tx, {
-            categoryId: data.categoryId !== undefined ? data.categoryId : before.categoryId,
-            modelId: data.modelId !== undefined ? data.modelId : before.modelId,
-            category: data.category ?? before.category,
-            brand: data.brand ?? before.brand,
-            model: data.model ?? before.model,
+            categoryId: nextCategoryId !== undefined ? nextCategoryId : before.categoryId,
+            modelId: restData.modelId !== undefined ? restData.modelId : before.modelId,
+            category: nextCategory ?? before.category,
+            brand: restData.brand ?? before.brand,
+            model: restData.model ?? before.model,
           })
         : {
             categoryId: before.categoryId,
-            category: data.category ?? before.category,
-            brand: data.brand ?? before.brand,
-            model: data.model ?? before.model,
+            category: nextCategory ?? before.category,
+            brand: restData.brand ?? before.brand,
+            model: restData.model ?? before.model,
           }
+    const stateSync = state ? toAssetConditionStatus(state) : null
     const patch = {
-      ...data,
+      ...restData,
+      ...(stateSync ?? {}),
       categoryId: resolved.categoryId,
       category: resolved.category,
       brand: resolved.brand,
@@ -217,6 +232,17 @@ export async function updateAsset(
       })
       .where(eq(assets.id, id))
       .returning()
+    if (stateSync?.status === 'disposed' && before.status !== 'disposed') {
+      await tx.insert(assetMoves).values({
+        assetId: id,
+        fromKind: before.locationKind,
+        fromId: before.locationId,
+        toKind: before.locationKind,
+        toId: before.locationId,
+        movedBy: ctx.userId,
+        reason: 'Thanh lý',
+      })
+    }
     await recordAudit(tx, ctx, {
       action: 'update',
       entity: 'asset',
@@ -266,9 +292,10 @@ export async function moveAssets(
   assetIds: string[],
   to: Location,
   reason: string,
+  locationNote?: string,
 ): Promise<void> {
   if (assetIds.length === 0) throw new ValidationError('Chọn ít nhất một tài sản')
-  await db.transaction((tx) => moveAssetsInTransaction(tx as unknown as DB, ctx, assetIds, to, reason))
+  await db.transaction((tx) => moveAssetsInTransaction(tx as unknown as DB, ctx, assetIds, to, reason, locationNote))
 }
 
 export async function moveAssetsInTransaction(
@@ -277,6 +304,7 @@ export async function moveAssetsInTransaction(
   assetIds: string[],
   to: Location,
   reason: string,
+  locationNote?: string,
 ): Promise<void> {
   if (assetIds.length === 0) throw new ValidationError('Chọn ít nhất một tài sản')
   const initial = await tx.select().from(assets).where(inArray(assets.id, assetIds))
@@ -298,7 +326,13 @@ export async function moveAssetsInTransaction(
   for (const a of found) {
     await tx
       .update(assets)
-      .set({ locationKind: to.kind, locationId: to.id, facilityId: destFacility, updatedAt: new Date() })
+      .set({
+        locationKind: to.kind,
+        locationId: to.id,
+        facilityId: destFacility,
+        locationNote: to.kind === 'common' ? (locationNote?.trim() ?? '') : '',
+        updatedAt: new Date(),
+      })
       .where(eq(assets.id, a.id))
     await tx.insert(assetMoves).values({
       assetId: a.id,
@@ -495,6 +529,97 @@ export async function getAssetPurchaseInfo(db: DB, assetId: string) {
   return row ?? null
 }
 
+async function allocateAssetCodes(tx: DB, prefixRaw: string | undefined, quantity: number): Promise<string[]> {
+  const prefix = (prefixRaw?.trim() || 'TS').toUpperCase()
+  await tx.execute(sql`select pg_advisory_xact_lock(71001)`)
+  const existing = await tx
+    .select({ code: assets.code })
+    .from(assets)
+    .where(like(assets.code, `${prefix}-%`))
+  const used = new Set(existing.map((r) => r.code))
+  const codes: string[] = []
+  for (let n = 1; codes.length < quantity; n++) {
+    const code = `${prefix}-${String(n).padStart(4, '0')}`
+    if (!used.has(code)) {
+      used.add(code)
+      codes.push(code)
+    }
+  }
+  return codes
+}
+
+/** Sinh hàng loạt N tài sản có sẵn (không qua mua hàng) từ danh mục. */
+export async function createExistingAssetsBatch(db: DB, ctx: AccessContext, input: unknown): Promise<Asset[]> {
+  const data = parse(createBatchInput, input)
+  assertCan(ctx, 'assets', data.facilityId)
+  return db.transaction(async (rawTx) => {
+    const tx = rawTx as unknown as DB
+    const [fac] = await tx
+      .select({ id: facilities.id })
+      .from(facilities)
+      .where(eq(facilities.id, data.facilityId))
+      .for('update')
+    if (!fac) throw new NotFoundError()
+    if ((await locationFacility(tx, data.location)) !== data.facilityId) {
+      throw new ValidationError('Vị trí không thuộc cơ sở này')
+    }
+
+    let categoryId = data.categoryId ?? null
+    let category = data.category
+    if (!data.modelId && !categoryId && data.categoryName) {
+      const cat = await ensureCategoryByName(tx, ctx, data.categoryName, 'asset')
+      categoryId = cat.id
+      if (!category) category = cat.name
+    }
+    const resolved = await resolveModelFields(tx, { ...data, categoryId, category })
+
+    let codes: string[]
+    if (data.quantity === 1 && data.code) {
+      const [dup] = await tx.select({ id: assets.id }).from(assets).where(eq(assets.code, data.code))
+      if (dup) throw new ValidationError('Mã tài sản đã tồn tại', { code: 'Mã tài sản đã tồn tại' })
+      codes = [data.code]
+    } else {
+      codes = await allocateAssetCodes(tx, data.codePrefix, data.quantity)
+    }
+
+    const rows = await tx
+      .insert(assets)
+      .values(
+        codes.map((code) => ({
+          code,
+          name: data.name,
+          brand: resolved.brand,
+          model: resolved.model,
+          category: resolved.category,
+          categoryId: resolved.categoryId,
+          modelId: data.modelId ?? null,
+          locationNote: data.locationNote,
+          value: data.value,
+          condition: data.condition,
+          locationKind: data.location.kind,
+          locationId: data.location.id,
+          facilityId: data.facilityId,
+          purchaseId: null,
+          searchText: buildSearchText([code, data.name, resolved.brand, resolved.model, resolved.category]),
+        })),
+      )
+      .returning()
+
+    await recordAudit(tx, ctx, {
+      action: 'create',
+      entity: 'asset',
+      entityId: rows[0].id,
+      facilityId: data.facilityId,
+      summary:
+        rows.length === 1
+          ? `Tạo tài sản ${rows[0].code} — ${rows[0].name}`
+          : `Tạo ${rows.length} tài sản có sẵn (${codes[0]}…${codes[codes.length - 1]})`,
+      after: { count: rows.length, codes },
+    })
+    return rows
+  })
+}
+
 /** Sinh hàng loạt N tài sản khi nhập kho lô mua hàng; bỏ qua mọi mã đã tồn tại. */
 export async function createAssetsBatchInTransaction(
   tx: DB,
@@ -522,21 +647,7 @@ export async function createAssetsBatchInTransaction(
     .for('update')
   if (!fac) throw new NotFoundError()
 
-  const prefix = (input.codePrefix?.trim() || 'TS').toUpperCase()
-  await tx.execute(sql`select pg_advisory_xact_lock(71001)`)
-  const existing = await tx
-    .select({ code: assets.code })
-    .from(assets)
-    .where(like(assets.code, `${prefix}-%`))
-  const used = new Set(existing.map((r) => r.code))
-  const codes: string[] = []
-  for (let n = 1; codes.length < input.quantity; n++) {
-    const code = `${prefix}-${String(n).padStart(4, '0')}`
-    if (!used.has(code)) {
-      used.add(code)
-      codes.push(code)
-    }
-  }
+  const codes = await allocateAssetCodes(tx, input.codePrefix, input.quantity)
   const brand = input.brand ?? ''
   const model = input.model ?? ''
   const category = input.category ?? ''

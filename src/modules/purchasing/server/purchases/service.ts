@@ -18,7 +18,6 @@ import { parseInput } from '@/lib/zod-errors'
 import {
   createAssetsBatchInTransaction,
   deleteAssetInTransaction,
-  listAssets,
   listAssetsByPurchase,
   moveAssetsInTransaction,
   receiveStockFromPurchaseInTransaction,
@@ -36,6 +35,8 @@ import { recordAudit } from '@/modules/platform'
 import { deleteAssetPurchaseCash, recordAssetPurchaseCash, updateAssetPurchaseCash } from '@/modules/short-term'
 import { userNamesByIds } from '@/modules/users'
 import {
+  PURCHASE_EVENT_LABELS,
+  PURCHASE_STATUS_LABELS,
   purchaseStatus,
   summarizePurchase,
   type PurchaseEventType,
@@ -52,6 +53,13 @@ import {
   spendSchema,
   updatePurchaseSchema,
 } from './schemas'
+
+export type PurchaseLocationSummary = {
+  kind: string
+  id: string
+  facilityId: string
+  count: number
+}
 
 export type PurchaseItem = {
   id: string
@@ -73,6 +81,7 @@ export type PurchaseItem = {
   stockItemId: string | null
   assetCount: number
   allocatedCount: number
+  locations: PurchaseLocationSummary[]
   summary: PurchaseSummary
   contacts: ContactChipData[]
 }
@@ -90,7 +99,6 @@ export type PurchaseEventItem = {
 export type PurchaseDetailData = {
   item: PurchaseItem
   assets: Asset[]
-  unlinkedAssets: { id: string; code: string; name: string }[]
   events: PurchaseEventItem[]
   note: string
   /** null: không có quyền Liên hệ. */
@@ -154,7 +162,7 @@ export async function createPurchase(db: DB, ctx: AccessContext, input: unknown)
     let brand = data.brand
     let model = data.model
     let categoryId = data.categoryId ?? null
-    let trackingGroup: AssetGroup = data.trackingGroup ?? 'room_asset'
+    let trackingGroup: AssetGroup = data.trackingGroup ?? 'asset'
     let expectedPrice = data.expectedPrice
 
     let linkedAsset: Asset | undefined
@@ -170,7 +178,6 @@ export async function createPurchase(db: DB, ctx: AccessContext, input: unknown)
       if (!brand) brand = found.brand
       if (!model) model = found.model
       if (!categoryId) categoryId = found.categoryId
-      if (!data.trackingGroup && !found.categoryId && found.locationKind === 'common') trackingGroup = 'infrastructure'
       if (expectedPrice === undefined) expectedPrice = found.value * data.quantity
     }
 
@@ -259,20 +266,47 @@ export async function setPurchaseContacts(
   })
 }
 
-/** Sửa thông tin lô mua hàng (khi đã nhập kho vẫn cho sửa tên/giá dự kiến/nhà cung cấp; không cho đổi số lượng khi đã nhập kho). */
+/** Sửa thông tin lô mua hàng (khi đã nhập kho vẫn cho sửa giá dự kiến/ghi chú/nhà cung cấp; không cho đổi sản phẩm hoặc số lượng khi đã nhập kho). */
 export async function updatePurchase(db: DB, ctx: AccessContext, purchaseId: string, input: unknown): Promise<void> {
   const data = parseInput(updatePurchaseSchema, input)
   await db.transaction(async (tx) => {
     const before = await loadPurchase(tx, ctx, purchaseId)
     if (before.state === 'received' && data.quantity !== before.quantity) {
-      throw new ValidationError('Lô đã nhập kho, không đổi được số lượng')
+      throw new ValidationError('Lô đã nhận hàng, không đổi được số lượng')
     }
+    if (before.state === 'received' && data.modelId && data.modelId !== before.modelId) {
+      throw new ValidationError('Lô đã nhận hàng, không đổi được sản phẩm')
+    }
+
+    let nextModel = {
+      modelId: before.modelId,
+      categoryId: before.categoryId,
+      trackingGroup: before.trackingGroup,
+      name: data.name ?? before.name,
+      brand: data.brand ?? before.brand,
+      model: data.model ?? before.model,
+    }
+    if (data.modelId && data.modelId !== before.modelId) {
+      const [m] = await tx
+        .select({ m: assetModels, group: assetCategories.group })
+        .from(assetModels)
+        .innerJoin(assetCategories, eq(assetCategories.id, assetModels.categoryId))
+        .where(eq(assetModels.id, data.modelId))
+      if (!m) throw new ValidationError('Sản phẩm không tồn tại trong Danh mục')
+      nextModel = {
+        modelId: m.m.id,
+        categoryId: m.m.categoryId,
+        trackingGroup: m.group,
+        name: m.m.name,
+        brand: m.m.brand,
+        model: m.m.model,
+      }
+    }
+
     await tx
       .update(purchases)
       .set({
-        name: data.name,
-        brand: data.brand,
-        model: data.model,
+        ...nextModel,
         quantity: data.quantity,
         expectedPrice: data.expectedPrice,
         note: data.note,
@@ -313,6 +347,32 @@ export async function spendOnPurchase(db: DB, ctx: AccessContext, input: unknown
       note: data.note,
     })
     return cash
+  })
+}
+
+/** Ghi nhận thanh toán / đặt cọc ngoài Quỹ tiền mặt (chuyển khoản, tự chi…), không tạo giao dịch Quỹ tiền mặt. */
+export async function recordPurchasePayment(db: DB, ctx: AccessContext, input: unknown) {
+  const data = parseInput(spendSchema, input)
+  return db.transaction(async (tx) => {
+    const purchase = await loadPurchase(tx, ctx, data.purchaseId)
+    const note = data.note.trim() || 'Thanh toán ngoài quỹ tiền mặt'
+    await addEvent(tx, {
+      purchaseId: purchase.id,
+      type: data.purchaseKind,
+      occurredOn: data.occurredOn,
+      actorId: ctx.userId,
+      amount: data.amount,
+      note,
+    })
+    await recordAudit(tx, ctx, {
+      action: 'update',
+      entity: 'purchase',
+      entityId: purchase.id,
+      facilityId: purchase.facilityId ?? undefined,
+      summary: `Ghi nhận ${data.purchaseKind === 'deposit' ? 'đặt cọc' : 'thanh toán'} ${data.amount} đ cho ${purchase.code} (ngoài quỹ tiền mặt)`,
+      after: { type: data.purchaseKind, amount: data.amount, occurredOn: data.occurredOn, note },
+    })
+    return { id: purchase.id }
   })
 }
 
@@ -358,7 +418,7 @@ export async function receivePurchase(db: DB, ctx: AccessContext, input: unknown
     const targetFacilityId = locked.facilityId ?? data.facilityId
     if (!targetFacilityId) throw new ValidationError('Chọn cơ sở nhận hàng')
     assertCan(ctx, 'assets', targetFacilityId)
-    if (locked.state !== 'ordered') throw new ValidationError('Lô hàng đã nhập kho')
+    if (locked.state !== 'ordered') throw new ValidationError('Lô hàng đã nhận')
 
     const receiver = data.receivedBy ?? ctx.userId
     let stockItemId: string | null = locked.stockItemId
@@ -382,6 +442,7 @@ export async function receivePurchase(db: DB, ctx: AccessContext, input: unknown
         unit: mdl?.unit ?? 'cái',
         quantity: locked.quantity,
         purchaseCode: locked.code,
+        location: data.to,
       })
       stockItemId = stockRes.stockItemId
     } else {
@@ -394,7 +455,7 @@ export async function receivePurchase(db: DB, ctx: AccessContext, input: unknown
               .from(assetCategories)
               .where(eq(assetCategories.id, locked.categoryId))
           : []
-        await createAssetsBatchInTransaction(tx as unknown as DB, ctx, {
+        const createdAssets = await createAssetsBatchInTransaction(tx as unknown as DB, ctx, {
           facilityId: targetFacilityId,
           quantity: toCreate,
           codePrefix: cat?.codePrefix || locked.code,
@@ -407,6 +468,20 @@ export async function receivePurchase(db: DB, ctx: AccessContext, input: unknown
           value: locked.quantity > 0 ? Math.round(locked.expectedPrice / locked.quantity) : 0,
           purchaseId: locked.id,
         })
+        if (data.to && createdAssets.length > 0) {
+          const ids = createdAssets.map((a) => a.id)
+          await moveAssetsInTransaction(tx as unknown as DB, ctx, ids, data.to, data.note || `Nhận hàng lô ${locked.code}`)
+          if (data.locationNote) {
+            await tx.update(assets).set({ locationNote: data.locationNote, updatedAt: new Date() }).where(inArray(assets.id, ids))
+          }
+          await addEvent(tx, {
+            purchaseId: locked.id,
+            type: 'allocated',
+            occurredOn: data.receivedOn,
+            actorId: receiver,
+            note: data.note || `Xếp ${ids.length} món`,
+          })
+        }
       }
     }
 
@@ -434,7 +509,7 @@ export async function receivePurchase(db: DB, ctx: AccessContext, input: unknown
       entity: 'purchase',
       entityId: locked.id,
       facilityId: targetFacilityId,
-      summary: `Nhập kho ${labelOf(locked)} (SL ${locked.quantity})`,
+      summary: `Hàng đã về ${labelOf(locked)} (SL ${locked.quantity})`,
     })
   })
 }
@@ -445,7 +520,7 @@ export async function revertPurchaseReceive(db: DB, ctx: AccessContext, purchase
     const [locked] = await tx.select().from(purchases).where(eq(purchases.id, purchaseId)).for('update')
     if (!locked) throw new NotFoundError()
     assertCan(ctx, 'assets', locked.facilityId ?? undefined)
-    if (locked.state !== 'received') throw new ValidationError('Lô hàng chưa ở trạng thái đã nhập kho')
+    if (locked.state !== 'received') throw new ValidationError('Lô hàng chưa ở trạng thái đã nhận')
 
     if (locked.trackingGroup === 'stock') {
       if (locked.stockItemId && locked.facilityId) {
@@ -491,7 +566,7 @@ export async function allocatePurchaseAssets(db: DB, ctx: AccessContext, input: 
   const data = parseInput(allocateAssetsSchema, input)
   await db.transaction(async (tx) => {
     const purchase = await loadPurchase(tx, ctx, data.purchaseId)
-    if (purchase.state !== 'received') throw new ValidationError('Cần nhập kho trước khi phân bổ')
+    if (purchase.state !== 'received') throw new ValidationError('Cần xác nhận hàng về trước khi phân bổ')
     if (purchase.trackingGroup === 'stock') throw new ValidationError('Lô vật tư đã nhập thẳng vào kho Vật tư')
 
     const conds = [eq(assets.purchaseId, purchase.id), eq(assets.locationKind, 'unassigned')]
@@ -551,6 +626,9 @@ export async function listPurchases(db: DB, ctx: AccessContext, filter: unknown 
       p: purchases,
       categoryName: assetCategories.name,
       unit: assetModels.unit,
+      modelName: assetModels.name,
+      modelBrand: assetModels.brand,
+      modelModel: assetModels.model,
     })
     .from(purchases)
     .leftJoin(assetCategories, eq(assetCategories.id, purchases.categoryId))
@@ -568,20 +646,32 @@ export async function listPurchases(db: DB, ctx: AccessContext, filter: unknown 
       : Promise.resolve([]),
     ids.length
       ? db
-          .select({ purchaseId: assets.purchaseId, locationKind: assets.locationKind })
+          .select({
+            purchaseId: assets.purchaseId,
+            locationKind: assets.locationKind,
+            locationId: assets.locationId,
+            facilityId: assets.facilityId,
+          })
           .from(assets)
           .where(inArray(assets.purchaseId, ids))
       : Promise.resolve([]),
     listContactLinks(db, 'asset_purchase', ids),
   ])
 
-  const items = rows.map(({ p, categoryName, unit }): PurchaseItem => {
+  const items = rows.map(({ p, categoryName, unit, modelName, modelBrand, modelModel }): PurchaseItem => {
     const pays = events
       .filter((e) => e.purchaseId === p.id)
       .map((e) => ({ purchaseKind: e.type as 'deposit' | 'payment', amount: e.amount ?? 0 }))
     const batchAssets = linkedAssets.filter((a) => a.purchaseId === p.id)
     const assetCount = batchAssets.length
     const allocatedCount = batchAssets.filter((a) => a.locationKind !== 'unassigned').length
+    const locMap = new Map<string, PurchaseLocationSummary>()
+    for (const a of batchAssets) {
+      const k = `${a.locationKind}:${a.locationId}:${a.facilityId}`
+      const cur = locMap.get(k)
+      if (cur) cur.count++
+      else locMap.set(k, { kind: a.locationKind, id: a.locationId, facilityId: a.facilityId, count: 1 })
+    }
     return {
       id: p.id,
       code: p.code,
@@ -589,9 +679,9 @@ export async function listPurchases(db: DB, ctx: AccessContext, filter: unknown 
       modelId: p.modelId,
       categoryId: p.categoryId,
       categoryName: categoryName ?? '',
-      name: p.name,
-      brand: p.brand,
-      model: p.model,
+      name: modelName ?? p.name,
+      brand: modelBrand ?? p.brand,
+      model: modelModel ?? p.model,
       unit: unit ?? 'cái',
       trackingGroup: p.trackingGroup,
       quantity: p.quantity,
@@ -602,6 +692,7 @@ export async function listPurchases(db: DB, ctx: AccessContext, filter: unknown 
       stockItemId: p.stockItemId,
       assetCount,
       allocatedCount,
+      locations: [...locMap.values()],
       summary: summarizePurchase(p.expectedPrice, pays),
       contacts: contacts.get(p.id) ?? [],
     }
@@ -616,25 +707,24 @@ export async function getPurchaseDetail(db: DB, ctx: AccessContext, purchaseId: 
     (i) => i.id === purchaseId,
   )
   if (!item) throw new NotFoundError()
-  const [evs, batchAssets, facAssets] = await Promise.all([
+  const [evs, batchAssets] = await Promise.all([
     db
       .select()
       .from(purchaseEvents)
       .where(eq(purchaseEvents.purchaseId, purchaseId))
       .orderBy(desc(purchaseEvents.occurredOn), desc(purchaseEvents.createdAt)),
     listAssetsByPurchase(db, ctx, purchaseId),
-    can(ctx, 'assets', p.facilityId ?? undefined)
-      ? listAssets(db, ctx, p.facilityId ? { facilityId: p.facilityId } : {})
-      : Promise.resolve([]),
   ])
   const names = await userNamesByIds(db, ctx, [...new Set(evs.map((e) => e.actorId))])
   return {
     item,
     assets: batchAssets,
-    unlinkedAssets: facAssets.filter((a) => !a.purchaseId).map((a) => ({ id: a.id, code: a.code, name: a.name })),
     note: p.note,
     contactOptions: can(ctx, 'contacts')
-      ? (await listContacts(db, ctx, {})).map((c) => ({ id: c.id, name: c.name, phone: c.phone, group: c.group }))
+      ? (await listContacts(db, ctx, {}))
+          .slice()
+          .sort((a, b) => Number(b.group === 'supplier') - Number(a.group === 'supplier'))
+          .map((c) => ({ id: c.id, name: c.name, phone: c.phone, group: c.group }))
       : null,
     events: evs.map((e) => ({
       id: e.id,
@@ -660,12 +750,104 @@ export async function getPurchaseForAsset(
   return getPurchaseDetail(db, ctx, a.purchaseId)
 }
 
+export type PurchaseHoverInfo = {
+  id: string
+  code: string
+  name: string
+  statusLabel: string
+  quantity: number
+  unit: string
+  expectedPrice: number
+  spent: number
+  receivedOn: string | null
+  suppliers: string[]
+  events: { id: string; typeLabel: string; occurredOn: string; amount: number | null; note: string }[]
+}
+
+/** Tóm tắt + lịch sử lô mua hàng để hiển thị popup khi rê chuột trên danh sách tài sản. */
+export async function listPurchaseHoverMap(
+  db: DB,
+  ctx: AccessContext,
+  purchaseIds: string[],
+): Promise<Record<string, PurchaseHoverInfo>> {
+  assertCanView(ctx, 'assets')
+  const uniqueIds = [...new Set(purchaseIds.filter(Boolean))]
+  if (uniqueIds.length === 0) return {}
+
+  const scope = facilityScope(ctx)
+  const conds: (SQL | undefined)[] = [inArray(purchases.id, uniqueIds)]
+  if (scope !== 'all') {
+    conds.push(
+      scope.length
+        ? or(isNull(purchases.facilityId), inArray(purchases.facilityId, scope))
+        : isNull(purchases.facilityId),
+    )
+  }
+
+  const rows = await db
+    .select({ p: purchases, unit: assetModels.unit })
+    .from(purchases)
+    .leftJoin(assetModels, eq(assetModels.id, purchases.modelId))
+    .where(and(...conds))
+  const ids = rows.map((r) => r.p.id)
+  if (ids.length === 0) return {}
+
+  const [events, linkedAssets, contacts] = await Promise.all([
+    db
+      .select()
+      .from(purchaseEvents)
+      .where(inArray(purchaseEvents.purchaseId, ids))
+      .orderBy(desc(purchaseEvents.occurredOn), desc(purchaseEvents.createdAt)),
+    db
+      .select({ purchaseId: assets.purchaseId, locationKind: assets.locationKind })
+      .from(assets)
+      .where(inArray(assets.purchaseId, ids)),
+    listContactLinks(db, 'asset_purchase', ids),
+  ])
+
+  const result: Record<string, PurchaseHoverInfo> = {}
+  for (const { p, unit } of rows) {
+    const evs = events.filter((e) => e.purchaseId === p.id)
+    const pays = evs
+      .filter((e) => e.type === 'deposit' || e.type === 'payment')
+      .map((e) => ({ purchaseKind: e.type as 'deposit' | 'payment', amount: e.amount ?? 0 }))
+    const batchAssets = linkedAssets.filter((a) => a.purchaseId === p.id)
+    const status = purchaseStatus(
+      p.state,
+      p.trackingGroup,
+      batchAssets.length,
+      batchAssets.filter((a) => a.locationKind !== 'unassigned').length,
+    )
+    const summary = summarizePurchase(p.expectedPrice, pays)
+    result[p.id] = {
+      id: p.id,
+      code: p.code,
+      name: p.name,
+      statusLabel: PURCHASE_STATUS_LABELS[status],
+      quantity: p.quantity,
+      unit: unit ?? 'cái',
+      expectedPrice: p.expectedPrice,
+      spent: summary.spent,
+      receivedOn: p.receivedOn,
+      suppliers: (contacts.get(p.id) ?? []).map((c) => c.name),
+      events: evs.map((e) => ({
+        id: e.id,
+        typeLabel: PURCHASE_EVENT_LABELS[e.type],
+        occurredOn: e.occurredOn,
+        amount: e.amount,
+        note: e.note,
+      })),
+    }
+  }
+  return result
+}
+
 /** Xoá lô mua nhầm: chặn nếu còn khoản chi hoặc đã nhập kho. */
 export async function deletePurchase(db: DB, ctx: AccessContext, purchaseId: string): Promise<void> {
   await db.transaction(async (tx) => {
     const p = await loadPurchase(tx, ctx, purchaseId)
     assertCanDelete(ctx, 'assets', p.facilityId ?? undefined)
-    if (p.state === 'received') throw new ValidationError('Lô hàng đã nhập kho, không xoá được')
+    if (p.state === 'received') throw new ValidationError('Lô hàng đã nhận, không xoá được')
     const [spent] = await tx
       .select({ id: purchaseEvents.id })
       .from(purchaseEvents)

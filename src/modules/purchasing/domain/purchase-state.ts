@@ -15,7 +15,7 @@ export const PURCHASE_EVENT_LABELS: Record<PurchaseEventType, string> = {
   created: 'Tạo lô mua',
   deposit: 'Đặt cọc',
   payment: 'Thanh toán',
-  received: 'Nhập kho',
+  received: 'Hàng đã về',
   allocated: 'Phân bổ',
 }
 

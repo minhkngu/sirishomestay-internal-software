@@ -45,7 +45,7 @@ describe('mua hàng theo lô 1-N', () => {
     room = (await db.insert(rooms).values({ facilityId: fa, code: '201' }).returning())[0].id
 
     const admin = ctxOf([], [], true)
-    const acCat = await createAssetCategory(db, admin, { name: 'Máy lạnh', group: 'room_asset', codePrefix: 'ML' })
+    const acCat = await createAssetCategory(db, admin, { name: 'Máy lạnh', group: 'asset', codePrefix: 'ML' })
     const stockCat = await createAssetCategory(db, admin, { name: 'Dụng cụ lau chùi', group: 'stock' })
     acModelId = (
       await createAssetModel(db, admin, {

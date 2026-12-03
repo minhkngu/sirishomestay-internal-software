@@ -154,7 +154,7 @@ export function CategorySettings({ categories }: { categories: AssetCategoryRow[
             run(async () => {
               const r = await createAssetCategoryAction({
                 name,
-                group: isStockOnly ? 'stock' : 'room_asset',
+                group: isStockOnly ? 'stock' : 'asset',
                 codePrefix: isStockOnly ? '' : codePrefix,
               })
               if (r.ok) {

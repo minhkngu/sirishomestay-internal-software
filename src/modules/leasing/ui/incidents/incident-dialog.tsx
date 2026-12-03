@@ -277,7 +277,7 @@ export function IncidentDialog({
         {error && <p className="text-sm text-destructive">{error}</p>}
         {data && editing && (
           <div className="space-y-3.5">
-            <fieldset className="grid gap-3 rounded-xl border border-border/70 p-3 sm:grid-cols-3">
+            <fieldset className="grid gap-3 rounded-xl border border-border/70 p-3 sm:grid-cols-2">
               <legend className="px-1 text-[13px] font-medium">Vị trí sự cố</legend>
               <div className="space-y-1.5">
                 <Label htmlFor="ie-facility">Toà</Label>
@@ -305,26 +305,28 @@ export function IncidentDialog({
                   ]}
                 />
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="ie-asset">Tài sản</Label>
-                <div className="flex gap-1.5">
-                  <Button
-                    id="ie-asset"
-                    type="button"
-                    variant="outline"
-                    disabled={!opts}
-                    className="min-w-0 flex-1 justify-start font-normal"
-                    aria-haspopup="dialog"
-                    onClick={() => setPickingAsset(true)}
-                  >
-                    <span className="truncate">
-                      {chosenAsset ? `${chosenAsset.code} · ${chosenAsset.name}` : (data.assetLabel ?? 'Chọn tài sản…')}
-                    </span>
-                  </Button>
-                  {assetId && <RowRemoveButton label="Bỏ tài sản" onClick={() => changeAsset('')} />}
-                </div>
-              </div>
             </fieldset>
+            <div className="space-y-1.5 rounded-xl border border-dashed border-border/70 p-3">
+              <Label htmlFor="ie-asset">Tài sản liên quan (tuỳ chọn)</Label>
+              <div className="flex gap-1.5">
+                <Button
+                  id="ie-asset"
+                  type="button"
+                  variant="outline"
+                  disabled={!opts}
+                  className="min-w-0 flex-1 justify-start font-normal"
+                  aria-haspopup="dialog"
+                  onClick={() => setPickingAsset(true)}
+                >
+                  <span className="truncate">
+                    {chosenAsset
+                      ? `${chosenAsset.code} · ${chosenAsset.name}`
+                      : (data.assetLabel ?? 'Không gắn tài sản')}
+                  </span>
+                </Button>
+                {assetId && <RowRemoveButton label="Bỏ tài sản" onClick={() => changeAsset('')} />}
+              </div>
+            </div>
             <div className="space-y-1.5">
               <Label htmlFor="ie-title">Tiêu đề</Label>
               <Input id="ie-title" value={title} onChange={(e) => setTitle(e.target.value)} />

@@ -470,6 +470,20 @@
       "when": 1796205685360,
       "tag": "0066_unique_tarot",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1796208735741,
+      "tag": "0067_greedy_lyja",
+      "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1796227098188,
+      "tag": "0068_harsh_doctor_doom",
+      "breakpoints": true
     }
   ]
 }

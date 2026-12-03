@@ -12,7 +12,7 @@ export const createPurchaseSchema = z
     name: z.string().trim().optional(),
     brand: z.string().trim().default(''),
     model: z.string().trim().default(''),
-    trackingGroup: z.enum(['room_asset', 'infrastructure', 'stock']).optional(),
+    trackingGroup: z.enum(['asset', 'stock']).optional(),
     quantity: z.number().int('Số lượng không hợp lệ').min(1, 'Số lượng phải từ 1').default(1),
     expectedPrice: z.number().int().min(0, 'Giá dự kiến không hợp lệ').optional(),
     contactIds: z.array(z.string().uuid()).max(20).default([]),
@@ -21,7 +21,8 @@ export const createPurchaseSchema = z
   .refine((d) => !!(d.modelId || d.assetId || d.name), { message: 'Chọn mẫu chuẩn hoặc nhập tên món hàng' })
 
 export const updatePurchaseSchema = z.object({
-  name: z.string().trim().min(1, 'Nhập tên món hàng'),
+  modelId: z.string().uuid().optional(),
+  name: z.string().trim().min(1, 'Nhập tên món hàng').optional(),
   brand: z.string().trim().default(''),
   model: z.string().trim().default(''),
   quantity: z.number().int('Số lượng không hợp lệ').min(1, 'Số lượng phải từ 1').default(1),
@@ -45,6 +46,8 @@ export const receiveSchema = z.object({
   facilityId: z.string().uuid('Chọn cơ sở nhận hàng').optional(),
   receivedOn: isoDate,
   receivedBy: z.string().uuid().optional(),
+  to: z.object({ kind: z.enum(['warehouse', 'common', 'room']), id: z.string().uuid() }).optional(),
+  locationNote: z.string().trim().default(''),
   note: z.string().trim().default(''),
 })
 
@@ -60,5 +63,5 @@ export const purchaseFilterSchema = z.object({
   q: z.string().trim().optional(),
   facilityId: z.string().uuid().optional(),
   status: z.enum(['ordered', 'received', 'allocated']).optional(),
-  group: z.enum(['room_asset', 'infrastructure', 'stock']).optional(),
+  group: z.enum(['asset', 'stock']).optional(),
 })

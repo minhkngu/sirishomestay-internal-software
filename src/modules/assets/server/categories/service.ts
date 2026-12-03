@@ -12,7 +12,7 @@ export type AssetCategory = typeof assetCategories.$inferSelect
 
 const categoryInput = z.object({
   name: z.string().trim().min(1, 'Nhập tên loại tài sản'),
-  group: z.enum(['room_asset', 'infrastructure', 'stock']),
+  group: z.enum(['asset', 'stock']),
   codePrefix: z
     .string()
     .trim()
@@ -60,6 +60,39 @@ export async function createAssetCategory(db: DB, ctx: AccessContext, input: unk
     })
     return row
   })
+}
+
+/** Tìm loại theo tên (không phân biệt hoa thường); chưa có thì tự tạo mới trong transaction. */
+export async function ensureCategoryByName(
+  tx: DB,
+  ctx: AccessContext,
+  rawName: string,
+  group: AssetGroup = 'asset',
+): Promise<AssetCategory> {
+  const name = rawName.trim()
+  if (!name) throw new ValidationError('Nhập tên loại', { categoryName: 'Nhập tên loại' })
+  const rows = await tx.select().from(assetCategories)
+  const existing = rows.find((c) => c.name.trim().toLowerCase() === name.toLowerCase())
+  if (existing) {
+    if (!existing.isActive) {
+      const [reactivated] = await tx
+        .update(assetCategories)
+        .set({ isActive: true, updatedAt: new Date() })
+        .where(eq(assetCategories.id, existing.id))
+        .returning()
+      return reactivated
+    }
+    return existing
+  }
+  const [created] = await tx.insert(assetCategories).values({ name, group, codePrefix: '' }).returning()
+  await recordAudit(tx, ctx, {
+    action: 'create',
+    entity: 'asset_category',
+    entityId: created.id,
+    summary: `Tự tạo loại ${created.name}`,
+    after: created,
+  })
+  return created
 }
 
 export async function updateAssetCategory(

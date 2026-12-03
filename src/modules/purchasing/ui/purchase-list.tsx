@@ -1,27 +1,28 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
+import { Check, ChevronDown, Wallet } from 'lucide-react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { OptionSelect } from '@/components/option-select'
-import { RowDeleteButton, RowEditButton, RowPrimaryButton } from '@/components/row-actions'
+import { RowDeleteButton, RowEditButton } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { HoverTip } from '@/components/ui/tooltip'
 import { ASSET_GROUP_LABELS, type AssetGroup } from '@/domain/asset-labels'
 import { formatVND } from '@/domain/money'
-import { facilityColor } from '@/lib/facility-color'
 import { cn } from '@/lib/utils'
 import { ContactChip, type ContactOption } from '@/modules/contacts/ui'
-import { PURCHASE_STATUS_LABELS, type PurchaseStatus } from '../domain/purchase-state'
-import { deletePurchaseAction } from '../server/purchases/actions'
+import type { PurchaseState } from '../domain/purchase-state'
+import { deletePurchaseAction, revertPurchaseReceiveAction } from '../server/purchases/actions'
 import type { PurchaseItem } from '../server/purchases/service'
 import { PurchaseDetailDialog } from './purchase-detail'
 import { PurchaseEditDialog } from './purchase-edit'
 import {
   PurchaseFormDialog,
   type PurchaseCategoryOption,
-  type PurchaseLinkedAsset,
   type PurchaseModelOption,
   type PurchaseStockOption,
 } from './purchase-form'
@@ -30,18 +31,17 @@ import { SpendDialog } from './spend-dialog'
 
 const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase().trim()
 
-const STATUS_CHIP: Record<PurchaseStatus, string> = {
-  ordered: 'border-amber-200 bg-amber-50 text-amber-900',
-  received: 'border-border bg-muted/60 text-foreground/80',
-  allocated: 'border-primary/30 bg-primary/10 text-primary',
+const STATE_LABELS: Record<PurchaseState, string> = {
+  ordered: 'Đã đặt',
+  received: 'Đã nhận',
 }
 
-type Action = { label: string; kind: 'spend' | 'receive' }
-function nextAction(i: PurchaseItem): Action | null {
-  if (i.state === 'ordered')
-    return i.summary.remaining > 0 ? { label: 'Chi tiền', kind: 'spend' } : { label: 'Nhập kho', kind: 'receive' }
-  return null
+const STATE_CHIP: Record<PurchaseState, string> = {
+  ordered: 'border-amber-200 bg-amber-50 text-amber-900',
+  received: 'border-primary/30 bg-primary/10 text-primary',
 }
+
+type QuickAction = { kind: 'receive' }
 
 export function PurchaseList({
   items,
@@ -54,7 +54,6 @@ export function PurchaseList({
   canEdit = true,
   canDelete,
   initialOpenId,
-  initialNewAsset,
 }: {
   items: PurchaseItem[]
   facilities: { id: string; name: string }[]
@@ -66,7 +65,6 @@ export function PurchaseList({
   canEdit?: boolean
   canDelete: boolean
   initialOpenId?: string
-  initialNewAsset?: PurchaseLinkedAsset
 }) {
   const router = useRouter()
   const [q, setQ] = useState('')
@@ -74,12 +72,15 @@ export function PurchaseList({
   const [group, setGroup] = useState('')
   const [status, setStatus] = useState('')
   const [supplierId, setSupplierId] = useState('')
-  const [adding, setAdding] = useState(!!initialNewAsset)
-  const [newAsset, setNewAsset] = useState(initialNewAsset)
+  const [adding, setAdding] = useState(false)
   const [openId, setOpenId] = useState<string | null>(initialOpenId ?? null)
-  const [quick, setQuick] = useState<{ item: PurchaseItem; kind: Action['kind'] } | null>(null)
+  const [quick, setQuick] = useState<{ item: PurchaseItem; kind: QuickAction['kind'] } | null>(null)
   const [editing, setEditing] = useState<PurchaseItem | null>(null)
   const [deleting, setDeleting] = useState<PurchaseItem | null>(null)
+  const [reverting, setReverting] = useState<PurchaseItem | null>(null)
+  const [statusMenuId, setStatusMenuId] = useState<string | null>(null)
+  const [paying, setPaying] = useState<PurchaseItem | null>(null)
+  const [pending, start] = useTransition()
 
   const suppliers = useMemo(() => {
     const m = new Map<string, string>()
@@ -93,27 +94,33 @@ export function PurchaseList({
       (i) =>
         (!facilityId || i.facilityId === facilityId) &&
         (!group || i.trackingGroup === group) &&
-        (!status || i.status === status) &&
+        (!status || i.state === status) &&
         (!supplierId || i.contacts.some((c) => c.id === supplierId)) &&
         (!text || fold(`${i.name} ${i.code} ${i.brand} ${i.model} ${i.categoryName}`).includes(text)),
     )
   }, [items, q, facilityId, group, status, supplierId])
 
-  const waiting = shown.filter((i) => i.status === 'ordered').length
-  const spent = shown.reduce((n, i) => n + i.summary.spent, 0)
-  const missing = shown.reduce((n, i) => n + i.summary.remaining, 0)
-  const unplaced = shown.filter((i) => i.status === 'received').length
+  const waiting = shown.filter((i) => i.state === 'ordered').length
+  const totalCost = shown.reduce((n, i) => n + i.expectedPrice, 0)
+  const receivedCount = shown.filter((i) => i.state === 'received').length
   const facilityName = (id: string | null) => (id ? (facilities.find((f) => f.id === id)?.name ?? '') : 'Mua chung')
+  const roomMap = useMemo(() => new Map(rooms.map((r) => [r.id, `Phòng ${r.code}`])), [rooms])
+  const formatLoc = (kind: string, id: string, facId: string) => {
+    const fac = facilityName(facId)
+    if (kind === 'room') return `${roomMap.get(id) ?? 'Phòng'}${fac ? ` · ${fac}` : ''}`
+    if (kind === 'warehouse') return `Kho${fac ? ` · ${fac}` : ''}`
+    if (kind === 'common') return `Khu chung${fac ? ` · ${fac}` : ''}`
+    return `Chưa xếp${fac ? ` · ${fac}` : ''}`
+  }
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 divide-x divide-y divide-border/70 overflow-hidden rounded-2xl border border-border/70 bg-card lg:grid-cols-4 lg:divide-y-0">
+      <div className="grid grid-cols-1 divide-y divide-border/70 overflow-hidden rounded-2xl border border-border/70 bg-card sm:grid-cols-3 sm:divide-x sm:divide-y-0">
         {(
           [
             ['Đang chờ hàng', String(waiting), 'lô'],
-            ['Tổng đã chi', formatVND(spent), 'đ'],
-            ['Còn thiếu so với dự kiến', formatVND(missing), 'đ'],
-            ['Đã nhận chưa xếp', String(unplaced), 'lô'],
+            ['Tổng chi phí', formatVND(totalCost), 'đ'],
+            ['Đã nhận', String(receivedCount), 'lô'],
           ] as const
         ).map(([label, n, unit]) => (
           <div key={label} className="px-4 py-3">
@@ -160,9 +167,9 @@ export function PurchaseList({
           onValueChange={setStatus}
           options={[
             { value: '', label: 'Mọi trạng thái' },
-            ...(Object.keys(PURCHASE_STATUS_LABELS) as PurchaseStatus[]).map((s) => ({
+            ...(Object.keys(STATE_LABELS) as PurchaseState[]).map((s) => ({
               value: s,
-              label: PURCHASE_STATUS_LABELS[s],
+              label: STATE_LABELS[s],
             })),
           ]}
         />
@@ -176,128 +183,229 @@ export function PurchaseList({
           />
         )}
         {canEdit && (
-          <Button
-            className="ml-auto"
-            onClick={() => {
-              setNewAsset(undefined)
-              setAdding(true)
-            }}
-          >
+          <Button className="ml-auto" onClick={() => setAdding(true)}>
             Thêm lô mua hàng
           </Button>
         )}
       </div>
 
       <div className="overflow-hidden rounded-2xl border border-border/70 bg-card">
-        <div className="hidden grid-cols-[minmax(0,2fr)_minmax(0,1.2fr)_minmax(0,1.6fr)_10rem_11rem] gap-3 border-b border-border/70 px-4 py-2.5 text-[13px] text-muted-foreground lg:grid">
-          <span>Lô hàng / Mẫu</span>
-          <span>Nhà cung cấp</span>
-          <span>Đã chi / Dự kiến</span>
-          <span>Trạng thái</span>
-          <span className="text-right">Thao tác</span>
-        </div>
-        {shown.length === 0 ? (
-          <p className="px-4 py-10 text-center text-sm text-muted-foreground">
-            {items.length === 0
-              ? 'Chưa có lô nào cần mua. Thêm lô đầu tiên để theo dõi chi tiền và nhập kho.'
-              : 'Không có lô nào khớp bộ lọc.'}
-          </p>
-        ) : (
-          <ul className="divide-y divide-border/60">
-            {shown.map((i) => {
-              const act = nextAction(i)
-              const pct = i.expectedPrice > 0 ? Math.min(100, Math.round((i.summary.spent / i.expectedPrice) * 100)) : 0
-              return (
-                <li
-                  key={i.id}
-                  className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 px-4 py-2.5 hover:bg-muted/30 lg:grid-cols-[minmax(0,2fr)_minmax(0,1.2fr)_minmax(0,1.6fr)_10rem_11rem]"
-                >
-                  <button
-                    type="button"
-                    onClick={() => setOpenId(i.id)}
-                    className="min-w-0 text-left focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
-                  >
-                    <span className="block truncate text-sm font-medium hover:underline">
-                      {i.name}
-                      {(i.brand || i.model) && (
-                        <span className="ml-1.5 font-normal text-muted-foreground">
-                          ({[i.brand, i.model].filter(Boolean).join(' ')})
-                        </span>
-                      )}
-                    </span>
-                    <span className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                      <span>{i.code}</span>
-                      <span>
-                        · SL {i.quantity} {i.unit}
+        <div className="overflow-x-auto">
+          <div className="lg:min-w-full lg:w-max">
+            <div className="hidden grid-cols-[5.75rem_4rem_minmax(7.5rem,auto)_minmax(4.5rem,auto)_minmax(5.5rem,auto)_3.75rem_4.25rem_minmax(5.75rem,auto)_minmax(6.25rem,auto)_5.25rem] gap-3 border-b border-border/70 px-4 py-2.5 text-[13px] text-muted-foreground lg:grid">
+              <span aria-hidden="true" />
+              <span>Mã lô</span>
+              <span>Danh mục</span>
+              <span>Nhà cung cấp</span>
+              <span>Vị trí</span>
+              <span className="text-right">Số lượng</span>
+              <span className="text-right">SL còn lại</span>
+              <span className="text-right">Đơn giá</span>
+              <span className="text-right">Tổng chi phí</span>
+              <span>Trạng thái</span>
+            </div>
+            {shown.length === 0 ? (
+              <p className="px-4 py-10 text-center text-sm text-muted-foreground">
+                {items.length === 0
+                  ? 'Chưa có lô nào cần mua. Thêm lô đầu tiên để theo dõi và xác nhận hàng về.'
+                  : 'Không có lô nào khớp bộ lọc.'}
+              </p>
+            ) : (
+              <ul className="divide-y divide-border/60">
+                {shown.map((i) => {
+                  const unitPrice = i.quantity > 0 ? Math.round(i.expectedPrice / i.quantity) : 0
+                  const placedCount =
+                    i.trackingGroup === 'stock' ? (i.state === 'received' ? i.quantity : 0) : i.allocatedCount
+                  const remainingQty = Math.max(0, i.quantity - placedCount)
+                  const locLines =
+                    i.trackingGroup === 'stock'
+                      ? i.state === 'received'
+                        ? [{ label: `Kho · ${facilityName(i.facilityId)}`, count: i.quantity }]
+                        : []
+                      : i.locations.map((l) => ({ label: formatLoc(l.kind, l.id, l.facilityId), count: l.count }))
+                  const locSummary =
+                    locLines.length === 0
+                      ? '—'
+                      : locLines.length === 1
+                        ? locLines[0].label
+                        : `${locLines.length} vị trí`
+                  return (
+                    <li
+                      key={i.id}
+                      className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 px-4 py-2.5 hover:bg-muted/30 lg:grid-cols-[5.75rem_4rem_minmax(7.5rem,auto)_minmax(4.5rem,auto)_minmax(5.5rem,auto)_3.75rem_4.25rem_minmax(5.75rem,auto)_minmax(6.25rem,auto)_5.25rem]"
+                    >
+                      <span className="flex shrink-0 items-center gap-0.5">
+                        {canEdit && (
+                          <Button
+                            type="button"
+                            size="icon-xs"
+                            variant="ghost"
+                            aria-label={`Ghi thanh toán ${i.name}`}
+                            title="Ghi thanh toán"
+                            onClick={() => setPaying(i)}
+                          >
+                            <Wallet className="size-3.5" />
+                          </Button>
+                        )}
+                        {canEdit && <RowEditButton label={`Sửa ${i.name}`} onClick={() => setEditing(i)} />}
+                        {canDelete && <RowDeleteButton label={`Xoá ${i.name}`} onClick={() => setDeleting(i)} />}
                       </span>
-                      <span
+                      <button
+                        type="button"
+                        onClick={() => setOpenId(i.id)}
+                        className="hidden whitespace-nowrap text-left text-xs font-medium tabular-nums text-muted-foreground hover:text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none lg:block"
+                      >
+                        {i.code}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setOpenId(i.id)}
+                        className="min-w-0 text-left focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+                      >
+                        <span className="block truncate text-sm font-medium hover:underline lg:overflow-visible lg:whitespace-nowrap">
+                          <span className="mr-1.5 font-normal text-muted-foreground lg:hidden">{i.code}</span>
+                          {i.categoryName || i.name}
+                        </span>
+                        {i.categoryName && i.name && (
+                          <span className="block truncate text-xs text-muted-foreground lg:overflow-visible lg:whitespace-nowrap">
+                            {i.name}
+                            {i.brand || i.model ? ` (${[i.brand, i.model].filter(Boolean).join(' ')})` : ''}
+                          </span>
+                        )}
+                      </button>
+                      <span className="hidden whitespace-nowrap lg:block">
+                        {i.contacts[0] ? (
+                          <ContactChip contact={i.contacts[0]} />
+                        ) : (
+                          <span className="text-sm text-muted-foreground">—</span>
+                        )}
+                      </span>
+                      <div className="hidden whitespace-nowrap lg:block">
+                        {locLines.length > 0 ? (
+                          <HoverTip
+                            content={
+                              <div className="w-60 space-y-1 p-1 text-xs">
+                                <div className="border-b border-border/60 pb-1 font-medium text-foreground">
+                                  Chi tiết vị trí ({i.code})
+                                </div>
+                                <ul className="max-h-44 space-y-1 overflow-y-auto text-muted-foreground">
+                                  {locLines.map((line) => (
+                                    <li key={line.label} className="flex items-center justify-between gap-2">
+                                      <span className="truncate text-foreground">{line.label}</span>
+                                      <span className="shrink-0 tabular-nums">
+                                        {line.count} {i.unit}
+                                      </span>
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
+                            }
+                          >
+                            <span className="inline-block cursor-default whitespace-nowrap rounded-md border border-border/70 bg-muted/40 px-2 py-0.5 text-xs text-foreground/80">
+                              {locSummary}
+                            </span>
+                          </HoverTip>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">—</span>
+                        )}
+                      </div>
+                      <div className="hidden whitespace-nowrap text-right text-sm tabular-nums text-foreground lg:block">
+                        {i.quantity} <span className="text-xs text-muted-foreground">{i.unit}</span>
+                      </div>
+                      <div
                         className={cn(
-                          'truncate rounded-full border px-1.5',
-                          i.facilityId ? facilityColor(i.facilityId) : 'border-border/70',
+                          'hidden whitespace-nowrap text-right text-sm tabular-nums lg:block',
+                          remainingQty > 0 ? 'font-medium text-amber-700' : 'text-muted-foreground',
                         )}
                       >
-                        {facilityName(i.facilityId)}
-                      </span>
-                      <span className="rounded-full border border-border/70 px-1.5">
-                        {ASSET_GROUP_LABELS[i.trackingGroup]}
-                      </span>
-                    </span>
-                  </button>
-                  <span className="hidden min-w-0 lg:block">
-                    {i.contacts[0] ? (
-                      <ContactChip contact={i.contacts[0]} />
-                    ) : (
-                      <span className="text-sm text-muted-foreground">—</span>
-                    )}
-                  </span>
-                  <div className="col-span-2 min-w-0 lg:col-span-1">
-                    <div className="h-1 overflow-hidden rounded-full bg-muted" aria-hidden>
-                      <div
-                        className={cn('h-full rounded-full', i.summary.overBudget ? 'bg-destructive/70' : 'bg-primary')}
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-                    <p
-                      className={cn('mt-1 text-right text-xs tabular-nums', i.summary.overBudget && 'text-destructive')}
-                    >
-                      {formatVND(i.summary.spent)} / {formatVND(i.expectedPrice)}
-                    </p>
-                  </div>
-                  <div className="flex flex-col gap-0.5">
-                    <span className={cn('w-fit rounded-full border px-2 py-0.5 text-xs', STATUS_CHIP[i.status])}>
-                      {PURCHASE_STATUS_LABELS[i.status]}
-                    </span>
-                    {i.state === 'received' && i.trackingGroup !== 'stock' && (
-                      <span className="text-[11px] tabular-nums text-muted-foreground">
-                        Đã xếp {i.allocatedCount}/{i.assetCount}
-                      </span>
-                    )}
-                  </div>
-                  <span className="flex items-center justify-end gap-1">
-                    {canEdit && act && (
-                      <RowPrimaryButton onClick={() => setQuick({ item: i, kind: act.kind })}>
-                        {act.label}
-                      </RowPrimaryButton>
-                    )}
-                    {canEdit && i.status === 'received' && i.trackingGroup !== 'stock' && (
-                      <RowPrimaryButton onClick={() => setOpenId(i.id)}>Phân bổ</RowPrimaryButton>
-                    )}
-                    {canEdit && <RowEditButton label={`Sửa ${i.name}`} onClick={() => setEditing(i)} />}
-                    {canDelete && <RowDeleteButton label={`Xoá ${i.name}`} onClick={() => setDeleting(i)} />}
-                  </span>
-                </li>
-              )
-            })}
-          </ul>
-        )}
+                        {remainingQty} <span className="text-xs font-normal text-muted-foreground">{i.unit}</span>
+                      </div>
+                      <div className="hidden whitespace-nowrap text-right text-sm tabular-nums text-muted-foreground lg:block">
+                        {formatVND(unitPrice)} đ
+                      </div>
+                      <div className="col-span-2 min-w-0 text-right lg:col-span-1 lg:whitespace-nowrap">
+                        <p className="text-sm font-medium tabular-nums text-foreground">{formatVND(i.expectedPrice)} đ</p>
+                        <p className="text-xs tabular-nums text-muted-foreground lg:hidden">
+                          {i.quantity} {i.unit} × {formatVND(unitPrice)} đ
+                        </p>
+                      </div>
+                      <div className="col-span-2 flex items-center justify-start gap-2 lg:col-span-1">
+                        {canEdit ? (
+                          <Popover
+                            open={statusMenuId === i.id}
+                            onOpenChange={(o) => setStatusMenuId(o ? i.id : null)}
+                          >
+                            <PopoverTrigger
+                              type="button"
+                              aria-label={`Đổi trạng thái ${i.code}`}
+                              className={cn(
+                                'inline-flex w-fit items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-xs transition-colors hover:opacity-85',
+                                STATE_CHIP[i.state],
+                              )}
+                            >
+                              <span>{STATE_LABELS[i.state]}</span>
+                              <ChevronDown className="size-3 opacity-70" />
+                            </PopoverTrigger>
+                            <PopoverContent align="start" className="w-40 gap-0.5 p-1.5">
+                              {(['ordered', 'received'] as const).map((st) => {
+                                const active = i.state === st
+                                return (
+                                  <button
+                                    key={st}
+                                    type="button"
+                                    onClick={() => {
+                                      setStatusMenuId(null)
+                                      if (active) return
+                                      if (st === 'ordered') {
+                                        setReverting(i)
+                                      } else {
+                                        setQuick({ item: i, kind: 'receive' })
+                                      }
+                                    }}
+                                    className={cn(
+                                      'flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-xs hover:bg-accent',
+                                      active && 'bg-accent/70',
+                                    )}
+                                  >
+                                    <span className={cn('rounded-full border px-2 py-0.5', STATE_CHIP[st])}>
+                                      {STATE_LABELS[st]}
+                                    </span>
+                                    {active && <Check className="size-3.5 text-primary" />}
+                                  </button>
+                                )
+                              })}
+                            </PopoverContent>
+                          </Popover>
+                        ) : (
+                          <span className={cn('w-fit whitespace-nowrap rounded-full border px-2 py-0.5 text-xs', STATE_CHIP[i.state])}>
+                            {STATE_LABELS[i.state]}
+                          </span>
+                        )}
+                      </div>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </div>
+        </div>
       </div>
 
-      {editing && <PurchaseEditDialog item={editing} facilities={facilities} onClose={() => setEditing(null)} />}
+      {editing && (
+        <PurchaseEditDialog
+          item={editing}
+          facilities={facilities}
+          models={models}
+          categories={categories}
+          stockOptions={stockOptions}
+          onClose={() => setEditing(null)}
+        />
+      )}
       <ConfirmDialog
         open={!!deleting}
         onOpenChange={(o) => !o && setDeleting(null)}
         title={`Xoá ${deleting?.name ?? ''}?`}
-        description="Chỉ xoá được lô chưa nhập kho và chưa có khoản chi. Không hoàn tác được."
+        description="Chỉ xoá được lô chưa nhận hàng và chưa có khoản chi. Không hoàn tác được."
         confirmLabel="Xoá"
         destructive
         onConfirm={async () => {
@@ -309,6 +417,24 @@ export function PurchaseList({
           router.refresh()
         }}
       />
+      <ConfirmDialog
+        open={!!reverting}
+        onOpenChange={(o) => !o && setReverting(null)}
+        title={`Chuyển ${reverting?.code ?? ''} về Đã đặt?`}
+        description="Hệ thống sẽ hoàn tác lần nhận hàng (xoá các tài sản chưa xếp hoặc trừ lại tồn kho vật tư vừa cộng)."
+        confirmLabel="Chuyển về Đã đặt"
+        destructive
+        onConfirm={() => {
+          if (!reverting || pending) return
+          start(async () => {
+            const r = await revertPurchaseReceiveAction(reverting.id)
+            if (!r.ok) return void toast.error(r.error)
+            toast.success('Đã chuyển lô về trạng thái Đã đặt')
+            setReverting(null)
+            router.refresh()
+          })
+        }}
+      />
       {canEdit && adding && (
         <PurchaseFormDialog
           facilities={facilities}
@@ -316,12 +442,8 @@ export function PurchaseList({
           models={models}
           categories={categories}
           stockOptions={stockOptions}
-          linkedAsset={newAsset}
           open
-          onOpenChange={(o) => {
-            setAdding(o)
-            if (!o) setNewAsset(undefined)
-          }}
+          onOpenChange={setAdding}
         />
       )}
       {openId && (
@@ -329,22 +451,13 @@ export function PurchaseList({
           purchaseId={openId}
           facilities={facilities}
           rooms={rooms}
+          models={models}
+          categories={categories}
+          stockOptions={stockOptions}
           canEdit={canEdit}
           canDelete={canDelete}
           open
           onOpenChange={(o) => !o && setOpenId(null)}
-        />
-      )}
-      {quick?.kind === 'spend' && (
-        <SpendDialog
-          purchaseId={quick.item.id}
-          assetLabel={`${quick.item.code} · ${quick.item.name}`}
-          facilityName={facilityName(quick.item.facilityId)}
-          remaining={quick.item.summary.remaining}
-          received={quick.item.state === 'received'}
-          open
-          onOpenChange={(o) => !o && setQuick(null)}
-          onDone={() => router.refresh()}
         />
       )}
       {quick?.kind === 'receive' && (
@@ -352,6 +465,7 @@ export function PurchaseList({
           purchaseId={quick.item.id}
           facilityId={quick.item.facilityId}
           facilities={facilities}
+          rooms={rooms}
           assetLabel={`${quick.item.code} · ${quick.item.name}`}
           trackingGroup={quick.item.trackingGroup}
           quantity={quick.item.quantity}
@@ -359,6 +473,19 @@ export function PurchaseList({
           remaining={quick.item.summary.remaining}
           open
           onOpenChange={(o) => !o && setQuick(null)}
+          onDone={() => router.refresh()}
+        />
+      )}
+      {paying && (
+        <SpendDialog
+          purchaseId={paying.id}
+          assetLabel={`${paying.code} · ${paying.name}`}
+          facilityName={facilityName(paying.facilityId)}
+          remaining={paying.summary.remaining}
+          received={paying.state === 'received'}
+          defaultSource="direct"
+          open
+          onOpenChange={(o) => !o && setPaying(null)}
           onDone={() => router.refresh()}
         />
       )}

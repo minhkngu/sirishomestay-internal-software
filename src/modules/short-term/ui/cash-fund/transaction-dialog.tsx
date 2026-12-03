@@ -13,7 +13,7 @@ import {
 } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import { MoneyInput } from '@/components/ui/money-input'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { Msg, useRun } from '@/components/use-run'
 import { todayVN } from '@/domain/dates'
@@ -167,9 +167,12 @@ export function TransactionDialog({
       label: `${s.guestName}${s.guestContact ? ` · ${s.guestContact}` : ''}`,
     })),
   ]
+  const linkedCategories = availableCategories.filter((c) => c.linkType !== null)
+  const customCategories = availableCategories.filter((c) => c.linkType === null)
+  const catLabel = (c: (typeof availableCategories)[number]) => (c.isActive ? c.name : `${c.name} (ngừng dùng)`)
   const categoryItems = availableCategories.map((c) => ({
     value: c.id,
-    label: c.isActive ? c.name : `${c.name} (ngừng dùng)`,
+    label: catLabel(c),
   }))
   const staffItems = staff.map((u) => ({
     value: u.id,
@@ -394,11 +397,26 @@ export function TransactionDialog({
                     <SelectValue placeholder="Chọn nội dung" />
                   </SelectTrigger>
                   <SelectContent>
-                    {categoryItems.map((it) => (
-                      <SelectItem key={it.value} value={it.value}>
-                        {it.label}
-                      </SelectItem>
-                    ))}
+                    {linkedCategories.length > 0 && (
+                      <SelectGroup>
+                        <SelectLabel>Nội dung có liên kết</SelectLabel>
+                        {linkedCategories.map((c) => (
+                          <SelectItem key={c.id} value={c.id}>
+                            {catLabel(c)}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    )}
+                    {customCategories.length > 0 && (
+                      <SelectGroup>
+                        <SelectLabel>Nội dung tự thêm</SelectLabel>
+                        {customCategories.map((c) => (
+                          <SelectItem key={c.id} value={c.id}>
+                            {catLabel(c)}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    )}
                   </SelectContent>
                 </Select>
               </div>

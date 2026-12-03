@@ -178,7 +178,7 @@ describe('assets', () => {
   })
 
   it('createAssetsBatchInTransaction sinh đủ N tài sản theo tiền tố và bỏ qua mã đã tồn tại', async () => {
-    const cat = await createAssetCategory(db, admin, { name: 'Máy lạnh', group: 'room_asset', codePrefix: 'ML' })
+    const cat = await createAssetCategory(db, admin, { name: 'Máy lạnh', group: 'asset', codePrefix: 'ML' })
     const model = await createAssetModel(db, admin, {
       categoryId: cat.id,
       name: 'Daikin 1HP',
