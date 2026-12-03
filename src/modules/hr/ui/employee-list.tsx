@@ -79,7 +79,9 @@ export function EmployeeList({
                         </span>
                       )}
                     </td>
-                    <td className="p-3 text-right">{money(salary?.overtimeRate)}</td>
+                    <td className="p-3 text-right">
+                      {employee.group === 'housekeeping' ? 'Theo công chuẩn tháng' : money(salary?.hourlyRate)}
+                    </td>
                     <td className="p-3 text-right">
                       {money(salary?.fixedAllowance)}
                       {salary?.fixedAllowance && salary.allowanceNote && (

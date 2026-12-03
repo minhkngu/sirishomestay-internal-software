@@ -8,6 +8,7 @@ import { currentSalary, listEmployees } from '@/modules/hr'
 import { listEmploymentTerms } from '@/modules/hr-attendance'
 import { EmployeeEdit } from '@/modules/hr-attendance/ui'
 import { EmployeeList } from '@/modules/hr/ui'
+import { listShiftTemplatesForEmployees } from '@/modules/hr-schedule'
 import { getAccessContext } from '@/modules/platform'
 import { EmployeeDetailBody } from './employee-detail'
 
@@ -29,6 +30,7 @@ export default async function HrPage({
   )
   const salaries = Object.fromEntries(employees.map(({ id }) => [id, currentSalary(terms[id], today)]))
   const editing = edit === '1' && can(ctx, 'hr')
+  const shiftTemplates = editing && viewed ? await listShiftTemplatesForEmployees(db, ctx) : []
   return (
     <div className="space-y-4">
       <PageHeader title="Nhân viên" />
@@ -41,7 +43,12 @@ export default async function HrPage({
           closeHref="/hr"
         >
           {editing ? (
-            <EmployeeEdit employeeId={viewed.id} terms={terms[viewed.id]} currentTermId={salaries[viewed.id]?.id} />
+            <EmployeeEdit
+              employeeId={viewed.id}
+              terms={terms[viewed.id]}
+              currentTermId={salaries[viewed.id]?.id}
+              shiftTemplates={shiftTemplates}
+            />
           ) : (
             <EmployeeDetailBody ctx={ctx} employeeId={viewed.id} readOnly />
           )}

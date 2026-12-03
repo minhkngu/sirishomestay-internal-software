@@ -575,6 +575,20 @@
       "when": 1796222191210,
       "tag": "0081_flat_thanos",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1796267494703,
+      "tag": "0082_optimal_human_fly",
+      "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1796268477341,
+      "tag": "0083_smooth_sleeper",
+      "breakpoints": true
     }
   ]
 }

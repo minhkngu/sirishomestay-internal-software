@@ -16,6 +16,7 @@ import { updateSettingsAction } from '@/modules/platform/actions'
 import type { Settings } from '@/modules/platform'
 import type { Holiday } from '@/modules/hr-attendance'
 import { HrSettings } from './hr-settings'
+import { ShiftTemplateSettings, type ShiftTemplateSetting } from '@/modules/hr-schedule/ui'
 
 type Fac = { id: string; name: string }
 type Unit = { id: string; name: string }
@@ -50,6 +51,7 @@ type Props = {
     active: boolean
   }[]
   canEditHrSettings: boolean
+  shiftTemplates: ShiftTemplateSetting[]
 }
 
 function GeneralTab({ s }: { s: Settings }) {
@@ -207,6 +209,7 @@ export function SettingsTabs({
   holidays,
   violationRules,
   canEditHrSettings,
+  shiftTemplates,
 }: Props) {
   return (
     <Tabs defaultValue="general">
@@ -222,7 +225,10 @@ export function SettingsTabs({
         </TabsList>
       </div>
       <TabsContent value="hr">
-        <HrSettings holidays={holidays} rules={violationRules} canEdit={canEditHrSettings} />
+        <div className="space-y-4">
+          <ShiftTemplateSettings templates={shiftTemplates} canEdit={canEditHrSettings} />
+          <HrSettings holidays={holidays} rules={violationRules} canEdit={canEditHrSettings} />
+        </div>
       </TabsContent>
       <TabsContent value="general">
         <GeneralTab s={settings} />

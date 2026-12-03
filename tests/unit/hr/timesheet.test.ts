@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { addDays } from '@/domain/dates'
+import { localTimeToIso } from '@/domain/hr-schedule'
 import {
   buildTimesheet,
   type Timesheet,
@@ -68,6 +69,25 @@ const row = (sheet: Timesheet, id: string) => sheet.rows.find((r) => r.employeeI
 const cell = (r: TimesheetRow, day: string) => r.cells.find((c) => c.day === day)!
 
 describe('bảng công tháng', () => {
+  it('giờ 24:00 biểu thị nửa đêm ngày sau và chỉ hợp lệ ở giờ kết thúc', () => {
+    expect(localTimeToIso('2026-12-02', '24:00', true)).toBe('2026-12-02T17:00:00.000Z')
+    expect(() => localTimeToIso('2026-12-02', '24:00', false)).toThrow()
+    expect(() => localTimeToIso('2026-12-02', '25:00', true)).toThrow()
+  })
+  it('buồng phòng mặc định đi làm mọi ngày trong thời gian làm việc, chỉ ngày nghỉ đã ghi là nghỉ', () => {
+    const a = row(buildTimesheet({ ...input, workWeekdays: [] }), 'a')
+    expect(cell(a, '2026-11-08').status).toBe('default')
+    expect(cell(a, '2026-11-10').status).toBe('leave')
+    expect(cell(a, '2026-11-30').status).toBe('default')
+  })
+  it('đếm riêng ngày trễ, về sớm và giờ thực tế sau nghỉ giữa ca', () => {
+    const s = shift('2026-11-02')
+    const r = worked(s, '2026-11-02', at('2026-11-02', '08:15'))
+    r.actualEnd = at('2026-11-02', '15:45')
+    r.unpaidBreaks = [{ start: at('2026-11-02', '12:00'), end: at('2026-11-02', '12:30') }]
+    const totals = row(buildTimesheet({ ...input, shifts: [s], records: [r] }), 'b').totals
+    expect(totals).toMatchObject({ workedMinutes: 420, lateDays: 1, earlyDays: 1 })
+  })
   it('dựng đúng bộ mẫu tháng 11', () => {
     const sheet = buildTimesheet(input)
     const a = row(sheet, 'a'),

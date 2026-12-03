@@ -2,6 +2,7 @@ import { db } from '@/db/client'
 import { can } from '@/domain/access'
 import { listHolidays } from '@/modules/hr-attendance'
 import { listViolationRules } from '@/modules/hr-payroll'
+import { listShiftTemplatesForSettings } from '@/modules/hr-schedule'
 import { RequirePermission, getAccessContext, getSettings } from '@/modules/platform'
 import {
   listFacilities,
@@ -37,6 +38,7 @@ async function Settings({ ctx }: { ctx: Awaited<ReturnType<typeof getAccessConte
     cashCategories,
     holidays,
     violationRules,
+    shiftTemplates,
   ] = await Promise.all([
     getSettings(db),
     listFacilities(db, ctx),
@@ -49,6 +51,7 @@ async function Settings({ ctx }: { ctx: Awaited<ReturnType<typeof getAccessConte
     ctx.isAdmin ? listCashCategories(db, ctx, { includeInactive: true }) : null,
     listHolidays(db, ctx),
     listViolationRules(db, ctx),
+    listShiftTemplatesForSettings(db, ctx),
   ])
   return (
     <div className="space-y-4">
@@ -65,6 +68,13 @@ async function Settings({ ctx }: { ctx: Awaited<ReturnType<typeof getAccessConte
         cashCategories={cashCategories}
         holidays={holidays}
         violationRules={violationRules}
+        shiftTemplates={shiftTemplates.map(({ id, name, startTime, endTime, active }) => ({
+          id,
+          name,
+          startTime,
+          endTime,
+          active,
+        }))}
         canEditHrSettings={can(ctx, 'settings')}
       />
     </div>

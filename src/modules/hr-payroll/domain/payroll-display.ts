@@ -23,7 +23,18 @@ export function toPayrollDisplay(draft: PayrollDraft) {
       employees: payroll.employees.map((employee) => ({
         ...employee,
         missing: employee.missing.map(readable),
-        lines: employee.lines.map((line) => ({ ...line, description: readable(line.description) })),
+        lines: employee.lines.map((line) => {
+          // Kỳ chốt cũ chưa lưu đơn giá trên dòng: đọc đúng phiên bản mức lương đã chụp khi chốt.
+          const term =
+            line.kind === 'overtime' && line.effectiveDate
+              ? evidence?.terms.find(
+                  (item) => item.employeeId === employee.employeeId && item.effectiveDate === line.effectiveDate,
+                )
+              : undefined
+          const hourlyRate =
+            line.hourlyRate ?? (term?.monthlySalary !== null ? term?.overtimeRate : term?.hourlyRate) ?? undefined
+          return { ...line, ...(hourlyRate !== undefined && { hourlyRate }), description: readable(line.description) }
+        }),
       })),
     },
     advances: (evidence?.advances ?? [])

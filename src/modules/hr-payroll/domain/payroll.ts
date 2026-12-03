@@ -6,6 +6,7 @@ type Terms = {
   employeeId: string
   effectiveDate: string
   hourlyRate: string | null
+  shiftHourlyRates?: Record<string, string>
   monthlySalary: string | null
   overtimeRate: string | null
   fixedAllowance: string | null
@@ -21,6 +22,7 @@ type Shift = {
   startsAt: Date | string
   endsAt: Date | string
   deletedAt: Date | string | null
+  templateId?: string | null
 }
 type Attendance = {
   id: string
@@ -64,6 +66,9 @@ export type PayrollLine = {
   sourceId?: string
   effectiveDate?: string
   minutes?: number
+  /** Đơn giá thực tế đã dùng để tính từng dòng tăng ca, lưu cùng kỳ chốt. */
+  hourlyRate?: string
+  hourlyRateApproximate?: boolean
 }
 export type EmployeePayroll = {
   employeeId: string
@@ -383,13 +388,37 @@ export function calculateMonthlyPayroll(input: PayrollInput): PayrollDraft {
             continue
           }
           if (!holiday) {
-            if (!term.overtimeRate) {
-              missing.push(`Thiếu đơn giá tăng ca ${segment.day}`)
+            const schedule = scheduled(term, segment.day) ?? originalSchedule
+            const toMinutes = (value: string) => {
+              const [hours, minutes] = value.split(':').map(Number)
+              return hours * 60 + minutes
+            }
+            const workMinutes = (entry: NonNullable<typeof schedule>) =>
+              ((toMinutes(entry.end) - toMinutes(entry.start) + 1440) % 1440) - entry.breakMinutes
+            // Lịch cũ có ngày không xếp giờ: chỉ suy ra khi các ngày làm có cùng thời lượng.
+            const weeklyMinutes = [
+              ...new Set(
+                Object.values(term.weeklySchedule ?? {})
+                  .filter((entry): entry is NonNullable<typeof schedule> => entry !== null)
+                  .map(workMinutes),
+              ),
+            ]
+            const standardMinutes = schedule ? workMinutes(schedule) : weeklyMinutes.length === 1 ? weeklyMinutes[0] : 0
+            const workDays = term.monthlyDaysOff == null ? standardDays.length : days.length - term.monthlyDaysOff
+            if (!term.monthlySalary || standardMinutes <= 0 || workDays <= 0) {
+              missing.push(`Thiếu lương hoặc lịch chuẩn để tính tăng ca ${segment.day}`)
               continue
             }
+            const salary = decimal(term.monthlySalary)
+            const numerator = salary.n * BigInt(segment.minutes)
+            const denominator = salary.d * BigInt(workDays * standardMinutes)
+            const rateCents = rounded({ n: salary.n * BigInt(6000), d: denominator })
+            const hourlyRate = `${Math.floor(rateCents / 100)}.${String(rateCents % 100).padStart(2, '0')}`
             lines.push({
               kind: 'overtime',
-              amount: amount(term.overtimeRate, segment.minutes),
+              amount: rounded({ n: numerator, d: denominator }),
+              hourlyRate,
+              hourlyRateApproximate: (salary.n * BigInt(6000)) % denominator !== BigInt(0),
               description: `Tăng ca ${segment.day}`,
               sourceId: a.id,
               minutes: segment.minutes,
@@ -449,14 +478,17 @@ export function calculateMonthlyPayroll(input: PayrollInput): PayrollDraft {
       // Nghỉ không báo trước: ca đó không được trả, và phạt thêm hai lần lương của ca.
       for (const absent of attendance.filter((v) => v.noNotice && v.day.startsWith(input.month))) {
         const term = termsFor(input.terms, employee.id, absent.day)
-        if (!term?.hourlyRate || !absent.plannedStart || !absent.plannedEnd) {
+        const templateId = input.shifts.find((shift) => shift.id === absent.shiftId)?.templateId
+        const rate = (templateId && term?.shiftHourlyRates?.[templateId]) || term?.hourlyRate
+        if (!term || !rate || !absent.plannedStart || !absent.plannedEnd) {
           missing.push(`Thiếu đơn giá hoặc ca của ngày nghỉ không báo trước ${absent.day}`)
           continue
         }
         const minutes = (new Date(absent.plannedEnd).getTime() - new Date(absent.plannedStart).getTime()) / 60000
         lines.push({
           kind: 'no_notice_penalty',
-          amount: -amount(term.hourlyRate, minutes * 2),
+          amount: -amount(rate, minutes * 2),
+          hourlyRate: rate,
           description: `Phạt nghỉ không báo trước ${absent.day}`,
           sourceId: absent.id,
           effectiveDate: term.effectiveDate,
@@ -493,14 +525,17 @@ export function calculateMonthlyPayroll(input: PayrollInput): PayrollDraft {
         })
         for (const segment of segments.filter((s) => s.day.startsWith(input.month))) {
           const term = termsFor(input.terms, employee.id, segment.day)
-          if (!term?.hourlyRate) {
+          const templateId = shifts.find((shift) => shift.id === a.shiftId)?.templateId
+          const rate = (templateId && term?.shiftHourlyRates?.[templateId]) || term?.hourlyRate
+          if (!term || !rate) {
             missing.push(`Thiếu đơn giá giờ ngày ${segment.day}`)
             continue
           }
           const multiplier = input.holidays.find((h) => h.day === segment.day)?.multiplier ?? '1'
           lines.push({
             kind: multiplier === '1' ? 'shift' : 'holiday',
-            amount: amount(term.hourlyRate, segment.minutes, multiplier),
+            amount: amount(rate, segment.minutes, multiplier),
+            hourlyRate: rate,
             description: `Ca ${segment.day}${segment.isNight ? ' (giờ đêm)' : ''}`,
             sourceId: a.id,
             minutes: segment.minutes,
@@ -548,6 +583,7 @@ export function calculateMonthlyPayroll(input: PayrollInput): PayrollDraft {
           lines.push({
             kind: holiday ? 'holiday' : 'overtime',
             amount: amount(term.hourlyRate, segment.minutes, holiday?.multiplier ?? '1'),
+            ...(!holiday && { hourlyRate: term.hourlyRate }),
             description: `${holiday ? 'Làm ngày lễ' : 'Tăng ca'} ${segment.day}`,
             sourceId: extra.id,
             minutes: segment.minutes,

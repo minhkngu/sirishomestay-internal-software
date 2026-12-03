@@ -4,12 +4,14 @@ import type { DB } from '@/db/client'
 import type { AccessContext } from '@/domain/access'
 import { ForbiddenError, ValidationError } from '@/domain/errors'
 import { saveEmployee } from '@/modules/hr'
+import { saveAttendance } from '@/modules/hr-attendance'
 import {
   deleteShift,
   listMonthShifts,
   listMyMonthShifts,
   listMyWeekShifts,
   listWeekShifts,
+  moveShift,
   saveShift,
 } from '@/modules/hr-schedule'
 import { createTestDb } from '../helpers/db'
@@ -30,6 +32,84 @@ describe('lịch nhân sự', () => {
     db = await createTestDb()
     a = (await saveEmployee(db, ctx, { fullName: 'A', group: 'customer_service', startDate: '2026-01-01' })).id
     b = (await saveEmployee(db, ctx, { fullName: 'B', group: 'customer_service', startDate: '2026-01-01' })).id
+  })
+  it('một nhân viên CSKH chỉ có một ca bắt đầu trong cùng ngày', async () => {
+    await saveShift(db, ctx, {
+      employeeId: a,
+      startsAt: '2026-12-01T08:00:00+07:00',
+      endsAt: '2026-12-01T12:00:00+07:00',
+    })
+    await expect(
+      saveShift(db, ctx, { employeeId: a, startsAt: '2026-12-01T13:00:00+07:00', endsAt: '2026-12-01T17:00:00+07:00' }),
+    ).rejects.toThrow('một ca mỗi ngày')
+  })
+  it('chuyển ca qua ngày và đổi nhân viên nhưng từ chối dữ liệu cũ', async () => {
+    const shift = await saveShift(db, ctx, {
+      employeeId: a,
+      startsAt: '2026-12-01T22:00:00+07:00',
+      endsAt: '2026-12-02T06:00:00+07:00',
+    })
+    const moved = await moveShift(db, ctx, {
+      id: shift.id,
+      expectedEmployeeId: a,
+      expectedStartsAt: shift.startsAt,
+      expectedEndsAt: shift.endsAt,
+      day: '2026-12-03',
+      employeeId: b,
+    })
+    expect(moved.employeeId).toBe(b)
+    expect(moved.startsAt).toBe('2026-12-03T15:00:00.000Z')
+    expect(moved.endsAt).toBe('2026-12-03T23:00:00.000Z')
+    await expect(
+      moveShift(db, ctx, {
+        id: shift.id,
+        expectedEmployeeId: a,
+        expectedStartsAt: shift.startsAt,
+        expectedEndsAt: shift.endsAt,
+        day: '2026-12-04',
+        employeeId: a,
+      }),
+    ).rejects.toThrow('đã thay đổi')
+  })
+  it('không chuyển ca vào ngày nghỉ và không cho người thiếu quyền sửa lịch chuyển ca', async () => {
+    await db.insert(userProfiles).values({ id: ctx.userId, fullName: ctx.fullName, email: ctx.email })
+    const shift = await saveShift(db, ctx, {
+      employeeId: a,
+      startsAt: '2026-12-01T08:00:00+07:00',
+      endsAt: '2026-12-01T17:00:00+07:00',
+    })
+    await saveAttendance(db, ctx, { employeeId: b, day: '2026-12-03', kind: 'unpaid_leave' })
+    const input = {
+      id: shift.id,
+      expectedEmployeeId: a,
+      expectedStartsAt: shift.startsAt,
+      expectedEndsAt: shift.endsAt,
+      day: '2026-12-03',
+      employeeId: b,
+    }
+    await expect(moveShift(db, ctx, input)).rejects.toThrow('ngày nghỉ')
+    const viewer: AccessContext = { ...ctx, permissions: new Set(['hr_schedule_view']) }
+    await expect(moveShift(db, viewer, input)).rejects.toThrow(ForbiddenError)
+    expect((await listMonthShifts(db, ctx, '2026-12'))[0]).toMatchObject({ employeeId: a, startsAt: shift.startsAt })
+  })
+  it('quy tắc một ca mỗi ngày cũng áp dụng với nhân viên buồng phòng', async () => {
+    const employee = await saveEmployee(db, ctx, {
+      fullName: 'Buồng phòng',
+      group: 'housekeeping',
+      startDate: '2026-01-01',
+    })
+    await saveShift(db, ctx, {
+      employeeId: employee.id,
+      startsAt: '2026-12-01T08:00:00+07:00',
+      endsAt: '2026-12-01T12:00:00+07:00',
+    })
+    await expect(
+      saveShift(db, ctx, {
+        employeeId: employee.id,
+        startsAt: '2026-12-01T13:00:00+07:00',
+        endsAt: '2026-12-01T17:00:00+07:00',
+      }),
+    ).rejects.toThrow('một ca mỗi ngày')
   })
   it('chặn ca trùng qua đêm, cho phép tiếp giáp, chuyển người và xóa', async () => {
     const shift = await saveShift(db, ctx, {

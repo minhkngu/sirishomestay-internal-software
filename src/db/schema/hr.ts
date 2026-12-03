@@ -38,6 +38,24 @@ export const hrEmployees = pgTable(
   ],
 ).enableRLS()
 
+/** Mẫu ca dùng để điền sẵn giờ và xác định đơn giá theo nhân viên. */
+export const hrShiftTemplates = pgTable(
+  'hr_shift_templates',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    name: text('name').notNull(),
+    startTime: text('start_time').notNull(),
+    endTime: text('end_time').notNull(),
+    active: boolean('active').notNull().default(true),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check('hr_shift_template_start_check', sql`${t.startTime} ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'`),
+    check('hr_shift_template_end_check', sql`${t.endTime} ~ '^(([01][0-9]|2[0-3]):[0-5][0-9]|24:00)$'`),
+  ],
+).enableRLS()
+
 export const hrShifts = pgTable(
   'hr_shifts',
   {
@@ -45,6 +63,7 @@ export const hrShifts = pgTable(
     employeeId: uuid('employee_id')
       .notNull()
       .references(() => hrEmployees.id),
+    templateId: uuid('template_id').references(() => hrShiftTemplates.id),
     startsAt: timestamp('starts_at', { withTimezone: true }).notNull(),
     endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),
     note: text('note').notNull().default(''),
@@ -74,6 +93,7 @@ export const hrEmploymentTerms = pgTable(
       .references(() => hrEmployees.id),
     effectiveDate: date('effective_date').notNull(),
     hourlyRate: numeric('hourly_rate', { precision: 16, scale: 2 }),
+    shiftHourlyRates: jsonb('shift_hourly_rates').$type<Record<string, string>>().notNull().default({}),
     monthlySalary: numeric('monthly_salary', { precision: 16, scale: 2 }),
     overtimeRate: numeric('overtime_rate', { precision: 16, scale: 2 }),
     fixedAllowance: numeric('fixed_allowance', { precision: 16, scale: 2 }),

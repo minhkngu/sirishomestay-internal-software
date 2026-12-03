@@ -27,6 +27,13 @@ export function localDateTimeToIso(value: string): string {
   return new Date(midnight.getTime() + (Number(match[2]) * 60 + Number(match[3])) * 60000).toISOString()
 }
 
+/** Giờ 24:00 là kết thúc ngày, chỉ được chấp nhận tại mốc kết thúc. */
+export function localTimeToIso(day: string, time: string, allowEndOfDay = false): string {
+  if (time === '24:00' && allowEndOfDay) return localDateTimeToIso(`${addDays(day, 1)}T00:00`)
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw new RangeError('Nhập giờ theo dạng 00:00–23:59')
+  return localDateTimeToIso(`${day}T${time}`)
+}
+
 /** Ngược của `localDateTimeToIso`: giá trị cho ô datetime-local theo giờ Việt Nam. */
 export function isoToLocalDateTime(value: Date | string): string {
   return new Intl.DateTimeFormat('sv-SE', {

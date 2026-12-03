@@ -56,12 +56,25 @@ export function PayrollSourceCell({
       >
         {text}
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-64 gap-1.5 rounded-lg p-2 text-xs">
+      <PopoverContent align="end" className="w-72 gap-1.5 rounded-lg p-2 text-xs">
         <PopoverTitle className="sr-only">{title}</PopoverTitle>
         <ul className="max-h-48 space-y-1 overflow-y-auto">
           {lines.map((line, index) => (
             <li key={index} className="flex justify-between gap-3">
-              <span>{line.description}</span>
+              <span>
+                {line.description}
+                {line.kind === 'overtime' && (
+                  <span className="block text-muted-foreground">
+                    {line.minutes != null
+                      ? `${Math.floor(line.minutes / 60)} giờ${line.minutes % 60 ? ` ${line.minutes % 60} phút` : ''}`
+                      : 'Chưa có thời lượng'}
+                    {' · '}
+                    {line.hourlyRate != null
+                      ? `${line.hourlyRateApproximate ? '≈ ' : ''}${Number(line.hourlyRate).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} ₫/giờ`
+                      : 'Chưa có đơn giá'}
+                  </span>
+                )}
+              </span>
               <span className="shrink-0 tabular-nums">{signedMoney(line.amount)}</span>
             </li>
           ))}

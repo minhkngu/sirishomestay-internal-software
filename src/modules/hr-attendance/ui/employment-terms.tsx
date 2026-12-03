@@ -23,11 +23,13 @@ export function EmploymentTermsPanel({
   group,
   terms,
   canEdit,
+  shiftTemplates = [],
 }: {
   employeeId: string
   group: string
   terms: EmploymentTerms[]
   canEdit: boolean
+  shiftTemplates?: { id: string; name: string; startTime: string; endTime: string; active: boolean }[]
 }) {
   const [editing, setEditing] = useState(false)
   const [open, setOpen] = useState(false),
@@ -93,7 +95,6 @@ export function EmploymentTermsPanel({
               {(
                 [
                   ['Lương tháng', term.monthlySalary],
-                  ['Đơn giá tăng ca/giờ', term.overtimeRate],
                   ['Phụ cấp cố định', term.fixedAllowance],
                 ] as const
               ).map(([label, value]) => (
@@ -134,7 +135,13 @@ export function EmploymentTermsPanel({
       {open && (
         <FormDialog title={editing ? 'Sửa mức lương' : 'Thêm mức lương'} open onOpenChange={setOpen} size="md">
           <div className="space-y-3">
-            <TermsFields group={group} values={values} onChange={setValues} dateLocked={editing} />
+            <TermsFields
+              group={group}
+              values={values}
+              onChange={setValues}
+              dateLocked={editing}
+              shiftTemplates={shiftTemplates}
+            />
             {error && <p className="text-destructive">{error}</p>}
             <Button disabled={pending} onClick={save}>
               Lưu

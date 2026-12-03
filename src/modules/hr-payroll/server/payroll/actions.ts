@@ -11,6 +11,7 @@ export async function finalizePayrollAction(month: string) {
   return toActionResult(async () => {
     const result = await finalizePayroll(db, ctx, month)
     revalidatePath('/hr/payroll')
+    revalidatePath('/hr/leaves')
     revalidatePath('/my-payroll')
     return { month: result.month, version: result.version }
   })
@@ -20,6 +21,7 @@ export async function reopenPayrollAction(input: unknown) {
   return toActionResult(async () => {
     await reopenPayroll(db, ctx, input)
     revalidatePath('/hr/payroll')
+    revalidatePath('/hr/leaves')
     revalidatePath('/my-payroll')
     return null
   })

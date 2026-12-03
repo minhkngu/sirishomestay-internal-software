@@ -12,7 +12,16 @@ import {
   saveAttendance,
   saveEmploymentTerms,
   saveHoliday,
+  saveMonthlyTimesheet,
 } from './service'
+
+export async function saveMonthlyTimesheetAction(input: unknown) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    await saveMonthlyTimesheet(db, ctx, input)
+    for (const path of ['/hr/timesheet', '/my-schedule', '/my-attendance', '/hr/payroll']) revalidatePath(path)
+  })
+}
 
 export async function saveTermsAction(input: unknown) {
   const ctx = await getAccessContext()
@@ -20,6 +29,7 @@ export async function saveTermsAction(input: unknown) {
     const result = await saveEmploymentTerms(db, ctx, input)
     revalidatePath(`/hr/${result.employeeId}`)
     revalidatePath('/hr/payroll')
+    revalidatePath('/hr/leaves')
     return result
   })
 }

@@ -28,6 +28,15 @@ export const termsSchema = z.object({
   employeeId: z.string().uuid(),
   effectiveDate: z.iso.date(),
   hourlyRate: amount,
+  shiftHourlyRates: z
+    .record(
+      z.string().uuid(),
+      z
+        .string()
+        .regex(/^\d+(\.\d{1,2})?$/)
+        .refine((value) => Number(value) <= MAX_MONEY, 'Số tiền vượt giới hạn'),
+    )
+    .default({}),
   monthlySalary: amount,
   overtimeRate: amount,
   fixedAllowance: amount,

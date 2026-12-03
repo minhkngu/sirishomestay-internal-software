@@ -7,6 +7,7 @@ type Day = { start: string; end: string; breakMinutes: number; breakStart?: stri
 export type TermsValues = {
   effectiveDate: string
   hourlyRate: string
+  shiftHourlyRates: Record<string, string>
   monthlySalary: string
   overtimeRate: string
   fixedAllowance: string
@@ -22,6 +23,7 @@ const WORKDAY: Day = { start: '08:00', end: '17:00', breakMinutes: 60, breakStar
 export const emptyTerms = (): TermsValues => ({
   effectiveDate: '',
   hourlyRate: '',
+  shiftHourlyRates: {},
   monthlySalary: '',
   overtimeRate: '',
   fixedAllowance: '',
@@ -33,6 +35,7 @@ export const emptyTerms = (): TermsValues => ({
 export const toTermsValues = (term: EmploymentTerms): TermsValues => ({
   effectiveDate: term.effectiveDate,
   hourlyRate: term.hourlyRate ?? '',
+  shiftHourlyRates: term.shiftHourlyRates ?? {},
   monthlySalary: term.monthlySalary ?? '',
   overtimeRate: term.overtimeRate ?? '',
   fixedAllowance: term.fixedAllowance ?? '',
@@ -47,6 +50,7 @@ export const termsInput = (employeeId: string, group: string, values: TermsValue
   employeeId,
   effectiveDate: values.effectiveDate,
   hourlyRate: values.hourlyRate || null,
+  shiftHourlyRates: Object.fromEntries(Object.entries(values.shiftHourlyRates).filter(([, value]) => value !== '')),
   monthlySalary: values.monthlySalary || null,
   overtimeRate: values.overtimeRate || null,
   fixedAllowance: values.fixedAllowance || null,
@@ -117,6 +121,7 @@ export function TermsFields({
   onChange,
   dateLocked,
   hideSchedule = false,
+  shiftTemplates = [],
 }: {
   group: string
   values: TermsValues
@@ -125,6 +130,7 @@ export function TermsFields({
   dateLocked: boolean
   /** Popup rộng tự đặt `ScheduleFields` ở hàng riêng. */
   hideSchedule?: boolean
+  shiftTemplates?: { id: string; name: string; startTime: string; endTime: string; active: boolean }[]
 }) {
   const set = (patch: Partial<TermsValues>) => onChange({ ...values, ...patch })
   return (
@@ -140,15 +146,42 @@ export function TermsFields({
         />
       </div>
       {group === 'customer_service' ? (
-        <div>
-          <Label htmlFor="terms-hourly">Đơn giá giờ (đồng)</Label>
-          <Input
-            id="terms-hourly"
-            type="number"
-            min="0"
-            value={values.hourlyRate}
-            onChange={(e) => set({ hourlyRate: e.target.value })}
-          />
+        <div className="space-y-3">
+          <div>
+            <Label htmlFor="terms-hourly">Đơn giá giờ mặc định (đồng)</Label>
+            <Input
+              id="terms-hourly"
+              type="number"
+              min="0"
+              value={values.hourlyRate}
+              onChange={(e) => set({ hourlyRate: e.target.value })}
+            />
+          </div>
+          {shiftTemplates
+            .filter((template) => template.active || values.shiftHourlyRates[template.id] !== undefined)
+            .map((template) => (
+              <div key={template.id}>
+                <Label htmlFor={`terms-shift-${template.id}`}>
+                  {template.name} · {template.startTime}–{template.endTime}
+                  {!template.active && ' (ngừng sử dụng)'}
+                </Label>
+                <Input
+                  id={`terms-shift-${template.id}`}
+                  type="number"
+                  min="0"
+                  placeholder="Dùng đơn giá mặc định"
+                  value={values.shiftHourlyRates[template.id] ?? ''}
+                  onChange={(e) =>
+                    set({ shiftHourlyRates: { ...values.shiftHourlyRates, [template.id]: e.target.value } })
+                  }
+                />
+              </div>
+            ))}
+          {shiftTemplates.length > 0 && (
+            <p className="text-xs text-muted-foreground">
+              Để trống để dùng đơn giá giờ mặc định. Lương ca tính theo giờ làm thực tế.
+            </p>
+          )}
         </div>
       ) : (
         <>
@@ -162,15 +195,9 @@ export function TermsFields({
               onChange={(e) => set({ monthlySalary: e.target.value })}
             />
           </div>
-          <div>
-            <Label>Đơn giá tăng ca/giờ</Label>
-            <Input
-              type="number"
-              min="0"
-              value={values.overtimeRate}
-              onChange={(e) => set({ overtimeRate: e.target.value })}
-            />
-          </div>
+          <p className="text-sm text-muted-foreground">
+            Đơn giá tăng ca được tính từ lương và giờ làm chuẩn của từng tháng.
+          </p>
           <div>
             <Label>Phụ cấp cố định</Label>
             <Input

@@ -8,7 +8,7 @@ import { formatDateVN } from '@/domain/dates'
 import { getPaidSegments } from '@/domain/hr-attendance'
 import { attendanceLabel } from '@/domain/hr-labels'
 import type { EmployeeOption } from '@/modules/hr'
-import type { ShiftView } from '@/modules/hr-schedule'
+import type { ShiftTemplateOption, ShiftView } from '@/modules/hr-schedule'
 import { deleteShiftAction } from '@/modules/hr-schedule/actions'
 import { ShiftForm } from '@/modules/hr-schedule/ui'
 import { deleteAttendanceAction } from '../actions'
@@ -53,6 +53,7 @@ export function describeRecord(record: AttendanceRecord, group: string): string 
 export function DayDialog({
   employee,
   shiftEmployees,
+  shiftTemplates,
   cell,
   shifts,
   records,
@@ -63,6 +64,7 @@ export function DayDialog({
   employee: EmployeeOption
   /** Người có thể nhận ca khi sửa ca. */
   shiftEmployees: EmployeeOption[]
+  shiftTemplates: ShiftTemplateOption[]
   cell: TimesheetCell
   shifts: ShiftView[]
   records: AttendanceRecord[] | null
@@ -83,7 +85,7 @@ export function DayDialog({
   // Ca chấm dở đã có bản ghi: phải sửa bản ghi đó, không tạo thêm.
   const unfinished = dayRecords.find((r) => pendingShift && r.shiftId === pendingShift.id)
   const outside = cell.status === 'outside'
-  const canAddShift = canEditSchedule && isShiftBased && !outside
+  const canAddShift = canEditSchedule && isShiftBased && !outside && dayShifts.length === 0
   const isEmpty = dayShifts.length === 0 && dayRecords.length === 0 && !cell.leave
   const primary =
     cell.status === 'missing' ? 'work' : isEmpty ? (isShiftBased && canAddShift ? 'shift' : 'leave') : 'work'
@@ -135,6 +137,7 @@ export function DayDialog({
               shift={view.shift}
               day={day}
               employees={view.shift ? shiftEmployees : [employee]}
+              templates={shiftTemplates}
               onDone={back}
             />
           ) : (
@@ -144,6 +147,7 @@ export function DayDialog({
               shifts={shifts}
               record={view.record}
               preset={view.preset}
+              hideLeaveOptions={isShiftBased}
               onDone={back}
             />
           )}
@@ -192,7 +196,7 @@ export function DayDialog({
             </p>
           )}
           <div className="flex flex-wrap gap-2">
-            {canEditAttendance && !outside && (
+            {canEditAttendance && !outside && !isShiftBased && (
               <Button
                 variant={variant('leave')}
                 onClick={() =>

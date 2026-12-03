@@ -19,6 +19,7 @@ type Props = {
   terms: EmploymentTerms[]
   /** Mức đang áp dụng, chọn sẵn khi mở; để trống khi chưa có mức nào. */
   currentTermId?: string
+  shiftTemplates?: { id: string; name: string; startTime: string; endTime: string; active: boolean }[]
 }
 
 /** Sửa toàn bộ trong một popup: hồ sơ và mức lương, một nút Lưu. */
@@ -37,7 +38,13 @@ export function EmployeeEdit(props: Props) {
   return <EditForm {...props} employee={employee} />
 }
 
-function EditForm({ employeeId, terms, currentTermId, employee }: Props & { employee: EmployeeDetail }) {
+function EditForm({
+  employeeId,
+  terms,
+  currentTermId,
+  employee,
+  shiftTemplates,
+}: Props & { employee: EmployeeDetail }) {
   const fields = useEmployeeFields(employee)
   const initial = (id: string): TermsValues => {
     const term = terms.find((item) => item.id === id)
@@ -143,6 +150,7 @@ function EditForm({ employeeId, terms, currentTermId, employee }: Props & { empl
               onChange={setValues}
               dateLocked={!!selected}
               hideSchedule
+              shiftTemplates={shiftTemplates}
             />
           )}
         </section>

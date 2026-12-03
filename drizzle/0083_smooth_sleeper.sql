@@ -1,0 +1,3 @@
+ALTER TABLE "hr_employment_terms" ADD COLUMN "shift_hourly_rates" jsonb DEFAULT '{}'::jsonb NOT NULL;--> statement-breakpoint
+ALTER TABLE "hr_shifts" ADD COLUMN "template_id" uuid;--> statement-breakpoint
+ALTER TABLE "hr_shifts" ADD CONSTRAINT "hr_shifts_template_id_hr_shift_templates_id_fk" FOREIGN KEY ("template_id") REFERENCES "public"."hr_shift_templates"("id") ON DELETE no action ON UPDATE no action;

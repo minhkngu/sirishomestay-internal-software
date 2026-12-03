@@ -6,6 +6,7 @@ export const shiftSchema = z
   .object({
     id: z.string().uuid().optional(),
     employeeId: z.string().uuid(),
+    templateId: z.string().uuid().nullable().optional(),
     startsAt: minuteDateTime,
     endsAt: minuteDateTime,
     note: z.string().trim().max(2000).default(''),
@@ -15,3 +16,11 @@ export const shiftSchema = z
     message: 'Giờ kết thúc phải sau giờ bắt đầu',
   })
 export const daySchema = z.iso.date()
+export const moveShiftSchema = z.object({
+  id: z.string().uuid(),
+  employeeId: z.string().uuid(),
+  day: daySchema,
+  expectedEmployeeId: z.string().uuid(),
+  expectedStartsAt: minuteDateTime,
+  expectedEndsAt: minuteDateTime,
+})

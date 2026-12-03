@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, gte, isNull, lt, ne, or } from 'drizzle-orm'
+import { and, asc, eq, gt, gte, inArray, isNull, lt, ne, or } from 'drizzle-orm'
 import { hrAdjustments, hrAttendance, hrEmployees, hrEmploymentTerms, hrHolidays, hrShifts } from '@/db'
 import type { DB } from '@/db/client'
 import { assertCan, assertCanView, canView, ForbiddenError, NotFoundError, type AccessContext } from '@/domain/access'
@@ -7,14 +7,154 @@ import { ValidationError } from '@/domain/errors'
 import { parseInput } from '@/lib/zod-errors'
 import { recordAudit } from '@/modules/platform'
 import { dayBounds } from '@/domain/hr-schedule'
+import { attendanceLabel } from '@/domain/hr-labels'
 import { lockPayroll } from '@/modules/hr-core'
 import { getMyEmployeeId } from '@/modules/hr'
 import { saveShift, type ShiftView } from '@/modules/hr-schedule'
 import { attendanceSchema, generateSchema, holidaySchema, termsSchema } from './schemas'
+import { z } from 'zod'
 
 export type EmploymentTerms = typeof hrEmploymentTerms.$inferSelect
 export type Holiday = typeof hrHolidays.$inferSelect
 export type AttendanceRecord = typeof hrAttendance.$inferSelect
+
+const monthlyEntrySchema = z.object({
+  employeeId: z.string().uuid(),
+  month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+  days: z
+    .array(
+      z.object({
+        day: z.iso.date(),
+        expectedShift: z
+          .object({
+            id: z.string().uuid(),
+            startsAt: z.string(),
+            endsAt: z.string(),
+            note: z.string(),
+            templateId: z.string().uuid().nullable().optional(),
+          })
+          .nullable(),
+        expectedAttendance: z.object({ id: z.string().uuid(), updatedAt: z.string() }).nullable(),
+        shift: z
+          .object({ startsAt: z.string(), endsAt: z.string(), templateId: z.string().uuid().nullable().optional() })
+          .nullable(),
+        attendance: z.object({ actualStart: z.string().nullable(), actualEnd: z.string().nullable() }).nullable(),
+      }),
+    )
+    .min(1)
+    .max(31),
+})
+
+/** Ghi nhiều ngày trong cùng giao dịch, dùng lại các kiểm tra của từng service. */
+export async function saveMonthlyTimesheet(db: DB, ctx: AccessContext, input: unknown): Promise<void> {
+  const data = parseInput(monthlyEntrySchema, input)
+  if (data.days.some((entry) => entry.shift)) assertCan(ctx, 'hr_schedule')
+  if (data.days.some((entry) => entry.attendance)) assertCan(ctx, 'hr_attendance')
+  if (
+    new Set(data.days.map((entry) => entry.day)).size !== data.days.length ||
+    data.days.some((entry) => !entry.day.startsWith(data.month))
+  )
+    throw new ValidationError('Ngày không thuộc tháng hoặc bị lặp')
+  await db.transaction(async (tx) => {
+    await lockPayroll(tx)
+    const [employee] = await tx.select().from(hrEmployees).where(eq(hrEmployees.id, data.employeeId)).for('update')
+    if (!employee || employee.group !== 'customer_service')
+      throw new ValidationError('Chọn nhân viên chăm sóc khách hàng')
+    for (const entry of data.days) {
+      try {
+        const [start, end] = dayBounds(entry.day)
+        const shifts = await tx
+          .select()
+          .from(hrShifts)
+          .where(
+            and(
+              eq(hrShifts.employeeId, data.employeeId),
+              isNull(hrShifts.deletedAt),
+              gte(hrShifts.startsAt, start),
+              lt(hrShifts.startsAt, end),
+            ),
+          )
+        if (shifts.length > 1) throw new ValidationError('Ngày có nhiều ca; hãy điều chỉnh từng ca trước')
+        const current = shifts[0]
+        const leave = await tx
+          .select({ id: hrAttendance.id })
+          .from(hrAttendance)
+          .where(
+            and(
+              eq(hrAttendance.employeeId, data.employeeId),
+              eq(hrAttendance.day, entry.day),
+              inArray(hrAttendance.kind, ['paid_leave', 'unpaid_leave']),
+            ),
+          )
+        if (leave.length) throw new ValidationError('Ngày này đã ghi nghỉ; hãy sửa tại Ngày nghỉ')
+        const expected = entry.expectedShift
+        if (
+          (current?.id ?? null) !== (expected?.id ?? null) ||
+          (current &&
+            expected &&
+            (current.startsAt.toISOString() !== expected.startsAt ||
+              current.endsAt.toISOString() !== expected.endsAt ||
+              current.note !== expected.note ||
+              (expected.templateId !== undefined && current.templateId !== expected.templateId)))
+        )
+          throw new ValidationError('Lịch đã thay đổi, hãy tải lại trang')
+        let shiftId = current?.id
+        if (entry.shift) {
+          assertCan(ctx, 'hr_schedule')
+          const proposedStart = new Date(entry.shift.startsAt)
+          if (!Number.isFinite(proposedStart.getTime()) || proposedStart < start || proposedStart >= end)
+            throw new ValidationError('Giờ bắt đầu phải thuộc ngày đã chọn')
+          const saved = await saveShift(tx as unknown as DB, ctx, {
+            id: shiftId,
+            employeeId: data.employeeId,
+            ...entry.shift,
+            note: current?.note ?? '',
+          })
+          shiftId = saved.id
+        }
+        if (entry.attendance) {
+          assertCan(ctx, 'hr_attendance')
+          if (!shiftId) throw new ValidationError('Cần có ca dự kiến trước khi ghi công')
+          const existing = await tx
+            .select()
+            .from(hrAttendance)
+            .where(
+              and(
+                eq(hrAttendance.employeeId, data.employeeId),
+                eq(hrAttendance.day, entry.day),
+                eq(hrAttendance.shiftId, shiftId),
+              ),
+            )
+          if (
+            existing.length > 1 ||
+            (existing[0]?.id ?? null) !== (entry.expectedAttendance?.id ?? null) ||
+            (existing[0] &&
+              entry.expectedAttendance &&
+              existing[0].updatedAt.toISOString() !== entry.expectedAttendance.updatedAt)
+          )
+            throw new ValidationError('Chấm công đã thay đổi, hãy tải lại trang')
+          const before = existing[0]
+          if (before && before.kind !== 'shift')
+            throw new ValidationError('Ngày này đã ghi nghỉ; hãy sửa tại Ngày nghỉ')
+          await saveAttendance(tx as unknown as DB, ctx, {
+            id: before?.id,
+            employeeId: data.employeeId,
+            day: entry.day,
+            shiftId,
+            kind: 'shift',
+            actualStart: entry.attendance.actualStart,
+            actualEnd: entry.attendance.actualEnd,
+            unpaidBreaks: before?.unpaidBreaks ?? [],
+            note: before?.note ?? '',
+          })
+        }
+      } catch (error) {
+        if (error instanceof ValidationError) throw new ValidationError(`${entry.day}: ${error.message}`)
+        throw error
+      }
+    }
+  })
+}
 export function resolveTerms(versions: EmploymentTerms[], day: string): EmploymentTerms | undefined {
   return versions
     .filter((v) => v.effectiveDate <= day)
@@ -264,7 +404,12 @@ export async function saveAttendance(db: DB, ctx: AccessContext, input: unknown)
     await lockPayroll(tx, months[0], months[months.length - 1])
     if (actualFrom && actualTo) {
       const [clash] = await tx
-        .select({ id: hrAttendance.id })
+        .select({
+          id: hrAttendance.id,
+          kind: hrAttendance.kind,
+          actualStart: hrAttendance.actualStart,
+          actualEnd: hrAttendance.actualEnd,
+        })
         .from(hrAttendance)
         .where(
           and(
@@ -275,7 +420,23 @@ export async function saveAttendance(db: DB, ctx: AccessContext, input: unknown)
           ),
         )
         .limit(1)
-      if (clash) throw new ValidationError('Giờ thực tế trùng với bản ghi công khác')
+      if (clash && clash.actualStart && clash.actualEnd) {
+        const format = (date: Date) =>
+          new Intl.DateTimeFormat('en-GB', {
+            timeZone: VN_TIME_ZONE,
+            day: '2-digit',
+            month: '2-digit',
+            year: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit',
+            hourCycle: 'h23',
+          })
+            .format(date)
+            .replace(', ', ' ')
+        throw new ValidationError(
+          `Giờ thực tế trùng với ${attendanceLabel(clash, employee.group)} ${format(clash.actualStart)} – ${format(clash.actualEnd)}. Hãy kiểm tra bản ghi đó.`,
+        )
+      }
     }
     const leaveKinds = ['unpaid_leave', 'paid_leave']
     const workKinds = ['shift', 'variance', 'overtime', 'holiday_work']
@@ -441,6 +602,7 @@ export async function generateHousekeepingShifts(db: DB, ctx: AccessContext, inp
       }
       const startsAt = new Date(start.getTime() + minutes(entry.start)),
         endsAt = new Date(end.getTime() + minutes(entry.end))
+      const [dayStart, dayEnd] = dayBounds(day)
       const [existing] = await tx
         .select({ id: hrShifts.id })
         .from(hrShifts)
@@ -448,8 +610,10 @@ export async function generateHousekeepingShifts(db: DB, ctx: AccessContext, inp
           and(
             eq(hrShifts.employeeId, employeeId),
             isNull(hrShifts.deletedAt),
-            lt(hrShifts.startsAt, endsAt),
-            gt(hrShifts.endsAt, startsAt),
+            or(
+              and(gte(hrShifts.startsAt, dayStart), lt(hrShifts.startsAt, dayEnd)),
+              and(lt(hrShifts.startsAt, endsAt), gt(hrShifts.endsAt, startsAt)),
+            ),
           ),
         )
         .limit(1)

@@ -50,6 +50,9 @@ export type TimesheetRow = {
   totals: {
     shiftCount: number
     paidMinutes: number
+    workedMinutes: number
+    lateDays: number
+    earlyDays: number
     leaveDays: number
     overtimeMinutes: number
     missingCount: number
@@ -151,9 +154,6 @@ export function buildTimesheet(input: TimesheetInput): Timesheet {
             .sort((a, b) => millis(a.startsAt) - millis(b.startsAt))
         : []
       const leaveDays = new Set(input.leaves.filter((v) => v.employeeId === employee.id).map((v) => v.day))
-      const versions = input.workWeekdays
-        .filter((v) => v.employeeId === employee.id)
-        .sort((a, b) => b.effectiveDate.localeCompare(a.effectiveDate))
       let missingCount = 0
 
       const cells = days.map((day): TimesheetCell => {
@@ -209,17 +209,7 @@ export function buildTimesheet(input: TimesheetInput): Timesheet {
         }
 
         if (!isShiftBased) {
-          const weekday = new Date(`${day}T00:00:00Z`).getUTCDay()
-          const scheduled = versions.find((v) => v.effectiveDate <= day)?.weekdays.includes(weekday)
-          cell.status = leave
-            ? 'leave'
-            : hasWork
-              ? 'recorded'
-              : !scheduled
-                ? 'off'
-                : day <= today
-                  ? 'default'
-                  : 'planned'
+          cell.status = leave ? 'leave' : hasWork ? 'recorded' : 'default'
           return cell
         }
 
@@ -248,6 +238,33 @@ export function buildTimesheet(input: TimesheetInput): Timesheet {
         totals: {
           shiftCount: sum(cells.map((c) => c.shifts.length)),
           paidMinutes: isShiftBased ? paidMinutesInMonth(records, month) : 0,
+          workedMinutes: isShiftBased
+            ? sum(records.filter((r) => r.kind === 'shift' && r.day.startsWith(month)).map(workedMinutes))
+            : 0,
+          lateDays: new Set(
+            records
+              .filter(
+                (r) =>
+                  r.kind === 'shift' &&
+                  r.day.startsWith(month) &&
+                  r.plannedStart &&
+                  r.actualStart &&
+                  millis(r.actualStart) > millis(r.plannedStart),
+              )
+              .map((r) => r.day),
+          ).size,
+          earlyDays: new Set(
+            records
+              .filter(
+                (r) =>
+                  r.kind === 'shift' &&
+                  r.day.startsWith(month) &&
+                  r.plannedEnd &&
+                  r.actualEnd &&
+                  millis(r.actualEnd) < millis(r.plannedEnd),
+              )
+              .map((r) => r.day),
+          ).size,
           leaveDays: cells.filter((c) => c.leave).length,
           overtimeMinutes: sum(cells.map((c) => c.overtimeMinutes)),
           missingCount,

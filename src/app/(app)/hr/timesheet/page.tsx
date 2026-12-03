@@ -5,7 +5,7 @@ import { todayVN } from '@/domain/dates'
 import { listEmployeeOptions } from '@/modules/hr'
 import { listAttendanceMonth, listScheduleLeaves, listWorkWeekdays } from '@/modules/hr-attendance'
 import { TimesheetBoard } from '@/modules/hr-attendance/ui'
-import { listAttendanceMonthShifts, listMonthShifts } from '@/modules/hr-schedule'
+import { listAttendanceMonthShifts, listMonthShifts, listShiftTemplateOptions } from '@/modules/hr-schedule'
 import { getAccessContext } from '@/modules/platform'
 
 export default async function TimesheetPage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
@@ -16,12 +16,13 @@ export default async function TimesheetPage({ searchParams }: { searchParams: Pr
   const today = todayVN()
   const month = params.month && /^\d{4}-(0[1-9]|1[0-2])$/.test(params.month) ? params.month : today.slice(0, 7)
   // Người không có quyền công không gọi truy vấn công: chỉ biết ai nghỉ, không biết loại hay giờ.
-  const [employees, shifts, records, leaves, workWeekdays] = await Promise.all([
+  const [employees, shifts, records, leaves, workWeekdays, shiftTemplates] = await Promise.all([
     listEmployeeOptions(db, ctx, canAttendance ? 'hr_attendance' : 'hr_schedule'),
     canAttendance ? listAttendanceMonthShifts(db, ctx, month) : listMonthShifts(db, ctx, month),
     canAttendance ? listAttendanceMonth(db, ctx, month) : null,
     canAttendance ? [] : listScheduleLeaves(db, ctx, month),
     listWorkWeekdays(db, ctx, month),
+    canView(ctx, 'hr_schedule') ? listShiftTemplateOptions(db, ctx) : [],
   ])
   return (
     <TimesheetBoard
@@ -33,6 +34,7 @@ export default async function TimesheetPage({ searchParams }: { searchParams: Pr
       records={records}
       leaves={leaves.map(({ employeeId, day }) => ({ employeeId, day }))}
       workWeekdays={workWeekdays}
+      shiftTemplates={shiftTemplates}
       canEditSchedule={can(ctx, 'hr_schedule')}
       canEditAttendance={can(ctx, 'hr_attendance')}
       canAddEmployees={can(ctx, 'hr')}

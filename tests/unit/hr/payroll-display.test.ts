@@ -65,6 +65,62 @@ describe('dữ liệu hiển thị bảng lương', () => {
     expect(JSON.stringify(display)).not.toContain('secret-shift')
   })
 
+  it('lấy đơn giá tăng ca từ phiên bản mức lương đã chụp trong kỳ cũ', () => {
+    const line = {
+      kind: 'overtime',
+      amount: 60000,
+      description: 'Tăng ca 2026-12-02',
+      minutes: 90,
+      effectiveDate: '2026-01-01',
+    }
+    const display = toPayrollDisplay({
+      month: '2026-12',
+      total: 60000,
+      missing: [],
+      employees: [
+        {
+          employeeId: 'a',
+          fullName: 'An',
+          lines: [line],
+          gross: 60000,
+          payable: 60000,
+          advanceRecoveries: [],
+          missing: [],
+        },
+      ],
+      evidence: {
+        month: '2026-12',
+        terms: [
+          {
+            employeeId: 'a',
+            effectiveDate: '2026-01-01',
+            hourlyRate: '40000',
+            monthlySalary: null,
+            overtimeRate: null,
+            fixedAllowance: null,
+            weeklySchedule: null,
+          },
+          {
+            employeeId: 'a',
+            effectiveDate: '2026-12-03',
+            hourlyRate: '50000',
+            monthlySalary: null,
+            overtimeRate: null,
+            fixedAllowance: null,
+            weeklySchedule: null,
+          },
+        ],
+        shifts: [],
+        attendance: [],
+        holidays: [],
+        adjustments: [],
+        advances: [],
+      },
+    })
+    expect(display.payroll.employees[0].lines[0]).toMatchObject({ hourlyRate: '40000', minutes: 90 })
+    expect(display.payroll).not.toHaveProperty('evidence')
+  })
+
   it('đổi mã ca thành ngày và đổi định dạng ngày trong câu', () => {
     const id = '11111111-1111-4111-8111-111111111111'
     const display = toPayrollDisplay({

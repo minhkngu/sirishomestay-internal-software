@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { attendanceLabel, NOTICE_OPTIONS } from '@/domain/hr-labels'
-import { isoToLocalDateTime, localDateTimeToIso } from '@/domain/hr-schedule'
+import { isoToLocalDateTime, localTimeToIso } from '@/domain/hr-schedule'
 import type { EmployeeOption } from '@/modules/hr'
 import type { ShiftView } from '@/modules/hr-schedule'
 import { saveAttendanceAction } from '../actions'
@@ -16,6 +16,43 @@ import type { AttendanceRecord } from '../index'
 const local = (value: Date | string | null | undefined) => (value ? isoToLocalDateTime(value) : '')
 const isLeaveKind = (kind: string) => kind === 'paid_leave' || kind === 'unpaid_leave'
 
+function DateTime24({
+  id,
+  label,
+  day,
+  value,
+  onChange,
+}: {
+  id: string
+  label: string
+  day: string
+  value: string
+  onChange: (value: string) => void
+}) {
+  const [date, time] = value.split('T')
+  return (
+    <div>
+      <Label htmlFor={id}>{label}</Label>
+      <div className="flex gap-2">
+        <Input
+          aria-label={`Ngày ${label.toLowerCase()}`}
+          type="date"
+          value={date || ''}
+          onChange={(e) => onChange(e.target.value ? `${e.target.value}T${time || ''}` : '')}
+        />
+        <Input
+          id={id}
+          type="text"
+          placeholder="HH:mm"
+          maxLength={5}
+          value={time || ''}
+          onChange={(e) => onChange(e.target.value ? `${date || day}T${e.target.value}` : '')}
+        />
+      </div>
+    </div>
+  )
+}
+
 /** Biểu mẫu ghi hoặc sửa một bản ghi công của một người trong một ngày. */
 export function AttendanceForm({
   employee,
@@ -23,6 +60,9 @@ export function AttendanceForm({
   shifts,
   record,
   preset,
+  leaveOnly = false,
+  hideLeaveOptions = false,
+  saveDisabled = false,
   onDone,
 }: {
   employee: EmployeeOption
@@ -30,16 +70,22 @@ export function AttendanceForm({
   shifts: ShiftView[]
   record?: AttendanceRecord
   preset?: { kind?: string; shiftId?: string }
+  leaveOnly?: boolean
+  hideLeaveOptions?: boolean
+  saveDisabled?: boolean
   onDone: () => void
 }) {
   const isHousekeeping = employee.group === 'housekeeping'
+  const isCustomerService = employee.group === 'customer_service'
   const dayShifts = shifts.filter((s) => s.employeeId === employee.id && dayVN(s.startsAt) === day)
   const initialKind = record?.kind ?? preset?.kind ?? (isHousekeeping ? 'unpaid_leave' : 'shift')
   const initialShiftId = record ? (record.shiftId ?? '') : (preset?.shiftId ?? '')
   const initialShift = record || isLeaveKind(initialKind) ? undefined : dayShifts.find((s) => s.id === initialShiftId)
 
   const [kind, setKind] = useState(initialKind)
-  const [shiftId, setShiftId] = useState(initialShiftId)
+  const [shiftSelection, setShiftSelection] = useState({ id: initialShiftId, employeeId: employee.id, day })
+  const shiftId = shiftSelection.employeeId === employee.id && shiftSelection.day === day ? shiftSelection.id : ''
+  const setShiftId = (id: string) => setShiftSelection({ id, employeeId: employee.id, day })
   const [start, setStart] = useState(local(record ? record.actualStart : initialShift?.startsAt))
   const [end, setEnd] = useState(local(record ? record.actualEnd : initialShift?.endsAt))
   const [breakStart, setBreakStart] = useState(local(record?.unpaidBreaks[0]?.start))
@@ -70,19 +116,42 @@ export function AttendanceForm({
   }
   const submit = () =>
     transition(async () => {
-      const time = (value: string) => (value ? localDateTimeToIso(value) : null)
+      let resolvedShiftId = shiftId
+      if (leaveOnly && !record && isCustomerService && isLeave) {
+        if (dayShifts.length !== 1) {
+          setError(
+            dayShifts.length === 0
+              ? 'Chưa có ca làm trong ngày này. Hãy phân ca trước khi ghi nghỉ.'
+              : 'Ngày này có nhiều ca; hãy điều chỉnh lịch còn một ca trước khi ghi nghỉ.',
+          )
+          return
+        }
+        resolvedShiftId = dayShifts[0].id
+      }
+      const time = (value: string, isEnd = false) =>
+        value ? localTimeToIso(value.slice(0, 10), value.slice(11), isEnd) : null
+      let actualStart: string | null, actualEnd: string | null, breakFrom: string | null, breakTo: string | null
+      try {
+        actualStart = time(start)
+        actualEnd = time(end, true)
+        breakFrom = time(breakStart)
+        breakTo = time(breakEnd, true)
+      } catch {
+        setError('Nhập ngày và giờ theo dạng 00:00–23:59; giờ kết thúc có thể là 24:00')
+        return
+      }
       const result = await saveAttendanceAction({
         id: record?.id,
         employeeId: employee.id,
-        shiftId: shiftId || null,
+        shiftId: resolvedShiftId || null,
         day,
         kind,
-        noNotice: kind === 'unpaid_leave' && noNotice,
+        noNotice: kind === 'unpaid_leave' && (isCustomerService && !record ? true : noNotice),
         paidMinutes: paidMinutes ? Number(paidMinutes) : null,
-        actualStart: time(start),
-        actualEnd: time(end),
+        actualStart,
+        actualEnd,
         unpaidBreaks: [
-          ...(breakStart && breakEnd ? [{ start: time(breakStart), end: time(breakEnd) }] : []),
+          ...(breakFrom && breakTo ? [{ start: breakFrom, end: breakTo }] : []),
           ...(record?.unpaidBreaks.slice(1) ?? []),
         ],
         note,
@@ -97,23 +166,27 @@ export function AttendanceForm({
 
   const kinds = ['shift', 'unpaid_leave', 'paid_leave', 'overtime', 'holiday_work', 'variance'].filter(
     (value) =>
+      (!leaveOnly || isLeaveKind(value)) &&
+      (!hideLeaveOptions || !isLeaveKind(value) || value === kind) &&
       (value !== 'shift' || !isHousekeeping || kind === 'shift') &&
-      (value !== 'paid_leave' || !isHousekeeping || kind === 'paid_leave'),
+      (value !== 'paid_leave' || (!isHousekeeping && (!isCustomerService || !!record)) || kind === 'paid_leave'),
   )
   return (
     <div className="space-y-3">
-      <div>
-        <Label htmlFor="attendance-kind">Loại công</Label>
-        <OptionSelect
-          id="attendance-kind"
-          ariaLabel="Loại công"
-          disabled={!!record}
-          value={kind}
-          onValueChange={changeKind}
-          options={kinds.map((value) => ({ value, label: attendanceLabel({ kind: value }, employee.group) }))}
-        />
-      </div>
-      {(!isHousekeeping || !!record?.shiftId) && (
+      {!leaveOnly && (
+        <div>
+          <Label htmlFor="attendance-kind">Loại công</Label>
+          <OptionSelect
+            id="attendance-kind"
+            ariaLabel="Loại công"
+            disabled={!!record}
+            value={kind}
+            onValueChange={changeKind}
+            options={kinds.map((value) => ({ value, label: attendanceLabel({ kind: value }, employee.group) }))}
+          />
+        </div>
+      )}
+      {!leaveOnly && (!isHousekeeping || !!record?.shiftId) && (
         <div>
           <Label htmlFor="attendance-shift">Ca dự kiến</Label>
           <OptionSelect
@@ -135,7 +208,7 @@ export function AttendanceForm({
           />
         </div>
       )}
-      {kind === 'unpaid_leave' && (
+      {kind === 'unpaid_leave' && !isCustomerService && (
         <div>
           <Label htmlFor="attendance-notice">Báo trước</Label>
           <OptionSelect
@@ -161,37 +234,16 @@ export function AttendanceForm({
       )}
       {!isLeave && (
         <div className="grid gap-3 sm:grid-cols-2">
-          <div>
-            <Label htmlFor="attendance-start">Giờ vào</Label>
-            <Input
-              id="attendance-start"
-              type="datetime-local"
-              value={start}
-              onChange={(e) => setStart(e.target.value)}
-            />
-          </div>
-          <div>
-            <Label htmlFor="attendance-end">Giờ ra</Label>
-            <Input id="attendance-end" type="datetime-local" value={end} onChange={(e) => setEnd(e.target.value)} />
-          </div>
-          <div>
-            <Label htmlFor="attendance-break-start">Nghỉ không lương từ</Label>
-            <Input
-              id="attendance-break-start"
-              type="datetime-local"
-              value={breakStart}
-              onChange={(e) => setBreakStart(e.target.value)}
-            />
-          </div>
-          <div>
-            <Label htmlFor="attendance-break-end">Đến</Label>
-            <Input
-              id="attendance-break-end"
-              type="datetime-local"
-              value={breakEnd}
-              onChange={(e) => setBreakEnd(e.target.value)}
-            />
-          </div>
+          <DateTime24 id="attendance-start" label="Giờ vào" day={day} value={start} onChange={setStart} />
+          <DateTime24 id="attendance-end" label="Giờ ra" day={day} value={end} onChange={setEnd} />
+          <DateTime24
+            id="attendance-break-start"
+            label="Nghỉ không lương từ"
+            day={day}
+            value={breakStart}
+            onChange={setBreakStart}
+          />
+          <DateTime24 id="attendance-break-end" label="Đến" day={day} value={breakEnd} onChange={setBreakEnd} />
         </div>
       )}
       <div>
@@ -203,7 +255,7 @@ export function AttendanceForm({
           {error}
         </p>
       )}
-      <Button disabled={pending} onClick={submit}>
+      <Button disabled={pending || saveDisabled || (leaveOnly && !employee.id)} onClick={submit}>
         Lưu
       </Button>
     </div>
