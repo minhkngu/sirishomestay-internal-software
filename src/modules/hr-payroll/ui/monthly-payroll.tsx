@@ -24,6 +24,7 @@ import type { FinalizedPayroll, PayrollDraft } from '../index'
 import { AdjustmentDialog, ReopenDialog, type AdjustmentKind, type ViolationRule } from './adjustment-dialog'
 import { PayrollRowDetail, signedMoney } from './payroll-row-detail'
 import { PayrollSourceCell } from './payroll-source-cell'
+import { exportPayrollImage } from './export-payroll-image'
 
 const COLUMNS = [
   ['work', 'Lương công'],
@@ -182,9 +183,6 @@ export function MonthlyPayroll({
         action={
           canEdit ? (
             <>
-              <Button variant="outline" disabled={employees.length === 0} onClick={() => setAdjustment({})}>
-                Ghi khoản khác
-              </Button>
               {finalized ? (
                 <Button variant="outline" onClick={() => setReopening(true)}>
                   Mở lại kỳ
@@ -366,17 +364,25 @@ export function MonthlyPayroll({
           }}
         >
           <PayrollRowDetail
-            month={month}
             employee={detail.employee}
-            advances={advances}
             violations={violations}
-            canViewEmployee={canViewEmployees}
-            canViewAttendance={canViewAttendance}
             canRecordViolation={rules.some((rule) => rule.active)}
             adjustments={canEdit && !finalized ? adjustments : []}
             onEdit={setEditing}
             onRecord={canEdit ? (kind) => setAdjustment({ kind, employeeId: detail.employee.employeeId }) : undefined}
           />
+          <Button
+            variant="outline"
+            onClick={() => {
+              try {
+                exportPayrollImage(detail.employee, month, finalized)
+              } catch {
+                toast.error('Không thể xuất ảnh phiếu lương')
+              }
+            }}
+          >
+            Xuất ảnh phiếu lương
+          </Button>
           {forms}
         </FormDialog>
       ) : (
