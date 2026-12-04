@@ -1,10 +1,12 @@
 'use client'
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
+import { ChevronDownIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { DateField } from '@/components/date-field'
 import { FormDialog } from '@/components/form-dialog'
 import { OptionSelect } from '@/components/option-select'
+import { PickerDialog } from '@/components/picker-dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -35,7 +37,12 @@ export type ViolationRule = {
   amount: string
   unit: string
   active: boolean
+  note?: string | null
 }
+const penaltyText = (rule: ViolationRule) =>
+  rule.penaltyType === 'actual'
+    ? VIOLATION_PENALTY_LABELS.actual.toLowerCase()
+    : `${formatVND(Number(rule.amount))} ₫/${rule.unit}`
 const KIND_TITLES = { advance: 'Ghi ứng lương', violation: 'Ghi vi phạm', allowance: 'Điều chỉnh', bonus: 'Ghi thưởng' }
 const ADVANCE_METHOD_OPTIONS = (['cash', 'transfer'] as const).map((value) => ({
   value,
@@ -90,6 +97,7 @@ export function AdjustmentDialog({
   const [quantity, setQuantity] = useState(String(editing?.quantity ?? 1))
   const [description, setDescription] = useState(editing?.note ?? '')
   const [ruleId, setRuleId] = useState(editing?.ruleId ?? activeRules[0]?.id ?? '')
+  const [pickingRule, setPickingRule] = useState(false)
   const [method, setMethod] = useState(editing?.method ?? 'cash')
   const [receipt, setReceipt] = useState<File | null>(null)
   const [error, setError] = useState('')
@@ -183,20 +191,44 @@ export function AdjustmentDialog({
         {kind === 'violation' && (
           <div>
             <Label htmlFor="violation-rule">Quy chuẩn</Label>
-            <OptionSelect
+            <Button
               id="violation-rule"
-              ariaLabel="Quy chuẩn"
-              value={ruleId}
-              onValueChange={(value) => {
-                setRuleId(value)
-                setAmount('')
-              }}
-              options={activeRules.map((r) => ({
-                value: r.id,
-                label: `${r.name} · ${r.penaltyType === 'actual' ? VIOLATION_PENALTY_LABELS.actual.toLowerCase() : `${formatVND(Number(r.amount))} ₫/${r.unit}`}`,
-              }))}
-              placeholder="Chưa có quy chuẩn đang sử dụng"
-            />
+              type="button"
+              variant="outline"
+              className="h-9 w-full justify-between font-normal"
+              disabled={!activeRules.length}
+              aria-haspopup="dialog"
+              aria-label={`Quy chuẩn${selectedRule ? `: ${selectedRule.name}` : ''}`}
+              onClick={() => setPickingRule(true)}
+            >
+              <span className="truncate">
+                {selectedRule
+                  ? `${selectedRule.name} · ${penaltyText(selectedRule)}`
+                  : 'Chưa có quy chuẩn đang sử dụng'}
+              </span>
+              <ChevronDownIcon className="opacity-50" />
+            </Button>
+            {pickingRule && (
+              <PickerDialog
+                open
+                onOpenChange={setPickingRule}
+                title="Chọn quy chuẩn"
+                items={activeRules.map((r) => ({
+                  id: r.id,
+                  title: r.name,
+                  sub: [penaltyText(r), r.note].filter(Boolean).join(' · '),
+                  tag: VIOLATION_PENALTY_LABELS[r.penaltyType],
+                }))}
+                selected={ruleId ? [ruleId] : []}
+                searchPlaceholder="Tìm theo tên, ghi chú"
+                tagPlaceholder="Mọi loại phạt"
+                emptyText="Không có quy chuẩn khớp tìm kiếm hoặc bộ lọc."
+                onConfirm={([id]) => {
+                  setRuleId(id)
+                  setAmount('')
+                }}
+              />
+            )}
           </div>
         )}
         {selectedRule && unitPenalty !== null && (

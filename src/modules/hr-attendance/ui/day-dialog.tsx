@@ -22,13 +22,14 @@ type View =
   | { type: 'shift'; shift?: ShiftView }
   | { type: 'attendance'; record?: AttendanceRecord; preset?: { kind?: string; shiftId?: string } }
 
+const isLeave = (kind: string) => kind === 'paid_leave' || kind === 'unpaid_leave'
+
 const minutesBetween = (from: Date | string, to: Date | string) =>
   Math.round((new Date(to).getTime() - new Date(from).getTime()) / 60000)
 
 export function describeRecord(record: AttendanceRecord, group: string): string {
   const label = attendanceLabel(record, group)
-  if (record.kind === 'paid_leave' || record.kind === 'unpaid_leave')
-    return record.paidMinutes ? `${label}, hưởng ${formatHours(record.paidMinutes)} giờ` : label
+  if (isLeave(record.kind)) return record.paidMinutes ? `${label}, hưởng ${formatHours(record.paidMinutes)} giờ` : label
   const { actualStart, actualEnd, plannedStart, plannedEnd } = record
   if (!actualStart || !actualEnd) return `${label}: thiếu giờ vào hoặc giờ ra`
   const parts = [`${label}: vào ${timeVN(actualStart)}, ra ${timeVN(actualEnd)}`]
@@ -73,7 +74,7 @@ export function DayDialog({
   onClose: () => void
 }) {
   const [view, setView] = useState<View>({ type: 'list' })
-  const [removing, setRemoving] = useState<{ type: 'shift' | 'attendance'; id: string } | null>(null)
+  const [removing, setRemoving] = useState<{ type: 'shift' | 'attendance' | 'leave'; id: string } | null>(null)
   const [error, setError] = useState('')
   const [pending, transition] = useTransition()
   const router = useRouter()
@@ -85,7 +86,9 @@ export function DayDialog({
   // Ca chấm dở đã có bản ghi: phải sửa bản ghi đó, không tạo thêm.
   const unfinished = dayRecords.find((r) => pendingShift && r.shiftId === pendingShift.id)
   const outside = cell.status === 'outside'
-  const canAddShift = canEditSchedule && isShiftBased && !outside && dayShifts.length === 0
+  // Đã nghỉ cả ngày thì server không cho ghi thêm công, nghỉ hay ca: chỉ còn sửa hoặc huỷ nghỉ.
+  const dayOff = dayRecords.some((r) => isLeave(r.kind) && r.shiftId === null)
+  const canAddShift = canEditSchedule && isShiftBased && !outside && !dayOff && dayShifts.length === 0
   const isEmpty = dayShifts.length === 0 && dayRecords.length === 0 && !cell.leave
   const primary =
     cell.status === 'missing' ? 'work' : isEmpty ? (isShiftBased && canAddShift ? 'shift' : 'leave') : 'work'
@@ -107,13 +110,13 @@ export function DayDialog({
       router.refresh()
     })
   }
-  const rowActions = (onEdit: () => void, onRemove: () => void, editLabel: string) => (
+  const rowActions = (onEdit: () => void, onRemove: () => void, editLabel: string, removeLabel = 'Xoá') => (
     <span className="flex shrink-0 gap-1">
       <Button variant="ghost" size="sm" onClick={onEdit}>
         {editLabel}
       </Button>
       <Button variant="ghost" size="sm" disabled={pending} onClick={onRemove}>
-        Xoá
+        {removeLabel}
       </Button>
     </span>
   )
@@ -178,8 +181,9 @@ export function DayDialog({
                 {canEditAttendance &&
                   rowActions(
                     () => setView({ type: 'attendance', record }),
-                    () => setRemoving({ type: 'attendance', id: record.id }),
+                    () => setRemoving({ type: isLeave(record.kind) ? 'leave' : 'attendance', id: record.id }),
                     'Sửa',
+                    isLeave(record.kind) ? 'Huỷ nghỉ' : 'Xoá',
                   )}
               </li>
             ))}
@@ -195,8 +199,15 @@ export function DayDialog({
               {error}
             </p>
           )}
+          {dayOff && canEditAttendance && (
+            <p className="text-muted-foreground">
+              {isShiftBased
+                ? 'Muốn ghi công cho ngày này thì huỷ nghỉ trước.'
+                : 'Huỷ nghỉ thì ngày này tính là đi làm.'}
+            </p>
+          )}
           <div className="flex flex-wrap gap-2">
-            {canEditAttendance && !outside && !isShiftBased && (
+            {canEditAttendance && !outside && !dayOff && !isShiftBased && (
               <Button
                 variant={variant('leave')}
                 onClick={() =>
@@ -214,7 +225,7 @@ export function DayDialog({
                 Thêm ca
               </Button>
             )}
-            {canEditAttendance && !outside && (
+            {canEditAttendance && !outside && !dayOff && (
               <Button
                 className="ml-auto"
                 variant={variant('work')}
@@ -240,8 +251,14 @@ export function DayDialog({
         onOpenChange={(open) => {
           if (!open) setRemoving(null)
         }}
-        title={removing?.type === 'shift' ? 'Xóa ca này khỏi lịch?' : 'Xóa bản ghi công này?'}
-        confirmLabel="Xoá"
+        title={
+          removing?.type === 'shift'
+            ? 'Xóa ca này khỏi lịch?'
+            : removing?.type === 'leave'
+              ? 'Huỷ ngày nghỉ này?'
+              : 'Xóa bản ghi công này?'
+        }
+        confirmLabel={removing?.type === 'leave' ? 'Huỷ nghỉ' : 'Xoá'}
         destructive
         onConfirm={remove}
       />

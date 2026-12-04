@@ -28,6 +28,16 @@ export const STATUS_NAMES: Record<TimesheetStatus, string> = {
   leave: 'nghỉ',
 }
 
+/** Nhãn trên thẻ lịch: có phát sinh thì nói rõ là gì thay vì "đã ghi". */
+export function statusText(cell: TimesheetCell): string {
+  const extras = [
+    cell.overtimeMinutes ? `Tăng ca ${formatHours(cell.overtimeMinutes)} giờ` : null,
+    cell.marks.includes('holiday') ? 'Làm ngày lễ' : null,
+    cell.marks.includes('variance') ? 'Lệch giờ' : null,
+  ].filter(Boolean)
+  return cell.status === 'recorded' && extras.length ? extras.join(', ') : STATUS_NAMES[cell.status]
+}
+
 /** Tên đọc cho trình đọc màn hình, ví dụ "Mẫu B, thứ Tư 04/11, ca 08:00–16:00, đã ghi". */
 export function describeCell(name: string, cell: TimesheetCell): string {
   const weekday = weekdayName(cell.day)

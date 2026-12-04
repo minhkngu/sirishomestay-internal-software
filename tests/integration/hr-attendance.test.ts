@@ -61,7 +61,7 @@ describe('điều khoản và chấm công', () => {
     expect(record.plannedEnd?.toISOString()).toBe(shift.endsAt)
     expect(record.actualEnd).toBeNull()
   })
-  it('không đổi nhân viên hoặc thời gian của ca đã có chấm công', async () => {
+  it('ca đã có chấm công đổi được giờ, không đổi được nhân viên hoặc ngày', async () => {
     const shift = await saveShift(db, ctx, {
       employeeId,
       startsAt: '2026-12-01T08:00:00+07:00',
@@ -77,7 +77,13 @@ describe('điều khoản và chấm công', () => {
     })
     const other = await saveEmployee(db, ctx, { fullName: 'Bình', group: 'customer_service', startDate: '2026-01-01' })
     await expect(saveShift(db, ctx, { ...shift, employeeId: other.id })).rejects.toThrow(ValidationError)
-    await expect(saveShift(db, ctx, { ...shift, endsAt: '2026-12-01T13:00:00+07:00' })).rejects.toThrow(ValidationError)
+    await expect(
+      saveShift(db, ctx, { ...shift, startsAt: '2026-12-02T08:00:00+07:00', endsAt: '2026-12-02T12:00:00+07:00' }),
+    ).rejects.toThrow(ValidationError)
+    await saveShift(db, ctx, { ...shift, endsAt: '2026-12-01T13:00:00+07:00' })
+    const [record] = await listAttendanceMonth(db, ctx, '2026-12')
+    expect(record.plannedEnd?.toISOString()).toBe('2026-12-01T06:00:00.000Z')
+    expect(record.actualEnd?.toISOString()).toBe(shift.endsAt)
     await expect(saveShift(db, ctx, { ...shift, note: 'Ghi chú' })).resolves.toMatchObject({ note: 'Ghi chú' })
   })
   it('chặn ghi trùng ngày nghỉ cả ngày nhưng cho phép sửa chính bản ghi', async () => {

@@ -1,18 +1,20 @@
 'use client'
-import { formatDateVN } from '@/domain/dates'
 import type { Timesheet, TimesheetCell, TimesheetRow } from '../domain/timesheet'
-import { formatHours, STATUS_NAMES, weekdayShort } from './timesheet-cell'
+import { formatHours } from './timesheet-cell'
 import { timeVN } from '../domain/timesheet'
 import type { AttendanceRecord } from '../index'
 import type { EmployeeOption } from '@/modules/hr'
-import type { ShiftView } from '@/modules/hr-schedule'
+import type { ShiftTemplateOption, ShiftView } from '@/modules/hr-schedule'
 import { ShiftCalendar } from './shift-calendar'
+import { TimesheetList } from './timesheet-list'
 
 export function TimesheetViews({
   sheet,
   mode,
   records,
   onSelect,
+  canEditAttendance,
+  shiftTemplates,
   shifts,
   employees,
   canEditSchedule,
@@ -24,6 +26,8 @@ export function TimesheetViews({
   mode: 'calendar' | 'list'
   records: AttendanceRecord[] | null
   onSelect: (employeeId: string, day: string) => void
+  canEditAttendance: boolean
+  shiftTemplates: ShiftTemplateOption[]
   shifts: ShiftView[]
   employees: EmployeeOption[]
   canEditSchedule: boolean
@@ -80,52 +84,18 @@ export function TimesheetViews({
           onMove={onMove}
           visible={visible}
           actual={actual}
+          records={records}
+          canEditAttendance={canEditAttendance}
+          shiftTemplates={shiftTemplates}
         />
       ) : (
-        <div className="overflow-x-auto rounded-xl border">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-muted">
-              <tr>
-                <th className="p-3">Ngày</th>
-                <th className="p-3">Nhân viên</th>
-                <th className="p-3">Ca / trạng thái</th>
-                <th className="p-3">Chấm công</th>
-              </tr>
-            </thead>
-            <tbody>
-              {sheet.days.flatMap((day, i) =>
-                sheet.rows
-                  .filter((row) => visible(row, row.cells[i]))
-                  .map((row) => {
-                    const cell = row.cells[i]
-                    return (
-                      <tr key={`${day}-${row.employeeId}`} className="border-t">
-                        <td className="p-3">
-                          {weekdayShort(day)} {formatDateVN(day)}
-                        </td>
-                        <td className="p-3">{row.fullName}</td>
-                        <td className="p-3">
-                          {cell.shifts.map((s) => `${s.start}–${s.end}`).join(', ') || STATUS_NAMES[cell.status]}
-                        </td>
-                        <td className="p-3">
-                          {actual(row.employeeId, day) ||
-                            (cell.lateOrEarly ? 'Đi trễ / về sớm' : STATUS_NAMES[cell.status])}
-                          {cell.lateOrEarly && ' · Đi trễ / về sớm'}{' '}
-                          <button
-                            type="button"
-                            className="ml-2 text-primary underline"
-                            onClick={() => onSelect(row.employeeId, day)}
-                          >
-                            Sửa
-                          </button>
-                        </td>
-                      </tr>
-                    )
-                  }),
-              )}
-            </tbody>
-          </table>
-        </div>
+        <TimesheetList
+          sheet={sheet}
+          visible={visible}
+          actual={actual}
+          canSeeRecords={canSeeRecords}
+          onSelect={onSelect}
+        />
       )}
     </div>
   )

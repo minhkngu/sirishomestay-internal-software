@@ -7,14 +7,13 @@ import { OptionSelect } from '@/components/option-select'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { addDays, daysInMonth } from '@/domain/dates'
-import { localTimeToIso } from '@/domain/hr-schedule'
 import type { EmployeeOption } from '@/modules/hr'
 import type { ShiftTemplateOption, ShiftView } from '@/modules/hr-schedule'
 import { saveMonthlyTimesheetAction } from '../actions'
 import { dayVN, timeVN } from '../domain/timesheet'
 import type { AttendanceRecord } from '../index'
+import { buildDayEntry, type Times } from './day-entry'
 
-type Times = { start: string; end: string; actualStart: string; actualEnd: string }
 const blank: Times = { start: '', end: '', actualStart: '', actualEnd: '' }
 
 export function MonthlyEntry({
@@ -91,7 +90,7 @@ export function MonthlyEntry({
       ...current,
       [day]: {
         ...(current[day] ?? existing.initial),
-        ...(template && !existing.attendance && { start: template.startTime, end: template.endTime }),
+        ...(template && { start: template.startTime, end: template.endTime }),
       },
     }))
   }
@@ -102,71 +101,8 @@ export function MonthlyEntry({
         const entries = Object.entries(edits).flatMap(([day, value]) => {
           const { shift, attendance, initial } = getDay(day)
           const templateId = selectedTemplates[day] ?? shift?.templateId ?? ''
-          const shiftChanged =
-            value.start !== initial.start || value.end !== initial.end || templateId !== (shift?.templateId ?? '')
-          const actualChanged = value.actualStart !== initial.actualStart || value.actualEnd !== initial.actualEnd
-          if (!shiftChanged && !actualChanged) return []
-          if (shiftChanged && (!value.start || !value.end))
-            throw new Error(`${day}: nhập đủ giờ bắt đầu và kết thúc ca`)
-          const timestamp = (date: string, time: string, isEnd = false) => {
-            try {
-              return localTimeToIso(date, time, isEnd)
-            } catch {
-              throw new Error(`${day}: nhập giờ theo dạng 00:00–23:59; giờ kết thúc có thể là 24:00`)
-            }
-          }
-          const nextIf = (time: string, start: string) => (time <= start ? addDays(day, 1) : day)
-          const minuteOfDay = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3))
-          const startDay =
-            value.actualStart && value.start && minuteOfDay(value.actualStart) - minuteOfDay(value.start) < -720
-              ? addDays(day, 1)
-              : day
-          const actualStart = value.actualStart
-            ? attendance?.actualStart && value.actualStart === initial.actualStart
-              ? new Date(attendance.actualStart).toISOString()
-              : timestamp(startDay, value.actualStart)
-            : null
-          const actualStartDay = actualStart ? dayVN(actualStart) : day
-          const endDay =
-            value.actualEnd &&
-            (value.actualStart || value.start) &&
-            value.actualEnd <= (value.actualStart || value.start)
-              ? addDays(actualStartDay, 1)
-              : actualStartDay
-          return [
-            {
-              day,
-              expectedShift: shift
-                ? {
-                    id: shift.id,
-                    startsAt: new Date(shift.startsAt).toISOString(),
-                    endsAt: new Date(shift.endsAt).toISOString(),
-                    note: shift.note,
-                    templateId: shift.templateId ?? null,
-                  }
-                : null,
-              expectedAttendance: attendance
-                ? { id: attendance.id, updatedAt: new Date(attendance.updatedAt).toISOString() }
-                : null,
-              shift: shiftChanged
-                ? {
-                    startsAt: timestamp(day, value.start),
-                    endsAt: timestamp(nextIf(value.end, value.start), value.end, true),
-                    templateId: templateId || null,
-                  }
-                : null,
-              attendance: actualChanged
-                ? {
-                    actualStart,
-                    actualEnd: value.actualEnd
-                      ? attendance?.actualEnd && value.actualEnd === initial.actualEnd
-                        ? new Date(attendance.actualEnd).toISOString()
-                        : timestamp(endDay, value.actualEnd, true)
-                      : null,
-                  }
-                : null,
-            },
-          ]
+          const entry = buildDayEntry({ day, value, initial, shift, attendance, templateId })
+          return entry ? [entry] : []
         })
         if (!entries.length) throw new Error('Chưa có thay đổi để lưu')
         const result = await saveMonthlyTimesheetAction({ employeeId, month, days: entries })
@@ -281,8 +217,7 @@ export function MonthlyEntry({
                               maxLength={5}
                               value={value[key]}
                               disabled={
-                                unavailable ||
-                                (key.startsWith('actual') ? !canEditAttendance : !canEditSchedule || !!info.attendance)
+                                unavailable || (key.startsWith('actual') ? !canEditAttendance : !canEditSchedule)
                               }
                               onChange={(e) => update(day, key, e.target.value)}
                             />

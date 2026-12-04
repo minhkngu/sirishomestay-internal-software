@@ -35,7 +35,7 @@ const COLUMNS = [
   ['advance', 'Ứng'],
 ] as const
 const GRID =
-  'grid grid-cols-6 items-center gap-x-3 px-4 py-2.5 xl:grid-cols-[minmax(0,1.6fr)_repeat(8,minmax(0,1fr))_2rem]'
+  'grid grid-cols-6 items-center gap-x-3 px-4 py-2.5 xl:grid-cols-[minmax(12rem,1.6fr)_repeat(8,minmax(0,1fr))_2rem]'
 const AMOUNT = 'text-right tabular-nums'
 
 /** Điện thoại: tên, còn trả, nút ở dòng trên; các khoản nằm các dòng dưới. */
@@ -56,7 +56,7 @@ function Row({
 }) {
   return (
     <div role="row" className={cn(GRID, className)}>
-      <div role="cell" className="col-span-3 xl:col-span-1">
+      <div role="cell" className="col-span-3 truncate xl:col-span-1">
         {name}
       </div>
       {COLUMNS.map(([key, label]) => (
@@ -278,7 +278,11 @@ export function MonthlyPayroll({
                         />
                       )
                     }
-                    name={<span className="font-medium">{employee.fullName}</span>}
+                    name={
+                      <span className="font-medium" title={employee.fullName}>
+                        {employee.fullName}
+                      </span>
+                    }
                     action={
                       canEdit && !finalized ? (
                         <RowEditButton

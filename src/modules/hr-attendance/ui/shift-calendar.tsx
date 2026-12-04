@@ -2,21 +2,46 @@
 import {
   DndContext,
   KeyboardSensor,
-  PointerSensor,
+  MouseSensor,
+  TouchSensor,
   useDraggable,
   useDroppable,
   useSensor,
   useSensors,
   type DragEndEvent,
 } from '@dnd-kit/core'
+import { useState } from 'react'
 import { CSS } from '@dnd-kit/utilities'
-import { GripVertical, Plus } from 'lucide-react'
+import { Plus } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
 import { formatDateVN } from '@/domain/dates'
 import { cn } from '@/lib/utils'
 import type { EmployeeOption } from '@/modules/hr'
-import type { ShiftView } from '@/modules/hr-schedule'
+import type { ShiftTemplateOption, ShiftView } from '@/modules/hr-schedule'
 import { dayVN, timeVN, type Timesheet, type TimesheetCell, type TimesheetRow } from '../domain/timesheet'
-import { STATUS_NAMES } from './timesheet-cell'
+import type { AttendanceRecord } from '../index'
+import { AttendanceQuickDialog } from './attendance-quick-dialog'
+import { statusText } from './timesheet-cell'
+
+/** Màu bộ phận khớp `DepartmentHeading`; dùng chung cho chú thích và thẻ trong ngày. */
+const DEPARTMENTS = [
+  {
+    group: 'housekeeping',
+    name: 'Buồng phòng',
+    dot: 'bg-primary',
+    text: 'text-primary',
+    chip: 'border-l-primary bg-primary/10 hover:bg-primary/20',
+  },
+  {
+    group: 'customer_service',
+    name: 'CSKH',
+    dot: 'bg-amber-500',
+    text: 'text-amber-800 dark:text-amber-200',
+    chip: 'border-l-amber-500 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 dark:hover:bg-amber-950/70',
+  },
+]
+const CHIP =
+  'mb-1 block w-full rounded-md border-l-[3px] px-1.5 py-1 text-left text-xs leading-4 outline-none transition-colors last:mb-0 focus-visible:ring-3 focus-visible:ring-ring/40'
 
 function CalendarDay({
   day,
@@ -33,7 +58,7 @@ function CalendarDay({
   return (
     <div
       ref={setNodeRef}
-      className={cn('min-h-28 border-t border-r p-1.5', isOver && 'bg-primary/10 ring-2 ring-inset ring-primary')}
+      className={cn('min-h-20 border-t border-r p-1.5', isOver && 'bg-primary/10 ring-2 ring-inset ring-primary')}
     >
       <div className="mb-1 flex items-center justify-between">
         <span className="text-xs font-semibold">{Number(day.slice(8))}</span>
@@ -42,7 +67,7 @@ function CalendarDay({
             type="button"
             aria-label={`Thêm ca ngày ${formatDateVN(day)}`}
             onClick={() => onAdd(day)}
-            className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+            className="-m-1 flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground"
           >
             <Plus className="size-4" />
           </button>
@@ -56,95 +81,69 @@ function CalendarDay({
 function CalendarShift({
   shift,
   day,
-  employees,
   canEdit,
   pending,
   actualText,
-  lateOrEarly,
-  onSelect,
-  onMove,
+  cell,
+  className,
+  onClick,
 }: {
   shift: ShiftView
   day: string
-  employees: EmployeeOption[]
   canEdit: boolean
   pending: boolean
   actualText: string
-  lateOrEarly: boolean
-  onSelect: (employeeId: string, day: string) => void
-  onMove: (shift: ShiftView, day: string, employeeId: string) => void
+  cell: TimesheetCell
+  className: string
+  onClick: () => void
 }) {
+  const draggable = canEdit && !pending
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: shift.id,
     data: { shift },
-    disabled: !canEdit || pending,
+    disabled: !draggable,
   })
-  const options = employees.filter(
-    (employee) =>
-      employee.group === 'customer_service' &&
-      employee.startDate <= day &&
-      (!employee.endDate || employee.endDate >= day),
-  )
+  const time = `${timeVN(shift.startsAt)}–${timeVN(shift.endsAt)}`
+  // Cả thẻ vừa bấm để sửa vừa kéo để đổi ngày.
   return (
-    <div
+    <button
       ref={setNodeRef}
-      style={{
-        transform: CSS.Translate.toString(transform),
-        zIndex: isDragging ? 20 : undefined,
-        position: 'relative',
-      }}
-      className={cn('mb-1 rounded bg-muted px-1.5 py-1 text-xs', isDragging && 'opacity-70 shadow-lg')}
+      type="button"
+      {...(draggable ? { ...attributes, ...listeners } : {})}
+      aria-label={[
+        `Ca ${shift.employeeName} ngày ${formatDateVN(day)}`,
+        time,
+        actualText && `công ${actualText}`,
+        cell.late && 'đi trễ',
+        cell.early && 'về sớm',
+        cell.status === 'missing' && 'chưa chấm',
+      ]
+        .filter(Boolean)
+        .join(', ')}
+      onClick={onClick}
+      style={{ transform: CSS.Translate.toString(transform), zIndex: isDragging ? 20 : undefined }}
+      className={cn(
+        CHIP,
+        'relative cursor-pointer select-none',
+        className,
+        isDragging && 'cursor-grabbing bg-card ring-2 ring-primary',
+      )}
     >
-      <div className="flex items-center gap-1">
-        {canEdit && (
-          <button
-            type="button"
-            {...listeners}
-            {...attributes}
-            aria-label={`Kéo ca ${shift.employeeName} ngày ${formatDateVN(day)}`}
-            className="touch-none cursor-grab rounded p-0.5 hover:bg-accent disabled:opacity-50"
-            disabled={pending}
-          >
-            <GripVertical className="size-4" />
-          </button>
-        )}
-        <button
-          type="button"
-          className="min-w-0 flex-1 text-left hover:underline"
-          onClick={() => onSelect(shift.employeeId, day)}
-        >
-          {timeVN(shift.startsAt)}–{timeVN(shift.endsAt)}
-        </button>
-      </div>
+      <span className="block font-semibold tabular-nums">{time}</span>
+      <span className="block truncate">{shift.employeeName}</span>
       {actualText && (
-        <span className="block">
-          Công: {actualText}
-          {lateOrEarly && ' · Trễ/sớm'}
+        <span className="block text-[11px] whitespace-nowrap text-muted-foreground tabular-nums">
+          Công {actualText}
         </span>
       )}
-      {canEdit ? (
-        <select
-          aria-label={`Nhân viên ca ${formatDateVN(day)} ${shift.employeeName}`}
-          className="mt-1 w-full rounded border border-border bg-card px-1 py-0.5 text-xs"
-          value={shift.employeeId}
-          disabled={pending}
-          onChange={(event) => {
-            if (event.target.value !== shift.employeeId) onMove(shift, day, event.target.value)
-          }}
-        >
-          {!options.some((e) => e.id === shift.employeeId) && (
-            <option value={shift.employeeId}>{shift.employeeName}</option>
-          )}
-          {options.map((employee) => (
-            <option key={employee.id} value={employee.id}>
-              {employee.fullName}
-            </option>
-          ))}
-        </select>
-      ) : (
-        <span className="block font-medium">{shift.employeeName}</span>
+      {(cell.late || cell.early || cell.status === 'missing') && (
+        <span className="mt-1 flex flex-wrap gap-1">
+          {cell.late && <Badge variant="destructive">Đi trễ</Badge>}
+          {cell.early && <Badge variant="destructive">Về sớm</Badge>}
+          {cell.status === 'missing' && <Badge variant="outline">Chưa chấm</Badge>}
+        </span>
       )}
-    </div>
+    </button>
   )
 }
 
@@ -159,6 +158,9 @@ export function ShiftCalendar({
   onMove,
   visible,
   actual,
+  records,
+  canEditAttendance,
+  shiftTemplates,
 }: {
   sheet: Timesheet
   shifts: ShiftView[]
@@ -170,10 +172,18 @@ export function ShiftCalendar({
   onMove: (shift: ShiftView, day: string, employeeId: string) => void
   visible: (row: TimesheetRow, cell: TimesheetCell) => boolean
   actual: (employeeId: string, day: string) => string
+  records: AttendanceRecord[] | null
+  canEditAttendance: boolean
+  shiftTemplates: ShiftTemplateOption[]
 }) {
+  const [editing, setEditing] = useState<{ shift: ShiftView; day: string } | null>(null)
+  const inline = canEditAttendance && records !== null
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
-    useSensor(KeyboardSensor),
+    useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
+    // Cảm ứng: nhấn giữ mới kéo, vuốt vẫn cuộn được lịch.
+    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 5 } }),
+    // Enter dành cho mở ca, Space để nhấc và thả.
+    useSensor(KeyboardSensor, { keyboardCodes: { start: ['Space'], cancel: ['Escape'], end: ['Space', 'Enter'] } }),
   )
   const onDragEnd = (event: DragEndEvent) => {
     const shift = event.active.data.current?.shift as ShiftView | undefined
@@ -181,65 +191,120 @@ export function ShiftCalendar({
     if (shift && day && day !== dayVN(shift.startsAt)) onMove(shift, day, shift.employeeId)
   }
   return (
-    <DndContext
-      id="hr-shift-calendar"
-      sensors={sensors}
-      autoScroll={{ acceleration: 2, threshold: { x: 0.05, y: 0.05 } }}
-      onDragEnd={onDragEnd}
-    >
-      <div className="overflow-x-auto rounded-xl border">
-        <div className="grid min-w-[700px] grid-cols-7">
-          {['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map((day) => (
-            <div key={day} className="bg-muted p-2 text-center text-xs font-medium">
-              {day}
-            </div>
-          ))}
-          {Array.from({ length: (new Date(`${sheet.days[0]}T00:00:00Z`).getUTCDay() + 6) % 7 }, (_, i) => (
-            <div key={`empty-${i}`} className="min-h-24 border-t border-r bg-muted/30" />
-          ))}
-          {sheet.days.map((day, i) => (
-            <CalendarDay key={day} day={day} canEdit={canEdit && !pending} onAdd={onAdd}>
-              {sheet.rows
-                .filter((row) => visible(row, row.cells[i]))
-                .map((row) => {
-                  const cell = row.cells[i]
-                  const dayShifts = cell.shifts
-                    .map((item) => shifts.find((s) => s.id === item.id))
-                    .filter((item): item is ShiftView => !!item)
-                  if (dayShifts.length)
-                    return dayShifts.map((shift) => (
-                      <CalendarShift
-                        key={shift.id}
-                        shift={shift}
-                        day={day}
-                        employees={employees}
-                        canEdit={canEdit}
-                        pending={pending}
-                        actualText={actual(row.employeeId, day)}
-                        lateOrEarly={cell.lateOrEarly}
-                        onSelect={onSelect}
-                        onMove={onMove}
-                      />
-                    ))
+    <>
+      <ul className="flex gap-4 text-xs text-muted-foreground" aria-label="Chú thích bộ phận">
+        {DEPARTMENTS.filter((item) => sheet.rows.some((row) => row.group === item.group)).map((item) => (
+          <li key={item.group} className="flex items-center gap-1.5">
+            <span className={cn('size-2.5 rounded-full', item.dot)} />
+            {item.name}
+          </li>
+        ))}
+      </ul>
+      <DndContext
+        id="hr-shift-calendar"
+        sensors={sensors}
+        autoScroll={{ acceleration: 2, threshold: { x: 0.05, y: 0.05 } }}
+        onDragEnd={onDragEnd}
+      >
+        <div className="overflow-x-auto rounded-xl border">
+          <div className="grid min-w-[700px] grid-cols-7">
+            {['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map((day) => (
+              <div key={day} className="bg-muted p-2 text-center text-xs font-medium">
+                {day}
+              </div>
+            ))}
+            {Array.from({ length: (new Date(`${sheet.days[0]}T00:00:00Z`).getUTCDay() + 6) % 7 }, (_, i) => (
+              <div key={`empty-${i}`} className="min-h-24 border-t border-r bg-muted/30" />
+            ))}
+            {sheet.days.map((day, i) => (
+              <CalendarDay key={day} day={day} canEdit={canEdit && !pending} onAdd={onAdd}>
+                {DEPARTMENTS.map((department, _, all) => {
+                  const inDay = (group: string) =>
+                    sheet.rows.filter((row) => row.group === group && visible(row, row.cells[i]))
+                  const rows = inDay(department.group)
+                  if (!rows.length) return null
+                  // Ngày chỉ có một bộ phận thì màu thẻ và chú thích là đủ, không lặp tên ở từng ô.
+                  const mixed = all.filter((item) => inDay(item.group).length).length > 1
                   return (
-                    <button
-                      key={row.employeeId}
-                      type="button"
-                      onClick={() => onSelect(row.employeeId, day)}
-                      className="mb-1 block w-full rounded bg-muted px-1.5 py-1 text-left text-xs hover:bg-accent"
-                    >
-                      <span className="font-medium">{row.fullName}</span> {STATUS_NAMES[cell.status]}
-                      {actual(row.employeeId, day) && (
-                        <span className="block">Công: {actual(row.employeeId, day)}</span>
-                      )}
-                      {cell.lateOrEarly && ' •'}
-                    </button>
+                    <section key={department.group} className="mt-1.5 first-of-type:mt-0">
+                      <h3 className={mixed ? cn('mb-0.5 text-[11px] font-semibold', department.text) : 'sr-only'}>
+                        {department.name}
+                      </h3>
+                      {rows.map((row) => {
+                        const cell = row.cells[i]
+                        const dayShifts = cell.shifts
+                          .map((item) => shifts.find((s) => s.id === item.id))
+                          .filter((item): item is ShiftView => !!item)
+                        if (dayShifts.length)
+                          return dayShifts.map((shift) => (
+                            <CalendarShift
+                              key={shift.id}
+                              shift={shift}
+                              day={day}
+                              canEdit={canEdit}
+                              pending={pending}
+                              actualText={actual(row.employeeId, day)}
+                              cell={cell}
+                              className={department.chip}
+                              // Ngày nhiều ca không lưu theo ngày được nên vẫn mở bảng chi tiết.
+                              onClick={() =>
+                                inline && dayShifts.length === 1
+                                  ? setEditing({ shift, day })
+                                  : onSelect(shift.employeeId, day)
+                              }
+                            />
+                          ))
+                        return (
+                          <button
+                            key={row.employeeId}
+                            type="button"
+                            onClick={() => onSelect(row.employeeId, day)}
+                            className={cn(
+                              CHIP,
+                              cell.status === 'leave'
+                                ? 'border-l-destructive bg-destructive/10 text-destructive hover:bg-destructive/20'
+                                : department.chip,
+                            )}
+                          >
+                            <span className="block truncate" title={row.fullName}>
+                              {row.fullName}
+                            </span>
+                            <span
+                              className={
+                                cell.status === 'default'
+                                  ? 'sr-only'
+                                  : 'mt-0.5 inline-block rounded bg-card px-1 text-[11px] font-medium first-letter:uppercase'
+                              }
+                            >
+                              {statusText(cell)}
+                            </span>
+                            {actual(row.employeeId, day) && (
+                              <span className="block text-muted-foreground">Công {actual(row.employeeId, day)}</span>
+                            )}
+                          </button>
+                        )
+                      })}
+                    </section>
                   )
                 })}
-            </CalendarDay>
-          ))}
+              </CalendarDay>
+            ))}
+          </div>
         </div>
-      </div>
-    </DndContext>
+      </DndContext>
+      {editing && (
+        <AttendanceQuickDialog
+          key={editing.shift.id}
+          shift={editing.shift}
+          attendance={records?.find((r) => r.shiftId === editing.shift.id && r.kind === 'shift')}
+          canEditShift={canEdit}
+          employees={employees}
+          pending={pending}
+          onMove={(employeeId) => onMove(editing.shift, editing.day, employeeId)}
+          shiftTemplates={shiftTemplates}
+          onClose={() => setEditing(null)}
+        />
+      )}
+    </>
   )
 }

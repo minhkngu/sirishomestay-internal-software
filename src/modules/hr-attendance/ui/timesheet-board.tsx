@@ -179,9 +179,11 @@ export function TimesheetBoard({
               </Button>
             </div>
           </div>
-          <p className="text-xs text-muted-foreground">
-            Chọn ca để sửa giờ công. Kéo biểu tượng trên ca sang ngày khác hoặc chọn nhân viên ngay trên ca.
-          </p>
+          {mode === 'calendar' && (
+            <p className="text-xs text-muted-foreground">
+              Bấm thẻ ca để sửa giờ, công hoặc đổi người. Kéo thẻ sang ngày khác để chuyển ca.
+            </p>
+          )}
           {shiftError && (
             <p role="alert" className="text-sm text-destructive">
               {shiftError}
@@ -198,6 +200,8 @@ export function TimesheetBoard({
               pending={moving}
               onAdd={setShiftDay}
               onMove={moveShift}
+              canEditAttendance={canEditAttendance}
+              shiftTemplates={shiftTemplates}
               onSelect={(employeeId, day) => {
                 setDetails(false)
                 setSelection({ employeeId, day })

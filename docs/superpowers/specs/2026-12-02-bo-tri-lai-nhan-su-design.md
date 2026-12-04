@@ -55,6 +55,12 @@ Loại phạt đặt ở quy chuẩn trong Cài đặt (đổi theo yêu cầu k
 
 ## Lịch & chấm công
 
+Ở chế độ Lịch tháng, bấm giờ ca mở popup nhỏ sửa được cả ca lẫn công: Mẫu ca, Bắt đầu/Kết thúc ca, Giờ vào (con trỏ đặt sẵn), Giờ ra, Lưu và Xoá. Popup không có nút mở bảng chi tiết của ngày (bỏ theo yêu cầu khi đang làm). Ca đã chấm công vẫn đổi được giờ (giờ thực tế giữ nguyên, đi trễ/về sớm tính lại theo ca mới), không đổi được nhân viên hay ngày. Ngày có nhiều ca và chế độ Dòng vẫn dùng popup cũ.
+
+Chế độ Dòng gom theo ngày (một dòng tiêu đề mỗi ngày), mỗi người một dòng: Nhân viên (chấm màu bộ phận), Ca, Giờ vào – ra, Trạng thái (chip), Giờ tính lương, nút Sửa. Không có CSKH trong bộ lọc thì ẩn các cột ca và giờ.
+
+Mỗi ngày trên Lịch tháng chia theo bộ phận, màu khớp tiêu đề khối bộ phận ở Bảng lương (Buồng phòng xanh lá, CSKH cam; ngày nghỉ đỏ nhạt), có chú thích phía trên. Thẻ có vạch màu bên trái; tên bộ phận chỉ hiện trong ô khi ngày đó có cả hai bộ phận. Cả thẻ ca bấm được; kéo thẻ để đổi ngày (cảm ứng thì nhấn giữ). Đổi người làm ca nằm trong popup, lưu riêng với việc sửa giờ.
+
 Bố cục và ký hiệu: xem mục "Thiết kế giao diện".
 
 - Mỗi người đang làm trong tháng một dòng; ngày ngoài thời gian làm việc để trống, không bấm được. Cột tên đứng yên khi cuộn ngang.

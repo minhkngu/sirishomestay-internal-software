@@ -94,7 +94,12 @@ describe('bảng công tháng', () => {
       b = row(sheet, 'b')
     expect(b.totals).toMatchObject({ shiftCount: 17, paidMinutes: 8130, missingCount: 0 })
     expect(a.totals).toMatchObject({ leaveDays: 2, overtimeMinutes: 120 })
-    expect(cell(b, '2026-11-04')).toMatchObject({ status: 'recorded', lateOrEarly: true })
+    expect(cell(b, '2026-11-04')).toMatchObject({
+      status: 'recorded',
+      lateOrEarly: true,
+      late: true,
+      paidMinutes: 450,
+    })
     expect(cell(b, '2026-11-27').shifts[0]).toMatchObject({ start: '22:00', end: '06:00', overnight: true })
     expect(cell(b, '2026-11-28').continuesUntil).toBe('06:00')
     expect(cell(a, '2026-11-17')).toMatchObject({ status: 'leave', leave: 'unknown' })
@@ -133,7 +138,7 @@ describe('bảng công tháng', () => {
   it('records null: ca là planned, nghỉ là unknown, paidMinutes 0, missingCount 0', () => {
     const sheet = buildTimesheet({ ...input, records: null, leaves: [{ employeeId: 'a', day: '2026-11-10' }] })
     const b = row(sheet, 'b')
-    expect(cell(b, '2026-11-04')).toMatchObject({ status: 'planned', lateOrEarly: false })
+    expect(cell(b, '2026-11-04')).toMatchObject({ status: 'planned', lateOrEarly: false, paidMinutes: 0 })
     expect(cell(row(sheet, 'a'), '2026-11-10')).toMatchObject({ status: 'leave', leave: 'unknown' })
     expect(b.totals).toMatchObject({ paidMinutes: 0, missingCount: 0 })
   })

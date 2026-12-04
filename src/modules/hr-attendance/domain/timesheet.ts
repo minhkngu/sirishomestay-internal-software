@@ -35,6 +35,10 @@ export type TimesheetCell = {
   shifts: TimesheetShift[]
   leave: 'paid' | 'unpaid' | 'unknown' | null
   lateOrEarly: boolean
+  late: boolean
+  early: boolean
+  /** Giờ tính lương của công theo ca trong ngày (đã làm tròn trễ, sớm theo 30 phút). */
+  paidMinutes: number
   overtimeMinutes: number
   marks: ('holiday' | 'variance')[]
   /** Ngày ngoài thời gian làm việc nhưng còn ca hoặc công ghi từ trước: vẫn phải mở được để sửa, xoá. */
@@ -109,32 +113,30 @@ function workedMinutes(record: TimesheetRecord): number {
   return Math.max(0, end - start - sum(breaks)) / 60000
 }
 
-function isLateOrEarly(record: TimesheetRecord): boolean {
-  if (record.kind !== 'shift') return false
-  const { plannedStart, plannedEnd, actualStart, actualEnd } = record
-  return (
-    !!(plannedStart && actualStart && millis(actualStart) > millis(plannedStart)) ||
-    !!(plannedEnd && actualEnd && millis(actualEnd) < millis(plannedEnd))
-  )
+const isLate = ({ kind, plannedStart, actualStart }: TimesheetRecord) =>
+  kind === 'shift' && !!plannedStart && !!actualStart && millis(actualStart) > millis(plannedStart)
+const isEarly = ({ kind, plannedEnd, actualEnd }: TimesheetRecord) =>
+  kind === 'shift' && !!plannedEnd && !!actualEnd && millis(actualEnd) < millis(plannedEnd)
+
+/** Các đoạn được tính lương của một bản ghi công theo ca. */
+function paidSegments({ kind, plannedStart, plannedEnd, actualStart, actualEnd, unpaidBreaks }: TimesheetRecord) {
+  if (kind !== 'shift' || !plannedStart || !plannedEnd || !actualStart || !actualEnd) return []
+  return getPaidSegments({
+    plannedStart: new Date(plannedStart).toISOString(),
+    plannedEnd: new Date(plannedEnd).toISOString(),
+    actualStart: new Date(actualStart).toISOString(),
+    actualEnd: new Date(actualEnd).toISOString(),
+    unpaidBreaks,
+  })
 }
 
-function paidMinutesInMonth(records: TimesheetRecord[], month: string): number {
-  return sum(
-    records.flatMap((record) => {
-      const { kind, plannedStart, plannedEnd, actualStart, actualEnd, unpaidBreaks } = record
-      if (kind !== 'shift' || !plannedStart || !plannedEnd || !actualStart || !actualEnd) return []
-      return getPaidSegments({
-        plannedStart: new Date(plannedStart).toISOString(),
-        plannedEnd: new Date(plannedEnd).toISOString(),
-        actualStart: new Date(actualStart).toISOString(),
-        actualEnd: new Date(actualEnd).toISOString(),
-        unpaidBreaks,
-      })
-        .filter((segment) => segment.day.startsWith(month))
-        .map((segment) => segment.minutes)
-    }),
+const paidMinutesInMonth = (records: TimesheetRecord[], month: string) =>
+  sum(
+    records
+      .flatMap(paidSegments)
+      .filter((segment) => segment.day.startsWith(month))
+      .map((segment) => segment.minutes),
   )
-}
 
 export function buildTimesheet(input: TimesheetInput): Timesheet {
   const { month, today } = input
@@ -163,6 +165,9 @@ export function buildTimesheet(input: TimesheetInput): Timesheet {
           shifts: [],
           leave: null,
           lateOrEarly: false,
+          late: false,
+          early: false,
+          paidMinutes: 0,
           overtimeMinutes: 0,
           marks: [],
           stray: false,
@@ -199,7 +204,10 @@ export function buildTimesheet(input: TimesheetInput): Timesheet {
             overnight: millis(s.endsAt) > nextMidnight.getTime(),
           })),
           leave,
-          lateOrEarly: own.some(isLateOrEarly),
+          lateOrEarly: own.some((r) => isLate(r) || isEarly(r)),
+          late: own.some(isLate),
+          early: own.some(isEarly),
+          paidMinutes: sum(own.flatMap(paidSegments).map((segment) => segment.minutes)),
           overtimeMinutes: sum(own.filter((r) => r.kind === 'overtime').map(workedMinutes)),
           marks: [
             ...(own.some((r) => r.kind === 'holiday_work') ? (['holiday'] as const) : []),
@@ -241,30 +249,8 @@ export function buildTimesheet(input: TimesheetInput): Timesheet {
           workedMinutes: isShiftBased
             ? sum(records.filter((r) => r.kind === 'shift' && r.day.startsWith(month)).map(workedMinutes))
             : 0,
-          lateDays: new Set(
-            records
-              .filter(
-                (r) =>
-                  r.kind === 'shift' &&
-                  r.day.startsWith(month) &&
-                  r.plannedStart &&
-                  r.actualStart &&
-                  millis(r.actualStart) > millis(r.plannedStart),
-              )
-              .map((r) => r.day),
-          ).size,
-          earlyDays: new Set(
-            records
-              .filter(
-                (r) =>
-                  r.kind === 'shift' &&
-                  r.day.startsWith(month) &&
-                  r.plannedEnd &&
-                  r.actualEnd &&
-                  millis(r.actualEnd) < millis(r.plannedEnd),
-              )
-              .map((r) => r.day),
-          ).size,
+          lateDays: new Set(records.filter((r) => r.day.startsWith(month) && isLate(r)).map((r) => r.day)).size,
+          earlyDays: new Set(records.filter((r) => r.day.startsWith(month) && isEarly(r)).map((r) => r.day)).size,
           leaveDays: cells.filter((c) => c.leave).length,
           overtimeMinutes: sum(cells.map((c) => c.overtimeMinutes)),
           missingCount,
