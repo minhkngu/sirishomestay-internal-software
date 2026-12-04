@@ -186,7 +186,7 @@ export function TenantTable({
       </div>
 
       {selectedIds.length > 0 && (
-        <div className="fixed bottom-4 left-1/2 z-30 flex max-w-[95vw] -translate-x-1/2 flex-wrap items-center gap-2 rounded-2xl border border-border bg-card px-4 py-2.5 text-xs shadow-lg">
+        <div className="fixed bottom-4 left-1/2 z-30 flex max-w-[95vw] -translate-x-1/2 flex-wrap items-center gap-2 rounded-2xl border border-border/80 bg-card/95 px-4 py-2.5 text-xs shadow-md backdrop-blur-sm">
           <span className="font-medium text-foreground whitespace-nowrap">Đã chọn {selectedIds.length} khách</span>
           <Button variant="ghost" size="xs" disabled={pending} onClick={() => setChecked([])}>
             Bỏ chọn

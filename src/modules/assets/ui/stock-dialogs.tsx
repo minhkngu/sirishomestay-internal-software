@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
@@ -9,7 +10,10 @@ import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/utils'
 import { createStockAction, stockMoveAction, updateStockAction } from '../server/stock/actions'
 import type { Location } from '../server/assets/service'
+import { CategoryCombobox } from './category-combobox'
+import type { AssetCategoryRow } from './category-settings'
 import type { TreeFacility } from './location-types'
+import type { AssetModelItem } from './model-list'
 import type { StockRow } from './stock-table'
 import { OptionSelect } from '@/components/option-select'
 
@@ -20,33 +24,64 @@ const toLocation = (value: string): Location => {
 
 export function AddStockItemDialog({
   facilities,
+  models = [],
   open,
   onOpenChange,
 }: {
   facilities: TreeFacility[]
+  models?: AssetModelItem[]
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      {open && <AddStockItemBody facilities={facilities} onClose={() => onOpenChange(false)} />}
+      {open && (
+        <AddStockItemBody
+          facilities={facilities}
+          models={models}
+          onClose={() => onOpenChange(false)}
+        />
+      )}
     </Dialog>
   )
 }
 
-function AddStockItemBody({ facilities, onClose }: { facilities: TreeFacility[]; onClose: () => void }) {
+function AddStockItemBody({
+  facilities,
+  models,
+  onClose,
+}: {
+  facilities: TreeFacility[]
+  models: AssetModelItem[]
+  onClose: () => void
+}) {
   const router = useRouter()
   const [pending, start] = useTransition()
-  const [facilityId, setFacility] = useState(facilities[0]?.id ?? '')
-  const [name, setName] = useState('')
-  const [unit, setUnit] = useState('')
-  const [category, setCategory] = useState('')
+  const stockModels = models.filter((m) => m.isActive && m.group === 'stock')
+  const firstFacId = facilities[0]?.id ?? ''
+  const [facilityId, setFacility] = useState(firstFacId)
+  const [where, setWhere] = useState(`warehouse:${firstFacId}`)
+  const [modelId, setModelId] = useState('')
+  const [initialQuantity, setInitialQuantity] = useState('1')
   const [error, setError] = useState<string | null>(null)
+  const fac = facilities.find((f) => f.id === facilityId)
+  const chosenModel = stockModels.find((x) => x.id === modelId)
 
-  const submit = () =>
+  const submit = () => {
+    if (!chosenModel) return
     start(async () => {
       setError(null)
-      const result = await createStockAction({ facilityId, name, unit, category })
+      const qty = Math.max(0, Math.floor(Number(initialQuantity) || 0))
+      const result = await createStockAction({
+        facilityId,
+        name: chosenModel.name,
+        unit: chosenModel.unit,
+        category: chosenModel.categoryName,
+        categoryId: chosenModel.categoryId,
+        modelId: chosenModel.id,
+        initialQuantity: qty,
+        location: where ? toLocation(where) : undefined,
+      })
       if (!result.ok) {
         setError(result.error)
         return
@@ -54,39 +89,76 @@ function AddStockItemBody({ facilities, onClose }: { facilities: TreeFacility[];
       onClose()
       router.refresh()
     })
+  }
 
   return (
     <DialogContent className="sm:max-w-md">
       <DialogHeader>
-        <DialogTitle>Thêm vật tư</DialogTitle>
+        <DialogTitle>Nhập vật tư có sẵn</DialogTitle>
       </DialogHeader>
       <div className="grid gap-3">
+        <div className="grid gap-1.5">
+          <Label htmlFor="stock-model">Vật tư trong Danh mục</Label>
+          <OptionSelect
+            id="stock-model"
+            ariaLabel="Vật tư trong Danh mục"
+            disabled={stockModels.length === 0}
+            value={modelId}
+            onValueChange={setModelId}
+            options={
+              stockModels.length > 0
+                ? [
+                    { value: '', label: 'Chọn vật tư…' },
+                    ...stockModels.map((m) => ({
+                      value: m.id,
+                      label: `${m.name} (${m.categoryName} · ${m.unit})`,
+                    })),
+                  ]
+                : [{ value: '', label: 'Chưa có vật tư nào trong Danh mục' }]
+            }
+          />
+          {stockModels.length === 0 && (
+            <Link href="/catalog" className="text-xs text-primary hover:underline">
+              Mở Danh mục để tạo vật tư trước
+            </Link>
+          )}
+        </div>
         <div className="grid gap-1.5">
           <Label htmlFor="stock-facility">Cơ sở</Label>
           <OptionSelect
             id="stock-facility"
             ariaLabel="Cơ sở"
             value={facilityId}
-            onValueChange={setFacility}
+            onValueChange={(next) => {
+              setFacility(next)
+              setWhere(`warehouse:${next}`)
+            }}
             options={facilities.map((f) => ({ value: f.id, label: f.name }))}
           />
         </div>
-        <div className="grid gap-1.5">
-          <Label htmlFor="stock-name">Tên vật tư</Label>
-          <Input id="stock-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Bóng đèn LED" />
-        </div>
         <div className="grid grid-cols-2 gap-3">
           <div className="grid gap-1.5">
-            <Label htmlFor="stock-unit">Đơn vị</Label>
-            <Input id="stock-unit" value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="cái" />
+            <Label htmlFor="stock-loc">Vị trí</Label>
+            <OptionSelect
+              id="stock-loc"
+              ariaLabel="Vị trí"
+              value={where}
+              onValueChange={setWhere}
+              options={[
+                { value: `warehouse:${facilityId}`, label: 'Kho' },
+                { value: `common:${facilityId}`, label: 'Khu chung' },
+                ...(fac?.rooms ?? []).map((r) => ({ value: `room:${r.id}`, label: `Phòng ${r.code}` })),
+              ]}
+            />
           </div>
           <div className="grid gap-1.5">
-            <Label htmlFor="stock-category">Loại</Label>
+            <Label htmlFor="stock-qty">Số lượng ({chosenModel?.unit ?? 'đơn vị'})</Label>
             <Input
-              id="stock-category"
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              placeholder="Vật tư"
+              id="stock-qty"
+              type="number"
+              min={0}
+              value={initialQuantity}
+              onChange={(e) => setInitialQuantity(e.target.value)}
             />
           </div>
         </div>
@@ -100,7 +172,7 @@ function AddStockItemBody({ facilities, onClose }: { facilities: TreeFacility[];
         <Button variant="outline" onClick={onClose}>
           Huỷ
         </Button>
-        <Button disabled={pending || !facilityId || !name.trim() || !unit.trim()} onClick={submit}>
+        <Button disabled={pending || !facilityId || !chosenModel} onClick={submit}>
           Lưu vật tư
         </Button>
       </DialogFooter>
@@ -117,17 +189,21 @@ const MODES = [
 export function StockMoveDialog({
   rows,
   facilities,
+  initialRow,
   open,
   onOpenChange,
 }: {
   rows: StockRow[]
   facilities: TreeFacility[]
+  initialRow?: StockRow
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      {open && <StockMoveBody rows={rows} facilities={facilities} onClose={() => onOpenChange(false)} />}
+      {open && (
+        <StockMoveBody rows={rows} facilities={facilities} initialRow={initialRow} onClose={() => onOpenChange(false)} />
+      )}
     </Dialog>
   )
 }
@@ -135,18 +211,24 @@ export function StockMoveDialog({
 function StockMoveBody({
   rows,
   facilities,
+  initialRow,
   onClose,
 }: {
   rows: StockRow[]
   facilities: TreeFacility[]
+  initialRow?: StockRow
   onClose: () => void
 }) {
   const router = useRouter()
   const [pending, start] = useTransition()
+  const initialLoc =
+    initialRow?.locationKind && initialRow?.locationId
+      ? `${initialRow.locationKind}:${initialRow.locationId}`
+      : ''
   const [mode, setMode] = useState<'receive' | 'move' | 'consume'>('receive')
-  const [itemId, setItemId] = useState('')
+  const [itemId, setItemId] = useState(initialRow?.itemId ?? '')
   const [from, setFrom] = useState('')
-  const [to, setTo] = useState('')
+  const [to, setTo] = useState(initialLoc)
   const [quantity, setQuantity] = useState('1')
   const [reason, setReason] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -201,8 +283,8 @@ function StockMoveBody({
               type="button"
               onClick={() => {
                 setMode(m.value)
-                setFrom('')
-                setTo('')
+                setFrom(m.value === 'receive' ? '' : initialLoc)
+                setTo(m.value === 'receive' ? initialLoc : '')
               }}
               className={cn(
                 'h-8 rounded-lg text-xs font-medium transition-colors',
@@ -306,9 +388,11 @@ function StockMoveBody({
 /** Sửa vật tư: tên, đơn vị, loại. Cơ sở và số lượng không đổi ở đây (số lượng đổi bằng "Cập nhật kho"). */
 export function EditStockItemDialog({
   item,
+  categories = [],
   onClose,
 }: {
   item: Pick<StockRow, 'itemId' | 'name' | 'unit' | 'category'>
+  categories?: AssetCategoryRow[]
   onClose: () => void
 }) {
   const router = useRouter()
@@ -316,12 +400,21 @@ export function EditStockItemDialog({
   const [name, setName] = useState(item.name)
   const [unit, setUnit] = useState(item.unit)
   const [category, setCategory] = useState(item.category)
+  const [categoryId, setCategoryId] = useState(
+    () => categories.find((c) => c.name.trim().toLowerCase() === item.category.trim().toLowerCase())?.id ?? '',
+  )
   const [error, setError] = useState<string | null>(null)
 
   const submit = () =>
     start(async () => {
       setError(null)
-      const result = await updateStockAction(item.itemId, { name, unit, category })
+      const result = await updateStockAction(item.itemId, {
+        name,
+        unit,
+        category,
+        categoryId: categoryId || null,
+        categoryName: categoryId ? undefined : category || undefined,
+      })
       if (!result.ok) return void setError(result.error)
       onClose()
       router.refresh()
@@ -345,7 +438,15 @@ export function EditStockItemDialog({
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor="se-category">Loại</Label>
-              <Input id="se-category" value={category} onChange={(e) => setCategory(e.target.value)} />
+              <CategoryCombobox
+                id="se-category"
+                categories={categories}
+                value={category}
+                onChange={(nextName, matchedId) => {
+                  setCategory(nextName)
+                  setCategoryId(matchedId ?? '')
+                }}
+              />
             </div>
           </div>
           {error && (

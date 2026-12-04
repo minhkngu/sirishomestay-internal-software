@@ -2,6 +2,8 @@
 
 import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
+import { Plus, X } from 'lucide-react'
+import { toast } from 'sonner'
 import { FormDialog } from '@/components/form-dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -105,6 +107,104 @@ export function FacilityBankAccount({ id, account }: { id: string; account: Bank
       >
         Lưu tài khoản
       </Button>
+    </section>
+  )
+}
+
+const LOCATION_SUGGESTIONS = ['Tầng 1', 'Tầng 2', 'Tầng 3', 'Sân thượng', 'Hầm xe', 'Hành lang']
+
+export function FacilityCommonLocations({ id, initial }: { id: string; initial: string[] }) {
+  const router = useRouter()
+  const [items, setItems] = useState<string[]>(initial)
+  const [draft, setDraft] = useState('')
+  const [pending, start] = useTransition()
+
+  function save(next: string[]) {
+    setItems(next)
+    start(async () => {
+      const r = await updateFacilityAction(id, { commonLocations: next })
+      if (!r.ok) {
+        toast.error(r.error)
+        return
+      }
+      toast.success('Đã lưu vị trí cơ sở')
+      router.refresh()
+    })
+  }
+
+  function add(raw: string) {
+    const val = raw.trim()
+    if (!val) return
+    if (items.some((x) => x.toLowerCase() === val.toLowerCase())) {
+      setDraft('')
+      return
+    }
+    setDraft('')
+    save([...items, val])
+  }
+
+  return (
+    <section className="space-y-3 rounded-md border bg-card p-4">
+      <div>
+        <h2 className="text-sm font-medium text-foreground">Vị trí khu chung của cơ sở</h2>
+        <p className="text-xs text-muted-foreground">
+          Các vị trí ngoài phòng (VD: Tầng 1, Tầng 2, Sân thượng, Hầm xe…) để chọn khi thêm hoặc chuyển tài sản.
+        </p>
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        {items.map((loc) => (
+          <span
+            key={loc}
+            className="inline-flex items-center gap-1 rounded-full border border-border/80 bg-muted/50 py-0.5 pl-2.5 pr-1.5 text-xs font-medium text-foreground"
+          >
+            {loc}
+            <button
+              type="button"
+              disabled={pending}
+              aria-label={`Xoá vị trí ${loc}`}
+              onClick={() => save(items.filter((x) => x !== loc))}
+              className="rounded-full p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <X className="size-3" />
+            </button>
+          </span>
+        ))}
+        {items.length === 0 && (
+          <span className="text-xs text-muted-foreground">Chưa có vị trí nào. Thêm hoặc chọn nhanh bên dưới.</span>
+        )}
+      </div>
+      <div className="flex max-w-md gap-2">
+        <Input
+          aria-label="Tên vị trí mới"
+          placeholder="Ví dụ: Tầng 1, Tầng 2, Sân thượng…"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              add(draft)
+            }
+          }}
+        />
+        <Button type="button" size="sm" variant="outline" disabled={pending || !draft.trim()} onClick={() => add(draft)}>
+          <Plus className="size-4" />
+          Thêm vị trí
+        </Button>
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="text-xs text-muted-foreground">Gợi ý:</span>
+        {LOCATION_SUGGESTIONS.filter((s) => !items.some((x) => x.toLowerCase() === s.toLowerCase())).map((s) => (
+          <button
+            key={s}
+            type="button"
+            disabled={pending}
+            onClick={() => add(s)}
+            className="rounded-full border border-dashed border-border/80 px-2 py-0.5 text-xs text-muted-foreground hover:border-primary/50 hover:text-foreground"
+          >
+            + {s}
+          </button>
+        ))}
+      </div>
     </section>
   )
 }

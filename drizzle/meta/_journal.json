@@ -589,6 +589,20 @@
       "when": 1796268477341,
       "tag": "0083_smooth_sleeper",
       "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1796368051150,
+      "tag": "0084_chubby_black_panther",
+      "breakpoints": true
+    },
+    {
+      "idx": 85,
+      "version": "7",
+      "when": 1796368160199,
+      "tag": "0085_sour_slayback",
+      "breakpoints": true
     }
   ]
 }

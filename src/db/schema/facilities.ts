@@ -11,6 +11,7 @@ export const facilities = pgTable('facilities', {
   isActive: boolean('is_active').notNull().default(true),
   expectedInvoiceDay: integer('expected_invoice_day').notNull().default(5),
   bankAccount: jsonb('bank_account').$type<BankAccount | null>(),
+  commonLocations: jsonb('common_locations').$type<string[]>().notNull().default([]),
   isDemo: boolean('is_demo').notNull().default(false),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),

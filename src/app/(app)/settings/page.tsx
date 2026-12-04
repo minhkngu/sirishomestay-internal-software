@@ -12,6 +12,7 @@ import {
   listFeeUnits,
   listFeeTypePrices,
 } from '@/modules/facilities'
+import { listAssetCategories } from '@/modules/assets'
 import { listMeterTypes } from '@/modules/meters'
 import { listCashCategories } from '@/modules/short-term'
 import { SettingsTabs } from './settings-tabs'
@@ -35,6 +36,7 @@ async function Settings({ ctx }: { ctx: Awaited<ReturnType<typeof getAccessConte
     defaults,
     amenities,
     meterTypes,
+    assetCategories,
     cashCategories,
     holidays,
     violationRules,
@@ -48,6 +50,7 @@ async function Settings({ ctx }: { ctx: Awaited<ReturnType<typeof getAccessConte
     listFeeDefaults(db, ctx),
     listAmenities(db, ctx, { includeArchived: true }),
     listMeterTypes(db),
+    listAssetCategories(db, ctx, { includeInactive: true }),
     ctx.isAdmin ? listCashCategories(db, ctx, { includeInactive: true }) : null,
     listHolidays(db, ctx),
     listViolationRules(db, ctx),
@@ -59,6 +62,14 @@ async function Settings({ ctx }: { ctx: Awaited<ReturnType<typeof getAccessConte
       <SettingsTabs
         meterTypes={meterTypes.map((t) => ({ id: t.id, name: t.name, unit: t.unit, isSystem: t.isSystem }))}
         amenities={amenities.map((a) => ({ id: a.id, name: a.name, isActive: a.isActive }))}
+        assetCategories={assetCategories.map((c) => ({
+          id: c.id,
+          name: c.name,
+          group: c.group,
+          codePrefix: c.codePrefix,
+          sortOrder: c.sortOrder,
+          isActive: c.isActive,
+        }))}
         defaults={defaults}
         settings={settings}
         units={units}

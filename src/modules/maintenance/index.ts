@@ -5,6 +5,7 @@ export {
   setJobActive,
   deleteJob,
   listJobs,
+  listMaintenanceForAsset,
   getJobDetail,
   logJobDone,
   deleteLog,

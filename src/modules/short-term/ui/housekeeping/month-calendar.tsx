@@ -28,41 +28,20 @@ import type { HousekeepingTaskItem } from '../../index'
 
 const WEEKDAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']
 
-const STATUS_STYLE: Record<HousekeepingStatus, string> = {
-  pending: 'border-amber-200/90 bg-amber-50/80 text-amber-950',
-  done: 'border-emerald-200/90 bg-emerald-50/80 text-emerald-950',
-  declined: 'border-slate-200 bg-slate-100 text-slate-600',
-}
-
 const FACILITY_COLORS = [
-  'bg-sky-100 text-sky-800 border-sky-200',
-  'bg-violet-100 text-violet-800 border-violet-200',
-  'bg-teal-100 text-teal-800 border-teal-200',
-  'bg-orange-100 text-orange-800 border-orange-200',
-  'bg-pink-100 text-pink-800 border-pink-200',
-  'bg-indigo-100 text-indigo-800 border-indigo-200',
-  'bg-cyan-100 text-cyan-800 border-cyan-200',
-  'bg-lime-100 text-lime-800 border-lime-200',
+  'bg-emerald-50/90 text-emerald-800 border-emerald-200/80',
+  'bg-sky-50/90 text-sky-800 border-sky-200/80',
+  'bg-amber-50/90 text-amber-800 border-amber-200/80',
+  'bg-teal-50/90 text-teal-800 border-teal-200/80',
+  'bg-slate-100 text-slate-700 border-slate-200/90',
+  'bg-stone-100 text-stone-700 border-stone-200/90',
 ]
 
-/** Màu cả thẻ theo toà (cùng thứ tự với FACILITY_COLORS). */
-const FACILITY_CARDS = [
-  'border-sky-300 bg-sky-50 text-sky-950',
-  'border-violet-300 bg-violet-50 text-violet-950',
-  'border-teal-300 bg-teal-50 text-teal-950',
-  'border-orange-300 bg-orange-50 text-orange-950',
-  'border-pink-300 bg-pink-50 text-pink-950',
-  'border-indigo-300 bg-indigo-50 text-indigo-950',
-  'border-cyan-300 bg-cyan-50 text-cyan-950',
-  'border-lime-300 bg-lime-50 text-lime-950',
-]
-
-/** Thẻ lượt dọn: màu theo toà; đã dọn thì mờ đi kèm dấu tick, từ chối thì xám. */
-function cardStyle(status: HousekeepingStatus, facilityColor: string): string {
-  if (status === 'declined') return STATUS_STYLE.declined
-  const base = FACILITY_CARDS[Math.max(0, FACILITY_COLORS.indexOf(facilityColor))]
-  // Đã dọn: giữ nguyên màu toà, thêm vạch xanh lá bên trái và tick để nhận ra ngay
-  return status === 'done' ? `${base} border-l-4 border-l-emerald-600` : base
+/** Thẻ lượt dọn: nền trắng sạch, phân biệt cơ sở bằng nhãn mã toà dịu mắt; đã dọn có vạch xanh bên trái, từ chối thì mờ xám. */
+function cardStyle(status: HousekeepingStatus): string {
+  if (status === 'declined') return 'border-border/60 bg-muted/60 text-muted-foreground'
+  if (status === 'done') return 'border-emerald-200/80 bg-emerald-50/35 text-foreground border-l-[3px] border-l-primary'
+  return 'border-border/80 bg-card text-foreground hover:border-border'
 }
 
 function buildMonthGrid(month: string): { date: string; inMonth: boolean }[] {
@@ -127,12 +106,12 @@ function TaskHoverDetails({ task }: { task: HousekeepingTaskItem }) {
   return (
     <div
       role="tooltip"
-      className="pointer-events-none invisible absolute bottom-full left-0 z-50 mb-2 w-max max-w-72 space-y-1.5 rounded-xl border border-border bg-white px-3 py-2.5 text-xs leading-snug text-neutral-900 opacity-0 shadow-xl ring-1 ring-black/5 transition-opacity group-hover:visible group-hover:opacity-100 dark:bg-neutral-900 dark:text-neutral-50"
+      className="pointer-events-none invisible absolute bottom-full left-0 z-50 mb-2 w-max max-w-72 space-y-1.5 rounded-xl border border-border/80 bg-popover px-3 py-2.5 text-xs leading-snug text-popover-foreground opacity-0 shadow-md transition-opacity group-hover:visible group-hover:opacity-100"
     >
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
         {rows.map(([k, v]) => (
           <div key={k} className="contents">
-            <dt className="text-neutral-500 dark:text-neutral-400">{k}</dt>
+            <dt className="text-muted-foreground">{k}</dt>
             <dd className="font-semibold break-words">{v}</dd>
           </div>
         ))}
@@ -144,7 +123,7 @@ function TaskHoverDetails({ task }: { task: HousekeepingTaskItem }) {
       )}
       {task.note && (
         <div className="border-t border-border/70 pt-1">
-          <p className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">Ghi chú</p>
+          <p className="text-[11px] font-medium text-muted-foreground">Ghi chú</p>
           <p className="whitespace-pre-wrap">{task.note}</p>
         </div>
       )}
@@ -182,7 +161,7 @@ function SortableTaskCard({
       onClick={onClick}
       className={cn(
         'group relative cursor-pointer rounded-md border px-1.5 py-1 text-left text-[11px] transition hover:ring-1 hover:ring-primary/40',
-        cardStyle(task.status, facilityColor),
+        cardStyle(task.status),
         isDragging && 'opacity-30',
       )}
     >
@@ -409,8 +388,8 @@ export function MonthCalendar({
             {activeTask ? (
               <div
                 className={cn(
-                  'w-40 rounded-md border px-1.5 py-1 text-left text-[11px] shadow-lg',
-                  cardStyle(activeTask.status, facilityColors.get(activeTask.facilityId) ?? FACILITY_COLORS[0]),
+                  'w-40 rounded-md border px-1.5 py-1 text-left text-[11px] shadow-md',
+                  cardStyle(activeTask.status),
                 )}
               >
                 <TaskCardBody
@@ -479,10 +458,7 @@ export function MonthCalendar({
                 key={t.id}
                 type="button"
                 onClick={() => onSelectTask(t)}
-                className={cn(
-                  'w-full rounded-xl border p-3 text-left text-sm',
-                  cardStyle(t.status, facilityColors.get(t.facilityId) ?? FACILITY_COLORS[0]),
-                )}
+                className={cn('w-full rounded-xl border p-3 text-left text-sm', cardStyle(t.status))}
               >
                 <div className="flex items-center justify-between font-semibold">
                   <span>

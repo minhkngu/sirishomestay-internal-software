@@ -8,8 +8,10 @@ import { toActionResult } from '@/lib/action-result'
 import { getAccessContext } from '@/modules/platform'
 import {
   createAsset,
+  createExistingAssetsBatch,
   deleteAsset,
   moveAssets,
+  replaceAsset,
   setAssetStatus,
   updateAsset,
   type AssetStatus,
@@ -26,6 +28,14 @@ export async function createAssetAction(input: unknown) {
     return { id: a.id }
   })
 }
+export async function createExistingAssetsAction(input: unknown) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    const rows = await createExistingAssetsBatch(db, ctx, input)
+    refresh()
+    return { count: rows.length, codes: rows.map((r) => r.code) }
+  })
+}
 export async function updateAssetAction(id: string, input: unknown) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
@@ -34,10 +44,10 @@ export async function updateAssetAction(id: string, input: unknown) {
     return {}
   })
 }
-export async function moveAssetsAction(ids: string[], to: Location, reason: string) {
+export async function moveAssetsAction(ids: string[], to: Location, reason: string, locationNote?: string) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
-    await moveAssets(db, ctx, ids, to, reason)
+    await moveAssets(db, ctx, ids, to, reason, locationNote)
     refresh()
     return {}
   })
@@ -56,5 +66,13 @@ export async function deleteAssetAction(id: string) {
     await deleteAsset(db, ctx, id)
     refresh()
     return {}
+  })
+}
+export async function replaceAssetAction(oldAssetId: string, input: unknown) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    const res = await replaceAsset(db, ctx, oldAssetId, input)
+    refresh()
+    return { newAssetId: res.newAsset.id }
   })
 }

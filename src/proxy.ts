@@ -5,6 +5,10 @@ import { NextResponse, type NextRequest } from 'next/server'
 
 /** Làm mới phiên Supabase và chuyển người chưa đăng nhập về /login. */
 export async function proxy(request: NextRequest) {
+  // Bỏ qua request prefetch để tránh gọi làm mới token song song làm thu hồi phiên Supabase.
+  if (request.headers.get('next-router-prefetch') === '1' || request.headers.get('purpose') === 'prefetch') {
+    return NextResponse.next({ request })
+  }
   let response = NextResponse.next({ request })
   const supabase = createServerClient(publicEnv.supabaseUrl, publicEnv.supabaseKey, {
     cookies: {

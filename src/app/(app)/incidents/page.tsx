@@ -34,17 +34,22 @@ export default async function IncidentsPage() {
   const allRooms = await listRooms(db, ctx, {})
   const extras = await incidentBoardExtras(db, ctx, list)
   return (
-    <div className="space-y-4">
-      <PageHeader
-        title="Sự cố & sửa chữa"
-        action={
-          can(ctx, 'incidents') ? (
-            <Link href="/incidents/new" className={buttonVariants()}>
-              Báo sự cố
-            </Link>
-          ) : undefined
-        }
-      />
+    <div className="space-y-5">
+      <div className="space-y-1">
+        <PageHeader
+          title="Sự cố & sửa chữa"
+          action={
+            can(ctx, 'incidents') ? (
+              <Link href="/incidents/new" className={buttonVariants()}>
+                Báo sự cố
+              </Link>
+            ) : undefined
+          }
+        />
+        <p className="text-[13px] text-muted-foreground">
+          Theo dõi tiếp nhận, phân công xử lý và lịch sử sửa chữa tại các cơ sở.
+        </p>
+      </div>
       <IncidentList
         userId={ctx.userId}
         editableIds={list.filter((i) => can(ctx, 'incidents', i.facilityId)).map((i) => i.id)}
