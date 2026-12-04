@@ -1,1 +1,0 @@
-ALTER TABLE "hr_attendance" ADD COLUMN "planned_breaks" jsonb DEFAULT '[]'::jsonb NOT NULL;

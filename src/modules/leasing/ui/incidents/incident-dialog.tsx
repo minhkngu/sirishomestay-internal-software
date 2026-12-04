@@ -44,7 +44,6 @@ type Data = {
   status: string
   priority: string
   cost: number | null
-  chargeToTenant: boolean
   createdAt: string
   facilityName: string | null
   roomCode: string | null
@@ -118,7 +117,6 @@ export function IncidentDialog({
   const [priority, setPriority] = useState('normal')
   const [assigneeId, setAssigneeId] = useState('')
   const [cost, setCost] = useState('')
-  const [charge, setCharge] = useState(false)
   const [fieldError, setFieldError] = useState<string | null>(null)
   const [opts, setOpts] = useState<EditOptions | null>(null)
   const [facilityId, setFacilityId] = useState('')
@@ -136,7 +134,6 @@ export function IncidentDialog({
     setPriority(d.priority)
     setAssigneeId(d.assigneeId ?? '')
     setCost(d.cost == null ? '' : String(d.cost))
-    setCharge(d.chargeToTenant)
     setFacilityId(d.facilityId)
     setRoomId(d.roomId ?? '')
     setAssetId(d.assetId ?? '')
@@ -197,10 +194,7 @@ export function IncidentDialog({
         ['Tài sản', data.assetLabel ?? '—'],
         ['Người xử lý', data.assigneeName ?? 'Chưa giao'],
         ['Báo ngày', formatDateVN(data.createdAt.slice(0, 10))],
-        [
-          'Chi phí',
-          data.cost != null ? `${formatVND(data.cost)} đ${data.chargeToTenant ? ' (tính cho khách)' : ''}` : '—',
-        ],
+        ['Chi phí', data.cost != null ? `${formatVND(data.cost)} đ` : '—'],
       ]
     : []
 
@@ -258,7 +252,7 @@ export function IncidentDialog({
         assetId: assetId || null,
         relatedIds,
         ...(opts && opts.contactOptions.length + contactIds.length > 0 ? { contactIds } : {}),
-        ...(done ? {} : { cost: cost.trim() === '' ? null : Number(cost), chargeToTenant: charge }),
+        ...(done ? {} : { cost: cost.trim() === '' ? null : Number(cost) }),
       })
       if (!r.ok) {
         setFieldError(r.error)
@@ -283,7 +277,7 @@ export function IncidentDialog({
         {error && <p className="text-sm text-destructive">{error}</p>}
         {data && editing && (
           <div className="space-y-3.5">
-            <fieldset className="grid gap-3 rounded-xl border border-border/70 p-3 sm:grid-cols-3">
+            <fieldset className="grid gap-3 rounded-xl border border-border/70 p-3 sm:grid-cols-2">
               <legend className="px-1 text-[13px] font-medium">Vị trí sự cố</legend>
               <div className="space-y-1.5">
                 <Label htmlFor="ie-facility">Toà</Label>
@@ -311,26 +305,28 @@ export function IncidentDialog({
                   ]}
                 />
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="ie-asset">Tài sản</Label>
-                <div className="flex gap-1.5">
-                  <Button
-                    id="ie-asset"
-                    type="button"
-                    variant="outline"
-                    disabled={!opts}
-                    className="min-w-0 flex-1 justify-start font-normal"
-                    aria-haspopup="dialog"
-                    onClick={() => setPickingAsset(true)}
-                  >
-                    <span className="truncate">
-                      {chosenAsset ? `${chosenAsset.code} · ${chosenAsset.name}` : (data.assetLabel ?? 'Chọn tài sản…')}
-                    </span>
-                  </Button>
-                  {assetId && <RowRemoveButton label="Bỏ tài sản" onClick={() => changeAsset('')} />}
-                </div>
-              </div>
             </fieldset>
+            <div className="space-y-1.5 rounded-xl border border-dashed border-border/70 p-3">
+              <Label htmlFor="ie-asset">Tài sản liên quan (tuỳ chọn)</Label>
+              <div className="flex gap-1.5">
+                <Button
+                  id="ie-asset"
+                  type="button"
+                  variant="outline"
+                  disabled={!opts}
+                  className="min-w-0 flex-1 justify-start font-normal"
+                  aria-haspopup="dialog"
+                  onClick={() => setPickingAsset(true)}
+                >
+                  <span className="truncate">
+                    {chosenAsset
+                      ? `${chosenAsset.code} · ${chosenAsset.name}`
+                      : (data.assetLabel ?? 'Không gắn tài sản')}
+                  </span>
+                </Button>
+                {assetId && <RowRemoveButton label="Bỏ tài sản" onClick={() => changeAsset('')} />}
+              </div>
+            </div>
             <div className="space-y-1.5">
               <Label htmlFor="ie-title">Tiêu đề</Label>
               <Input id="ie-title" value={title} onChange={(e) => setTitle(e.target.value)} />
@@ -368,10 +364,6 @@ export function IncidentDialog({
                 <Label htmlFor="ie-cost">Chi phí (VND)</Label>
                 <MoneyInput id="ie-cost" placeholder="0" disabled={done} value={cost} onValueChange={setCost} />
               </div>
-              <label className="flex items-center gap-2 self-end pb-2 text-sm">
-                <input type="checkbox" checked={charge} disabled={done} onChange={(e) => setCharge(e.target.checked)} />
-                Tính cho khách thuê
-              </label>
             </div>
             <HandlerKindField
               kind={kind}

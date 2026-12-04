@@ -18,15 +18,15 @@ Repo là **Modular monolith**: mỗi mảng nghiệp vụ là một module ở `
 | 2 | `documents` | mẫu giấy tờ, mẫu hoá đơn, xem sẵn mẫu, dựng PDF/Word/PNG |
 | 2 | `hr` | hồ sơ nhân viên và liên kết tài khoản |
 | 2 | `contacts` | danh bạ thợ, nhà cung cấp, đối tác; liên kết đa hình tới sự cố, món mua hàng, lần làm việc định kỳ |
-| 3 | `assets` | tài sản, kho, chuyển tài sản |
+| 3 | `assets` | loại tài sản (tài sản phòng, hạ tầng toà nhà, vật tư/dụng cụ), mẫu chuẩn (hãng/model), tài sản, thay thế tài sản, kho, chuyển tài sản |
 | 3 | `meters` | đồng hồ (mỗi phòng có sẵn điện, nước — mục 4), loại đồng hồ, chỉ số và lịch sử chỉ số |
 | 3 | `hr-schedule` | phân ca, lịch làm việc và lịch cá nhân |
 | 4 | `leasing` | cọc, hợp đồng, phụ lục, bàn giao, sổ cọc, phí phát sinh, hoá đơn (hàng loạt, hoá đơn lẻ, hoá đơn đầu giữ chỉ số riêng), thu tiền, sự cố |
 | 4 | `hr-attendance` | điều khoản, lịch chuẩn, ngày lễ và chấm công |
-| 4 | `maintenance` | việc bảo trì, vệ sinh định kỳ theo toà/phòng, các lần làm (người làm, giá, ảnh), tính hạn kế tiếp |
+| 4 | `maintenance` | việc bảo trì, vệ sinh định kỳ theo toà/phòng/thiết bị hạ tầng (`asset_id`), các lần làm (người làm, giá, ảnh), tính hạn kế tiếp |
 | 4 | `short-term` | lượt lưu trú ngắn hạn, hồ sơ khách ngắn hạn (tách riêng với `tenants`), lịch dọn phòng chu kỳ 4 ngày, lịch dọn ngày mai, quỹ tiền mặt ngắn hạn & hoàn ứng nhân viên |
 | 5 | `hr-payroll` | tính lương, ứng lương, vi phạm và chốt kỳ |
-| 5 | `purchasing` | món hàng mua (tài sản tạo trước), chi cọc/thanh toán từ quỹ tiền mặt, nhập kho, phân bổ, lịch sử mua hàng |
+| 5 | `purchasing` | lô mua hàng 1-N (chọn mẫu chuẩn, số lượng, tổng giá), chi cọc/thanh toán từ quỹ tiền mặt, nhập kho (sinh N tài sản hoặc cộng +N vật tư), phân bổ, lịch sử mua hàng |
 | 5 | `import` | nhập Excel |
 | 5 | `dashboard` | nhắc việc |
 | 5 | `cashbook` | sổ Thu chi (sở hữu bảng `expenses`) |
@@ -143,7 +143,7 @@ Luật:
 - Phát hiện bẫy mới: thêm một dòng vào mục 5.
 
 ## Liên hệ, mua hàng, bảo trì định kỳ (bẫy đã biết)
-- Khoản chi mua hàng là dòng `cash_out` trong `short_term_cash_transactions` có `asset_id` và `purchase_kind` (CHECK: cả hai cùng có hoặc cùng trống). Chỉ sửa, xoá ở màn Mua hàng (`updateAssetPurchaseCash`, `deleteAssetPurchaseCash`); màn Quỹ tiền mặt chung chặn sửa, xoá dòng có `asset_id`. `asset_id` không có khoá ngoại vì `short-term` (tầng 4) không phụ thuộc `assets` (tầng 3 nhưng bảng của `purchasing` tầng 5 dùng nó).
+- Khoản chi mua hàng là dòng `cash_out` trong `short_term_cash_transactions` có `purchase_id` (hoặc `asset_id` cũ) và `purchase_kind` (CHECK: ít nhất một trường liên kết có mặt cùng `purchase_kind`). Chỉ sửa, xoá ở màn Mua hàng (`updateAssetPurchaseCash`, `deleteAssetPurchaseCash`); màn Quỹ tiền mặt chung chặn sửa, xoá dòng có `asset_id` hoặc `purchase_id`. `purchase_id` và `asset_id` không có khoá ngoại vì `short-term` (tầng 4) không phụ thuộc `assets` (tầng 3) hoặc `purchasing` (tầng 5).
 - Người chỉ có quyền Tài sản chi được qua `recordAssetPurchaseCash` (kiểm quyền Tài sản tại cơ sở, không cần Quỹ tiền mặt) và không đọc được số dư quỹ.
 - Liên kết liên hệ là bảng đa hình `contact_links` (không khoá ngoại tới thực thể); module sở hữu thực thể gọi `setContactLinks` khi xoá thực thể và đăng ký `registerContactEntityResolver` để hồ sơ liên hệ dựng được tiêu đề.
 - Ràng buộc CHECK quyền trong `src/db/schema/users.ts` là danh sách viết tay: thêm quyền mới ở `src/domain/access.ts` thì phải thêm vào đó (có test so khớp) và sinh migration.

@@ -1,2 +1,0 @@
-ALTER TABLE "hr_attendance" ADD COLUMN "no_notice" boolean DEFAULT false NOT NULL;--> statement-breakpoint
-ALTER TABLE "hr_attendance" ADD CONSTRAINT "hr_attendance_notice_check" CHECK (not "hr_attendance"."no_notice" or "hr_attendance"."kind" = 'unpaid_leave');

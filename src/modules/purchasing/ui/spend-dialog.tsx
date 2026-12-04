@@ -11,7 +11,7 @@ import { MoneyInput } from '@/components/ui/money-input'
 import { todayVN } from '@/domain/dates'
 import { formatVND } from '@/domain/money'
 import { cn } from '@/lib/utils'
-import { spendOnPurchaseAction, updatePurchaseSpendAction } from '../server/purchases/actions'
+import { recordPurchasePaymentAction, spendOnPurchaseAction, updatePurchaseSpendAction } from '../server/purchases/actions'
 
 export type SpendEdit = {
   txId: string
@@ -21,28 +21,31 @@ export type SpendEdit = {
   note: string
 }
 
-/** Chi tiền cho một món hàng: cọc hoặc thanh toán, trừ thẳng từ Quỹ tiền mặt. Có `edit` thì sửa khoản đã chi. */
+/** Chi tiền cho một lô mua hàng: cọc hoặc thanh toán, trừ thẳng từ Quỹ tiền mặt. Có `edit` thì sửa khoản đã chi. */
 export function SpendDialog({
-  assetId,
+  purchaseId,
   assetLabel,
   facilityName,
   remaining,
   received,
+  defaultSource = 'cash',
   edit,
   open,
   onOpenChange,
   onDone,
 }: {
-  assetId: string
+  purchaseId: string
   assetLabel: string
   facilityName: string
   remaining: number
   received: boolean
+  defaultSource?: 'cash' | 'direct'
   edit?: SpendEdit
   open: boolean
   onOpenChange: (open: boolean) => void
   onDone: () => void
 }) {
+  const [source, setSource] = useState<'cash' | 'direct'>(edit ? 'cash' : defaultSource)
   const [kind, setKind] = useState<'deposit' | 'payment'>(edit?.purchaseKind ?? (received ? 'payment' : 'deposit'))
   const [amount, setAmount] = useState(edit ? String(edit.amount) : '')
   const [date, setDate] = useState(edit?.occurredOn ?? todayVN())
@@ -57,22 +60,49 @@ export function SpendDialog({
       const input = { purchaseKind: kind, amount: value, occurredOn: date, note }
       const r = edit
         ? await updatePurchaseSpendAction(edit.txId, input)
-        : await spendOnPurchaseAction({ assetId, ...input })
+        : source === 'direct'
+          ? await recordPurchasePaymentAction({ purchaseId, ...input })
+          : await spendOnPurchaseAction({ purchaseId, ...input })
       if (!r.ok) return void setError(r.error)
-      toast.success(edit ? 'Đã sửa khoản chi' : 'Đã chi')
+      toast.success(edit ? 'Đã sửa khoản chi' : source === 'direct' ? 'Đã ghi nhận thanh toán' : 'Đã chi')
       onOpenChange(false)
       onDone()
     })
 
   return (
     <FormDialog
-      title={edit ? 'Sửa khoản chi' : 'Chi tiền cho món này'}
+      title={edit ? 'Sửa khoản chi' : source === 'direct' ? 'Ghi nhận thanh toán' : 'Chi tiền cho món này'}
       description={assetLabel}
       open={open}
       onOpenChange={onOpenChange}
       size="sm"
     >
       <div className="space-y-4">
+        {!edit && (
+          <div className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1" role="group" aria-label="Nguồn thanh toán">
+            {(
+              [
+                ['direct', 'Ngoài quỹ tiền mặt'],
+                ['cash', 'Từ Quỹ tiền mặt'],
+              ] as const
+            ).map(([v, label]) => (
+              <button
+                key={v}
+                type="button"
+                aria-pressed={source === v}
+                onClick={() => setSource(v)}
+                className={cn(
+                  'h-8 rounded-lg text-xs font-medium transition-colors',
+                  source === v
+                    ? 'border border-border/80 bg-card text-foreground shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="grid grid-cols-2 gap-2" role="group" aria-label="Loại khoản chi">
           {(
             [
@@ -117,11 +147,15 @@ export function SpendDialog({
           <Label htmlFor="spend-note">Ghi chú</Label>
           <Input id="spend-note" value={note} onChange={(e) => setNote(e.target.value)} />
         </div>
-        <p className="text-xs text-muted-foreground">Trừ từ Quỹ tiền mặt · {facilityName}</p>
+        <p className="text-xs text-muted-foreground">
+          {source === 'direct' && !edit
+            ? 'Chỉ ghi nhận thanh toán cho lô mua, không trừ Quỹ tiền mặt công ty.'
+            : `Trừ từ Quỹ tiền mặt · ${facilityName}`}
+        </p>
         {error && <p className="text-sm text-destructive">{error}</p>}
         <div className="flex justify-end">
           <Button onClick={submit} disabled={pending || value <= 0}>
-            {edit ? 'Lưu' : 'Chi tiền'}
+            {edit ? 'Lưu' : source === 'direct' ? 'Ghi thanh toán' : 'Chi tiền'}
           </Button>
         </div>
       </div>

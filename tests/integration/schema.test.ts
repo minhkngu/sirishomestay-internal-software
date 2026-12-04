@@ -1,10 +1,13 @@
 import { describe, it, expect, beforeAll } from 'vitest'
 import {
   amenities,
+  assetCategories,
   facilities,
   leases,
+  purchases,
   roomAmenities,
   rooms,
+  shortTermCashTransactions,
   tenants,
   tenantWalletEntries,
   userProfiles,
@@ -108,5 +111,61 @@ describe('schema', () => {
     await db.insert(tenantWalletEntries).values(row)
     expect(await dbError(db.insert(tenantWalletEntries).values(row))).toMatch(/unique|duplicate/i)
     expect(Object.keys(leases)).toContain('transferFromLeaseId')
+  })
+
+  it('loại tài sản, lô mua hàng và khoản chi mua hàng theo purchaseId', async () => {
+    const [cat] = await db
+      .insert(assetCategories)
+      .values({ name: 'Máy lạnh', group: 'asset', codePrefix: 'ML' })
+      .returning()
+    expect(cat.group).toBe('asset')
+    expect(await dbError(db.insert(assetCategories).values({ name: 'Máy lạnh', group: 'asset' }))).toMatch(
+      /unique|duplicate/i,
+    )
+    expect(
+      await dbError(db.insert(assetCategories).values({ name: 'Sai nhóm', group: 'other' as 'asset' })),
+    ).toMatch(/check/i)
+
+    const [p] = await db
+      .insert(purchases)
+      .values({
+        code: 'MH-9001',
+        facilityId: fA,
+        categoryId: cat.id,
+        name: 'Máy lạnh Daikin',
+        quantity: 2,
+        expectedPrice: 16_000_000,
+        createdBy: crypto.randomUUID(),
+      })
+      .returning()
+    expect(
+      await dbError(
+        db.insert(purchases).values({
+          code: 'MH-9002',
+          facilityId: fA,
+          name: 'Số lượng 0',
+          quantity: 0,
+          createdBy: crypto.randomUUID(),
+        }),
+      ),
+    ).toMatch(/check/i)
+
+    const [u] = await db
+      .insert(userProfiles)
+      .values({ id: crypto.randomUUID(), email: 'cash@example.com', fullName: 'Cash User' })
+      .returning()
+    const [cash] = await db
+      .insert(shortTermCashTransactions)
+      .values({
+        kind: 'cash_out',
+        amount: 5_000_000,
+        occurredOn: '2026-12-01',
+        facilityId: fA,
+        purchaseId: p.id,
+        purchaseKind: 'deposit',
+        recordedBy: u.id,
+      })
+      .returning()
+    expect(cash.purchaseId).toBe(p.id)
   })
 })

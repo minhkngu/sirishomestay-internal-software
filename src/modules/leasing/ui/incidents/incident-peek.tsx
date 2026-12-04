@@ -16,7 +16,6 @@ type Peek = {
   status: string
   priority: string
   cost: number | null
-  chargeToTenant: boolean
   createdAt: string
   facilityName: string | null
   roomCode: string | null
@@ -47,10 +46,7 @@ export function IncidentPeek({ id, title, className }: { id: string; title: stri
         ['Tài sản', data.assetLabel ?? '—'],
         ['Người xử lý', data.assigneeName ?? 'Chưa giao'],
         ['Báo ngày', formatDateVN(data.createdAt.slice(0, 10))],
-        [
-          'Chi phí',
-          data.cost != null ? `${formatVND(data.cost)} đ${data.chargeToTenant ? ' (tính cho khách)' : ''}` : '—',
-        ],
+        ['Chi phí', data.cost != null ? `${formatVND(data.cost)} đ` : '—'],
       ]
     : []
 

@@ -1,1 +1,0 @@
-ALTER TABLE "hr_violation_rules" ADD COLUMN "unit" text DEFAULT 'lần' NOT NULL;

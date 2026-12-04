@@ -24,12 +24,14 @@ export type ContactFormValue = {
 /** Thêm hoặc sửa liên hệ trong popup. `onSaved` nhận id liên hệ để nơi gọi (ô chọn liên hệ) tự chọn người vừa tạo. */
 export function ContactFormDialog({
   contact,
+  defaultGroup,
   facilities,
   open,
   onOpenChange,
   onSaved,
 }: {
   contact?: ContactFormValue
+  defaultGroup?: string
   facilities: { id: string; name: string }[]
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -40,7 +42,7 @@ export function ContactFormDialog({
     name: contact?.name ?? '',
     phone: contact?.phone ?? '',
     phone2: contact?.phone2 ?? '',
-    group: contact?.group ?? 'other',
+    group: contact?.group ?? defaultGroup ?? 'other',
     note: contact?.note ?? '',
     facilityId: contact?.facilityId ?? '',
   })

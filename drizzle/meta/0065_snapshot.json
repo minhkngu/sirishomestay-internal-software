@@ -1,6 +1,6 @@
 {
-  "id": "4bd5e5d4-03a3-4be7-b571-ab3dad600adf",
-  "prevId": "8a31b90d-c19b-4e12-ac84-2666adb50ecd",
+  "id": "38b78725-433b-4d62-ba0a-ccca1ed80bd3",
+  "prevId": "cb68e4cd-dfa7-463f-a92c-fc37b83b74e5",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -337,6 +337,188 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.asset_categories": {
+      "name": "asset_categories",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "group": {
+          "name": "group",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "code_prefix": {
+          "name": "code_prefix",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "sort_order": {
+          "name": "sort_order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "is_active": {
+          "name": "is_active",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "asset_categories_name_unique": {
+          "name": "asset_categories_name_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "name"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "asset_categories_group_check": {
+          "name": "asset_categories_group_check",
+          "value": "\"asset_categories\".\"group\" in ('room_asset','infrastructure','stock')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.asset_models": {
+      "name": "asset_models",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "category_id": {
+          "name": "category_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "brand": {
+          "name": "brand",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "model": {
+          "name": "model",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "unit": {
+          "name": "unit",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'cái'"
+        },
+        "default_price": {
+          "name": "default_price",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "is_active": {
+          "name": "is_active",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "asset_models_category_id_asset_categories_id_fk": {
+          "name": "asset_models_category_id_asset_categories_id_fk",
+          "tableFrom": "asset_models",
+          "tableTo": "asset_categories",
+          "columnsFrom": [
+            "category_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.asset_moves": {
       "name": "asset_moves",
       "schema": "",
@@ -451,6 +633,13 @@
           "primaryKey": false,
           "notNull": true
         },
+        "brand": {
+          "name": "brand",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
         "model": {
           "name": "model",
           "type": "text",
@@ -464,6 +653,18 @@
           "primaryKey": false,
           "notNull": true,
           "default": "''"
+        },
+        "category_id": {
+          "name": "category_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "model_id": {
+          "name": "model_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
         },
         "value": {
           "name": "value",
@@ -491,11 +692,30 @@
           "primaryKey": false,
           "notNull": true
         },
+        "location_note": {
+          "name": "location_note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
         "facility_id": {
           "name": "facility_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": true
+        },
+        "purchase_id": {
+          "name": "purchase_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "replaced_asset_id": {
+          "name": "replaced_asset_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
         },
         "status": {
           "name": "status",
@@ -535,6 +755,32 @@
       },
       "indexes": {},
       "foreignKeys": {
+        "assets_category_id_asset_categories_id_fk": {
+          "name": "assets_category_id_asset_categories_id_fk",
+          "tableFrom": "assets",
+          "tableTo": "asset_categories",
+          "columnsFrom": [
+            "category_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "assets_model_id_asset_models_id_fk": {
+          "name": "assets_model_id_asset_models_id_fk",
+          "tableFrom": "assets",
+          "tableTo": "asset_models",
+          "columnsFrom": [
+            "model_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
         "assets_facility_id_facilities_id_fk": {
           "name": "assets_facility_id_facilities_id_fk",
           "tableFrom": "assets",
@@ -546,6 +792,19 @@
             "id"
           ],
           "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "assets_replaced_asset_id_assets_id_fk": {
+          "name": "assets_replaced_asset_id_assets_id_fk",
+          "tableFrom": "assets",
+          "tableTo": "assets",
+          "columnsFrom": [
+            "replaced_asset_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },
@@ -2923,229 +3182,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.hr_employees": {
-      "name": "hr_employees",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "full_name": {
-          "name": "full_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "group": {
-          "name": "group",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "start_date": {
-          "name": "start_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "end_date": {
-          "name": "end_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "bank_name": {
-          "name": "bank_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "bank_account": {
-          "name": "bank_account",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "bank_account_name": {
-          "name": "bank_account_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "user_profile_id": {
-          "name": "user_profile_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "hr_employees_user_profile_id_user_profiles_id_fk": {
-          "name": "hr_employees_user_profile_id_user_profiles_id_fk",
-          "tableFrom": "hr_employees",
-          "tableTo": "user_profiles",
-          "columnsFrom": [
-            "user_profile_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "hr_employees_user_profile_id_unique": {
-          "name": "hr_employees_user_profile_id_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "user_profile_id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "hr_employees_group_check": {
-          "name": "hr_employees_group_check",
-          "value": "\"hr_employees\".\"group\" in ('housekeeping','customer_service')"
-        },
-        "hr_employees_dates_check": {
-          "name": "hr_employees_dates_check",
-          "value": "\"hr_employees\".\"end_date\" is null or \"hr_employees\".\"end_date\" >= \"hr_employees\".\"start_date\""
-        }
-      },
-      "isRLSEnabled": true
-    },
-    "public.hr_shifts": {
-      "name": "hr_shifts",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "employee_id": {
-          "name": "employee_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "starts_at": {
-          "name": "starts_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "ends_at": {
-          "name": "ends_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "note": {
-          "name": "note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "deleted_at": {
-          "name": "deleted_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "hr_shifts_employee_start_active_idx": {
-          "name": "hr_shifts_employee_start_active_idx",
-          "columns": [
-            {
-              "expression": "employee_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "starts_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"hr_shifts\".\"deleted_at\" is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "hr_shifts_employee_id_hr_employees_id_fk": {
-          "name": "hr_shifts_employee_id_hr_employees_id_fk",
-          "tableFrom": "hr_shifts",
-          "tableTo": "hr_employees",
-          "columnsFrom": [
-            "employee_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "hr_shifts_time_check": {
-          "name": "hr_shifts_time_check",
-          "value": "\"hr_shifts\".\"ends_at\" > \"hr_shifts\".\"starts_at\""
-        }
-      },
-      "isRLSEnabled": true
-    },
     "public.incident_links": {
       "name": "incident_links",
       "schema": "",
@@ -3947,6 +3983,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "asset_id": {
+          "name": "asset_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "interval_value": {
           "name": "interval_value",
           "type": "integer",
@@ -4035,6 +4077,21 @@
           "method": "btree",
           "with": {}
         },
+        "maintenance_jobs_asset_idx": {
+          "name": "maintenance_jobs_asset_idx",
+          "columns": [
+            {
+              "expression": "asset_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "maintenance_jobs_due_idx": {
           "name": "maintenance_jobs_due_idx",
           "columns": [
@@ -4082,6 +4139,19 @@
             "id"
           ],
           "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "maintenance_jobs_asset_id_assets_id_fk": {
+          "name": "maintenance_jobs_asset_id_assets_id_fk",
+          "tableFrom": "maintenance_jobs",
+          "tableTo": "assets",
+          "columnsFrom": [
+            "asset_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },
@@ -4710,6 +4780,13 @@
           "primaryKey": true,
           "notNull": true
         },
+        "quantity": {
+          "name": "quantity",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
         "expected_price": {
           "name": "expected_price",
           "type": "integer",
@@ -4784,6 +4861,306 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.purchase_events": {
+      "name": "purchase_events",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "purchase_id": {
+          "name": "purchase_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "type": {
+          "name": "type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "occurred_on": {
+          "name": "occurred_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount": {
+          "name": "amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cash_transaction_id": {
+          "name": "cash_transaction_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "actor_id": {
+          "name": "actor_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "purchase_events_purchase_idx": {
+          "name": "purchase_events_purchase_idx",
+          "columns": [
+            {
+              "expression": "purchase_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "occurred_on",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "purchase_events_purchase_id_purchases_id_fk": {
+          "name": "purchase_events_purchase_id_purchases_id_fk",
+          "tableFrom": "purchase_events",
+          "tableTo": "purchases",
+          "columnsFrom": [
+            "purchase_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.purchases": {
+      "name": "purchases",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "code": {
+          "name": "code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "facility_id": {
+          "name": "facility_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "model_id": {
+          "name": "model_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "category_id": {
+          "name": "category_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "brand": {
+          "name": "brand",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "model": {
+          "name": "model",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "tracking_group": {
+          "name": "tracking_group",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'room_asset'"
+        },
+        "quantity": {
+          "name": "quantity",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "expected_price": {
+          "name": "expected_price",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "state": {
+          "name": "state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'ordered'"
+        },
+        "received_on": {
+          "name": "received_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "received_by": {
+          "name": "received_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "stock_item_id": {
+          "name": "stock_item_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "purchases_facility_id_facilities_id_fk": {
+          "name": "purchases_facility_id_facilities_id_fk",
+          "tableFrom": "purchases",
+          "tableTo": "facilities",
+          "columnsFrom": [
+            "facility_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "purchases_model_id_asset_models_id_fk": {
+          "name": "purchases_model_id_asset_models_id_fk",
+          "tableFrom": "purchases",
+          "tableTo": "asset_models",
+          "columnsFrom": [
+            "model_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "purchases_category_id_asset_categories_id_fk": {
+          "name": "purchases_category_id_asset_categories_id_fk",
+          "tableFrom": "purchases",
+          "tableTo": "asset_categories",
+          "columnsFrom": [
+            "category_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "purchases_code_unique": {
+          "name": "purchases_code_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "code"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "purchases_quantity_check": {
+          "name": "purchases_quantity_check",
+          "value": "\"purchases\".\"quantity\" >= 1"
+        },
+        "purchases_group_check": {
+          "name": "purchases_group_check",
+          "value": "\"purchases\".\"tracking_group\" in ('room_asset','infrastructure','stock')"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.app_settings": {
@@ -5189,6 +5566,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "purchase_id": {
+          "name": "purchase_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "incident_id": {
           "name": "incident_id",
           "type": "uuid",
@@ -5361,6 +5744,21 @@
           "columns": [
             {
               "expression": "asset_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "short_term_cash_tx_purchase_idx": {
+          "name": "short_term_cash_tx_purchase_idx",
+          "columns": [
+            {
+              "expression": "purchase_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -5556,7 +5954,7 @@
         },
         "short_term_cash_tx_purchase_check": {
           "name": "short_term_cash_tx_purchase_check",
-          "value": "(\"short_term_cash_transactions\".\"asset_id\" is null) = (\"short_term_cash_transactions\".\"purchase_kind\" is null) and (\"short_term_cash_transactions\".\"purchase_kind\" is null or \"short_term_cash_transactions\".\"kind\" = 'cash_out')"
+          "value": "((\"short_term_cash_transactions\".\"purchase_id\" is not null or \"short_term_cash_transactions\".\"asset_id\" is not null) = (\"short_term_cash_transactions\".\"purchase_kind\" is not null)) and (\"short_term_cash_transactions\".\"purchase_kind\" is null or \"short_term_cash_transactions\".\"kind\" = 'cash_out')"
         },
         "short_term_cash_transactions_kind_check": {
           "name": "short_term_cash_transactions_kind_check",
@@ -6277,6 +6675,18 @@
           "notNull": true,
           "default": "''"
         },
+        "category_id": {
+          "name": "category_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "model_id": {
+          "name": "model_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "is_active": {
           "name": "is_active",
           "type": "boolean",
@@ -6319,6 +6729,32 @@
             "id"
           ],
           "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "stock_items_category_id_asset_categories_id_fk": {
+          "name": "stock_items_category_id_asset_categories_id_fk",
+          "tableFrom": "stock_items",
+          "tableTo": "asset_categories",
+          "columnsFrom": [
+            "category_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "stock_items_model_id_asset_models_id_fk": {
+          "name": "stock_items_model_id_asset_models_id_fk",
+          "tableFrom": "stock_items",
+          "tableTo": "asset_models",
+          "columnsFrom": [
+            "model_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },
@@ -7089,7 +7525,7 @@
       "checkConstraints": {
         "roles_permissions_check": {
           "name": "roles_permissions_check",
-          "value": "\"roles\".\"permissions\" <@ array[\n  'hr','hr_view','tenants','contracts','meters','invoices','cashbook','assets','incidents','contacts','maintenance',\n  'short_term_guests','housekeeping','short_term_cash','users','templates','import','settings',\n  'audit','tenants_delete','contracts_delete','meters_delete','invoices_delete','cashbook_delete',\n  'assets_delete','contacts_delete','maintenance_delete',\n  'short_term_guests_delete','housekeeping_delete','short_term_cash_delete',\n  'tenants_view','contracts_view','meters_view','invoices_view','cashbook_view','assets_view',\n  'incidents_view','contacts_view','maintenance_view','short_term_guests_view','housekeeping_view',\n  'short_term_cash_view','users_view','templates_view','settings_view'\n]::text[]"
+          "value": "\"roles\".\"permissions\" <@ array[\n  'tenants','contracts','meters','invoices','cashbook','assets','incidents','contacts','maintenance',\n  'short_term_guests','housekeeping','short_term_cash','users','templates','import','settings',\n  'audit','tenants_delete','contracts_delete','meters_delete','invoices_delete','cashbook_delete',\n  'assets_delete','contacts_delete','maintenance_delete',\n  'short_term_guests_delete','housekeeping_delete','short_term_cash_delete',\n  'tenants_view','contracts_view','meters_view','invoices_view','cashbook_view','assets_view',\n  'incidents_view','contacts_view','maintenance_view','short_term_guests_view','housekeeping_view',\n  'short_term_cash_view','users_view','templates_view','settings_view'\n]::text[]"
         }
       },
       "isRLSEnabled": true
@@ -7201,7 +7637,7 @@
       "checkConstraints": {
         "user_permissions_permission_check": {
           "name": "user_permissions_permission_check",
-          "value": "\"user_permissions\".\"permission\" = any (array[\n  'hr','hr_view','tenants','contracts','meters','invoices','cashbook','assets','incidents','contacts','maintenance',\n  'short_term_guests','housekeeping','short_term_cash','users','templates','import','settings',\n  'audit','tenants_delete','contracts_delete','meters_delete','invoices_delete','cashbook_delete',\n  'assets_delete','contacts_delete','maintenance_delete',\n  'short_term_guests_delete','housekeeping_delete','short_term_cash_delete',\n  'tenants_view','contracts_view','meters_view','invoices_view','cashbook_view','assets_view',\n  'incidents_view','contacts_view','maintenance_view','short_term_guests_view','housekeeping_view',\n  'short_term_cash_view','users_view','templates_view','settings_view'\n]::text[])"
+          "value": "\"user_permissions\".\"permission\" = any (array[\n  'tenants','contracts','meters','invoices','cashbook','assets','incidents','contacts','maintenance',\n  'short_term_guests','housekeeping','short_term_cash','users','templates','import','settings',\n  'audit','tenants_delete','contracts_delete','meters_delete','invoices_delete','cashbook_delete',\n  'assets_delete','contacts_delete','maintenance_delete',\n  'short_term_guests_delete','housekeeping_delete','short_term_cash_delete',\n  'tenants_view','contracts_view','meters_view','invoices_view','cashbook_view','assets_view',\n  'incidents_view','contacts_view','maintenance_view','short_term_guests_view','housekeeping_view',\n  'short_term_cash_view','users_view','templates_view','settings_view'\n]::text[])"
         }
       },
       "isRLSEnabled": false

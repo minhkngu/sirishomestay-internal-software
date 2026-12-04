@@ -1,1 +1,6 @@
-export type TreeFacility = { id: string; name: string; rooms: { id: string; code: string }[] }
+export type TreeFacility = {
+  id: string
+  name: string
+  commonLocations?: string[]
+  rooms: { id: string; code: string }[]
+}

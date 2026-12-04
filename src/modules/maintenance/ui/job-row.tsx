@@ -44,6 +44,11 @@ export function JobRow({
         <span className={cn('rounded-full border px-2 py-0.5 text-xs', facilityColor(job.facilityId))}>
           {job.roomCode ? `Phòng ${job.roomCode} · ${facilityName}` : `Cả toà ${facilityName}`}
         </span>
+        {job.assetLabel && (
+          <span className="rounded-full border border-border/70 px-2 py-0.5 text-xs text-muted-foreground">
+            {job.assetLabel}
+          </span>
+        )}
         <span className="text-xs text-muted-foreground">{ruleText(job)}</span>
         {job.contacts.map((c) => (
           <ContactChip key={c.id} contact={c} />

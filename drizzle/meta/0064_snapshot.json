@@ -1,5 +1,5 @@
 {
-  "id": "8a31b90d-c19b-4e12-ac84-2666adb50ecd",
+  "id": "cb68e4cd-dfa7-463f-a92c-fc37b83b74e5",
   "prevId": "30916d74-f1ae-467b-88bd-3e3ae133ab77",
   "version": "7",
   "dialect": "postgresql",
@@ -2923,122 +2923,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.hr_employees": {
-      "name": "hr_employees",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "full_name": {
-          "name": "full_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "group": {
-          "name": "group",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "start_date": {
-          "name": "start_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "end_date": {
-          "name": "end_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "bank_name": {
-          "name": "bank_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "bank_account": {
-          "name": "bank_account",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "bank_account_name": {
-          "name": "bank_account_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "user_profile_id": {
-          "name": "user_profile_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "hr_employees_user_profile_id_user_profiles_id_fk": {
-          "name": "hr_employees_user_profile_id_user_profiles_id_fk",
-          "tableFrom": "hr_employees",
-          "tableTo": "user_profiles",
-          "columnsFrom": [
-            "user_profile_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "hr_employees_user_profile_id_unique": {
-          "name": "hr_employees_user_profile_id_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "user_profile_id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "hr_employees_group_check": {
-          "name": "hr_employees_group_check",
-          "value": "\"hr_employees\".\"group\" in ('housekeeping','customer_service')"
-        },
-        "hr_employees_dates_check": {
-          "name": "hr_employees_dates_check",
-          "value": "\"hr_employees\".\"end_date\" is null or \"hr_employees\".\"end_date\" >= \"hr_employees\".\"start_date\""
-        }
-      },
-      "isRLSEnabled": true
-    },
     "public.incident_links": {
       "name": "incident_links",
       "schema": "",
@@ -4602,6 +4486,13 @@
           "type": "uuid",
           "primaryKey": true,
           "notNull": true
+        },
+        "quantity": {
+          "name": "quantity",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
         },
         "expected_price": {
           "name": "expected_price",
@@ -6982,7 +6873,7 @@
       "checkConstraints": {
         "roles_permissions_check": {
           "name": "roles_permissions_check",
-          "value": "\"roles\".\"permissions\" <@ array[\n  'hr','hr_view','tenants','contracts','meters','invoices','cashbook','assets','incidents','contacts','maintenance',\n  'short_term_guests','housekeeping','short_term_cash','users','templates','import','settings',\n  'audit','tenants_delete','contracts_delete','meters_delete','invoices_delete','cashbook_delete',\n  'assets_delete','contacts_delete','maintenance_delete',\n  'short_term_guests_delete','housekeeping_delete','short_term_cash_delete',\n  'tenants_view','contracts_view','meters_view','invoices_view','cashbook_view','assets_view',\n  'incidents_view','contacts_view','maintenance_view','short_term_guests_view','housekeeping_view',\n  'short_term_cash_view','users_view','templates_view','settings_view'\n]::text[]"
+          "value": "\"roles\".\"permissions\" <@ array[\n  'tenants','contracts','meters','invoices','cashbook','assets','incidents','contacts','maintenance',\n  'short_term_guests','housekeeping','short_term_cash','users','templates','import','settings',\n  'audit','tenants_delete','contracts_delete','meters_delete','invoices_delete','cashbook_delete',\n  'assets_delete','contacts_delete','maintenance_delete',\n  'short_term_guests_delete','housekeeping_delete','short_term_cash_delete',\n  'tenants_view','contracts_view','meters_view','invoices_view','cashbook_view','assets_view',\n  'incidents_view','contacts_view','maintenance_view','short_term_guests_view','housekeeping_view',\n  'short_term_cash_view','users_view','templates_view','settings_view'\n]::text[]"
         }
       },
       "isRLSEnabled": true
@@ -7094,7 +6985,7 @@
       "checkConstraints": {
         "user_permissions_permission_check": {
           "name": "user_permissions_permission_check",
-          "value": "\"user_permissions\".\"permission\" = any (array[\n  'hr','hr_view','tenants','contracts','meters','invoices','cashbook','assets','incidents','contacts','maintenance',\n  'short_term_guests','housekeeping','short_term_cash','users','templates','import','settings',\n  'audit','tenants_delete','contracts_delete','meters_delete','invoices_delete','cashbook_delete',\n  'assets_delete','contacts_delete','maintenance_delete',\n  'short_term_guests_delete','housekeeping_delete','short_term_cash_delete',\n  'tenants_view','contracts_view','meters_view','invoices_view','cashbook_view','assets_view',\n  'incidents_view','contacts_view','maintenance_view','short_term_guests_view','housekeeping_view',\n  'short_term_cash_view','users_view','templates_view','settings_view'\n]::text[])"
+          "value": "\"user_permissions\".\"permission\" = any (array[\n  'tenants','contracts','meters','invoices','cashbook','assets','incidents','contacts','maintenance',\n  'short_term_guests','housekeeping','short_term_cash','users','templates','import','settings',\n  'audit','tenants_delete','contracts_delete','meters_delete','invoices_delete','cashbook_delete',\n  'assets_delete','contacts_delete','maintenance_delete',\n  'short_term_guests_delete','housekeeping_delete','short_term_cash_delete',\n  'tenants_view','contracts_view','meters_view','invoices_view','cashbook_view','assets_view',\n  'incidents_view','contacts_view','maintenance_view','short_term_guests_view','housekeeping_view',\n  'short_term_cash_view','users_view','templates_view','settings_view'\n]::text[])"
         }
       },
       "isRLSEnabled": false

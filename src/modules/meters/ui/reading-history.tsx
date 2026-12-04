@@ -282,7 +282,7 @@ export function ReadingHistory({
       )}
 
       {chosen.length > 0 && (
-        <div className="fixed inset-x-0 bottom-4 z-30 mx-auto flex w-fit max-w-[calc(100vw-2rem)] items-center gap-3 rounded-2xl border border-border/80 bg-card px-4 py-2.5 shadow-lg">
+        <div className="fixed inset-x-0 bottom-4 z-30 mx-auto flex w-fit max-w-[calc(100vw-2rem)] items-center gap-3 rounded-2xl border border-border/80 bg-card/95 px-4 py-2.5 shadow-md backdrop-blur-sm">
           <span className="text-sm tabular-nums text-foreground">Đã chọn {chosen.length}</span>
           <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>
             Bỏ chọn

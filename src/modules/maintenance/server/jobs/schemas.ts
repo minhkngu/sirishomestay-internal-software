@@ -6,6 +6,7 @@ export const jobInputSchema = z.object({
   name: z.string().trim().min(1, 'Nhập tên việc'),
   facilityId: z.string().uuid('Chọn toà'),
   roomId: z.string().uuid().nullable().optional().default(null),
+  assetId: z.string().uuid().nullable().optional().default(null),
   intervalValue: z.number().int('Chu kỳ không hợp lệ').min(1, 'Chu kỳ tối thiểu là 1').max(365, 'Chu kỳ quá dài'),
   intervalUnit: z.enum(['day', 'week', 'month', 'year']),
   scheduleMode: z.enum(['from_completion', 'fixed']),

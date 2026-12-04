@@ -13,7 +13,7 @@ import {
 } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import { MoneyInput } from '@/components/ui/money-input'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { Msg, useRun } from '@/components/use-run'
 import { todayVN } from '@/domain/dates'
@@ -42,17 +42,17 @@ export type CashIncidentOption = {
   /** Liên hệ (thợ, nhà cung cấp…) đã gắn vào sự cố. */
   contacts: { id: string; name: string }[]
 }
-/** Món hàng đang mua có thể gắn vào khoản chi Mua sắm. */
+/** Lô mua hàng đang mở có thể gắn vào khoản chi Mua sắm. */
 export type CashPurchaseOption = {
-  assetId: string
+  purchaseId: string
   label: string
-  facilityId: string
+  facilityId: string | null
   roomId: string | null
   remaining: number
 }
-/** Chi cho món hàng: do trang ghép từ module Mua hàng (server action), vì quỹ không phụ thuộc module đó. */
+/** Chi cho lô mua hàng: do trang ghép từ module Mua hàng (server action), vì quỹ không phụ thuộc module đó. */
 export type SpendOnPurchaseFn = (input: {
-  assetId: string
+  purchaseId: string
   purchaseKind: 'deposit' | 'payment'
   amount: number
   occurredOn: string
@@ -125,7 +125,7 @@ export function TransactionDialog({
   )
   const [note, setNote] = useState(() => editing?.note ?? '')
   const [incidentId, setIncidentId] = useState<string>(() => editing?.incidentId ?? '')
-  const [purchaseAssetId, setPurchaseAssetId] = useState<string>('')
+  const [purchaseId, setPurchaseId] = useState<string>('')
   const [purchaseKind, setPurchaseKind] = useState<'deposit' | 'payment'>('deposit')
   // Khoản thu có tiền thối: ghi luôn đã thối, hoặc nhân viên ứng túi, hoặc để ghi sau.
   const [changeMode, setChangeMode] = useState<'done' | 'staff' | 'later'>(editing ? 'later' : 'done')
@@ -167,9 +167,12 @@ export function TransactionDialog({
       label: `${s.guestName}${s.guestContact ? ` · ${s.guestContact}` : ''}`,
     })),
   ]
+  const linkedCategories = availableCategories.filter((c) => c.linkType !== null)
+  const customCategories = availableCategories.filter((c) => c.linkType === null)
+  const catLabel = (c: (typeof availableCategories)[number]) => (c.isActive ? c.name : `${c.name} (ngừng dùng)`)
   const categoryItems = availableCategories.map((c) => ({
     value: c.id,
-    label: c.isActive ? c.name : `${c.name} (ngừng dùng)`,
+    label: catLabel(c),
   }))
   const staffItems = staff.map((u) => ({
     value: u.id,
@@ -221,9 +224,9 @@ export function TransactionDialog({
     }
     if (wantsPurchase) {
       run(async () => {
-        if (!onSpendPurchase || !purchaseAssetId) return { ok: false, error: 'Chọn món hàng cần chi' }
+        if (!onSpendPurchase || !purchaseId) return { ok: false, error: 'Chọn lô mua hàng cần chi' }
         const res = await onSpendPurchase({
-          assetId: purchaseAssetId,
+          purchaseId,
           purchaseKind,
           amount: payload.amount,
           occurredOn,
@@ -394,11 +397,26 @@ export function TransactionDialog({
                     <SelectValue placeholder="Chọn nội dung" />
                   </SelectTrigger>
                   <SelectContent>
-                    {categoryItems.map((it) => (
-                      <SelectItem key={it.value} value={it.value}>
-                        {it.label}
-                      </SelectItem>
-                    ))}
+                    {linkedCategories.length > 0 && (
+                      <SelectGroup>
+                        <SelectLabel>Nội dung có liên kết</SelectLabel>
+                        {linkedCategories.map((c) => (
+                          <SelectItem key={c.id} value={c.id}>
+                            {catLabel(c)}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    )}
+                    {customCategories.length > 0 && (
+                      <SelectGroup>
+                        <SelectLabel>Nội dung tự thêm</SelectLabel>
+                        {customCategories.map((c) => (
+                          <SelectItem key={c.id} value={c.id}>
+                            {catLabel(c)}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    )}
                   </SelectContent>
                 </Select>
               </div>
@@ -442,21 +460,21 @@ export function TransactionDialog({
                     ) : (
                       <LinkPickerField
                         id="cash-purchase"
-                        title="Chọn món hàng"
-                        placeholder="Chọn món hàng"
+                        title="Chọn lô mua hàng"
+                        placeholder="Chọn lô mua hàng"
                         options={purchases.map((p) => ({
-                          id: p.assetId,
+                          id: p.purchaseId,
                           label: p.label,
-                          facilityId: p.facilityId,
+                          facilityId: p.facilityId ?? '',
                           roomId: p.roomId,
                           hint: p.remaining > 0 ? `Còn thiếu ${formatVND(p.remaining)}đ` : undefined,
                         }))}
                         facilities={facilities.map((f) => ({ id: f.id, name: f.name }))}
                         rooms={rooms.map((r) => ({ id: r.id, name: `Phòng ${r.code}`, facilityId: r.facilityId }))}
                         history={linkHistory}
-                        value={purchaseAssetId}
-                        onChange={setPurchaseAssetId}
-                        emptyText="Chưa có món hàng nào."
+                        value={purchaseId}
+                        onChange={setPurchaseId}
+                        emptyText="Chưa có lô mua hàng nào."
                       />
                     )}
                   </div>

@@ -1,8 +1,9 @@
 import type { IntervalUnit, ScheduleMode } from '@/domain/maintenance'
 import { boolean, date, index, integer, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
+import { assets } from './assets'
 import { facilities, rooms } from './facilities'
 
-/** Việc bảo trì, vệ sinh định kỳ của một toà (roomId trống) hoặc một phòng. */
+/** Việc bảo trì, vệ sinh định kỳ của một toà (roomId trống), một phòng, hoặc một thiết bị hạ tầng (assetId). */
 export const maintenanceJobs = pgTable(
   'maintenance_jobs',
   {
@@ -12,6 +13,7 @@ export const maintenanceJobs = pgTable(
       .notNull()
       .references(() => facilities.id, { onDelete: 'cascade' }),
     roomId: uuid('room_id').references(() => rooms.id, { onDelete: 'cascade' }),
+    assetId: uuid('asset_id').references(() => assets.id, { onDelete: 'set null' }),
     intervalValue: integer('interval_value').notNull(),
     intervalUnit: text('interval_unit').$type<IntervalUnit>().notNull(),
     scheduleMode: text('schedule_mode').$type<ScheduleMode>().notNull(),
@@ -27,6 +29,7 @@ export const maintenanceJobs = pgTable(
   },
   (t) => [
     index('maintenance_jobs_facility_idx').on(t.facilityId),
+    index('maintenance_jobs_asset_idx').on(t.assetId),
     index('maintenance_jobs_due_idx').on(t.isActive, t.nextDueOn),
   ],
 )

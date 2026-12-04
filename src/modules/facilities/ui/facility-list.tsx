@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import type { BankAccount } from '@/domain/types'
 import { FacilityQuickActions } from './facility-quick-actions'
 
 export type FacilityRow = {
@@ -8,6 +9,8 @@ export type FacilityRow = {
   address: string
   roomCount: number
   isActive: boolean
+  bankAccount?: BankAccount | null
+  commonLocations?: string[]
 }
 
 export function FacilityList({ facilities, canManage = false }: { facilities: FacilityRow[]; canManage?: boolean }) {

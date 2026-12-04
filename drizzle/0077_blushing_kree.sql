@@ -1,2 +1,0 @@
-ALTER TABLE "hr_adjustments" DROP CONSTRAINT "hr_adjustments_amount_check";--> statement-breakpoint
-ALTER TABLE "hr_adjustments" ADD CONSTRAINT "hr_adjustments_amount_check" CHECK ("hr_adjustments"."amount" >= 0 or "hr_adjustments"."kind" = 'allowance');
