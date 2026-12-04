@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { formatDateVN } from '@/domain/dates'
 import { VIOLATION_PENALTY_LABELS } from '@/domain/hr-labels'
+import { buildSearchText } from '@/domain/text'
 import { deleteHolidayAction, saveHolidayAction } from '@/modules/hr-attendance/actions'
 import { deleteViolationRuleAction, saveViolationRuleAction } from '@/modules/hr-payroll/actions'
 import type { Holiday } from '@/modules/hr-attendance'
@@ -38,6 +39,16 @@ export function HrSettings({ holidays, rules, canEdit }: { holidays: Holiday[]; 
     [error, setError] = useState(''),
     [pending, transition] = useTransition()
   const router = useRouter()
+  const [query, setQuery] = useState(''),
+    [typeFilter, setTypeFilter] = useState('all'),
+    [statusFilter, setStatusFilter] = useState('all')
+  const term = buildSearchText([query])
+  const shownRules = rules.filter(
+    (rule) =>
+      (typeFilter === 'all' || rule.penaltyType === typeFilter) &&
+      (statusFilter === 'all' || rule.active === (statusFilter === 'active')) &&
+      buildSearchText([rule.name, rule.note]).includes(term),
+  )
   const submit = () =>
     transition(async () => {
       const result =
@@ -137,11 +148,47 @@ export function HrSettings({ holidays, rules, canEdit }: { holidays: Holiday[]; 
             </Button>
           )}
         </div>
-        {rules.length === 0 ? (
-          <p className="py-5 text-sm text-muted-foreground">Chưa có quy chuẩn nào.</p>
+        {rules.length > 0 && (
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <Input
+              type="search"
+              aria-label="Tìm quy chuẩn"
+              placeholder="Tìm theo tên, ghi chú…"
+              className="col-span-2 h-9"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+            <OptionSelect
+              ariaLabel="Lọc theo loại phạt"
+              className="w-full"
+              value={typeFilter}
+              onValueChange={setTypeFilter}
+              options={[
+                { value: 'all', label: 'Mọi loại phạt' },
+                ...Object.entries(VIOLATION_PENALTY_LABELS).map(([value, label]) => ({ value, label })),
+              ]}
+            />
+            <OptionSelect
+              ariaLabel="Lọc theo trạng thái"
+              className="w-full"
+              value={statusFilter}
+              onValueChange={setStatusFilter}
+              options={[
+                { value: 'all', label: 'Mọi trạng thái' },
+                { value: 'active', label: 'Đang dùng' },
+                { value: 'inactive', label: 'Ngừng sử dụng' },
+              ]}
+            />
+          </div>
+        )}
+        {shownRules.length === 0 ? (
+          <p className="py-5 text-sm text-muted-foreground">
+            {rules.length === 0 ? 'Chưa có quy chuẩn nào.' : 'Không có quy chuẩn khớp tìm kiếm hoặc bộ lọc.'}
+          </p>
         ) : (
-          <div className="mt-3 divide-y">
-            {rules.map((rule) => (
+          // Danh sách dài thì cuộn trong khung, ô tìm và bộ lọc luôn ở trên.
+          <div className="mt-1 max-h-96 divide-y overflow-y-auto">
+            {shownRules.map((rule) => (
               <div key={rule.id} className="flex items-center justify-between gap-3 py-3 text-sm">
                 <div>
                   <p className="font-medium">{rule.name}</p>

@@ -14,6 +14,24 @@ const SOURCE_LABELS: Record<PayrollSource, string> = {
   advances: 'Ứng lương',
 }
 
+/** Giờ làm và đơn giá giờ đã dùng cho một khoản; dòng không tính theo giờ thì để trống. */
+function workDetail({ kind, minutes, hourlyRate, hourlyRateApproximate }: PayrollLine): string {
+  // Tăng ca luôn phải có đủ hai phần, thiếu thì nói rõ.
+  const overtime = kind === 'overtime'
+  const duration =
+    minutes != null
+      ? [Math.floor(minutes / 60) && `${Math.floor(minutes / 60)} giờ`, minutes % 60 && `${minutes % 60} phút`]
+          .filter(Boolean)
+          .join(' ') || '0 giờ'
+      : overtime && 'Chưa có thời lượng'
+  const rate =
+    hourlyRate != null
+      ? `${hourlyRateApproximate ? '≈ ' : ''}${Number(hourlyRate).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} ₫/giờ`
+      : overtime && 'Chưa có đơn giá'
+  // Số tiền ngày lễ đã nhân hệ số nên không bằng giờ × đơn giá.
+  return [duration, rate, kind === 'holiday' && rate && 'có hệ số ngày lễ'].filter(Boolean).join(' · ')
+}
+
 /** Ô số tiền của bảng lương: rê chuột (hoặc chạm) thấy từng khoản và liên kết sang trang sửa dữ liệu gốc. */
 export function PayrollSourceCell({
   title,
@@ -58,22 +76,12 @@ export function PayrollSourceCell({
       </PopoverTrigger>
       <PopoverContent align="end" className="w-72 gap-1.5 rounded-lg p-2 text-xs">
         <PopoverTitle className="sr-only">{title}</PopoverTitle>
-        <ul className="max-h-48 space-y-1 overflow-y-auto">
+        <ul className="max-h-72 space-y-1.5 overflow-y-auto">
           {lines.map((line, index) => (
             <li key={index} className="flex justify-between gap-3">
               <span>
                 {line.description}
-                {line.kind === 'overtime' && (
-                  <span className="block text-muted-foreground">
-                    {line.minutes != null
-                      ? `${Math.floor(line.minutes / 60)} giờ${line.minutes % 60 ? ` ${line.minutes % 60} phút` : ''}`
-                      : 'Chưa có thời lượng'}
-                    {' · '}
-                    {line.hourlyRate != null
-                      ? `${line.hourlyRateApproximate ? '≈ ' : ''}${Number(line.hourlyRate).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} ₫/giờ`
-                      : 'Chưa có đơn giá'}
-                  </span>
-                )}
+                {workDetail(line) && <span className="block text-muted-foreground">{workDetail(line)}</span>}
               </span>
               <span className="shrink-0 tabular-nums">{signedMoney(line.amount)}</span>
             </li>

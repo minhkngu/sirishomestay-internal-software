@@ -94,18 +94,22 @@ export async function saveShift(db: DB, ctx: AccessContext, input: unknown): Pro
     await lockPayroll(tx)
     const [before] = id ? await tx.select().from(hrShifts).where(eq(hrShifts.id, id)).for('update') : []
     if (id && (!before || before.deletedAt)) throw new NotFoundError()
+    // Ca đã chấm công vẫn đổi được giờ trong ngày; giờ dự kiến của bản ghi công đổi theo.
+    let records: (typeof hrAttendance.$inferSelect)[] = []
     if (
       before &&
       (before.employeeId !== data.employeeId ||
         before.startsAt.getTime() !== start.getTime() ||
         before.endsAt.getTime() !== end.getTime())
     ) {
-      const [record] = await tx
-        .select({ id: hrAttendance.id })
-        .from(hrAttendance)
-        .where(eq(hrAttendance.shiftId, before.id))
-        .limit(1)
-      if (record) throw new ValidationError('Ca đã có chấm công; không thể đổi nhân viên hoặc thời gian dự kiến')
+      records = await tx.select().from(hrAttendance).where(eq(hrAttendance.shiftId, before.id)).for('update')
+      if (
+        records.length &&
+        (before.employeeId !== data.employeeId ||
+          dayBounds(records[0].day)[0] > start ||
+          dayBounds(records[0].day)[1] <= start)
+      )
+        throw new ValidationError('Ca đã có chấm công; không thể đổi nhân viên hoặc ngày của ca')
     }
     const months = [
       monthOf(start),
@@ -201,6 +205,22 @@ export async function saveShift(db: DB, ctx: AccessContext, input: unknown): Pro
           .where(eq(hrShifts.id, id))
           .returning()
       : await tx.insert(hrShifts).values(values).returning()
+    for (const record of records) {
+      // Giữ `updatedAt`: giờ thực tế không đổi, và form đang mở vẫn lưu tiếp được công trong cùng giao dịch.
+      const [after] = await tx
+        .update(hrAttendance)
+        .set({ plannedStart: start, plannedEnd: end })
+        .where(eq(hrAttendance.id, record.id))
+        .returning()
+      await recordAudit(tx, ctx, {
+        action: 'update',
+        entity: 'hr_attendance',
+        entityId: record.id,
+        summary: 'Đổi giờ dự kiến theo ca',
+        before: record,
+        after,
+      })
+    }
     await recordAudit(tx, ctx, {
       action: id ? 'update' : 'create',
       entity: 'hr_shift',

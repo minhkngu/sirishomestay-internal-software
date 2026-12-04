@@ -53,9 +53,11 @@ test.describe('kéo thả và đổi nhân viên trên lịch nhân sự', () =>
     await page.goto(`/hr/timesheet?month=${month}&group=customer_service`)
     await expect(page, 'Trang lịch phải mở cho quản trị viên').toHaveURL(/\/hr\/timesheet/)
     await expect(page.getByText(nameA).first(), 'Phải thấy nhân viên thử trên lịch').toBeVisible()
-    await page.getByLabel(`Nhân viên ca 05/04/2044 ${nameA}`).selectOption({ label: nameB })
-    await expect(page.getByLabel(`Nhân viên ca 05/04/2044 ${nameB}`)).toHaveValue(employeeB)
-    const source = page.getByLabel(`Kéo ca ${nameB} ngày 05/04/2044`)
+    await page.getByLabel(`Ca ${nameA} ngày 05/04/2044`).click()
+    await page.getByRole('dialog').getByLabel('Nhân viên').selectOption({ label: nameB })
+    await page.getByRole('dialog').getByRole('button', { name: 'Lưu' }).click()
+    const source = page.getByLabel(`Ca ${nameB} ngày 05/04/2044`)
+    await expect(source).toBeVisible()
     const destination = page.getByRole('button', { name: 'Thêm ca ngày 06/04/2044' }).locator('..').locator('..')
     await source.scrollIntoViewIfNeeded()
     const from = await source.boundingBox(),
@@ -66,7 +68,7 @@ test.describe('kéo thả và đổi nhân viên trên lịch nhân sự', () =>
     await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 12 })
     await page.mouse.up()
     try {
-      await expect(page.getByLabel(`Nhân viên ca 06/04/2044 ${nameB}`)).toHaveValue(employeeB, { timeout: 7000 })
+      await expect(page.getByLabel(`Ca ${nameB} ngày 06/04/2044`)).toBeVisible({ timeout: 7000 })
     } catch (error) {
       const [state] = await sql`select employee_id, starts_at, ends_at from hr_shifts where id = ${shiftId}`
       console.log('Thông tin kéo ca thử:', {
@@ -83,7 +85,7 @@ test.describe('kéo thả và đổi nhân viên trên lịch nhân sự', () =>
     expect(saved.starts_at.toISOString()).toBe('2044-04-06T15:00:00.000Z')
     expect(saved.ends_at.toISOString()).toBe('2044-04-06T23:00:00.000Z')
     await page.reload()
-    await expect(page.getByLabel(`Nhân viên ca 06/04/2044 ${nameB}`)).toHaveValue(employeeB)
+    await expect(page.getByLabel(`Ca ${nameB} ngày 06/04/2044`)).toBeVisible()
     expect(hydrationErrors).toEqual([])
   })
 })
