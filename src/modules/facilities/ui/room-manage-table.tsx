@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
+import { useTableFilter } from '@/components/list/table-filter'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -67,8 +68,19 @@ export function RoomManageTable({
   const [pending, start] = useTransition()
   const headerCheckboxRef = useRef<HTMLInputElement>(null)
 
+  const { filtered, controls, active } = useTableFilter(rooms, [
+    { id: 'code', label: 'Phòng', value: (room) => room.code },
+    { id: 'facility', label: 'Tòa', value: (room) => (room.facilityId ? facilityNames?.[room.facilityId] : null) },
+    { id: 'floor', label: 'Tầng', value: (room) => room.floor },
+    {
+      id: 'status',
+      label: 'Trạng thái',
+      value: (room) => (room.isActive === false ? 'Ngừng sử dụng' : ROOM_STATUS_LABELS[room.status]),
+    },
+    { id: 'tenant', label: 'Khách thuê', value: (room) => room.tenantName },
+  ])
   const showFacility = Boolean(facilityNames)
-  const manageableIds = useMemo(() => rooms.filter((r) => Boolean(r.manage)).map((r) => r.id), [rooms])
+  const manageableIds = useMemo(() => filtered.filter((r) => Boolean(r.manage)).map((r) => r.id), [filtered])
   const hasActions = manageableIds.length > 0
 
   const selectedIds = useMemo(() => {
@@ -105,6 +117,10 @@ export function RoomManageTable({
 
   return (
     <>
+      <div className="mb-3">{controls}</div>
+      {active && filtered.length === 0 && (
+        <p className="mb-3 text-sm text-muted-foreground">Không có kết quả phù hợp bộ lọc.</p>
+      )}
       <div className="overflow-x-auto rounded-2xl border border-border/80 bg-card">
         <table className="w-full text-left text-xs">
           <thead className="border-b border-border/70 bg-muted/40 text-muted-foreground">
@@ -130,7 +146,7 @@ export function RoomManageTable({
             </tr>
           </thead>
           <tbody className="divide-y divide-border/60">
-            {rooms.map((r) => {
+            {filtered.map((r) => {
               const isActive = r.isActive ?? true
               const isChecked = selectedIds.includes(r.id)
               const specs = [
@@ -207,7 +223,7 @@ export function RoomManageTable({
                 </tr>
               )
             })}
-            {rooms.length === 0 && (
+            {filtered.length === 0 && (
               <tr>
                 <td colSpan={hasActions ? 8 : 6} className="p-8 text-center text-xs text-muted-foreground">
                   Không có phòng nào phù hợp.
@@ -219,7 +235,7 @@ export function RoomManageTable({
       </div>
 
       {hasActions && selectedIds.length > 0 && (
-        <div className="fixed bottom-4 left-1/2 z-30 flex max-w-[95vw] -translate-x-1/2 flex-wrap items-center gap-2 rounded-2xl border border-border bg-card px-4 py-2.5 text-xs shadow-lg">
+        <div className="fixed bottom-4 left-1/2 z-30 flex max-w-[95vw] -translate-x-1/2 flex-wrap items-center gap-2 rounded-2xl border border-border/80 bg-card/95 px-4 py-2.5 text-xs shadow-md backdrop-blur-sm">
           <span className="font-medium text-foreground whitespace-nowrap">Đã chọn {selectedIds.length} phòng</span>
           <Button variant="ghost" size="xs" disabled={pending} onClick={() => setChecked([])}>
             Bỏ chọn

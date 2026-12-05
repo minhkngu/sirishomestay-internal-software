@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { useTableFilter } from '@/components/list/table-filter'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Msg, useRun } from '@/components/use-run'
@@ -23,10 +24,15 @@ function DirectionSection({
   const [names, setNames] = useState<Record<string, string>>(() => Object.fromEntries(rows.map((r) => [r.id, r.name])))
   const [newName, setNewName] = useState('')
 
+  const { filtered, controls } = useTableFilter(rows, [
+    { id: 'name', label: 'Tên nội dung', value: (row) => row.name },
+    { id: 'status', label: 'Trạng thái', value: (row) => (row.isActive ? 'Đang dùng' : 'Ngừng dùng') },
+  ])
   return (
     <div className="space-y-3 rounded-2xl border border-border/80 bg-card p-4">
       <h3 className="text-sm font-semibold">{title}</h3>
 
+      {controls}
       {rows.length > 0 && (
         <div className="overflow-x-auto rounded-xl border border-border/70">
           <table className="w-full text-[13px]">
@@ -38,7 +44,7 @@ function DirectionSection({
               </tr>
             </thead>
             <tbody>
-              {rows.map((c) => (
+              {filtered.map((c) => (
                 <tr key={c.id} className="border-t">
                   <td className="p-2">
                     <Input

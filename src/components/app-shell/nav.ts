@@ -1,19 +1,28 @@
 import {
+  AlarmClockPlus,
   AlertTriangle,
   Banknote,
   BellRing,
   Boxes,
   Building2,
   CalendarCheck,
+  CalendarOff,
+  CalendarDays,
+  ClipboardCheck,
   Contact,
   ClipboardList,
+  Coins,
   DoorOpen,
   FileText,
   FileUp,
   Gauge,
+  HandCoins,
   History,
+  IdCard,
+  Package,
   Receipt,
   Settings,
+  ShieldAlert,
   ShoppingCart,
   UserCheck,
   Users,
@@ -24,15 +33,23 @@ import {
 } from 'lucide-react'
 import type { UsePermission } from '@/domain/access'
 
-export type NavSection = 'general' | 'long_term' | 'assets_incidents' | 'short_term' | 'system'
+export type NavSection = 'general' | 'long_term' | 'assets_incidents' | 'short_term' | 'hr' | 'system'
 
-export const NAV_SECTION_ORDER: NavSection[] = ['general', 'long_term', 'assets_incidents', 'short_term', 'system']
+export const NAV_SECTION_ORDER: NavSection[] = [
+  'general',
+  'long_term',
+  'assets_incidents',
+  'short_term',
+  'hr',
+  'system',
+]
 
 export const NAV_SECTION_LABELS: Record<NavSection, string | null> = {
   general: null,
   long_term: 'Khách dài hạn',
   assets_incidents: 'Tài sản, sự cố & vận hành',
   short_term: 'Khách ngắn hạn',
+  hr: 'Nhân sự',
   system: 'Hệ thống',
 }
 
@@ -54,9 +71,10 @@ export const NAV_ITEMS: NavItem[] = [
   { href: '/meters', label: 'Chỉ số', icon: Gauge, section: 'long_term', requires: 'meters' },
   { href: '/invoices', label: 'Hoá đơn', icon: Receipt, section: 'long_term', requires: 'invoices' },
   { href: '/cashbook', label: 'Thu chi', icon: Wallet, section: 'long_term', requires: 'cashbook' },
+  { href: '/catalog', label: 'Danh mục', icon: Package, section: 'assets_incidents', requires: 'assets' },
+  { href: '/purchasing', label: 'Mua hàng', icon: ShoppingCart, section: 'assets_incidents', requires: 'assets' },
   { href: '/assets', label: 'Tài sản', icon: Boxes, section: 'assets_incidents', requires: 'assets' },
   { href: '/incidents', label: 'Sự cố', icon: AlertTriangle, section: 'assets_incidents', requires: 'incidents' },
-  { href: '/purchasing', label: 'Mua hàng', icon: ShoppingCart, section: 'assets_incidents', requires: 'assets' },
   {
     href: '/maintenance',
     label: 'Bảo trì định kỳ',
@@ -88,9 +106,27 @@ export const NAV_ITEMS: NavItem[] = [
     requires: 'short_term_cash',
   },
 
+  { href: '/hr', label: 'Nhân viên', icon: IdCard, section: 'hr', requires: 'hr' },
+  {
+    href: '/hr/timesheet',
+    label: 'Lịch & chấm công',
+    icon: CalendarDays,
+    section: 'hr',
+    requires: ['hr_schedule', 'hr_attendance'],
+  },
+  { href: '/hr/leaves', label: 'Ngày nghỉ', icon: CalendarOff, section: 'hr', requires: 'hr_attendance' },
+  { href: '/hr/overtime', label: 'Tăng ca', icon: AlarmClockPlus, section: 'hr', requires: 'hr_attendance' },
+  { href: '/hr/payroll', label: 'Bảng lương', icon: HandCoins, section: 'hr', requires: 'hr_payroll' },
+  { href: '/hr/payments', label: 'Thực chi lương', icon: HandCoins, section: 'hr', requires: 'hr_payroll' },
+  { href: '/hr/advances', label: 'Ứng lương', icon: Coins, section: 'hr', requires: 'hr_payroll' },
+  { href: '/hr/violations', label: 'Vi phạm', icon: ShieldAlert, section: 'hr', requires: 'hr_payroll' },
+  { href: '/my-schedule', label: 'Lịch của tôi', icon: CalendarCheck, section: 'hr' },
+  { href: '/my-attendance', label: 'Chấm công của tôi', icon: ClipboardCheck, section: 'hr' },
+  { href: '/my-payroll', label: 'Lương của tôi', icon: Banknote, section: 'hr' },
+
   { href: '/users', label: 'Người dùng', icon: UserCog, section: 'system', requires: 'users' },
+  { href: '/settings', label: 'Cài đặt', icon: Settings, section: 'system', requires: 'settings' },
   { href: '/templates', label: 'Mẫu giấy tờ', icon: ClipboardList, section: 'system', requires: 'templates' },
   { href: '/import', label: 'Nhập dữ liệu', icon: FileUp, section: 'system', requires: 'import' },
-  { href: '/settings', label: 'Cài đặt', icon: Settings, section: 'system', requires: 'settings' },
   { href: '/audit', label: 'Nhật ký', icon: History, section: 'system', requires: 'audit' },
 ]

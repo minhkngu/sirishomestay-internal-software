@@ -11,17 +11,22 @@ Repo là **Modular monolith**: mỗi mảng nghiệp vụ là một module ở `
 | Tầng | Module | Phụ trách |
 |---|---|---|
 | 1 | `platform` | phiên đăng nhập, nhật ký, tệp và lưu trữ, cài đặt chung |
+| 1 | `hr-core` | khóa điều phối dùng chung cho dữ liệu và kỳ lương |
 | 2 | `users` | người dùng, vai trò mẫu, quyền theo menu, cơ sở được cấp |
 | 2 | `tenants` | khách thuê, giấy tờ tuỳ thân |
 | 2 | `facilities` | cơ sở, phòng, tiện ích, loại phí và giá |
 | 2 | `documents` | mẫu giấy tờ, mẫu hoá đơn, xem sẵn mẫu, dựng PDF/Word/PNG |
-| 3 | `assets` | tài sản, kho, chuyển tài sản |
-| 3 | `meters` | đồng hồ (mỗi phòng có sẵn điện, nước — mục 4), loại đồng hồ, chỉ số và lịch sử chỉ số |
-| 4 | `leasing` | cọc, hợp đồng, phụ lục, bàn giao, sổ cọc, phí phát sinh, hoá đơn (hàng loạt, hoá đơn lẻ, hoá đơn đầu giữ chỉ số riêng), thu tiền, sự cố |
+| 2 | `hr` | hồ sơ nhân viên và liên kết tài khoản |
 | 2 | `contacts` | danh bạ thợ, nhà cung cấp, đối tác; liên kết đa hình tới sự cố, món mua hàng, lần làm việc định kỳ |
-| 4 | `maintenance` | việc bảo trì, vệ sinh định kỳ theo toà/phòng, các lần làm (người làm, giá, ảnh), tính hạn kế tiếp |
-| 5 | `purchasing` | món hàng mua (tài sản tạo trước), chi cọc/thanh toán từ quỹ tiền mặt, nhập kho, phân bổ, lịch sử mua hàng |
+| 3 | `assets` | loại tài sản, mẫu chuẩn, tài sản, thay thế, kho và chuyển tài sản |
+| 3 | `meters` | đồng hồ (mỗi phòng có sẵn điện, nước — mục 4), loại đồng hồ, chỉ số và lịch sử chỉ số |
+| 3 | `hr-schedule` | phân ca, lịch làm việc và lịch cá nhân |
+| 4 | `leasing` | cọc, hợp đồng, phụ lục, bàn giao, sổ cọc, phí phát sinh, hoá đơn (hàng loạt, hoá đơn lẻ, hoá đơn đầu giữ chỉ số riêng), thu tiền, sự cố |
+| 4 | `hr-attendance` | điều khoản, lịch chuẩn, ngày lễ và chấm công |
+| 4 | `maintenance` | việc bảo trì theo toà/phòng/thiết bị hạ tầng, các lần làm và hạn kế tiếp |
 | 4 | `short-term` | lượt lưu trú ngắn hạn, hồ sơ khách ngắn hạn (tách riêng với `tenants`), lịch dọn phòng chu kỳ 4 ngày, lịch dọn ngày mai, quỹ tiền mặt ngắn hạn & hoàn ứng nhân viên |
+| 5 | `hr-payroll` | tính lương, thực chi, ứng lương và vi phạm |
+| 5 | `purchasing` | lô mua hàng, thanh toán, nhập kho, phân bổ và lịch sử mua hàng |
 | 5 | `import` | nhập Excel |
 | 5 | `dashboard` | nhắc việc |
 | 5 | `cashbook` | sổ Thu chi (sở hữu bảng `expenses`) |
@@ -49,7 +54,7 @@ src/modules/registrations.ts   import mọi file có register* (mục 5); điể
 ```
 
 Luật:
-- **Tầng:** 1 `platform`; 2 `users`, `tenants`, `facilities`, `documents`, `contacts`; 3 `assets`, `meters`; 4 `leasing`, `short-term`, `maintenance`; 5 `import`, `dashboard`, `cashbook`, `purchasing`. Module chỉ import module **tầng thấp hơn**, chỉ qua `index.ts`/`actions.ts`/`ui.ts`. Thứ tự tầng nằm ở `MODULE_TIERS`, export từ `eslint.config.mjs` (nguồn duy nhất; `tests/unit/architecture/import-graph.ts` import lại). Mảng mới: thêm vào đó.
+- **Tầng:** 1 `platform`, `hr-core`; 2 `users`, `tenants`, `facilities`, `documents`, `contacts`, `hr`; 3 `assets`, `meters`, `hr-schedule`; 4 `leasing`, `short-term`, `maintenance`, `hr-attendance`; 5 `import`, `dashboard`, `cashbook`, `purchasing`, `hr-payroll`. Module chỉ import module **tầng thấp hơn**, chỉ qua `index.ts`/`actions.ts`/`ui.ts`. Thứ tự tầng nằm ở `MODULE_TIERS`, export từ `eslint.config.mjs` (nguồn duy nhất; `tests/unit/architecture/import-graph.ts` import lại). Mảng mới: thêm vào đó.
 - **Trong module:** `ui` → `domain`, cổng `actions.ts` và `server/**/actions.ts` của chính module, `src/components`, `src/domain`, `src/lib`; `import type` từ `index.ts`/`server/**` của chính module và `index.ts` của module tầng thấp hơn (giá trị thì không, để code server không lọt vào bundle trình duyệt); `ui.ts`/`actions.ts` của module tầng thấp hơn. `server` → `domain`, `server` của chính module, `src/db`, `src/domain`, `src/lib`, `index.ts` của module tầng thấp hơn. `domain` → `domain` của chính module, `src/domain`.
 - **`src/proxy.ts`** chỉ import `src/lib`, `src/domain` (và package ngoài): chạy trước mọi route nên không kéo module, `src/db`, `src/components`. ESLint kiểm (file category `proxy`) và `modules.test.ts` kiểm lại (`proxy chỉ import lib/domain`).
 - **Component client trong `src/app`** (file có `'use client'` ở câu lệnh đầu) không import **giá trị** từ `index.ts` của module (cổng server; `import type` thì được); dùng `ui.ts`/`actions.ts`. ESLint không phân biệt `'use client'` nên chỉ `modules.test.ts` kiểm (`client import cổng server`).
@@ -77,6 +82,17 @@ Luật:
 - Xóa tệp: `files.deletion_requested_at` giữ yêu cầu đang dọn object; tệp bị ẩn và không cấp URL mới. Cách chạy lại và thứ tự migration/rollback ở `docs/van-hanh-xoa-tep.md`.
 
 ## 4. Quy tắc nghiệp vụ cần biết trước khi sửa
+
+- **Quyền nhân sự theo module:** `hr`, `hr_schedule`, `hr_attendance`, `hr_payroll` và các quyền `_view` tương ứng kiểm riêng ở route và service. Lịch, chấm công và bảng lương chỉ nhận danh sách ID/tên/nhóm nhân viên cần dùng, không nhận dữ liệu ngân hàng từ quyền của module khác. Mức lương và lịch chuẩn trong hồ sơ dùng quyền `hr`; ngày lễ và quy chuẩn vi phạm trong Cài đặt dùng quyền `settings`. Lịch cá nhân dựa trên tài khoản liên kết. Quyền `hr` cũ không tự cấp các quyền module mới.
+- **Lịch & chấm công:** một trang `/hr/timesheet` (module `hr-attendance`), mở được khi xem được `hr_schedule` hoặc `hr_attendance`; `/hr/schedule` và `/hr/attendance` chuyển hướng sang đó. Ô công và tổng do hàm thuần `hr-attendance/domain/timesheet.ts` dựng, cột bảng lương do `hr-payroll/domain/payroll-columns.ts`. Người chỉ có `hr_schedule` không gọi truy vấn công: chỉ biết ngày nào ai nghỉ, không biết loại và giờ thực tế. Người xem lịch hoặc công nhận thêm ngày vào, ngày nghỉ việc và thứ làm việc của buồng phòng (`listWorkWeekdays`), không kèm lương hay giờ.
+- **Nhập lịch và công tháng:** mỗi nhân viên tối đa một ca bắt đầu mỗi ngày. Hộp thoại tháng ghi các ngày thay đổi trong một transaction qua service ca và công, kiểm quyền riêng và dữ liệu đã thay đổi. Tổng giờ thực tế trừ nghỉ giữa ca, số ngày trễ và sớm tính theo ngày bắt đầu ca; giờ tính lương vẫn tính riêng.
+- **Mẫu ca:** quản lý tên, giờ bắt đầu và kết thúc tại Cài đặt → Nhân sự, do module `hr-schedule` sở hữu. Ca lưu liên kết mẫu; mức lương theo mẫu được cấu hình theo từng phiên bản hồ sơ nhân viên, tính bằng đơn giá giờ nhân giờ thực tế. Ca không có mẫu hoặc đơn giá riêng dùng đơn giá mặc định.
+- **Thao tác trên lịch tháng:** người có quyền sửa lịch có thể thêm ca trong ô ngày, kéo ca sang ngày khác hoặc chọn nhân viên khác trên ca. Thao tác chuyển kiểm lại dữ liệu đã xem, ngày nghỉ và các quy tắc khóa kỳ, một ca mỗi ngày; ca đã chấm công không được chuyển hay đổi nhân viên.
+- **Ứng lương, Vi phạm:** `/hr/advances` và `/hr/violations` (module `hr-payroll`, quyền `hr_payroll`) liệt kê theo tháng. Cột Biên nhận hiện ảnh thu nhỏ bấm để xem; thêm, xoá ảnh ở form sửa khoản ứng. Ảnh biên nhận ứng lương là tệp `advance_receipt`: không thuộc cơ sở, kiểm quyền `hr_payroll`, đăng ký chủ sở hữu ở `hr-payroll/server/adjustments/service.ts`. Mỗi quy chuẩn vi phạm có loại phạt: theo mức (tiền một đơn vị tính × số lượng; số lượng suy từ tiền trừ và mức đã lưu) hoặc theo thực tế (nhập tiền khi ghi, không lưu mức quy chuẩn).
+- **Ngày nghỉ buồng phòng:** `/hr/leaves` liệt kê bản ghi công `unpaid_leave`, `paid_leave`. Mức lương có `monthly_days_off` thì `hr-payroll/domain/payroll.ts` tính theo số ngày nghỉ mỗi tháng (dòng `unused_leave`, `extra_leave`), không có thì theo thứ nghỉ trong lịch tuần. `hr_attendance.no_notice` (nghỉ không báo trước): buồng phòng tính 2 ngày nghỉ, CSKH thêm dòng `no_notice_penalty` bằng 2 lần lương của ca.
+- **Tăng ca:** `/hr/overtime` (module `hr-attendance`, quyền `hr_attendance`) là danh sách theo tháng của bản ghi công loại `overtime`; không có bảng riêng.
+- **Thưởng và điều chỉnh lương:** dòng `hr_adjustments` loại `bonus` (số dương) và `allowance` (cộng hoặc trừ, trừ lưu số âm), đều bắt buộc có lý do; là hai cách chỉnh tay số trên bảng lương. Khoản khác chỉ sửa ở trang gốc; ô số tiền dẫn sang đó (`domain/payroll-source.ts`).
+- **Sửa, xoá trong nhân sự:** dữ liệu công và mức lương cũ có thể điều chỉnh để đối chiếu; khoản ứng đã được phân bổ cho thực chi hoặc kỳ chốt cũ được bảo vệ. Quy chuẩn đã có vi phạm dùng thì chỉ chuyển sang ngừng sử dụng; hồ sơ nhân viên đã có dữ liệu thì không xoá được (nhập ngày nghỉ việc). Xoá khoản ứng được phép xoá luôn ảnh biên nhận.
 
 - **Quyền:** mỗi trang menu có quyền Sửa (tên quyền gốc, ví dụ `tenants`: ghi dữ liệu, kiểm bằng `can`/`assertCan`), quyền Xem riêng (`*_view`: chỉ xem, lấy thông tin; Sửa đã gồm Xem) và trang có thao tác xoá có thêm quyền Xoá (`*_delete`, cần quyền Sửa). Đọc dữ liệu kiểm bằng `canView`/`assertCanView`, ghi bằng `can`/`assertCan`; trang `audit`, `import` không có quyền Xem riêng. Danh mục, nhóm theo menu và `canDelete`/`assertCanDelete` ở `src/domain/access.ts`. Admin là cột `user_profiles.is_admin` (có mọi quyền, thấy mọi cơ sở), không còn là quyền `settings`; `settings` chỉ là quyền trang Cài đặt. Vai trò (`roles`, module `users`) là mẫu tick sẵn: gán vai trò chỉ chép quyền sang người dùng, không giữ liên kết; vai trò Admin là vai trò hệ thống, không sửa hoặc xoá được. Người không phải admin không cấp được quyền mình không có và không sửa được admin. Mật khẩu do admin tự đặt (không lưu, không ghi nhật ký). Người khác chỉ thấy cơ sở được cấp. `assertCan` ném `NotFoundError` khi ngoài phạm vi cơ sở (không lộ sự tồn tại), `ForbiddenError` khi thiếu quyền. Khách mất cơ sở dùng `NO_FACILITY` (chỉ admin thấy). Số passport/CCCD bị che (`maskId`) với người không có quyền `tenants` ở cơ sở đó.
 - **Hoá đơn tháng N** (`src/modules/leasing/domain/invoice-builder.ts`): tiền phòng + phí cố định của kỳ N (trả trước); điện, nước, phí theo lần của tháng N−1 (trả sau). Có chia ngày lẻ (`proration.ts`) và hệ số kỳ.
@@ -127,9 +143,23 @@ Luật:
 - Phát hiện bẫy mới: thêm một dòng vào mục 5.
 
 ## Liên hệ, mua hàng, bảo trì định kỳ (bẫy đã biết)
-- Khoản chi mua hàng là dòng `cash_out` trong `short_term_cash_transactions` có `asset_id` và `purchase_kind` (CHECK: cả hai cùng có hoặc cùng trống). Chỉ sửa, xoá ở màn Mua hàng (`updateAssetPurchaseCash`, `deleteAssetPurchaseCash`); màn Quỹ tiền mặt chung chặn sửa, xoá dòng có `asset_id`. `asset_id` không có khoá ngoại vì `short-term` (tầng 4) không phụ thuộc `assets` (tầng 3 nhưng bảng của `purchasing` tầng 5 dùng nó).
+- Khoản chi mua hàng là dòng `cash_out` trong `short_term_cash_transactions` có `purchase_id` (hoặc `asset_id` cũ) và `purchase_kind` (CHECK: ít nhất một trường liên kết có mặt cùng `purchase_kind`). Chỉ sửa, xoá ở màn Mua hàng (`updateAssetPurchaseCash`, `deleteAssetPurchaseCash`); màn Quỹ tiền mặt chung chặn sửa, xoá dòng có `asset_id` hoặc `purchase_id`. `purchase_id` và `asset_id` không có khoá ngoại vì `short-term` (tầng 4) không phụ thuộc `assets` (tầng 3) hoặc `purchasing` (tầng 5).
 - Người chỉ có quyền Tài sản chi được qua `recordAssetPurchaseCash` (kiểm quyền Tài sản tại cơ sở, không cần Quỹ tiền mặt) và không đọc được số dư quỹ.
 - Liên kết liên hệ là bảng đa hình `contact_links` (không khoá ngoại tới thực thể); module sở hữu thực thể gọi `setContactLinks` khi xoá thực thể và đăng ký `registerContactEntityResolver` để hồ sơ liên hệ dựng được tiêu đề.
 - Ràng buộc CHECK quyền trong `src/db/schema/users.ts` là danh sách viết tay: thêm quyền mới ở `src/domain/access.ts` thì phải thêm vào đó (có test so khớp) và sinh migration.
 - Việc định kỳ lưu `next_due_on` tính sẵn; đổi quy tắc, ghi hoặc xoá lần làm thì tính lại bằng `nextDueOn` (`domain/due-date.ts`). Lịch cố định không dồn nợ khi làm trễ.
 - Ảnh xác minh việc định kỳ: owner type `maintenance_log_photo`; ảnh tải sau khi lần ghi đã tạo (cần `logId`).
+
+
+### Dữ liệu nhân sự cá nhân
+
+- Tài khoản liên kết một hồ sơ nhân viên được xem lịch, chấm công và lương của chính mình ở các trang cá nhân. Service xác định hồ sơ từ phiên đăng nhập và lọc theo nhân viên ở truy vấn; không nhận mã nhân viên từ trình duyệt.
+- Lương cá nhân được tính trực tiếp ngay khi có dữ liệu; mỗi truy vấn nguồn lọc theo nhân viên liên kết và chỉ trả dòng của người đó. Quyền xem/sửa các module quản lý vẫn là quyền cấp công ty và chỉ cấp cho người quản lý phù hợp.
+- **Thực chi:** `/hr/payments` dùng quyền bảng lương; mỗi nhân viên/tháng có một bản ghi với số lương tại lần ghi đầu và phân bổ ứng cố định. Mỗi lần ghi tiền chi và giữ lại được lưu lịch sử; lương tính lại được so sánh với số lúc ghi. Phân bổ ứng từ thực chi và từ các kỳ đã chốt theo cơ chế cũ chỉ được tính một lần. Có thể ghi bổ sung tháng cũ nếu không làm thay đổi phân bổ ứng; không sửa hoặc thêm khoản ứng ảnh hưởng tới phân bổ đã ghi.
+- **BHXH và phụ cấp:** BHXH là số tiền trừ hàng tháng theo mức có hiệu lực ngày làm cuối tháng. Phụ cấp cố định lưu từng tên và số tiền trong phiên bản mức lương; khoản cũ một tổng vẫn được giữ. Phụ cấp CSKH được phân bổ theo số ngày làm việc trong thời gian thuộc tháng trên tổng ngày của tháng.
+- Lịch buồng phòng mặc định đi làm, ngày nghỉ thực tế được nhập trong Chấm công; ca làm hiển thị cho CSKH. Lịch chuẩn trong hồ sơ vẫn là cơ sở xác định mẫu số lương và giờ chuẩn khi tính lệch giờ. Nghỉ không lương được trừ theo mẫu số này kể cả ngày không có ca chuẩn. Nghỉ cả ngày không được ghi trùng thời gian làm việc, kể cả khi ca hoặc tăng ca qua nửa đêm; sửa nhầm bằng cách xóa bản ghi công khi kỳ lương còn mở, nếu bản ghi chưa liên kết điều chỉnh. Ca đã có chấm công không cho đổi nhân viên hoặc ngày để tránh gắn công cũ vào ca mới; giờ ca và ghi chú vẫn sửa được, giờ dự kiến của bản ghi công đổi theo còn giờ thực tế giữ nguyên.
+- Màn hình bảng lương quản lý chỉ gửi các dòng lương và dữ liệu đối soát cần hiển thị cho trình duyệt, không gửi toàn bộ bằng chứng công và ca. Trang lương cá nhân làm mới khi quay lại hoặc định kỳ trong lúc đang mở để phản ánh việc chốt/mở lại kỳ.
+
+- **Ngày nghỉ chung:** `/hr/leaves` dùng bản ghi chấm công cho cả buồng phòng và CSKH. Hậu quả ngày nghỉ của CSKH lấy từ dòng phạt của bảng lương (kể cả bản chốt), chỉ gửi số tiền khi người xem có quyền bảng lương; không tạo thêm bản ghi Vi phạm.
+
+- **Tăng ca buồng phòng:** đơn giá giờ của từng ngày tăng ca bằng lương tháng hiệu lực chia số ngày công chuẩn của tháng và số giờ chuẩn sau nghỉ giữa ca; tiền từng đoạn giữ độ chính xác phân số đến khi làm tròn. Kỳ đã chốt giữ snapshot cũ.

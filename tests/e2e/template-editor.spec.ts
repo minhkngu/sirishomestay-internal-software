@@ -12,6 +12,7 @@ test('soạn mẫu hợp đồng thuê: gõ chữ, chèn chip, kéo thả chip, 
   await login(page, /^Admin/)
   await page.goto('/templates')
   await page.waitForLoadState('networkidle')
+  await page.getByRole('tab', { name: /Hợp đồng và biên bản/ }).click()
 
   const section = page.locator('section', { has: page.getByRole('heading', { name: 'Hợp đồng thuê', exact: true }) })
   await section.getByRole('button', { name: 'Soạn mẫu mới' }).click()
@@ -42,7 +43,8 @@ test('soạn mẫu hợp đồng thuê: gõ chữ, chèn chip, kéo thả chip, 
   const viewer = page.getByRole('dialog', { name: 'Xem trước mẫu' })
   await expect(viewer.locator('iframe')).toBeVisible({ timeout: 30_000 })
   await expect(dialog.getByRole('alert')).toBeHidden()
-  await page.keyboard.press('Escape')
+  // tiêu điểm nằm trong khung PDF nên đóng bằng nút của popup
+  await viewer.getByRole('button', { name: 'Đóng', exact: true }).click()
   await expect(viewer).toBeHidden()
 
   await dialog.getByRole('button', { name: 'Lưu' }).click()
@@ -55,6 +57,7 @@ test('thả chỗ điền của danh sách người ở ra ngoài hàng lặp b�
   await login(page, /^Admin/)
   await page.goto('/templates')
   await page.waitForLoadState('networkidle')
+  await page.getByRole('tab', { name: /Hợp đồng và biên bản/ }).click()
   const section = page.locator('section', { has: page.getByRole('heading', { name: 'Hợp đồng thuê', exact: true }) })
   await section.getByRole('button', { name: 'Soạn mẫu mới' }).click()
   const dialog = page.getByRole('dialog')

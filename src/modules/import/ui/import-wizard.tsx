@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useTransition } from 'react'
+import { useTableFilter } from '@/components/list/table-filter'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -41,6 +42,11 @@ export function ImportWizard() {
   const [preview, setPreview] = useState<{ validCount: number; errors: ImportError[] } | null>(null)
   const [result, setResult] = useState<{ created: number; updated: number } | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const { filtered: visibleErrors, controls } = useTableFilter(preview?.errors ?? [], [
+    { id: 'row', label: 'Dòng', type: 'number', value: (item) => item.row },
+    { id: 'field', label: 'Trường', value: (item) => item.field },
+    { id: 'message', label: 'Lỗi', value: (item) => item.message },
+  ])
 
   const sheet = sheets[sheetIdx]
   const fields = IMPORT_TARGETS[target].fields
@@ -236,6 +242,7 @@ export function ImportWizard() {
           </p>
           {preview.errors.length > 0 && (
             <>
+              {controls}
               <div className="max-h-72 overflow-auto rounded-md border">
                 <table className="w-full text-sm">
                   <thead className="bg-muted/50 text-left">
@@ -246,7 +253,7 @@ export function ImportWizard() {
                     </tr>
                   </thead>
                   <tbody>
-                    {preview.errors.map((e, i) => (
+                    {visibleErrors.map((e, i) => (
                       <tr key={i} className="border-t">
                         <td className="p-2">{e.row}</td>
                         <td className="p-2">{e.field}</td>

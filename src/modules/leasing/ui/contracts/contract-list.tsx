@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react'
 import { Search } from 'lucide-react'
 import { PopupLink } from '@/components/popup-link'
 import { FacilityFilter } from '@/components/list/facility-filter'
+import { useTableFilter } from '@/components/list/table-filter'
 import { Pager } from '@/components/list/pager'
 import { RoomFilter, type RoomFilterRoom } from '@/components/list/room-filter'
 import {
@@ -105,10 +106,16 @@ export function ContractList({
     ],
     [rows],
   )
+  const { filtered, controls, filterKey } = useTableFilter(all, [
+    { id: 'tenant', label: 'Khách thuê', value: (row) => (row.kind === 'lease' ? row.l.tenantName : row.c.tenantName) },
+    { id: 'room', label: 'Phòng', value: (row) => (row.kind === 'lease' ? row.l.roomCode : row.c.roomCode) },
+    { id: 'facility', label: 'Tòa', value: (row) => names[row.kind === 'lease' ? row.l.facilityId : row.c.facilityId] },
+    { id: 'code', label: 'Mã hợp đồng', value: (row) => (row.kind === 'lease' ? row.l.code : null) },
+  ])
   const { pageRows, pager } = usePager(
-    all,
+    filtered,
     'contracts',
-    `${view}|${selected.join(',')}|${selectedRooms.join(',')}|${query}`,
+    `${view}|${selected.join(',')}|${selectedRooms.join(',')}|${query}|${filterKey}`,
   )
   const shown = {
     leases: pageRows.flatMap((r) => (r.kind === 'lease' ? [r.l] : [])),
@@ -170,6 +177,7 @@ export function ContractList({
             className="h-9 w-full rounded-lg border border-input bg-card pl-9 pr-3 text-[13px] text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-ring focus:ring-2 focus:ring-ring/20"
           />
         </label>
+        {controls}
         <FacilityFilter rooms={rooms} facilities={facilities} align="right" />
         <RoomFilter rooms={rooms} facilities={facilities} align="right" />
       </div>

@@ -119,7 +119,7 @@ export function Stat({
       {value !== undefined && (
         <p
           className={cn(
-            'mt-1.5 whitespace-nowrap font-semibold tabular-nums text-foreground',
+            'mt-1.5 flex flex-wrap items-baseline whitespace-nowrap font-semibold tabular-nums text-foreground',
             lead ? 'text-[26px] leading-8 tracking-[-0.02em]' : 'text-lg leading-7',
           )}
         >

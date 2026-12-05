@@ -407,6 +407,7 @@ Mọi danh sách dùng chung một kiểu (`src/components/row-actions.tsx`), kh
 
 - **Vị trí:** cột cuối của dòng, canh sát phải. Không đặt thao tác ở cột đầu.
 - **Thứ tự:** việc chính bằng chữ (`RowPrimaryButton`: Thối tiền, Ghi đã làm, Nhận xử lý, Duyệt, Thu tiền…) trước, rồi menu ⋯ (`RowMoreMenu`) gom các việc phụ (nhân bản, lưu trữ, thanh lý…), rồi biểu tượng **Sửa**, rồi biểu tượng **Xoá** ở ngoài cùng. Không dùng biểu tượng riêng cho việc chính.
+- **Ngoại lệ, Quỹ tiền mặt ngắn hạn:** mỗi dòng chỉ một việc chính; Sửa, Xoá nằm trong ⋯.
 - **Hình thức:** Sửa và Xoá luôn là biểu tượng ghost cỡ `icon-sm` (`RowEditButton`, `RowDeleteButton`, hoặc `RowEditLink` khi sửa ở route riêng), có `aria-label` và tooltip. Xoá chỉ đỏ khi rê chuột. Nút chữ chỉ dành cho việc chính của dòng.
 - **Trong popup hoặc trang chi tiết:** nút chữ không biểu tượng, dùng `DetailEditButton` rồi `DetailDeleteButton` (viền và chữ đỏ nhạt), việc chính (nếu có) sau cùng.
 - **Gỡ một mục khỏi danh sách đang chọn** (tài sản đã chọn, ảnh, người ở, sự cố tham khảo): `RowRemoveButton` (dấu X). Không dùng cho xoá dữ liệu thật.

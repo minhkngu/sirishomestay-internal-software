@@ -1,4 +1,8 @@
 import { db } from '@/db/client'
+import { can } from '@/domain/access'
+import { listHolidays } from '@/modules/hr-attendance'
+import { listViolationRules } from '@/modules/hr-payroll'
+import { listShiftTemplatesForSettings } from '@/modules/hr-schedule'
 import { RequirePermission, getAccessContext, getSettings } from '@/modules/platform'
 import {
   listFacilities,
@@ -8,6 +12,7 @@ import {
   listFeeUnits,
   listFeeTypePrices,
 } from '@/modules/facilities'
+import { listAssetCategories } from '@/modules/assets'
 import { listMeterTypes } from '@/modules/meters'
 import { listCashCategories } from '@/modules/short-term'
 import { SettingsTabs } from './settings-tabs'
@@ -22,24 +27,49 @@ export default async function SettingsPage() {
 }
 
 async function Settings({ ctx }: { ctx: Awaited<ReturnType<typeof getAccessContext>> }) {
-  const [settings, facilities, units, feeTypes, prices, defaults, amenities, meterTypes, cashCategories] =
-    await Promise.all([
-      getSettings(db),
-      listFacilities(db, ctx),
-      listFeeUnits(db),
-      listFeeTypes(db, ctx, { includeArchived: true }),
-      listFeeTypePrices(db, ctx),
-      listFeeDefaults(db, ctx),
-      listAmenities(db, ctx, { includeArchived: true }),
-      listMeterTypes(db),
-      ctx.isAdmin ? listCashCategories(db, ctx, { includeInactive: true }) : null,
-    ])
+  const [
+    settings,
+    facilities,
+    units,
+    feeTypes,
+    prices,
+    defaults,
+    amenities,
+    meterTypes,
+    assetCategories,
+    cashCategories,
+    holidays,
+    violationRules,
+    shiftTemplates,
+  ] = await Promise.all([
+    getSettings(db),
+    listFacilities(db, ctx),
+    listFeeUnits(db),
+    listFeeTypes(db, ctx, { includeArchived: true }),
+    listFeeTypePrices(db, ctx),
+    listFeeDefaults(db, ctx),
+    listAmenities(db, ctx, { includeArchived: true }),
+    listMeterTypes(db),
+    listAssetCategories(db, ctx, { includeInactive: true }),
+    ctx.isAdmin ? listCashCategories(db, ctx, { includeInactive: true }) : null,
+    listHolidays(db, ctx),
+    listViolationRules(db, ctx),
+    listShiftTemplatesForSettings(db, ctx),
+  ])
   return (
     <div className="space-y-4">
       <h1 className="text-xl font-semibold">Cài đặt</h1>
       <SettingsTabs
         meterTypes={meterTypes.map((t) => ({ id: t.id, name: t.name, unit: t.unit, isSystem: t.isSystem }))}
         amenities={amenities.map((a) => ({ id: a.id, name: a.name, isActive: a.isActive }))}
+        assetCategories={assetCategories.map((c) => ({
+          id: c.id,
+          name: c.name,
+          group: c.group,
+          codePrefix: c.codePrefix,
+          sortOrder: c.sortOrder,
+          isActive: c.isActive,
+        }))}
         defaults={defaults}
         settings={settings}
         units={units}
@@ -47,6 +77,16 @@ async function Settings({ ctx }: { ctx: Awaited<ReturnType<typeof getAccessConte
         prices={prices}
         facilities={facilities.map((f) => ({ id: f.id, name: f.name }))}
         cashCategories={cashCategories}
+        holidays={holidays}
+        violationRules={violationRules}
+        shiftTemplates={shiftTemplates.map(({ id, name, startTime, endTime, active }) => ({
+          id,
+          name,
+          startTime,
+          endTime,
+          active,
+        }))}
+        canEditHrSettings={can(ctx, 'settings')}
       />
     </div>
   )

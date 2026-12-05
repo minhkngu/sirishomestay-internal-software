@@ -45,6 +45,7 @@ export const createCashTransactionSchema = z.object({
   incidentId: z.string().uuid('Sự cố không hợp lệ').nullable().optional(),
   note: z.string().trim().max(500, 'Ghi chú tối đa 500 ký tự').default(''),
   advancedByUserId: z.string().uuid('Nhân viên ứng không hợp lệ').nullable().optional(),
+  advancedByEmployeeId: z.string().uuid('Nhân viên ứng không hợp lệ').nullable().optional(),
   fundStatus: z.enum(CASH_FUND_STATUSES).default('in_fund'),
   changeDueAmount: z.number().int('Tiền thối phải là số nguyên').min(0, 'Tiền thối không âm').max(MAX_MONEY).default(0),
 })
@@ -57,6 +58,10 @@ export const reimburseStaffAdvanceSchema = z.object({
   reimbursementNote: z.string().trim().max(500, 'Ghi chú tối đa 500 ký tự').default(''),
 })
 
+export const reimburseStaffAdvancesSchema = reimburseStaffAdvanceSchema.extend({
+  ids: z.array(z.string().uuid()).min(1, 'Chọn ít nhất một khoản ứng').max(200, 'Mỗi lượt hoàn tối đa 200 khoản'),
+})
+
 export const collectBoxCashSchema = z.object({
   collectedOn: isoDate.optional(),
   deductChangeFromBox: z.boolean().default(false),
@@ -66,6 +71,7 @@ export const returnCashChangeSchema = z.object({
   method: z.enum(CHANGE_RETURN_METHODS),
   returnedOn: isoDate.optional(),
   staffUserId: z.string().uuid('Nhân viên thối tiền không hợp lệ').nullable().optional(),
+  staffEmployeeId: z.string().uuid('Nhân viên thối tiền không hợp lệ').nullable().optional(),
   guestName: z.string().trim().max(120, 'Tên khách tối đa 120 ký tự').optional(),
   guestContact: z.string().trim().max(120, 'Liên hệ tối đa 120 ký tự').optional(),
 })

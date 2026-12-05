@@ -73,14 +73,17 @@ export function ExportMenu({
 
   if (bare)
     return (
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2">
         {templates.length > 0 && !hideTemplateSelect && (
           <Select
             value={templateId}
             onValueChange={(value) => value && setTemplateId(value)}
             items={templates.map((t) => ({ value: t.id, label: `${t.name}${t.isDefault ? ' (mặc định)' : ''}` }))}
           >
-            <SelectTrigger aria-label="Chọn mẫu" className="h-9 min-w-56 border-border/80 bg-card text-[13px]">
+            <SelectTrigger
+              aria-label="Chọn mẫu"
+              className="h-9 max-w-full min-w-0 border-border/80 bg-card text-[13px] sm:min-w-56"
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -119,7 +122,10 @@ export function ExportMenu({
             onValueChange={(value) => value && setTemplateId(value)}
             items={templates.map((t) => ({ value: t.id, label: `${t.name}${t.isDefault ? ' (mặc định)' : ''}` }))}
           >
-            <SelectTrigger aria-label="Chọn mẫu" className="h-9 min-w-56 border-border/80 bg-card text-[13px]">
+            <SelectTrigger
+              aria-label="Chọn mẫu"
+              className="h-9 max-w-full min-w-0 border-border/80 bg-card text-[13px] sm:min-w-56"
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

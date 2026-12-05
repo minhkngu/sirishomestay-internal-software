@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation'
 import { db } from '@/db/client'
-import { canDelete, assertCanView, canView } from '@/domain/access'
+import { can, canDelete, assertCanView, canView } from '@/domain/access'
 import { todayVN } from '@/domain/dates'
 import { INCIDENT_STATUS_LABELS } from '@/domain/incident-labels'
 import { listContactLinks } from '@/modules/contacts'
@@ -59,15 +59,15 @@ export default async function ShortTermCashPage({ searchParams }: { searchParams
     contacts: (incidentContacts.get(i.id) ?? []).map((c) => ({ id: c.id, name: c.name })),
   }))
   const purchaseOptions = purchaseRows.map((p) => ({
-    assetId: p.assetId,
+    purchaseId: p.id,
     label: `${p.code} · ${p.name}`,
     facilityId: p.facilityId,
-    roomId: p.locationKind === 'room' ? p.locationId : null,
+    roomId: null,
     remaining: p.summary.remaining,
   }))
   const linkHistory = await listCashLinkHistory(db, ctx, {
     incidentIds: incidentOptions.map((i) => i.id),
-    assetIds: purchaseOptions.map((p) => p.assetId),
+    assetIds: purchaseOptions.map((p) => p.purchaseId),
   })
 
   return (
@@ -76,7 +76,7 @@ export default async function ShortTermCashPage({ searchParams }: { searchParams
       overview={overview}
       credits={credits}
       categories={categories}
-      facilities={facs.map((f) => ({ id: f.id, code: f.code, name: f.name }))}
+      facilities={facs.map((f) => ({ id: f.id, code: f.code, name: f.name, commonLocations: f.commonLocations }))}
       rooms={rooms.map((r) => ({ id: r.id, code: r.code, facilityId: r.facilityId }))}
       stays={stays}
       staff={staff}
@@ -84,6 +84,7 @@ export default async function ShortTermCashPage({ searchParams }: { searchParams
       deleteFacilityIds={facs.filter((f) => canDelete(ctx, 'short_term_cash', f.id)).map((f) => f.id)}
       canDeleteGlobal={ctx.isAdmin || canDelete(ctx, 'short_term_cash')}
       canViewPurchases={canView(ctx, 'assets')}
+      canEditPurchases={can(ctx, 'assets')}
       canDeletePurchases={canDelete(ctx, 'assets')}
       incidents={incidentOptions}
       purchases={purchaseOptions}

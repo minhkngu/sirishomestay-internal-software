@@ -34,17 +34,22 @@ export default async function IncidentsPage() {
   const allRooms = await listRooms(db, ctx, {})
   const extras = await incidentBoardExtras(db, ctx, list)
   return (
-    <div className="space-y-4">
-      <PageHeader
-        title="Sự cố & sửa chữa"
-        action={
-          can(ctx, 'incidents') ? (
-            <Link href="/incidents/new" className={buttonVariants()}>
-              Báo sự cố
-            </Link>
-          ) : undefined
-        }
-      />
+    <div className="space-y-5">
+      <div className="space-y-1">
+        <PageHeader
+          title="Sự cố & sửa chữa"
+          action={
+            can(ctx, 'incidents') ? (
+              <Link href="/incidents/new" className={buttonVariants()}>
+                Báo sự cố
+              </Link>
+            ) : undefined
+          }
+        />
+        <p className="text-[13px] text-muted-foreground">
+          Theo dõi tiếp nhận, phân công xử lý và lịch sử sửa chữa tại các cơ sở.
+        </p>
+      </div>
       <IncidentList
         userId={ctx.userId}
         editableIds={list.filter((i) => can(ctx, 'incidents', i.facilityId)).map((i) => i.id)}
@@ -61,10 +66,11 @@ export default async function IncidentsPage() {
             priority: i.priority,
             status: i.status,
             assigneeName: (i.assigneeId ? people.get(i.assigneeId) : undefined) ?? null,
-            place: `${facilities.find((f) => f.id === i.facilityId)?.name ?? ''}${i.roomId ? ` · Phòng ${roomCodes.get(i.roomId) ?? ''}` : ''}`,
+            place: `${facilities.find((f) => f.id === i.facilityId)?.name ?? ''}${i.roomId ? ` · Phòng ${roomCodes.get(i.roomId) ?? ''}` : i.locationArea ? ` · ${i.locationArea}` : ''}`,
             facilityName: facilities.find((f) => f.id === i.facilityId)?.name ?? '',
             roomCode: i.roomId ? (roomCodes.get(i.roomId) ?? null) : null,
             roomId: i.roomId,
+            locationArea: i.locationArea,
             facilityId: i.facilityId,
             assigneeId: i.assigneeId,
             assetLabel: (i.assetId ? extras.assetLabels.get(i.assetId) : undefined) ?? null,

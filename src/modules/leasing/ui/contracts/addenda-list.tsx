@@ -2,6 +2,7 @@
 import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
+import { useTableFilter } from '@/components/list/table-filter'
 import { RowActions, RowDeleteButton, RowPrimaryButton } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
@@ -48,6 +49,12 @@ export function AddendaList({
   }
   const [removal, setRemoval] = useState<Removal | null>(null)
 
+  const { filtered, controls } = useTableFilter(items, [
+    { id: 'type', label: 'Loại', value: (row) => TYPE[row.type] ?? row.type },
+    { id: 'date', label: 'Ngày hiệu lực', type: 'date', value: (row) => row.effectiveDate },
+    { id: 'status', label: 'Trạng thái ký', value: (row) => row.signStatus },
+  ])
+
   /** Gỡ phụ lục = khôi phục hợp đồng về trước lần thay đổi gần nhất; chỉ gỡ được phụ lục mới nhất. */
   function askRemove(addendumId: string) {
     if (!leaseId) return
@@ -62,8 +69,9 @@ export function AddendaList({
   if (!items.length) return <p className="py-3 text-sm text-muted-foreground">Chưa có phụ lục nào.</p>
   return (
     <>
+      {controls}
       <ul className="divide-y divide-border/60">
-        {items.map((a) => (
+        {filtered.map((a) => (
           <li key={a.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3 first:pt-0 last:pb-0">
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">

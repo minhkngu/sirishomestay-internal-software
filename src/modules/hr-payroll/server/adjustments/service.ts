@@ -1,0 +1,383 @@
+import { and, asc, eq, gte } from 'drizzle-orm'
+import {
+  hrAdjustments,
+  hrAdvanceRecoveries,
+  hrEmployees,
+  hrSalaryAdvances,
+  hrViolationRules,
+  hrPayrollDisbursements,
+  hrPayrollVersions,
+} from '@/db'
+import type { DB } from '@/db/client'
+import { assertCan, assertCanView, NotFoundError, type AccessContext } from '@/domain/access'
+import { ValidationError } from '@/domain/errors'
+import { parseInput } from '@/lib/zod-errors'
+import { recordAudit, registerOwnerResolver, deleteFile, listFiles, type StorageAdapter } from '@/modules/platform'
+import { lockPayroll } from '@/modules/hr-core'
+import { MAX_MONEY } from '@/domain/money'
+import {
+  advanceSchema,
+  advanceUpdateSchema,
+  allowanceSchema,
+  bonusSchema,
+  bonusUpdateSchema,
+  ruleSchema,
+  violationSchema,
+  allowanceUpdateSchema,
+  violationUpdateSchema,
+} from './schemas'
+
+export async function listAdjustments(db: DB, ctx: AccessContext) {
+  assertCanView(ctx, 'hr_payroll')
+  const [rules, adjustments, advances] = await Promise.all([
+    db.select().from(hrViolationRules).orderBy(asc(hrViolationRules.name)),
+    db.select().from(hrAdjustments).orderBy(asc(hrAdjustments.day)),
+    db.select().from(hrSalaryAdvances).orderBy(asc(hrSalaryAdvances.paidOn)),
+  ])
+  return { rules, adjustments, advances }
+}
+export async function listViolationRules(db: DB, ctx: AccessContext) {
+  assertCanView(ctx, 'settings')
+  return db.select().from(hrViolationRules).orderBy(asc(hrViolationRules.name))
+}
+export async function saveViolationRule(db: DB, ctx: AccessContext, input: unknown) {
+  assertCan(ctx, 'settings')
+  const { id, ...data } = parseInput(ruleSchema, input)
+  return db.transaction(async (tx) => {
+    await lockPayroll(tx)
+    const [before] = id ? await tx.select().from(hrViolationRules).where(eq(hrViolationRules.id, id)) : []
+    if (id && !before) throw new NotFoundError()
+    const [row] = id
+      ? await tx.update(hrViolationRules).set(data).where(eq(hrViolationRules.id, id)).returning()
+      : await tx.insert(hrViolationRules).values(data).returning()
+    await recordAudit(tx, ctx, {
+      action: id ? 'update' : 'create',
+      entity: 'hr_violation_rule',
+      entityId: row.id,
+      summary: 'Lưu quy chuẩn vi phạm',
+      before,
+      after: row,
+    })
+    return row
+  })
+}
+/**
+ * Tiền và nội dung của một vi phạm. Khi sửa mà giữ nguyên quy chuẩn thì giữ mức đã lưu lúc ghi,
+ * để đổi giá trong Cài đặt không làm đổi khoản cũ.
+ */
+async function violationValues(
+  tx: Pick<DB, 'select'>,
+  data: { ruleId: string; quantity: number; amount?: string; note: string },
+  before?: { ruleId: string | null; ruleAmountSnapshot: string | null },
+) {
+  const [rule] = await tx.select().from(hrViolationRules).where(eq(hrViolationRules.id, data.ruleId))
+  const same = !!rule && before?.ruleId === rule.id
+  if (!rule || (!rule.active && !same)) throw new ValidationError('Quy chuẩn không còn sử dụng')
+  const unit = same ? before.ruleAmountSnapshot : rule.penaltyType === 'level' ? rule.amount : null
+  const quantity = unit === null ? 1 : data.quantity
+  // Tính theo xu để không lệch số lẻ.
+  const amount = unit === null ? data.amount : ((Math.round(Number(unit) * 100) * quantity) / 100).toFixed(2)
+  if (amount === undefined) throw new ValidationError('Cần nhập số tiền phạt')
+  if (Number(amount) > MAX_MONEY) throw new ValidationError('Số tiền vượt giới hạn')
+  const counted = unit === null ? '' : ` × ${quantity} ${rule.unit}`
+  return {
+    amount,
+    description: `${rule.name}${counted}${data.note ? `: ${data.note}` : ''}`,
+    note: data.note,
+    ruleId: rule.id,
+    ruleAmountSnapshot: unit,
+  }
+}
+
+export async function recordViolation(db: DB, ctx: AccessContext, input: unknown) {
+  assertCan(ctx, 'hr_payroll')
+  const data = parseInput(violationSchema, input)
+  return db.transaction(async (tx) => {
+    await lockPayroll(tx, data.day.slice(0, 7), data.day.slice(0, 7))
+    const [employee] = await tx.select().from(hrEmployees).where(eq(hrEmployees.id, data.employeeId)).for('update')
+    if (!employee) throw new NotFoundError()
+    const values = await violationValues(tx, data)
+    const [row] = await tx
+      .insert(hrAdjustments)
+      .values({
+        employeeId: data.employeeId,
+        day: data.day,
+        kind: 'violation',
+        ...values,
+        createdBy: ctx.userId,
+      })
+      .returning()
+    await recordAudit(tx, ctx, {
+      action: 'create',
+      entity: 'hr_adjustment',
+      entityId: row.id,
+      summary: 'Ghi nhận vi phạm',
+      after: row,
+    })
+    return row
+  })
+}
+export async function recordAllowance(db: DB, ctx: AccessContext, input: unknown) {
+  assertCan(ctx, 'hr_payroll')
+  const data = parseInput(allowanceSchema, input)
+  return db.transaction(async (tx) => {
+    await lockPayroll(tx, data.day.slice(0, 7), data.day.slice(0, 7))
+    const [row] = await tx
+      .insert(hrAdjustments)
+      .values({ ...data, kind: 'allowance', createdBy: ctx.userId })
+      .returning()
+    await recordAudit(tx, ctx, {
+      action: 'create',
+      entity: 'hr_adjustment',
+      entityId: row.id,
+      summary: 'Ghi điều chỉnh',
+      after: row,
+    })
+    return row
+  })
+}
+export async function recordBonus(db: DB, ctx: AccessContext, input: unknown) {
+  assertCan(ctx, 'hr_payroll')
+  const data = parseInput(bonusSchema, input)
+  return db.transaction(async (tx) => {
+    await lockPayroll(tx, data.day.slice(0, 7), data.day.slice(0, 7))
+    const [row] = await tx
+      .insert(hrAdjustments)
+      .values({ ...data, kind: 'bonus', createdBy: ctx.userId })
+      .returning()
+    await recordAudit(tx, ctx, {
+      action: 'create',
+      entity: 'hr_adjustment',
+      entityId: row.id,
+      summary: 'Ghi thưởng',
+      after: row,
+    })
+    return row
+  })
+}
+// Ảnh biên nhận ứng lương: chủ sở hữu là khoản ứng, kiểm quyền bảng lương, không thuộc cơ sở.
+registerOwnerResolver('advance_receipt', async (db, id) => {
+  const [advance] = await db
+    .select({ id: hrSalaryAdvances.id })
+    .from(hrSalaryAdvances)
+    .where(eq(hrSalaryAdvances.id, id))
+  if (!advance) throw new NotFoundError()
+  return { facilityId: null }
+})
+
+/** Thu hồi bắt đầu từ kỳ lương của tháng ứng. */
+const withStartMonth = <T extends { paidOn: string }>(data: T) => ({ ...data, startMonth: data.paidOn.slice(0, 7) })
+
+/** Không thay đổi khoản ứng khi đã ghi phân bổ của tháng đó hoặc tháng sau. */
+async function assertAdvanceAllocationUnrecorded(tx: Pick<DB, 'select'>, employeeId: string, month: string) {
+  const [recorded] = await tx
+    .select({ id: hrPayrollDisbursements.id })
+    .from(hrPayrollDisbursements)
+    .where(and(eq(hrPayrollDisbursements.employeeId, employeeId), gte(hrPayrollDisbursements.month, month)))
+    .limit(1)
+  const [legacy] = await tx
+    .select({ id: hrPayrollVersions.id })
+    .from(hrPayrollVersions)
+    .where(and(eq(hrPayrollVersions.status, 'finalized'), gte(hrPayrollVersions.month, month)))
+    .limit(1)
+  if (recorded || legacy)
+    throw new ValidationError('Khoản ứng thuộc kỳ đã ghi thực chi; không thể thay đổi phân bổ đã lưu')
+}
+
+export async function recordSalaryAdvance(db: DB, ctx: AccessContext, input: unknown) {
+  assertCan(ctx, 'hr_payroll')
+  const data = withStartMonth(parseInput(advanceSchema, input))
+  return db.transaction(async (tx) => {
+    await lockPayroll(tx, data.startMonth)
+    await assertAdvanceAllocationUnrecorded(tx, data.employeeId, data.startMonth)
+    const [row] = await tx
+      .insert(hrSalaryAdvances)
+      .values({ ...data, createdBy: ctx.userId })
+      .returning()
+    await recordAudit(tx, ctx, {
+      action: 'create',
+      entity: 'hr_advance',
+      entityId: row.id,
+      summary: 'Ghi khoản ứng lương',
+      after: row,
+    })
+    return row
+  })
+}
+
+/** Chỉ sửa được khi chưa có kỳ nào đã chốt từ tháng bắt đầu thu hồi (cũ hoặc mới) trở đi. */
+export async function updateSalaryAdvance(db: DB, ctx: AccessContext, input: unknown) {
+  assertCan(ctx, 'hr_payroll')
+  const { id, ...parsed } = parseInput(advanceUpdateSchema, input)
+  const data = withStartMonth(parsed)
+  return db.transaction(async (tx) => {
+    // Khóa điều phối trước, để không kỳ nào được chốt xen giữa lúc đọc và ghi.
+    await lockPayroll(tx)
+    const [before] = await tx.select().from(hrSalaryAdvances).where(eq(hrSalaryAdvances.id, id))
+    if (!before) throw new NotFoundError()
+    await lockPayroll(tx, before.startMonth < data.startMonth ? before.startMonth : data.startMonth)
+    await assertAdvanceAllocationUnrecorded(tx, before.employeeId, before.startMonth)
+    await assertAdvanceAllocationUnrecorded(tx, data.employeeId, data.startMonth)
+    const [row] = await tx.update(hrSalaryAdvances).set(data).where(eq(hrSalaryAdvances.id, id)).returning()
+    await recordAudit(tx, ctx, {
+      action: 'update',
+      entity: 'hr_advance',
+      entityId: id,
+      summary: 'Sửa khoản ứng lương',
+      before,
+      after: row,
+    })
+    return row
+  })
+}
+
+type Tx = Parameters<typeof lockPayroll>[0]
+/** Mọi tháng liên quan (cũ và mới) đều phải còn mở. */
+async function assertMonthsOpen(tx: Tx, ...days: string[]) {
+  for (const month of new Set(days.map((day) => day.slice(0, 7)))) await lockPayroll(tx, month, month)
+}
+
+async function findAdjustment(tx: Pick<DB, 'select'>, id: string, kind?: 'violation' | 'allowance' | 'bonus') {
+  const [row] = await tx
+    .select()
+    .from(hrAdjustments)
+    .where(and(eq(hrAdjustments.id, id), kind ? eq(hrAdjustments.kind, kind) : undefined))
+  if (!row) throw new NotFoundError()
+  return row
+}
+
+export async function updateViolation(db: DB, ctx: AccessContext, input: unknown) {
+  assertCan(ctx, 'hr_payroll')
+  const { id, ...data } = parseInput(violationUpdateSchema, input)
+  return db.transaction(async (tx) => {
+    await lockPayroll(tx)
+    const before = await findAdjustment(tx, id, 'violation')
+    await assertMonthsOpen(tx, before.day, data.day)
+    const values = await violationValues(tx, data, before)
+    const [row] = await tx
+      .update(hrAdjustments)
+      .set({ employeeId: data.employeeId, day: data.day, attendanceId: null, ...values })
+      .where(eq(hrAdjustments.id, id))
+      .returning()
+    await recordAudit(tx, ctx, {
+      action: 'update',
+      entity: 'hr_adjustment',
+      entityId: id,
+      summary: 'Sửa vi phạm',
+      before,
+      after: row,
+    })
+    return row
+  })
+}
+
+export async function updateAllowance(db: DB, ctx: AccessContext, input: unknown) {
+  assertCan(ctx, 'hr_payroll')
+  const { id, ...data } = parseInput(allowanceUpdateSchema, input)
+  return db.transaction(async (tx) => {
+    await lockPayroll(tx)
+    const before = await findAdjustment(tx, id, 'allowance')
+    await assertMonthsOpen(tx, before.day, data.day)
+    const [row] = await tx.update(hrAdjustments).set(data).where(eq(hrAdjustments.id, id)).returning()
+    await recordAudit(tx, ctx, {
+      action: 'update',
+      entity: 'hr_adjustment',
+      entityId: id,
+      summary: 'Sửa điều chỉnh',
+      before,
+      after: row,
+    })
+    return row
+  })
+}
+
+export async function updateBonus(db: DB, ctx: AccessContext, input: unknown) {
+  assertCan(ctx, 'hr_payroll')
+  const { id, ...data } = parseInput(bonusUpdateSchema, input)
+  return db.transaction(async (tx) => {
+    await lockPayroll(tx)
+    const before = await findAdjustment(tx, id, 'bonus')
+    await assertMonthsOpen(tx, before.day, data.day)
+    const [row] = await tx.update(hrAdjustments).set(data).where(eq(hrAdjustments.id, id)).returning()
+    await recordAudit(tx, ctx, {
+      action: 'update',
+      entity: 'hr_adjustment',
+      entityId: id,
+      summary: 'Sửa thưởng',
+      before,
+      after: row,
+    })
+    return row
+  })
+}
+
+/** Xoá một vi phạm, điều chỉnh hoặc thưởng. */
+export async function deleteAdjustment(db: DB, ctx: AccessContext, id: string) {
+  assertCan(ctx, 'hr_payroll')
+  await db.transaction(async (tx) => {
+    await lockPayroll(tx)
+    const before = await findAdjustment(tx, id)
+    await assertMonthsOpen(tx, before.day)
+    await tx.delete(hrAdjustments).where(eq(hrAdjustments.id, id))
+    await recordAudit(tx, ctx, {
+      action: 'delete',
+      entity: 'hr_adjustment',
+      entityId: id,
+      summary: { violation: 'Xoá vi phạm', bonus: 'Xoá thưởng' }[before.kind] ?? 'Xoá điều chỉnh',
+      before,
+    })
+  })
+}
+
+export async function deleteSalaryAdvance(db: DB, ctx: AccessContext, storage: StorageAdapter, id: string) {
+  assertCan(ctx, 'hr_payroll')
+  const findOpen = async (tx: Tx) => {
+    await lockPayroll(tx)
+    const [row] = await tx.select().from(hrSalaryAdvances).where(eq(hrSalaryAdvances.id, id))
+    if (!row) throw new NotFoundError()
+    await lockPayroll(tx, row.startMonth)
+    await assertAdvanceAllocationUnrecorded(tx, row.employeeId, row.startMonth)
+    return row
+  }
+  // Kiểm kỳ trước khi đụng tới ảnh, để khoản bị chặn không mất biên nhận.
+  await db.transaction(findOpen)
+  for (const file of await listFiles(db, ctx, 'advance_receipt', id)) await deleteFile(db, ctx, storage, file.id)
+  await db.transaction(async (tx) => {
+    const before = await findOpen(tx)
+    // Chỉ còn dòng thu hồi của các phiên bản đã mở lại; số liệu cũ vẫn nằm trong bản chụp của phiên bản.
+    await tx.delete(hrAdvanceRecoveries).where(eq(hrAdvanceRecoveries.advanceId, id))
+    await tx.delete(hrSalaryAdvances).where(eq(hrSalaryAdvances.id, id))
+    await recordAudit(tx, ctx, {
+      action: 'delete',
+      entity: 'hr_advance',
+      entityId: id,
+      summary: 'Xoá khoản ứng lương',
+      before,
+    })
+  })
+}
+
+/** Quy chuẩn đã có vi phạm dùng thì chỉ ngừng sử dụng, để khoản đã ghi còn nguồn. */
+export async function deleteViolationRule(db: DB, ctx: AccessContext, id: string) {
+  assertCan(ctx, 'settings')
+  return db.transaction(async (tx) => {
+    await lockPayroll(tx)
+    const [before] = await tx.select().from(hrViolationRules).where(eq(hrViolationRules.id, id))
+    if (!before) throw new NotFoundError()
+    const [used] = await tx
+      .select({ id: hrAdjustments.id })
+      .from(hrAdjustments)
+      .where(eq(hrAdjustments.ruleId, id))
+      .limit(1)
+    if (used) await tx.update(hrViolationRules).set({ active: false }).where(eq(hrViolationRules.id, id))
+    else await tx.delete(hrViolationRules).where(eq(hrViolationRules.id, id))
+    await recordAudit(tx, ctx, {
+      action: used ? 'update' : 'delete',
+      entity: 'hr_violation_rule',
+      entityId: id,
+      summary: used ? 'Ngừng sử dụng quy chuẩn vi phạm' : 'Xoá quy chuẩn vi phạm',
+      before,
+    })
+    return { message: used ? 'Quy chuẩn đã dùng nên chuyển sang ngừng sử dụng' : 'Đã xoá' }
+  })
+}

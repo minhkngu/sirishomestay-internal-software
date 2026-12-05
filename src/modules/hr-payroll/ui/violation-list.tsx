@@ -1,0 +1,151 @@
+'use client'
+import { useState } from 'react'
+import { useTableFilter } from '@/components/list/table-filter'
+import { EmptyState } from '@/components/list/empty-state'
+import { MonthSwitcher } from '@/components/list/month-switcher'
+import { PageHeader } from '@/components/list/page-header'
+import { SummaryStrip } from '@/components/list/summary-strip'
+import { DeleteButton } from '@/components/delete-button'
+import { RowActions, RowEditButton } from '@/components/row-actions'
+import { Button } from '@/components/ui/button'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { formatDateVN } from '@/domain/dates'
+import { VIOLATION_PENALTY_LABELS } from '@/domain/hr-labels'
+import { formatVND } from '@/domain/money'
+import type { EmployeeOption } from '@/modules/hr'
+import { deleteAdjustmentAction } from '../actions'
+import { AdjustmentDialog, type ViolationRule } from './adjustment-dialog'
+
+export type ViolationRow = {
+  id: string
+  employeeId: string
+  day: string
+  description: string
+  amount: number
+  /** Phạt theo mức của quy chuẩn; ngược lại là số tiền nhập khi ghi. */
+  byRule: boolean
+  /** Mức một lượt và số lượt; chỉ có khi phạt theo mức. */
+  unit: number | null
+  quantity: number
+  note: string
+  ruleId: string | null
+}
+
+export function ViolationList({
+  month,
+  rows,
+  employees,
+  rules,
+  canEdit,
+}: {
+  month: string
+  rows: ViolationRow[]
+  employees: EmployeeOption[]
+  rules: ViolationRule[]
+  canEdit: boolean
+}) {
+  const [adding, setAdding] = useState(false)
+  const [editing, setEditing] = useState<ViolationRow | null>(null)
+  const name = (id: string) => employees.find((employee) => employee.id === id)?.fullName ?? ''
+  const { filtered, controls, active } = useTableFilter(rows, [
+    { id: 'employee', label: 'Nhân viên', value: (row) => name(row.employeeId) },
+    { id: 'date', label: 'Ngày', type: 'date', value: (row) => row.day },
+    { id: 'description', label: 'Nội dung', value: (row) => row.description },
+    { id: 'amount', label: 'Trừ lương', type: 'number', value: (row) => row.amount },
+  ])
+  const hasRules = rules.some((rule) => rule.active)
+  return (
+    <div className="space-y-4">
+      <PageHeader
+        title="Vi phạm"
+        action={
+          canEdit ? (
+            <Button disabled={employees.length === 0 || !hasRules} onClick={() => setAdding(true)}>
+              Ghi vi phạm
+            </Button>
+          ) : undefined
+        }
+      />
+      {canEdit && !hasRules && <p className="text-sm text-muted-foreground">Chưa có quy chuẩn vi phạm đang sử dụng.</p>}
+      <SummaryStrip
+        items={[
+          { label: 'Tổng trừ', value: formatVND(filtered.reduce((sum, r) => sum + r.amount, 0)), unit: '₫' },
+          { label: 'Số lượt vi phạm', value: String(filtered.reduce((sum, r) => sum + r.quantity, 0)), unit: 'lượt' },
+          { label: 'Nhân viên', value: String(new Set(filtered.map((r) => r.employeeId)).size), unit: 'người' },
+        ]}
+      />
+      <div className="flex flex-wrap items-center gap-2">
+        <MonthSwitcher month={month} basePath="/hr/violations" />
+        {controls}
+      </div>
+      {filtered.length === 0 ? (
+        <EmptyState title={active ? 'Không có kết quả phù hợp bộ lọc' : 'Không có vi phạm nào trong tháng'} />
+      ) : (
+        <div className="overflow-x-auto rounded-2xl border border-border/80 bg-card">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Ngày</TableHead>
+                <TableHead>Nhân viên</TableHead>
+                <TableHead>Nội dung</TableHead>
+                <TableHead>Cách phạt</TableHead>
+                <TableHead className="text-right">Trừ lương</TableHead>
+                {canEdit && <TableHead />}
+              </TableRow>
+            </TableHeader>
+            <TableBody className="tabular-nums">
+              {filtered.map((row) => (
+                <TableRow key={row.id}>
+                  <TableCell>{formatDateVN(row.day)}</TableCell>
+                  <TableCell className="font-medium">{name(row.employeeId)}</TableCell>
+                  <TableCell className="whitespace-normal">{row.description}</TableCell>
+                  <TableCell>
+                    {VIOLATION_PENALTY_LABELS[row.byRule ? 'level' : 'actual']}
+                    {row.unit !== null && (
+                      <span className="block text-xs text-muted-foreground">
+                        {formatVND(row.unit)} × {row.quantity}
+                      </span>
+                    )}
+                  </TableCell>
+                  <TableCell className="text-right font-semibold">{formatVND(row.amount)}</TableCell>
+                  {canEdit && (
+                    <TableCell>
+                      <RowActions>
+                        <RowEditButton label="Sửa vi phạm" onClick={() => setEditing(row)} />
+                        <DeleteButton
+                          label="Xoá vi phạm"
+                          title="Xoá vi phạm này?"
+                          description={`${name(row.employeeId)}, ngày ${formatDateVN(row.day)}, trừ ${formatVND(row.amount)} ₫.`}
+                          action={() => deleteAdjustmentAction(row.id)}
+                        />
+                      </RowActions>
+                    </TableCell>
+                  )}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+      {editing && (
+        <AdjustmentDialog
+          month={month}
+          kind="violation"
+          editing={editing}
+          employees={employees}
+          rules={rules}
+          onClose={() => setEditing(null)}
+        />
+      )}
+      {adding && (
+        <AdjustmentDialog
+          month={month}
+          kind="violation"
+          employees={employees}
+          rules={rules}
+          onClose={() => setAdding(false)}
+        />
+      )}
+    </div>
+  )
+}

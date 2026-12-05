@@ -11,6 +11,8 @@ export const incidents = pgTable(
       .notNull()
       .references(() => facilities.id),
     roomId: uuid('room_id').references(() => rooms.id),
+    /** Vị trí khu chung (Tầng 1, Hầm xe…) khi không gắn phòng. */
+    locationArea: text('location_area').notNull().default(''),
     assetId: uuid('asset_id').references(() => assets.id),
     title: text('title').notNull(),
     description: text('description').notNull().default(''),

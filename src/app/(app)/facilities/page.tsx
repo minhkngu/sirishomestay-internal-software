@@ -24,6 +24,8 @@ export default async function FacilitiesPage() {
           address: f.address,
           roomCount: counts.get(f.id) ?? 0,
           isActive: f.isActive,
+          bankAccount: f.bankAccount ?? null,
+          commonLocations: f.commonLocations ?? [],
         }))}
       />
     </div>

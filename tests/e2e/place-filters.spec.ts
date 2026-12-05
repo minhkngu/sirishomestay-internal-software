@@ -19,9 +19,9 @@ const PAGES: { url: string; tab?: string }[] = [
   { url: '/maintenance' },
   { url: '/meters' },
   { url: '/short-term-guests' },
-  { url: '/short-term-cash', tab: 'Hộp tiền' },
-  { url: '/short-term-cash', tab: 'Nhân viên ứng tiền' },
-  { url: '/short-term-cash', tab: 'Tiền dư của khách' },
+  { url: '/short-term-cash', tab: 'Chờ xử lý' },
+  { url: '/short-term-cash', tab: 'Nhân viên ứng' },
+  { url: '/short-term-cash', tab: 'Tiền dư khách' },
   { url: '/housekeeping', tab: 'Lịch dọn ngày mai' },
   { url: '/housekeeping' },
 ]
@@ -42,12 +42,23 @@ test('mọi trang gắn với toà, phòng đều có bộ lọc toà và phòng
     await page.goto(url)
     await page.waitForLoadState('networkidle')
     if (tab) await page.getByRole('tab', { name: new RegExp(tab) }).click()
+    // Quỹ tiền mặt chỉ hiện bộ lọc phòng sau khi chọn toà.
+    if (url === '/short-term-cash') await pickToa(page, 'Bình Thạnh')
     const f = await hasFilters(page)
     if (!f.toa || !f.phong)
       missing.push(`${url}${tab ? ` [${tab}]` : ''}: ${!f.toa ? 'thiếu toà ' : ''}${!f.phong ? 'thiếu phòng' : ''}`)
   }
   expect(missing).toEqual([])
 })
+
+async function pickToa(page: Page, name: string) {
+  await page
+    .locator('summary', { hasText: /Tất cả toà|Toà \(\d+\)/ })
+    .first()
+    .click()
+  await page.getByRole('checkbox', { name, exact: true }).first().click()
+  await page.keyboard.press('Escape')
+}
 
 // Bộ lọc phải lọc thật: chọn "Phòng 101" thì mọi dòng còn lại thuộc phòng 101 (hoặc ít dòng hơn khi trang không hiện mã phòng).
 type Case = {
@@ -59,6 +70,8 @@ type Case = {
   room?: string
   /** Trang dùng ô chọn một phòng thay vì bộ lọc nhiều phòng. */
   select?: boolean
+  /** Trang chỉ lọc theo toà (Mua hàng). */
+  noRoom?: boolean
 }
 const CASES: Case[] = [
   { url: '/', rows: 'main table tbody tr' },
@@ -73,12 +86,12 @@ const CASES: Case[] = [
     mustContain: 'Phòng 101',
     room: 'Phòng 101 · Thảo Điền',
   },
-  { url: '/purchasing', rows: 'ul[class*="divide-y"] > li', select: true },
+  { url: '/purchasing', rows: 'ul[class*="divide-y"] > li', select: true, noRoom: true },
   { url: '/short-term-guests', rows: 'tbody tr' },
   { url: '/short-term-cash', rows: 'tbody tr' },
-  { url: '/short-term-cash', tab: 'Hộp tiền', rows: 'tbody tr' },
-  { url: '/short-term-cash', tab: 'Nhân viên ứng tiền', rows: 'tbody tr' },
-  { url: '/short-term-cash', tab: 'Tiền dư của khách', rows: 'tbody tr' },
+  { url: '/short-term-cash', tab: 'Chờ xử lý', rows: 'tbody tr' },
+  { url: '/short-term-cash', tab: 'Nhân viên ứng', rows: '[data-slot=tabs-content] ul[aria-label] > li' },
+  { url: '/short-term-cash', tab: 'Tiền dư khách', rows: 'tbody tr' },
   { url: '/housekeeping', rows: '[data-slot=tabs-content] .group.relative' },
   {
     url: '/housekeeping',
@@ -103,7 +116,11 @@ for (const c of CASES) {
     if (c.tab) await page.getByRole('tab', { name: new RegExp(c.tab) }).click()
     const before = (await rowTexts(page, c.rows)).length
     const toaName = (c.room ?? 'Phòng 101 · Bình Thạnh').split(' · ')[1]
-    if (c.select) {
+    if (c.noRoom) {
+      await page.getByRole('combobox', { name: 'Toà' }).click()
+      await page.getByRole('option', { name: toaName }).click()
+      await expect(page.getByRole('combobox', { name: 'Phòng' })).toHaveCount(0)
+    } else if (c.select) {
       // Chưa chọn toà thì ô phòng bị khoá.
       await expect(page.getByRole('combobox', { name: 'Phòng' })).toBeDisabled()
       await page.getByRole('combobox', { name: 'Toà' }).click()
@@ -114,14 +131,11 @@ for (const c of CASES) {
         .first()
         .click()
     } else {
-      // Chưa chọn toà thì bộ lọc phòng bị khoá.
-      await expect(page.locator('summary', { hasText: 'Chọn toà trước' }).first()).toBeVisible()
-      await page
-        .locator('summary', { hasText: /Tất cả toà|Toà \(\d+\)/ })
-        .first()
-        .click()
-      await page.getByRole('checkbox', { name: toaName, exact: true }).first().click()
-      await page.keyboard.press('Escape')
+      // Chưa chọn toà thì bộ lọc phòng bị khoá; riêng Quỹ tiền mặt thì chưa hiện.
+      if (c.url === '/short-term-cash')
+        await expect(page.locator('summary', { hasText: /phòng|Chọn toà trước/ })).toHaveCount(0)
+      else await expect(page.locator('summary', { hasText: 'Chọn toà trước' }).first()).toBeVisible()
+      await pickToa(page, toaName)
       await page
         .locator('summary', { hasText: /Tất cả phòng|Phòng \(\d+\)/ })
         .first()
@@ -168,7 +182,7 @@ test('điện thoại: thanh lọc toà, phòng không tràn ngang', async ({ pa
     await page.goto(url)
     await page.waitForLoadState('networkidle')
     const { toa, phong } = await hasFilters(page)
-    if (!toa || !phong) overflow.push(`${url}: thiếu bộ lọc`)
+    if (!toa || (!phong && url !== '/short-term-cash')) overflow.push(`${url}: thiếu bộ lọc`)
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
     if (wide > 2) {
       // Chỉ tính phần tử rộng quá khung mà không nằm trong vùng tự cuộn ngang (bảng có overflow-x-auto thì cuộn riêng, không làm tràn trang)

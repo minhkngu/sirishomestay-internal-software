@@ -22,14 +22,17 @@ export function CollectBoxDialog({
   open,
   onOpenChange,
   tx,
+  onlyCollect = false,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   tx: CashTransactionItem | null
+  /** Mở từ "Chỉ nộp quỹ": mặc định không thối khách trong lượt này. */
+  onlyCollect?: boolean
 }) {
   const { pending, error, ok, run } = useRun()
   const [collectedOn, setCollectedOn] = useState(() => todayVN())
-  const [deductChangeFromBox, setDeductChangeFromBox] = useState(true)
+  const [deductChangeFromBox, setDeductChangeFromBox] = useState(!onlyCollect)
 
   if (!tx) return null
 

@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import { useId, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { Check, CheckCircle2, Layers, Plus } from 'lucide-react'
+import { useTableFilter } from '@/components/list/table-filter'
 import { Button } from '@/components/ui/button'
 import { formatDateVN } from '@/domain/dates'
 import { formatVND } from '@/domain/money'
@@ -244,6 +245,20 @@ export function InvoiceEditor(p: Props) {
     const quantity = closing - opening
     return { ...l, quantity, amount: Math.round(quantity * l.unitPrice) }
   })
+  const extraLines = lines.map((line, index) => ({ line, index })).filter(({ line }) => extraKind(line))
+  const {
+    filtered: visibleExtraLines,
+    controls: extraControls,
+    active: extraFilterActive,
+  } = useTableFilter(extraLines, [
+    { id: 'description', label: 'Mô tả', value: (row) => row.line.description },
+    { id: 'amount', label: 'Số tiền', type: 'number', value: (row) => row.line.unitPrice },
+    {
+      id: 'kind',
+      label: 'Loại',
+      value: (row) => (extraKind(row.line) === 'discount' ? 'Giảm giá' : 'Chi phí phát sinh'),
+    },
+  ])
   const taxLine = p.lines.find((l) => l.type === 'tax')
   const [taxRate, setTaxRate] = useState(typeof taxLine?.meta?.rate === 'number' ? String(taxLine.meta.rate) : '')
   const [due, setDue] = useState(p.dueDateIso ?? p.dueDefaultIso)
@@ -734,9 +749,15 @@ export function InvoiceEditor(p: Props) {
       {/* Chi phí phát sinh và giảm giá: nhập tay, có mô tả */}
       <section className="space-y-4 rounded-2xl border border-border/80 bg-card p-5">
         <h2 className="text-sm font-semibold tracking-tight text-foreground">Chi phí phát sinh & giảm giá</h2>
+        {extraControls}
+        {extraFilterActive && (
+          <p className="text-xs text-muted-foreground">Các khoản đang ẩn vẫn được tính và lưu trong hóa đơn.</p>
+        )}
         <div className="grid gap-4 lg:grid-cols-2">
           {(['surcharge', 'discount'] as const).map((kind) => {
-            const rows = lines.map((l, i) => ({ l, i })).filter(({ l }) => extraKind(l) === kind)
+            const rows = visibleExtraLines
+              .filter(({ line }) => extraKind(line) === kind)
+              .map(({ line: l, index: i }) => ({ l, i }))
             const label = kind === 'surcharge' ? 'Chi phí phát sinh' : 'Giảm giá'
             return (
               <div key={kind} className="space-y-2">

@@ -11,11 +11,13 @@ const MONEY: ReadonlySet<string> = new Set(['deposit', 'payment'])
 export function PurchaseTimeline({
   events,
   canEdit,
+  canDelete = canEdit,
   onEdit,
   onDelete,
 }: {
   events: PurchaseEventItem[]
   canEdit: boolean
+  canDelete?: boolean
   onEdit: (e: PurchaseEventItem) => void
   onDelete: (e: PurchaseEventItem) => void
 }) {
@@ -36,10 +38,10 @@ export function PurchaseTimeline({
                 </span>
                 <span className="min-w-0 flex-1 font-medium">{PURCHASE_EVENT_LABELS[e.type]}</span>
                 {money && e.amount != null && <span className="tabular-nums">−{formatVND(e.amount)}</span>}
-                {money && canEdit && e.cashTransactionId && (
+                {money && (canEdit || canDelete) && e.cashTransactionId && (
                   <span className="flex gap-0.5 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100">
-                    <RowEditButton label="Sửa khoản chi" onClick={() => onEdit(e)} />
-                    <RowDeleteButton label="Xoá khoản chi" onClick={() => onDelete(e)} />
+                    {canEdit && <RowEditButton label="Sửa khoản chi" onClick={() => onEdit(e)} />}
+                    {canDelete && <RowDeleteButton label="Xoá khoản chi" onClick={() => onDelete(e)} />}
                   </span>
                 )}
               </div>

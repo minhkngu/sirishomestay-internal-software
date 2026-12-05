@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { CategorySettings, type AssetCategoryRow } from '@/modules/assets/ui'
 import { AmenitySettings, FeeSettings, type AmenityRow } from '@/modules/facilities/ui'
 import { MeterTypeSettings, type MeterTypeRow } from '@/modules/meters/ui'
 import type { CashCategoryRow } from '@/modules/short-term'
@@ -14,6 +15,9 @@ import { CashCategorySettings } from '@/modules/short-term/ui'
 import { Msg, useRun } from '@/components/use-run'
 import { updateSettingsAction } from '@/modules/platform/actions'
 import type { Settings } from '@/modules/platform'
+import type { Holiday } from '@/modules/hr-attendance'
+import { HrSettings } from './hr-settings'
+import { ShiftTemplateSettings, type ShiftTemplateSetting } from '@/modules/hr-schedule/ui'
 
 type Fac = { id: string; name: string }
 type Unit = { id: string; name: string }
@@ -35,8 +39,21 @@ type Props = {
   units: Unit[]
   feeTypes: FeeT[]
   amenities: AmenityRow[]
+  assetCategories: AssetCategoryRow[]
   meterTypes: MeterTypeRow[]
   cashCategories: CashCategoryRow[] | null
+  holidays: Holiday[]
+  violationRules: {
+    id: string
+    note: string
+    name: string
+    penaltyType: string
+    amount: string
+    unit: string
+    active: boolean
+  }[]
+  canEditHrSettings: boolean
+  shiftTemplates: ShiftTemplateSetting[]
 }
 
 function GeneralTab({ s }: { s: Settings }) {
@@ -189,19 +206,35 @@ export function SettingsTabs({
   prices,
   defaults,
   amenities,
+  assetCategories,
   meterTypes,
   cashCategories,
+  holidays,
+  violationRules,
+  canEditHrSettings,
+  shiftTemplates,
 }: Props) {
   return (
     <Tabs defaultValue="general">
-      <TabsList>
-        <TabsTrigger value="general">Chung</TabsTrigger>
-        <TabsTrigger value="fees">Phí dịch vụ</TabsTrigger>
-        <TabsTrigger value="meter-types">Loại đồng hồ</TabsTrigger>
-        <TabsTrigger value="amenities">Tiện ích</TabsTrigger>
-        {cashCategories && <TabsTrigger value="short-term-cash">Quỹ ngắn hạn</TabsTrigger>}
-        <TabsTrigger value="bank">Tài khoản nhận tiền</TabsTrigger>
-      </TabsList>
+      <div className="max-w-full overflow-x-auto">
+        <TabsList>
+          <TabsTrigger value="general">Chung</TabsTrigger>
+          <TabsTrigger value="fees">Phí dịch vụ</TabsTrigger>
+          <TabsTrigger value="meter-types">Loại đồng hồ</TabsTrigger>
+          <TabsTrigger value="amenities">Tiện ích</TabsTrigger>
+          <TabsTrigger value="asset-categories">Loại tài sản</TabsTrigger>
+          {cashCategories && <TabsTrigger value="short-term-cash">Quỹ ngắn hạn</TabsTrigger>}
+          <TabsTrigger value="bank">Tài khoản nhận tiền</TabsTrigger>
+          <TabsTrigger value="hr">Nhân sự</TabsTrigger>
+        </TabsList>
+      </div>
+      <TabsContent value="hr">
+        <div className="space-y-4">
+          <ShiftTemplateSettings templates={shiftTemplates} canEdit={canEditHrSettings} />
+          <HrSettings holidays={holidays} rules={violationRules} canEdit={canEditHrSettings} />
+        </div>
+      </TabsContent>
+
       <TabsContent value="general">
         <GeneralTab s={settings} />
       </TabsContent>
@@ -210,6 +243,9 @@ export function SettingsTabs({
       </TabsContent>
       <TabsContent value="amenities">
         <AmenitySettings amenities={amenities} />
+      </TabsContent>
+      <TabsContent value="asset-categories">
+        <CategorySettings categories={assetCategories} />
       </TabsContent>
       {cashCategories && (
         <TabsContent value="short-term-cash">

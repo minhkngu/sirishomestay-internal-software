@@ -15,6 +15,11 @@ export function Sidebar({
   className?: string
 }) {
   const pathname = usePathname()
+  const activeHref = items
+    .filter((item) =>
+      item.href === '/' ? pathname === '/' : pathname === item.href || pathname.startsWith(`${item.href}/`),
+    )
+    .sort((a, b) => b.href.length - a.href.length)[0]?.href
   const grouped = NAV_SECTION_ORDER.map((section) => ({
     section,
     label: NAV_SECTION_LABELS[section],
@@ -25,33 +30,33 @@ export function Sidebar({
     <div className={cn('flex h-full flex-col justify-between p-3', className)}>
       <nav aria-label="Menu chính" className="flex flex-col gap-1 overflow-y-auto">
         {grouped.map((group) => (
-          <div key={group.section} className="flex flex-col gap-1">
+          <div key={group.section} className="flex flex-col gap-0.5">
             {group.label && (
-              <div className="px-2.5 pt-3 pb-1 text-[11px] font-semibold tracking-wide text-muted-foreground/80">
+              <div className="px-2.5 pt-3.5 pb-1 text-[11px] font-medium tracking-wide text-muted-foreground/75">
                 {group.label}
               </div>
             )}
             {group.items.map((i) => {
-              const active = i.href === '/' ? pathname === '/' : pathname.startsWith(i.href)
+              const active = i.href === activeHref
               const Icon = i.icon
               return (
                 <Link
                   key={i.href}
                   href={i.href}
-                  prefetch={true}
+                  prefetch={false}
                   onClick={onNavigate}
                   aria-current={active ? 'page' : undefined}
                   className={cn(
                     'group flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[13px] font-medium transition-colors duration-150',
                     active
-                      ? 'bg-muted font-semibold text-foreground'
-                      : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground',
+                      ? 'bg-primary/10 font-semibold text-primary'
+                      : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground',
                   )}
                 >
                   <Icon
                     className={cn(
                       'size-4 shrink-0 transition-colors',
-                      active ? 'text-primary' : 'text-muted-foreground group-hover:text-foreground',
+                      active ? 'text-primary' : 'text-muted-foreground/80 group-hover:text-foreground',
                     )}
                   />
                   <span>{i.label}</span>

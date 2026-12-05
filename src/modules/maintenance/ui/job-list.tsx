@@ -24,6 +24,7 @@ export function JobList({
   jobs,
   facilities,
   rooms,
+  assetOptions = [],
   staff,
   contactOptions,
   userId,
@@ -35,6 +36,7 @@ export function JobList({
   jobs: JobItem[]
   facilities: { id: string; name: string }[]
   rooms: { id: string; code: string; facilityId: string }[]
+  assetOptions?: { id: string; code: string; name: string; facilityId: string }[]
   staff: { id: string; name: string }[]
   contactOptions: ContactOption[] | null
   userId: string
@@ -175,6 +177,7 @@ export function JobList({
           job={{ ...editing, contactIds: editing.contacts.map((c) => c.id) }}
           facilities={facilities}
           rooms={rooms}
+          assetOptions={assetOptions}
           contactOptions={contactOptions}
           open
           onOpenChange={(o) => !o && setEditing(null)}
@@ -200,6 +203,7 @@ export function JobList({
         <JobFormDialog
           facilities={facilities}
           rooms={rooms}
+          assetOptions={assetOptions}
           contactOptions={contactOptions}
           open
           onOpenChange={setAdding}
@@ -210,6 +214,7 @@ export function JobList({
           jobId={openId}
           facilities={facilities}
           rooms={rooms}
+          assetOptions={assetOptions}
           staff={staff}
           contactOptions={contactOptions}
           userId={userId}

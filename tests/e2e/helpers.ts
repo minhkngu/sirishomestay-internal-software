@@ -15,12 +15,41 @@ export async function fillMeterReadings(page: Page) {
     if ((await trigger.innerText()).includes('Chọn đồng hồ')) {
       await trigger.click()
       const option = page.getByRole('option').filter({ hasNotText: 'Chọn đồng hồ' }).first()
-      if (await option.count()) await option.click()
+      // Danh sách chọn hiện sau một nhịp: chờ rồi mới bấm, phòng không còn đồng hồ rảnh thì đóng lại
+      await option.waitFor({ timeout: 5000 }).then(
+        () => option.click(),
+        () => page.keyboard.press('Escape'),
+      )
     }
   }
   const inputs = page.getByLabel(/^Chỉ số ban đầu /)
   for (let i = 0; i < (await inputs.count()); i++)
     if (!(await inputs.nth(i).inputValue())) await inputs.nth(i).fill(String(meterValue()))
+}
+
+/** Đăng nhập nhanh bằng tài khoản mẫu Admin và chờ vào tới trang chủ. */
+export async function loginAdmin(page: Page) {
+  await page.goto('/login')
+  await page.getByRole('button', { name: /^Admin/ }).click()
+  await expect(page.getByRole('heading', { name: 'Nhắc việc' })).toBeVisible()
+}
+
+/** Mở "Thêm phí dịch vụ" trong form hợp đồng, tạo loại phí mới (lưu vào Cài đặt và thêm luôn vào hợp đồng). */
+export async function createContractFee(
+  page: Page,
+  fee: { name: string; price: string; quantityFrom: 'Theo đồng hồ' | 'Nhập lượng mỗi kỳ' },
+) {
+  await page.getByRole('button', { name: 'Thêm phí dịch vụ' }).click()
+  const picker = page.getByRole('dialog', { name: 'Chọn phí dịch vụ' })
+  await picker.getByRole('button', { name: 'Tạo phí mới' }).click()
+  await picker.getByLabel('Tên loại phí').fill(fee.name)
+  await picker.getByLabel('Đơn giá mặc định').fill(fee.price)
+  await picker.getByLabel('Số lượng lấy từ').click()
+  await page.getByRole('option', { name: fee.quantityFrom === 'Theo đồng hồ' ? 'Theo đồng hồ' : /mỗi kỳ/ }).click()
+  await picker.getByRole('button', { name: /thêm vào hợp đồng/i }).click()
+  await expect(picker.getByLabel('Tên loại phí')).toHaveCount(0)
+  await picker.getByRole('button', { name: 'Xong' }).click()
+  await expect(picker).toHaveCount(0)
 }
 
 /** Đăng nhập Admin rồi tạo một phòng tạm mã duy nhất ở Thảo Điền; trả về mã phòng. */
@@ -113,4 +142,16 @@ export async function createTempLease(page: Page): Promise<{ url: string; roomCo
   await page.getByRole('button', { name: 'Tạo hợp đồng thuê' }).click()
   await expect(page).toHaveURL(/\/contracts\/[a-f0-9-]+$/, { timeout: 60_000 })
   return { url: page.url(), roomCode }
+}
+
+/** Ô chọn tháng của app (MonthField). */
+export async function selectMonth(page: Page, year: number, month: number) {
+  await page.getByLabel('Tháng', { exact: true }).click()
+  const yearLabel = page.getByLabel('Năm trước').locator('..').locator('span')
+  let shownYear = Number(await yearLabel.innerText())
+  while (shownYear !== year) {
+    await page.getByLabel(shownYear < year ? 'Năm sau' : 'Năm trước').click()
+    shownYear += shownYear < year ? 1 : -1
+  }
+  await page.getByRole('button', { name: `Thg ${month}`, exact: true }).click()
 }

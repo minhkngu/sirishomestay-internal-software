@@ -5,8 +5,6 @@ import {
   facilities,
   incidentLinks,
   incidents,
-  leases,
-  oneOffCharges,
   rooms,
   userFacilities,
   userPermissions,
@@ -14,7 +12,6 @@ import {
 } from '@/db'
 import type { DB } from '@/db/client'
 import { assertCan, can, facilityScope, type AccessContext, assertCanView, canView } from '@/domain/access'
-import { todayVN } from '@/domain/dates'
 import { ForbiddenError, NotFoundError, ValidationError } from '@/domain/errors'
 import {
   listContactLinks,
@@ -29,18 +26,20 @@ import { suggestHandlers, type HandlerSuggestion, type PastHandledIncident } fro
 export type Incident = typeof incidents.$inferSelect
 import type { IncidentStatus } from '@/domain/statuses'
 export type { IncidentStatus } from '@/domain/statuses'
+const locationArea = z.string().trim().max(200, 'Vị trí quá dài')
 const base = {
   title: z.string().trim().min(1, 'Nhập tiêu đề'),
   description: z.string().default(''),
   priority: z.enum(['low', 'normal', 'high']).default('normal'),
   assigneeId: z.uuid().nullable().optional(),
   cost: z.number().int().nonnegative().nullable().optional(),
-  chargeToTenant: z.boolean().default(false),
 }
 const createSchema = z.object({
   ...base,
   facilityId: z.uuid().optional(),
   roomId: z.uuid().nullable().optional(),
+  /** Vị trí khu chung; bỏ qua khi có phòng. */
+  locationArea: locationArea.default(''),
   assetId: z.uuid().nullable().optional(),
   /** Sự cố cũ gắn vào để tham khảo. */
   relatedIds: z.array(z.uuid()).max(10, 'Gắn tối đa 10 sự cố').default([]),
@@ -52,6 +51,7 @@ const updateSchema = z
     ...base,
     facilityId: z.uuid().optional(),
     roomId: z.uuid().nullable().optional(),
+    locationArea: locationArea.optional(),
     assetId: z.uuid().nullable().optional(),
     relatedIds: z.array(z.uuid()).max(10, 'Gắn tối đa 10 sự cố').optional(),
     contactIds: z.array(z.uuid()).max(20, 'Tối đa 20 liên hệ').optional(),
@@ -168,6 +168,7 @@ export async function listIncidentLinks(db: DB, ctx: AccessContext, id: string) 
       status: incidents.status,
       facilityId: incidents.facilityId,
       roomId: incidents.roomId,
+      locationArea: incidents.locationArea,
       createdAt: incidents.createdAt,
     })
     .from(incidentLinks)
@@ -196,6 +197,7 @@ export async function getIncidentPeek(db: DB, ctx: AccessContext, id: string) {
     id: inc.id,
     facilityId: inc.facilityId,
     roomId: inc.roomId,
+    locationArea: inc.locationArea,
     assetId: inc.assetId,
     assigneeId: inc.assigneeId,
     assignees: await listAssignees(db, ctx, inc.facilityId).catch(() => []),
@@ -206,7 +208,6 @@ export async function getIncidentPeek(db: DB, ctx: AccessContext, id: string) {
     status: inc.status,
     priority: inc.priority,
     cost: inc.cost,
-    chargeToTenant: inc.chargeToTenant,
     createdAt: inc.createdAt.toISOString(),
     facilityName: fac?.name ?? null,
     roomCode: room?.code ?? null,
@@ -225,7 +226,10 @@ export async function getIncidentEditOptions(db: DB, ctx: AccessContext, id: str
   const inScope = <T extends { facilityId: string }>(rows: T[]) =>
     scope === 'all' ? rows : rows.filter((r) => scope.includes(r.facilityId))
   const [facs, roomRows, assetRows, past] = await Promise.all([
-    db.select({ id: facilities.id, name: facilities.name }).from(facilities).orderBy(facilities.name),
+    db
+      .select({ id: facilities.id, name: facilities.name, commonLocations: facilities.commonLocations })
+      .from(facilities)
+      .orderBy(facilities.name),
     db.select({ id: rooms.id, code: rooms.code, facilityId: rooms.facilityId }).from(rooms).orderBy(rooms.code),
     canView(ctx, 'assets')
       ? db
@@ -278,7 +282,7 @@ export async function getIncidentEditOptions(db: DB, ctx: AccessContext, id: str
         assetId: i.assetId,
         place: [
           facName.get(i.facilityId),
-          i.roomId ? `Phòng ${roomCode.get(i.roomId) ?? ''}` : undefined,
+          i.roomId ? `Phòng ${roomCode.get(i.roomId) ?? ''}` : i.locationArea,
           i.createdAt.toISOString().slice(0, 10),
         ]
           .filter(Boolean)
@@ -359,13 +363,13 @@ export async function createIncident(db: DB, ctx: AccessContext, input: unknown)
       .values({
         facilityId,
         roomId,
+        locationArea: roomId ? '' : data.locationArea,
         assetId: data.assetId ?? null,
         title: data.title,
         description: data.description,
         priority: data.priority,
         assigneeId: data.assigneeId ?? null,
         cost: data.cost ?? null,
-        chargeToTenant: data.chargeToTenant,
         reportedBy: ctx.userId,
       })
       .returning()
@@ -392,12 +396,17 @@ export async function updateIncident(db: DB, ctx: AccessContext, id: string, inp
   const data = parse(updateSchema, input)
   return db.transaction(async (tx) => {
     const before = await load(tx as unknown as DB, ctx, id)
-    if (before.status === 'done' && (data.cost !== undefined || data.chargeToTenant !== undefined))
-      throw new ValidationError('Sự cố đã xong, không sửa chi phí hoặc tính phí')
+    if (before.status === 'done' && data.cost !== undefined)
+      throw new ValidationError('Sự cố đã xong, không sửa chi phí')
     const { relatedIds, contactIds, facilityId: wantFacility, ...fields } = data
     // Đổi vị trí: tính lại toà từ tài sản/phòng như lúc báo mới
     let patch: Partial<typeof incidents.$inferInsert> = { ...fields }
-    if (wantFacility !== undefined || data.roomId !== undefined || data.assetId !== undefined) {
+    if (
+      wantFacility !== undefined ||
+      data.roomId !== undefined ||
+      data.assetId !== undefined ||
+      data.locationArea !== undefined
+    ) {
       let facilityId = wantFacility ?? before.facilityId
       let roomId = data.roomId !== undefined ? data.roomId : before.roomId
       const assetId = data.assetId !== undefined ? data.assetId : before.assetId
@@ -413,7 +422,9 @@ export async function updateIncident(db: DB, ctx: AccessContext, id: string, inp
         facilityId = r.facilityId
       }
       assertCan(ctx, 'incidents', facilityId)
-      patch = { ...patch, facilityId, roomId, assetId }
+      // Sang toà khác thì vị trí cũ không còn đúng.
+      const area = data.locationArea ?? (facilityId === before.facilityId ? before.locationArea : '')
+      patch = { ...patch, facilityId, roomId, assetId, locationArea: roomId ? '' : area }
     }
     if (data.assigneeId !== undefined)
       await assigneeOk(tx, (patch.facilityId as string) ?? before.facilityId, data.assigneeId)
@@ -464,7 +475,7 @@ export async function deleteIncident(db: DB, ctx: AccessContext, id: string): Pr
   })
 }
 
-/** Chuyển `done` có `charge_to_tenant` và chi phí → phí phạt chưa tính cho hợp đồng đang ở phòng (chạy lại không tạo trùng). */
+/** Cập nhật trạng thái sự cố. */
 export async function setIncidentStatus(
   db: DB,
   ctx: AccessContext,
@@ -474,31 +485,9 @@ export async function setIncidentStatus(
   z.enum(['new', 'in_progress', 'done', 'cancelled']).parse(status)
   return db.transaction(async (tx) => {
     const before = await load(tx as unknown as DB, ctx, id)
-    let chargedOneOffId = before.chargedOneOffId
-    if (status === 'done' && before.chargeToTenant && (before.cost ?? 0) > 0 && !chargedOneOffId) {
-      if (!before.roomId) throw new ValidationError('Sự cố không gắn phòng nên không tính phí được')
-      const [lease] = await tx
-        .select()
-        .from(leases)
-        .where(and(eq(leases.roomId, before.roomId), eq(leases.status, 'active')))
-      if (!lease) throw new ValidationError('Phòng không có hợp đồng đang ở để tính phí')
-      const [charge] = await tx
-        .insert(oneOffCharges)
-        .values({
-          leaseId: lease.id,
-          kind: 'penalty',
-          description: `Sự cố: ${before.title}`,
-          date: todayVN(),
-          quantity: 1,
-          unitPrice: before.cost!,
-          source: `incident:${id}`,
-        })
-        .returning()
-      chargedOneOffId = charge.id
-    }
     const [row] = await tx
       .update(incidents)
-      .set({ status, chargedOneOffId, updatedAt: new Date() })
+      .set({ status, updatedAt: new Date() })
       .where(eq(incidents.id, id))
       .returning()
     await recordAudit(tx, ctx, {
@@ -508,23 +497,54 @@ export async function setIncidentStatus(
       facilityId: before.facilityId,
       summary: `Sự cố "${row.title}" → ${status}`,
       before: { status: before.status },
-      after: { status, chargedOneOffId },
+      after: { status },
     })
     return row
   })
 }
-export async function incidentsForAsset(db: Pick<DB, 'select'>, assetId: string) {
-  return db
+export async function incidentsForAsset(db: DB, ctx: AccessContext, assetId: string) {
+  assertCanView(ctx, 'incidents')
+  const scope = facilityScope(ctx)
+  const scopeCond =
+    scope === 'all' ? undefined : scope.length ? inArray(incidents.facilityId, scope) : inArray(incidents.id, [])
+  const rows = await db
     .select({
       id: incidents.id,
       title: incidents.title,
       status: incidents.status,
       createdAt: incidents.createdAt,
       cost: incidents.cost,
+      assigneeId: incidents.assigneeId,
     })
     .from(incidents)
-    .where(eq(incidents.assetId, assetId))
+    .where(and(eq(incidents.assetId, assetId), scopeCond))
     .orderBy(desc(incidents.createdAt))
+  const assigneeIds = [...new Set(rows.map((r) => r.assigneeId).filter((x): x is string => !!x))]
+  const [assignees, contacts] = await Promise.all([
+    assigneeIds.length
+      ? db
+          .select({ id: userProfiles.id, fullName: userProfiles.fullName })
+          .from(userProfiles)
+          .where(inArray(userProfiles.id, assigneeIds))
+      : Promise.resolve([]),
+    canView(ctx, 'contacts') && rows.length
+      ? listContactLinks(
+          db,
+          'incident',
+          rows.map((r) => r.id),
+        )
+      : Promise.resolve(new Map<string, ContactChipData[]>()),
+  ])
+  const assigneeMap = new Map(assignees.map((u) => [u.id, u.fullName]))
+  return rows.map((r) => ({
+    id: r.id,
+    title: r.title,
+    status: r.status,
+    createdAt: r.createdAt,
+    cost: r.cost,
+    assigneeName: r.assigneeId ? (assigneeMap.get(r.assigneeId) ?? null) : null,
+    contacts: contacts.get(r.id) ?? [],
+  }))
 }
 /** Người có nhóm quyền `incidents` tại cơ sở — để chọn người xử lý. */
 export async function listAssignees(db: DB, ctx: AccessContext, facilityId: string) {

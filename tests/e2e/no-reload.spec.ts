@@ -97,6 +97,7 @@ test.describe('không tải lại trang', () => {
     await page.getByRole('navigation').getByRole('link', { name: 'Khách thuê' }).click()
     await expect(page.getByText(new RegExp(`trên ${before + 1}$`))).toBeVisible()
     await page.getByPlaceholder('Tìm tên, SĐT, passport, CCCD…').fill(name.toLowerCase())
-    await expect(page.getByText(name)).toBeVisible()
+    // Chỉ xét dòng trong danh sách: trang chi tiết vừa rời có thể còn nằm ẩn trong DOM
+    await expect(page.getByRole('link', { name })).toBeVisible()
   })
 })

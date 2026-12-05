@@ -1,0 +1,1 @@
+ALTER TABLE "facilities" ADD COLUMN "common_locations" jsonb DEFAULT '[]'::jsonb NOT NULL;

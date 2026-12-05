@@ -1,0 +1,36 @@
+import Link from 'next/link'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { buttonVariants } from '@/components/ui/button'
+import { addMonths, todayVN } from '@/domain/dates'
+
+/** `‹ Tháng M/YYYY ›` và "Hôm nay"; giữ các tham số khác trên URL. */
+export function MonthSwitcher({
+  month,
+  basePath,
+  params,
+}: {
+  month: string
+  basePath: string
+  params?: Record<string, string>
+}) {
+  const href = (value: string) => `${basePath}?${new URLSearchParams({ ...params, month: value })}`
+  const shift = (delta: number) => addMonths(`${month}-01`, delta).slice(0, 7)
+  const [year, number] = month.split('-').map(Number)
+  const arrow = buttonVariants({ variant: 'outline', size: 'icon' })
+  return (
+    <div className="flex items-center gap-1.5">
+      <Link href={href(shift(-1))} className={arrow} aria-label="Tháng trước">
+        <ChevronLeft />
+      </Link>
+      <strong className="min-w-28 text-center text-sm font-semibold tabular-nums">
+        Tháng {number}/{year}
+      </strong>
+      <Link href={href(shift(1))} className={arrow} aria-label="Tháng sau">
+        <ChevronRight />
+      </Link>
+      <Link href={href(todayVN().slice(0, 7))} className={buttonVariants({ variant: 'ghost' })}>
+        Hôm nay
+      </Link>
+    </div>
+  )
+}

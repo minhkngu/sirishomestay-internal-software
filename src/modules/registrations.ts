@@ -8,5 +8,6 @@ import '@/modules/meters/server/meters/service'
 import '@/modules/short-term/server/stays/service'
 import '@/modules/purchasing/server/purchases/service'
 import '@/modules/maintenance/server/jobs/service'
+import '@/modules/hr-payroll/server/adjustments/service'
 
 registerIncidentFileOwner()

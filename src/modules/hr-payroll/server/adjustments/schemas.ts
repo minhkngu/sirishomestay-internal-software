@@ -1,0 +1,59 @@
+import { z } from 'zod'
+import { MAX_MONEY } from '@/domain/money'
+const amount = z
+  .string()
+  .regex(/^\d+(\.\d{1,2})?$/)
+  .refine((value) => Number(value) <= MAX_MONEY, 'Số tiền vượt giới hạn')
+export const ruleSchema = z
+  .object({
+    id: z.string().uuid().optional(),
+    note: z.string().trim().max(2000).default(''),
+    name: z.string().trim().min(1),
+    penaltyType: z.enum(['level', 'actual']).default('level'),
+    amount: amount.optional(),
+    unit: z.string().trim().min(1, 'Cần nhập đơn vị tính').max(30).default('lần'),
+    active: z.boolean().default(true),
+  })
+  .refine((rule) => rule.penaltyType === 'actual' || rule.amount !== undefined, {
+    message: 'Cần nhập mức tiền',
+    path: ['amount'],
+  })
+  .transform((rule) => ({ ...rule, amount: rule.penaltyType === 'actual' ? '0' : rule.amount! }))
+export const violationSchema = z.object({
+  employeeId: z.string().uuid(),
+  day: z.iso.date(),
+  ruleId: z.string().uuid(),
+  /** Số khách, số lần vi phạm; chỉ nhân với quy chuẩn theo mức. */
+  quantity: z.number().int().min(1, 'Số lượng từ 1 trở lên').max(1000, 'Số lượng tối đa 1.000').default(1),
+  /** Chỉ dùng cho quy chuẩn theo thực tế. */
+  amount: amount.refine((value) => Number(value) > 0, 'Số tiền phạt phải lớn hơn 0').optional(),
+  note: z.string().trim().max(2000).default(''),
+})
+/** Điều chỉnh lương: số dương là cộng, số âm là trừ. */
+export const allowanceSchema = z.object({
+  employeeId: z.string().uuid(),
+  day: z.iso.date(),
+  amount: z
+    .string()
+    .regex(/^-?\d+(\.\d{1,2})?$/)
+    .refine((value) => Number(value) !== 0, 'Số tiền điều chỉnh phải khác 0')
+    .refine((value) => Math.abs(Number(value)) <= MAX_MONEY, 'Số tiền vượt giới hạn'),
+  description: z.string().trim().min(1, 'Cần nhập lý do'),
+})
+/** Thưởng ghi tay: luôn là số dương, phải có lý do. */
+export const bonusSchema = z.object({
+  employeeId: z.string().uuid(),
+  day: z.iso.date(),
+  amount: amount.refine((value) => Number(value) > 0, 'Số tiền thưởng phải lớn hơn 0'),
+  description: z.string().trim().min(1, 'Cần nhập lý do'),
+})
+export const advanceSchema = z.object({
+  employeeId: z.string().uuid(),
+  paidOn: z.iso.date(),
+  amount: amount.refine((s) => /^\d+$/.test(s) && Number(s) > 0, 'Khoản ứng phải là số đồng nguyên dương'),
+  method: z.enum(['cash', 'transfer']).default('cash'),
+})
+export const advanceUpdateSchema = advanceSchema.extend({ id: z.string().uuid() })
+export const violationUpdateSchema = violationSchema.extend({ id: z.string().uuid() })
+export const bonusUpdateSchema = bonusSchema.extend({ id: z.string().uuid() })
+export const allowanceUpdateSchema = allowanceSchema.extend({ id: z.string().uuid() })
