@@ -4,6 +4,7 @@ import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/compone
 import { payrollSource, payrollSourceHref, type PayrollSource } from '../domain/payroll-source'
 import type { PayrollLine } from '../domain/payroll'
 import { signedMoney } from './payroll-row-detail'
+import { payrollLineLabel } from './payroll-line-label'
 
 const SOURCE_LABELS: Record<PayrollSource, string> = {
   employee: 'Hồ sơ và mức lương',
@@ -80,7 +81,7 @@ export function PayrollSourceCell({
           {lines.map((line, index) => (
             <li key={index} className="flex justify-between gap-3">
               <span>
-                {line.description}
+                {payrollLineLabel(line)}
                 {workDetail(line) && <span className="block text-muted-foreground">{workDetail(line)}</span>}
               </span>
               <span className="shrink-0 tabular-nums">{signedMoney(line.amount)}</span>

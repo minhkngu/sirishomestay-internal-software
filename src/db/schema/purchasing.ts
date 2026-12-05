@@ -33,7 +33,7 @@ export const purchases = pgTable(
     check('purchases_quantity_check', sql`${t.quantity} >= 1`),
     check('purchases_group_check', sql`${t.trackingGroup} in ('asset','stock')`),
   ],
-)
+).enableRLS()
 
 /** Dòng thời gian lô mua hàng. */
 export const purchaseEvents = pgTable(
@@ -52,4 +52,4 @@ export const purchaseEvents = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('purchase_events_purchase_idx').on(t.purchaseId, t.occurredOn)],
-)
+).enableRLS()

@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { DateField } from '@/components/date-field'
 import { DeleteButton } from '@/components/delete-button'
 import { FormDialog } from '@/components/form-dialog'
+import { useTableFilter } from '@/components/list/table-filter'
 import { EmptyState } from '@/components/list/empty-state'
 import { MonthSwitcher } from '@/components/list/month-switcher'
 import { PageHeader } from '@/components/list/page-header'
@@ -44,10 +45,16 @@ export function LeaveList({
   // `null`: đóng; `'new'`: thêm mới; còn lại là bản ghi đang sửa.
   const [editing, setEditing] = useState<AttendanceRecord | 'new' | null>(null)
   const [group, setGroup] = useState('all')
-  const filtered = records.filter(
+  const name = (id: string) => employees.find((employee) => employee.id === id)?.fullName ?? ''
+  const grouped = records.filter(
     (record) => group === 'all' || employees.find((employee) => employee.id === record.employeeId)?.group === group,
   )
-  const name = (id: string) => employees.find((employee) => employee.id === id)?.fullName ?? ''
+  const { filtered, controls, active } = useTableFilter(grouped, [
+    { id: 'employee', label: 'Nhân viên', value: (row) => name(row.employeeId) },
+    { id: 'date', label: 'Ngày nghỉ', type: 'date', value: (row) => row.day },
+    { id: 'note', label: 'Ghi chú', value: (row) => row.note },
+    { id: 'notice', label: 'Báo trước', value: (row) => NOTICE_OPTIONS[row.noNotice ? 1 : 0].label },
+  ])
   return (
     <div className="space-y-4">
       <PageHeader
@@ -61,19 +68,24 @@ export function LeaveList({
         }
       />
       <MonthSwitcher month={month} basePath="/hr/leaves" />
-      <div className="max-w-56">
-        <OptionSelect
-          ariaLabel="Nhóm nhân viên"
-          value={group}
-          onValueChange={setGroup}
-          options={[
-            { value: 'all', label: 'Tất cả nhân viên' },
-            ...EMPLOYEE_GROUPS.map((item) => ({ value: item.value, label: item.label })),
-          ]}
-        />
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="w-56">
+          <OptionSelect
+            ariaLabel="Nhóm nhân viên"
+            value={group}
+            onValueChange={setGroup}
+            options={[
+              { value: 'all', label: 'Tất cả nhân viên' },
+              ...EMPLOYEE_GROUPS.map((item) => ({ value: item.value, label: item.label })),
+            ]}
+          />
+        </div>
+        {controls}
       </div>
       {filtered.length === 0 ? (
-        <EmptyState title="Không có ngày nghỉ nào trong tháng" />
+        <EmptyState
+          title={active || group !== 'all' ? 'Không có kết quả phù hợp bộ lọc' : 'Không có ngày nghỉ nào trong tháng'}
+        />
       ) : (
         <div className="overflow-x-auto rounded-2xl border border-border/80 bg-card">
           <Table>
@@ -81,7 +93,6 @@ export function LeaveList({
               <TableRow>
                 <TableHead>Ngày</TableHead>
                 <TableHead>Nhân viên</TableHead>
-                <TableHead>Nhóm</TableHead>
                 <TableHead>Loại</TableHead>
                 <TableHead>Hậu quả</TableHead>
                 <TableHead>Ghi chú</TableHead>
@@ -95,18 +106,22 @@ export function LeaveList({
                     {formatDateVN(record.day)}
                     <span className="block text-xs text-muted-foreground">{weekdayOf(record.day)}</span>
                   </TableCell>
-                  <TableCell className="font-medium">{name(record.employeeId)}</TableCell>
-                  <TableCell>
-                    {EMPLOYEE_GROUPS.find(
-                      (item) => item.value === employees.find((employee) => employee.id === record.employeeId)?.group,
-                    )?.label ?? '—'}
+                  <TableCell className="font-medium">
+                    {name(record.employeeId)}
+                    <span className="block text-xs font-normal text-muted-foreground">
+                      {EMPLOYEE_GROUPS.find(
+                        (item) => item.value === employees.find((employee) => employee.id === record.employeeId)?.group,
+                      )?.label ?? '—'}
+                    </span>
                   </TableCell>
                   <TableCell>
                     {attendanceLabel(
                       { kind: record.kind },
                       employees.find((employee) => employee.id === record.employeeId)?.group ?? '',
                     )}{' '}
-                    · {NOTICE_OPTIONS[record.noNotice ? 1 : 0].label}
+                    <span className="block text-xs text-muted-foreground">
+                      {NOTICE_OPTIONS[record.noNotice ? 1 : 0].label}
+                    </span>
                   </TableCell>
                   <TableCell>
                     {leaveConsequence(

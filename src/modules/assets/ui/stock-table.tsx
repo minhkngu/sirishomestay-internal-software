@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { PackagePlus, Search } from 'lucide-react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
+import { useTableFilter } from '@/components/list/table-filter'
 import { Pager } from '@/components/list/pager'
 import { usePager } from '@/components/list/use-list-params'
 import { RowDeleteButton, RowEditButton } from '@/components/row-actions'
@@ -74,13 +75,19 @@ export function StockTable({
     return { top: 'Chưa nhập', sub }
   }
 
-  const shown = rows.filter((r) => {
+  const { filtered, controls, filterKey } = useTableFilter(rows, [
+    { id: 'name', label: 'Vật tư', value: (row) => row.name },
+    { id: 'category', label: 'Loại', value: (row) => row.category },
+    { id: 'location', label: 'Vị trí', value: (row) => `${where(row).top} · ${where(row).sub}` },
+    { id: 'quantity', label: 'Số lượng', type: 'number', value: (row) => row.quantity },
+  ])
+  const shown = filtered.filter((r) => {
     if (!q.trim()) return true
     const loc = where(r)
     const haystack = `${r.name} ${r.category} ${r.unit} ${loc.top} ${loc.sub}`
     return removeDiacritics(haystack).toLowerCase().includes(removeDiacritics(q).toLowerCase().trim())
   })
-  const { pageRows, pager } = usePager(shown, 'stock', `${facilityId}|${location}|${q}`)
+  const { pageRows, pager } = usePager(shown, 'stock', `${facilityId}|${location}|${q}|${filterKey}`)
 
   return (
     <div className="space-y-3">
@@ -95,6 +102,7 @@ export function StockTable({
             className="h-9 pl-9"
           />
         </div>
+        {controls}
         <LocationFilters
           facilities={facilities}
           facilityId={facilityId}
@@ -182,12 +190,7 @@ export function StockTable({
           router.refresh()
         }}
       />
-      <AddStockItemDialog
-        facilities={facilities}
-        models={models}
-        open={addOpen}
-        onOpenChange={setAddOpen}
-      />
+      <AddStockItemDialog facilities={facilities} models={models} open={addOpen} onOpenChange={setAddOpen} />
       <StockMoveDialog rows={rows} facilities={facilities} open={moveOpen} onOpenChange={setMoveOpen} />
     </div>
   )

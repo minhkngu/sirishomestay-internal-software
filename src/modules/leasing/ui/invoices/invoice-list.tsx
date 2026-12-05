@@ -15,6 +15,7 @@ import { InvoiceRowActions } from './invoice-row-actions'
 import { MonthField } from '@/components/month-field'
 import { FacilityFilter } from '@/components/list/facility-filter'
 import { RoomFilter, roomIdLookup, type RoomFilterRoom } from '@/components/list/room-filter'
+import { useTableFilter } from '@/components/list/table-filter'
 import { Pager } from '@/components/list/pager'
 import { ParamChips } from '@/components/list/param-chips'
 import {
@@ -121,11 +122,28 @@ export function InvoiceList({
       ),
     [inScope, selectedRooms, roomOf, kind],
   )
-  const rows = useMemo(() => scoped.filter((i) => matchesInvoiceView(i.state, view)), [scoped, view])
+  const {
+    filtered: conditionRows,
+    controls,
+    filterKey,
+  } = useTableFilter(scoped, [
+    { id: 'code', label: 'Mã hóa đơn', value: (i) => i.code },
+    { id: 'room', label: 'Phòng', value: (i) => i.roomCode },
+    { id: 'facility', label: 'Tòa', value: (i) => names[i.facilityId] },
+    {
+      id: 'kind',
+      label: 'Loại hóa đơn',
+      value: (i) => INVOICE_KIND_LABELS[i.kind as keyof typeof INVOICE_KIND_LABELS],
+    },
+    { id: 'total', label: 'Tổng tiền', type: 'number', value: (i) => i.total },
+    { id: 'paid', label: 'Đã thu', type: 'number', value: (i) => i.paid },
+    { id: 'period', label: 'Kỳ', type: 'date', value: (i) => i.periodStart },
+  ])
+  const rows = conditionRows.filter((i) => matchesInvoiceView(i.state, view))
   const { pageRows, pager } = usePager(
     rows,
     'invoices',
-    `${view}|${period}|${selected.join(',')}|${selectedRooms.join(',')}|${kind}`,
+    `${view}|${period}|${selected.join(',')}|${selectedRooms.join(',')}|${kind}|${filterKey}`,
   )
 
   // Chọn nhiều: thao tác nhanh áp cho các hoá đơn nháp trong phần đã chọn
@@ -173,11 +191,12 @@ export function InvoiceList({
             items={VIEWS.map(([value, label]) => ({
               value,
               label,
-              count: scoped.filter((i) => matchesInvoiceView(i.state, value)).length,
+              count: conditionRows.filter((i) => matchesInvoiceView(i.state, value)).length,
             }))}
           />
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-2.5 xl:justify-end">
+          {controls}
           <FacilityFilter rooms={rooms} facilities={facilities} align="left" />
           <RoomFilter rooms={rooms} facilities={facilities} align="left" />
           <Select

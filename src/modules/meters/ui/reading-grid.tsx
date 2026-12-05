@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useRef, useState, useTransition } from 'react'
+import { useTableFilter } from '@/components/list/table-filter'
 import { RowMoreMenu } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -84,7 +85,16 @@ export function ReadingGrid({
       showWater ? row.water : null,
       ...visibleFeeMeters(row).map((fee) => fee.cell),
     ].some((cell) => cell && cell.current == null)
-  const shownRows = [...rows]
+  const {
+    filtered: conditionRows,
+    controls,
+    active,
+  } = useTableFilter(rows, [
+    { id: 'room', label: 'Phòng', value: (row) => row.roomCode },
+    { id: 'floor', label: 'Tầng', value: (row) => row.floor },
+    { id: 'occupied', label: 'Trạng thái', value: (row) => (row.occupied ? 'Có người ở' : 'Phòng trống') },
+  ])
+  const shownRows = [...conditionRows]
     .filter((row) => (roomFiltered || !onlyOccupied || row.occupied) && (!onlyPending || hasPending(row)))
     .sort((a, b) => Number(!!b.occupied) - Number(!!a.occupied))
   const order = shownRows.flatMap(
@@ -96,7 +106,7 @@ export function ReadingGrid({
       ].filter(Boolean) as string[],
   )
 
-  const progressRows = roomFiltered ? rows : rows.filter((row) => row.occupied)
+  const progressRows = roomFiltered ? conditionRows : conditionRows.filter((row) => row.occupied)
   const progressCells = progressRows.flatMap((row) =>
     [
       showElectric ? row.electric : null,
@@ -375,6 +385,10 @@ export function ReadingGrid({
         )}
       </div>
 
+      <div className="flex flex-wrap items-center gap-2">
+        {controls}
+        {active && <span className="text-xs text-muted-foreground">Chỉ số đã nhập ở phòng đang ẩn vẫn được lưu.</span>}
+      </div>
       {shownRows.length === 0 ? (
         <div className="border-t border-border/70 px-4 py-12 text-center">
           <p className="text-sm font-medium text-foreground">

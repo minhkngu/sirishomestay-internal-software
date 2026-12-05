@@ -1,5 +1,6 @@
 'use client'
 
+import { useTableFilter } from '@/components/list/table-filter'
 import { DetailDeleteButton, DetailEditButton } from '@/components/row-actions'
 import { useState } from 'react'
 import Link from 'next/link'
@@ -31,6 +32,13 @@ export function StayDetail({
   const { pending, error, ok, run } = useRun()
   const { stay, guests, tasks } = detail
   const guest = guests[0]
+  const { filtered: visibleTasks, controls: taskControls } = useTableFilter(tasks, [
+    { id: 'date', label: 'Ngày dọn', type: 'date', value: (row) => row.scheduledDate },
+    { id: 'room', label: 'Phòng', value: (row) => row.roomCode },
+    { id: 'status', label: 'Trạng thái', value: (row) => HOUSEKEEPING_STATUS_LABELS[row.status] },
+    { id: 'employee', label: 'Nhân viên', value: (row) => row.assignedName },
+    { id: 'note', label: 'Ghi chú', value: (row) => row.note },
+  ])
 
   const [editOpen, setEditOpen] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -103,11 +111,12 @@ export function StayDetail({
       {tasks.length > 0 && (
         <div className="space-y-3">
           <div className="flex items-center justify-between">
-            <h2 className="text-base font-semibold">Lịch sử dọn phòng ({tasks.length})</h2>
+            <h2 className="text-base font-semibold">Lịch sử dọn phòng ({visibleTasks.length})</h2>
             <Link href="/housekeeping" className="text-sm text-primary hover:underline">
               Mở Lịch dọn phòng
             </Link>
           </div>
+          {taskControls}
           <div className="overflow-hidden rounded-2xl border border-border/70 bg-card">
             <table className="w-full text-sm">
               <thead className="border-b border-border/70 bg-muted/30 text-left text-[13px] text-muted-foreground">
@@ -120,7 +129,7 @@ export function StayDetail({
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/60">
-                {tasks.map((t) => (
+                {visibleTasks.map((t) => (
                   <tr key={t.id}>
                     <td className="px-4 py-2.5 tabular-nums">{formatDateVN(t.scheduledDate)}</td>
                     <td className="px-4 py-2.5">Phòng {t.roomCode}</td>

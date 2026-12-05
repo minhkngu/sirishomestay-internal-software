@@ -50,6 +50,11 @@ import {
 
 export type CashCategoryRow = typeof shortTermCashCategories.$inferSelect
 
+function assertNotInPayroll(row: typeof shortTermCashTransactions.$inferSelect) {
+  if (row.payrollDisbursementId)
+    throw new ValidationError('Khoản chi hộ đã ghi vào thực chi lương, không thể sửa hoặc hoàn tại quỹ tiền mặt')
+}
+
 export type CashFundStaffItem = {
   id: string
   fullName: string
@@ -380,9 +385,10 @@ export async function updateCashTransaction(
   assertUuid(id)
   const data = parseWithValidation(updateCashTransactionSchema, input)
   return db.transaction(async (tx) => {
-    const [before] = await tx.select().from(shortTermCashTransactions).where(eq(shortTermCashTransactions.id, id))
+    const [before] = await tx.select().from(shortTermCashTransactions).where(eq(shortTermCashTransactions.id, id)).for('update')
     if (!before) throw new NotFoundError()
     assertCan(ctx, 'short_term_cash', before.facilityId ?? undefined)
+    assertNotInPayroll(before)
     if (before.assetId || before.purchaseId)
       throw new ValidationError('Khoản chi mua hàng chỉ sửa hoặc xoá ở màn Mua hàng')
 
@@ -431,9 +437,10 @@ export async function reimburseStaffAdvance(
   assertUuid(id)
   const data = parseWithValidation(reimburseStaffAdvanceSchema, input)
   return db.transaction(async (tx) => {
-    const [before] = await tx.select().from(shortTermCashTransactions).where(eq(shortTermCashTransactions.id, id))
+    const [before] = await tx.select().from(shortTermCashTransactions).where(eq(shortTermCashTransactions.id, id)).for('update')
     if (!before) throw new NotFoundError()
     assertCan(ctx, 'short_term_cash', before.facilityId ?? undefined)
+    assertNotInPayroll(before)
     if (before.kind !== 'staff_advance') {
       throw new ValidationError('Chỉ áp dụng hoàn ứng cho giao dịch nhân viên ứng tiền')
     }
@@ -472,9 +479,10 @@ export async function undoReimburseStaffAdvance(
   assertCan(ctx, 'short_term_cash')
   assertUuid(id)
   return db.transaction(async (tx) => {
-    const [before] = await tx.select().from(shortTermCashTransactions).where(eq(shortTermCashTransactions.id, id))
+    const [before] = await tx.select().from(shortTermCashTransactions).where(eq(shortTermCashTransactions.id, id)).for('update')
     if (!before) throw new NotFoundError()
     assertCan(ctx, 'short_term_cash', before.facilityId ?? undefined)
+    assertNotInPayroll(before)
     if (before.kind !== 'staff_advance' || !before.reimbursedAt) {
       throw new ValidationError('Khoản ứng này chưa được hoàn')
     }
@@ -709,8 +717,9 @@ export async function undoReturnCashChange(
       const [adv] = await tx
         .select()
         .from(shortTermCashTransactions)
-        .where(eq(shortTermCashTransactions.id, before.changeReturnAdvanceTxId))
+        .where(eq(shortTermCashTransactions.id, before.changeReturnAdvanceTxId)).for('update')
       if (adv) {
+        assertNotInPayroll(adv)
         if (adv.reimbursedAt) {
           throw new ValidationError('Khoản ứng tiền thối đã được hoàn — hãy huỷ hoàn tiền nhân viên trước')
         }
@@ -762,9 +771,10 @@ export async function deleteCashTransaction(db: DB, ctx: AccessContext, id: stri
   assertCan(ctx, 'short_term_cash')
   assertUuid(id)
   await db.transaction(async (tx) => {
-    const [before] = await tx.select().from(shortTermCashTransactions).where(eq(shortTermCashTransactions.id, id))
+    const [before] = await tx.select().from(shortTermCashTransactions).where(eq(shortTermCashTransactions.id, id)).for('update')
     if (!before) throw new NotFoundError()
     assertCan(ctx, 'short_term_cash', before.facilityId ?? undefined)
+    assertNotInPayroll(before)
     if (before.assetId || before.purchaseId)
       throw new ValidationError('Khoản chi mua hàng chỉ sửa hoặc xoá ở màn Mua hàng')
     assertCanDelete(ctx, 'short_term_cash', before.facilityId ?? undefined)
@@ -773,8 +783,9 @@ export async function deleteCashTransaction(db: DB, ctx: AccessContext, id: stri
       const [adv] = await tx
         .select()
         .from(shortTermCashTransactions)
-        .where(eq(shortTermCashTransactions.id, before.changeReturnAdvanceTxId))
+        .where(eq(shortTermCashTransactions.id, before.changeReturnAdvanceTxId)).for('update')
       if (adv) {
+        assertNotInPayroll(adv)
         if (adv.reimbursedAt) {
           throw new ValidationError('Khoản ứng tiền thối liên kết đã được hoàn — hãy huỷ hoàn trước khi xoá')
         }

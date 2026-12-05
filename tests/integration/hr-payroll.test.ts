@@ -78,9 +78,8 @@ describe('chốt bảng lương', () => {
     const results = await Promise.allSettled([finalizePayroll(db, ctx, '2026-12'), finalizePayroll(db, ctx, '2026-12')])
     expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1)
     const payroll = await getPayrollMonth(db, ctx, '2026-12')
-    expect('status' in payroll && payroll.snapshot.employees[0].advanceRecoveries.map((r) => r.amount)).toEqual([
-      300000,
-    ])
+    if ('status' in payroll) throw new Error('Cần bảng lương tính trực tiếp')
+    expect(payroll.employees[0].advanceRecoveries.map((r) => r.amount)).toEqual([300000])
   })
   it('quy chuẩn theo mức lấy tiền cố định, theo thực tế lấy số tiền nhập khi ghi', async () => {
     const fixed = await saveViolationRule(db, ctx, { name: 'Đi trễ', amount: '50000', unit: 'khách' })

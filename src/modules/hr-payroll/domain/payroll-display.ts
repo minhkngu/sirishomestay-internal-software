@@ -31,9 +31,14 @@ export function toPayrollDisplay(draft: PayrollDraft) {
                   (item) => item.employeeId === employee.employeeId && item.effectiveDate === line.effectiveDate,
                 )
               : undefined
-          const hourlyRate =
-            line.hourlyRate ?? (term?.monthlySalary !== null ? term?.overtimeRate : term?.hourlyRate) ?? undefined
-          return { ...line, ...(hourlyRate !== undefined && { hourlyRate }), description: readable(line.description) }
+          const hourlyRate = line.hourlyRate ?? (term && term.monthlySalary === null ? term.hourlyRate : undefined) ?? undefined
+          const attendance = evidence?.attendance.find(
+            (item) => item.id === line.sourceId && item.employeeId === employee.employeeId && item.kind === 'shift',
+          )
+          const actual = attendance?.actualStart && attendance.actualEnd
+            ? { actualStart: new Date(attendance.actualStart).toISOString(), actualEnd: new Date(attendance.actualEnd).toISOString() }
+            : {}
+          return { ...line, ...actual, ...(hourlyRate !== undefined && { hourlyRate }), description: readable(line.description) }
         }),
       })),
     },

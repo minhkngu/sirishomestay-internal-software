@@ -49,7 +49,7 @@ export async function recordAuditBatch(
   )
 }
 
-export type AuditFilter = { userId?: string; entity?: string; facilityId?: string; limit?: number }
+export type AuditFilter = { userId?: string; entity?: string; facilityId?: string; limit?: number; all?: boolean }
 
 export async function listAuditUsers(db: Pick<DB, 'select'>, ctx: AccessContext) {
   assertCan(ctx, 'audit')
@@ -72,10 +72,10 @@ export async function listAuditLogs(db: Pick<DB, 'select'>, ctx: AccessContext, 
   if (f.userId) conds.push(eq(auditLogs.userId, f.userId))
   if (f.entity) conds.push(eq(auditLogs.entity, f.entity))
   if (f.facilityId) conds.push(eq(auditLogs.facilityId, f.facilityId))
-  return db
+  const query = db
     .select()
     .from(auditLogs)
     .where(and(...conds))
     .orderBy(desc(auditLogs.createdAt))
-    .limit(f.limit ?? 200)
+  return f.all ? query : query.limit(f.limit ?? 200)
 }

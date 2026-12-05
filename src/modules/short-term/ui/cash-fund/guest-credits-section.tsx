@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { Plus } from 'lucide-react'
+import { useTableFilter } from '@/components/list/table-filter'
 import { EmptyState } from '@/components/list/empty-state'
 import { matchesPlace } from '@/components/list/use-list-params'
 import { RowDeleteButton, RowEditButton, RowPrimaryButton } from '@/components/row-actions'
@@ -51,10 +52,9 @@ export function GuestCreditsSection({
     credit: GuestCreditItem | null
     key: number
   }>({ open: false, credit: null, key: 0 })
-  const creditTotals = computeGuestCreditTotals(credits)
   const creditQuery = creditSearch.trim().toLowerCase()
   const stayRoom = new Map(stays.map((st) => [st.id, st.roomId]))
-  const visibleCredits = credits.filter((c) => {
+  const scopedCredits = credits.filter((c) => {
     if (!inPlace({ facilityId: c.facilityId, roomId: c.stayId ? (stayRoom.get(c.stayId) ?? null) : null })) return false
     if (creditFilter === 'active' && c.remainingAmount <= 0) return false
     if (creditFilter === 'used' && c.remainingAmount > 0) return false
@@ -68,6 +68,15 @@ export function GuestCreditsSection({
     return true
   })
 
+  const { filtered: visibleCredits, controls } = useTableFilter(scopedCredits, [
+    { id: 'date', label: 'Ngày', type: 'date', value: (row) => row.occurredOn },
+    { id: 'guest', label: 'Khách', value: (row) => row.guestName },
+    { id: 'contact', label: 'Liên hệ', value: (row) => row.guestContact },
+    { id: 'source', label: 'Nguồn', value: (row) => GUEST_CREDIT_SOURCE_LABELS[row.source] },
+    { id: 'original', label: 'Ban đầu', type: 'number', value: (row) => row.originalAmount },
+    { id: 'remaining', label: 'Còn lại', type: 'number', value: (row) => row.remainingAmount },
+  ])
+  const creditTotals = computeGuestCreditTotals(visibleCredits)
   return (
     <>
       <Msg error={error} ok={ok} />
@@ -100,6 +109,7 @@ export function GuestCreditsSection({
           >
             Tất cả ({credits.length})
           </Button>
+          {controls}
           <Input
             aria-label="Tìm khách có tiền dư"
             className="h-9 w-56"

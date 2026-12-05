@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useMemo, useState } from 'react'
+import { useTableFilter } from '@/components/list/table-filter'
 import { FormDialog } from '@/components/form-dialog'
 import { RowActions, RowDeleteButton, RowEditButton } from '@/components/row-actions'
 import { OptionSelect } from '@/components/option-select'
@@ -56,9 +57,17 @@ export function UserTable({
     )
   }, [users, q, role, status])
 
+  const { filtered, controls } = useTableFilter(rows, [
+    { id: 'name', label: 'Họ tên', value: (u) => u.fullName },
+    { id: 'email', label: 'Email', value: (u) => u.email },
+    { id: 'role', label: 'Vai trò', value: (u) => u.roleName },
+    { id: 'facility', label: 'Cơ sở', value: (u) => (u.isAdmin ? 'Tất cả' : u.facilityNames.join(', ')) },
+    { id: 'status', label: 'Trạng thái', value: (u) => (u.isActive ? 'Đang hoạt động' : 'Đã khoá') },
+  ])
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap gap-2">
+        {controls}
         <Input
           aria-label="Tìm theo tên hoặc email"
           placeholder="Tìm tên hoặc email"
@@ -101,7 +110,7 @@ export function UserTable({
             </tr>
           </thead>
           <tbody>
-            {rows.map((u) => (
+            {filtered.map((u) => (
               <tr key={u.id} className="border-t">
                 <td className="p-2">
                   <button type="button" className="underline" onClick={() => setViewing(u)}>

@@ -76,6 +76,9 @@ CREATE TABLE "hr_employment_terms" (
 	"monthly_salary" numeric(16, 2),
 	"overtime_rate" numeric(16, 2),
 	"fixed_allowance" numeric(16, 2),
+	"fixed_allowances" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"social_insurance" numeric(16, 2),
+	"insurance_salary" numeric(16, 2),
 	"allowance_note" text DEFAULT '' NOT NULL,
 	"weekly_schedule" jsonb,
 	"monthly_days_off" integer,
@@ -98,6 +101,33 @@ CREATE TABLE "hr_payroll_coordinator" (
 );
 --> statement-breakpoint
 ALTER TABLE "hr_payroll_coordinator" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
+CREATE TABLE "hr_payroll_disbursement_events" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"disbursement_id" uuid NOT NULL,
+	"paid_amount" numeric(16, 2) NOT NULL,
+	"retained_amount" numeric(16, 2) NOT NULL,
+	"note" text DEFAULT '' NOT NULL,
+	"created_by" uuid NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
+ALTER TABLE "hr_payroll_disbursement_events" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
+CREATE TABLE "hr_payroll_disbursements" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"employee_id" uuid NOT NULL,
+	"month" text NOT NULL,
+	"payroll_amount" numeric(16, 2) NOT NULL,
+	"payroll_snapshot" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"paid_amount" numeric(16, 2) DEFAULT '0' NOT NULL,
+	"retained_amount" numeric(16, 2) DEFAULT '0' NOT NULL,
+	"recoveries" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "hr_disbursement_month_check" CHECK ("hr_payroll_disbursements"."month" ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'),
+	CONSTRAINT "hr_disbursement_amount_check" CHECK ("hr_payroll_disbursements"."paid_amount" >= 0 and "hr_payroll_disbursements"."retained_amount" >= 0)
+);
+--> statement-breakpoint
+ALTER TABLE "hr_payroll_disbursements" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "hr_payroll_versions" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"month" text NOT NULL,
@@ -166,8 +196,13 @@ CREATE TABLE "hr_violation_rules" (
 );
 --> statement-breakpoint
 ALTER TABLE "hr_violation_rules" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE "asset_categories" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE "asset_models" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE "purchase_events" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE "purchases" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "roles" DROP CONSTRAINT "roles_permissions_check";--> statement-breakpoint
 ALTER TABLE "user_permissions" DROP CONSTRAINT "user_permissions_permission_check";--> statement-breakpoint
+ALTER TABLE "short_term_cash_transactions" ADD COLUMN "payroll_disbursement_id" uuid;--> statement-breakpoint
 ALTER TABLE "hr_adjustments" ADD CONSTRAINT "hr_adjustments_employee_id_hr_employees_id_fk" FOREIGN KEY ("employee_id") REFERENCES "public"."hr_employees"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "hr_adjustments" ADD CONSTRAINT "hr_adjustments_rule_id_hr_violation_rules_id_fk" FOREIGN KEY ("rule_id") REFERENCES "public"."hr_violation_rules"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "hr_adjustments" ADD CONSTRAINT "hr_adjustments_attendance_id_hr_attendance_id_fk" FOREIGN KEY ("attendance_id") REFERENCES "public"."hr_attendance"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
@@ -179,6 +214,9 @@ ALTER TABLE "hr_attendance" ADD CONSTRAINT "hr_attendance_shift_id_hr_shifts_id_
 ALTER TABLE "hr_attendance" ADD CONSTRAINT "hr_attendance_created_by_user_profiles_id_fk" FOREIGN KEY ("created_by") REFERENCES "public"."user_profiles"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "hr_employees" ADD CONSTRAINT "hr_employees_user_profile_id_user_profiles_id_fk" FOREIGN KEY ("user_profile_id") REFERENCES "public"."user_profiles"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "hr_employment_terms" ADD CONSTRAINT "hr_employment_terms_employee_id_hr_employees_id_fk" FOREIGN KEY ("employee_id") REFERENCES "public"."hr_employees"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "hr_payroll_disbursement_events" ADD CONSTRAINT "hr_payroll_disbursement_events_disbursement_id_hr_payroll_disbursements_id_fk" FOREIGN KEY ("disbursement_id") REFERENCES "public"."hr_payroll_disbursements"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "hr_payroll_disbursement_events" ADD CONSTRAINT "hr_payroll_disbursement_events_created_by_user_profiles_id_fk" FOREIGN KEY ("created_by") REFERENCES "public"."user_profiles"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "hr_payroll_disbursements" ADD CONSTRAINT "hr_payroll_disbursements_employee_id_hr_employees_id_fk" FOREIGN KEY ("employee_id") REFERENCES "public"."hr_employees"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "hr_payroll_versions" ADD CONSTRAINT "hr_payroll_versions_finalized_by_user_profiles_id_fk" FOREIGN KEY ("finalized_by") REFERENCES "public"."user_profiles"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "hr_payroll_versions" ADD CONSTRAINT "hr_payroll_versions_reopened_by_user_profiles_id_fk" FOREIGN KEY ("reopened_by") REFERENCES "public"."user_profiles"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "hr_salary_advances" ADD CONSTRAINT "hr_salary_advances_employee_id_hr_employees_id_fk" FOREIGN KEY ("employee_id") REFERENCES "public"."hr_employees"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
@@ -192,9 +230,14 @@ CREATE INDEX "hr_recovery_advance_idx" ON "hr_advance_recoveries" USING btree ("
 CREATE INDEX "hr_attendance_employee_day_idx" ON "hr_attendance" USING btree ("employee_id","day");--> statement-breakpoint
 CREATE UNIQUE INDEX "hr_attendance_shift_unique" ON "hr_attendance" USING btree ("shift_id") WHERE "hr_attendance"."shift_id" is not null;--> statement-breakpoint
 CREATE UNIQUE INDEX "hr_terms_employee_effective_unique" ON "hr_employment_terms" USING btree ("employee_id","effective_date");--> statement-breakpoint
+CREATE INDEX "hr_disbursement_events_idx" ON "hr_payroll_disbursement_events" USING btree ("disbursement_id","created_at");--> statement-breakpoint
+CREATE UNIQUE INDEX "hr_disbursement_employee_month_unique" ON "hr_payroll_disbursements" USING btree ("employee_id","month");--> statement-breakpoint
+CREATE INDEX "hr_disbursement_month_employee_idx" ON "hr_payroll_disbursements" USING btree ("month","employee_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "hr_payroll_month_version_unique" ON "hr_payroll_versions" USING btree ("month","version");--> statement-breakpoint
 CREATE UNIQUE INDEX "hr_payroll_active_month_unique" ON "hr_payroll_versions" USING btree ("month") WHERE "hr_payroll_versions"."status" = 'finalized';--> statement-breakpoint
 CREATE INDEX "hr_shifts_employee_start_active_idx" ON "hr_shifts" USING btree ("employee_id","starts_at") WHERE "hr_shifts"."deleted_at" is null;--> statement-breakpoint
+ALTER TABLE "short_term_cash_transactions" ADD CONSTRAINT "short_term_cash_transactions_payroll_disbursement_id_hr_payroll_disbursements_id_fk" FOREIGN KEY ("payroll_disbursement_id") REFERENCES "public"."hr_payroll_disbursements"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "short_term_cash_tx_payroll_disbursement_idx" ON "short_term_cash_transactions" USING btree ("payroll_disbursement_id");--> statement-breakpoint
 ALTER TABLE "roles" ADD CONSTRAINT "roles_permissions_check" CHECK ("roles"."permissions" <@ array[
   'hr','hr_view','hr_schedule','hr_schedule_view','hr_attendance','hr_attendance_view','hr_payroll','hr_payroll_view','tenants','contracts','meters','invoices','cashbook','assets','incidents','contacts','maintenance',
   'short_term_guests','housekeeping','short_term_cash','users','templates','import','settings',

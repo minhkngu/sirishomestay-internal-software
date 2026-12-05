@@ -60,7 +60,7 @@ describe('sửa, xoá trong nhân sự', () => {
     expect(await deleteViolationRule(db, ctx, rule.id)).toEqual({ message: 'Đã xoá' })
   })
 
-  it('kỳ đã chốt thì không sửa, không xoá được khoản trong kỳ', async () => {
+  it('được sửa dữ liệu kỳ cũ nhưng bảo vệ khoản ứng đã phân bổ', async () => {
     const allowance = await recordAllowance(db, ctx, { employeeId, day, amount: '400000', description: 'Phụ cấp' })
     const advance = await recordSalaryAdvance(db, ctx, {
       employeeId,
@@ -74,10 +74,10 @@ describe('sửa, xoá trong nhân sự', () => {
     const cut = await recordAllowance(db, ctx, { employeeId, day, amount: '-50000', description: 'Trừ thưởng' })
     expect(Number(cut.amount)).toBe(-50000)
     const change = { id: allowance.id, employeeId, day, amount: '1', description: 'Đổi' }
-    await expect(updateAllowance(db, ctx, change)).rejects.toThrow('Kỳ lương đã chốt')
-    await expect(deleteAdjustment(db, ctx, allowance.id)).rejects.toThrow('Kỳ lương đã chốt')
-    await expect(deleteSalaryAdvance(db, ctx, storage, advance.id)).rejects.toThrow('Kỳ lương đã chốt')
-    await expect(deleteHoliday(db, ctx, day)).rejects.toThrow('Kỳ lương đã chốt')
+    await expect(updateAllowance(db, ctx, change)).resolves.toBeDefined()
+    await expect(deleteAdjustment(db, ctx, allowance.id)).resolves.toBeUndefined()
+    await expect(deleteSalaryAdvance(db, ctx, storage, advance.id)).rejects.toThrow('đã ghi thực chi')
+    await expect(deleteHoliday(db, ctx, day)).resolves.toBeUndefined()
   })
 
   it('xoá mức lương, khoản ứng; hồ sơ chỉ xoá được khi chưa có dữ liệu', async () => {

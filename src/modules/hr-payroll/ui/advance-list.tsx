@@ -1,5 +1,6 @@
 'use client'
 import { useState } from 'react'
+import { useTableFilter } from '@/components/list/table-filter'
 import { EmptyState } from '@/components/list/empty-state'
 import { MonthSwitcher } from '@/components/list/month-switcher'
 import { PageHeader } from '@/components/list/page-header'
@@ -41,6 +42,12 @@ export function AdvanceList({
   // Lấy theo id để ảnh vừa thêm, xoá hiện ngay trong form sửa.
   const editing = rows.find((row) => row.id === editingId)
   const name = (id: string) => employees.find((employee) => employee.id === id)?.fullName ?? ''
+  const { filtered, controls, active } = useTableFilter(rows, [
+    { id: 'employee', label: 'Nhân viên', value: (row) => name(row.employeeId) },
+    { id: 'date', label: 'Ngày ứng', type: 'date', value: (row) => row.paidOn },
+    { id: 'amount', label: 'Số tiền', type: 'number', value: (row) => row.amount },
+    { id: 'method', label: 'Hình thức chi', value: (row) => PAYMENT_METHOD_DISPLAY_LABELS[row.method] },
+  ])
   return (
     <div className="space-y-4">
       <PageHeader
@@ -55,14 +62,17 @@ export function AdvanceList({
       />
       <SummaryStrip
         items={[
-          { label: 'Ứng trong tháng', value: formatVND(rows.reduce((sum, r) => sum + r.amount, 0)), unit: '₫' },
-          { label: 'Nhân viên', value: String(new Set(rows.map((r) => r.employeeId)).size), unit: 'người' },
-          { label: 'Số khoản', value: String(rows.length), unit: 'khoản' },
+          { label: 'Ứng trong tháng', value: formatVND(filtered.reduce((sum, r) => sum + r.amount, 0)), unit: '₫' },
+          { label: 'Nhân viên', value: String(new Set(filtered.map((r) => r.employeeId)).size), unit: 'người' },
+          { label: 'Số khoản', value: String(filtered.length), unit: 'khoản' },
         ]}
       />
-      <MonthSwitcher month={month} basePath="/hr/advances" />
-      {rows.length === 0 ? (
-        <EmptyState title="Chưa có khoản ứng nào trong tháng" />
+      <div className="flex flex-wrap items-center gap-2">
+        <MonthSwitcher month={month} basePath="/hr/advances" />
+        {controls}
+      </div>
+      {filtered.length === 0 ? (
+        <EmptyState title={active ? 'Không có kết quả phù hợp bộ lọc' : 'Chưa có khoản ứng nào trong tháng'} />
       ) : (
         <div className="overflow-x-auto rounded-2xl border border-border/80 bg-card">
           <Table>
@@ -77,7 +87,7 @@ export function AdvanceList({
               </TableRow>
             </TableHeader>
             <TableBody className="tabular-nums">
-              {rows.map((row) => (
+              {filtered.map((row) => (
                 <TableRow key={row.id}>
                   <TableCell>{formatDateVN(row.paidOn)}</TableCell>
                   <TableCell className="font-medium">{name(row.employeeId)}</TableCell>

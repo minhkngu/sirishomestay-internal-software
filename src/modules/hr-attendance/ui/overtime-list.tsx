@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation'
 import { DateField } from '@/components/date-field'
 import { DeleteButton } from '@/components/delete-button'
 import { FormDialog } from '@/components/form-dialog'
+import { useTableFilter } from '@/components/list/table-filter'
 import { EmptyState } from '@/components/list/empty-state'
 import { MonthSwitcher } from '@/components/list/month-switcher'
 import { PageHeader } from '@/components/list/page-header'
@@ -48,6 +49,12 @@ export function OvertimeList({
   // `null`: đóng; `'new'`: thêm mới; còn lại là bản ghi đang sửa.
   const [editing, setEditing] = useState<AttendanceRecord | 'new' | null>(null)
   const name = (id: string) => employees.find((employee) => employee.id === id)?.fullName ?? ''
+  const { filtered, controls, active } = useTableFilter(records, [
+    { id: 'employee', label: 'Nhân viên', value: (row) => name(row.employeeId) },
+    { id: 'date', label: 'Ngày', type: 'date', value: (row) => row.day },
+    { id: 'hours', label: 'Số giờ', type: 'number', value: (row) => overtimeHours(row) },
+    { id: 'note', label: 'Ghi chú', value: (row) => row.note },
+  ])
   return (
     <div className="space-y-4">
       <PageHeader
@@ -62,14 +69,17 @@ export function OvertimeList({
       />
       <SummaryStrip
         items={[
-          { label: 'Số lần', value: String(records.length), unit: 'lần' },
-          { label: 'Nhân viên', value: String(new Set(records.map((r) => r.employeeId)).size), unit: 'người' },
-          { label: 'Tổng giờ', value: hoursText(records.reduce((sum, r) => sum + overtimeHours(r), 0)), unit: 'giờ' },
+          { label: 'Số lần', value: String(filtered.length), unit: 'lần' },
+          { label: 'Nhân viên', value: String(new Set(filtered.map((r) => r.employeeId)).size), unit: 'người' },
+          { label: 'Tổng giờ', value: hoursText(filtered.reduce((sum, r) => sum + overtimeHours(r), 0)), unit: 'giờ' },
         ]}
       />
-      <MonthSwitcher month={month} basePath="/hr/overtime" />
-      {records.length === 0 ? (
-        <EmptyState title="Không có tăng ca nào trong tháng" />
+      <div className="flex flex-wrap items-center gap-2">
+        <MonthSwitcher month={month} basePath="/hr/overtime" />
+        {controls}
+      </div>
+      {filtered.length === 0 ? (
+        <EmptyState title={active ? 'Không có kết quả phù hợp bộ lọc' : 'Không có tăng ca nào trong tháng'} />
       ) : (
         <div className="overflow-x-auto rounded-2xl border border-border/80 bg-card">
           <Table>
@@ -84,7 +94,7 @@ export function OvertimeList({
               </TableRow>
             </TableHeader>
             <TableBody className="tabular-nums">
-              {records.map((record) => (
+              {filtered.map((record) => (
                 <TableRow key={record.id}>
                   <TableCell>{formatDateVN(record.day)}</TableCell>
                   <TableCell className="font-medium">{name(record.employeeId)}</TableCell>

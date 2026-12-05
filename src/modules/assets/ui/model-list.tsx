@@ -4,6 +4,7 @@ import { useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Plus, Search } from 'lucide-react'
 import { toast } from 'sonner'
+import { useTableFilter } from '@/components/list/table-filter'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { FormDialog } from '@/components/form-dialog'
 import { OptionSelect } from '@/components/option-select'
@@ -44,7 +45,7 @@ export function ModelList({ models, categories }: { models: AssetModelItem[]; ca
 
   const activeCategories = categories.filter((c) => c.isActive)
 
-  const shown = useMemo(() => {
+  const scoped = useMemo(() => {
     const text = removeDiacritics(q).toLowerCase().trim()
     return models.filter(
       (m) =>
@@ -53,6 +54,13 @@ export function ModelList({ models, categories }: { models: AssetModelItem[]; ca
     )
   }, [models, q, categoryId])
 
+  const { filtered: shown, controls } = useTableFilter(scoped, [
+    { id: 'name', label: 'Sản phẩm', value: (row) => row.name },
+    { id: 'brand', label: 'Hãng', value: (row) => row.brand },
+    { id: 'model', label: 'Model', value: (row) => row.model },
+    { id: 'category', label: 'Loại', value: (row) => row.categoryName },
+    { id: 'price', label: 'Giá tham khảo', type: 'number', value: (row) => row.defaultPrice },
+  ])
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -66,6 +74,7 @@ export function ModelList({ models, categories }: { models: AssetModelItem[]; ca
             className="h-9 pl-9"
           />
         </div>
+        {controls}
         <OptionSelect
           ariaLabel="Lọc loại tài sản"
           className="w-full sm:w-44"

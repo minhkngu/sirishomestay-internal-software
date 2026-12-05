@@ -234,6 +234,7 @@ export function SettingsTabs({
           <HrSettings holidays={holidays} rules={violationRules} canEdit={canEditHrSettings} />
         </div>
       </TabsContent>
+
       <TabsContent value="general">
         <GeneralTab s={settings} />
       </TabsContent>

@@ -97,6 +97,9 @@ export const hrEmploymentTerms = pgTable(
     monthlySalary: numeric('monthly_salary', { precision: 16, scale: 2 }),
     overtimeRate: numeric('overtime_rate', { precision: 16, scale: 2 }),
     fixedAllowance: numeric('fixed_allowance', { precision: 16, scale: 2 }),
+    fixedAllowances: jsonb('fixed_allowances').$type<{ name: string; amount: string }[]>().notNull().default([]),
+    socialInsurance: numeric('social_insurance', { precision: 16, scale: 2 }),
+    insuranceSalary: numeric('insurance_salary', { precision: 16, scale: 2 }),
     /** Diễn giải phụ cấp cố định (xăng xe, ăn trưa…). */
     allowanceNote: text('allowance_note').notNull().default(''),
     weeklySchedule: jsonb('weekly_schedule').$type<WeeklySchedule>(),
@@ -282,4 +285,50 @@ export const hrAdvanceRecoveries = pgTable(
     uniqueIndex('hr_recovery_version_advance_unique').on(t.versionId, t.advanceId),
     index('hr_recovery_advance_idx').on(t.advanceId),
   ],
+).enableRLS()
+
+/** Lương tại lần ghi chi đầu tiên và phân bổ ứng được giữ để đối soát về sau. */
+export const hrPayrollDisbursements = pgTable(
+  'hr_payroll_disbursements',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    employeeId: uuid('employee_id')
+      .notNull()
+      .references(() => hrEmployees.id),
+    month: text('month').notNull(),
+    payrollAmount: numeric('payroll_amount', { precision: 16, scale: 2 }).notNull(),
+    payrollSnapshot: jsonb('payroll_snapshot')
+      .$type<{ kind: string; description: string; amount: number }[]>()
+      .notNull()
+      .default([]),
+    paidAmount: numeric('paid_amount', { precision: 16, scale: 2 }).notNull().default('0'),
+    retainedAmount: numeric('retained_amount', { precision: 16, scale: 2 }).notNull().default('0'),
+    recoveries: jsonb('recoveries').$type<{ advanceId: string; amount: number }[]>().notNull().default([]),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('hr_disbursement_employee_month_unique').on(t.employeeId, t.month),
+    index('hr_disbursement_month_employee_idx').on(t.month, t.employeeId),
+    check('hr_disbursement_month_check', sql`${t.month} ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'`),
+    check('hr_disbursement_amount_check', sql`${t.paidAmount} >= 0 and ${t.retainedAmount} >= 0`),
+  ],
+).enableRLS()
+
+export const hrPayrollDisbursementEvents = pgTable(
+  'hr_payroll_disbursement_events',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    disbursementId: uuid('disbursement_id')
+      .notNull()
+      .references(() => hrPayrollDisbursements.id),
+    paidAmount: numeric('paid_amount', { precision: 16, scale: 2 }).notNull(),
+    retainedAmount: numeric('retained_amount', { precision: 16, scale: 2 }).notNull(),
+    note: text('note').notNull().default(''),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => userProfiles.id),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('hr_disbursement_events_idx').on(t.disbursementId, t.createdAt)],
 ).enableRLS()

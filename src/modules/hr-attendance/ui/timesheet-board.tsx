@@ -2,6 +2,7 @@
 import { useMemo, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import { useTableFilter } from '@/components/list/table-filter'
 import { EmptyState } from '@/components/list/empty-state'
 import { MonthSwitcher } from '@/components/list/month-switcher'
 import { PageHeader } from '@/components/list/page-header'
@@ -60,12 +61,22 @@ export function TimesheetBoard({
   )
   const [mode, setMode] = useState<'calendar' | 'list'>('calendar')
   const [employeeFilter, setEmployeeFilter] = useState('')
+  const { filtered: filteredEmployees, controls } = useTableFilter(employees, [
+    { id: 'employee', label: 'Nhân viên', value: (employee) => employee.fullName },
+    {
+      id: 'group',
+      label: 'Bộ phận',
+      value: (employee) => GROUPS.find((group) => group.value === employee.group)?.label,
+    },
+    { id: 'start', label: 'Ngày vào làm', type: 'date', value: (employee) => employee.startDate },
+    { id: 'end', label: 'Ngày nghỉ việc', type: 'date', value: (employee) => employee.endDate },
+  ])
   const sheet = useMemo(
     () =>
       buildTimesheet({
         month,
         today,
-        employees: employees.filter(
+        employees: filteredEmployees.filter(
           (e) => (!group || e.group === group) && (!employeeFilter || e.id === employeeFilter),
         ),
         shifts,
@@ -73,7 +84,7 @@ export function TimesheetBoard({
         leaves,
         workWeekdays,
       }),
-    [month, today, employees, group, employeeFilter, shifts, records, leaves, workWeekdays],
+    [month, today, filteredEmployees, group, employeeFilter, shifts, records, leaves, workWeekdays],
   )
   const selectedRow = sheet.rows.find((row) => row.employeeId === selection?.employeeId)
   const selectedCell = selectedRow?.cells.find((cell) => cell.day === selection?.day)
@@ -144,6 +155,7 @@ export function TimesheetBoard({
           <SummaryStrip items={summary} />
           <div className="flex flex-wrap items-center gap-2">
             <MonthSwitcher month={month} basePath="/hr/timesheet" params={group ? { group } : undefined} />
+            {controls}
             <OptionSelect
               ariaLabel="Nhóm nhân viên"
               className="w-52"

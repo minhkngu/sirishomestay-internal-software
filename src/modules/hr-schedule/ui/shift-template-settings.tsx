@@ -58,7 +58,7 @@ export function ShiftTemplateSettings({ templates, canEdit }: { templates: Shift
       router.refresh()
     })
   return (
-    <section className="rounded-2xl border border-border/70 bg-card p-4 lg:col-span-2">
+    <section className="rounded-2xl border border-border/70 bg-card p-4 sm:p-5 lg:col-span-2">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="font-semibold">Mẫu ca làm việc</h2>
@@ -75,12 +75,15 @@ export function ShiftTemplateSettings({ templates, canEdit }: { templates: Shift
       {templates.length === 0 ? (
         <p className="py-5 text-sm text-muted-foreground">Chưa có mẫu ca nào.</p>
       ) : (
-        <div className="mt-3 divide-y">
+        <div className="mt-4 overflow-hidden rounded-xl border border-border/60">
           {templates.map((item) => (
-            <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
+            <div
+              key={item.id}
+              className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 px-3 py-3 text-sm last:border-0"
+            >
               <div>
                 <p className="font-medium">{item.name}</p>
-                <p className="text-muted-foreground tabular-nums">
+                <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
                   {item.startTime}–{item.endTime}
                   {item.endTime !== '24:00' && item.endTime <= item.startTime && ' (qua đêm)'}
                   {!item.active && ' · Ngừng sử dụng'}

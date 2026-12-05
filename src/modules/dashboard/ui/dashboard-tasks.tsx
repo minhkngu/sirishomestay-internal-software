@@ -15,6 +15,7 @@ import {
   UserCheck,
   Wrench,
 } from 'lucide-react'
+import { useTableFilter } from '@/components/list/table-filter'
 import { FacilityFilter } from '@/components/list/facility-filter'
 import { RoomFilter, type RoomFilterRoom } from '@/components/list/room-filter'
 import { matchesPlace, useFacilitySelection, useRoomSelection } from '@/components/list/use-list-params'
@@ -96,6 +97,12 @@ export function DashboardTasks({
     [sorted],
   )
 
+  const { filtered: visibleTasks, controls } = useTableFilter(allTasks, [
+    { id: 'category', label: 'Hạng mục', value: (row) => row.categoryTitle },
+    { id: 'label', label: 'Đối tượng', value: (row) => row.label },
+    { id: 'detail', label: 'Chi tiết', value: (row) => subOf(row) },
+    { id: 'severity', label: 'Mức độ', value: (row) => SEVERITY_CONFIG[row.severity].label },
+  ])
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-2">
@@ -106,8 +113,9 @@ export function DashboardTasks({
         )}
       </div>
 
-      {/* Master Overview Table: Bảng tổng hợp công việc trực quan */}
-      {allTasks.length > 0 && (
+      {controls}
+      {/* Bảng công việc lọc độc lập với thẻ tổng quan theo nhóm. */}
+      {visibleTasks.length > 0 && (
         <div className="space-y-3">
           <div className="flex items-center justify-between">
             <div>
@@ -115,11 +123,11 @@ export function DashboardTasks({
                 Bảng tổng hợp công việc cần xử lý
               </h2>
               <p className="text-xs text-muted-foreground">
-                Toàn bộ {allTasks.length} việc cần giải quyết theo mức độ ưu tiên
+                Hiển thị {visibleTasks.length} việc cần giải quyết theo mức độ ưu tiên
               </p>
             </div>
             <span className="rounded-full border border-primary/20 bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">
-              {allTasks.length} việc
+              {visibleTasks.length} việc
             </span>
           </div>
 
@@ -137,7 +145,7 @@ export function DashboardTasks({
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/50">
-                {allTasks.slice(0, 10).map((t, idx) => {
+                {visibleTasks.slice(0, 10).map((t, idx) => {
                   const Icon = KIND_ICON[t.kind] || FileText
                   const sev = SEVERITY_CONFIG[t.severity]
                   return (

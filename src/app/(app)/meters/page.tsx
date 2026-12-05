@@ -105,7 +105,6 @@ async function Meters({
       (!/^\d{4}$/.test(year) || row.period.startsWith(year)) &&
       (!month || row.period.slice(5) === month),
   )
-  const shown = year === '' ? filtered.slice(0, 15) : filtered
 
   const periodOptions = periodChoices(today)
   if (!periodOptions.some((option) => option.value === period))
@@ -164,7 +163,7 @@ async function Meters({
           {historyRows ? (
             <ReadingHistory
               facilityName={facs.find((f) => f.id === facilityId)?.name ?? ''}
-              rows={shown}
+              rows={filtered}
               paged={year !== ''}
               total={filtered.length}
               canDelete={facilityId ? canDelete(ctx, 'meters', facilityId) : false}

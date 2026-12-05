@@ -41,6 +41,7 @@ export type CashTransactionItem = {
   incidentId: string | null
   advancedByUserId: string | null
   advancedByName: string | null
+  payrollDisbursementId?: string | null
   reimbursedAt: string | null
   reimbursedOn: string | null
   reimbursedBy: string | null
@@ -112,6 +113,7 @@ export async function listCashFundOverview(
       purchaseId: shortTermCashTransactions.purchaseId,
       incidentId: shortTermCashTransactions.incidentId,
       advancedByUserId: shortTermCashTransactions.advancedByUserId,
+      payrollDisbursementId: shortTermCashTransactions.payrollDisbursementId,
       reimbursedAt: shortTermCashTransactions.reimbursedAt,
       reimbursedOn: shortTermCashTransactions.reimbursedOn,
       reimbursedBy: shortTermCashTransactions.reimbursedBy,
@@ -199,6 +201,7 @@ export async function listCashFundOverview(
     incidentId: r.incidentId,
     advancedByUserId: r.advancedByUserId,
     advancedByName: r.advancedByUserId ? (userNameMap.get(r.advancedByUserId) ?? null) : null,
+    payrollDisbursementId: r.payrollDisbursementId,
     reimbursedAt: r.reimbursedAt ? r.reimbursedAt.toISOString() : null,
     reimbursedOn: r.reimbursedOn,
     reimbursedBy: r.reimbursedBy,

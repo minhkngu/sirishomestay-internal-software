@@ -8,6 +8,7 @@ import { MonthField } from '@/components/month-field'
 import { FacilityFilter } from '@/components/list/facility-filter'
 import { RoomFilter, roomIdLookup } from '@/components/list/room-filter'
 import { PageHeader } from '@/components/list/page-header'
+import { useTableFilter } from '@/components/list/table-filter'
 import { Pager } from '@/components/list/pager'
 import { ParamChips } from '@/components/list/param-chips'
 import {
@@ -107,7 +108,7 @@ export function CashbookList({
     [rows, selected, selectedRooms, roomOf],
   )
   const text = q.trim().toLowerCase()
-  const filtered = useMemo(
+  const searched = useMemo(
     () =>
       scoped.filter(
         (r) =>
@@ -116,11 +117,19 @@ export function CashbookList({
       ),
     [scoped, kind, text],
   )
+  const { filtered, controls, filterKey } = useTableFilter(searched, [
+    { id: 'date', label: 'Ngày', type: 'date', value: (row) => row.date },
+    { id: 'label', label: 'Nội dung', value: (row) => row.label },
+    { id: 'party', label: 'Đối tượng', value: (row) => row.party },
+    { id: 'room', label: 'Phòng', value: (row) => row.roomCode },
+    { id: 'note', label: 'Ghi chú', value: (row) => row.note },
+    { id: 'amount', label: 'Số tiền', type: 'number', value: (row) => row.amount },
+  ])
   const { income, expense, net } = summarize(filtered)
   const { pageRows, pager } = usePager(
     filtered,
     'cashbook',
-    `${kind}|${month}|${text}|${selected.join(',')}|${selectedRooms.join(',')}`,
+    `${kind}|${month}|${text}|${selected.join(',')}|${selectedRooms.join(',')}|${filterKey}`,
   )
 
   const remove = async (row: LedgerRow) => {
@@ -219,6 +228,7 @@ export function CashbookList({
             className="h-9 w-full sm:w-64"
           />
           <div className="flex flex-wrap items-center gap-2">
+            {controls}
             <FacilityFilter rooms={rooms} facilities={facilities} align="right" />
             <RoomFilter rooms={rooms} facilities={facilities} align="right" />
             <MonthField

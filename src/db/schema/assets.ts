@@ -18,7 +18,7 @@ export const assetCategories = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [check('asset_categories_group_check', sql`${t.group} in ('asset','stock')`)],
-)
+).enableRLS()
 
 /** Danh mục mẫu chuẩn (tài sản gì, hãng gì, model gì) dùng chung khi mua hàng và tạo tài sản. */
 export const assetModels = pgTable('asset_models', {
@@ -35,7 +35,7 @@ export const assetModels = pgTable('asset_models', {
   isActive: boolean('is_active').notNull().default(true),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-})
+}).enableRLS()
 
 export const assets = pgTable('assets', {
   id: uuid('id').primaryKey().defaultRandom(),

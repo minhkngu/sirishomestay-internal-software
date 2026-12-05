@@ -1,5 +1,6 @@
 'use client'
 import { useState } from 'react'
+import { useTableFilter } from '@/components/list/table-filter'
 import { EmptyState } from '@/components/list/empty-state'
 import { MonthSwitcher } from '@/components/list/month-switcher'
 import { PageHeader } from '@/components/list/page-header'
@@ -46,6 +47,12 @@ export function ViolationList({
   const [adding, setAdding] = useState(false)
   const [editing, setEditing] = useState<ViolationRow | null>(null)
   const name = (id: string) => employees.find((employee) => employee.id === id)?.fullName ?? ''
+  const { filtered, controls, active } = useTableFilter(rows, [
+    { id: 'employee', label: 'Nhân viên', value: (row) => name(row.employeeId) },
+    { id: 'date', label: 'Ngày', type: 'date', value: (row) => row.day },
+    { id: 'description', label: 'Nội dung', value: (row) => row.description },
+    { id: 'amount', label: 'Trừ lương', type: 'number', value: (row) => row.amount },
+  ])
   const hasRules = rules.some((rule) => rule.active)
   return (
     <div className="space-y-4">
@@ -62,14 +69,17 @@ export function ViolationList({
       {canEdit && !hasRules && <p className="text-sm text-muted-foreground">Chưa có quy chuẩn vi phạm đang sử dụng.</p>}
       <SummaryStrip
         items={[
-          { label: 'Số vi phạm', value: String(rows.reduce((sum, r) => sum + r.quantity, 0)), unit: 'lượt' },
-          { label: 'Nhân viên', value: String(new Set(rows.map((r) => r.employeeId)).size), unit: 'người' },
-          { label: 'Tổng trừ', value: formatVND(rows.reduce((sum, r) => sum + r.amount, 0)), unit: '₫' },
+          { label: 'Số vi phạm', value: String(filtered.reduce((sum, r) => sum + r.quantity, 0)), unit: 'lượt' },
+          { label: 'Nhân viên', value: String(new Set(filtered.map((r) => r.employeeId)).size), unit: 'người' },
+          { label: 'Tổng trừ', value: formatVND(filtered.reduce((sum, r) => sum + r.amount, 0)), unit: '₫' },
         ]}
       />
-      <MonthSwitcher month={month} basePath="/hr/violations" />
-      {rows.length === 0 ? (
-        <EmptyState title="Không có vi phạm nào trong tháng" />
+      <div className="flex flex-wrap items-center gap-2">
+        <MonthSwitcher month={month} basePath="/hr/violations" />
+        {controls}
+      </div>
+      {filtered.length === 0 ? (
+        <EmptyState title={active ? 'Không có kết quả phù hợp bộ lọc' : 'Không có vi phạm nào trong tháng'} />
       ) : (
         <div className="overflow-x-auto rounded-2xl border border-border/80 bg-card">
           <Table>
@@ -84,7 +94,7 @@ export function ViolationList({
               </TableRow>
             </TableHeader>
             <TableBody className="tabular-nums">
-              {rows.map((row) => (
+              {filtered.map((row) => (
                 <TableRow key={row.id}>
                   <TableCell>{formatDateVN(row.day)}</TableCell>
                   <TableCell className="font-medium">{name(row.employeeId)}</TableCell>

@@ -96,6 +96,12 @@ export function EmploymentTermsPanel({
                 [
                   ['Lương tháng', term.monthlySalary],
                   ['Phụ cấp cố định', term.fixedAllowance],
+                  [
+                    'BHXH',
+                    term.insuranceSalary != null
+                      ? String(Math.round(Number(term.insuranceSalary) * 0.08))
+                      : term.socialInsurance,
+                  ],
                 ] as const
               ).map(([label, value]) => (
                 <div key={label}>
@@ -107,6 +113,11 @@ export function EmploymentTermsPanel({
             {term.allowanceNote && (
               <p className="mt-2 text-muted-foreground">Diễn giải phụ cấp: {term.allowanceNote}</p>
             )}
+            {term.fixedAllowances?.map((item, index) => (
+              <p key={`${item.name}-${index}`} className="mt-1 text-sm">
+                {item.name}: {formatVND(Number(item.amount))} ₫
+              </p>
+            ))}
             {term.monthlyDaysOff !== null && (
               <p className="mt-2">
                 Được nghỉ {term.monthlyDaysOff} ngày mỗi tháng

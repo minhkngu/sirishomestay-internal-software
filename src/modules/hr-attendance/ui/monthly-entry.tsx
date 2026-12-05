@@ -2,6 +2,7 @@
 import { useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
+import { useTableFilter } from '@/components/list/table-filter'
 import { FormDialog } from '@/components/form-dialog'
 import { OptionSelect } from '@/components/option-select'
 import { Button } from '@/components/ui/button'
@@ -59,6 +60,11 @@ export function MonthlyEntry({
     () => (singleDay ? [singleDay] : Array.from({ length: daysInMonth(month) }, (_, i) => addDays(`${month}-01`, i))),
     [month, singleDay],
   )
+  const {
+    filtered: visibleDays,
+    controls,
+    active,
+  } = useTableFilter(days, [{ id: 'date', label: 'Ngày', type: 'date', value: (day) => day }])
   const employee = employees.find((item) => item.id === employeeId)
   const getDay = (day: string) => {
     const dayShifts = shifts.filter((s) => s.employeeId === employeeId && dayVN(s.startsAt) === day)
@@ -156,6 +162,12 @@ export function MonthlyEntry({
           </label>
         </div>
         {employee && (
+          <div className="space-y-2">
+            {controls}
+            {active && <p className="text-xs text-muted-foreground">Các thay đổi ở ngày đang ẩn vẫn được lưu.</p>}
+          </div>
+        )}
+        {employee && (
           <div className="overflow-x-auto rounded-lg border">
             <table className="w-full min-w-[620px] text-sm">
               <thead>
@@ -173,7 +185,7 @@ export function MonthlyEntry({
                 </tr>
               </thead>
               <tbody>
-                {days.map((day) => {
+                {visibleDays.map((day) => {
                   const info = getDay(day)
                   const value = edits[day] ?? info.initial
                   const unavailable =

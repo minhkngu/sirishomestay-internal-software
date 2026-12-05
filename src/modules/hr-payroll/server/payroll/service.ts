@@ -1,4 +1,4 @@
-import { and, desc, eq, lt } from 'drizzle-orm'
+import { and, desc, eq, lt, or, isNull, sql } from 'drizzle-orm'
 import {
   hrAdjustments,
   hrAdvanceRecoveries,
@@ -7,8 +7,10 @@ import {
   hrEmploymentTerms,
   hrHolidays,
   hrPayrollVersions,
+  hrPayrollDisbursements,
   hrSalaryAdvances,
   hrShifts,
+  shortTermCashTransactions,
 } from '@/db'
 import type { DB } from '@/db/client'
 import { assertCan, assertCanView, NotFoundError, type AccessContext } from '@/domain/access'
@@ -37,22 +39,79 @@ function fromCents(value: bigint): string {
   const safe = value < BigInt(0) ? BigInt(0) : value
   return `${safe / BigInt(100)}.${String(safe % BigInt(100)).padStart(2, '0')}`
 }
-async function calculate(db: DB, month: string): Promise<PayrollDraft> {
-  const [employees, terms, shifts, attendance, holidays, adjustments, advances, recoveries] = await Promise.all([
-    db.select().from(hrEmployees),
-    db.select().from(hrEmploymentTerms),
-    db.select().from(hrShifts),
-    db.select().from(hrAttendance),
-    db.select().from(hrHolidays),
-    db.select().from(hrAdjustments),
-    db.select().from(hrSalaryAdvances),
-    db
-      .select({ advanceId: hrAdvanceRecoveries.advanceId, amount: hrAdvanceRecoveries.amount })
-      .from(hrAdvanceRecoveries)
-      .innerJoin(hrPayrollVersions, eq(hrAdvanceRecoveries.versionId, hrPayrollVersions.id))
-      .where(and(eq(hrPayrollVersions.status, 'finalized'), lt(hrPayrollVersions.month, month))),
-  ])
-  return calculateMonthlyPayroll({
+export async function calculate(db: DB, month: string, employeeId?: string): Promise<PayrollDraft> {
+  const [employees, terms, shifts, attendance, holidays, adjustments, advances, recoveries, disbursements, finalized] =
+    await Promise.all([
+      db
+        .select()
+        .from(hrEmployees)
+        .where(employeeId ? eq(hrEmployees.id, employeeId) : undefined),
+      db
+        .select()
+        .from(hrEmploymentTerms)
+        .where(employeeId ? eq(hrEmploymentTerms.employeeId, employeeId) : undefined),
+      db
+        .select()
+        .from(hrShifts)
+        .where(employeeId ? eq(hrShifts.employeeId, employeeId) : undefined),
+      db
+        .select()
+        .from(hrAttendance)
+        .where(employeeId ? eq(hrAttendance.employeeId, employeeId) : undefined),
+      db.select().from(hrHolidays),
+      db
+        .select()
+        .from(hrAdjustments)
+        .where(employeeId ? eq(hrAdjustments.employeeId, employeeId) : undefined),
+      db
+        .select()
+        .from(hrSalaryAdvances)
+        .where(employeeId ? eq(hrSalaryAdvances.employeeId, employeeId) : undefined),
+      db
+        .select({ advanceId: hrAdvanceRecoveries.advanceId, amount: hrAdvanceRecoveries.amount })
+        .from(hrAdvanceRecoveries)
+        .innerJoin(hrPayrollVersions, eq(hrAdvanceRecoveries.versionId, hrPayrollVersions.id))
+        .innerJoin(hrSalaryAdvances, eq(hrAdvanceRecoveries.advanceId, hrSalaryAdvances.id))
+        .where(
+          and(
+            eq(hrPayrollVersions.status, 'finalized'),
+            lt(hrPayrollVersions.month, month),
+            employeeId ? eq(hrSalaryAdvances.employeeId, employeeId) : undefined,
+          ),
+        ),
+      db
+        .select()
+        .from(hrPayrollDisbursements)
+        .where(
+          and(
+            lt(hrPayrollDisbursements.month, addMonths(`${month}-01`, 1).slice(0, 7)),
+            employeeId ? eq(hrPayrollDisbursements.employeeId, employeeId) : undefined,
+          ),
+        ),
+      db
+        .select({
+          month: hrPayrollVersions.month,
+          snapshot: employeeId
+            ? sql<PayrollDraft>`jsonb_build_object('employees', coalesce((select jsonb_agg(item) from jsonb_array_elements(${hrPayrollVersions.snapshot}->'employees') item where item->>'employeeId' = ${employeeId}), '[]'::jsonb))`
+            : hrPayrollVersions.snapshot,
+        })
+        .from(hrPayrollVersions)
+        .where(
+          and(
+            eq(hrPayrollVersions.status, 'finalized'),
+            lt(hrPayrollVersions.month, addMonths(`${month}-01`, 1).slice(0, 7)),
+          ),
+        ),
+    ])
+  const finalizedEmployees = new Set(
+    finalized.flatMap((row) =>
+      ((row.snapshot as PayrollDraft).employees ?? []).map((employee) => `${row.month}:${employee.employeeId}`),
+    ),
+  )
+  const priorDisbursementRecoveries = disbursements
+    .filter((row) => row.month < month && !finalizedEmployees.has(`${row.month}:${row.employeeId}`))
+    .flatMap((row) => row.recoveries)
+  const draft = calculateMonthlyPayroll({
     month,
     employees,
     terms,
@@ -67,10 +126,55 @@ async function calculate(db: DB, month: string): Promise<PayrollDraft> {
       ...a,
       remaining: fromCents(
         cents(a.amount) -
-          recoveries.filter((r) => r.advanceId === a.id).reduce((sum, r) => sum + cents(r.amount), BigInt(0)),
+          recoveries.filter((r) => r.advanceId === a.id).reduce((sum, r) => sum + cents(r.amount), BigInt(0)) -
+          priorDisbursementRecoveries
+            .filter((r) => r.advanceId === a.id)
+            .reduce((sum, r) => sum + cents(String(r.amount)), BigInt(0)),
       ),
     })),
   })
+  const legacy = finalized.find((row) => row.month === month)?.snapshot as PayrollDraft | undefined
+  const expenses = await db.select({
+    id: shortTermCashTransactions.id,
+    employeeId: hrEmployees.id,
+    amount: shortTermCashTransactions.amount,
+    day: shortTermCashTransactions.occurredOn,
+    note: shortTermCashTransactions.note,
+  }).from(shortTermCashTransactions)
+    .leftJoin(hrPayrollDisbursements, eq(shortTermCashTransactions.payrollDisbursementId, hrPayrollDisbursements.id))
+    .innerJoin(hrEmployees, or(
+      eq(hrPayrollDisbursements.employeeId, hrEmployees.id),
+      and(isNull(shortTermCashTransactions.payrollDisbursementId), eq(shortTermCashTransactions.advancedByUserId, hrEmployees.userProfileId)),
+    ))
+    .where(and(
+      eq(shortTermCashTransactions.kind, 'staff_advance'),
+      eq(shortTermCashTransactions.isDemo, false),
+      lt(shortTermCashTransactions.occurredOn, addMonths(`${month}-01`, 1)),
+      or(and(isNull(shortTermCashTransactions.payrollDisbursementId), isNull(shortTermCashTransactions.reimbursedAt)), eq(hrPayrollDisbursements.month, month)),
+      employeeId ? eq(hrEmployees.id, employeeId) : undefined,
+    ))
+  for (const employee of draft.employees) {
+    for (const expense of expenses.filter((item) => item.employeeId === employee.employeeId)) {
+      employee.lines.push({ kind: 'staff_reimbursement', amount: expense.amount, description: `Hoàn chi hộ ${expense.day}${expense.note ? ` · ${expense.note}` : ''}`, sourceId: expense.id })
+    }
+    employee.payable = employee.lines.reduce((sum, line) => sum + line.amount, 0)
+    const legacyEmployee = legacy?.employees.find((item) => item.employeeId === employee.employeeId)
+    const saved = disbursements.find((row) => row.month === month && row.employeeId === employee.employeeId)
+    const fixed = legacyEmployee?.advanceRecoveries ?? saved?.recoveries
+    if (!fixed) continue
+    employee.lines = employee.lines.filter((line) => line.kind !== 'advance')
+    for (const recovery of fixed)
+      employee.lines.push({
+        kind: 'advance',
+        amount: -recovery.amount,
+        description: 'Ứng lương',
+        sourceId: recovery.advanceId,
+      })
+    employee.advanceRecoveries = fixed
+    employee.payable = employee.lines.reduce((sum, line) => sum + line.amount, 0)
+  }
+  draft.total = draft.employees.reduce((sum, item) => sum + item.payable, 0)
+  return draft
 }
 export async function getPayrollMonth(
   db: DB,
@@ -79,35 +183,19 @@ export async function getPayrollMonth(
 ): Promise<PayrollDraft | FinalizedPayroll> {
   assertCanView(ctx, 'hr_payroll')
   validMonth(month)
-  const [finalized] = await db
-    .select()
-    .from(hrPayrollVersions)
-    .where(and(eq(hrPayrollVersions.month, month), eq(hrPayrollVersions.status, 'finalized')))
-  if (finalized)
-    return {
-      month,
-      version: finalized.version,
-      status: 'finalized',
-      snapshot: finalized.snapshot as PayrollDraft,
-      finalizedAt: finalized.finalizedAt,
-    }
   return calculate(db, month)
 }
-/** Chỉ công bố dòng lương của người đăng nhập trong kỳ còn hiệu lực. */
-export async function getMyFinalizedPayroll(db: DB, ctx: AccessContext, month: string) {
+/** Chỉ trả lương hiện tại của nhân viên liên kết với phiên đăng nhập. */
+export async function getMyPayroll(db: DB, ctx: AccessContext, month: string) {
   validMonth(month)
   const employeeId = await getMyEmployeeId(db, ctx)
   if (!employeeId) return null
-  const [row] = await db
-    .select({ snapshot: hrPayrollVersions.snapshot })
-    .from(hrPayrollVersions)
-    .where(and(eq(hrPayrollVersions.month, month), eq(hrPayrollVersions.status, 'finalized')))
-    .limit(1)
-  if (!row) return null
-  const employee = (row.snapshot as PayrollDraft).employees.find((item) => item.employeeId === employeeId)
+  const employee = (await calculate(db, month, employeeId)).employees.find((item) => item.employeeId === employeeId)
   if (!employee) return null
   return { month, gross: employee.gross, payable: employee.payable, lines: employee.lines }
 }
+/** Tương thích với mã gọi cũ; hiện không còn yêu cầu chốt kỳ. */
+export const getMyFinalizedPayroll = getMyPayroll
 export async function listPayrollVersions(db: DB, ctx: AccessContext, month: string) {
   assertCanView(ctx, 'hr_payroll')
   validMonth(month)

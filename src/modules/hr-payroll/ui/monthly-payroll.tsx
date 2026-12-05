@@ -1,12 +1,11 @@
 'use client'
-import { useState, useTransition } from 'react'
-import { useRouter } from 'next/navigation'
-import { Eye } from 'lucide-react'
+import { useState } from 'react'
+import { Eye, ImageDown } from 'lucide-react'
 import { toast } from 'sonner'
-import { ConfirmDialog } from '@/components/confirm-dialog'
 import { DepartmentHeading } from '@/components/department-heading'
 import { FormDialog } from '@/components/form-dialog'
 import { EmptyState } from '@/components/list/empty-state'
+import { useTableFilter } from '@/components/list/table-filter'
 import { MonthSwitcher } from '@/components/list/month-switcher'
 import { PageHeader } from '@/components/list/page-header'
 import { SummaryStrip } from '@/components/list/summary-strip'
@@ -17,13 +16,13 @@ import { EMPLOYEE_GROUPS } from '@/domain/hr-labels'
 import { formatVND } from '@/domain/money'
 import { cn } from '@/lib/utils'
 import type { EmployeeOption } from '@/modules/hr'
-import { finalizePayrollAction } from '../actions'
 import type { EditableAdjustment } from '../domain/adjustment-edit'
 import { payrollColumnOf, toPayrollColumns, type PayrollColumns } from '../domain/payroll-columns'
 import type { FinalizedPayroll, PayrollDraft } from '../index'
-import { AdjustmentDialog, ReopenDialog, type AdjustmentKind, type ViolationRule } from './adjustment-dialog'
+import { AdjustmentDialog, type AdjustmentKind, type ViolationRule } from './adjustment-dialog'
 import { PayrollRowDetail, signedMoney } from './payroll-row-detail'
 import { PayrollSourceCell } from './payroll-source-cell'
+import { createPayrollImage } from './export-payroll-image'
 
 const COLUMNS = [
   ['work', 'Lương công'],
@@ -32,10 +31,12 @@ const COLUMNS = [
   ['bonus', 'Thưởng'],
   ['adjustment', 'Điều chỉnh'],
   ['deduction', 'Trừ'],
+  ['insurance', 'BHXH'],
   ['advance', 'Ứng'],
+  ['reimbursement', 'Hoàn chi hộ'],
 ] as const
 const GRID =
-  'grid grid-cols-6 items-center gap-x-3 px-4 py-2.5 xl:grid-cols-[minmax(12rem,1.6fr)_repeat(8,minmax(0,1fr))_2rem]'
+  'grid grid-cols-6 items-center gap-x-3 px-4 py-2.5 xl:min-w-[1300px] xl:grid-cols-[minmax(12rem,1.6fr)_repeat(10,minmax(0,1fr))_4rem]'
 const AMOUNT = 'text-right tabular-nums'
 
 /** Điện thoại: tên, còn trả, nút ở dòng trên; các khoản nằm các dòng dưới. */
@@ -56,7 +57,7 @@ function Row({
 }) {
   return (
     <div role="row" className={cn(GRID, className)}>
-      <div role="cell" className="col-span-3 truncate xl:col-span-1">
+      <div role="cell" className="col-span-2 truncate xl:col-span-1">
         {name}
       </div>
       {COLUMNS.map(([key, label]) => (
@@ -72,7 +73,7 @@ function Row({
       <div role="cell" className={cn(AMOUNT, 'order-1 col-span-2 font-semibold xl:order-none xl:col-span-1')}>
         {signedMoney(payable)}
       </div>
-      <div role="cell" className="order-1 flex justify-end xl:order-none">
+      <div role="cell" className="order-1 col-span-2 flex justify-end xl:order-none xl:col-span-1">
         {action}
       </div>
     </div>
@@ -107,28 +108,26 @@ export function MonthlyPayroll({
   const finalized = 'status' in payroll,
     draft = finalized ? payroll.snapshot : payroll
   const [open, setOpen] = useState<string | null>(null)
+  const [imagePreview, setImagePreview] = useState<{ src: string; employeeId: string; fullName: string } | null>(null)
   const [adjustment, setAdjustment] = useState<{ kind?: AdjustmentKind; employeeId?: string } | null>(null)
-  const [reopening, setReopening] = useState(false)
   const [editing, setEditing] = useState<EditableAdjustment | null>(null)
-  const [confirming, setConfirming] = useState(false)
-  const [error, setError] = useState('')
-  const [pending, transition] = useTransition()
-  const router = useRouter()
-  const finalize = () =>
-    transition(async () => {
-      const result = await finalizePayrollAction(month)
-      if (!result.ok) {
-        setError(result.error)
-        return
-      }
-      setError('')
-      toast.success('Đã chốt kỳ')
-      router.refresh()
-    })
 
-  const rows = draft.employees.map((employee) => ({ employee, columns: toPayrollColumns(employee.lines) }))
-  const totals = toPayrollColumns(draft.employees.flatMap((employee) => employee.lines))
   const groupOf = (id: string) => employees.find((e) => e.id === id)?.group
+  const { filtered, controls, active } = useTableFilter(draft.employees, [
+    { id: 'employee', label: 'Nhân viên', value: (employee) => employee.fullName },
+    {
+      id: 'group',
+      label: 'Bộ phận',
+      value: (employee) => EMPLOYEE_GROUPS.find((g) => g.value === groupOf(employee.employeeId))?.label,
+    },
+    { id: 'payable', label: 'Còn trả', type: 'number', value: (employee) => employee.payable },
+  ])
+  const rows = filtered.map((employee) => ({ employee, columns: toPayrollColumns(employee.lines) }))
+  const filteredTotal = filtered.reduce((sum, employee) => sum + employee.payable, 0)
+  const totals = toPayrollColumns(filtered.flatMap((employee) => employee.lines))
+  const filteredMissing = filtered.flatMap((employee) =>
+    employee.missing.map((reason) => `${employee.fullName}: ${reason}`),
+  )
   const sections = [
     ...EMPLOYEE_GROUPS,
     // Bản chụp kỳ đã chốt có thể còn người không còn trong danh sách; không được để rơi khỏi bảng.
@@ -177,43 +176,24 @@ export function MonthlyPayroll({
 
   return (
     <div className="space-y-4">
-      <PageHeader
-        title="Bảng lương"
-        action={
-          canEdit ? (
-            <>
-              <Button variant="outline" disabled={employees.length === 0} onClick={() => setAdjustment({})}>
-                Ghi khoản khác
-              </Button>
-              {finalized ? (
-                <Button variant="outline" onClick={() => setReopening(true)}>
-                  Mở lại kỳ
-                </Button>
-              ) : (
-                <Button
-                  disabled={pending || draft.missing.length > 0 || draft.employees.length === 0}
-                  onClick={() => setConfirming(true)}
-                >
-                  Chốt kỳ
-                </Button>
-              )}
-            </>
-          ) : undefined
-        }
-      />
+      <PageHeader title="Bảng lương" />
       <SummaryStrip
         items={[
-          { label: 'Còn phải trả', value: formatVND(draft.total), unit: '₫' },
-          { label: 'Nhân viên', value: String(draft.employees.length), unit: 'người' },
-          { label: 'Ứng thu hồi', value: formatVND(Math.abs(totals.advance)), unit: '₫' },
-          { label: 'Thiếu dữ liệu', value: String(draft.missing.length), unit: 'mục' },
+          { label: 'Còn phải trả', value: formatVND(filteredTotal), unit: '₫' },
+          { label: 'Nhân viên', value: String(filtered.length), unit: 'người' },
+          { label: 'Ứng lương', value: formatVND(Math.abs(totals.advance)), unit: '₫' },
+          {
+            label: 'Thiếu dữ liệu',
+            value: String(filtered.reduce((sum, item) => sum + item.missing.length, 0)),
+            unit: 'mục',
+          },
         ]}
       />
-      {draft.missing.length > 0 && (
+      {filteredMissing.length > 0 && (
         <div className="rounded-2xl border border-destructive p-3 text-sm">
-          <strong>Chưa thể chốt</strong>
+          <strong>Cần bổ sung dữ liệu</strong>
           <ul className="list-disc pl-5">
-            {draft.missing.map((item, i) => (
+            {filteredMissing.map((item, i) => (
               <li key={i}>{item}</li>
             ))}
           </ul>
@@ -221,19 +201,12 @@ export function MonthlyPayroll({
       )}
       <div className="flex flex-wrap items-center gap-3">
         <MonthSwitcher month={month} basePath="/hr/payroll" />
-        <span className="rounded-full border border-border/80 bg-muted px-3 py-1 text-xs font-medium">
-          {finalized ? `Đã chốt · phiên bản ${payroll.version}` : 'Bản nháp'}
-        </span>
+        {controls}
       </div>
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      )}
       {rows.length === 0 ? (
-        <EmptyState title="Chưa có nhân viên để tính lương" />
+        <EmptyState title={active ? 'Không có kết quả phù hợp bộ lọc' : 'Chưa có nhân viên để tính lương'} />
       ) : (
-        <div role="table" className="overflow-hidden rounded-2xl border border-border/80 bg-card text-sm">
+        <div role="table" className="overflow-x-auto rounded-2xl border border-border/80 bg-card text-sm">
           <div role="row" className={cn(GRID, 'hidden text-[13px] text-muted-foreground xl:grid')}>
             <div role="columnheader">Nhân viên</div>
             {[...COLUMNS.map(([, label]) => label), 'Còn trả'].map((label) => (
@@ -244,7 +217,7 @@ export function MonthlyPayroll({
             <div role="columnheader" aria-label="Thao tác" />
           </div>
           {sections.map((section) => (
-            <div key={section.value} role="rowgroup" aria-label={section.label}>
+            <div key={section.value} role="rowgroup" aria-label={section.label} className="xl:min-w-[1300px]">
               <div role="row" className="border-t border-border bg-muted px-4 py-2">
                 <div role="cell">
                   <DepartmentHeading group={section.value} label={section.label} count={section.members.length} />
@@ -284,22 +257,43 @@ export function MonthlyPayroll({
                       </span>
                     }
                     action={
-                      canEdit && !finalized ? (
-                        <RowEditButton
-                          label={`Sửa lương ${employee.fullName}`}
-                          onClick={() => setOpen(employee.employeeId)}
-                        />
-                      ) : (
+                      <div className="flex items-center">
                         <Button
                           variant="ghost"
                           size="icon-sm"
-                          aria-label={`Xem lương ${employee.fullName}`}
-                          title="Xem"
-                          onClick={() => setOpen(employee.employeeId)}
+                          aria-label={`Xem trước ảnh lương ${employee.fullName}`}
+                          title="Xem trước và xuất ảnh"
+                          onClick={() => {
+                            try {
+                              setImagePreview({
+                                src: createPayrollImage(employee, month),
+                                employeeId: employee.employeeId,
+                                fullName: employee.fullName,
+                              })
+                            } catch {
+                              toast.error('Không thể xuất ảnh phiếu lương')
+                            }
+                          }}
                         >
-                          <Eye className="size-4" />
+                          <ImageDown className="size-4" />
                         </Button>
-                      )
+                        {canEdit && !finalized ? (
+                          <RowEditButton
+                            label={`Sửa lương ${employee.fullName}`}
+                            onClick={() => setOpen(employee.employeeId)}
+                          />
+                        ) : (
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={`Xem lương ${employee.fullName}`}
+                            title="Xem"
+                            onClick={() => setOpen(employee.employeeId)}
+                          >
+                            <Eye className="size-4" />
+                          </Button>
+                        )}
+                      </div>
                     }
                   />
                 </div>
@@ -316,7 +310,7 @@ export function MonthlyPayroll({
             className="border-t border-border bg-muted/50 font-medium"
             name="Tổng cộng"
             columns={totals}
-            payable={draft.total}
+            payable={filteredTotal}
           />
         </div>
       )}
@@ -349,29 +343,19 @@ export function MonthlyPayroll({
           })}
         </details>
       )}
-      <ConfirmDialog
-        open={confirming}
-        onOpenChange={setConfirming}
-        title={`Chốt kỳ lương tháng ${number}/${year}?`}
-        description="Số liệu của kỳ được giữ nguyên cho tới khi mở lại."
-        confirmLabel="Chốt kỳ"
-        onConfirm={finalize}
-      />
       {detail ? (
         <FormDialog
           open
           title={`${detail.employee.fullName} · tháng ${number}/${year}`}
           onOpenChange={(value) => {
-            if (!value) setOpen(null)
+            if (!value) {
+              setOpen(null)
+            }
           }}
         >
           <PayrollRowDetail
-            month={month}
             employee={detail.employee}
-            advances={advances}
             violations={violations}
-            canViewEmployee={canViewEmployees}
-            canViewAttendance={canViewAttendance}
             canRecordViolation={rules.some((rule) => rule.active)}
             adjustments={canEdit && !finalized ? adjustments : []}
             onEdit={setEditing}
@@ -382,7 +366,31 @@ export function MonthlyPayroll({
       ) : (
         forms
       )}
-      {reopening && <ReopenDialog month={month} onClose={() => setReopening(false)} />}
+      {imagePreview && (
+        <FormDialog
+          open
+          title="Xem trước phiếu lương"
+          onOpenChange={(value) => {
+            if (!value) setImagePreview(null)
+          }}
+        >
+          <div className="space-y-3">
+            {/* eslint-disable-next-line @next/next/no-img-element -- ảnh tạo cục bộ từ canvas */}
+            <img
+              src={imagePreview.src}
+              alt={`Phiếu lương ${imagePreview.fullName}`}
+              className="w-full rounded-md border"
+            />
+            <a
+              href={imagePreview.src}
+              download={`phieu-luong-${month}-${imagePreview.employeeId}.png`}
+              className="inline-flex h-9 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground"
+            >
+              Tải ảnh PNG
+            </a>
+          </div>
+        </FormDialog>
+      )}
     </div>
   )
 }

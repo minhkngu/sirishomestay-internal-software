@@ -1,5 +1,5 @@
 {
-  "id": "abfbd4dc-2001-4523-a992-12f6166884ab",
+  "id": "d630d0e6-a08d-4134-98b0-b6bf64b239fa",
   "prevId": "8eaa8592-94ca-4034-9748-e07af403e610",
   "version": "7",
   "dialect": "postgresql",
@@ -415,7 +415,7 @@
           "value": "\"asset_categories\".\"group\" in ('asset','stock')"
         }
       },
-      "isRLSEnabled": false
+      "isRLSEnabled": true
     },
     "public.asset_models": {
       "name": "asset_models",
@@ -517,7 +517,7 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
-      "isRLSEnabled": false
+      "isRLSEnabled": true
     },
     "public.asset_moves": {
       "name": "asset_moves",
@@ -3869,6 +3869,25 @@
           "primaryKey": false,
           "notNull": false
         },
+        "fixed_allowances": {
+          "name": "fixed_allowances",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "social_insurance": {
+          "name": "social_insurance",
+          "type": "numeric(16, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "insurance_salary": {
+          "name": "insurance_salary",
+          "type": "numeric(16, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
         "allowance_note": {
           "name": "allowance_note",
           "type": "text",
@@ -4002,6 +4021,259 @@
         "hr_payroll_coordinator_singleton_check": {
           "name": "hr_payroll_coordinator_singleton_check",
           "value": "\"hr_payroll_coordinator\".\"id\" = 1"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.hr_payroll_disbursement_events": {
+      "name": "hr_payroll_disbursement_events",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "disbursement_id": {
+          "name": "disbursement_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "paid_amount": {
+          "name": "paid_amount",
+          "type": "numeric(16, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "retained_amount": {
+          "name": "retained_amount",
+          "type": "numeric(16, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "hr_disbursement_events_idx": {
+          "name": "hr_disbursement_events_idx",
+          "columns": [
+            {
+              "expression": "disbursement_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "hr_payroll_disbursement_events_disbursement_id_hr_payroll_disbursements_id_fk": {
+          "name": "hr_payroll_disbursement_events_disbursement_id_hr_payroll_disbursements_id_fk",
+          "tableFrom": "hr_payroll_disbursement_events",
+          "tableTo": "hr_payroll_disbursements",
+          "columnsFrom": [
+            "disbursement_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "hr_payroll_disbursement_events_created_by_user_profiles_id_fk": {
+          "name": "hr_payroll_disbursement_events_created_by_user_profiles_id_fk",
+          "tableFrom": "hr_payroll_disbursement_events",
+          "tableTo": "user_profiles",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "public.hr_payroll_disbursements": {
+      "name": "hr_payroll_disbursements",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "employee_id": {
+          "name": "employee_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "month": {
+          "name": "month",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "payroll_amount": {
+          "name": "payroll_amount",
+          "type": "numeric(16, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "payroll_snapshot": {
+          "name": "payroll_snapshot",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "paid_amount": {
+          "name": "paid_amount",
+          "type": "numeric(16, 2)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'0'"
+        },
+        "retained_amount": {
+          "name": "retained_amount",
+          "type": "numeric(16, 2)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'0'"
+        },
+        "recoveries": {
+          "name": "recoveries",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "hr_disbursement_employee_month_unique": {
+          "name": "hr_disbursement_employee_month_unique",
+          "columns": [
+            {
+              "expression": "employee_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "month",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "hr_disbursement_month_employee_idx": {
+          "name": "hr_disbursement_month_employee_idx",
+          "columns": [
+            {
+              "expression": "month",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "employee_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "hr_payroll_disbursements_employee_id_hr_employees_id_fk": {
+          "name": "hr_payroll_disbursements_employee_id_hr_employees_id_fk",
+          "tableFrom": "hr_payroll_disbursements",
+          "tableTo": "hr_employees",
+          "columnsFrom": [
+            "employee_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "hr_disbursement_month_check": {
+          "name": "hr_disbursement_month_check",
+          "value": "\"hr_payroll_disbursements\".\"month\" ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'"
+        },
+        "hr_disbursement_amount_check": {
+          "name": "hr_disbursement_amount_check",
+          "value": "\"hr_payroll_disbursements\".\"paid_amount\" >= 0 and \"hr_payroll_disbursements\".\"retained_amount\" >= 0"
         }
       },
       "isRLSEnabled": true
@@ -6096,7 +6368,7 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
-      "isRLSEnabled": false
+      "isRLSEnabled": true
     },
     "public.purchases": {
       "name": "purchases",
@@ -6290,7 +6562,7 @@
           "value": "\"purchases\".\"tracking_group\" in ('asset','stock')"
         }
       },
-      "isRLSEnabled": false
+      "isRLSEnabled": true
     },
     "public.app_settings": {
       "name": "app_settings",
@@ -6719,6 +6991,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "payroll_disbursement_id": {
+          "name": "payroll_disbursement_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "reimbursed_at": {
           "name": "reimbursed_at",
           "type": "timestamp with time zone",
@@ -6939,6 +7217,21 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "short_term_cash_tx_payroll_disbursement_idx": {
+          "name": "short_term_cash_tx_payroll_disbursement_idx",
+          "columns": [
+            {
+              "expression": "payroll_disbursement_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -7005,6 +7298,19 @@
             "id"
           ],
           "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "short_term_cash_transactions_payroll_disbursement_id_hr_payroll_disbursements_id_fk": {
+          "name": "short_term_cash_transactions_payroll_disbursement_id_hr_payroll_disbursements_id_fk",
+          "tableFrom": "short_term_cash_transactions",
+          "tableTo": "hr_payroll_disbursements",
+          "columnsFrom": [
+            "payroll_disbursement_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
           "onUpdate": "no action"
         },
         "short_term_cash_transactions_reimbursed_by_user_profiles_id_fk": {

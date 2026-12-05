@@ -7,6 +7,7 @@ import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Input } from '@/components/ui/input'
 import { FacilityFilter } from '@/components/list/facility-filter'
 import { RoomFilter, type RoomFilterRoom } from '@/components/list/room-filter'
+import { useTableFilter } from '@/components/list/table-filter'
 import { ParamChips } from '@/components/list/param-chips'
 import {
   matchesPlace,
@@ -58,7 +59,7 @@ export function IncidentList({
     .replace(/đ/gi, 'd')
     .toLowerCase()
     .trim()
-  const shown = useMemo(
+  const scoped = useMemo(
     () =>
       items.filter(
         (i) =>
@@ -77,6 +78,11 @@ export function IncidentList({
       ),
     [items, mine, userId, selected, selectedRooms, prio, status, scope, text],
   )
+  const { filtered: shown, controls } = useTableFilter(scoped, [
+    { id: 'title', label: 'Sự cố', value: (item) => item.title },
+    { id: 'place', label: 'Vị trí', value: (item) => item.place },
+    { id: 'asset', label: 'Tài sản', value: (item) => item.assetLabel },
+  ])
   const stats = useMemo(() => {
     let newCount = 0
     let inProgressCount = 0
@@ -132,6 +138,7 @@ export function IncidentList({
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
+        {controls}
         <FacilityFilter rooms={rooms} facilities={facilities} />
         <RoomFilter rooms={rooms} facilities={facilities} />
         <OptionSelect

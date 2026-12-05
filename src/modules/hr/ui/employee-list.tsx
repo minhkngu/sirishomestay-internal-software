@@ -2,6 +2,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
+import { useTableFilter } from '@/components/list/table-filter'
 import { DeleteButton } from '@/components/delete-button'
 import { DepartmentHeading } from '@/components/department-heading'
 import { RowActions, RowEditButton } from '@/components/row-actions'
@@ -27,23 +28,40 @@ export function EmployeeList({
 }) {
   const [adding, setAdding] = useState(false)
   const router = useRouter()
+  const { filtered, controls, active } = useTableFilter(employees, [
+    { id: 'name', label: 'Họ tên', value: (row) => row.fullName },
+    { id: 'group', label: 'Bộ phận', value: (row) => EMPLOYEE_GROUPS.find((g) => g.value === row.group)?.label },
+    { id: 'start', label: 'Ngày vào làm', type: 'date', value: (row) => row.startDate },
+    { id: 'end', label: 'Ngày nghỉ việc', type: 'date', value: (row) => row.endDate },
+    { id: 'bank', label: 'Ngân hàng', value: (row) => row.bankName },
+    {
+      id: 'salary',
+      label: 'Lương cơ bản',
+      type: 'number',
+      value: (row) => salaries[row.id]?.monthlySalary ?? salaries[row.id]?.hourlyRate,
+    },
+  ])
   const sections = EMPLOYEE_GROUPS.map((group) => ({
     ...group,
-    members: employees.filter((employee) => employee.group === group.value),
+    members: filtered.filter((employee) => employee.group === group.value),
   })).filter((section) => section.members.length > 0)
   return (
     <div className="space-y-4">
       {canEdit && <Button onClick={() => setAdding(true)}>Thêm nhân viên</Button>}
-      <div className="overflow-x-auto rounded-xl border">
+      <div>{controls}</div>
+      {active && filtered.length === 0 && (
+        <p className="text-sm text-muted-foreground">Không có nhân viên phù hợp bộ lọc.</p>
+      )}
+      <div className="overflow-x-auto rounded-xl border bg-card">
         <table className="w-full text-left text-sm whitespace-nowrap">
           <thead>
             <tr className="border-b text-[13px] text-muted-foreground [&>th]:font-medium">
               <th className="p-3 pl-7.5">Họ tên</th>
-              <th className="p-3 text-right">Lương cơ bản</th>
-              <th className="p-3 text-right">Tăng ca/giờ</th>
-              <th className="p-3 text-right">Phụ cấp</th>
               <th className="p-3">Ngày vào làm</th>
-              <th className="p-3">Tài khoản ngân hàng</th>
+              <th className="p-3 text-right">Lương cơ bản</th>
+              <th className="p-3 text-right">Đơn giá tăng ca</th>
+              <th className="p-3 text-right">Phụ cấp</th>
+              <th className="p-3">Ngân hàng</th>
               {canEdit && <th className="p-3" aria-label="Thao tác" />}
             </tr>
           </thead>
@@ -57,7 +75,7 @@ export function EmployeeList({
               {section.members.map((employee) => {
                 const salary = salaries[employee.id]
                 return (
-                  <tr key={employee.id} className="border-b">
+                  <tr key={employee.id} className="border-b last:border-0 hover:bg-muted/40">
                     <td className="p-3 pl-7.5">
                       <Link
                         className="font-medium underline-offset-2 hover:text-primary hover:underline"
@@ -66,6 +84,14 @@ export function EmployeeList({
                       >
                         {employee.fullName}
                       </Link>
+                    </td>
+                    <td className="p-3">
+                      {formatDateVN(employee.startDate)}
+                      {employee.endDate && (
+                        <span className="block text-xs text-muted-foreground">
+                          Nghỉ {formatDateVN(employee.endDate)}
+                        </span>
+                      )}
                     </td>
                     <td className="p-3 text-right font-semibold">
                       {salary?.hourlyRate
@@ -87,14 +113,6 @@ export function EmployeeList({
                       {salary?.fixedAllowance && salary.allowanceNote && (
                         <span className="block max-w-48 text-xs whitespace-normal text-muted-foreground">
                           {salary.allowanceNote}
-                        </span>
-                      )}
-                    </td>
-                    <td className="p-3">
-                      {formatDateVN(employee.startDate)}
-                      {employee.endDate && (
-                        <span className="block text-xs text-muted-foreground">
-                          Nghỉ {formatDateVN(employee.endDate)}
                         </span>
                       )}
                     </td>
