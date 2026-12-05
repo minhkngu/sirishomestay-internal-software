@@ -100,6 +100,8 @@ export const hrEmploymentTerms = pgTable(
     fixedAllowances: jsonb('fixed_allowances').$type<{ name: string; amount: string }[]>().notNull().default([]),
     socialInsurance: numeric('social_insurance', { precision: 16, scale: 2 }),
     insuranceSalary: numeric('insurance_salary', { precision: 16, scale: 2 }),
+    /** Tỷ lệ BHXH người lao động đóng trên lương căn cứ (%). */
+    socialInsuranceRate: numeric('social_insurance_rate', { precision: 5, scale: 2 }).notNull().default('8'),
     /** Diễn giải phụ cấp cố định (xăng xe, ăn trưa…). */
     allowanceNote: text('allowance_note').notNull().default(''),
     weeklySchedule: jsonb('weekly_schedule').$type<WeeklySchedule>(),
@@ -109,6 +111,7 @@ export const hrEmploymentTerms = pgTable(
   },
   (t) => [
     uniqueIndex('hr_terms_employee_effective_unique').on(t.employeeId, t.effectiveDate),
+    check('hr_terms_insurance_rate_check', sql`${t.socialInsuranceRate} between 0 and 100`),
     check('hr_terms_days_off_check', sql`${t.monthlyDaysOff} is null or ${t.monthlyDaysOff} between 0 and 27`),
   ],
 ).enableRLS()

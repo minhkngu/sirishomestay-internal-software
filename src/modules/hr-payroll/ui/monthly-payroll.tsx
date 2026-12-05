@@ -36,27 +36,28 @@ const COLUMNS = [
   ['reimbursement', 'Hoàn chi hộ'],
 ] as const
 const GRID =
-  'grid grid-cols-6 items-center gap-x-3 px-4 py-2.5 xl:min-w-[1300px] xl:grid-cols-[minmax(12rem,1.6fr)_repeat(10,minmax(0,1fr))_4rem]'
+  'grid grid-cols-6 items-center gap-x-3 px-4 py-2.5 xl:min-w-[1300px] xl:grid-cols-[4rem_minmax(12rem,1.6fr)_repeat(10,minmax(0,1fr))]'
 const AMOUNT = 'text-right tabular-nums'
 
-/** Điện thoại: tên, còn trả, nút ở dòng trên; các khoản nằm các dòng dưới. */
+/** Máy tính: nút ở cột đầu. Điện thoại: tên, nút, còn trả ở dòng trên; các khoản nằm các dòng dưới. */
 function Row({
   name,
   columns,
   payable,
   action,
-  className,
   renderValue,
 }: {
   name: React.ReactNode
   columns: ReturnType<typeof toPayrollColumns>
   payable: number
   action?: React.ReactNode
-  className?: string
   renderValue?: (column: keyof PayrollColumns, label: string, text: string) => React.ReactNode
 }) {
   return (
-    <div role="row" className={cn(GRID, className)}>
+    <div role="row" className={GRID}>
+      <div role="cell" className="order-1 col-span-2 flex justify-end xl:order-none xl:justify-start xl:col-span-1">
+        {action}
+      </div>
       <div role="cell" className="col-span-2 truncate xl:col-span-1">
         {name}
       </div>
@@ -72,9 +73,6 @@ function Row({
       ))}
       <div role="cell" className={cn(AMOUNT, 'order-1 col-span-2 font-semibold xl:order-none xl:col-span-1')}>
         {signedMoney(payable)}
-      </div>
-      <div role="cell" className="order-1 col-span-2 flex justify-end xl:order-none xl:col-span-1">
-        {action}
       </div>
     </div>
   )
@@ -128,6 +126,16 @@ export function MonthlyPayroll({
   const filteredMissing = filtered.flatMap((employee) =>
     employee.missing.map((reason) => `${employee.fullName}: ${reason}`),
   )
+  // Ba ô sau cộng trừ ra đúng "Còn trả": thu nhập − khoản trừ − ứng lương.
+  const withheld = totals.deduction + totals.insurance
+  const income = filteredTotal - withheld - totals.advance
+  const parts = (keys: (keyof PayrollColumns)[]) =>
+    COLUMNS.filter(([key]) => keys.includes(key) && totals[key] !== 0)
+      .map(([key, label]) => `${label} ${formatVND(Math.abs(totals[key]))}`)
+      .join(' · ')
+  const advanceLines = filtered.flatMap((employee) =>
+    employee.lines.filter((line) => line.kind === 'advance').map(() => employee.employeeId),
+  )
   const sections = [
     ...EMPLOYEE_GROUPS,
     // Bản chụp kỳ đã chốt có thể còn người không còn trong danh sách; không được để rơi khỏi bảng.
@@ -141,7 +149,6 @@ export function MonthlyPayroll({
       return {
         ...group,
         members,
-        columns: toPayrollColumns(members.flatMap(({ employee }) => employee.lines)),
         payable: members.reduce((sum, { employee }) => sum + employee.payable, 0),
       }
     })
@@ -179,14 +186,35 @@ export function MonthlyPayroll({
       <PageHeader title="Bảng lương" />
       <SummaryStrip
         items={[
-          { label: 'Còn phải trả', value: formatVND(filteredTotal), unit: '₫' },
-          { label: 'Nhân viên', value: String(filtered.length), unit: 'người' },
-          { label: 'Ứng lương', value: formatVND(Math.abs(totals.advance)), unit: '₫' },
           {
-            label: 'Thiếu dữ liệu',
-            value: String(filtered.reduce((sum, item) => sum + item.missing.length, 0)),
-            unit: 'mục',
+            label: 'Còn trả',
+            value: formatVND(filteredTotal),
+            unit: '₫',
+            detail: `${filtered.length} nhân viên`,
           },
+          {
+            label: 'Thu nhập',
+            value: formatVND(income),
+            unit: '₫',
+            detail: parts(['work', 'allowance', 'overtime', 'bonus', 'adjustment', 'reimbursement']),
+          },
+          {
+            label: 'Khoản trừ',
+            value: formatVND(Math.abs(withheld)),
+            unit: '₫',
+            detail: parts(['deduction', 'insurance']),
+          },
+          {
+            label: 'Đã trừ ứng lương',
+            value: formatVND(Math.abs(totals.advance)),
+            unit: '₫',
+            detail: advanceLines.length
+              ? `${advanceLines.length} khoản · ${new Set(advanceLines).size} người`
+              : undefined,
+          },
+          ...(filteredMissing.length
+            ? [{ label: 'Thiếu dữ liệu', value: String(filteredMissing.length), unit: 'mục' }]
+            : []),
         ]}
       />
       {filteredMissing.length > 0 && (
@@ -208,19 +236,29 @@ export function MonthlyPayroll({
       ) : (
         <div role="table" className="overflow-x-auto rounded-2xl border border-border/80 bg-card text-sm">
           <div role="row" className={cn(GRID, 'hidden text-[13px] text-muted-foreground xl:grid')}>
+            <div role="columnheader" aria-label="Thao tác" />
             <div role="columnheader">Nhân viên</div>
-            {[...COLUMNS.map(([, label]) => label), 'Còn trả'].map((label) => (
+            {COLUMNS.map(([, label]) => (
               <div key={label} role="columnheader" className="text-right">
                 {label}
               </div>
             ))}
-            <div role="columnheader" aria-label="Thao tác" />
+            <div role="columnheader" className="text-right">
+              Còn trả
+            </div>
           </div>
           {sections.map((section) => (
             <div key={section.value} role="rowgroup" aria-label={section.label} className="xl:min-w-[1300px]">
               <div role="row" className="border-t border-border bg-muted px-4 py-2">
-                <div role="cell">
+                <div role="cell" className="flex flex-wrap items-center gap-x-4 gap-y-1">
                   <DepartmentHeading group={section.value} label={section.label} count={section.members.length} />
+                  {/* Đặt cạnh tên bộ phận để thấy ngay, không phải cuộn ngang. */}
+                  <span className="text-[13px] text-muted-foreground">
+                    Tổng chi{' '}
+                    <strong className="font-semibold text-foreground tabular-nums">
+                      {signedMoney(section.payable)} ₫
+                    </strong>
+                  </span>
                 </div>
               </div>
               {section.members.map(({ employee, columns }) => (
@@ -298,20 +336,8 @@ export function MonthlyPayroll({
                   />
                 </div>
               ))}
-              <Row
-                className="border-t border-border/60 font-medium"
-                name={`Cộng ${section.label.toLowerCase()}`}
-                columns={section.columns}
-                payable={section.payable}
-              />
             </div>
           ))}
-          <Row
-            className="border-t border-border bg-muted/50 font-medium"
-            name="Tổng cộng"
-            columns={totals}
-            payable={filteredTotal}
-          />
         </div>
       )}
       {versions.length > 0 && (
@@ -370,6 +396,7 @@ export function MonthlyPayroll({
         <FormDialog
           open
           title="Xem trước phiếu lương"
+          size="xl"
           onOpenChange={(value) => {
             if (!value) setImagePreview(null)
           }}

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { DEFAULT_SOCIAL_INSURANCE_RATE } from '@/domain/hr-insurance'
 import { MAX_MONEY } from '@/domain/money'
 const amount = z
   .string()
@@ -42,6 +43,11 @@ export const termsSchema = z.object({
   fixedAllowance: amount,
   socialInsurance: amount,
   insuranceSalary: amount,
+  socialInsuranceRate: z
+    .string()
+    .regex(/^\d{1,3}(\.\d{1,2})?$/, 'Tỷ lệ BHXH không hợp lệ')
+    .refine((value) => Number(value) <= 100, 'Tỷ lệ BHXH tối đa 100%')
+    .default(DEFAULT_SOCIAL_INSURANCE_RATE),
   fixedAllowances: z
     .array(
       z.object({
@@ -62,6 +68,8 @@ export const termsSchema = z.object({
     .default(null),
 })
 export const holidaySchema = z.object({
+  /** Ngày đang lưu của ngày lễ được sửa; bỏ trống khi thêm mới. */
+  previousDay: z.iso.date().optional(),
   day: z.iso.date(),
   name: z.string().trim().min(1),
   multiplier: z

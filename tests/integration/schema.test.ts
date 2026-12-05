@@ -122,9 +122,9 @@ describe('schema', () => {
     expect(await dbError(db.insert(assetCategories).values({ name: 'Máy lạnh', group: 'asset' }))).toMatch(
       /unique|duplicate/i,
     )
-    expect(
-      await dbError(db.insert(assetCategories).values({ name: 'Sai nhóm', group: 'other' as 'asset' })),
-    ).toMatch(/check/i)
+    expect(await dbError(db.insert(assetCategories).values({ name: 'Sai nhóm', group: 'other' as 'asset' }))).toMatch(
+      /check/i,
+    )
 
     const [p] = await db
       .insert(purchases)

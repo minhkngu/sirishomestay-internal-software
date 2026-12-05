@@ -2,11 +2,11 @@
 
 import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
-import { Plus, X } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { BankAccountFields, emptyBankAccount } from '@/components/bank-account/bank-account-fields'
 import { ConfirmDialog } from '@/components/confirm-dialog'
-import { RowActions, RowDeleteButton, RowEditButton, RowPrimaryButton } from '@/components/row-actions'
+import { RowActions, RowDeleteButton, RowEditButton, RowPrimaryButton, RowRemoveButton } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -133,7 +133,7 @@ export function FacilityQuickActions({ facility }: { facility: Facility }) {
             </div>
 
             <div className="space-y-2 border-t border-border/60 pt-3">
-              <div>
+              <div className="space-y-1.5">
                 <Label>Vị trí khu chung</Label>
                 <p className="text-xs text-muted-foreground">
                   Các vị trí ngoài phòng (VD: Tầng 1, Tầng 2, Sân thượng, Hầm xe…) để chọn khi thêm hoặc chuyển tài sản.
@@ -146,18 +146,17 @@ export function FacilityQuickActions({ facility }: { facility: Facility }) {
                     className="inline-flex items-center gap-1 rounded-full border border-border/80 bg-muted/50 py-0.5 pl-2.5 pr-1.5 text-xs font-medium text-foreground"
                   >
                     {loc}
-                    <button
-                      type="button"
-                      aria-label={`Xoá vị trí ${loc}`}
+                    <RowRemoveButton
+                      label={`Xoá vị trí ${loc}`}
                       onClick={() => setLocations((prev) => prev.filter((x) => x !== loc))}
-                      className="rounded-full p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-                    >
-                      <X className="size-3" />
-                    </button>
+                      className="rounded-full"
+                    />
                   </span>
                 ))}
                 {locations.length === 0 && (
-                  <span className="text-xs text-muted-foreground">Chưa có vị trí nào. Thêm hoặc chọn nhanh bên dưới.</span>
+                  <span className="text-xs text-muted-foreground">
+                    Chưa có vị trí nào. Thêm hoặc chọn nhanh bên dưới.
+                  </span>
                 )}
               </div>
               <div className="flex gap-2">
@@ -203,12 +202,8 @@ export function FacilityQuickActions({ facility }: { facility: Facility }) {
 
             <div className="space-y-3 border-t border-border/60 pt-3">
               <label className="flex items-center gap-2 text-sm font-medium">
-                <input
-                  type="checkbox"
-                  checked={bankEnabled}
-                  onChange={(e) => setBankEnabled(e.target.checked)}
-                />{' '}
-                Dùng tài khoản ngân hàng riêng
+                <input type="checkbox" checked={bankEnabled} onChange={(e) => setBankEnabled(e.target.checked)} /> Dùng
+                tài khoản ngân hàng riêng
               </label>
               {bankEnabled && (
                 <BankAccountFields value={bankValue} onChange={setBankValue} prefix={`facility-bank-${facility.id}`} />

@@ -33,6 +33,15 @@ function workDetail({ kind, minutes, hourlyRate, hourlyRateApproximate }: Payrol
   return [duration, rate, kind === 'holiday' && rate && 'có hệ số ngày lễ'].filter(Boolean).join(' · ')
 }
 
+/** Phần trong ngoặc cuối tên khoản (lịch chuẩn, giờ đêm…) xuống dòng phụ để tên không bị ngắt giữa chừng. */
+function splitLabel(line: PayrollLine) {
+  const label = payrollLineLabel(line)
+  const match = /^(.*?) \(([^()]*)\)$/.exec(label)
+  const name = match ? match[1] : label
+  const note = match ? match[2].charAt(0).toUpperCase() + match[2].slice(1) : ''
+  return { name, detail: [note, workDetail(line)].filter(Boolean).join(' · ') }
+}
+
 /** Ô số tiền của bảng lương: rê chuột (hoặc chạm) thấy từng khoản và liên kết sang trang sửa dữ liệu gốc. */
 export function PayrollSourceCell({
   title,
@@ -75,21 +84,24 @@ export function PayrollSourceCell({
       >
         {text}
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-72 gap-1.5 rounded-lg p-2 text-xs">
+      <PopoverContent align="end" className="w-80 gap-0 rounded-lg p-0 text-xs">
         <PopoverTitle className="sr-only">{title}</PopoverTitle>
-        <ul className="max-h-72 space-y-1.5 overflow-y-auto">
-          {lines.map((line, index) => (
-            <li key={index} className="flex justify-between gap-3">
-              <span>
-                {payrollLineLabel(line)}
-                {workDetail(line) && <span className="block text-muted-foreground">{workDetail(line)}</span>}
-              </span>
-              <span className="shrink-0 tabular-nums">{signedMoney(line.amount)}</span>
-            </li>
-          ))}
+        <ul className="max-h-72 divide-y divide-border/60 overflow-y-auto px-3">
+          {lines.map((line, index) => {
+            const { name, detail } = splitLabel(line)
+            return (
+              <li key={index} className="flex items-start justify-between gap-4 py-2">
+                <div className="min-w-0">
+                  <div className="font-medium">{name}</div>
+                  {detail && <div className="mt-0.5 text-muted-foreground">{detail}</div>}
+                </div>
+                <span className="shrink-0 font-medium tabular-nums">{signedMoney(line.amount)}</span>
+              </li>
+            )
+          })}
         </ul>
         {links.size > 0 && (
-          <div className="flex flex-wrap gap-x-3 border-t pt-1.5">
+          <div className="flex flex-wrap gap-x-4 gap-y-1 border-t bg-muted/30 px-3 py-2">
             {[...links].map(([href, link]) => (
               <Link key={href} className="text-primary underline" href={href}>
                 {SOURCE_LABELS[link.source]}

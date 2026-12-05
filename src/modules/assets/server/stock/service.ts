@@ -106,7 +106,9 @@ export async function createStockItem(db: DB, ctx: AccessContext, input: unknown
 }
 /** Sửa tên, đơn vị, loại của vật tư (không đổi cơ sở). */
 export async function updateStockItem(db: DB, ctx: AccessContext, id: string, input: unknown) {
-  const parsed = itemInput.pick({ name: true, unit: true, category: true, categoryId: true, categoryName: true }).safeParse(input)
+  const parsed = itemInput
+    .pick({ name: true, unit: true, category: true, categoryId: true, categoryName: true })
+    .safeParse(input)
   if (!parsed.success) throw new ValidationError('Thông tin vật tư chưa hợp lệ')
   const data = parsed.data
   return db.transaction(async (tx) => {

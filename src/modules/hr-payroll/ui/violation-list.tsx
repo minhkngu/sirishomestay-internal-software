@@ -69,9 +69,9 @@ export function ViolationList({
       {canEdit && !hasRules && <p className="text-sm text-muted-foreground">Chưa có quy chuẩn vi phạm đang sử dụng.</p>}
       <SummaryStrip
         items={[
-          { label: 'Số vi phạm', value: String(filtered.reduce((sum, r) => sum + r.quantity, 0)), unit: 'lượt' },
-          { label: 'Nhân viên', value: String(new Set(filtered.map((r) => r.employeeId)).size), unit: 'người' },
           { label: 'Tổng trừ', value: formatVND(filtered.reduce((sum, r) => sum + r.amount, 0)), unit: '₫' },
+          { label: 'Số lượt vi phạm', value: String(filtered.reduce((sum, r) => sum + r.quantity, 0)), unit: 'lượt' },
+          { label: 'Nhân viên', value: String(new Set(filtered.map((r) => r.employeeId)).size), unit: 'người' },
         ]}
       />
       <div className="flex flex-wrap items-center gap-2">

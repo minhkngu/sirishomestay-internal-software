@@ -6,6 +6,8 @@ export type EmployeeSalary = {
   overtimeRate: string | null
   fixedAllowance: string | null
   allowanceNote: string
+  /** Từng khoản phụ cấp; mức cũ chỉ có tổng và ghi chú nên để trống. */
+  fixedAllowances: { name: string; amount: string }[]
 }
 
 /** Mức mới nhất đã tới ngày áp dụng; chưa mức nào tới ngày thì lấy mức sắp áp dụng gần nhất. */

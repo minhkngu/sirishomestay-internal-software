@@ -14,7 +14,7 @@ export function PurchasePopup({
 }: {
   purchaseId: string
   label: string
-  facilities: { id: string; name: string }[]
+  facilities: { id: string; name: string; commonLocations?: string[] }[]
   rooms: { id: string; code: string; facilityId: string }[]
   canEdit: boolean
   canDelete: boolean

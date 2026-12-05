@@ -3,6 +3,7 @@
 import { useState, useTransition } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { commonAreaOptions, parseLocationValue } from '@/domain/location-areas'
 import { moveAssetsAction } from '../server/assets/actions'
 import type { TreeFacility } from './location-types'
 import { OptionSelect } from '@/components/option-select'
@@ -24,13 +25,15 @@ export function MoveDialog({
   const [pending, start] = useTransition()
   const [dest, setDest] = useState('')
   const [reason, setReason] = useState('')
+  const [locationNote, setLocationNote] = useState('')
   const [error, setError] = useState<string | null>(null)
 
   function submit() {
-    const [kind, id] = dest.split(':') as ['room' | 'common' | 'warehouse', string]
+    const { kind, id, area } = parseLocationValue(dest)
     setError(null)
     start(async () => {
-      const r = await moveAssetsAction(assetIds, { kind, id }, reason)
+      const to = { kind: kind as 'room' | 'common' | 'warehouse', id }
+      const r = await moveAssetsAction(assetIds, to, reason, area || locationNote)
       if (!r.ok) setError(r.error)
       else onDone()
     })
@@ -50,10 +53,18 @@ export function MoveDialog({
         options={[
           { value: '', label: '— chọn nơi đến —' },
           { value: `warehouse:${facility.id}`, label: 'Kho' },
-          { value: `common:${facility.id}`, label: 'Khu chung' },
+          ...commonAreaOptions(facility.id, facility.commonLocations),
           ...facility.rooms.map((r) => ({ value: `room:${r.id}`, label: `Phòng ${r.code}` })),
         ]}
       />
+      {dest.startsWith('common:') && (
+        <Input
+          aria-label="Vị trí chi tiết"
+          placeholder="Vị trí chi tiết (vd. Hầm xe)"
+          value={locationNote}
+          onChange={(e) => setLocationNote(e.target.value)}
+        />
+      )}
       <Input
         aria-label="Lý do"
         placeholder="Lý do (vd. lắp cho khách mới)"

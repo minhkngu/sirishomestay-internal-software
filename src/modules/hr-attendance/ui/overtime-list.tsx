@@ -69,9 +69,9 @@ export function OvertimeList({
       />
       <SummaryStrip
         items={[
-          { label: 'Số lần', value: String(filtered.length), unit: 'lần' },
-          { label: 'Nhân viên', value: String(new Set(filtered.map((r) => r.employeeId)).size), unit: 'người' },
           { label: 'Tổng giờ', value: hoursText(filtered.reduce((sum, r) => sum + overtimeHours(r), 0)), unit: 'giờ' },
+          { label: 'Số lần tăng ca', value: String(filtered.length), unit: 'lần' },
+          { label: 'Nhân viên', value: String(new Set(filtered.map((r) => r.employeeId)).size), unit: 'người' },
         ]}
       />
       <div className="flex flex-wrap items-center gap-2">
@@ -194,7 +194,7 @@ function OvertimeDialog({
       size="sm"
     >
       <div className="space-y-3">
-        <div>
+        <div className="space-y-1.5">
           <Label htmlFor="overtime-employee">Nhân viên</Label>
           <OptionSelect
             id="overtime-employee"
@@ -213,16 +213,16 @@ function OvertimeDialog({
           <DateField id="overtime-day" label="Ngày" value={day} onValueChange={setDay} />
         )}
         <div className="grid grid-cols-2 gap-3">
-          <div>
+          <div className="space-y-1.5">
             <Label htmlFor="overtime-start">Từ giờ</Label>
             <Input id="overtime-start" type="time" value={start} onChange={(e) => setStart(e.target.value)} />
           </div>
-          <div>
+          <div className="space-y-1.5">
             <Label htmlFor="overtime-end">Đến giờ</Label>
             <Input id="overtime-end" type="time" value={end} onChange={(e) => setEnd(e.target.value)} />
           </div>
         </div>
-        <div>
+        <div className="space-y-1.5">
           <Label htmlFor="overtime-note">Ghi chú</Label>
           <Input id="overtime-note" value={note} onChange={(e) => setNote(e.target.value)} />
         </div>

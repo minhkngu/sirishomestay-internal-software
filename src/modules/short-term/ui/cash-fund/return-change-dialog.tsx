@@ -19,6 +19,7 @@ import { todayVN } from '@/domain/dates'
 import { formatVND } from '@/domain/money'
 import type { ChangeReturnMethod } from '../../domain/constants'
 import { returnCashChangeAction } from '../../server/cash-fund/actions'
+import { splitStaffRef } from '../../domain/staff-ref'
 import type { CashFundStaffItem, CashTransactionItem } from '../../server/cash-fund/service'
 import type { ActiveStayForHousekeeping } from '../../server/housekeeping/service'
 
@@ -61,7 +62,8 @@ export function ReturnChangeDialog({
       const res = await returnCashChangeAction(tx.id, {
         method,
         returnedOn,
-        staffUserId: method === 'staff_advance' ? staffUserId : null,
+        staffUserId: method === 'staff_advance' ? splitStaffRef(staffUserId).userId : null,
+        staffEmployeeId: method === 'staff_advance' ? splitStaffRef(staffUserId).employeeId : null,
         guestName: method === 'guest_credit' ? (tx.guestName ?? selectedCreditStay?.guestName) : undefined,
         guestContact: method === 'guest_credit' ? selectedCreditStay?.guestContact : undefined,
       })

@@ -6,6 +6,7 @@ import {
   shortTermCashTransactions,
   shortTermGuests,
   userProfiles,
+  hrEmployees,
 } from '@/db'
 import type { DB } from '@/db/client'
 import { assertCanView, facilityScope, NotFoundError, type AccessContext } from '@/domain/access'
@@ -40,6 +41,7 @@ export type CashTransactionItem = {
   /** Chi sửa chữa: id sự cố. */
   incidentId: string | null
   advancedByUserId: string | null
+  advancedByEmployeeId: string | null
   advancedByName: string | null
   payrollDisbursementId?: string | null
   reimbursedAt: string | null
@@ -113,6 +115,7 @@ export async function listCashFundOverview(
       purchaseId: shortTermCashTransactions.purchaseId,
       incidentId: shortTermCashTransactions.incidentId,
       advancedByUserId: shortTermCashTransactions.advancedByUserId,
+      advancedByEmployeeId: shortTermCashTransactions.advancedByEmployeeId,
       payrollDisbursementId: shortTermCashTransactions.payrollDisbursementId,
       reimbursedAt: shortTermCashTransactions.reimbursedAt,
       reimbursedOn: shortTermCashTransactions.reimbursedOn,
@@ -129,6 +132,7 @@ export async function listCashFundOverview(
       changeReturnedBy: shortTermCashTransactions.changeReturnedBy,
       changeReturnMethod: shortTermCashTransactions.changeReturnMethod,
       changeReturnStaffId: shortTermCashTransactions.changeReturnStaffId,
+      changeReturnStaffEmployeeId: shortTermCashTransactions.changeReturnStaffEmployeeId,
       changeReturnAdvanceTxId: shortTermCashTransactions.changeReturnAdvanceTxId,
       changeReturnCreditId: shortTermCashTransactions.changeReturnCreditId,
       recordedBy: shortTermCashTransactions.recordedBy,
@@ -173,6 +177,18 @@ export async function listCashFundOverview(
   ])
 
   const userNameMap = new Map(users.map((u) => [u.id, u.fullName]))
+  const employeeIds = [
+    ...new Set(rows.flatMap((r) => [r.advancedByEmployeeId, r.changeReturnStaffEmployeeId]).filter((x) => x !== null)),
+  ]
+  const employees = employeeIds.length
+    ? await db
+        .select({ id: hrEmployees.id, fullName: hrEmployees.fullName })
+        .from(hrEmployees)
+        .where(inArray(hrEmployees.id, employeeIds))
+    : []
+  const employeeNameMap = new Map(employees.map((e) => [e.id, e.fullName]))
+  const staffName = (userId: string | null, employeeId: string | null) =>
+    (userId ? userNameMap.get(userId) : employeeId ? employeeNameMap.get(employeeId) : null) ?? null
   const guestNameMap = new Map<string, string>()
   for (const g of guests) {
     if (g.isPrimary || !guestNameMap.has(g.stayId)) {
@@ -200,7 +216,8 @@ export async function listCashFundOverview(
     purchaseId: r.purchaseId,
     incidentId: r.incidentId,
     advancedByUserId: r.advancedByUserId,
-    advancedByName: r.advancedByUserId ? (userNameMap.get(r.advancedByUserId) ?? null) : null,
+    advancedByEmployeeId: r.advancedByEmployeeId,
+    advancedByName: staffName(r.advancedByUserId, r.advancedByEmployeeId),
     payrollDisbursementId: r.payrollDisbursementId,
     reimbursedAt: r.reimbursedAt ? r.reimbursedAt.toISOString() : null,
     reimbursedOn: r.reimbursedOn,
@@ -220,7 +237,7 @@ export async function listCashFundOverview(
     changeReturnedByName: r.changeReturnedBy ? (userNameMap.get(r.changeReturnedBy) ?? null) : null,
     changeReturnMethod: r.changeReturnMethod ?? null,
     changeReturnStaffId: r.changeReturnStaffId,
-    changeReturnStaffName: r.changeReturnStaffId ? (userNameMap.get(r.changeReturnStaffId) ?? null) : null,
+    changeReturnStaffName: staffName(r.changeReturnStaffId, r.changeReturnStaffEmployeeId),
     changeReturnAdvanceTxId: r.changeReturnAdvanceTxId,
     changeReturnCreditId: r.changeReturnCreditId,
     recordedBy: r.recordedBy,
@@ -242,6 +259,7 @@ export async function listCashFundOverview(
     facilityCode: t.facilityCode,
     facilityName: t.facilityName,
     advancedByUserId: t.advancedByUserId,
+    advancedByEmployeeId: t.advancedByEmployeeId,
     advancedByName: t.advancedByName,
     reimbursedAt: t.reimbursedAt,
     reimbursementMethod: t.reimbursementMethod,

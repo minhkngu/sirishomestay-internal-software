@@ -1,4 +1,5 @@
 import { MapPin } from 'lucide-react'
+import { roomOrAreaLabel } from '@/domain/location-areas'
 import { facilityColor } from '@/lib/facility-color'
 import { cn } from '@/lib/utils'
 
@@ -7,10 +8,12 @@ export function LocationChip({
   facilityId,
   facilityName,
   roomCode,
+  area,
 }: {
   facilityId: string
   facilityName: string
   roomCode: string | null
+  area?: string
 }) {
   return (
     <span
@@ -20,7 +23,7 @@ export function LocationChip({
       )}
     >
       <MapPin className="size-3 shrink-0 opacity-75" />
-      <span className="font-semibold">{roomCode ? `Phòng ${roomCode}` : 'Khu chung'}</span>
+      <span className="font-semibold">{roomOrAreaLabel(roomCode, area)}</span>
       <span className="truncate opacity-80">· {facilityName}</span>
     </span>
   )

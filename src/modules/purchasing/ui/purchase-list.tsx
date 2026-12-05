@@ -56,7 +56,7 @@ export function PurchaseList({
   initialOpenId,
 }: {
   items: PurchaseItem[]
-  facilities: { id: string; name: string }[]
+  facilities: { id: string; name: string; commonLocations?: string[] }[]
   rooms: { id: string; code: string; facilityId: string }[]
   contactOptions: ContactOption[] | null
   models?: PurchaseModelOption[]
@@ -324,17 +324,16 @@ export function PurchaseList({
                         {formatVND(unitPrice)} đ
                       </div>
                       <div className="col-span-2 min-w-0 text-right lg:col-span-1 lg:whitespace-nowrap">
-                        <p className="text-sm font-medium tabular-nums text-foreground">{formatVND(i.expectedPrice)} đ</p>
+                        <p className="text-sm font-medium tabular-nums text-foreground">
+                          {formatVND(i.expectedPrice)} đ
+                        </p>
                         <p className="text-xs tabular-nums text-muted-foreground lg:hidden">
                           {i.quantity} {i.unit} × {formatVND(unitPrice)} đ
                         </p>
                       </div>
                       <div className="col-span-2 flex items-center justify-start gap-2 lg:col-span-1">
                         {canEdit ? (
-                          <Popover
-                            open={statusMenuId === i.id}
-                            onOpenChange={(o) => setStatusMenuId(o ? i.id : null)}
-                          >
+                          <Popover open={statusMenuId === i.id} onOpenChange={(o) => setStatusMenuId(o ? i.id : null)}>
                             <PopoverTrigger
                               type="button"
                               aria-label={`Đổi trạng thái ${i.code}`}
@@ -377,7 +376,12 @@ export function PurchaseList({
                             </PopoverContent>
                           </Popover>
                         ) : (
-                          <span className={cn('w-fit whitespace-nowrap rounded-full border px-2 py-0.5 text-xs', STATE_CHIP[i.state])}>
+                          <span
+                            className={cn(
+                              'w-fit whitespace-nowrap rounded-full border px-2 py-0.5 text-xs',
+                              STATE_CHIP[i.state],
+                            )}
+                          >
                             {STATE_LABELS[i.state]}
                           </span>
                         )}

@@ -1,8 +1,9 @@
 'use client'
 
+import { RowRemoveButton } from '@/components/row-actions'
 import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
-import { Plus, X } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { FormDialog } from '@/components/form-dialog'
 import { Button } from '@/components/ui/button'
@@ -158,15 +159,12 @@ export function FacilityCommonLocations({ id, initial }: { id: string; initial: 
             className="inline-flex items-center gap-1 rounded-full border border-border/80 bg-muted/50 py-0.5 pl-2.5 pr-1.5 text-xs font-medium text-foreground"
           >
             {loc}
-            <button
-              type="button"
+            <RowRemoveButton
               disabled={pending}
-              aria-label={`Xoá vị trí ${loc}`}
+              label={`Xoá vị trí ${loc}`}
               onClick={() => save(items.filter((x) => x !== loc))}
-              className="rounded-full p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-              <X className="size-3" />
-            </button>
+              className="rounded-full"
+            />
           </span>
         ))}
         {items.length === 0 && (
@@ -186,7 +184,13 @@ export function FacilityCommonLocations({ id, initial }: { id: string; initial: 
             }
           }}
         />
-        <Button type="button" size="sm" variant="outline" disabled={pending || !draft.trim()} onClick={() => add(draft)}>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={pending || !draft.trim()}
+          onClick={() => add(draft)}
+        >
           <Plus className="size-4" />
           Thêm vị trí
         </Button>

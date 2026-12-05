@@ -114,9 +114,7 @@ describe('asset-catalog', () => {
     })
     // Loại đã có mẫu -> không xoá được và không đổi nhóm được
     await expect(deleteAssetCategory(db, settingsCtx(), cat.id)).rejects.toThrow(ValidationError)
-    await expect(updateAssetCategory(db, settingsCtx(), cat.id, { group: 'stock' })).rejects.toThrow(
-      ValidationError,
-    )
+    await expect(updateAssetCategory(db, settingsCtx(), cat.id, { group: 'stock' })).rejects.toThrow(ValidationError)
 
     // Xoá mẫu cần quyền assets_delete; mẫu chưa gắn tài sản/lô -> xoá được
     const model2 = await createAssetModel(db, assetCtx(), {

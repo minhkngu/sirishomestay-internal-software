@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { ArrowLeft } from 'lucide-react'
+import { roomOrAreaLabel } from '@/domain/location-areas'
 import { can } from '@/domain/access'
 import { db } from '@/db/client'
 import { INCIDENT_PRIORITY_LABELS, INCIDENT_STATUS_LABELS } from '@/domain/incident-labels'
@@ -51,7 +52,7 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
       status: INCIDENT_STATUS_LABELS[i.status as IncidentStatus] ?? i.status,
       place: [
         facilities.find((f) => f.id === i.facilityId)?.name,
-        i.roomId ? `Phòng ${roomCodes.get(i.roomId) ?? ''}` : undefined,
+        i.roomId ? `Phòng ${roomCodes.get(i.roomId) ?? ''}` : i.locationArea,
         formatDateVN(i.createdAt.toISOString().slice(0, 10)),
       ]
         .filter(Boolean)
@@ -66,7 +67,7 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
         status: INCIDENT_STATUS_LABELS[l.status as IncidentStatus] ?? l.status,
         place: [
           facilities.find((f) => f.id === l.facilityId)?.name,
-          l.roomId ? `Phòng ${roomCodes.get(l.roomId) ?? ''}` : undefined,
+          l.roomId ? `Phòng ${roomCodes.get(l.roomId) ?? ''}` : l.locationArea,
           formatDateVN(l.createdAt.toISOString().slice(0, 10)),
         ]
           .filter(Boolean)
@@ -114,8 +115,8 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
           </dd>
         </div>
         <div>
-          <dt className="text-xs font-medium text-muted-foreground">Phòng</dt>
-          <dd className="mt-0.5 font-medium text-foreground">{roomCode ?? 'Khu chung'}</dd>
+          <dt className="text-xs font-medium text-muted-foreground">Vị trí</dt>
+          <dd className="mt-0.5 font-medium text-foreground">{roomOrAreaLabel(roomCode, inc.locationArea)}</dd>
         </div>
         <div>
           <dt className="text-xs font-medium text-muted-foreground">Người xử lý</dt>

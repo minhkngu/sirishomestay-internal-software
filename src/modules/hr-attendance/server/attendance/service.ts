@@ -238,17 +238,21 @@ export async function listHolidays(db: DB, ctx: AccessContext): Promise<Holiday[
 }
 export async function saveHoliday(db: DB, ctx: AccessContext, input: unknown): Promise<Holiday> {
   assertCan(ctx, 'settings')
-  const data = parseInput(holidaySchema, input)
+  const { previousDay, ...data } = parseInput(holidaySchema, input)
   return db.transaction(async (tx) => {
-    await lockPayroll(tx, data.day.slice(0, 7), data.day.slice(0, 7))
-    const [before] = await tx.select().from(hrHolidays).where(eq(hrHolidays.day, data.day))
-    const [row] = await tx
-      .insert(hrHolidays)
-      .values(data)
-      .onConflictDoUpdate({ target: hrHolidays.day, set: data })
-      .returning()
+    await lockPayroll(tx)
+    const [before] = previousDay ? await tx.select().from(hrHolidays).where(eq(hrHolidays.day, previousDay)) : []
+    if (previousDay && !before) throw new NotFoundError()
+    // Thêm mới hay đổi ngày đều không được ghi đè ngày lễ đã có.
+    if (data.day !== previousDay) {
+      const [taken] = await tx.select().from(hrHolidays).where(eq(hrHolidays.day, data.day))
+      if (taken) throw new ValidationError(`Ngày này đã có ngày lễ "${taken.name}"`)
+    }
+    const [row] = previousDay
+      ? await tx.update(hrHolidays).set(data).where(eq(hrHolidays.day, previousDay)).returning()
+      : await tx.insert(hrHolidays).values(data).returning()
     await recordAudit(tx, ctx, {
-      action: before ? 'update' : 'create',
+      action: previousDay ? 'update' : 'create',
       entity: 'hr_holiday',
       summary: `Lưu ngày lễ ${data.day}`,
       before,
@@ -358,6 +362,8 @@ export async function saveAttendance(db: DB, ctx: AccessContext, input: unknown)
     // Mức phạt CSKH tính theo số giờ của ca bị nghỉ.
     if (employee.group === 'customer_service' && data.noNotice && !data.shiftId)
       throw new ValidationError('Chọn ca bị nghỉ không báo trước')
+    if (employee.group === 'housekeeping' && data.kind === 'holiday_work')
+      throw new ValidationError('Ngày lễ của buồng phòng được tính tự động; đi trễ, về sớm thì ghi lệch giờ')
     if (employee.group === 'customer_service' && data.kind === 'variance')
       throw new ValidationError('CSKH ghi lệch giờ trực tiếp trên công theo ca')
     if (

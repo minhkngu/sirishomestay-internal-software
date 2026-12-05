@@ -1,10 +1,10 @@
 'use client'
+import { DateField } from '@/components/date-field'
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { FormDialog } from '@/components/form-dialog'
 import { OptionSelect } from '@/components/option-select'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { generateShiftsAction } from '../actions'
 import type { EmployeeOption } from '@/modules/hr'
@@ -31,7 +31,7 @@ export function GenerateShiftsButton({
       {open && (
         <FormDialog title="Tạo lịch buồng phòng" open onOpenChange={setOpen} size="sm">
           <div className="space-y-3">
-            <div>
+            <div className="space-y-1.5">
               <Label htmlFor="generate-employee">Nhân viên</Label>
               <OptionSelect
                 id="generate-employee"
@@ -42,14 +42,9 @@ export function GenerateShiftsButton({
                 placeholder="Chọn nhân viên"
               />
             </div>
-            <div>
+            <div className="space-y-1.5">
               <Label htmlFor="generate-week">Ngày đầu tuần</Label>
-              <Input
-                id="generate-week"
-                type="date"
-                value={weekStart}
-                onChange={(event) => setWeekStart(event.target.value)}
-              />
+              <DateField id="generate-week" ariaLabel="Ngày đầu tuần" value={weekStart} onValueChange={setWeekStart} />
             </div>
             {error && <p className="text-sm text-destructive">{error}</p>}
             <Button

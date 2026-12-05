@@ -19,6 +19,7 @@ import {
   createCashTransaction,
   deleteCashTransaction,
   reimburseStaffAdvance,
+  reimburseStaffAdvances,
   returnCashChange,
   undoReimburseStaffAdvance,
   undoReturnCashChange,
@@ -59,6 +60,15 @@ export async function updateCashTransactionAction(id: string, input: unknown) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
     const res = await updateCashTransaction(db, ctx, id, input)
+    revalidatePath('/short-term-cash')
+    return res
+  })
+}
+
+export async function reimburseStaffAdvancesAction(input: unknown) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    const res = await reimburseStaffAdvances(db, ctx, input)
     revalidatePath('/short-term-cash')
     return res
   })

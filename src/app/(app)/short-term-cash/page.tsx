@@ -76,7 +76,7 @@ export default async function ShortTermCashPage({ searchParams }: { searchParams
       overview={overview}
       credits={credits}
       categories={categories}
-      facilities={facs.map((f) => ({ id: f.id, code: f.code, name: f.name }))}
+      facilities={facs.map((f) => ({ id: f.id, code: f.code, name: f.name, commonLocations: f.commonLocations }))}
       rooms={rooms.map((r) => ({ id: r.id, code: r.code, facilityId: r.facilityId }))}
       stays={stays}
       staff={staff}

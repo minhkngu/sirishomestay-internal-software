@@ -9,11 +9,7 @@ import { getAccessContext } from '@/modules/platform'
 import { listPurchases } from '@/modules/purchasing'
 import { PurchaseList } from '@/modules/purchasing/ui'
 
-export default async function PurchasingPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ open?: string }>
-}) {
+export default async function PurchasingPage({ searchParams }: { searchParams: Promise<{ open?: string }> }) {
   const ctx = await getAccessContext()
   try {
     assertCanView(ctx, 'assets')
@@ -48,7 +44,7 @@ export default async function PurchasingPage({
       </p>
       <PurchaseList
         items={items}
-        facilities={facilities.map((f) => ({ id: f.id, name: f.name }))}
+        facilities={facilities.map((f) => ({ id: f.id, name: f.name, commonLocations: f.commonLocations }))}
         rooms={rooms.map((r) => ({ id: r.id, code: r.code, facilityId: r.facilityId }))}
         contactOptions={
           contacts

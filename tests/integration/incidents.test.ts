@@ -110,4 +110,14 @@ describe('sự cố và sửa chữa', () => {
     await expect(listIncidents(db, context(['meters'], facilityId))).rejects.toThrow(ForbiddenError)
     expect(await listIncidents(db, context(['incidents'], other.id))).toHaveLength(0)
   })
+
+  it('lưu vị trí khu chung, bỏ khi gắn phòng', async () => {
+    const ctx = context(['incidents'], facilityId)
+    const row = await createIncident(db, ctx, { facilityId, title: 'Đèn hỏng', locationArea: 'Tầng 3' })
+    expect(row.locationArea).toBe('Tầng 3')
+    expect((await getIncidentPeek(db, ctx, row.id)).locationArea).toBe('Tầng 3')
+    // Sửa trường khác không làm mất vị trí.
+    expect((await updateIncident(db, ctx, row.id, { title: 'Đèn hành lang hỏng' })).locationArea).toBe('Tầng 3')
+    expect((await updateIncident(db, ctx, row.id, { roomId })).locationArea).toBe('')
+  })
 })

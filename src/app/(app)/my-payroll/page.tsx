@@ -42,7 +42,11 @@ export default async function MyPayrollPage({ searchParams }: { searchParams: Pr
                 ]}
                 rows={payroll.lines.map((line, index) => ({
                   id: String(index),
-                  values: { description: line.kind === 'advance' ? 'Ứng lương' : line.description, minutes: line.minutes ?? null, amount: line.amount },
+                  values: {
+                    description: line.kind === 'advance' ? 'Ứng lương' : line.description,
+                    minutes: line.minutes ?? null,
+                    amount: line.amount,
+                  },
                 }))}
               />
             </section>

@@ -6,6 +6,7 @@ import { DeleteButton } from '@/components/delete-button'
 import { RowActions, RowEditButton } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
 import { formatDateVN } from '@/domain/dates'
+import { estimateSocialInsurance } from '@/domain/hr-insurance'
 import { formatVND } from '@/domain/money'
 import { deleteTermsAction, saveTermsAction } from '../actions'
 import type { EmploymentTerms } from '../index'
@@ -99,7 +100,7 @@ export function EmploymentTermsPanel({
                   [
                     'BHXH',
                     term.insuranceSalary != null
-                      ? String(Math.round(Number(term.insuranceSalary) * 0.08))
+                      ? String(estimateSocialInsurance(term.insuranceSalary, term.socialInsuranceRate))
                       : term.socialInsurance,
                   ],
                 ] as const

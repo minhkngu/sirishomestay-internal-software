@@ -23,6 +23,7 @@ export type BoardItem = {
   facilityId: string
   facilityName: string
   roomCode: string | null
+  locationArea?: string
   roomId?: string | null
   assigneeName: string | null
   /** Tài sản liên quan, nếu có. */
@@ -128,7 +129,12 @@ export function IncidentBoard({
                       </div>
 
                       <div className="space-y-1.5">
-                        <LocationChip facilityId={i.facilityId} facilityName={i.facilityName} roomCode={i.roomCode} />
+                        <LocationChip
+                          facilityId={i.facilityId}
+                          facilityName={i.facilityName}
+                          roomCode={i.roomCode}
+                          area={i.locationArea}
+                        />
                         {meta && <p className="truncate text-xs text-muted-foreground">{meta}</p>}
                         <IncidentContacts items={i.contacts} />
                       </div>

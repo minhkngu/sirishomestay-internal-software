@@ -343,7 +343,11 @@ describe('đơn giá tăng ca buồng phòng theo tháng', () => {
     attendance: [overtime('2026-12-02T18:00:00+07:00', '2026-12-02T20:00:00+07:00')],
   }
   it('phân biệt ngày nghỉ thực tế với số ngày tính do không báo trước', () => {
-    const leave = { ...overtime('2026-12-03T08:00:00+07:00', '2026-12-03T17:00:00+07:00'), kind: 'unpaid_leave', noNotice: true }
+    const leave = {
+      ...overtime('2026-12-03T08:00:00+07:00', '2026-12-03T17:00:00+07:00'),
+      kind: 'unpaid_leave',
+      noNotice: true,
+    }
     const result = calculateMonthlyPayroll({ ...input, attendance: [leave] }).employees[0]
     expect(result.leaveSummary).toEqual({ allowance: 4, actualDays: 1, countedDays: 2 })
   })
@@ -352,33 +356,55 @@ describe('đơn giá tăng ca buồng phòng theo tháng', () => {
     const withHoliday = { ...input, attendance: [], holidays: [holiday] }
     const result = calculateMonthlyPayroll(withHoliday).employees[0]
     expect(result.lines.filter((line) => line.kind === 'holiday')).toEqual([
-      expect.objectContaining({ description: 'Làm ngày lễ 2026-12-03 (lịch chuẩn)', amount: 555556, minutes: 480, multiplier: '2' }),
+      expect.objectContaining({
+        description: 'Làm ngày lễ 2026-12-03 (lịch chuẩn)',
+        amount: 483871,
+        minutes: 480,
+        multiplier: '2',
+      }),
     ])
     const leave = { ...overtime('2026-12-03T08:00:00+07:00', '2026-12-03T17:00:00+07:00'), kind: 'unpaid_leave' }
-    expect(calculateMonthlyPayroll({ ...withHoliday, attendance: [leave] }).employees[0].lines.some((line) => line.kind === 'holiday')).toBe(false)
+    const absent = calculateMonthlyPayroll({ ...withHoliday, attendance: [leave] }).employees[0]
+    expect(absent.lines.some((line) => line.kind === 'holiday')).toBe(false)
+    expect(absent.holidayLeaveDays).toEqual(['2026-12-03'])
   })
-  it('công lễ nhập thủ công thay thế công mặc định', () => {
+  it('bỏ qua bản ghi làm lễ thủ công cũ, vẫn tính theo lịch chuẩn', () => {
     const holiday = { day: '2026-12-03', multiplier: '2' }
     const manual = { ...overtime('2026-12-03T08:00:00+07:00', '2026-12-03T12:00:00+07:00'), kind: 'holiday_work' }
     const result = calculateMonthlyPayroll({ ...input, holidays: [holiday], attendance: [manual] }).employees[0]
     expect(result.lines.filter((line) => line.kind === 'holiday')).toEqual([
-      expect.objectContaining({ amount: 277778, minutes: 240, sourceId: 'extra' }),
+      expect.objectContaining({ amount: 483871, minutes: 480, description: 'Làm ngày lễ 2026-12-03 (lịch chuẩn)' }),
     ])
+  })
+  it('ca qua đêm chỉ nhân hệ số phần giờ thuộc ngày lễ', () => {
+    const night = { start: '22:00', end: '06:00', breakMinutes: 0 }
+    const result = calculateMonthlyPayroll({
+      ...input,
+      terms: input.terms.map((term) => ({
+        ...term,
+        weeklySchedule: Object.fromEntries(Array.from({ length: 7 }, (_, i) => [String(i), night])),
+      })),
+      attendance: [],
+      holidays: [{ day: '2026-12-03', multiplier: '2' }],
+    }).employees[0]
+    expect(result.lines.filter((line) => line.kind === 'holiday').map((line) => line.minutes)).toEqual([360, 120])
+    expect(result.missing).toEqual([])
   })
   it('tính công lễ theo giờ thực tế nếu có ghi lệch giờ', () => {
     const holiday = { day: '2026-12-03', multiplier: '2' }
     const variance = {
       ...overtime('2026-12-03T09:00:00+07:00', '2026-12-03T17:00:00+07:00'),
       kind: 'variance',
-      plannedStart: '2026-12-03T08:00:00+07:00', plannedEnd: '2026-12-03T17:00:00+07:00',
+      plannedStart: '2026-12-03T08:00:00+07:00',
+      plannedEnd: '2026-12-03T17:00:00+07:00',
       plannedBreaks: [{ start: '2026-12-03T12:00:00+07:00', end: '2026-12-03T13:00:00+07:00' }],
     }
     const result = calculateMonthlyPayroll({ ...input, holidays: [holiday], attendance: [variance] }).employees[0]
-    expect(result.lines.find((line) => line.kind === 'holiday')).toMatchObject({ minutes: 420, amount: 486111 })
+    expect(result.lines.find((line) => line.kind === 'holiday')).toMatchObject({ minutes: 420, amount: 423387 })
   })
-  it('chia lương tháng cho ngày công và giờ làm sau nghỉ giữa ca', () => {
+  it('chia lương tháng cho số ngày của tháng và giờ làm sau nghỉ giữa ca', () => {
     const line = calculateMonthlyPayroll(input).employees[0].lines.find((item) => item.kind === 'overtime')
-    expect(line).toMatchObject({ amount: 69444, minutes: 120, hourlyRate: '34722.22' })
+    expect(line).toMatchObject({ amount: 60484, minutes: 120, hourlyRate: '30241.94' })
   })
   it('tính từng tháng với số ngày tháng khác nhau', () => {
     const line = calculateMonthlyPayroll({
@@ -386,12 +412,12 @@ describe('đơn giá tăng ca buồng phòng theo tháng', () => {
       month: '2027-02',
       attendance: [overtime('2027-02-02T18:00:00+07:00', '2027-02-02T20:00:00+07:00')],
     }).employees[0].lines.find((item) => item.kind === 'overtime')
-    expect(line).toMatchObject({ amount: 78125, hourlyRate: '39062.50' })
+    expect(line).toMatchObject({ amount: 66964, hourlyRate: '33482.14' })
   })
   it('dùng đúng số ngày cho tháng 29 và 30 ngày', () => {
     for (const [month, amount] of [
-      ['2028-02', 75000],
-      ['2027-04', 72115],
+      ['2028-02', 64655],
+      ['2027-04', 62500],
     ] as const) {
       const date = `${month}-02`
       const line = calculateMonthlyPayroll({
@@ -410,8 +436,8 @@ describe('đơn giá tăng ca buồng phòng theo tháng', () => {
     const january = calculateMonthlyPayroll({ ...data, month: '2027-01' }).employees[0].lines.filter(
       (item) => item.kind === 'overtime',
     )
-    expect(december.map((line) => line.amount)).toEqual([34722])
-    expect(january.map((line) => line.amount)).toEqual([37500])
+    expect(december.map((line) => line.amount)).toEqual([30242])
+    expect(january.map((line) => line.amount)).toEqual([32661])
   })
   it('lịch cũ dùng số ngày công theo lịch tuần, không dùng đơn giá cũ', () => {
     const weekdays = Object.fromEntries(
@@ -444,5 +470,19 @@ describe('đơn giá tăng ca buồng phòng theo tháng', () => {
     const payroll = calculateMonthlyPayroll({ ...input, terms: [{ ...input.terms[0], weeklySchedule: null }] })
     expect(payroll.employees[0].lines.filter((item) => item.kind === 'overtime')).toHaveLength(0)
     expect(payroll.missing.length).toBeGreaterThan(0)
+  })
+})
+
+describe('tỷ lệ BHXH chỉnh được', () => {
+  const run = (socialInsuranceRate?: string) =>
+    calculateMonthlyPayroll({
+      ...initial,
+      terms: [{ ...terms('2026-01-01', '40000'), insuranceSalary: '5000000', socialInsuranceRate }],
+    }).employees[0].lines.find((line) => line.kind === 'social_insurance')
+  it('mặc định 8% khi mức lương không ghi tỷ lệ', () => {
+    expect(run()).toMatchObject({ amount: -400000, percent: '8' })
+  })
+  it('tính theo tỷ lệ của mức lương', () => {
+    expect(run('10.50')).toMatchObject({ amount: -525000, percent: '10.5', description: 'BHXH (10.5% lương căn cứ)' })
   })
 })

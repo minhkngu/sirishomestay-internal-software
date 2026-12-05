@@ -134,28 +134,49 @@ export async function calculate(db: DB, month: string, employeeId?: string): Pro
     })),
   })
   const legacy = finalized.find((row) => row.month === month)?.snapshot as PayrollDraft | undefined
-  const expenses = await db.select({
-    id: shortTermCashTransactions.id,
-    employeeId: hrEmployees.id,
-    amount: shortTermCashTransactions.amount,
-    day: shortTermCashTransactions.occurredOn,
-    note: shortTermCashTransactions.note,
-  }).from(shortTermCashTransactions)
+  const expenses = await db
+    .select({
+      id: shortTermCashTransactions.id,
+      employeeId: hrEmployees.id,
+      amount: shortTermCashTransactions.amount,
+      day: shortTermCashTransactions.occurredOn,
+      note: shortTermCashTransactions.note,
+    })
+    .from(shortTermCashTransactions)
     .leftJoin(hrPayrollDisbursements, eq(shortTermCashTransactions.payrollDisbursementId, hrPayrollDisbursements.id))
-    .innerJoin(hrEmployees, or(
-      eq(hrPayrollDisbursements.employeeId, hrEmployees.id),
-      and(isNull(shortTermCashTransactions.payrollDisbursementId), eq(shortTermCashTransactions.advancedByUserId, hrEmployees.userProfileId)),
-    ))
-    .where(and(
-      eq(shortTermCashTransactions.kind, 'staff_advance'),
-      eq(shortTermCashTransactions.isDemo, false),
-      lt(shortTermCashTransactions.occurredOn, addMonths(`${month}-01`, 1)),
-      or(and(isNull(shortTermCashTransactions.payrollDisbursementId), isNull(shortTermCashTransactions.reimbursedAt)), eq(hrPayrollDisbursements.month, month)),
-      employeeId ? eq(hrEmployees.id, employeeId) : undefined,
-    ))
+    .innerJoin(
+      hrEmployees,
+      or(
+        eq(hrPayrollDisbursements.employeeId, hrEmployees.id),
+        and(
+          isNull(shortTermCashTransactions.payrollDisbursementId),
+          or(
+            eq(shortTermCashTransactions.advancedByUserId, hrEmployees.userProfileId),
+            eq(shortTermCashTransactions.advancedByEmployeeId, hrEmployees.id),
+          ),
+        ),
+      ),
+    )
+    .where(
+      and(
+        eq(shortTermCashTransactions.kind, 'staff_advance'),
+        eq(shortTermCashTransactions.isDemo, false),
+        lt(shortTermCashTransactions.occurredOn, addMonths(`${month}-01`, 1)),
+        or(
+          and(isNull(shortTermCashTransactions.payrollDisbursementId), isNull(shortTermCashTransactions.reimbursedAt)),
+          eq(hrPayrollDisbursements.month, month),
+        ),
+        employeeId ? eq(hrEmployees.id, employeeId) : undefined,
+      ),
+    )
   for (const employee of draft.employees) {
     for (const expense of expenses.filter((item) => item.employeeId === employee.employeeId)) {
-      employee.lines.push({ kind: 'staff_reimbursement', amount: expense.amount, description: `Hoàn chi hộ ${expense.day}${expense.note ? ` · ${expense.note}` : ''}`, sourceId: expense.id })
+      employee.lines.push({
+        kind: 'staff_reimbursement',
+        amount: expense.amount,
+        description: `Hoàn chi hộ ${expense.day}${expense.note ? ` · ${expense.note}` : ''}`,
+        sourceId: expense.id,
+      })
     }
     employee.payable = employee.lines.reduce((sum, line) => sum + line.amount, 0)
     const legacyEmployee = legacy?.employees.find((item) => item.employeeId === employee.employeeId)
@@ -169,6 +190,7 @@ export async function calculate(db: DB, month: string, employeeId?: string): Pro
         amount: -recovery.amount,
         description: 'Ứng lương',
         sourceId: recovery.advanceId,
+        paidOn: advances.find((item) => item.id === recovery.advanceId)?.paidOn,
       })
     employee.advanceRecoveries = fixed
     employee.payable = employee.lines.reduce((sum, line) => sum + line.amount, 0)

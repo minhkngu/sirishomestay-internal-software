@@ -55,7 +55,9 @@ export function ContactChip({ contact, className }: { contact: ContactChipValue;
               </div>
             )}
           </div>
-          {contact.note && <p className="border-t border-border/60 pt-1 text-[11px] text-muted-foreground">{contact.note}</p>}
+          {contact.note && (
+            <p className="border-t border-border/60 pt-1 text-[11px] text-muted-foreground">{contact.note}</p>
+          )}
         </div>
       }
     >

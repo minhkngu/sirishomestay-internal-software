@@ -4,8 +4,16 @@ import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { OptionSelect } from '@/components/option-select'
+import { commonAreaOptions, parseLocationValue } from '@/domain/location-areas'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/utils'
@@ -15,9 +23,7 @@ import type { AssetRow } from './asset-table'
 import type { TreeFacility } from './location-types'
 import type { StockRow } from './stock-table'
 
-export type InventoryTarget =
-  | { kind: 'asset'; asset: AssetRow }
-  | { kind: 'stock'; stock: StockRow }
+export type InventoryTarget = { kind: 'asset'; asset: AssetRow } | { kind: 'stock'; stock: StockRow }
 
 export type ReplacementCandidate = {
   id: string
@@ -115,34 +121,22 @@ function InventoryUpdateBody({
     ? [
         { value: '', label: '— chọn vị trí chi tiết —' },
         { value: `warehouse:${destFacility.id}`, label: 'Kho' },
-        ...commonAreas.map((area) => ({ value: `commonArea:${destFacility.id}:${area}`, label: area })),
-        { value: `common:${destFacility.id}`, label: commonAreas.length ? 'Khu chung khác…' : 'Khu chung' },
+        ...commonAreaOptions(destFacility.id, commonAreas),
         ...destFacility.rooms.map((r) => ({ value: `room:${r.id}`, label: `Phòng ${r.code}` })),
         ...(isAsset ? [{ value: `unassigned:${destFacility.id}`, label: 'Chưa xếp' }] : []),
       ]
     : []
 
   const parseDest = (val: string) => {
-    if (val.startsWith('commonArea:')) {
-      const rest = val.slice('commonArea:'.length)
-      const sep = rest.indexOf(':')
-      const id = sep === -1 ? rest : rest.slice(0, sep)
-      const area = sep === -1 ? '' : rest.slice(sep + 1)
-      return { loc: { kind: 'common' as const, id }, note: area }
-    }
-    const [kind, id] = val.split(':')
+    const { kind, id, area } = parseLocationValue(val)
     return {
       loc: { kind: kind as 'room' | 'common' | 'warehouse' | 'unassigned', id },
-      note: kind === 'common' ? locNote.trim() : '',
+      note: area || (kind === 'common' ? locNote.trim() : ''),
     }
   }
 
   const isManualCommon = dest.startsWith('common:')
-  const canSubmit =
-    !pending &&
-    qty >= 1 &&
-    (!needsDest || Boolean(dest)) &&
-    (!isReplace || Boolean(newAssetId))
+  const canSubmit = !pending && qty >= 1 && (!needsDest || Boolean(dest)) && (!isReplace || Boolean(newAssetId))
 
   const submit = () => {
     setError(null)

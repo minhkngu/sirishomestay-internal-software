@@ -3,7 +3,13 @@ import { userProfiles } from '@/db'
 import type { DB } from '@/db/client'
 import type { AccessContext } from '@/domain/access'
 import { deleteEmployee, saveEmployee } from '@/modules/hr'
-import { deleteEmploymentTerms, deleteHoliday, saveEmploymentTerms, saveHoliday } from '@/modules/hr-attendance'
+import {
+  deleteEmploymentTerms,
+  deleteHoliday,
+  listHolidays,
+  saveEmploymentTerms,
+  saveHoliday,
+} from '@/modules/hr-attendance'
 import {
   deleteAdjustment,
   deleteSalaryAdvance,
@@ -78,6 +84,18 @@ describe('sửa, xoá trong nhân sự', () => {
     await expect(deleteAdjustment(db, ctx, allowance.id)).resolves.toBeUndefined()
     await expect(deleteSalaryAdvance(db, ctx, storage, advance.id)).rejects.toThrow('đã ghi thực chi')
     await expect(deleteHoliday(db, ctx, day)).resolves.toBeUndefined()
+  })
+
+  it('đổi được ngày của ngày lễ; thêm hay đổi trùng ngày đều báo lỗi', async () => {
+    const base = { name: 'Lễ', multiplier: '2' }
+    await saveHoliday(db, ctx, { ...base, day })
+    await saveHoliday(db, ctx, { ...base, day: '2026-12-24', name: 'Giáng sinh' })
+    await expect(saveHoliday(db, ctx, { ...base, day })).rejects.toThrow('đã có ngày lễ')
+    await expect(saveHoliday(db, ctx, { ...base, previousDay: day, day: '2026-12-24' })).rejects.toThrow(
+      'đã có ngày lễ',
+    )
+    await saveHoliday(db, ctx, { ...base, previousDay: day, day: '2026-12-25' })
+    expect((await listHolidays(db, ctx)).map((h) => h.day)).toEqual(['2026-12-24', '2026-12-25'])
   })
 
   it('xoá mức lương, khoản ứng; hồ sơ chỉ xoá được khi chưa có dữ liệu', async () => {

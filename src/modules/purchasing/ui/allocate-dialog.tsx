@@ -7,6 +7,7 @@ import { OptionSelect } from '@/components/option-select'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { commonAreaOptions, parseLocationValue } from '@/domain/location-areas'
 import type { AssetGroup } from '@/domain/asset-labels'
 import { allocatePurchaseAssetsAction } from '../server/purchases/actions'
 
@@ -17,6 +18,7 @@ export function AllocateDialog({
   unassignedAssets,
   facilityId,
   rooms,
+  areas = [],
   open,
   onOpenChange,
   onDone,
@@ -27,11 +29,14 @@ export function AllocateDialog({
   unassignedAssets: { id: string; code: string; name: string }[]
   facilityId: string
   rooms: { id: string; code: string; facilityId: string }[]
+  /** Vị trí khu chung đã khai của cơ sở. */
+  areas?: string[]
   open: boolean
   onOpenChange: (open: boolean) => void
   onDone: () => void
 }) {
-  const [kind, setKind] = useState<'warehouse' | 'common' | 'room'>('warehouse')
+  const [place, setPlace] = useState('warehouse')
+  const { kind, area } = parseLocationValue(place)
   void trackingGroup
   const [roomId, setRoomId] = useState('')
   const [locationNote, setLocationNote] = useState('')
@@ -46,12 +51,12 @@ export function AllocateDialog({
 
   const submit = () =>
     start(async () => {
-      const to = kind === 'room' ? { kind, id: roomId } : { kind, id: facilityId }
+      const to = { kind: kind as 'warehouse' | 'common' | 'room', id: kind === 'room' ? roomId : facilityId }
       const r = await allocatePurchaseAssetsAction({
         purchaseId,
         assetIds: selectedIds,
         to,
-        locationNote,
+        locationNote: area || (kind === 'common' ? locationNote : ''),
         note,
       })
       if (!r.ok) return void setError(r.error)
@@ -102,11 +107,11 @@ export function AllocateDialog({
           <Label htmlFor="alloc-kind">Đặt vào</Label>
           <OptionSelect
             id="alloc-kind"
-            value={kind}
-            onValueChange={(v) => setKind(v as typeof kind)}
+            value={place}
+            onValueChange={setPlace}
             options={[
               { value: 'warehouse', label: 'Kho' },
-              { value: 'common', label: 'Khu chung (Hạ tầng)' },
+              ...commonAreaOptions(facilityId, areas, 'Khu chung (Hạ tầng)'),
               { value: 'room', label: 'Phòng' },
             ]}
           />
@@ -123,7 +128,7 @@ export function AllocateDialog({
             />
           </div>
         )}
-        {kind === 'common' && (
+        {place.startsWith('common:') && (
           <div className="space-y-1.5">
             <Label htmlFor="alloc-loc-note">Vị trí chi tiết (tuỳ chọn)</Label>
             <Input

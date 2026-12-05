@@ -11,7 +11,7 @@ export {
 } from './guest-credits'
 import { lockGuestCredit } from './guest-credit-lock'
 export { listCashFundOverview, type CashFundOverview, type CashTransactionItem } from './overview'
-import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gte, inArray, isNull, ne, or, sql } from 'drizzle-orm'
 import {
   facilities,
   rooms,
@@ -22,6 +22,7 @@ import {
   shortTermGuests,
   shortTermStays,
   userProfiles,
+  hrEmployees,
 } from '@/db'
 import type { DB } from '@/db/client'
 import {
@@ -36,6 +37,8 @@ import {
 import { todayVN } from '@/domain/dates'
 import { ValidationError } from '@/domain/errors'
 import { recordAudit } from '@/modules/platform'
+import type { z } from 'zod'
+import { staffRef } from '../../domain/staff-ref'
 import type { CashCategoryDirection, CashFundStatus, CashTransactionKind } from '../../domain/constants'
 import { parseWithValidation } from '../stays/schemas'
 import {
@@ -43,6 +46,7 @@ import {
   createCashCategorySchema,
   createCashTransactionSchema,
   reimburseStaffAdvanceSchema,
+  reimburseStaffAdvancesSchema,
   returnCashChangeSchema,
   updateCashCategorySchema,
   updateCashTransactionSchema,
@@ -162,7 +166,7 @@ export async function updateCashCategory(
 
 export async function listCashFundStaff(db: DB, ctx: AccessContext): Promise<CashFundStaffItem[]> {
   assertCanView(ctx, 'short_term_cash')
-  return db
+  const accounts = await db
     .select({
       id: userProfiles.id,
       fullName: userProfiles.fullName,
@@ -171,6 +175,44 @@ export async function listCashFundStaff(db: DB, ctx: AccessContext): Promise<Cas
     .from(userProfiles)
     .where(eq(userProfiles.isActive, true))
     .orderBy(asc(userProfiles.fullName))
+  // Nhân viên chưa có tài khoản, còn đang làm: chỉ lấy tên.
+  const employees = await db
+    .select({ id: hrEmployees.id, fullName: hrEmployees.fullName })
+    .from(hrEmployees)
+    .where(and(isNull(hrEmployees.userProfileId), stillEmployed()))
+  return [...accounts, ...employees.map((e) => ({ id: staffRef(null, e.id), fullName: e.fullName, email: '' }))].sort(
+    (a, b) => a.fullName.localeCompare(b.fullName, 'vi'),
+  )
+}
+
+const stillEmployed = () => or(isNull(hrEmployees.endDate), gte(hrEmployees.endDate, todayVN()))
+
+/** Xác định người ứng: tài khoản đang hoạt động, hoặc hồ sơ còn đang làm (giữ được người đã gắn từ trước). */
+async function resolveAdvancer(
+  tx: Pick<DB, 'select'>,
+  input: { userId?: string | null; employeeId?: string | null },
+  fallbackUserId: string,
+  field: string,
+  message: string,
+  keepEmployeeId?: string | null,
+): Promise<{ userId: string | null; employeeId: string | null }> {
+  const invalid = () => new ValidationError(message, { [field]: message })
+  if (input.employeeId) {
+    const [employee] = await tx
+      .select({ id: hrEmployees.id })
+      .from(hrEmployees)
+      .where(
+        and(eq(hrEmployees.id, input.employeeId), input.employeeId === keepEmployeeId ? undefined : stillEmployed()),
+      )
+    if (!employee) throw invalid()
+    return { userId: null, employeeId: employee.id }
+  }
+  const [staff] = await tx
+    .select({ id: userProfiles.id, isActive: userProfiles.isActive })
+    .from(userProfiles)
+    .where(eq(userProfiles.id, input.userId ?? fallbackUserId))
+  if (!staff || !staff.isActive) throw invalid()
+  return { userId: staff.id, employeeId: null }
 }
 
 /** Mọi khoản chi (mọi tháng) đã gắn vào sự cố hoặc món hàng, theo id sự cố / id tài sản. */
@@ -224,6 +266,7 @@ type NormalizedTxPayload = {
   incidentId: string | null
   note: string
   advancedByUserId: string | null
+  advancedByEmployeeId: string | null
   fundStatus: CashFundStatus
   changeDueAmount: number
 }
@@ -233,6 +276,7 @@ async function validateAndNormalizeTx(
   ctx: AccessContext,
   data: ReturnType<typeof createCashTransactionSchema.parse>,
   existingCategoryId?: string | null,
+  existingEmployeeId?: string | null,
 ): Promise<NormalizedTxPayload> {
   const isFundOp = data.kind === 'fund_topup' || data.kind === 'fund_withdraw'
 
@@ -253,6 +297,7 @@ async function validateAndNormalizeTx(
       incidentId: null,
       note: data.note,
       advancedByUserId: null,
+      advancedByEmployeeId: null,
       fundStatus: 'in_fund',
       changeDueAmount: 0,
     }
@@ -309,20 +354,17 @@ async function validateAndNormalizeTx(
     if (!roomId && st.roomId) roomId = st.roomId
   }
 
-  let advancedByUserId: string | null = null
-  if (data.kind === 'staff_advance') {
-    const targetUserId = data.advancedByUserId ?? ctx.userId
-    const [staff] = await tx
-      .select({ id: userProfiles.id, isActive: userProfiles.isActive })
-      .from(userProfiles)
-      .where(eq(userProfiles.id, targetUserId))
-    if (!staff || !staff.isActive) {
-      throw new ValidationError('Nhân viên ứng tiền không hợp lệ', {
-        advancedByUserId: 'Nhân viên ứng tiền không hợp lệ',
-      })
-    }
-    advancedByUserId = staff.id
-  }
+  const advancer =
+    data.kind === 'staff_advance'
+      ? await resolveAdvancer(
+          tx,
+          { userId: data.advancedByUserId, employeeId: data.advancedByEmployeeId },
+          ctx.userId,
+          'advancedByUserId',
+          'Nhân viên ứng tiền không hợp lệ',
+          existingEmployeeId,
+        )
+      : { userId: null, employeeId: null }
 
   const fundStatus: CashFundStatus = data.kind === 'cash_in' ? data.fundStatus : 'in_fund'
   const changeDueAmount = data.kind === 'cash_in' ? data.changeDueAmount : 0
@@ -342,7 +384,8 @@ async function validateAndNormalizeTx(
     categoryId: cat.id,
     incidentId,
     note: data.note,
-    advancedByUserId,
+    advancedByUserId: advancer.userId,
+    advancedByEmployeeId: advancer.employeeId,
     fundStatus,
     changeDueAmount,
   }
@@ -385,7 +428,11 @@ export async function updateCashTransaction(
   assertUuid(id)
   const data = parseWithValidation(updateCashTransactionSchema, input)
   return db.transaction(async (tx) => {
-    const [before] = await tx.select().from(shortTermCashTransactions).where(eq(shortTermCashTransactions.id, id)).for('update')
+    const [before] = await tx
+      .select()
+      .from(shortTermCashTransactions)
+      .where(eq(shortTermCashTransactions.id, id))
+      .for('update')
     if (!before) throw new NotFoundError()
     assertCan(ctx, 'short_term_cash', before.facilityId ?? undefined)
     assertNotInPayroll(before)
@@ -402,7 +449,7 @@ export async function updateCashTransaction(
       throw new ValidationError('Cần huỷ trạng thái đã thối tiền trước khi sửa số tiền thối')
     }
 
-    const payload = await validateAndNormalizeTx(tx, ctx, data, before.categoryId)
+    const payload = await validateAndNormalizeTx(tx, ctx, data, before.categoryId, before.advancedByEmployeeId)
     const clearCollected =
       payload.fundStatus === 'in_box' ? { collectedAt: null, collectedOn: null, collectedBy: null } : {}
 
@@ -427,6 +474,49 @@ export async function updateCashTransaction(
   })
 }
 
+async function reimburseInTx(
+  tx: Parameters<Parameters<DB['transaction']>[0]>[0],
+  ctx: AccessContext,
+  id: string,
+  data: z.output<typeof reimburseStaffAdvanceSchema>,
+): Promise<typeof shortTermCashTransactions.$inferSelect> {
+  const [before] = await tx
+    .select()
+    .from(shortTermCashTransactions)
+    .where(eq(shortTermCashTransactions.id, id))
+    .for('update')
+  if (!before) throw new NotFoundError()
+  assertCan(ctx, 'short_term_cash', before.facilityId ?? undefined)
+  assertNotInPayroll(before)
+  if (before.kind !== 'staff_advance') {
+    throw new ValidationError('Chỉ áp dụng hoàn ứng cho giao dịch nhân viên ứng tiền')
+  }
+  if (before.reimbursedAt) {
+    throw new ValidationError('Khoản ứng này đã được hoàn trước đó')
+  }
+  const [after] = await tx
+    .update(shortTermCashTransactions)
+    .set({
+      reimbursedAt: new Date(),
+      reimbursedOn: data.reimbursedOn ?? todayVN(),
+      reimbursedBy: ctx.userId,
+      reimbursementMethod: data.reimbursementMethod,
+      reimbursementNote: data.reimbursementNote,
+      updatedAt: new Date(),
+    })
+    .where(eq(shortTermCashTransactions.id, id))
+    .returning()
+  await recordAudit(tx, ctx, {
+    action: 'update',
+    entity: 'short_term_cash_transaction',
+    summary: 'Hoàn tiền cho nhân viên ứng',
+    entityId: id,
+    before,
+    after,
+  })
+  return after
+}
+
 export async function reimburseStaffAdvance(
   db: DB,
   ctx: AccessContext,
@@ -436,39 +526,19 @@ export async function reimburseStaffAdvance(
   assertCan(ctx, 'short_term_cash')
   assertUuid(id)
   const data = parseWithValidation(reimburseStaffAdvanceSchema, input)
-  return db.transaction(async (tx) => {
-    const [before] = await tx.select().from(shortTermCashTransactions).where(eq(shortTermCashTransactions.id, id)).for('update')
-    if (!before) throw new NotFoundError()
-    assertCan(ctx, 'short_term_cash', before.facilityId ?? undefined)
-    assertNotInPayroll(before)
-    if (before.kind !== 'staff_advance') {
-      throw new ValidationError('Chỉ áp dụng hoàn ứng cho giao dịch nhân viên ứng tiền')
-    }
-    if (before.reimbursedAt) {
-      throw new ValidationError('Khoản ứng này đã được hoàn trước đó')
-    }
-    const [after] = await tx
-      .update(shortTermCashTransactions)
-      .set({
-        reimbursedAt: new Date(),
-        reimbursedOn: data.reimbursedOn ?? todayVN(),
-        reimbursedBy: ctx.userId,
-        reimbursementMethod: data.reimbursementMethod,
-        reimbursementNote: data.reimbursementNote,
-        updatedAt: new Date(),
-      })
-      .where(eq(shortTermCashTransactions.id, id))
-      .returning()
-    await recordAudit(tx, ctx, {
-      action: 'update',
-      entity: 'short_term_cash_transaction',
-      summary: 'Hoàn tiền cho nhân viên ứng',
-      entityId: id,
-      before,
-      after,
-    })
-    return after
+  return db.transaction((tx) => reimburseInTx(tx, ctx, id, data))
+}
+
+/** Hoàn nhiều khoản ứng một lượt: một khoản không hợp lệ thì không khoản nào đổi. */
+export async function reimburseStaffAdvances(db: DB, ctx: AccessContext, input: unknown): Promise<number> {
+  assertCan(ctx, 'short_term_cash')
+  const data = parseWithValidation(reimburseStaffAdvancesSchema, input)
+  // Khoá theo một thứ tự cố định để hai lượt hoàn cùng lúc không khoá chéo nhau.
+  const ids = [...new Set(data.ids)].sort()
+  await db.transaction(async (tx) => {
+    for (const id of ids) await reimburseInTx(tx, ctx, id, data)
   })
+  return ids.length
 }
 
 export async function undoReimburseStaffAdvance(
@@ -479,7 +549,11 @@ export async function undoReimburseStaffAdvance(
   assertCan(ctx, 'short_term_cash')
   assertUuid(id)
   return db.transaction(async (tx) => {
-    const [before] = await tx.select().from(shortTermCashTransactions).where(eq(shortTermCashTransactions.id, id)).for('update')
+    const [before] = await tx
+      .select()
+      .from(shortTermCashTransactions)
+      .where(eq(shortTermCashTransactions.id, id))
+      .for('update')
     if (!before) throw new NotFoundError()
     assertCan(ctx, 'short_term_cash', before.facilityId ?? undefined)
     assertNotInPayroll(before)
@@ -589,20 +663,18 @@ export async function returnCashChange(
     const returnedOn = data.returnedOn ?? todayVN()
     const now = new Date()
     let changeReturnStaffId: string | null = null
+    let changeReturnStaffEmployeeId: string | null = null
     let changeReturnAdvanceTxId: string | null = null
     let changeReturnCreditId: string | null = null
 
     if (data.method === 'staff_advance') {
-      const targetUserId = data.staffUserId ?? ctx.userId
-      const [staff] = await tx
-        .select({ id: userProfiles.id, isActive: userProfiles.isActive })
-        .from(userProfiles)
-        .where(eq(userProfiles.id, targetUserId))
-      if (!staff || !staff.isActive) {
-        throw new ValidationError('Nhân viên thối tiền không hợp lệ', {
-          staffUserId: 'Nhân viên thối tiền không hợp lệ',
-        })
-      }
+      const advancer = await resolveAdvancer(
+        tx,
+        { userId: data.staffUserId, employeeId: data.staffEmployeeId },
+        ctx.userId,
+        'staffUserId',
+        'Nhân viên thối tiền không hợp lệ',
+      )
       const [outCat] = await tx
         .select({ id: shortTermCashCategories.id })
         .from(shortTermCashCategories)
@@ -624,12 +696,14 @@ export async function returnCashChange(
           stayId: before.stayId,
           categoryId: outCat.id,
           note: before.note ? `Thối tiền thừa: ${before.note}` : 'Thối tiền thừa cho khách',
-          advancedByUserId: staff.id,
+          advancedByUserId: advancer.userId,
+          advancedByEmployeeId: advancer.employeeId,
           recordedBy: ctx.userId,
         })
         .returning()
 
-      changeReturnStaffId = staff.id
+      changeReturnStaffId = advancer.userId
+      changeReturnStaffEmployeeId = advancer.employeeId
       changeReturnAdvanceTxId = advRow.id
     } else if (data.method === 'guest_credit') {
       let resolvedGuestName = data.guestName?.trim() || ''
@@ -679,6 +753,7 @@ export async function returnCashChange(
         changeReturnedBy: ctx.userId,
         changeReturnMethod: data.method,
         changeReturnStaffId,
+        changeReturnStaffEmployeeId,
         changeReturnAdvanceTxId,
         changeReturnCreditId,
         updatedAt: now,
@@ -717,7 +792,8 @@ export async function undoReturnCashChange(
       const [adv] = await tx
         .select()
         .from(shortTermCashTransactions)
-        .where(eq(shortTermCashTransactions.id, before.changeReturnAdvanceTxId)).for('update')
+        .where(eq(shortTermCashTransactions.id, before.changeReturnAdvanceTxId))
+        .for('update')
       if (adv) {
         assertNotInPayroll(adv)
         if (adv.reimbursedAt) {
@@ -748,6 +824,7 @@ export async function undoReturnCashChange(
         changeReturnedBy: null,
         changeReturnMethod: null,
         changeReturnStaffId: null,
+        changeReturnStaffEmployeeId: null,
         changeReturnAdvanceTxId: null,
         changeReturnCreditId: null,
         updatedAt: new Date(),
@@ -771,7 +848,11 @@ export async function deleteCashTransaction(db: DB, ctx: AccessContext, id: stri
   assertCan(ctx, 'short_term_cash')
   assertUuid(id)
   await db.transaction(async (tx) => {
-    const [before] = await tx.select().from(shortTermCashTransactions).where(eq(shortTermCashTransactions.id, id)).for('update')
+    const [before] = await tx
+      .select()
+      .from(shortTermCashTransactions)
+      .where(eq(shortTermCashTransactions.id, id))
+      .for('update')
     if (!before) throw new NotFoundError()
     assertCan(ctx, 'short_term_cash', before.facilityId ?? undefined)
     assertNotInPayroll(before)
@@ -783,7 +864,8 @@ export async function deleteCashTransaction(db: DB, ctx: AccessContext, id: stri
       const [adv] = await tx
         .select()
         .from(shortTermCashTransactions)
-        .where(eq(shortTermCashTransactions.id, before.changeReturnAdvanceTxId)).for('update')
+        .where(eq(shortTermCashTransactions.id, before.changeReturnAdvanceTxId))
+        .for('update')
       if (adv) {
         assertNotInPayroll(adv)
         if (adv.reimbursedAt) {

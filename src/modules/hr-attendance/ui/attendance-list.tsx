@@ -1,11 +1,13 @@
 'use client'
+import { DateTime24 } from './attendance-form'
+import { DateField } from '@/components/date-field'
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { FormDialog } from '@/components/form-dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { VN_TIME_ZONE } from '@/domain/dates'
+import { formatDateVN, VN_TIME_ZONE } from '@/domain/dates'
 import { deleteAttendanceAction, saveAttendanceAction } from '../actions'
 import { localDateTimeToIso } from '@/domain/hr-schedule'
 import { ATTENDANCE_KIND_LABELS } from '@/domain/hr-labels'
@@ -215,7 +217,7 @@ export function AttendanceList({
           size="sm"
         >
           <div className="space-y-3">
-            <div>
+            <div className="space-y-1.5">
               <Label htmlFor="attendance-employee">Nhân viên</Label>
               <select
                 id="attendance-employee"
@@ -244,17 +246,15 @@ export function AttendanceList({
                 ))}
               </select>
             </div>
-            <div>
+            <div className="space-y-1.5">
               <Label htmlFor="attendance-day">Ngày</Label>
-              <Input
-                disabled={!!editing}
-                id="attendance-day"
-                type="date"
-                value={day}
-                onChange={(e) => setDay(e.target.value)}
-              />
+              {editing ? (
+                <Input disabled id="attendance-day" value={formatDateVN(day)} />
+              ) : (
+                <DateField id="attendance-day" ariaLabel="Ngày" value={day} onValueChange={setDay} />
+              )}
             </div>
-            <div>
+            <div className="space-y-1.5">
               <Label htmlFor="attendance-kind">Loại công</Label>
               <select
                 id="attendance-kind"
@@ -276,18 +276,18 @@ export function AttendanceList({
                 <option value="unpaid_leave">Nghỉ không lương</option>
                 <option value="paid_leave">Nghỉ có lương</option>
                 <option value="overtime">Tăng ca</option>
-                <option value="holiday_work">Đi làm lễ</option>
+                {(!isHousekeeping || kind === 'holiday_work') && <option value="holiday_work">Đi làm lễ</option>}
                 <option value="variance">Lệch giờ</option>
               </select>
             </div>
             {kind === 'paid_leave' && !isHousekeeping && (
-              <div>
+              <div className="space-y-1.5">
                 <Label>Số phút nghỉ hưởng lương (nếu không chọn ca)</Label>
                 <Input type="number" min="0" value={paidMinutes} onChange={(e) => setPaidMinutes(e.target.value)} />
               </div>
             )}
             {(!isHousekeeping || !!editing?.shiftId) && (
-              <div>
+              <div className="space-y-1.5">
                 <Label htmlFor="attendance-shift">Ca dự kiến</Label>
                 <select
                   id="attendance-shift"
@@ -325,35 +325,19 @@ export function AttendanceList({
             )}
             {!isLeave && (
               <>
-                <div>
-                  <Label htmlFor="attendance-start">Giờ vào</Label>
-                  <Input
-                    id="attendance-start"
-                    type="datetime-local"
-                    value={start}
-                    onChange={(e) => setStart(e.target.value)}
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="attendance-end">Giờ ra</Label>
-                  <Input
-                    id="attendance-end"
-                    type="datetime-local"
-                    value={end}
-                    onChange={(e) => setEnd(e.target.value)}
-                  />
-                </div>
-                <div>
-                  <Label>Nghỉ không lương từ</Label>
-                  <Input type="datetime-local" value={breakStart} onChange={(e) => setBreakStart(e.target.value)} />
-                </div>
-                <div>
-                  <Label>Đến</Label>
-                  <Input type="datetime-local" value={breakEnd} onChange={(e) => setBreakEnd(e.target.value)} />
-                </div>
+                <DateTime24 id="attendance-start" label="Giờ vào" day={day} value={start} onChange={setStart} />
+                <DateTime24 id="attendance-end" label="Giờ ra" day={day} value={end} onChange={setEnd} />
+                <DateTime24
+                  id="attendance-break-start"
+                  label="Nghỉ không lương từ"
+                  day={day}
+                  value={breakStart}
+                  onChange={setBreakStart}
+                />
+                <DateTime24 id="attendance-break-end" label="Đến" day={day} value={breakEnd} onChange={setBreakEnd} />
               </>
             )}
-            <div>
+            <div className="space-y-1.5">
               <Label>Ghi chú</Label>
               <Input value={note} onChange={(e) => setNote(e.target.value)} />
             </div>

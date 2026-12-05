@@ -1,4 +1,5 @@
 'use client'
+import { DateField } from '@/components/date-field'
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { ConfirmDialog } from '@/components/confirm-dialog'
@@ -123,11 +124,11 @@ export function ShiftForm({
         <div className="space-y-1.5">
           <Label htmlFor="shift-start">Bắt đầu</Label>
           <div className="grid grid-cols-[minmax(0,1fr)_6.5rem] gap-2">
-            <Input
-              aria-label="Ngày bắt đầu ca"
-              type="date"
+            <DateField
+              id="shift-start-date"
+              ariaLabel="Ngày bắt đầu ca"
               value={start.slice(0, 10)}
-              onChange={(e) => setStart(`${e.target.value}T${start.slice(11)}`)}
+              onValueChange={(next) => setStart(`${next}T${start.slice(11)}`)}
             />
             <Input
               id="shift-start"
@@ -143,11 +144,11 @@ export function ShiftForm({
         <div className="space-y-1.5">
           <Label htmlFor="shift-end">Kết thúc</Label>
           <div className="grid grid-cols-[minmax(0,1fr)_6.5rem] gap-2">
-            <Input
-              aria-label="Ngày kết thúc ca"
-              type="date"
+            <DateField
+              id="shift-end-date"
+              ariaLabel="Ngày kết thúc ca"
               value={end.slice(0, 10)}
-              onChange={(e) => setEnd(`${e.target.value}T${end.slice(11)}`)}
+              onValueChange={(next) => setEnd(`${next}T${end.slice(11)}`)}
             />
             <Input
               id="shift-end"

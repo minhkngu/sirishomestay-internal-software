@@ -51,7 +51,7 @@ Loại phạt đặt ở quy chuẩn trong Cài đặt (đổi theo yêu cầu k
 
 **Ngày nghỉ buồng phòng** (`/hr/leaves`, quyền `hr_attendance`) là mục menu liệt kê ngày nghỉ của buồng phòng theo tháng, chỉ hiện ngày nghỉ (không hiện tiền); thêm, sửa, xoá được (đổi theo yêu cầu khi đang làm).
 
-**Lương buồng phòng:** mỗi mức lương có số ngày nghỉ mỗi tháng (`hr_employment_terms.monthly_days_off`) và một khung giờ làm cố định cho mọi ngày. Lương một ngày = lương tháng ÷ (số ngày của tháng − số ngày được nghỉ). Nghỉ ít hơn được cộng, nghỉ nhiều hơn bị trừ, cả hai nằm ở cột Lương công. Vào hoặc nghỉ việc giữa tháng: lương và số ngày được nghỉ chia theo số ngày làm (số ngày làm tròn). Mức đang áp dụng ở ngày làm cuối tháng quyết định cách tính cả tháng; mức cũ không có số ngày nghỉ vẫn tính theo thứ nghỉ trong lịch tuần.
+**Lương buồng phòng:** mỗi mức lương có số ngày nghỉ mỗi tháng (`hr_employment_terms.monthly_days_off`) và một khung giờ làm cố định cho mọi ngày. Lương một ngày = lương tháng ÷ số ngày của tháng (đổi ngày 05/12/2026, trước đó trừ số ngày được nghỉ khỏi số chia); đơn giá giờ của tăng ca, ngày lễ, lệch giờ cũng suy từ lương một ngày này. Nghỉ ít hơn được cộng, nghỉ nhiều hơn bị trừ, cả hai nằm ở cột Lương công. Vào hoặc nghỉ việc giữa tháng: lương và số ngày được nghỉ chia theo số ngày làm (số ngày làm tròn). Mức đang áp dụng ở ngày làm cuối tháng quyết định cách tính cả tháng; mức cũ không có số ngày nghỉ vẫn tính theo thứ nghỉ trong lịch tuần.
 
 ## Lịch & chấm công
 

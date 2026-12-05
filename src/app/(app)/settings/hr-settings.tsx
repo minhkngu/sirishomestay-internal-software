@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
+import { DateField } from '@/components/date-field'
 import { FormDialog } from '@/components/form-dialog'
 import { OptionSelect } from '@/components/option-select'
 import { DeleteButton } from '@/components/delete-button'
@@ -9,6 +10,7 @@ import { RowActions, RowEditButton } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { MoneyInput } from '@/components/ui/money-input'
 import { formatDateVN } from '@/domain/dates'
 import { VIOLATION_PENALTY_LABELS } from '@/domain/hr-labels'
 import { buildSearchText } from '@/domain/text'
@@ -28,7 +30,7 @@ type Rule = {
 export function HrSettings({ holidays, rules, canEdit }: { holidays: Holiday[]; rules: Rule[]; canEdit: boolean }) {
   const [popup, setPopup] = useState<'holiday' | 'rule' | null>(null),
     [editingRule, setEditingRule] = useState<Rule | null>(null),
-    [editingDay, setEditingDay] = useState(false)
+    [editingDay, setEditingDay] = useState('')
   const [day, setDay] = useState(''),
     [name, setName] = useState(''),
     [multiplier, setMultiplier] = useState('3'),
@@ -53,7 +55,7 @@ export function HrSettings({ holidays, rules, canEdit }: { holidays: Holiday[]; 
     transition(async () => {
       const result =
         popup === 'holiday'
-          ? await saveHolidayAction({ day, name, multiplier })
+          ? await saveHolidayAction({ previousDay: editingDay || undefined, day, name, multiplier })
           : await saveViolationRuleAction({
               id: editingRule?.id,
               note,
@@ -73,7 +75,7 @@ export function HrSettings({ holidays, rules, canEdit }: { holidays: Holiday[]; 
     })
   const create = (kind: 'holiday' | 'rule') => {
     setEditingRule(null)
-    setEditingDay(false)
+    setEditingDay('')
     setDay('')
     setName('')
     setMultiplier('3')
@@ -118,7 +120,7 @@ export function HrSettings({ holidays, rules, canEdit }: { holidays: Holiday[]; 
                         setDay(holiday.day)
                         setName(holiday.name)
                         setMultiplier(String(Number(holiday.multiplier)))
-                        setEditingDay(true)
+                        setEditingDay(holiday.day)
                         setError('')
                         setPopup('holiday')
                       }}
@@ -244,24 +246,15 @@ export function HrSettings({ holidays, rules, canEdit }: { holidays: Holiday[]; 
           }}
           size="sm"
         >
-          <div className="space-y-3">
+          <div className="space-y-4">
             {popup === 'holiday' ? (
               <>
-                <div>
-                  <Label htmlFor="holiday-day">Ngày</Label>
-                  <Input
-                    id="holiday-day"
-                    type="date"
-                    disabled={editingDay}
-                    value={day}
-                    onChange={(event) => setDay(event.target.value)}
-                  />
-                </div>
-                <div>
+                <DateField id="holiday-day" label="Ngày" value={day} onValueChange={setDay} />
+                <div className="space-y-1.5">
                   <Label htmlFor="holiday-name">Tên ngày lễ</Label>
                   <Input id="holiday-name" value={name} onChange={(event) => setName(event.target.value)} />
                 </div>
-                <div>
+                <div className="space-y-1.5">
                   <Label htmlFor="holiday-multiplier">Hệ số lương</Label>
                   <Input
                     id="holiday-multiplier"
@@ -273,11 +266,11 @@ export function HrSettings({ holidays, rules, canEdit }: { holidays: Holiday[]; 
               </>
             ) : (
               <>
-                <div>
+                <div className="space-y-1.5">
                   <Label htmlFor="violation-name">Tên quy chuẩn</Label>
                   <Input id="violation-name" value={name} onChange={(event) => setName(event.target.value)} />
                 </div>
-                <div>
+                <div className="space-y-1.5">
                   <Label htmlFor="violation-penalty-type">Loại phạt</Label>
                   <OptionSelect
                     id="violation-penalty-type"
@@ -289,7 +282,7 @@ export function HrSettings({ holidays, rules, canEdit }: { holidays: Holiday[]; 
                 </div>
                 {penaltyType === 'level' ? (
                   <>
-                    <div>
+                    <div className="space-y-1.5">
                       <Label htmlFor="violation-unit">Đơn vị tính</Label>
                       <Input
                         id="violation-unit"
@@ -298,20 +291,15 @@ export function HrSettings({ holidays, rules, canEdit }: { holidays: Holiday[]; 
                         onChange={(event) => setUnit(event.target.value)}
                       />
                     </div>
-                    <div>
+                    <div className="space-y-1.5">
                       <Label htmlFor="violation-amount">Mức tiền một đơn vị (đồng)</Label>
-                      <Input
-                        id="violation-amount"
-                        inputMode="decimal"
-                        value={amount}
-                        onChange={(event) => setAmount(event.target.value)}
-                      />
+                      <MoneyInput id="violation-amount" value={amount} onValueChange={setAmount} />
                     </div>
                   </>
                 ) : (
                   <p className="text-xs text-muted-foreground">Số tiền phạt được nhập khi ghi vi phạm.</p>
                 )}
-                <div>
+                <div className="space-y-1.5">
                   <Label htmlFor="violation-rule-note">Ghi chú</Label>
                   <Input id="violation-rule-note" value={note} onChange={(event) => setNote(event.target.value)} />
                 </div>

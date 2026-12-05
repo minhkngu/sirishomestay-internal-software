@@ -3,6 +3,7 @@ import { useTableFilter } from '@/components/list/table-filter'
 import { DeleteButton } from '@/components/delete-button'
 import { RowActions, RowEditButton } from '@/components/row-actions'
 import { formatDateVN, todayVN } from '@/domain/dates'
+import { estimateSocialInsurance } from '@/domain/hr-insurance'
 import { formatVND } from '@/domain/money'
 import { deleteTermsAction } from '../actions'
 import type { EmploymentTerms } from '../index'
@@ -27,7 +28,10 @@ export function SalaryHistory({
       id: 'insurance',
       label: 'BHXH',
       type: 'number',
-      value: (row) => (row.insuranceSalary != null ? Number(row.insuranceSalary) * 0.08 : row.socialInsurance),
+      value: (row) =>
+        row.insuranceSalary != null
+          ? estimateSocialInsurance(row.insuranceSalary, row.socialInsuranceRate)
+          : row.socialInsurance,
     },
   ])
   if (terms.length === 0) return <p className="text-sm text-muted-foreground">Chưa có mức lương nào.</p>
@@ -70,7 +74,7 @@ export function SalaryHistory({
                 </td>
                 <td className="text-right tabular-nums">
                   {term.insuranceSalary != null
-                    ? `${formatVND(Math.round(Number(term.insuranceSalary) * 0.08))} ₫`
+                    ? `${formatVND(estimateSocialInsurance(term.insuranceSalary, term.socialInsuranceRate))} ₫`
                     : term.socialInsurance
                       ? `${formatVND(Number(term.socialInsurance))} ₫`
                       : '—'}

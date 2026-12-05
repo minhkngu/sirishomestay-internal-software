@@ -158,14 +158,14 @@ describe('buồng phòng theo số ngày nghỉ mỗi tháng', () => {
     }).employees[0]
 
   it('nghỉ không báo trước tính là hai ngày nghỉ', () => {
-    expect(calculate(3, true).payable).toBe(7200000)
+    expect(calculate(3, true).payable).toBe(7280000)
   })
 
   it('nghỉ ít thì cộng, nghỉ quá thì trừ, tất cả ở cột lương công', () => {
     for (const [off, expected] of [
-      [2, 8400000],
+      [2, 8320000],
       [4, 7800000],
-      [6, 7200000],
+      [6, 7280000],
     ]) {
       const employee = calculate(off)
       expect(employee.payable).toBe(expected)

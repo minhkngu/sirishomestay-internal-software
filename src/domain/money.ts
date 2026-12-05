@@ -69,3 +69,6 @@ export const MAX_INT4 = 2_147_483_647
 
 /** Cột tiền trong DB là số nguyên 32 bit: lớn hơn mức này thì không lưu được. */
 export const MAX_MONEY = MAX_INT4
+
+/** Số tiền đọc từ database ("7800000.00") về chuỗi cho `MoneyInput`. */
+export const toMoneyInputValue = (value: string | null | undefined) => (value ?? '').replace(/\.0+$/, '')

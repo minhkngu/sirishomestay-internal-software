@@ -119,7 +119,9 @@ export function CategoryCombobox({
             placeholder
           )}
         </span>
-        <ChevronDown className={cn('size-4 shrink-0 text-muted-foreground transition-transform', open && 'rotate-180')} />
+        <ChevronDown
+          className={cn('size-4 shrink-0 text-muted-foreground transition-transform', open && 'rotate-180')}
+        />
       </PopoverTrigger>
       <PopoverContent align="start" className="w-64 gap-1.5 p-2">
         <div className="relative">

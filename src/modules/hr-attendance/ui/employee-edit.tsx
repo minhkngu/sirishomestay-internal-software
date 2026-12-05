@@ -2,17 +2,15 @@
 import { useEffect, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
-import { DeleteButton } from '@/components/delete-button'
 import { Button } from '@/components/ui/button'
-import { OptionSelect } from '@/components/option-select'
-import { Label } from '@/components/ui/label'
 import { formatDateVN } from '@/domain/dates'
 import type { EmployeeDetail } from '@/modules/hr'
 import { getEmployeeAction, saveEmployeeAction } from '@/modules/hr/actions'
 import { EmployeeFields, useEmployeeFields } from '@/modules/hr/ui'
-import { deleteTermsAction, saveTermsAction } from '../actions'
+import { saveTermsAction } from '../actions'
 import type { EmploymentTerms } from '../index'
 import { SalaryHistory } from './salary-history'
+import { SalaryLevels } from './salary-levels'
 import { emptyTerms, ScheduleFields, TermsFields, termsInput, toTermsValues, type TermsValues } from './terms-fields'
 
 type Props = {
@@ -87,10 +85,12 @@ function EditForm({
   return (
     <div className="space-y-5 pb-1">
       <nav aria-label="Các phần hồ sơ nhân viên" className="flex gap-1 border-b border-border">
-        {([
-          ['profile', 'Hồ sơ nhân viên'],
-          ['salary', 'Lương và lịch làm'],
-        ] as const).map(([value, label]) => (
+        {(
+          [
+            ['profile', 'Hồ sơ nhân viên'],
+            ['salary', 'Lương và lịch làm'],
+          ] as const
+        ).map(([value, label]) => (
           <button
             key={value}
             type="button"
@@ -115,7 +115,7 @@ function EditForm({
         <section className="space-y-5">
           <div>
             <h3 className="text-base font-semibold">{hourly ? 'Mức lương theo giờ' : 'Mức lương và phụ cấp'}</h3>
-            <p className="mt-1 text-sm text-muted-foreground">Chọn mức lương theo ngày hiệu lực để xem hoặc điều chỉnh</p>
+            <p className="mt-1 text-sm text-muted-foreground">Bấm vào một mức để xem hoặc sửa</p>
           </div>
           {hourly && terms.length > 0 && (
             <>
@@ -138,36 +138,20 @@ function EditForm({
             </>
           )}
           {!hourly && terms.length > 0 && (
-            <div className="space-y-1.5">
-              <Label htmlFor="edit-term">Mức đang sửa</Label>
-              <div className="flex items-center gap-2">
-                <OptionSelect
-                  id="edit-term"
-                  ariaLabel="Mức đang sửa"
-                  value={draft?.termId ?? ''}
-                  onValueChange={choose}
-                  options={[
-                    ...terms.map((term) => ({
-                      value: term.id,
-                      label: `Áp dụng từ ${formatDateVN(term.effectiveDate)}`,
-                    })),
-                    { value: '', label: 'Thêm mức mới' },
-                  ]}
-                />
-                {selected && (
-                  <DeleteButton
-                    label="Xoá mức lương"
-                    title="Xoá mức lương này?"
-                    description={`Mức áp dụng từ ${formatDateVN(selected.effectiveDate)}.`}
-                    action={() => deleteTermsAction(selected.id)}
-                    onDeleted={() => {
-                      setDraft(null)
-                      router.refresh()
-                    }}
-                  />
-                )}
-              </div>
-            </div>
+            <>
+              <SalaryLevels
+                terms={terms}
+                selectedId={draft?.termId ?? ''}
+                onSelect={choose}
+                onDeleted={() => {
+                  setDraft(null)
+                  router.refresh()
+                }}
+              />
+              <p className="font-medium">
+                {selected ? `Sửa mức từ ${formatDateVN(selected.effectiveDate)}` : 'Mức mới'}
+              </p>
+            </>
           )}
           {draft && (
             <TermsFields

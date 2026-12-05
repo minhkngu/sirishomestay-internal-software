@@ -199,6 +199,10 @@
     outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
+  /* Popup trên điện thoại: bảng hoặc nhãn dài bên trong không được đẩy các ô tràn ra ngoài khung. */
+  :where([data-slot='dialog-content'], [data-slot='dialog-content'] .grid, [data-slot='dialog-content'] fieldset) > * {
+    min-width: 0;
+  }
 }
 
 /* Flat surface & tactile button transitions */

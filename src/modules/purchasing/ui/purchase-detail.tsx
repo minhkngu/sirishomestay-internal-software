@@ -13,11 +13,7 @@ import { ASSET_GROUP_LABELS } from '@/domain/asset-labels'
 import { formatDateVN } from '@/domain/dates'
 import { formatVND } from '@/domain/money'
 import { ContactChip } from '@/modules/contacts/ui'
-import {
-  deletePurchaseAction,
-  getPurchaseDetailAction,
-  revertPurchaseReceiveAction,
-} from '../server/purchases/actions'
+import { deletePurchaseAction, getPurchaseDetailAction, revertPurchaseReceiveAction } from '../server/purchases/actions'
 import type { PurchaseDetailData } from '../server/purchases/service'
 import { AllocateDialog } from './allocate-dialog'
 import {
@@ -43,7 +39,7 @@ export function PurchaseDetailDialog({
   onOpenChange,
 }: {
   purchaseId: string
-  facilities: { id: string; name: string }[]
+  facilities: { id: string; name: string; commonLocations?: string[] }[]
   rooms: { id: string; code: string; facilityId: string }[]
   models?: PurchaseModelOption[]
   categories?: PurchaseCategoryOption[]
@@ -346,6 +342,7 @@ export function PurchaseDetailDialog({
           trackingGroup={item.trackingGroup}
           unassignedAssets={unassignedAssets.map((a) => ({ id: a.id, code: a.code, name: a.name }))}
           facilityId={item.facilityId ?? facilities[0]?.id ?? ''}
+          areas={facilities.find((f) => f.id === (item.facilityId ?? facilities[0]?.id))?.commonLocations}
           rooms={rooms}
           open
           onOpenChange={setAllocating}

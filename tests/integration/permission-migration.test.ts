@@ -7,6 +7,8 @@ import { migrateUntil } from '../helpers/db'
 /** Quyền thêm sau migration này (Liên hệ, Bảo trì, Xoá tài sản, các quyền xem…): vai trò Admin được tạo lúc đó chưa có. */
 const AFTER_MIGRATION = (p: string) =>
   p.endsWith('_view') ||
+  p === 'hr' ||
+  p.startsWith('hr_') ||
   ['contacts', 'maintenance', 'assets_delete', 'contacts_delete', 'maintenance_delete'].includes(p)
 
 it('chuyển đủ quyền cũ sang quyền theo menu và tạo vai trò Admin', async () => {

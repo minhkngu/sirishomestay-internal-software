@@ -35,13 +35,7 @@ export function AddStockItemDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      {open && (
-        <AddStockItemBody
-          facilities={facilities}
-          models={models}
-          onClose={() => onOpenChange(false)}
-        />
-      )}
+      {open && <AddStockItemBody facilities={facilities} models={models} onClose={() => onOpenChange(false)} />}
     </Dialog>
   )
 }
@@ -202,7 +196,12 @@ export function StockMoveDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {open && (
-        <StockMoveBody rows={rows} facilities={facilities} initialRow={initialRow} onClose={() => onOpenChange(false)} />
+        <StockMoveBody
+          rows={rows}
+          facilities={facilities}
+          initialRow={initialRow}
+          onClose={() => onOpenChange(false)}
+        />
       )}
     </Dialog>
   )
@@ -222,9 +221,7 @@ function StockMoveBody({
   const router = useRouter()
   const [pending, start] = useTransition()
   const initialLoc =
-    initialRow?.locationKind && initialRow?.locationId
-      ? `${initialRow.locationKind}:${initialRow.locationId}`
-      : ''
+    initialRow?.locationKind && initialRow?.locationId ? `${initialRow.locationKind}:${initialRow.locationId}` : ''
   const [mode, setMode] = useState<'receive' | 'move' | 'consume'>('receive')
   const [itemId, setItemId] = useState(initialRow?.itemId ?? '')
   const [from, setFrom] = useState('')

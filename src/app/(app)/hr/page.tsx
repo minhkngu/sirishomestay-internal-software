@@ -1,5 +1,4 @@
 import { notFound } from 'next/navigation'
-import { PageHeader } from '@/components/list/page-header'
 import { RouteModal } from '@/components/route-modal'
 import { db } from '@/db/client'
 import { can, canView } from '@/domain/access'
@@ -33,7 +32,6 @@ export default async function HrPage({
   const shiftTemplates = editing && viewed ? await listShiftTemplatesForEmployees(db, ctx) : []
   return (
     <div className="space-y-4">
-      <PageHeader title="Nhân viên" />
       <EmployeeList employees={employees} salaries={salaries} canEdit={can(ctx, 'hr')} />
       {viewed && (
         <RouteModal

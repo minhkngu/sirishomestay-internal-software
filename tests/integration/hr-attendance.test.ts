@@ -172,6 +172,12 @@ describe('điều khoản và chấm công', () => {
       await generateHousekeepingShifts(db, ctx, { employeeId: employee.id, weekStart: '2026-11-30' }),
     ).toHaveLength(0)
   })
+  it('không cho ghi công lễ thủ công cho buồng phòng', async () => {
+    const employee = await saveEmployee(db, ctx, { fullName: 'Bình', group: 'housekeeping', startDate: '2026-01-01' })
+    await expect(
+      saveAttendance(db, ctx, { employeeId: employee.id, day: '2026-12-02', kind: 'holiday_work' }),
+    ).rejects.toThrow('tính tự động')
+  })
   it('phát hiện làm lễ qua nửa đêm trùng ngày nghỉ hôm sau', async () => {
     await saveAttendance(db, ctx, { employeeId, day: '2026-12-02', kind: 'unpaid_leave' })
     await expect(

@@ -19,15 +19,17 @@ import { PurchaseTimeline } from '@/modules/purchasing/ui'
 export async function AssetDetail({ id, embedded = false }: { id: string; embedded?: boolean }) {
   const ctx = await getAccessContext()
   const a = await orNotFound(getAsset(db, ctx, id))
-  const [assetMoves, incidents, purchaseDetail, replacement, maintenanceJobs, facilities, allRooms] = await Promise.all([
-    assetHistory(db, ctx, id),
-    canView(ctx, 'incidents') ? incidentsForAsset(db, ctx, id) : Promise.resolve([]),
-    getPurchaseForAsset(db, ctx, id).catch(() => null),
-    getAssetReplacementHistory(db, ctx, id),
-    listMaintenanceForAsset(db, ctx, id).catch(() => []),
-    listFacilities(db, ctx),
-    listRooms(db, ctx, {}),
-  ])
+  const [assetMoves, incidents, purchaseDetail, replacement, maintenanceJobs, facilities, allRooms] = await Promise.all(
+    [
+      assetHistory(db, ctx, id),
+      canView(ctx, 'incidents') ? incidentsForAsset(db, ctx, id) : Promise.resolve([]),
+      getPurchaseForAsset(db, ctx, id).catch(() => null),
+      getAssetReplacementHistory(db, ctx, id),
+      listMaintenanceForAsset(db, ctx, id).catch(() => []),
+      listFacilities(db, ctx),
+      listRooms(db, ctx, {}),
+    ],
+  )
 
   const facNames = new Map(facilities.map((f) => [f.id, f.name]))
   const roomLabels = new Map(allRooms.map((r) => [r.id, `Phòng ${r.code}`]))

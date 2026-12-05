@@ -94,7 +94,9 @@ export function ContactField({
               <span className="truncate">{label}</span>
             )}
           </span>
-          <ChevronDown className={cn('size-4 shrink-0 text-muted-foreground transition-transform', open && 'rotate-180')} />
+          <ChevronDown
+            className={cn('size-4 shrink-0 text-muted-foreground transition-transform', open && 'rotate-180')}
+          />
         </PopoverTrigger>
         <PopoverContent align="start" className="w-72 gap-1.5 p-2">
           <div className="relative">

@@ -4,7 +4,13 @@ import { revalidatePath } from 'next/cache'
 import { db } from '@/db/client'
 import { toActionResult } from '@/lib/action-result'
 import { getAccessContext } from '@/modules/platform'
-import { deleteShift, moveShift, saveShift } from './service'
+import { deleteShift, listAttendanceMonthShifts, moveShift, saveShift } from './service'
+
+/** Ca của một tháng khác tháng đang xem, cho biểu mẫu chọn ngày bất kỳ. */
+export async function attendanceMonthShiftsAction(month: string) {
+  const ctx = await getAccessContext()
+  return toActionResult(() => listAttendanceMonthShifts(db, ctx, month))
+}
 
 export async function moveShiftAction(input: unknown) {
   const ctx = await getAccessContext()

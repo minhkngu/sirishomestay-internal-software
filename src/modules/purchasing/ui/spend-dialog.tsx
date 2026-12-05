@@ -11,7 +11,11 @@ import { MoneyInput } from '@/components/ui/money-input'
 import { todayVN } from '@/domain/dates'
 import { formatVND } from '@/domain/money'
 import { cn } from '@/lib/utils'
-import { recordPurchasePaymentAction, spendOnPurchaseAction, updatePurchaseSpendAction } from '../server/purchases/actions'
+import {
+  recordPurchasePaymentAction,
+  spendOnPurchaseAction,
+  updatePurchaseSpendAction,
+} from '../server/purchases/actions'
 
 export type SpendEdit = {
   txId: string

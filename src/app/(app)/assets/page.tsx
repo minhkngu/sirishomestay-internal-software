@@ -34,9 +34,7 @@ async function Assets() {
   ])
   const pendingPurchases = purchasesList
     .filter(
-      (p) =>
-        p.state === 'ordered' &&
-        (p.trackingGroup === 'stock' ? p.quantity > 0 : p.quantity - p.assetCount > 0),
+      (p) => p.state === 'ordered' && (p.trackingGroup === 'stock' ? p.quantity > 0 : p.quantity - p.assetCount > 0),
     )
     .map((p) => ({
       id: p.id,

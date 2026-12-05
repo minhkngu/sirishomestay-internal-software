@@ -4,6 +4,7 @@ import {
   computeGuestCreditRemaining,
   computeGuestCreditTotals,
   fundDeltaForTransaction,
+  mergeChangeAdvances,
   type CashFundCalcRow,
 } from '@/modules/short-term/domain/cash-fund'
 
@@ -217,5 +218,21 @@ describe('computeCashFundSummary', () => {
     expect(
       computeGuestCreditTotals([{ remainingAmount: 100_000 }, { remainingAmount: 0 }, { remainingAmount: 250_000 }]),
     ).toEqual({ activeCreditTotal: 350_000, activeCreditCount: 2 })
+  })
+})
+
+describe('gộp khoản ứng tiền thối vào dòng thu', () => {
+  const income = { id: 'thu', changeReturnAdvanceTxId: 'ung' }
+  const advance = { id: 'ung', changeReturnAdvanceTxId: null }
+
+  it('ẩn khoản ứng khi có cả dòng thu', () => {
+    const { rows, merged } = mergeChangeAdvances([advance, income])
+    expect(rows).toEqual([income])
+    expect(merged.get('thu')).toBe(advance)
+  })
+
+  it('để nguyên khoản ứng khi dòng thu không có trong danh sách', () => {
+    expect(mergeChangeAdvances([advance]).rows).toEqual([advance])
+    expect(mergeChangeAdvances([income]).rows).toEqual([income])
   })
 })

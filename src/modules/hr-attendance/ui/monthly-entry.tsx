@@ -1,4 +1,5 @@
 'use client'
+import { MonthField } from '@/components/month-field'
 import { useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -135,15 +136,20 @@ export function MonthlyEntry({
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="space-y-1 text-sm">
             <span>Tháng</span>
-            <Input
-              type="month"
-              value={month}
-              disabled={!!singleDay}
-              onChange={(e) => {
-                if (e.target.value)
-                  router.push(`/hr/timesheet?month=${e.target.value}&add=${mode === 'edit' ? 'edit' : '1'}`)
-              }}
-            />
+            {singleDay ? (
+              <Input disabled value={`Tháng ${Number(month.slice(5, 7))}/${month.slice(0, 4)}`} />
+            ) : (
+              <MonthField
+                ariaLabel="Tháng"
+                className="w-full"
+                align="start"
+                clearable={false}
+                value={month}
+                onValueChange={(next) =>
+                  router.push(`/hr/timesheet?month=${next}&add=${mode === 'edit' ? 'edit' : '1'}`)
+                }
+              />
+            )}
           </label>
           <label className="space-y-1 text-sm">
             <span>Nhân viên CSKH</span>

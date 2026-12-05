@@ -470,9 +470,18 @@ export async function receivePurchase(db: DB, ctx: AccessContext, input: unknown
         })
         if (data.to && createdAssets.length > 0) {
           const ids = createdAssets.map((a) => a.id)
-          await moveAssetsInTransaction(tx as unknown as DB, ctx, ids, data.to, data.note || `Nhận hàng lô ${locked.code}`)
+          await moveAssetsInTransaction(
+            tx as unknown as DB,
+            ctx,
+            ids,
+            data.to,
+            data.note || `Nhận hàng lô ${locked.code}`,
+          )
           if (data.locationNote) {
-            await tx.update(assets).set({ locationNote: data.locationNote, updatedAt: new Date() }).where(inArray(assets.id, ids))
+            await tx
+              .update(assets)
+              .set({ locationNote: data.locationNote, updatedAt: new Date() })
+              .where(inArray(assets.id, ids))
           }
           await addEvent(tx, {
             purchaseId: locked.id,

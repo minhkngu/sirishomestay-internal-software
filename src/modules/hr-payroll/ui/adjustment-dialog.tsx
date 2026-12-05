@@ -164,9 +164,9 @@ export function AdjustmentDialog({
       }}
       size="sm"
     >
-      <div className="space-y-3">
+      <div className="space-y-4">
         {!fixedKind && (
-          <div>
+          <div className="space-y-1.5">
             <Label htmlFor="adjustment-kind">Loại khoản</Label>
             <OptionSelect
               id="adjustment-kind"
@@ -177,7 +177,7 @@ export function AdjustmentDialog({
             />
           </div>
         )}
-        <div>
+        <div className="space-y-1.5">
           <Label htmlFor="adjustment-employee">Nhân viên</Label>
           <OptionSelect
             id="adjustment-employee"
@@ -187,9 +187,12 @@ export function AdjustmentDialog({
             options={employees.map((e) => ({ value: e.id, label: e.fullName }))}
           />
         </div>
-        <DateField id="adjustment-day" label="Ngày phát sinh" value={day} onValueChange={setDay} />
+        <div className="space-y-1.5">
+          <Label htmlFor="adjustment-day">Ngày phát sinh</Label>
+          <DateField id="adjustment-day" value={day} onValueChange={setDay} />
+        </div>
         {kind === 'violation' && (
-          <div>
+          <div className="space-y-1.5">
             <Label htmlFor="violation-rule">Quy chuẩn</Label>
             <Button
               id="violation-rule"
@@ -232,7 +235,7 @@ export function AdjustmentDialog({
           </div>
         )}
         {selectedRule && unitPenalty !== null && (
-          <div>
+          <div className="space-y-1.5">
             <Label htmlFor="violation-quantity">Số {selectedRule.unit}</Label>
             <Input
               id="violation-quantity"
@@ -243,7 +246,7 @@ export function AdjustmentDialog({
           </div>
         )}
         {kind === 'allowance' && (
-          <div>
+          <div className="space-y-1.5">
             <Label htmlFor="adjustment-direction">Cộng hay trừ</Label>
             <OptionSelect
               id="adjustment-direction"
@@ -255,7 +258,7 @@ export function AdjustmentDialog({
           </div>
         )}
         {(kind !== 'violation' || selectedRule) && (
-          <div>
+          <div className="space-y-1.5">
             <Label htmlFor="adjustment-amount">{kind === 'violation' ? 'Số tiền phạt' : 'Số tiền'}</Label>
             <MoneyInput
               id="adjustment-amount"
@@ -273,7 +276,7 @@ export function AdjustmentDialog({
         )}
         {kind === 'advance' && (
           <>
-            <div>
+            <div className="space-y-1.5">
               <Label htmlFor="advance-method">Hình thức chi</Label>
               <OptionSelect
                 id="advance-method"
@@ -291,7 +294,7 @@ export function AdjustmentDialog({
                 <FileUpload ownerType="advance_receipt" ownerId={editing.id} variant="outline" label="Thêm ảnh" />
               </div>
             ) : (
-              <div>
+              <div className="space-y-1.5">
                 <Label htmlFor="advance-receipt">Ảnh biên nhận</Label>
                 <Input
                   id="advance-receipt"
@@ -304,7 +307,7 @@ export function AdjustmentDialog({
           </>
         )}
         {kind !== 'advance' && (
-          <div>
+          <div className="space-y-1.5">
             <Label htmlFor="adjustment-description">{kind === 'violation' ? 'Ghi chú' : 'Lý do'}</Label>
             <Input id="adjustment-description" value={description} onChange={(e) => setDescription(e.target.value)} />
           </div>
@@ -314,9 +317,14 @@ export function AdjustmentDialog({
             {error}
           </p>
         )}
-        <Button disabled={pending || !employeeId} onClick={submit}>
-          Lưu
-        </Button>
+        <div className="flex justify-end gap-2 border-t border-border/70 pt-4">
+          <Button type="button" variant="outline" disabled={pending} onClick={onClose}>
+            Huỷ
+          </Button>
+          <Button disabled={pending || !employeeId} onClick={submit}>
+            Lưu
+          </Button>
+        </div>
       </div>
     </FormDialog>
   )
@@ -347,7 +355,7 @@ export function ReopenDialog({ month, onClose }: { month: string; onClose: () =>
       size="sm"
     >
       <div className="space-y-3">
-        <div>
+        <div className="space-y-1.5">
           <Label htmlFor="reopen-reason">Lý do mở lại</Label>
           <Input id="reopen-reason" value={reason} onChange={(e) => setReason(e.target.value)} />
         </div>

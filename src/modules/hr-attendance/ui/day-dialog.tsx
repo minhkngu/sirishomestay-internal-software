@@ -128,7 +128,8 @@ export function DayDialog({
       onOpenChange={(open) => {
         if (!open) onClose()
       }}
-      size="sm"
+      // Biểu mẫu giờ vào ra xếp hai cột nên cần popup rộng hơn danh sách.
+      size={view.type === 'list' ? 'sm' : 'lg'}
     >
       {view.type !== 'list' ? (
         <div className="space-y-3">

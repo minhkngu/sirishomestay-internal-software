@@ -13,7 +13,15 @@ import {
 } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import { MoneyInput } from '@/components/ui/money-input'
-import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { Msg, useRun } from '@/components/use-run'
 import { todayVN } from '@/domain/dates'
@@ -22,8 +30,10 @@ import type { CashFundStatus, CashTransactionKind } from '../../domain/constants
 import {
   createCashTransactionAction,
   returnCashChangeAction,
+  undoReturnCashChangeAction,
   updateCashTransactionAction,
 } from '../../server/cash-fund/actions'
+import { splitStaffRef, staffRef } from '../../domain/staff-ref'
 import type { CashCategoryRow, CashFundStaffItem, CashTransactionItem } from '../../server/cash-fund/service'
 import type { ActiveStayForHousekeeping } from '../../server/housekeeping/service'
 import { LinkPickerField, type LinkPickerHistoryItem } from './link-picker-dialog'
@@ -117,7 +127,9 @@ export function TransactionDialog({
   const [roomId, setRoomId] = useState<string>(() => editing?.roomId ?? '')
   const [stayId, setStayId] = useState<string>(() => editing?.stayId ?? '')
   const [categoryId, setCategoryId] = useState<string>(() => editing?.categoryId ?? '')
-  const [advancedByUserId, setAdvancedByUserId] = useState<string>(() => editing?.advancedByUserId ?? currentUserId)
+  const [advancedByUserId, setAdvancedByUserId] = useState<string>(
+    () => staffRef(editing?.advancedByUserId, editing?.advancedByEmployeeId) || currentUserId,
+  )
   const [fundStatus, setFundStatus] = useState<CashFundStatus>(() => editing?.fundStatus ?? 'in_fund')
   // Khách đưa 500, thực thu 440 → thối 60: nhập số thực thu, tiền thối tự tính.
   const [netAmount, setNetAmount] = useState<string>(() =>
@@ -178,6 +190,10 @@ export function TransactionDialog({
     value: u.id,
     label: u.fullName,
   }))
+  // Người ứng đã nghỉ việc vẫn phải hiện tên khi sửa khoản cũ.
+  const editingRef = staffRef(editing?.advancedByUserId, editing?.advancedByEmployeeId)
+  if (editingRef && !staffItems.some((item) => item.value === editingRef))
+    staffItems.push({ value: editingRef, label: editing?.advancedByName ?? 'Nhân viên' })
 
   const title = editing
     ? 'Sửa giao dịch quỹ tiền mặt'
@@ -217,7 +233,8 @@ export function TransactionDialog({
       stayId: isFundOp ? null : stayId || null,
       categoryId: isFundOp ? null : effectiveCategoryId || null,
       incidentId: wantsIncident ? incidentId || null : null,
-      advancedByUserId: kind === 'staff_advance' ? advancedByUserId || currentUserId : null,
+      advancedByUserId: kind === 'staff_advance' ? splitStaffRef(advancedByUserId || currentUserId).userId : null,
+      advancedByEmployeeId: kind === 'staff_advance' ? splitStaffRef(advancedByUserId).employeeId : null,
       fundStatus: kind === 'cash_in' ? fundStatus : 'in_fund',
       changeDueAmount: kind === 'cash_in' ? changeDue : 0,
       note,
@@ -251,7 +268,11 @@ export function TransactionDialog({
         const ret = await returnCashChangeAction(
           txId,
           changeMode === 'staff'
-            ? { method: 'staff_advance', staffUserId: changeStaffId }
+            ? {
+                method: 'staff_advance',
+                staffUserId: splitStaffRef(changeStaffId).userId,
+                staffEmployeeId: splitStaffRef(changeStaffId).employeeId,
+              }
             : { method: fundStatus === 'in_box' ? 'from_box' : 'cash_fund' },
         )
         if (!ret.ok) {
@@ -535,9 +556,26 @@ export function TransactionDialog({
                         </div>
                       </dl>
                       {editing?.changeReturnedAt ? (
-                        <p className="text-xs text-muted-foreground">
-                          Đã thối cho khách. Muốn đổi số tiền thối thì huỷ thối tiền trước.
-                        </p>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="text-xs text-muted-foreground">
+                            Đã thối cho khách. Muốn đổi số tiền hoặc người ứng thì huỷ thối trước.
+                          </p>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={pending}
+                            onClick={() =>
+                              run(async () => {
+                                const res = await undoReturnCashChangeAction(editing.id)
+                                if (res.ok) onOpenChange(false)
+                                return res
+                              })
+                            }
+                          >
+                            Huỷ thối
+                          </Button>
+                        </div>
                       ) : (
                         <>
                           <div className="space-y-1.5" role="radiogroup" aria-label="Tình trạng thối tiền">

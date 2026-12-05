@@ -209,7 +209,8 @@ export function ShiftCalendar({
         autoScroll={{ acceleration: 2, threshold: { x: 0.05, y: 0.05 } }}
         onDragEnd={onDragEnd}
       >
-        <div className="overflow-x-auto rounded-xl border">
+        {/* relative: giữ các nhãn sr-only trong vùng cuộn, không làm trang rộng ra trên điện thoại. */}
+        <div className="relative overflow-x-auto rounded-xl border">
           <div className="grid min-w-[700px] grid-cols-7">
             {['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map((day) => (
               <div
@@ -224,18 +225,13 @@ export function ShiftCalendar({
             ))}
             {sheet.days.map((day, i) => (
               <CalendarDay key={day} day={day} canEdit={canEdit && !pending} onAdd={onAdd}>
-                {DEPARTMENTS.map((department, _, all) => {
-                  const inDay = (group: string) =>
-                    sheet.rows.filter((row) => row.group === group && visible(row, row.cells[i]))
-                  const rows = inDay(department.group)
+                {DEPARTMENTS.map((department) => {
+                  const rows = sheet.rows.filter((row) => row.group === department.group && visible(row, row.cells[i]))
                   if (!rows.length) return null
-                  // Ngày chỉ có một bộ phận thì màu thẻ và chú thích là đủ, không lặp tên ở từng ô.
-                  const mixed = all.filter((item) => inDay(item.group).length).length > 1
                   return (
                     <section key={department.group} className="mt-1.5 first-of-type:mt-0">
-                      <h3 className={mixed ? cn('mb-0.5 text-[11px] font-semibold', department.text) : 'sr-only'}>
-                        {department.name}
-                      </h3>
+                      {/* Ngày nào cũng ghi tên bộ phận để các ô thẳng hàng như nhau. */}
+                      <h3 className={cn('mb-0.5 text-[11px] font-semibold', department.text)}>{department.name}</h3>
                       {rows.map((row) => {
                         const cell = row.cells[i]
                         const dayShifts = cell.shifts

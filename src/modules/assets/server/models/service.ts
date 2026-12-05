@@ -186,8 +186,14 @@ export async function syncAssetsToCatalog(
       stockConds.push(inArray(stockItems.facilityId, scope))
     }
 
-    const unlinkedAssets = await tx.select().from(assets).where(and(...assetConds))
-    const unlinkedStock = await tx.select().from(stockItems).where(and(...stockConds))
+    const unlinkedAssets = await tx
+      .select()
+      .from(assets)
+      .where(and(...assetConds))
+    const unlinkedStock = await tx
+      .select()
+      .from(stockItems)
+      .where(and(...stockConds))
     const existingModels = await tx.select().from(assetModels)
     const existingCats = await tx.select().from(assetCategories)
 

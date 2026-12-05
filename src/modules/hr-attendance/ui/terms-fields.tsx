@@ -1,6 +1,14 @@
 'use client'
+import { formatDateVN } from '@/domain/dates'
+import { RowRemoveButton } from '@/components/row-actions'
+import { DateField } from '@/components/date-field'
+import { Plus } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { MoneyInput } from '@/components/ui/money-input'
+import { DEFAULT_SOCIAL_INSURANCE_RATE, estimateSocialInsurance } from '@/domain/hr-insurance'
+import { formatVND, toMoneyInputValue } from '@/domain/money'
 import type { EmploymentTerms } from '../index'
 
 type Day = { start: string; end: string; breakMinutes: number; breakStart?: string }
@@ -13,6 +21,7 @@ export type TermsValues = {
   fixedAllowance: string
   socialInsurance: string
   insuranceSalary: string
+  socialInsuranceRate: string
   fixedAllowances: { name: string; amount: string }[]
   allowanceNote: string
   /** Số ngày được nghỉ mỗi tháng (buồng phòng). */
@@ -32,6 +41,7 @@ export const emptyTerms = (): TermsValues => ({
   fixedAllowance: '',
   socialInsurance: '',
   insuranceSalary: '',
+  socialInsuranceRate: DEFAULT_SOCIAL_INSURANCE_RATE,
   fixedAllowances: [],
   allowanceNote: '',
   daysOff: '',
@@ -40,17 +50,21 @@ export const emptyTerms = (): TermsValues => ({
 
 export const toTermsValues = (term: EmploymentTerms): TermsValues => ({
   effectiveDate: term.effectiveDate,
-  hourlyRate: term.hourlyRate ?? '',
-  shiftHourlyRates: term.shiftHourlyRates ?? {},
-  monthlySalary: term.monthlySalary ?? '',
+  hourlyRate: toMoneyInputValue(term.hourlyRate),
+  shiftHourlyRates: Object.fromEntries(
+    Object.entries(term.shiftHourlyRates ?? {}).map(([id, value]) => [id, toMoneyInputValue(value)]),
+  ),
+  monthlySalary: toMoneyInputValue(term.monthlySalary),
   overtimeRate: term.overtimeRate ?? '',
   fixedAllowance: term.fixedAllowance ?? '',
   socialInsurance: term.socialInsurance ?? '',
-  insuranceSalary: term.insuranceSalary ?? '',
+  insuranceSalary: toMoneyInputValue(term.insuranceSalary),
+  // "8.00" → "8"
+  socialInsuranceRate: String(Number(term.socialInsuranceRate ?? DEFAULT_SOCIAL_INSURANCE_RATE)),
   fixedAllowances: term.fixedAllowances?.length
-    ? term.fixedAllowances
+    ? term.fixedAllowances.map((item) => ({ ...item, amount: toMoneyInputValue(item.amount) }))
     : term.fixedAllowance
-      ? [{ name: term.allowanceNote || 'Phụ cấp cố định', amount: term.fixedAllowance }]
+      ? [{ name: term.allowanceNote || 'Phụ cấp cố định', amount: toMoneyInputValue(term.fixedAllowance) }]
       : [],
   allowanceNote: term.allowanceNote,
   daysOff: term.monthlyDaysOff?.toString() ?? '',
@@ -72,6 +86,7 @@ export const termsInput = (employeeId: string, group: string, values: TermsValue
   fixedAllowances: values.fixedAllowances,
   socialInsurance: values.insuranceSalary ? null : values.socialInsurance || null,
   insuranceSalary: values.insuranceSalary || null,
+  socialInsuranceRate: values.socialInsuranceRate || DEFAULT_SOCIAL_INSURANCE_RATE,
   allowanceNote: values.fixedAllowances
     .map((item) => item.name)
     .join(', ')
@@ -160,24 +175,25 @@ export function TermsFields({
     <div className={twoColumns ? 'grid gap-x-4 gap-y-3 sm:grid-cols-2' : 'space-y-3'}>
       <div className="space-y-1.5">
         <Label htmlFor="terms-date">Ngày hiệu lực</Label>
-        <Input
-          id="terms-date"
-          disabled={dateLocked}
-          type="date"
-          value={values.effectiveDate}
-          onChange={(e) => set({ effectiveDate: e.target.value })}
-        />
+        {dateLocked ? (
+          <Input id="terms-date" disabled value={formatDateVN(values.effectiveDate || null)} />
+        ) : (
+          <DateField
+            id="terms-date"
+            ariaLabel="Ngày hiệu lực"
+            value={values.effectiveDate}
+            onValueChange={(effectiveDate) => set({ effectiveDate })}
+          />
+        )}
       </div>
       {group === 'customer_service' ? (
         <div className={twoColumns ? 'space-y-3 sm:col-span-2' : 'space-y-3'}>
           <div className="space-y-1.5">
             <Label htmlFor="terms-hourly">Đơn giá giờ mặc định (đồng)</Label>
-            <Input
+            <MoneyInput
               id="terms-hourly"
-              type="number"
-              min="0"
               value={values.hourlyRate}
-              onChange={(e) => set({ hourlyRate: e.target.value })}
+              onValueChange={(hourlyRate) => set({ hourlyRate })}
             />
           </div>
           {shiftTemplates
@@ -188,14 +204,12 @@ export function TermsFields({
                   {template.name} · {template.startTime}–{template.endTime}
                   {!template.active && ' (ngừng sử dụng)'}
                 </Label>
-                <Input
+                <MoneyInput
                   id={`terms-shift-${template.id}`}
-                  type="number"
-                  min="0"
                   placeholder="Dùng đơn giá mặc định"
                   value={values.shiftHourlyRates[template.id] ?? ''}
-                  onChange={(e) =>
-                    set({ shiftHourlyRates: { ...values.shiftHourlyRates, [template.id]: e.target.value } })
+                  onValueChange={(next) =>
+                    set({ shiftHourlyRates: { ...values.shiftHourlyRates, [template.id]: next } })
                   }
                 />
               </div>
@@ -210,12 +224,10 @@ export function TermsFields({
         <>
           <div className="space-y-1.5">
             <Label htmlFor="terms-monthly">Lương tháng (đồng)</Label>
-            <Input
+            <MoneyInput
               id="terms-monthly"
-              type="number"
-              min="0"
               value={values.monthlySalary}
-              onChange={(e) => set({ monthlySalary: e.target.value })}
+              onValueChange={(monthlySalary) => set({ monthlySalary })}
             />
           </div>
           <p className={twoColumns ? 'text-sm text-muted-foreground sm:col-span-2' : 'text-sm text-muted-foreground'}>
@@ -225,11 +237,19 @@ export function TermsFields({
       )}
       <div className={twoColumns ? 'space-y-2 sm:col-span-2' : 'space-y-2'}>
         <Label>Phụ cấp cố định</Label>
+        {/* Hai cột như phần trên để ô tên và ô số tiền thẳng hàng với các ô khác. */}
+        {values.fixedAllowances.length > 0 && (
+          // Tiêu đề cột để không nhập số tiền vào ô tên.
+          <div aria-hidden className="grid grid-cols-2 gap-x-4 text-xs text-muted-foreground">
+            <span>Tên phụ cấp</span>
+            <span>Số tiền (đồng)</span>
+          </div>
+        )}
         {values.fixedAllowances.map((item, index) => (
-          <div key={index} className="flex gap-2">
+          <div key={index} className="grid grid-cols-2 gap-x-4">
             <Input
               aria-label={`Tên phụ cấp ${index + 1}`}
-              placeholder="Tên phụ cấp"
+              placeholder="Ví dụ: Xăng xe"
               value={item.name}
               onChange={(e) =>
                 set({
@@ -239,55 +259,58 @@ export function TermsFields({
                 })
               }
             />
-            <Input
-              aria-label={`Số tiền phụ cấp ${index + 1}`}
-              type="number"
-              min="0"
-              placeholder="Số tiền"
-              value={item.amount}
-              onChange={(e) =>
-                set({
-                  fixedAllowances: values.fixedAllowances.map((v, i) =>
-                    i === index ? { ...v, amount: e.target.value } : v,
-                  ),
-                })
-              }
-            />
-            <button
-              type="button"
-              aria-label={`Xóa phụ cấp ${index + 1}`}
-              onClick={() => set({ fixedAllowances: values.fixedAllowances.filter((_, i) => i !== index) })}
-            >
-              ×
-            </button>
+            <div className="flex gap-2">
+              <MoneyInput
+                aria-label={`Số tiền phụ cấp ${index + 1}`}
+                placeholder="Ví dụ: 500,000"
+                value={item.amount}
+                onValueChange={(amount) =>
+                  set({
+                    fixedAllowances: values.fixedAllowances.map((v, i) => (i === index ? { ...v, amount } : v)),
+                  })
+                }
+              />
+              <RowRemoveButton
+                label={`Xóa phụ cấp ${index + 1}`}
+                onClick={() => set({ fixedAllowances: values.fixedAllowances.filter((_, i) => i !== index) })}
+              />
+            </div>
           </div>
         ))}
-        <button
+        <Button
           type="button"
-          className="text-sm text-primary underline"
+          variant="outline"
+          size="sm"
           onClick={() => set({ fixedAllowances: [...values.fixedAllowances, { name: '', amount: '' }] })}
         >
+          <Plus />
           Thêm phụ cấp
-        </button>
+        </Button>
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="terms-social-insurance">Lương làm căn cứ đóng BHXH (đồng)</Label>
-        <Input
+        <MoneyInput
           id="terms-social-insurance"
-          type="number"
-          min="0"
           value={values.insuranceSalary}
-          onChange={(e) => set({ insuranceSalary: e.target.value, socialInsurance: '' })}
+          onValueChange={(insuranceSalary) => set({ insuranceSalary, socialInsurance: '' })}
         />
-        <p className="mt-1 text-xs text-muted-foreground">
-          Người lao động đóng BHXH bằng 8% mức lương căn cứ.
-          {values.insuranceSalary &&
-            ` Dự tính: ${new Intl.NumberFormat('vi-VN').format(Math.round(Number(values.insuranceSalary) * 0.08))} ₫/tháng.`}
-          {!values.insuranceSalary &&
-            values.socialInsurance &&
-            ` Khoản nhập trước đây: ${new Intl.NumberFormat('vi-VN').format(Number(values.socialInsurance))} ₫/tháng; nhập mức căn cứ để thay thế.`}
-        </p>
       </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="terms-insurance-rate">Tỷ lệ người lao động đóng (%)</Label>
+        <Input
+          id="terms-insurance-rate"
+          inputMode="decimal"
+          value={values.socialInsuranceRate}
+          onChange={(e) => set({ socialInsuranceRate: e.target.value.replace(',', '.').replace(/[^\d.]/g, '') })}
+        />
+      </div>
+      {(values.insuranceSalary || values.socialInsurance) && (
+        <p className={twoColumns ? 'text-xs text-muted-foreground sm:col-span-2' : 'text-xs text-muted-foreground'}>
+          {values.insuranceSalary
+            ? `BHXH dự tính: ${formatVND(estimateSocialInsurance(values.insuranceSalary, values.socialInsuranceRate))} ₫/tháng.`
+            : `Khoản nhập trước đây: ${formatVND(Number(values.socialInsurance))} ₫/tháng; nhập mức căn cứ để thay thế.`}
+        </p>
+      )}
       {group !== 'customer_service' && !hideSchedule && <ScheduleFields values={values} onChange={onChange} />}
     </div>
   )

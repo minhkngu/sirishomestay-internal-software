@@ -1,4 +1,5 @@
 'use client'
+import { DateField } from '@/components/date-field'
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { OptionSelect } from '@/components/option-select'
@@ -16,7 +17,7 @@ import type { AttendanceRecord } from '../index'
 const local = (value: Date | string | null | undefined) => (value ? isoToLocalDateTime(value) : '')
 const isLeaveKind = (kind: string) => kind === 'paid_leave' || kind === 'unpaid_leave'
 
-function DateTime24({
+export function DateTime24({
   id,
   label,
   day,
@@ -31,17 +32,19 @@ function DateTime24({
 }) {
   const [date, time] = value.split('T')
   return (
-    <div>
+    <div className="space-y-1.5">
       <Label htmlFor={id}>{label}</Label>
       <div className="flex gap-2">
-        <Input
-          aria-label={`Ngày ${label.toLowerCase()}`}
-          type="date"
+        <DateField
+          id={`${id}-date`}
+          className="min-w-0 flex-1"
+          ariaLabel={`Ngày ${label.toLowerCase()}`}
           value={date || ''}
-          onChange={(e) => onChange(e.target.value ? `${e.target.value}T${time || ''}` : '')}
+          onValueChange={(next) => onChange(`${next}T${time || ''}`)}
         />
         <Input
           id={id}
+          className="w-24 shrink-0"
           type="text"
           placeholder="HH:mm"
           maxLength={5}
@@ -169,12 +172,14 @@ export function AttendanceForm({
       (!leaveOnly || isLeaveKind(value)) &&
       (!hideLeaveOptions || !isLeaveKind(value) || value === kind) &&
       (value !== 'shift' || !isHousekeeping || kind === 'shift') &&
+      // Ngày lễ của buồng phòng tự tính trong bảng lương.
+      (value !== 'holiday_work' || !isHousekeeping || kind === 'holiday_work') &&
       (value !== 'paid_leave' || (!isHousekeeping && (!isCustomerService || !!record)) || kind === 'paid_leave'),
   )
   return (
     <div className="space-y-3">
       {!leaveOnly && (
-        <div>
+        <div className="space-y-1.5">
           <Label htmlFor="attendance-kind">Loại công</Label>
           <OptionSelect
             id="attendance-kind"
@@ -187,7 +192,7 @@ export function AttendanceForm({
         </div>
       )}
       {!leaveOnly && (!isHousekeeping || !!record?.shiftId) && (
-        <div>
+        <div className="space-y-1.5">
           <Label htmlFor="attendance-shift">Ca dự kiến</Label>
           <OptionSelect
             id="attendance-shift"
@@ -209,7 +214,7 @@ export function AttendanceForm({
         </div>
       )}
       {kind === 'unpaid_leave' && !isCustomerService && (
-        <div>
+        <div className="space-y-1.5">
           <Label htmlFor="attendance-notice">Báo trước</Label>
           <OptionSelect
             id="attendance-notice"
@@ -221,7 +226,7 @@ export function AttendanceForm({
         </div>
       )}
       {kind === 'paid_leave' && !isHousekeeping && (
-        <div>
+        <div className="space-y-1.5">
           <Label htmlFor="attendance-paid-minutes">Số phút nghỉ hưởng lương (nếu không chọn ca)</Label>
           <Input
             id="attendance-paid-minutes"
@@ -246,7 +251,7 @@ export function AttendanceForm({
           <DateTime24 id="attendance-break-end" label="Đến" day={day} value={breakEnd} onChange={setBreakEnd} />
         </div>
       )}
-      <div>
+      <div className="space-y-1.5">
         <Label htmlFor="attendance-note">Ghi chú</Label>
         <Input id="attendance-note" value={note} onChange={(e) => setNote(e.target.value)} />
       </div>

@@ -1,5 +1,6 @@
 'use client'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { DateField } from '@/components/date-field'
 import { DeleteButton } from '@/components/delete-button'
 import { FormDialog } from '@/components/form-dialog'
@@ -7,6 +8,7 @@ import { useTableFilter } from '@/components/list/table-filter'
 import { EmptyState } from '@/components/list/empty-state'
 import { MonthSwitcher } from '@/components/list/month-switcher'
 import { PageHeader } from '@/components/list/page-header'
+import { SummaryStrip } from '@/components/list/summary-strip'
 import { OptionSelect } from '@/components/option-select'
 import { RowActions, RowEditButton } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
@@ -17,6 +19,7 @@ import { EMPLOYEE_GROUPS, NOTICE_OPTIONS, attendanceLabel } from '@/domain/hr-la
 import { leaveConsequence } from '../domain/leave-consequence'
 import { AttendanceForm } from './attendance-form'
 import type { ShiftView } from '@/modules/hr-schedule'
+import { attendanceMonthShiftsAction } from '@/modules/hr-schedule/actions'
 import type { EmployeeOption } from '@/modules/hr'
 import { deleteAttendanceAction } from '../actions'
 import type { AttendanceRecord } from '../index'
@@ -66,6 +69,13 @@ export function LeaveList({
             </Button>
           ) : undefined
         }
+      />
+      <SummaryStrip
+        items={[
+          { label: 'Ngày nghỉ', value: String(filtered.length), unit: 'ngày' },
+          { label: 'Không báo trước', value: String(filtered.filter((row) => row.noNotice).length), unit: 'ngày' },
+          { label: 'Nhân viên', value: String(new Set(filtered.map((row) => row.employeeId)).size), unit: 'người' },
+        ]}
       />
       <MonthSwitcher month={month} basePath="/hr/leaves" />
       <div className="flex flex-wrap items-center gap-2">
@@ -182,6 +192,26 @@ function LeaveDialog({
   const [department, setDepartment] = useState('')
   const departmentEmployees = employees.filter((item) => item.group === department)
   const [day, setDay] = useState(record?.day ?? `${month}-01`)
+  const router = useRouter()
+  // Ngày ngoài tháng đang xem vẫn ghi được: nạp thêm ca của tháng đó, lưu xong chuyển sang tháng đó.
+  const dayMonth = day.slice(0, 7)
+  const otherMonth = !!day && dayMonth !== month
+  const [loaded, setLoaded] = useState<{ month: string; shifts: ShiftView[]; error?: string } | null>(null)
+  useEffect(() => {
+    if (!otherMonth) return
+    let current = true
+    attendanceMonthShiftsAction(dayMonth).then((result) => {
+      if (!current) return
+      setLoaded(
+        result.ok ? { month: dayMonth, shifts: result.data } : { month: dayMonth, shifts: [], error: result.error },
+      )
+    })
+    return () => {
+      current = false
+    }
+  }, [dayMonth, otherMonth])
+  const other = otherMonth && loaded?.month === dayMonth ? loaded : null
+  const dayShifts = otherMonth ? (other && !other.error ? other.shifts : null) : shifts
   const employee = employees.find((item) => item.id === employeeId)
   const formEmployee: EmployeeOption = employee ?? {
     id: '',
@@ -206,7 +236,7 @@ function LeaveDialog({
           </p>
         ) : (
           <>
-            <div>
+            <div className="space-y-1.5">
               <Label htmlFor="leave-department">Bộ phận</Label>
               <OptionSelect
                 id="leave-department"
@@ -220,7 +250,7 @@ function LeaveDialog({
                 placeholder="Chọn bộ phận"
               />
             </div>
-            <div>
+            <div className="space-y-1.5">
               <Label htmlFor="leave-employee">Nhân viên</Label>
               <OptionSelect
                 id="leave-employee"
@@ -235,19 +265,25 @@ function LeaveDialog({
             <DateField id="leave-day" label="Ngày nghỉ" value={day} onValueChange={setDay} />
           </>
         )}
-        {day && !day.startsWith(month) && (
-          <p className="text-sm text-destructive">Chọn ngày trong tháng đang xem, hoặc chuyển sang tháng tương ứng.</p>
+        {otherMonth && (
+          <p className="text-xs text-muted-foreground">
+            Ngày thuộc tháng {dayMonth.slice(5)}/{dayMonth.slice(0, 4)}; lưu xong sẽ chuyển sang tháng đó.
+          </p>
         )}
+        {other?.error && <p className="text-sm text-destructive">{other.error}</p>}
         <AttendanceForm
           key={record?.id ?? 'new'}
           employee={formEmployee}
           day={day}
-          shifts={shifts}
+          shifts={dayShifts ?? []}
           record={record}
           preset={{ kind: 'unpaid_leave' }}
           leaveOnly
-          saveDisabled={!day || !day.startsWith(month)}
-          onDone={onClose}
+          saveDisabled={!day || !dayShifts}
+          onDone={() => {
+            onClose()
+            if (otherMonth) router.push(`/hr/leaves?month=${dayMonth}`)
+          }}
         />
       </div>
     </FormDialog>

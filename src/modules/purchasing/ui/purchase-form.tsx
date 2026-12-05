@@ -292,13 +292,7 @@ export function PurchaseFormDialog({
   return (
     <FormDialog
       title={edit ? 'Sửa lô mua hàng' : 'Thêm lô mua hàng'}
-      description={
-        edit
-          ? undefined
-          : picked
-            ? picked.sub
-            : 'Chọn sản phẩm từ Danh mục hoặc tạo mới trực tiếp.'
-      }
+      description={edit ? undefined : picked ? picked.sub : 'Chọn sản phẩm từ Danh mục hoặc tạo mới trực tiếp.'}
       open={open}
       onOpenChange={onOpenChange}
       size="sm"
@@ -328,16 +322,17 @@ export function PurchaseFormDialog({
                   {picked ? (
                     <span className="inline-flex max-w-full items-center gap-0.5 rounded-md bg-muted py-0.5 pl-2 pr-0.5 text-xs font-medium text-foreground">
                       <span className="truncate">{picked.label}</span>
-                      {edit?.state !== 'received' && (
-                        <RowRemoveButton label="Bỏ chọn sản phẩm" onClick={clearPicked} />
-                      )}
+                      {edit?.state !== 'received' && <RowRemoveButton label="Bỏ chọn sản phẩm" onClick={clearPicked} />}
                     </span>
                   ) : (
                     'Chọn hoặc tạo sản phẩm…'
                   )}
                 </span>
                 <ChevronDown
-                  className={cn('size-4 shrink-0 text-muted-foreground transition-transform', pickingModel && 'rotate-180')}
+                  className={cn(
+                    'size-4 shrink-0 text-muted-foreground transition-transform',
+                    pickingModel && 'rotate-180',
+                  )}
                 />
               </PopoverTrigger>
               <PopoverContent align="start" className="w-80 gap-1.5 p-2">

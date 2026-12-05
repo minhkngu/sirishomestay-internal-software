@@ -69,7 +69,7 @@ function Toolbar({ editor, groups, qr }: { editor: Editor; groups: FieldGroups; 
   const inTable = editor.isActive('table')
   const rowLoop = inTable ? ((editor.getAttributes('tableRow').loop as string | null) ?? '') : ''
   return (
-    <div className="flex flex-wrap items-center gap-0.5 border-b bg-muted/40 p-1">
+    <div className="flex flex-wrap items-center gap-x-0.5 gap-y-1.5 border-b bg-muted/40 p-1">
       <Tool label="In đậm" active={editor.isActive('bold')} onClick={() => run().toggleBold().run()}>
         <b>B</b>
       </Tool>

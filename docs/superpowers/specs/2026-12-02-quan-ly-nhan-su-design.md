@@ -50,7 +50,7 @@ Phương án đã cân nhắc là **xác nhận công từng ngày cho cả hai 
 ## Ngày lễ và tăng ca
 
 - Bạn thiết lập từng ngày lễ bằng ngày, tên và hệ số lương, ví dụ ×2 hoặc ×3. Mỗi giờ tính lương nằm trong ngày đó dùng đơn giá giờ hiệu lực nhân đúng hệ số đã lưu. Cùng một hệ số áp dụng cho giờ ngày và giờ đêm. Tiền nghỉ lễ hưởng lương, nếu có, vẫn là khoản riêng.
-- Buồng phòng cần xác nhận số giờ làm lễ hoặc xác nhận làm đủ ngày. Quy đổi đơn giá giờ từ lương ngày chia cho số giờ làm chuẩn. CSKH dùng số phút được tính lương của ca với đơn giá giờ hiệu lực. Với ca qua nửa đêm, chỉ phần giờ thuộc ngày lễ áp hệ số của ngày đó.
+- Buồng phòng mặc định đi làm ngày lễ: không ghi nhận nghỉ thì bảng lương tự tính theo lịch chuẩn nhân hệ số, không có bước ghi công lễ thủ công (đổi ngày 2026-12-05). Đi trễ, về sớm lấy từ bản ghi lệch giờ. Quy đổi đơn giá giờ từ lương ngày chia cho số giờ làm chuẩn. CSKH dùng số phút được tính lương của ca với đơn giá giờ hiệu lực. Với ca qua nửa đêm, chỉ phần giờ thuộc ngày lễ áp hệ số của ngày đó.
 - Giờ đêm vẫn hiển thị để đối chiếu. Theo yêu cầu của Siris, bản đầu không tự cộng hệ số hoặc phụ trội vì ca nằm trong khung giờ đêm. Tăng ca ngày thường của buồng phòng vẫn tính theo đơn giá tăng ca đã cấu hình. Giờ tăng ca thuộc ngày lễ áp công thức ngày lễ một lần. [Bộ luật Lao động hợp nhất 18/VBHN-VPQH, Điều 98 và 106](https://vanban.chinhphu.vn/?classid=0&docid=217002&pageid=27160)
 
 ## Vi phạm và ứng lương

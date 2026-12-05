@@ -9,11 +9,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { MoneyInput } from '@/components/ui/money-input'
-import {
-  ASSET_STATE_OPTIONS,
-  getAssetUnifiedState,
-  type AssetUnifiedState,
-} from '@/domain/asset-labels'
+import { ASSET_STATE_OPTIONS, getAssetUnifiedState, type AssetUnifiedState } from '@/domain/asset-labels'
 import type { AssetStatus } from '@/domain/statuses'
 import { updateAssetAction } from '../server/assets/actions'
 import type { AssetRow } from './asset-table'

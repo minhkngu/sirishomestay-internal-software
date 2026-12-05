@@ -1,7 +1,8 @@
 'use client'
 
+import { RowRemoveButton } from '@/components/row-actions'
 import { useState } from 'react'
-import { Filter, Plus, Trash2 } from 'lucide-react'
+import { Filter, Plus } from 'lucide-react'
 import { OptionSelect } from '@/components/option-select'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -91,14 +92,10 @@ export function useTableFilter<T>(rows: T[], fields: FilterField<T>[]) {
               ) : (
                 <span />
               )}
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={`Xóa điều kiện ${index + 1}`}
+              <RowRemoveButton
+                label={`Xóa điều kiện ${index + 1}`}
                 onClick={() => setConditions((current) => current.filter((_, i) => i !== index))}
-              >
-                <Trash2 />
-              </Button>
+              />
             </div>
           )
         })}
