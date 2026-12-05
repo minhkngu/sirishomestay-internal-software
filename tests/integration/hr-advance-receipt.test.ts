@@ -66,6 +66,6 @@ describe('biên nhận ứng lương', () => {
     expect(updated.startMonth).toBe('2026-12')
     await expect(updateSalaryAdvance(db, context('hr_payroll_view'), data)).rejects.toThrow()
     await finalizePayroll(db, editor, '2026-12')
-    await expect(updateSalaryAdvance(db, editor, data)).rejects.toThrow('Kỳ lương đã chốt')
+    await expect(updateSalaryAdvance(db, editor, data)).rejects.toThrow('đã ghi thực chi')
   })
 })

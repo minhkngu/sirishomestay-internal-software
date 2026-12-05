@@ -1,0 +1,1 @@
+CREATE INDEX "hr_disbursement_month_employee_idx" ON "hr_payroll_disbursements" USING btree ("month","employee_id");

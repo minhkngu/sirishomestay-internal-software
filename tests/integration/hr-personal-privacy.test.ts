@@ -3,7 +3,7 @@ import { hrAttendance, hrPayrollVersions, userProfiles } from '@/db'
 import type { AccessContext } from '@/domain/access'
 import { saveEmployee } from '@/modules/hr'
 import { listMyAttendanceMonth } from '@/modules/hr-attendance'
-import { getMyFinalizedPayroll } from '@/modules/hr-payroll'
+import { getMyFinalizedPayroll, recordBonus } from '@/modules/hr-payroll'
 import { createTestDb } from '../helpers/db'
 
 const context = (userId: string, admin = false): AccessContext => ({
@@ -15,7 +15,7 @@ const context = (userId: string, admin = false): AccessContext => ({
   isAdmin: admin,
 })
 describe('dữ liệu nhân sự cá nhân', () => {
-  it('chỉ trả công và dòng lương đã chốt của tài khoản liên kết', async () => {
+  it('chỉ trả công và dòng lương hiện tại của tài khoản liên kết', async () => {
     const db = await createTestDb()
     const ids = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()]
     for (const id of ids) await db.insert(userProfiles).values({ id, email: `${id}@example.com`, fullName: id })
@@ -51,7 +51,9 @@ describe('dữ liệu nhân sự cá nhân', () => {
     expect(JSON.stringify(attendance)).not.toContain('Giờ của Bình')
     expect(await listMyAttendanceMonth(db, context(ids[1]), '2026-12')).toHaveLength(2)
     expect(await listMyAttendanceMonth(db, context(ids[2]), '2026-12')).toEqual([])
-    expect(await getMyFinalizedPayroll(db, context(ids[0]), '2026-12')).toBeNull()
+    await recordBonus(db, admin, { employeeId: a.id, day: '2026-12-01', amount: '100', description: 'Thưởng An' })
+    await recordBonus(db, admin, { employeeId: b.id, day: '2026-12-01', amount: '200', description: 'Thưởng Bình' })
+    expect((await getMyFinalizedPayroll(db, context(ids[0]), '2026-12'))?.payable).toBe(100)
     const snapshot = {
       month: '2026-12',
       total: 9999,
@@ -72,6 +74,6 @@ describe('dữ liệu nhân sự cá nhân', () => {
     expect(JSON.stringify(payroll)).not.toContain(b.id)
     expect(JSON.stringify(payroll)).not.toContain('9999')
     await db.update(hrPayrollVersions).set({ status: 'reopened' })
-    expect(await getMyFinalizedPayroll(db, context(ids[0]), '2026-12')).toBeNull()
+    expect((await getMyFinalizedPayroll(db, context(ids[0]), '2026-12'))?.payable).toBe(100)
   })
 })

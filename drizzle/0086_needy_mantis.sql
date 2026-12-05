@@ -1,0 +1,1 @@
+ALTER TABLE "hr_employment_terms" ADD COLUMN "fixed_allowances" jsonb DEFAULT '[]'::jsonb NOT NULL;

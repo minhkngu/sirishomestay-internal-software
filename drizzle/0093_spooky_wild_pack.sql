@@ -1,0 +1,1 @@
+ALTER TABLE "hr_employment_terms" ADD COLUMN "insurance_salary" numeric(16, 2);

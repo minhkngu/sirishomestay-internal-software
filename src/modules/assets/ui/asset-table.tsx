@@ -6,6 +6,7 @@ import { useMemo, useState } from 'react'
 import { PackagePlus, Search } from 'lucide-react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
+import { useTableFilter } from '@/components/list/table-filter'
 import { Pager } from '@/components/list/pager'
 import { usePager } from '@/components/list/use-list-params'
 import { RowDeleteButton, RowEditButton } from '@/components/row-actions'
@@ -197,7 +198,19 @@ export function AssetTable({
     }),
   ]
 
-  const shown = unified.filter((row) => {
+  const {
+    filtered: conditionRows,
+    controls,
+    filterKey,
+  } = useTableFilter(unified, [
+    { id: 'code', label: 'Mã', value: (row) => row.code },
+    { id: 'name', label: 'Sản phẩm', value: (row) => row.name },
+    { id: 'category', label: 'Loại', value: (row) => row.category },
+    { id: 'location', label: 'Vị trí', value: (row) => `${row.loc.top} · ${row.loc.sub}` },
+    { id: 'state', label: 'Tình trạng', value: (row) => row.stateLabel },
+    { id: 'value', label: 'Giá trị', type: 'number', value: (row) => row.value },
+  ])
+  const shown = conditionRows.filter((row) => {
     if (group && row.kind !== group) return false
     if (state && row.stateLabel !== state) return false
     if (q.trim()) {
@@ -207,8 +220,10 @@ export function AssetTable({
     }
     return true
   })
-  const { pageRows, pager } = usePager(shown, 'assets', `${facilityId}|${location}|${group}|${state}|${q}`)
-  const chosen = assets.filter((a) => checked.includes(a.id))
+  const { pageRows, pager } = usePager(shown, 'assets', `${facilityId}|${location}|${group}|${state}|${q}|${filterKey}`)
+  const visibleIds = new Set(shown.flatMap((row) => (row.asset ? [row.asset.id] : [])))
+  const chosen = assets.filter((a) => checked.includes(a.id) && visibleIds.has(a.id))
+  const chosenIds = chosen.map((item) => item.id)
   const oneFacility = new Set(chosen.map((a) => a.facilityId)).size === 1
   const toggle = (id: string) => setChecked(checked.includes(id) ? checked.filter((x) => x !== id) : [...checked, id])
   const pageIds = pageRows.map((r) => r.asset?.id).filter((id): id is string => !!id)
@@ -243,6 +258,7 @@ export function AssetTable({
             className="h-9 pl-9"
           />
         </div>
+        {controls}
         <LocationFilters
           facilities={facilities}
           facilityId={facilityId}
@@ -291,10 +307,10 @@ export function AssetTable({
       </div>
 
       <div className="space-y-3">
-        {checked.length > 0 && !moving && (
+        {chosen.length > 0 && !moving && (
           <div className="fixed inset-x-4 bottom-4 z-40 mx-auto flex max-w-lg items-center justify-between gap-3 rounded-2xl border border-border/80 bg-card px-4 py-3 ring-1 ring-foreground/10 md:left-auto md:right-6 md:mx-0 md:w-[26rem]">
             <span className="whitespace-nowrap text-sm">
-              Đã chọn <strong className="tabular-nums">{checked.length}</strong> tài sản
+              Đã chọn <strong className="tabular-nums">{chosen.length}</strong> tài sản
             </span>
             <div className="flex gap-2">
               <Button variant="ghost" size="sm" onClick={() => setChecked([])}>
@@ -306,7 +322,7 @@ export function AssetTable({
                 title={oneFacility ? '' : 'Chỉ chuyển được các món cùng cơ sở'}
                 onClick={() => setMoving(true)}
               >
-                Chuyển {checked.length}
+                Chuyển {chosen.length}
                 <span className="hidden sm:inline"> tài sản</span>
               </Button>
             </div>
@@ -528,8 +544,8 @@ export function AssetTable({
       {moving && oneFacility && (
         <MoveDialog
           facility={facilities.find((f) => f.id === chosen[0].facilityId)!}
-          count={checked.length}
-          assetIds={checked}
+          count={chosen.length}
+          assetIds={chosenIds}
           onCancel={() => setMoving(false)}
           onDone={() => {
             setMoving(false)

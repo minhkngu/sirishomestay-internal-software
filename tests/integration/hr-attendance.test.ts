@@ -120,14 +120,14 @@ describe('điều khoản và chấm công', () => {
     await deleteAttendance(db, ctx, record.id)
     await expect(saveShift(db, ctx, { ...shift, endsAt: '2026-12-01T13:00:00+07:00' })).resolves.toBeDefined()
   })
-  it('không xóa ngày nghỉ khi thiếu quyền hoặc kỳ lương đã chốt', async () => {
+  it('không xóa ngày nghỉ khi thiếu quyền; cho sửa dữ liệu kỳ cũ', async () => {
     const leave = await saveAttendance(db, ctx, { employeeId, day: '2026-12-02', kind: 'unpaid_leave' })
     await expect(deleteAttendance(db, { ...ctx, permissions: new Set() }, leave.id)).rejects.toThrow(ForbiddenError)
     await db
       .insert(hrPayrollVersions)
       .values({ month: '2026-12', version: 1, status: 'finalized', snapshot: {}, finalizedBy: ctx.userId })
-    await expect(deleteAttendance(db, ctx, leave.id)).rejects.toThrow(ValidationError)
-    expect(await listAttendanceMonth(db, ctx, '2026-12')).toHaveLength(1)
+    await deleteAttendance(db, ctx, leave.id)
+    expect(await listAttendanceMonth(db, ctx, '2026-12')).toHaveLength(0)
   })
   it('không cho nghỉ cả ngày và làm lễ cùng ngày', async () => {
     await saveAttendance(db, ctx, { employeeId, day: '2026-12-02', kind: 'unpaid_leave' })

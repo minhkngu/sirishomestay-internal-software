@@ -3,6 +3,7 @@
 import { useMemo, useState, type ComponentType } from 'react'
 import { useRouter } from 'next/navigation'
 import { ArrowDownLeft, ArrowUpRight, CheckCircle2, RotateCcw, Wallet } from 'lucide-react'
+import { useTableFilter } from '@/components/list/table-filter'
 import { EmptyState } from '@/components/list/empty-state'
 import { MonthField } from '@/components/month-field'
 import { FacilityFilter } from '@/components/list/facility-filter'
@@ -179,13 +180,13 @@ export function CashFundPage({
     router.push(`/short-term-cash?month=${encodeURIComponent(param)}`)
   }
 
-  const visibleTxs = overview.transactions.filter((t) => {
+  const scopedTxs = overview.transactions.filter((t) => {
     if (!inPlace(t)) return false
     if (kindFilter !== 'all' && t.kind !== kindFilter) return false
     return true
   })
 
-  const visibleAdvances = overview.advances.filter((a) => {
+  const scopedAdvances = overview.advances.filter((a) => {
     if (!inPlace(a)) return false
     if (advanceFilter === 'pending') return a.reimbursedAt === null
     if (advanceFilter === 'reimbursed') return a.reimbursedAt !== null
@@ -198,8 +199,25 @@ export function CashFundPage({
   ]
 
   const { summary } = overview
-  const visibleBox = overview.pendingBoxOrChange.filter(inPlace)
-  const boxOrChangeCount = visibleBox.length
+  const scopedBox = overview.pendingBoxOrChange.filter(inPlace)
+  const fields = [
+    { id: 'date', label: 'Ngày', type: 'date' as const, value: (t: CashTransactionItem) => t.occurredOn },
+    { id: 'kind', label: 'Loại giao dịch', value: (t: CashTransactionItem) => CASH_TRANSACTION_KIND_LABELS[t.kind] },
+    { id: 'facility', label: 'Cơ sở', value: (t: CashTransactionItem) => t.facilityName },
+    { id: 'room', label: 'Phòng', value: (t: CashTransactionItem) => t.roomCode },
+    { id: 'person', label: 'Nhân viên', value: (t: CashTransactionItem) => t.advancedByName },
+    { id: 'guest', label: 'Khách', value: (t: CashTransactionItem) => t.guestName },
+    { id: 'note', label: 'Ghi chú', value: (t: CashTransactionItem) => t.note },
+    { id: 'amount', label: 'Số tiền', type: 'number' as const, value: (t: CashTransactionItem) => t.amount },
+  ]
+  const { filtered: visibleTxs, controls: txControls, active: txActive } = useTableFilter(scopedTxs, fields)
+  const {
+    filtered: visibleAdvances,
+    controls: advanceControls,
+    active: advanceActive,
+  } = useTableFilter(scopedAdvances, fields)
+  const { filtered: visibleBox, controls: boxControls } = useTableFilter(scopedBox, fields)
+  const boxOrChangeCount = scopedBox.length
   const creditTotals = computeGuestCreditTotals(credits)
 
   const periodLabel = month === 'all' ? 'Toàn thời gian' : `Tháng ${month.slice(5)}/${month.slice(0, 4)}`
@@ -312,6 +330,7 @@ export function CashFundPage({
                 placeholder="Tất cả tháng"
               />
             </div>
+            {txControls}
             <Select value={kindFilter} onValueChange={(v) => v && setKindFilter(v)} items={kindItems}>
               <SelectTrigger aria-label="Lọc theo loại giao dịch" className="h-9 w-52">
                 <SelectValue />
@@ -326,6 +345,11 @@ export function CashFundPage({
             </Select>
           </div>
 
+          {txActive && (
+            <p className="text-xs text-muted-foreground">
+              Tổng hợp theo tòa và số dư quỹ phản ánh toàn bộ giao dịch của kỳ, không phụ thuộc bộ lọc bảng.
+            </p>
+          )}
           {summary.byFacility.length > 0 && (
             <div className="overflow-hidden rounded-2xl border border-border/70 bg-card">
               <div className="border-b border-border/70 bg-muted/30 px-4 py-2.5 text-[13px] font-medium text-muted-foreground">
@@ -509,7 +533,7 @@ export function CashFundPage({
                                 </RowPrimaryButton>
                               )}
                               {t.kind === 'staff_advance' && !t.reimbursedAt && (
-                                <RowPrimaryButton onClick={() => openReimburse(t)} disabled={pending}>
+                                <RowPrimaryButton onClick={() => openReimburse(t)} disabled={pending || !!t.payrollDisbursementId}>
                                   Hoàn tiền
                                 </RowPrimaryButton>
                               )}
@@ -593,7 +617,7 @@ export function CashFundPage({
                             </RowPrimaryButton>
                           )}
                           {t.kind === 'staff_advance' && !t.reimbursedAt && (
-                            <RowPrimaryButton onClick={() => openReimburse(t)} disabled={pending}>
+                            <RowPrimaryButton onClick={() => openReimburse(t)} disabled={pending || !!t.payrollDisbursementId}>
                               Hoàn tiền
                             </RowPrimaryButton>
                           )}
@@ -615,6 +639,7 @@ export function CashFundPage({
         </TabsContent>
 
         <TabsContent value="box-change" className="space-y-4 pt-2">
+          {boxControls}
           {visibleBox.length === 0 ? (
             <EmptyState title="Không có khoản nào đang trong hộp hoặc chưa thối tiền" />
           ) : (
@@ -733,6 +758,12 @@ export function CashFundPage({
         </TabsContent>
 
         <TabsContent value="advances" className="space-y-4 pt-2">
+          {advanceControls}
+          {advanceActive && (
+            <p className="text-xs text-muted-foreground">
+              Tổng ứng theo nhân viên phản ánh toàn bộ các khoản ứng chưa hoàn, không phụ thuộc bộ lọc bảng.
+            </p>
+          )}
           {summary.pendingByStaff.length > 0 && (
             <div className="flex flex-wrap gap-2">
               {summary.pendingByStaff.map((s) => (
@@ -823,7 +854,7 @@ export function CashFundPage({
                               )}
                             </div>
                           ) : (
-                            <Badge variant="secondary">Chờ hoàn</Badge>
+                            <Badge variant="secondary">{a.payrollDisbursementId ? 'Chờ chi lương' : 'Chờ hoàn'}</Badge>
                           )}
                         </td>
                         <td className="px-4 py-3 text-right whitespace-nowrap">
@@ -832,14 +863,14 @@ export function CashFundPage({
                               type="button"
                               size="sm"
                               variant="outline"
-                              disabled={pending}
+                              disabled={pending || !!a.payrollDisbursementId}
                               onClick={() => run(() => undoReimburseStaffAdvanceAction(a.id), 'Đã huỷ hoàn tiền')}
                             >
                               <RotateCcw className="mr-1 size-3.5" />
                               Huỷ hoàn
                             </Button>
                           ) : (
-                            <RowPrimaryButton onClick={() => openReimburse(a)} disabled={pending}>
+                            <RowPrimaryButton onClick={() => openReimburse(a)} disabled={pending || !!a.payrollDisbursementId}>
                               Hoàn tiền
                             </RowPrimaryButton>
                           )}
@@ -869,20 +900,20 @@ export function CashFundPage({
                           Đã hoàn {a.reimbursedOn ? formatDateVN(a.reimbursedOn) : ''}
                         </span>
                       ) : (
-                        <Badge variant="secondary">Chờ hoàn</Badge>
+                        <Badge variant="secondary">{a.payrollDisbursementId ? 'Chờ chi lương' : 'Chờ hoàn'}</Badge>
                       )}
                       {a.reimbursedAt ? (
                         <Button
                           type="button"
                           size="sm"
                           variant="outline"
-                          disabled={pending}
+                          disabled={pending || !!a.payrollDisbursementId}
                           onClick={() => run(() => undoReimburseStaffAdvanceAction(a.id), 'Đã huỷ hoàn tiền')}
                         >
                           Huỷ hoàn
                         </Button>
                       ) : (
-                        <RowPrimaryButton onClick={() => openReimburse(a)} disabled={pending}>
+                        <RowPrimaryButton onClick={() => openReimburse(a)} disabled={pending || !!a.payrollDisbursementId}>
                           Hoàn tiền
                         </RowPrimaryButton>
                       )}

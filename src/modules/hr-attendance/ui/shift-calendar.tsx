@@ -30,18 +30,18 @@ const DEPARTMENTS = [
     name: 'Buồng phòng',
     dot: 'bg-primary',
     text: 'text-primary',
-    chip: 'border-l-primary bg-primary/10 hover:bg-primary/20',
+    chip: 'border-l-primary/60 bg-muted/50 hover:bg-muted',
   },
   {
     group: 'customer_service',
     name: 'CSKH',
     dot: 'bg-amber-500',
     text: 'text-amber-800 dark:text-amber-200',
-    chip: 'border-l-amber-500 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 dark:hover:bg-amber-950/70',
+    chip: 'border-l-amber-500 bg-amber-50/60 hover:bg-amber-100 dark:bg-amber-950/40 dark:hover:bg-amber-950/70',
   },
 ]
 const CHIP =
-  'mb-1 block w-full rounded-md border-l-[3px] px-1.5 py-1 text-left text-xs leading-4 outline-none transition-colors last:mb-0 focus-visible:ring-3 focus-visible:ring-ring/40'
+  'mb-1 block w-full rounded border-l-2 px-1.5 py-1 text-left text-xs leading-4 outline-none transition-colors last:mb-0 focus-visible:ring-3 focus-visible:ring-ring/40'
 
 function CalendarDay({
   day,
@@ -58,7 +58,10 @@ function CalendarDay({
   return (
     <div
       ref={setNodeRef}
-      className={cn('min-h-20 border-t border-r p-1.5', isOver && 'bg-primary/10 ring-2 ring-inset ring-primary')}
+      className={cn(
+        'min-h-24 border-t border-r border-border/60 bg-card p-2',
+        isOver && 'bg-primary/10 ring-2 ring-inset ring-primary',
+      )}
     >
       <div className="mb-1 flex items-center justify-between">
         <span className="text-xs font-semibold">{Number(day.slice(8))}</span>
@@ -130,7 +133,7 @@ function CalendarShift({
       )}
     >
       <span className="block font-semibold tabular-nums">{time}</span>
-      <span className="block truncate">{shift.employeeName}</span>
+      <span className="block break-words">{shift.employeeName}</span>
       {actualText && (
         <span className="block text-[11px] whitespace-nowrap text-muted-foreground tabular-nums">
           Công {actualText}
@@ -209,7 +212,10 @@ export function ShiftCalendar({
         <div className="overflow-x-auto rounded-xl border">
           <div className="grid min-w-[700px] grid-cols-7">
             {['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map((day) => (
-              <div key={day} className="bg-muted p-2 text-center text-xs font-medium">
+              <div
+                key={day}
+                className="border-b border-border/60 bg-card p-2 text-center text-xs font-medium text-muted-foreground"
+              >
                 {day}
               </div>
             ))}
@@ -266,7 +272,7 @@ export function ShiftCalendar({
                                 : department.chip,
                             )}
                           >
-                            <span className="block truncate" title={row.fullName}>
+                            <span className="block break-words" title={row.fullName}>
                               {row.fullName}
                             </span>
                             <span

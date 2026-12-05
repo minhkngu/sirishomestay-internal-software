@@ -172,6 +172,17 @@ export async function saveEmploymentTerms(db: DB, ctx: AccessContext, input: unk
   assertCan(ctx, 'hr')
   const { id: _id, ...data } = parseInput(termsSchema, input)
   void _id
+  if (data.fixedAllowances.length) {
+    const cents = data.fixedAllowances.reduce((total, item) => {
+      const [whole, fraction = ''] = item.amount.split('.')
+      return total + BigInt(whole) * BigInt(100) + BigInt((fraction + '00').slice(0, 2))
+    }, BigInt(0))
+    data.fixedAllowance = `${cents / BigInt(100)}.${String(cents % BigInt(100)).padStart(2, '0')}`
+    data.allowanceNote = data.fixedAllowances
+      .map((item) => item.name)
+      .join(', ')
+      .slice(0, 500)
+  }
   return db.transaction(async (tx) => {
     await lockPayroll(tx)
     const [employee] = await tx.select().from(hrEmployees).where(eq(hrEmployees.id, data.employeeId)).for('update')

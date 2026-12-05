@@ -40,6 +40,20 @@ export const termsSchema = z.object({
   monthlySalary: amount,
   overtimeRate: amount,
   fixedAllowance: amount,
+  socialInsurance: amount,
+  insuranceSalary: amount,
+  fixedAllowances: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1, 'Nhập tên phụ cấp').max(100),
+        amount: z
+          .string()
+          .regex(/^\d+(\.\d{1,2})?$/)
+          .refine((value) => Number(value) <= MAX_MONEY, 'Số tiền vượt giới hạn'),
+      }),
+    )
+    .max(50)
+    .default([]),
   allowanceNote: z.string().trim().max(500).default(''),
   monthlyDaysOff: z.number().int().min(0).max(27, 'Số ngày nghỉ tối đa 27').nullable().default(null),
   weeklySchedule: z

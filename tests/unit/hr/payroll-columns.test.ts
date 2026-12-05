@@ -27,6 +27,8 @@ describe('cột bảng lương', () => {
       bonus: 0,
       adjustment: 0,
       deduction: -300000,
+      insurance: 0,
+      reimbursement: 0,
       advance: -1000000,
     })
     expect(b).toEqual({
@@ -36,6 +38,8 @@ describe('cột bảng lương', () => {
       bonus: 0,
       adjustment: 200000,
       deduction: -50000,
+      insurance: 0,
+      reimbursement: 0,
       advance: -500000,
     })
     expect(total(a)).toBe(6780000)
@@ -58,6 +62,12 @@ describe('cột bảng lương', () => {
     })
     expect(toPayrollColumns(payroll.employees[0].lines).adjustment).toBe(300000)
     expect(payroll.employees[0].payable).toBe(300000)
+  })
+  it('hiển thị BHXH thành cột riêng và trừ vào tổng', () => {
+    const columns = toPayrollColumns(lines({ base: 1000000, social_insurance: -150000 }))
+    expect(columns.insurance).toBe(-150000)
+    expect(columns.deduction).toBe(0)
+    expect(total(columns)).toBe(850000)
   })
 
   it('thưởng ghi tay nằm ở cột thưởng và cộng vào số còn trả', () => {

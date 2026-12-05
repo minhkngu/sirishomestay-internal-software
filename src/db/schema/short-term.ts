@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm'
 import { boolean, check, date, index, integer, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 import { facilities, rooms } from './facilities'
 import { userProfiles } from './users'
+import { hrPayrollDisbursements } from './hr'
 
 export const shortTermStays = pgTable(
   'short_term_stays',
@@ -126,6 +127,7 @@ export const shortTermCashTransactions = pgTable(
     incidentId: uuid('incident_id'),
     purchaseKind: text('purchase_kind').$type<'deposit' | 'payment'>(),
     advancedByUserId: uuid('advanced_by_user_id').references(() => userProfiles.id, { onDelete: 'set null' }),
+    payrollDisbursementId: uuid('payroll_disbursement_id').references(() => hrPayrollDisbursements.id, { onDelete: 'restrict' }),
     reimbursedAt: timestamp('reimbursed_at', { withTimezone: true }),
     reimbursedOn: date('reimbursed_on', { mode: 'string' }),
     reimbursedBy: uuid('reimbursed_by').references(() => userProfiles.id, { onDelete: 'set null' }),
@@ -177,6 +179,7 @@ export const shortTermCashTransactions = pgTable(
     index('short_term_cash_tx_purchase_idx').on(t.purchaseId),
     index('short_term_cash_tx_facility_occurred_idx').on(t.facilityId, t.occurredOn),
     index('short_term_cash_tx_kind_reimbursed_idx').on(t.kind, t.reimbursedAt),
+    index('short_term_cash_tx_payroll_disbursement_idx').on(t.payrollDisbursementId),
   ],
 )
 

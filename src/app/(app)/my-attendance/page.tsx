@@ -1,7 +1,8 @@
 import Link from 'next/link'
+import { SimpleFilteredTable } from '@/components/list/simple-filtered-table'
 import { PageHeader } from '@/components/list/page-header'
 import { db } from '@/db/client'
-import { addMonths, formatDateVN, todayVN, VN_TIME_ZONE } from '@/domain/dates'
+import { addMonths, todayVN, VN_TIME_ZONE } from '@/domain/dates'
 import { attendanceLabel } from '@/domain/hr-labels'
 import { getMyEmployee } from '@/modules/hr'
 import { listMyAttendanceMonth } from '@/modules/hr-attendance'
@@ -40,30 +41,25 @@ export default async function MyAttendancePage({ searchParams }: { searchParams:
           {records.length === 0 ? (
             <p className="text-sm text-muted-foreground">Chưa có ghi nhận chấm công trong tháng.</p>
           ) : (
-            <div className="overflow-x-auto rounded-xl border">
-              <table className="w-full text-left text-sm">
-                <thead>
-                  <tr>
-                    <th className="p-3">Ngày</th>
-                    <th>Nội dung</th>
-                    <th>Giờ vào</th>
-                    <th>Giờ ra</th>
-                    <th>Ghi chú</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {records.map((row) => (
-                    <tr className="border-t" key={row.id}>
-                      <td className="p-3">{formatDateVN(row.day)}</td>
-                      <td>{attendanceLabel(row, employee.group)}</td>
-                      <td>{time(row.actualStart)}</td>
-                      <td>{time(row.actualEnd)}</td>
-                      <td>{row.note || '—'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <SimpleFilteredTable
+              columns={[
+                { id: 'day', label: 'Ngày', type: 'date' },
+                { id: 'kind', label: 'Nội dung' },
+                { id: 'start', label: 'Giờ vào' },
+                { id: 'end', label: 'Giờ ra' },
+                { id: 'note', label: 'Ghi chú' },
+              ]}
+              rows={records.map((row) => ({
+                id: row.id,
+                values: {
+                  day: row.day,
+                  kind: attendanceLabel(row, employee.group),
+                  start: time(row.actualStart),
+                  end: time(row.actualEnd),
+                  note: row.note || null,
+                },
+              }))}
+            />
           )}
         </>
       )}

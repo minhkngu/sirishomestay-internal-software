@@ -10,8 +10,11 @@ type Terms = {
   monthlySalary: string | null
   overtimeRate: string | null
   fixedAllowance: string | null
+  socialInsurance?: string | null
+  insuranceSalary?: string | null
+  fixedAllowances?: { name: string; amount: string }[]
   allowanceNote?: string
-  weeklySchedule: Record<string, { start: string; end: string; breakMinutes: number } | null> | null
+  weeklySchedule: Record<string, { start: string; end: string; breakMinutes: number; breakStart?: string } | null> | null
   /** Có giá trị: buồng phòng được nghỉ số ngày này mỗi tháng, ngày nào cũng được. */
   monthlyDaysOff?: number | null
 }
@@ -66,9 +69,15 @@ export type PayrollLine = {
   sourceId?: string
   effectiveDate?: string
   minutes?: number
+  /** Giờ vào/ra thực tế được bổ sung từ bằng chứng chấm công khi hiển thị. */
+  actualStart?: string
+  actualEnd?: string
   /** Đơn giá thực tế đã dùng để tính từng dòng tăng ca, lưu cùng kỳ chốt. */
   hourlyRate?: string
   hourlyRateApproximate?: boolean
+  multiplier?: string
+  calculationBasis?: string
+  calculationDivisor?: number
 }
 export type EmployeePayroll = {
   employeeId: string
@@ -78,6 +87,7 @@ export type EmployeePayroll = {
   payable: number
   advanceRecoveries: { advanceId: string; amount: number }[]
   missing: string[]
+  leaveSummary?: { allowance: number | null; actualDays: number; countedDays: number }
 }
 export type PayrollDraft = {
   evidence?: Omit<PayrollInput, 'employees'>
@@ -105,6 +115,25 @@ function rounded(value: Fraction): number {
   const result = Number(sign * ((n * BigInt(2) + value.d) / (BigInt(2) * value.d)))
   if (!Number.isSafeInteger(result)) throw new RangeError('Số tiền tính được vượt giới hạn an toàn')
   return result
+}
+/** Phân bổ tiền lẻ theo phần dư lớn nhất để từng khoản không âm và tổng khớp. */
+function allocateAllowances(parts: [string, Fraction][], divisor: number, total: number) {
+  const rows = parts.map(([name, value], index) => {
+    const denominator = value.d * BigInt(divisor)
+    return { name, index, amount: Number(value.n / denominator), remainder: value.n % denominator, denominator }
+  })
+  let remaining = total - rows.reduce((sum, row) => sum + row.amount, 0)
+  const ranked = [...rows].sort((a, b) => {
+    const difference = a.remainder * b.denominator - b.remainder * a.denominator
+    return difference > BigInt(0) ? -1 : difference < BigInt(0) ? 1 : a.index - b.index
+  })
+  for (const row of ranked) {
+    if (remaining <= 0) break
+    row.amount += 1
+    remaining -= 1
+  }
+  if (remaining !== 0) throw new Error('Dữ liệu phụ cấp không khớp tổng')
+  return rows.map(({ name, amount }) => ({ kind: 'fixed_allowance', amount, description: name }))
 }
 function prorate(value: string, numerator: number, denominator: number): number {
   const v = decimal(value)
@@ -158,6 +187,7 @@ export function calculateMonthlyPayroll(input: PayrollInput): PayrollDraft {
       missing: string[] = []
     const activeDays = days.filter((day) => day >= employee.startDate && (!employee.endDate || day <= employee.endDate))
     const attendance = input.attendance.filter((a) => a.employeeId === employee.id)
+    let leaveSummary: EmployeePayroll['leaveSummary']
     if (employee.group === 'housekeeping') {
       const versions = input.terms
         .filter((v) => v.employeeId === employee.id)
@@ -170,6 +200,15 @@ export function calculateMonthlyPayroll(input: PayrollInput): PayrollDraft {
       // Mức đang áp dụng ở ngày làm cuối tháng quyết định cách tính của cả tháng.
       const lastTerm = activeDays.length ? termForDay(activeDays[activeDays.length - 1]) : undefined
       const daysOff = lastTerm?.monthlyDaysOff ?? null
+      const actualLeaves = activeDays.flatMap((day) => {
+        const leave = attendance.find((item) => item.day === day && (item.kind === 'unpaid_leave' || item.kind === 'paid_leave'))
+        return leave ? [leave] : []
+      })
+      if (activeDays.length) leaveSummary = {
+        allowance: daysOff === null ? null : Math.round((daysOff * activeDays.length) / days.length),
+        actualDays: actualLeaves.length,
+        countedDays: actualLeaves.reduce((sum, leave) => sum + (leave.noNotice ? 2 : 1), 0),
+      }
       /** Số ngày công dùng chia lương ra một ngày. */
       const standardCount = daysOff === null ? standardDays.length : days.length - daysOff
       /** Mẫu số chia lương tháng và phụ cấp theo ngày làm. */
@@ -181,7 +220,7 @@ export function calculateMonthlyPayroll(input: PayrollInput): PayrollDraft {
         const x = decimal(value)
         return { n: sum.n * x.d + x.n * sum.d, d: sum.d * x.d }
       }
-      const allowanceNotes = new Set<string>()
+      const allowanceParts = new Map<string, Fraction>()
       for (const day of activeDays) {
         const term = termForDay(day),
           schedule = scheduled(term, day)
@@ -205,6 +244,9 @@ export function calculateMonthlyPayroll(input: PayrollInput): PayrollDraft {
           lines.push({
             kind: 'unpaid_leave',
             amount: -prorate(term.monthlySalary, leaveCount, standardDays.length),
+            calculationBasis: term.monthlySalary,
+            calculationDivisor: standardDays.length,
+            multiplier: String(leaveCount),
             description: leave.noNotice ? `Nghỉ không báo trước ${day} (tính 2 ngày)` : `Nghỉ không lương ${day}`,
             effectiveDate: term.effectiveDate,
           })
@@ -212,7 +254,19 @@ export function calculateMonthlyPayroll(input: PayrollInput): PayrollDraft {
         base = add(base, term.monthlySalary)
         if (term.fixedAllowance) {
           fixed = add(fixed, term.fixedAllowance)
-          if (term.allowanceNote) allowanceNotes.add(term.allowanceNote)
+          const parts = term.fixedAllowances?.length
+            ? term.fixedAllowances
+            : [
+                {
+                  name: term.allowanceNote ? `Phụ cấp cố định: ${term.allowanceNote}` : 'Phụ cấp cố định',
+                  amount: term.fixedAllowance,
+                },
+              ]
+          for (const part of parts)
+            allowanceParts.set(
+              part.name,
+              add(allowanceParts.get(part.name) ?? { n: BigInt(0), d: BigInt(1) }, part.amount),
+            )
         }
       }
       if (standardDays.length) {
@@ -226,12 +280,10 @@ export function calculateMonthlyPayroll(input: PayrollInput): PayrollDraft {
                 ? 'Lương tháng'
                 : `Lương tháng (${activeDays.length}/${days.length} ngày)`,
         })
-        if (fixed.n)
-          lines.push({
-            kind: 'fixed_allowance',
-            amount: rounded({ n: fixed.n, d: fixed.d * BigInt(baseDivisor) }),
-            description: ['Phụ cấp cố định', [...allowanceNotes].join('; ')].filter(Boolean).join(': '),
-          })
+        if (fixed.n) {
+          const total = rounded({ n: fixed.n, d: fixed.d * BigInt(baseDivisor) })
+          lines.push(...allocateAllowances([...allowanceParts.entries()], baseDivisor, total))
+        }
       }
       if (daysOff !== null && lastTerm?.monthlySalary) {
         // Vào hoặc nghỉ việc giữa tháng thì số ngày được nghỉ chia theo số ngày làm.
@@ -240,6 +292,8 @@ export function calculateMonthlyPayroll(input: PayrollInput): PayrollDraft {
           lines.push({
             kind: 'extra_leave',
             amount: -prorate(term.monthlySalary!, 1, standardCount),
+            calculationBasis: term.monthlySalary!,
+            calculationDivisor: standardCount,
             description: `Nghỉ vượt ${day}`,
             effectiveDate: term.effectiveDate,
           })
@@ -248,11 +302,71 @@ export function calculateMonthlyPayroll(input: PayrollInput): PayrollDraft {
           lines.push({
             kind: 'unused_leave',
             amount: prorate(lastTerm.monthlySalary, unused, standardCount),
+            calculationBasis: lastTerm.monthlySalary,
+            calculationDivisor: standardCount,
+            multiplier: String(unused),
             description: `Còn ${unused} ngày nghỉ chưa dùng`,
             effectiveDate: lastTerm.effectiveDate,
           })
       }
+      // Buồng phòng đi làm mặc định: công lễ theo lịch chuẩn, trừ ngày đã ghi nghỉ.
+      // Bản ghi làm lễ thủ công của ngày đó thay thế công mặc định để tránh tính hai lần.
+      for (const holiday of input.holidays.filter((item) => activeDays.includes(item.day))) {
+        if (attendance.some((item) => item.day === holiday.day && ['paid_leave', 'unpaid_leave'].includes(item.kind))) continue
+        const [holidayStart, holidayEnd] = dayBounds(holiday.day)
+        const manual = attendance.some((item) => item.kind === 'holiday_work' && (
+          item.day === holiday.day || (item.actualStart && item.actualEnd && new Date(item.actualStart) < holidayEnd && new Date(item.actualEnd) > holidayStart)
+        ))
+        if (manual) continue
+        const term = termForDay(holiday.day)
+        const schedule = scheduled(term, holiday.day)
+        if (!term?.monthlySalary || !schedule || standardCount <= 0) {
+          missing.push(`Thiếu lương hoặc lịch chuẩn để tính ngày lễ ${holiday.day}`)
+          continue
+        }
+        const toMinutes = (value: string) => {
+          const [hour, minute] = value.split(':').map(Number)
+          return hour * 60 + minute
+        }
+        const start = toMinutes(schedule.start), end = toMinutes(schedule.end)
+        const standardMinutes = (end - start + 1440) % 1440 - schedule.breakMinutes
+        if (standardMinutes <= 0) {
+          missing.push(`Khung giờ chuẩn không hợp lệ ${holiday.day}`)
+          continue
+        }
+        // Ca qua ngày cần nhập giờ lễ thực tế để phân bổ đúng phần thuộc ngày lễ.
+        if (end <= start) {
+          missing.push(`Cần ghi giờ làm lễ cho ca qua ngày ${holiday.day}`)
+          continue
+        }
+        const variance = attendance.find((item) => item.kind === 'variance' && item.day === holiday.day)
+        let workedMinutes = standardMinutes
+        if (variance) {
+          const breaks = variance.plannedBreaks?.length ? variance.plannedBreaks : variance.unpaidBreaks
+          if (!variance.actualStart || !variance.actualEnd || (schedule.breakMinutes > 0 && breaks.length === 0)) {
+            missing.push(`Thiếu giờ làm hoặc giờ nghỉ để tính ngày lễ ${holiday.day}`)
+            continue
+          }
+          const plannedStart = variance.plannedStart ? iso(variance.plannedStart) : new Date(holidayStart.getTime() + start * 60000).toISOString()
+          const plannedEnd = variance.plannedEnd ? iso(variance.plannedEnd) : new Date(holidayStart.getTime() + end * 60000).toISOString()
+          workedMinutes = getPaidSegments({ plannedStart, plannedEnd, actualStart: iso(variance.actualStart), actualEnd: iso(variance.actualEnd), unpaidBreaks: breaks })
+            .filter((segment) => segment.day === holiday.day).reduce((sum, segment) => sum + segment.minutes, 0)
+          if (!workedMinutes) continue
+        }
+        const salary = decimal(term.monthlySalary), multiplier = decimal(holiday.multiplier), minutes = decimal(workedMinutes)
+        lines.push({
+          kind: 'holiday',
+          amount: rounded({ n: salary.n * multiplier.n * minutes.n, d: salary.d * multiplier.d * minutes.d * BigInt(standardCount * standardMinutes) }),
+          description: `Làm ngày lễ ${holiday.day} (${variance ? 'giờ thực tế' : 'lịch chuẩn'})`,
+          minutes: workedMinutes,
+          multiplier: holiday.multiplier,
+          calculationBasis: term.monthlySalary,
+          calculationDivisor: standardCount * standardMinutes,
+          effectiveDate: term.effectiveDate,
+        })
+      }
       for (const a of attendance.filter((v) => ['overtime', 'holiday_work', 'variance'].includes(v.kind))) {
+        if (a.kind === 'holiday_work' && attendance.some((item) => item.day === a.day && ['paid_leave', 'unpaid_leave'].includes(item.kind))) continue
         if (!a.actualStart || !a.actualEnd) {
           if (a.day.startsWith(input.month)) missing.push(`Thiếu giờ ${a.day}`)
           continue
@@ -339,6 +453,8 @@ export function calculateMonthlyPayroll(input: PayrollInput): PayrollDraft {
                   d: salary.d * minutes.d * BigInt(standardCount * standardMinutes),
                 }),
                 description: `Thiếu công ${segment.day}`,
+                calculationBasis: term.monthlySalary,
+                calculationDivisor: standardCount * standardMinutes,
                 sourceId: a.id,
                 minutes: segment.minutes,
                 effectiveDate: term.effectiveDate,
@@ -419,6 +535,8 @@ export function calculateMonthlyPayroll(input: PayrollInput): PayrollDraft {
               amount: rounded({ n: numerator, d: denominator }),
               hourlyRate,
               hourlyRateApproximate: (salary.n * BigInt(6000)) % denominator !== BigInt(0),
+              calculationBasis: term.monthlySalary,
+              calculationDivisor: workDays * standardMinutes,
               description: `Tăng ca ${segment.day}`,
               sourceId: a.id,
               minutes: segment.minutes,
@@ -451,6 +569,9 @@ export function calculateMonthlyPayroll(input: PayrollInput): PayrollDraft {
               d: salary.d * mult.d * minutes.d * BigInt(standardCount * standardMinutes),
             }),
             description: `Làm ngày lễ ${segment.day}`,
+            multiplier: holiday.multiplier,
+            calculationBasis: term.monthlySalary,
+            calculationDivisor: standardCount * standardMinutes,
             sourceId: a.id,
             minutes: segment.minutes,
             effectiveDate: term.effectiveDate,
@@ -470,6 +591,7 @@ export function calculateMonthlyPayroll(input: PayrollInput): PayrollDraft {
           kind: 'paid_leave',
           amount: amount(term.hourlyRate, leave.paidMinutes),
           description: `Nghỉ hưởng lương ${leave.day}`,
+          hourlyRate: term.hourlyRate,
           sourceId: leave.id,
           minutes: leave.paidMinutes,
           effectiveDate: term.effectiveDate,
@@ -489,6 +611,8 @@ export function calculateMonthlyPayroll(input: PayrollInput): PayrollDraft {
           kind: 'no_notice_penalty',
           amount: -amount(rate, minutes * 2),
           hourlyRate: rate,
+          minutes,
+          multiplier: '2',
           description: `Phạt nghỉ không báo trước ${absent.day}`,
           sourceId: absent.id,
           effectiveDate: term.effectiveDate,
@@ -536,6 +660,7 @@ export function calculateMonthlyPayroll(input: PayrollInput): PayrollDraft {
             kind: multiplier === '1' ? 'shift' : 'holiday',
             amount: amount(rate, segment.minutes, multiplier),
             hourlyRate: rate,
+            ...(multiplier !== '1' && { multiplier }),
             description: `Ca ${segment.day}${segment.isNight ? ' (giờ đêm)' : ''}`,
             sourceId: a.id,
             minutes: segment.minutes,
@@ -583,7 +708,8 @@ export function calculateMonthlyPayroll(input: PayrollInput): PayrollDraft {
           lines.push({
             kind: holiday ? 'holiday' : 'overtime',
             amount: amount(term.hourlyRate, segment.minutes, holiday?.multiplier ?? '1'),
-            ...(!holiday && { hourlyRate: term.hourlyRate }),
+            hourlyRate: term.hourlyRate,
+            ...(holiday && { multiplier: holiday.multiplier }),
             description: `${holiday ? 'Làm ngày lễ' : 'Tăng ca'} ${segment.day}`,
             sourceId: extra.id,
             minutes: segment.minutes,
@@ -592,6 +718,52 @@ export function calculateMonthlyPayroll(input: PayrollInput): PayrollDraft {
         }
       }
     }
+    if (employee.group === 'customer_service') {
+      const sums = new Map<string, Fraction>()
+      let total: Fraction = { n: BigInt(0), d: BigInt(1) }
+      const add = (sum: Fraction, value: string): Fraction => {
+        const x = decimal(value)
+        return { n: sum.n * x.d + x.n * sum.d, d: sum.d * x.d }
+      }
+      for (const day of activeDays) {
+        const term = termsFor(input.terms, employee.id, day)
+        if (!term?.fixedAllowance) continue
+        total = add(total, term.fixedAllowance)
+        const parts = term.fixedAllowances?.length
+          ? term.fixedAllowances
+          : [
+              {
+                name: term.allowanceNote ? `Phụ cấp cố định: ${term.allowanceNote}` : 'Phụ cấp cố định',
+                amount: term.fixedAllowance,
+              },
+            ]
+        for (const part of parts)
+          sums.set(part.name, add(sums.get(part.name) ?? { n: BigInt(0), d: BigInt(1) }, part.amount))
+      }
+      const totalAmount = rounded({ n: total.n, d: total.d * BigInt(days.length) })
+      lines.push(...allocateAllowances([...sums.entries()], days.length, totalAmount))
+    }
+    const insuranceTerm = activeDays.length
+      ? termsFor(input.terms, employee.id, activeDays[activeDays.length - 1])
+      : undefined
+    const insuranceBase = insuranceTerm?.insuranceSalary
+    const insuranceAmount =
+      insuranceBase !== null && insuranceBase !== undefined
+        ? (() => {
+            const base = decimal(insuranceBase)
+            return rounded({ n: base.n * BigInt(8), d: base.d * BigInt(100) })
+          })()
+        : insuranceTerm?.socialInsurance
+          ? rounded(decimal(insuranceTerm.socialInsurance))
+          : 0
+    if (insuranceTerm && insuranceAmount > 0)
+      lines.push({
+        kind: 'social_insurance',
+        amount: -insuranceAmount,
+        description: insuranceBase ? 'BHXH (8% lương căn cứ)' : 'BHXH',
+        ...(insuranceBase && { calculationBasis: insuranceBase }),
+        effectiveDate: insuranceTerm.effectiveDate,
+      })
     for (const a of input.adjustments.filter((v) => v.employeeId === employee.id && v.day.startsWith(input.month)))
       lines.push({
         kind: a.kind,
@@ -611,13 +783,14 @@ export function calculateMonthlyPayroll(input: PayrollInput): PayrollDraft {
       const recovery = Math.min(remaining, rounded(decimal(advance.remaining)))
       if (recovery > 0) {
         advanceRecoveries.push({ advanceId: advance.id, amount: recovery })
-        lines.push({ kind: 'advance', amount: -recovery, description: 'Thu hồi ứng lương', sourceId: advance.id })
+        lines.push({ kind: 'advance', amount: -recovery, description: 'Ứng lương', sourceId: advance.id })
         remaining -= recovery
       }
     }
     result.push({
       employeeId: employee.id,
       fullName: employee.fullName,
+      ...(leaveSummary && { leaveSummary }),
       lines,
       gross,
       payable: sumMoney(lines.map((line) => line.amount)),

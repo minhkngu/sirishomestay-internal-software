@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { RowDeleteButton } from '@/components/row-actions'
+import { useTableFilter } from '@/components/list/table-filter'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
@@ -38,6 +39,11 @@ export function CategorySettings({ categories }: { categories: AssetCategoryRow[
 
   const getDraft = (c: AssetCategoryRow) => drafts[c.id] ?? { name: c.name, codePrefix: c.codePrefix }
 
+  const { filtered, controls } = useTableFilter(categories, [
+    { id: 'name', label: 'Tên loại', value: (row) => row.name },
+    { id: 'code', label: 'Tiền tố', value: (row) => row.codePrefix },
+    { id: 'status', label: 'Trạng thái', value: (row) => (row.isActive ? 'Đang dùng' : 'Đã ẩn') },
+  ])
   return (
     <div className="max-w-3xl space-y-5">
       <p className="text-sm text-muted-foreground">
@@ -45,6 +51,7 @@ export function CategorySettings({ categories }: { categories: AssetCategoryRow[
         chỉ có thể ẩn để không chọn cho mục mới.
       </p>
 
+      {controls}
       {categories.length > 0 && (
         <div className="overflow-x-auto rounded-2xl border border-border/80 bg-card">
           <table className="w-full text-[13px]">
@@ -57,7 +64,7 @@ export function CategorySettings({ categories }: { categories: AssetCategoryRow[
               </tr>
             </thead>
             <tbody>
-              {categories.map((c) => {
+              {filtered.map((c) => {
                 const d = getDraft(c)
                 return (
                   <tr key={c.id} className="border-t border-border/50">

@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { RowDeleteButton } from '@/components/row-actions'
+import { useTableFilter } from '@/components/list/table-filter'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Msg, useRun } from '@/components/use-run'
@@ -17,12 +18,17 @@ export function MeterTypeSettings({ types }: { types: MeterTypeRow[] }) {
   )
   const [name, setName] = useState('')
   const [unit, setUnit] = useState('')
+  const { filtered, controls } = useTableFilter(types, [
+    { id: 'name', label: 'Tên loại', value: (row) => row.name },
+    { id: 'unit', label: 'Đơn vị', value: (row) => row.unit },
+  ])
   return (
     <div className="max-w-xl space-y-4">
       <p className="text-sm text-muted-foreground">
         Các loại đồng hồ dùng khi thêm đồng hồ cho phòng và để lọc ở trang Chỉ số. Điện, Nước có sẵn; thêm loại khác như
         máy giặt, hồ bơi.
       </p>
+      {controls}
       <div className="overflow-x-auto rounded-2xl border border-border/80 bg-card">
         <table className="w-full text-[13px]">
           <thead className="border-b border-border/70 text-left">
@@ -33,7 +39,7 @@ export function MeterTypeSettings({ types }: { types: MeterTypeRow[] }) {
             </tr>
           </thead>
           <tbody>
-            {types.map((t) => {
+            {filtered.map((t) => {
               const e = edits[t.id] ?? { name: t.name, unit: t.unit }
               return (
                 <tr key={t.id} className="border-t">

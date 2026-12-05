@@ -117,6 +117,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: '/hr/leaves', label: 'Ngày nghỉ', icon: CalendarOff, section: 'hr', requires: 'hr_attendance' },
   { href: '/hr/overtime', label: 'Tăng ca', icon: AlarmClockPlus, section: 'hr', requires: 'hr_attendance' },
   { href: '/hr/payroll', label: 'Bảng lương', icon: HandCoins, section: 'hr', requires: 'hr_payroll' },
+  { href: '/hr/payments', label: 'Thực chi lương', icon: HandCoins, section: 'hr', requires: 'hr_payroll' },
   { href: '/hr/advances', label: 'Ứng lương', icon: Coins, section: 'hr', requires: 'hr_payroll' },
   { href: '/hr/violations', label: 'Vi phạm', icon: ShieldAlert, section: 'hr', requires: 'hr_payroll' },
   { href: '/my-schedule', label: 'Lịch của tôi', icon: CalendarCheck, section: 'hr' },

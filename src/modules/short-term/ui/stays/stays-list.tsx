@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
+import { useTableFilter } from '@/components/list/table-filter'
 import { EmptyState } from '@/components/list/empty-state'
 import { FacilityFilter } from '@/components/list/facility-filter'
 import { RoomFilter, type RoomFilterRoom } from '@/components/list/room-filter'
@@ -41,7 +42,7 @@ export function StaysList({
   const roomIds = useMemo(() => rooms.map((r) => r.id), [rooms])
   const selectedRooms = useRoomSelection(roomIds)
 
-  const filtered = useMemo(() => {
+  const scoped = useMemo(() => {
     const q = query.trim().toLowerCase()
     return stays.filter(
       (s) =>
@@ -53,6 +54,16 @@ export function StaysList({
     )
   }, [stays, query, selectedFacilities, selectedRooms])
 
+  const { filtered, controls, active } = useTableFilter(scoped, [
+    { id: 'name', label: 'Khách ngắn hạn', value: (row) => row.primaryGuestName },
+    {
+      id: 'channel',
+      label: 'Kênh liên hệ',
+      value: (row) => CONTACT_CHANNEL_LABELS[row.contactChannel as ContactChannel] ?? row.contactChannel,
+    },
+    { id: 'contact', label: 'Liên hệ', value: (row) => row.contactHandle },
+    { id: 'note', label: 'Ghi chú', value: (row) => row.note },
+  ])
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
   const currentPage = Math.min(page, totalPages)
   const start = (currentPage - 1) * pageSize
@@ -71,13 +82,14 @@ export function StaysList({
           placeholder="Tìm theo tên khách, SĐT, liên hệ, ghi chú..."
           className="h-9 w-full sm:w-80"
         />
+        {controls}
         {facilities.length > 0 && <FacilityFilter rooms={rooms} facilities={facilities} />}
         {rooms.length > 0 && <RoomFilter rooms={rooms} facilities={facilities} />}
         <span className="text-sm text-muted-foreground tabular-nums">{filtered.length} hồ sơ</span>
       </div>
 
       {paged.length === 0 ? (
-        <EmptyState title="Chưa có hồ sơ khách ngắn hạn nào" />
+        <EmptyState title={active ? 'Không có kết quả phù hợp bộ lọc' : 'Chưa có hồ sơ khách ngắn hạn nào'} />
       ) : (
         <div className="overflow-hidden rounded-2xl border border-border/70 bg-card">
           <div className="hidden lg:block">

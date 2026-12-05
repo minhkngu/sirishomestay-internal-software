@@ -6,7 +6,9 @@ export type PayrollColumns = {
   bonus: number
   adjustment: number
   deduction: number
+  insurance: number
   advance: number
+  reimbursement: number
 }
 
 const COLUMN_OF_KIND: Record<string, keyof PayrollColumns> = {
@@ -27,7 +29,9 @@ const COLUMN_OF_KIND: Record<string, keyof PayrollColumns> = {
   variance: 'deduction',
   violation: 'deduction',
   no_notice_penalty: 'deduction',
+  social_insurance: 'insurance',
   advance: 'advance',
+  staff_reimbursement: 'reimbursement',
 }
 
 export const payrollColumnOf = (kind: string): keyof PayrollColumns | undefined => COLUMN_OF_KIND[kind]
@@ -40,7 +44,9 @@ export function toPayrollColumns(lines: { kind: string; amount: number }[]): Pay
     bonus: 0,
     adjustment: 0,
     deduction: 0,
+    insurance: 0,
     advance: 0,
+    reimbursement: 0,
   }
   for (const line of lines) {
     const column = COLUMN_OF_KIND[line.kind]

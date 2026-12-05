@@ -1,0 +1,2 @@
+ALTER TABLE "hr_payroll_disbursements" DROP CONSTRAINT "hr_disbursement_amount_check";--> statement-breakpoint
+ALTER TABLE "hr_payroll_disbursements" ADD CONSTRAINT "hr_disbursement_amount_check" CHECK ("hr_payroll_disbursements"."paid_amount" >= 0 and "hr_payroll_disbursements"."retained_amount" >= 0);

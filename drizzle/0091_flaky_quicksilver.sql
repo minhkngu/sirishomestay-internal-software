@@ -1,0 +1,1 @@
+ALTER TABLE "hr_payroll_disbursements" ADD COLUMN "payroll_snapshot" jsonb DEFAULT '[]'::jsonb NOT NULL;

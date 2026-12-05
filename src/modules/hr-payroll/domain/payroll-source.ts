@@ -4,6 +4,7 @@ export type PayrollSource = 'employee' | 'timesheet' | 'leaves' | 'overtime' | '
 const SOURCE_OF_KIND: Record<string, PayrollSource> = {
   base: 'employee',
   fixed_allowance: 'employee',
+  social_insurance: 'employee',
   shift: 'timesheet',
   overtime: 'overtime',
   unused_leave: 'leaves',

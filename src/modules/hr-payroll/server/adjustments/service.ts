@@ -1,5 +1,13 @@
-import { and, asc, eq } from 'drizzle-orm'
-import { hrAdjustments, hrAdvanceRecoveries, hrEmployees, hrSalaryAdvances, hrViolationRules } from '@/db'
+import { and, asc, eq, gte } from 'drizzle-orm'
+import {
+  hrAdjustments,
+  hrAdvanceRecoveries,
+  hrEmployees,
+  hrSalaryAdvances,
+  hrViolationRules,
+  hrPayrollDisbursements,
+  hrPayrollVersions,
+} from '@/db'
 import type { DB } from '@/db/client'
 import { assertCan, assertCanView, NotFoundError, type AccessContext } from '@/domain/access'
 import { ValidationError } from '@/domain/errors'
@@ -160,11 +168,28 @@ registerOwnerResolver('advance_receipt', async (db, id) => {
 /** Thu hồi bắt đầu từ kỳ lương của tháng ứng. */
 const withStartMonth = <T extends { paidOn: string }>(data: T) => ({ ...data, startMonth: data.paidOn.slice(0, 7) })
 
+/** Không thay đổi khoản ứng khi đã ghi phân bổ của tháng đó hoặc tháng sau. */
+async function assertAdvanceAllocationUnrecorded(tx: Pick<DB, 'select'>, employeeId: string, month: string) {
+  const [recorded] = await tx
+    .select({ id: hrPayrollDisbursements.id })
+    .from(hrPayrollDisbursements)
+    .where(and(eq(hrPayrollDisbursements.employeeId, employeeId), gte(hrPayrollDisbursements.month, month)))
+    .limit(1)
+  const [legacy] = await tx
+    .select({ id: hrPayrollVersions.id })
+    .from(hrPayrollVersions)
+    .where(and(eq(hrPayrollVersions.status, 'finalized'), gte(hrPayrollVersions.month, month)))
+    .limit(1)
+  if (recorded || legacy)
+    throw new ValidationError('Khoản ứng thuộc kỳ đã ghi thực chi; không thể thay đổi phân bổ đã lưu')
+}
+
 export async function recordSalaryAdvance(db: DB, ctx: AccessContext, input: unknown) {
   assertCan(ctx, 'hr_payroll')
   const data = withStartMonth(parseInput(advanceSchema, input))
   return db.transaction(async (tx) => {
     await lockPayroll(tx, data.startMonth)
+    await assertAdvanceAllocationUnrecorded(tx, data.employeeId, data.startMonth)
     const [row] = await tx
       .insert(hrSalaryAdvances)
       .values({ ...data, createdBy: ctx.userId })
@@ -191,6 +216,8 @@ export async function updateSalaryAdvance(db: DB, ctx: AccessContext, input: unk
     const [before] = await tx.select().from(hrSalaryAdvances).where(eq(hrSalaryAdvances.id, id))
     if (!before) throw new NotFoundError()
     await lockPayroll(tx, before.startMonth < data.startMonth ? before.startMonth : data.startMonth)
+    await assertAdvanceAllocationUnrecorded(tx, before.employeeId, before.startMonth)
+    await assertAdvanceAllocationUnrecorded(tx, data.employeeId, data.startMonth)
     const [row] = await tx.update(hrSalaryAdvances).set(data).where(eq(hrSalaryAdvances.id, id)).returning()
     await recordAudit(tx, ctx, {
       action: 'update',
@@ -309,6 +336,7 @@ export async function deleteSalaryAdvance(db: DB, ctx: AccessContext, storage: S
     const [row] = await tx.select().from(hrSalaryAdvances).where(eq(hrSalaryAdvances.id, id))
     if (!row) throw new NotFoundError()
     await lockPayroll(tx, row.startMonth)
+    await assertAdvanceAllocationUnrecorded(tx, row.employeeId, row.startMonth)
     return row
   }
   // Kiểm kỳ trước khi đụng tới ảnh, để khoản bị chặn không mất biên nhận.

@@ -1,0 +1,3 @@
+ALTER TABLE "short_term_cash_transactions" ADD COLUMN "payroll_disbursement_id" uuid;--> statement-breakpoint
+ALTER TABLE "short_term_cash_transactions" ADD CONSTRAINT "short_term_cash_transactions_payroll_disbursement_id_hr_payroll_disbursements_id_fk" FOREIGN KEY ("payroll_disbursement_id") REFERENCES "public"."hr_payroll_disbursements"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "short_term_cash_tx_payroll_disbursement_idx" ON "short_term_cash_transactions" USING btree ("payroll_disbursement_id");

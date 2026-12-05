@@ -11,6 +11,9 @@ export type TermsValues = {
   monthlySalary: string
   overtimeRate: string
   fixedAllowance: string
+  socialInsurance: string
+  insuranceSalary: string
+  fixedAllowances: { name: string; amount: string }[]
   allowanceNote: string
   /** Số ngày được nghỉ mỗi tháng (buồng phòng). */
   daysOff: string
@@ -27,6 +30,9 @@ export const emptyTerms = (): TermsValues => ({
   monthlySalary: '',
   overtimeRate: '',
   fixedAllowance: '',
+  socialInsurance: '',
+  insuranceSalary: '',
+  fixedAllowances: [],
   allowanceNote: '',
   daysOff: '',
   hours: WORKDAY,
@@ -39,6 +45,13 @@ export const toTermsValues = (term: EmploymentTerms): TermsValues => ({
   monthlySalary: term.monthlySalary ?? '',
   overtimeRate: term.overtimeRate ?? '',
   fixedAllowance: term.fixedAllowance ?? '',
+  socialInsurance: term.socialInsurance ?? '',
+  insuranceSalary: term.insuranceSalary ?? '',
+  fixedAllowances: term.fixedAllowances?.length
+    ? term.fixedAllowances
+    : term.fixedAllowance
+      ? [{ name: term.allowanceNote || 'Phụ cấp cố định', amount: term.fixedAllowance }]
+      : [],
   allowanceNote: term.allowanceNote,
   daysOff: term.monthlyDaysOff?.toString() ?? '',
   // Mức cũ có lịch theo thứ: lấy khung giờ của ngày làm đầu tiên.
@@ -53,8 +66,16 @@ export const termsInput = (employeeId: string, group: string, values: TermsValue
   shiftHourlyRates: Object.fromEntries(Object.entries(values.shiftHourlyRates).filter(([, value]) => value !== '')),
   monthlySalary: values.monthlySalary || null,
   overtimeRate: values.overtimeRate || null,
-  fixedAllowance: values.fixedAllowance || null,
-  allowanceNote: values.allowanceNote,
+  fixedAllowance: values.fixedAllowances.length
+    ? values.fixedAllowances.reduce((sum, item) => sum + Number(item.amount), 0).toFixed(2)
+    : null,
+  fixedAllowances: values.fixedAllowances,
+  socialInsurance: values.insuranceSalary ? null : values.socialInsurance || null,
+  insuranceSalary: values.insuranceSalary || null,
+  allowanceNote: values.fixedAllowances
+    .map((item) => item.name)
+    .join(', ')
+    .slice(0, 500),
   monthlyDaysOff: group === 'housekeeping' && values.daysOff !== '' ? Number(values.daysOff) : null,
   weeklySchedule:
     group === 'housekeeping'
@@ -70,7 +91,7 @@ export function ScheduleFields({ values, onChange }: { values: TermsValues; onCh
     <div className="space-y-2">
       <h3 className="font-semibold">Ngày nghỉ và giờ làm cố định</h3>
       <div className="grid grid-cols-2 items-end gap-3 sm:grid-cols-5">
-        <div>
+        <div className="space-y-1.5">
           <Label htmlFor="terms-days-off">Ngày nghỉ/tháng</Label>
           <Input
             id="terms-days-off"
@@ -81,15 +102,15 @@ export function ScheduleFields({ values, onChange }: { values: TermsValues; onCh
             onChange={(e) => onChange({ ...values, daysOff: e.target.value })}
           />
         </div>
-        <div>
+        <div className="space-y-1.5">
           <Label htmlFor="terms-start">Giờ vào</Label>
           <Input id="terms-start" type="time" value={hours.start} onChange={(e) => set({ start: e.target.value })} />
         </div>
-        <div>
+        <div className="space-y-1.5">
           <Label htmlFor="terms-end">Giờ ra</Label>
           <Input id="terms-end" type="time" value={hours.end} onChange={(e) => set({ end: e.target.value })} />
         </div>
-        <div>
+        <div className="space-y-1.5">
           <Label htmlFor="terms-break">Nghỉ giữa ca (phút)</Label>
           <Input
             id="terms-break"
@@ -100,7 +121,7 @@ export function ScheduleFields({ values, onChange }: { values: TermsValues; onCh
           />
         </div>
         {hours.breakMinutes > 0 && (
-          <div>
+          <div className="space-y-1.5">
             <Label htmlFor="terms-break-start">Nghỉ từ</Label>
             <Input
               id="terms-break-start"
@@ -122,6 +143,7 @@ export function TermsFields({
   dateLocked,
   hideSchedule = false,
   shiftTemplates = [],
+  twoColumns = false,
 }: {
   group: string
   values: TermsValues
@@ -131,11 +153,12 @@ export function TermsFields({
   /** Popup rộng tự đặt `ScheduleFields` ở hàng riêng. */
   hideSchedule?: boolean
   shiftTemplates?: { id: string; name: string; startTime: string; endTime: string; active: boolean }[]
+  twoColumns?: boolean
 }) {
   const set = (patch: Partial<TermsValues>) => onChange({ ...values, ...patch })
   return (
-    <div className="space-y-3">
-      <div>
+    <div className={twoColumns ? 'grid gap-x-4 gap-y-3 sm:grid-cols-2' : 'space-y-3'}>
+      <div className="space-y-1.5">
         <Label htmlFor="terms-date">Ngày hiệu lực</Label>
         <Input
           id="terms-date"
@@ -146,8 +169,8 @@ export function TermsFields({
         />
       </div>
       {group === 'customer_service' ? (
-        <div className="space-y-3">
-          <div>
+        <div className={twoColumns ? 'space-y-3 sm:col-span-2' : 'space-y-3'}>
+          <div className="space-y-1.5">
             <Label htmlFor="terms-hourly">Đơn giá giờ mặc định (đồng)</Label>
             <Input
               id="terms-hourly"
@@ -160,7 +183,7 @@ export function TermsFields({
           {shiftTemplates
             .filter((template) => template.active || values.shiftHourlyRates[template.id] !== undefined)
             .map((template) => (
-              <div key={template.id}>
+              <div key={template.id} className="space-y-1.5">
                 <Label htmlFor={`terms-shift-${template.id}`}>
                   {template.name} · {template.startTime}–{template.endTime}
                   {!template.active && ' (ngừng sử dụng)'}
@@ -185,7 +208,7 @@ export function TermsFields({
         </div>
       ) : (
         <>
-          <div>
+          <div className="space-y-1.5">
             <Label htmlFor="terms-monthly">Lương tháng (đồng)</Label>
             <Input
               id="terms-monthly"
@@ -195,30 +218,76 @@ export function TermsFields({
               onChange={(e) => set({ monthlySalary: e.target.value })}
             />
           </div>
-          <p className="text-sm text-muted-foreground">
+          <p className={twoColumns ? 'text-sm text-muted-foreground sm:col-span-2' : 'text-sm text-muted-foreground'}>
             Đơn giá tăng ca được tính từ lương và giờ làm chuẩn của từng tháng.
           </p>
-          <div>
-            <Label>Phụ cấp cố định</Label>
-            <Input
-              type="number"
-              min="0"
-              value={values.fixedAllowance}
-              onChange={(e) => set({ fixedAllowance: e.target.value })}
-            />
-          </div>
-          <div>
-            <Label htmlFor="terms-allowance-note">Diễn giải phụ cấp</Label>
-            <Input
-              id="terms-allowance-note"
-              maxLength={500}
-              placeholder="Ví dụ: xăng xe, ăn trưa"
-              value={values.allowanceNote}
-              onChange={(e) => set({ allowanceNote: e.target.value })}
-            />
-          </div>
         </>
       )}
+      <div className={twoColumns ? 'space-y-2 sm:col-span-2' : 'space-y-2'}>
+        <Label>Phụ cấp cố định</Label>
+        {values.fixedAllowances.map((item, index) => (
+          <div key={index} className="flex gap-2">
+            <Input
+              aria-label={`Tên phụ cấp ${index + 1}`}
+              placeholder="Tên phụ cấp"
+              value={item.name}
+              onChange={(e) =>
+                set({
+                  fixedAllowances: values.fixedAllowances.map((v, i) =>
+                    i === index ? { ...v, name: e.target.value } : v,
+                  ),
+                })
+              }
+            />
+            <Input
+              aria-label={`Số tiền phụ cấp ${index + 1}`}
+              type="number"
+              min="0"
+              placeholder="Số tiền"
+              value={item.amount}
+              onChange={(e) =>
+                set({
+                  fixedAllowances: values.fixedAllowances.map((v, i) =>
+                    i === index ? { ...v, amount: e.target.value } : v,
+                  ),
+                })
+              }
+            />
+            <button
+              type="button"
+              aria-label={`Xóa phụ cấp ${index + 1}`}
+              onClick={() => set({ fixedAllowances: values.fixedAllowances.filter((_, i) => i !== index) })}
+            >
+              ×
+            </button>
+          </div>
+        ))}
+        <button
+          type="button"
+          className="text-sm text-primary underline"
+          onClick={() => set({ fixedAllowances: [...values.fixedAllowances, { name: '', amount: '' }] })}
+        >
+          Thêm phụ cấp
+        </button>
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="terms-social-insurance">Lương làm căn cứ đóng BHXH (đồng)</Label>
+        <Input
+          id="terms-social-insurance"
+          type="number"
+          min="0"
+          value={values.insuranceSalary}
+          onChange={(e) => set({ insuranceSalary: e.target.value, socialInsurance: '' })}
+        />
+        <p className="mt-1 text-xs text-muted-foreground">
+          Người lao động đóng BHXH bằng 8% mức lương căn cứ.
+          {values.insuranceSalary &&
+            ` Dự tính: ${new Intl.NumberFormat('vi-VN').format(Math.round(Number(values.insuranceSalary) * 0.08))} ₫/tháng.`}
+          {!values.insuranceSalary &&
+            values.socialInsurance &&
+            ` Khoản nhập trước đây: ${new Intl.NumberFormat('vi-VN').format(Number(values.socialInsurance))} ₫/tháng; nhập mức căn cứ để thay thế.`}
+        </p>
+      </div>
       {group !== 'customer_service' && !hideSchedule && <ScheduleFields values={values} onChange={onChange} />}
     </div>
   )

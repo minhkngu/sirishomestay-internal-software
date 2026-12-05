@@ -7,10 +7,11 @@ import { deleteAdjustmentAction } from '../actions'
 import type { EditableAdjustment } from '../domain/adjustment-edit'
 import type { EmployeePayroll } from '../domain/payroll'
 import type { AdjustmentKind } from './adjustment-dialog'
+import { payrollLineLabel } from './payroll-line-label'
+import { payrollLineDetails } from './payroll-line-details'
 
 /** Số tiền có dấu: số trừ dùng "−". */
 export const signedMoney = (value: number) => `${value < 0 ? '−' : ''}${formatVND(Math.abs(value))}`
-const hours = (minutes: number) => `${(minutes / 60).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} giờ`
 export function PayrollRowDetail({
   employee,
   violations,
@@ -42,11 +43,11 @@ export function PayrollRowDetail({
           return (
             <li key={i} className="flex items-start justify-between gap-3 py-1.5">
               <span>
-                {line.description}
+                {payrollLineLabel(line)}
                 <span className="block text-xs text-muted-foreground">
                   {[
                     line.kind === 'allowance' ? 'điều chỉnh' : line.kind === 'bonus' ? 'thưởng' : null,
-                    line.minutes != null ? hours(line.minutes) : null,
+                    ...payrollLineDetails(line),
                     rule ? `mức quy chuẩn đã ghi ${formatVND(Number(rule))} ₫` : null,
                   ]
                     .filter(Boolean)
