@@ -94,6 +94,7 @@ export function TransactionDialog({
   purchases = [],
   onSpendPurchase,
   linkHistory = {},
+  fundBalance,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -110,6 +111,8 @@ export function TransactionDialog({
   onSpendPurchase?: SpendOnPurchaseFn
   /** Các lần chi đã gắn, theo id sự cố hoặc id tài sản của món hàng. */
   linkHistory?: Record<string, LinkPickerHistoryItem[]>
+  /** Số dư quỹ hiện tại: mức tối đa có thể rút. */
+  fundBalance?: number
 }) {
   const { pending, error, ok, run } = useRun()
   // Khoản thu đã ghi mà bước thối tiền lỗi: bấm lưu lại chỉ thử lại bước thối, không ghi thêm khoản thu
@@ -195,6 +198,11 @@ export function TransactionDialog({
   if (editingRef && !staffItems.some((item) => item.value === editingRef))
     staffItems.push({ value: editingRef, label: editing?.advancedByName ?? 'Nhân viên' })
 
+  // Đang sửa một khoản rút thì số dư hiện tại đã trừ khoản đó: cộng lại để ra mức tối đa.
+  const maxWithdraw =
+    fundBalance === undefined
+      ? null
+      : Math.max(0, fundBalance + (editing?.kind === 'fund_withdraw' ? Number(editing.amount) : 0))
   const title = editing
     ? 'Sửa giao dịch quỹ tiền mặt'
     : mode === 'in'
@@ -350,7 +358,7 @@ export function TransactionDialog({
                   size="sm"
                   onClick={() => setKind('fund_withdraw')}
                 >
-                  Rút / nộp quỹ (−)
+                  Rút khỏi quỹ (−)
                 </Button>
               </div>
             </div>
@@ -360,6 +368,11 @@ export function TransactionDialog({
             <div className="space-y-1.5">
               <Label htmlFor="cash-amount">{kind === 'cash_in' ? 'Khách đưa (VND)' : 'Số tiền (VND)'}</Label>
               <MoneyInput id="cash-amount" placeholder="0" value={amount} onValueChange={setAmount} />
+              {kind === 'fund_withdraw' && maxWithdraw !== null && (
+                <p className={`text-xs ${Number(amount) > maxWithdraw ? 'text-destructive' : 'text-muted-foreground'}`}>
+                  Tối đa có thể rút: <span className="font-medium tabular-nums">{formatVND(maxWithdraw)}đ</span>
+                </p>
+              )}
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="cash-date">Ngày phát sinh</Label>

@@ -769,6 +769,7 @@ export function CashFundPage({
         purchases={purchases}
         onSpendPurchase={onSpendPurchase}
         linkHistory={linkHistory}
+        fundBalance={summary.currentBalance}
       />
 
       <ReimburseDialog

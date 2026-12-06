@@ -67,6 +67,8 @@ export function LeaveList({
     { id: 'note', label: 'Ghi chú', value: (row) => row.note },
     { id: 'notice', label: 'Báo trước', value: (row) => NOTICE_OPTIONS[row.noNotice ? 1 : 0].label },
   ])
+  // Chỉ có một nhân viên (trang "của tôi"): không cần lọc theo người.
+  const single = employees.length <= 1
   return (
     <div className="space-y-4">
       <PageHeader
@@ -84,23 +86,33 @@ export function LeaveList({
           items={[
             { label: 'Ngày nghỉ', value: String(filtered.length), unit: 'ngày' },
             { label: 'Không báo trước', value: String(filtered.filter((row) => row.noNotice).length), unit: 'ngày' },
-            { label: 'Nhân viên', value: String(new Set(filtered.map((row) => row.employeeId)).size), unit: 'người' },
+            ...(single
+              ? []
+              : [
+                  {
+                    label: 'Nhân viên',
+                    value: String(new Set(filtered.map((row) => row.employeeId)).size),
+                    unit: 'người',
+                  },
+                ]),
           ]}
         />
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="w-56">
-            <OptionSelect
-              ariaLabel="Nhóm nhân viên"
-              value={group}
-              onValueChange={setGroup}
-              options={[
-                { value: 'all', label: 'Tất cả nhân viên' },
-                ...EMPLOYEE_GROUPS.map((item) => ({ value: item.value, label: item.label })),
-              ]}
-            />
+        {!single && (
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="w-56">
+              <OptionSelect
+                ariaLabel="Nhóm nhân viên"
+                value={group}
+                onValueChange={setGroup}
+                options={[
+                  { value: 'all', label: 'Tất cả nhân viên' },
+                  ...EMPLOYEE_GROUPS.map((item) => ({ value: item.value, label: item.label })),
+                ]}
+              />
+            </div>
+            {controls}
           </div>
-          {controls}
-        </div>
+        )}
         {filtered.length === 0 ? (
           <EmptyState
             title={active || group !== 'all' ? 'Không có kết quả phù hợp bộ lọc' : 'Không có ngày nghỉ nào trong tháng'}

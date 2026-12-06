@@ -57,6 +57,8 @@ export function AdvanceList({
     { id: 'amount', label: 'Số tiền', type: 'number', value: (row) => row.amount },
     { id: 'method', label: 'Hình thức chi', value: (row) => PAYMENT_METHOD_DISPLAY_LABELS[row.method] },
   ])
+  // Chỉ có một nhân viên (trang "của tôi"): không cần lọc theo người.
+  const single = employees.length <= 1
   return (
     <div className="space-y-4">
       <PageHeader
@@ -73,11 +75,15 @@ export function AdvanceList({
         <SummaryStrip
           items={[
             { label: 'Ứng trong tháng', value: formatVND(filtered.reduce((sum, r) => sum + r.amount, 0)), unit: '₫' },
-            { label: 'Nhân viên', value: String(new Set(filtered.map((r) => r.employeeId)).size), unit: 'người' },
+            ...(single
+              ? []
+              : [
+                  { label: 'Nhân viên', value: String(new Set(filtered.map((r) => r.employeeId)).size), unit: 'người' },
+                ]),
             { label: 'Số khoản', value: String(filtered.length), unit: 'khoản' },
           ]}
         />
-        <div className="flex flex-wrap items-center gap-2">{controls}</div>
+        {!single && <div className="flex flex-wrap items-center gap-2">{controls}</div>}
         {filtered.length === 0 ? (
           <EmptyState title={active ? 'Không có kết quả phù hợp bộ lọc' : 'Chưa có khoản ứng nào trong tháng'} />
         ) : (

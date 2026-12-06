@@ -161,43 +161,38 @@ export function HousekeepingPage({
 
       <Msg error={error} ok={null} />
 
-      <div className="flex flex-wrap items-center gap-2">
-        <FacilityFilter rooms={rooms} facilities={facilityOptions} />
-        <RoomFilter rooms={rooms} facilities={facilityOptions} />
-      </div>
-
       <Tabs value={tab} onValueChange={(v) => setTab(v as 'calendar' | 'tomorrow')}>
-        <TabsList>
-          <TabsTrigger value="calendar">Lịch dọn (Theo tháng)</TabsTrigger>
-          <TabsTrigger value="tomorrow">Lịch dọn ngày mai</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="calendar" className="space-y-4 pt-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <Select
-                value={status}
-                items={[
-                  { value: 'all', label: 'Tất cả trạng thái' },
-                  ...HOUSEKEEPING_STATUSES.map((s) => ({ value: s, label: HOUSEKEEPING_STATUS_LABELS[s] })),
-                ]}
-                onValueChange={(v) => setStatus((v ?? 'all') as 'all' | HousekeepingStatus)}
-              >
-                <SelectTrigger className="h-9 w-36">
-                  <SelectValue placeholder="Trạng thái" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Tất cả trạng thái</SelectItem>
-                  {HOUSEKEEPING_STATUSES.map((s) => (
-                    <SelectItem key={s} value={s}>
-                      {HOUSEKEEPING_STATUS_LABELS[s]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <TabsList>
+            <TabsTrigger value="calendar">Lịch dọn (Theo tháng)</TabsTrigger>
+            <TabsTrigger value="tomorrow">Lịch dọn ngày mai</TabsTrigger>
+          </TabsList>
+          <FacilityFilter rooms={rooms} facilities={facilityOptions} />
+          <RoomFilter rooms={rooms} facilities={facilityOptions} />
+          {tab === 'calendar' && (
+            <Select
+              value={status}
+              items={[
+                { value: 'all', label: 'Tất cả trạng thái' },
+                ...HOUSEKEEPING_STATUSES.map((s) => ({ value: s, label: HOUSEKEEPING_STATUS_LABELS[s] })),
+              ]}
+              onValueChange={(v) => setStatus((v ?? 'all') as 'all' | HousekeepingStatus)}
+            >
+              <SelectTrigger className="h-9 w-48">
+                <SelectValue placeholder="Trạng thái" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Tất cả trạng thái</SelectItem>
+                {HOUSEKEEPING_STATUSES.map((s) => (
+                  <SelectItem key={s} value={s}>
+                    {HOUSEKEEPING_STATUS_LABELS[s]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+          {tab === 'calendar' && (
+            <div className="ml-auto flex items-center gap-1.5">
               <Button
                 type="button"
                 variant="outline"
@@ -229,8 +224,10 @@ export function HousekeepingPage({
                 Hôm nay
               </Button>
             </div>
-          </div>
+          )}
+        </div>
 
+        <TabsContent value="calendar" className="space-y-4 pt-3">
           {staleCount > 0 && (
             <div className="flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
               <AlertTriangle className="size-4 shrink-0 text-amber-600" />
@@ -256,7 +253,7 @@ export function HousekeepingPage({
           />
         </TabsContent>
 
-        <TabsContent value="tomorrow" className="space-y-4 pt-2">
+        <TabsContent value="tomorrow" className="space-y-4 pt-3">
           <TomorrowTab date={tomorrowDate} items={filteredTomorrow} canClean={canClean} />
         </TabsContent>
       </Tabs>

@@ -73,7 +73,7 @@ export function StaysList({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Input
           value={query}
           onChange={(e) => {
@@ -81,12 +81,12 @@ export function StaysList({
             setPage(1)
           }}
           placeholder="Tìm theo tên khách, SĐT, liên hệ, ghi chú..."
-          className="h-8 w-full text-[13px] sm:w-80"
+          className="h-9 w-full text-[13px] sm:w-80"
         />
         {controls}
         {facilities.length > 0 && <FacilityFilter rooms={rooms} facilities={facilities} />}
         {rooms.length > 0 && <RoomFilter rooms={rooms} facilities={facilities} />}
-        <span className="text-sm text-muted-foreground tabular-nums">{filtered.length} hồ sơ</span>
+        <span className="ml-auto text-sm text-muted-foreground tabular-nums">{filtered.length} hồ sơ</span>
       </div>
 
       {paged.length === 0 ? (

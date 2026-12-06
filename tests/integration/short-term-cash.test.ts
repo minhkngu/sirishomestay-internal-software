@@ -213,7 +213,7 @@ describe('short-term cash fund integration', () => {
     ov = await listCashFundOverview(db, adminCtx(), { month: '2026-11' })
     expect(ov.summary.currentBalance).toBe(5_550_000)
 
-    // 7. Rút/nộp quỹ 1.000.000 -> còn 4.550.000
+    // 7. Rút khỏi quỹ 1.000.000 -> còn 4.550.000
     const withdraw = await createCashTransaction(db, adminCtx(), {
       kind: 'fund_withdraw',
       amount: 1_000_000,
