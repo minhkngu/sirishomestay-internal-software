@@ -1,0 +1,106 @@
+diff --git a/src/app/(app)/contracts/new/page.tsx b/src/app/(app)/contracts/new/page.tsx
+index 4592fa46..4063e8ec 100644
+--- a/src/app/(app)/contracts/new/page.tsx
++++ b/src/app/(app)/contracts/new/page.tsx
+@@ -1,14 +1,5 @@
+-import { redirect } from 'next/navigation'
+-import type { NewContractSP } from '../new-contract'
++import { NewContract, type NewContractSP } from '../new-contract'
+ 
+-/** Mở thẳng /contracts/new cũng chỉ mở popup trên danh sách, không dựng trang riêng. */
+ export default async function NewContractPage({ searchParams }: { searchParams: Promise<NewContractSP> }) {
+-  const sp = await searchParams
+-  const params = new URLSearchParams()
+-  params.set('new', sp.kind === 'deposit' ? 'deposit' : 'lease')
+-  for (const key of ['kind', 'room', 'tenant', 'deposit'] as const) {
+-    const value = sp[key]
+-    if (value) params.set(key, value)
+-  }
+-  redirect(`/contracts?${params.toString()}`)
++  return <NewContract sp={await searchParams} />
+ }
+diff --git a/src/app/(app)/tenants/tenant-detail.tsx b/src/app/(app)/tenants/tenant-detail.tsx
+index 1818843c..fe7e2fba 100644
+--- a/src/app/(app)/tenants/tenant-detail.tsx
++++ b/src/app/(app)/tenants/tenant-detail.tsx
+@@ -156,19 +156,22 @@ export default async function TenantDetail({ id, embedded = false }: { id: strin
+             <p className="text-xs text-muted-foreground">Các hợp đồng cọc và hợp đồng thuê phòng của khách hàng này</p>
+           </div>
+           <div className="flex items-center gap-2">
+-            <Link
++            {/* Không tải trước: router Next 16.4 tải trước link này xong thì bấm lại tải cả trang, mất popup */}
++            <PopupLink
+               href={`/contracts/new?kind=deposit&tenant=${id}`}
++              prefetch={false}
+               className="text-xs font-medium text-primary hover:underline underline-offset-2"
+             >
+               + Tạo hợp đồng cọc
+-            </Link>
++            </PopupLink>
+             <span className="text-muted-foreground/40">·</span>
+-            <Link
++            <PopupLink
+               href={`/contracts/new?tenant=${id}`}
++              prefetch={false}
+               className="text-xs font-medium text-primary hover:underline underline-offset-2"
+             >
+               + Tạo hợp đồng thuê
+-            </Link>
++            </PopupLink>
+           </div>
+         </div>
+ 
+diff --git a/tests/e2e/contract-create-one-page.spec.ts b/tests/e2e/contract-create-one-page.spec.ts
+index 92fc1310..6987ccd4 100644
+--- a/tests/e2e/contract-create-one-page.spec.ts
++++ b/tests/e2e/contract-create-one-page.spec.ts
+@@ -72,7 +72,7 @@ test('các mục cùng trang, lỗi cạnh trường và đổi phòng xóa tài
+   await expect(page.getByLabel('Phòng', { exact: true })).toBeVisible()
+   await expect(page.getByLabel('Tiền đã cọc (VND)')).toBeVisible()
+   await expect(page.locator('#deposit').locator('..').locator('..').getByLabel('Tiền đã cọc (VND)')).toBeVisible()
+-  await expect(page.getByText('Tài sản bàn giao', { exact: false })).toBeVisible()
++  await expect(page.getByRole('button', { name: 'Tài sản bàn giao' })).toBeVisible()
+   await expect(page.getByRole('button', { name: 'Thêm người ở cùng' })).toBeVisible()
+   await expect(page.getByLabel('Ghi chú')).toBeVisible()
+   await expect(page.getByRole('button', { name: 'Tiếp tục' })).toHaveCount(0)
+@@ -238,7 +238,7 @@ test('hai dòng phí đồng hồ có chọn đồng hồ riêng và chỉ số
+ test('bố cục di động hiển thị mục bàn giao', async ({ page }) => {
+   await page.setViewportSize({ width: 375, height: 812 })
+   await openForm(page)
+-  await expect(page.getByText('Tài sản bàn giao', { exact: false })).toBeVisible()
++  await expect(page.getByRole('button', { name: 'Tài sản bàn giao' })).toBeVisible()
+ })
+ 
+ test('phí chỉ hiện khi mặc định hoặc được thêm và không có lựa chọn nước riêng', async ({ page }) => {
+diff --git a/tests/e2e/popup-them-moi.spec.ts b/tests/e2e/popup-them-moi.spec.ts
+index 47357c3d..6f268885 100644
+--- a/tests/e2e/popup-them-moi.spec.ts
++++ b/tests/e2e/popup-them-moi.spec.ts
+@@ -18,15 +18,20 @@ test.describe('thao tác thêm mới hiện popup, không tải trang mới', ()
+     await page.locator('a[href^="/tenants/"]:not([href="/tenants/new"])').first().click()
+     await expect(page).toHaveURL(/\/tenants\/[0-9a-f-]{36}$/)
+     const tenantUrl = page.url()
+-    await page.getByRole('link', { name: '+ Tạo hợp đồng thuê' }).first().click()
+-    await expect(page.getByRole('dialog')).toBeVisible()
+-    await expect(page).toHaveURL(/\/contracts\/new\?tenant=/)
++    // Mở thẳng trang khách (từ danh sách thì khách mở trong popup) và chờ tải trước liên kết xong rồi mới bấm
++    const openTenantPageThenCreate = async () => {
++      await page.goto(tenantUrl)
++      await page.waitForLoadState('networkidle')
++      await page.getByRole('link', { name: '+ Tạo hợp đồng thuê' }).first().click()
++      await expect(page).toHaveURL(/\/contracts\/new\?tenant=/)
++      await expect(page.getByRole('dialog')).toBeVisible()
++    }
++    await openTenantPageThenCreate()
+     await page.reload()
+-    await expect(page.getByRole('dialog')).toHaveCount(0)
+     await expect(page.getByRole('heading', { name: 'Tạo hợp đồng thuê' })).toBeVisible()
+-    await page.goto(tenantUrl)
+-    await page.getByRole('link', { name: '+ Tạo hợp đồng thuê' }).first().click()
+-    await expect(page.getByRole('dialog')).toBeVisible()
++    await expect(page).toHaveURL(/\/contracts\/new\?tenant=/)
++    await expect(page.getByRole('dialog')).toHaveCount(0)
++    await openTenantPageThenCreate()
+     await page.keyboard.press('Escape')
+     await expect(page.getByRole('dialog')).toHaveCount(0)
+     await expect(page).toHaveURL(tenantUrl)
