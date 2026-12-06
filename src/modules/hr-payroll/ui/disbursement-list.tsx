@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation'
 import { Calculator } from 'lucide-react'
 import { FormDialog } from '@/components/form-dialog'
 import { useTableFilter } from '@/components/list/table-filter'
-import { MonthSwitcher } from '@/components/list/month-switcher'
+import { YearMonthAccordion } from '@/components/list/year-month-accordion'
 import { PageHeader } from '@/components/list/page-header'
 import { SummaryStrip } from '@/components/list/summary-strip'
 import { Button } from '@/components/ui/button'
@@ -29,11 +29,17 @@ type RecordItem = {
 
 export function DisbursementList({
   month,
+  year,
+  collapsed,
   payroll,
   records,
   canEdit,
 }: {
   month: string
+  /** Năm đang lọc khi thu gọn hết các tháng. */
+  year?: number
+  /** Đang thu gọn hết: chỉ hiện bộ lọc năm và các dòng tháng. */
+  collapsed?: boolean
   payroll: PayrollDraft
   records: RecordItem[]
   canEdit: boolean
@@ -112,58 +118,57 @@ export function DisbursementList({
   return (
     <div className="space-y-4">
       <PageHeader title="Thực chi lương" />
-      <SummaryStrip
-        items={[
-          { label: 'Theo bảng lương', value: total((row) => row.item.payable), unit: '₫' },
-          { label: 'Đã chi', value: total((row) => row.paidAmount), unit: '₫' },
-          { label: 'Còn phải chi', value: total((row) => row.remaining), unit: '₫' },
-          { label: 'Trong đó giữ lại', value: total((row) => row.retainedAmount), unit: '₫' },
-        ]}
-      />
-      <div className="flex flex-wrap items-center gap-2">
-        <MonthSwitcher month={month} basePath="/hr/payments" />
-        {controls}
-      </div>
-      {active && filtered.length === 0 && (
-        <p className="text-sm text-muted-foreground">Không có kết quả phù hợp bộ lọc.</p>
-      )}
-      <div className="overflow-x-auto rounded-xl border">
-        <table className="w-full text-left text-sm">
-          <thead>
-            <tr className="border-b bg-muted text-muted-foreground [&>th]:p-3">
-              <th>Nhân viên</th>
-              <th className="text-right">Theo bảng lương</th>
-              <th className="text-right">Đã chi</th>
-              <th className="text-right">Còn phải chi</th>
-              <th className="text-right">Trong đó giữ lại</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody className="tabular-nums">
-            {rows.map(({ item, saved, paidAmount, retainedAmount, remaining, changed }) => (
-              <tr key={item.employeeId} className="border-b last:border-0 [&>td]:p-3">
-                <td className="font-medium">{item.fullName}</td>
-                <td className="text-right">
-                  {formatVND(item.payable)}
-                  {changed !== 0 && (
-                    <span className="block text-xs text-destructive">
-                      {changed > 0 ? 'Tăng' : 'Giảm'} {formatVND(Math.abs(changed))} sau khi ghi chi
-                    </span>
-                  )}
-                </td>
-                <td className="text-right">{saved ? formatVND(paidAmount) : 'Chưa ghi'}</td>
-                <td className="text-right font-semibold">{formatVND(remaining)}</td>
-                <td className="text-right">{retainedAmount ? formatVND(retainedAmount) : '—'}</td>
-                <td className="text-right">
-                  <Button variant="outline" size="sm" onClick={() => open(item.employeeId)}>
-                    {canEdit ? 'Ghi thực chi' : 'Xem'}
-                  </Button>
-                </td>
+      <YearMonthAccordion basePath="/hr/payments" month={collapsed ? null : month} year={year}>
+        <SummaryStrip
+          items={[
+            { label: 'Theo bảng lương', value: total((row) => row.item.payable), unit: '₫' },
+            { label: 'Đã chi', value: total((row) => row.paidAmount), unit: '₫' },
+            { label: 'Còn phải chi', value: total((row) => row.remaining), unit: '₫' },
+            { label: 'Trong đó giữ lại', value: total((row) => row.retainedAmount), unit: '₫' },
+          ]}
+        />
+        <div className="flex flex-wrap items-center gap-2">{controls}</div>
+        {active && filtered.length === 0 && (
+          <p className="text-sm text-muted-foreground">Không có kết quả phù hợp bộ lọc.</p>
+        )}
+        <div className="overflow-x-auto rounded-xl border">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="border-b bg-muted text-muted-foreground [&>th]:p-3">
+                <th>Nhân viên</th>
+                <th className="text-right">Theo bảng lương</th>
+                <th className="text-right">Đã chi</th>
+                <th className="text-right">Còn phải chi</th>
+                <th className="text-right">Trong đó giữ lại</th>
+                <th />
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody className="tabular-nums">
+              {rows.map(({ item, saved, paidAmount, retainedAmount, remaining, changed }) => (
+                <tr key={item.employeeId} className="border-b last:border-0 [&>td]:p-3">
+                  <td className="font-medium">{item.fullName}</td>
+                  <td className="text-right">
+                    {formatVND(item.payable)}
+                    {changed !== 0 && (
+                      <span className="block text-xs text-destructive">
+                        {changed > 0 ? 'Tăng' : 'Giảm'} {formatVND(Math.abs(changed))} sau khi ghi chi
+                      </span>
+                    )}
+                  </td>
+                  <td className="text-right">{saved ? formatVND(paidAmount) : 'Chưa ghi'}</td>
+                  <td className="text-right font-semibold">{formatVND(remaining)}</td>
+                  <td className="text-right">{retainedAmount ? formatVND(retainedAmount) : '—'}</td>
+                  <td className="text-right">
+                    <Button variant="outline" size="sm" onClick={() => open(item.employeeId)}>
+                      {canEdit ? 'Ghi thực chi' : 'Xem'}
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </YearMonthAccordion>
       {employee && (
         <FormDialog
           open

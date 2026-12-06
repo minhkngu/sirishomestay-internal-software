@@ -148,7 +148,7 @@ export function ReadingGrid({
           })
         }}
         className={cn(
-          'ml-auto h-9 w-28 text-right tabular-nums',
+          'ml-auto h-9 w-full text-right tabular-nums lg:w-28',
           openingErrors[cell.meterId] && 'border-destructive bg-destructive/5',
         )}
       />
@@ -287,7 +287,7 @@ export function ReadingGrid({
           onChange={(event) => setValues({ ...values, [cell.meterId]: event.target.value })}
           onKeyDown={(event) => onKey(event, cell.meterId)}
           className={cn(
-            'h-9 w-28 rounded-lg border border-border/80 bg-card px-2 text-right text-[13px] tabular-nums text-foreground outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/20',
+            'h-9 w-full lg:w-28 rounded-lg border border-border/80 bg-card px-2 text-right text-[13px] tabular-nums text-foreground outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/20',
             error && 'border-destructive bg-destructive/5',
           )}
         />
@@ -385,7 +385,7 @@ export function ReadingGrid({
         )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 px-4 pb-3">
         {controls}
         {active && <span className="text-xs text-muted-foreground">Chỉ số đã nhập ở phòng đang ẩn vẫn được lưu.</span>}
       </div>
@@ -512,7 +512,9 @@ export function ReadingGrid({
                         <div>
                           <div className="text-muted-foreground">Số đầu kỳ</div>
                           <div className="mt-1">{openingInput(item.cell)}</div>
-                          <div className="text-[11px] text-muted-foreground/80">{openingDate(item.cell)}</div>
+                          <div className="mt-1 text-[11px] leading-snug text-muted-foreground/80">
+                            {openingDate(item.cell)}
+                          </div>
                         </div>
                         <div>
                           <div className="font-medium text-foreground">Số cuối kỳ</div>

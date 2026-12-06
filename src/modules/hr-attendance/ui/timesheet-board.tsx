@@ -1,4 +1,5 @@
 'use client'
+import { toolbarSelect } from '@/components/list/toolbar-style'
 import { useMemo, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -19,6 +20,7 @@ import { buildTimesheet, type TimesheetInput } from '../domain/timesheet'
 import type { AttendanceRecord } from '../index'
 import { DayDialog } from './day-dialog'
 import { MonthlyEntry } from './monthly-entry'
+import { AttendanceImportDialog } from './attendance-import-dialog'
 import { formatHours, GROUPS } from './timesheet-cell'
 import { TimesheetViews } from './timesheet-views'
 
@@ -61,16 +63,20 @@ export function TimesheetBoard({
   )
   const [mode, setMode] = useState<'calendar' | 'list'>('calendar')
   const [employeeFilter, setEmployeeFilter] = useState('')
-  const { filtered: filteredEmployees, controls } = useTableFilter(employees, [
-    { id: 'employee', label: 'Nhân viên', value: (employee) => employee.fullName },
-    {
-      id: 'group',
-      label: 'Bộ phận',
-      value: (employee) => GROUPS.find((group) => group.value === employee.group)?.label,
-    },
-    { id: 'start', label: 'Ngày vào làm', type: 'date', value: (employee) => employee.startDate },
-    { id: 'end', label: 'Ngày nghỉ việc', type: 'date', value: (employee) => employee.endDate },
-  ])
+  const { filtered: filteredEmployees, controls } = useTableFilter(
+    employees,
+    [
+      { id: 'employee', label: 'Nhân viên', value: (employee) => employee.fullName },
+      {
+        id: 'group',
+        label: 'Bộ phận',
+        value: (employee) => GROUPS.find((group) => group.value === employee.group)?.label,
+      },
+      { id: 'start', label: 'Ngày vào làm', type: 'date', value: (employee) => employee.startDate },
+      { id: 'end', label: 'Ngày nghỉ việc', type: 'date', value: (employee) => employee.endDate },
+    ],
+    { compact: true },
+  )
   const sheet = useMemo(
     () =>
       buildTimesheet({
@@ -134,6 +140,7 @@ export function TimesheetBoard({
                   Thêm ca làm việc
                 </Button>
               )}
+              {canEditAttendance && <AttendanceImportDialog />}
               <Button onClick={() => setAdding('add')}>Thêm lịch chấm công</Button>
             </>
           ) : undefined
@@ -153,12 +160,13 @@ export function TimesheetBoard({
       ) : (
         <>
           <SummaryStrip items={summary} />
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1 border-b border-border/80 pb-2">
             <MonthSwitcher month={month} basePath="/hr/timesheet" params={group ? { group } : undefined} />
+            <span className="mx-1 hidden h-5 w-px bg-border sm:block" aria-hidden />
             {controls}
             <OptionSelect
               ariaLabel="Nhóm nhân viên"
-              className="w-52"
+              className={toolbarSelect}
               value={group}
               onValueChange={(value) => {
                 setListParams({ group: value || null })
@@ -168,7 +176,7 @@ export function TimesheetBoard({
             />
             <OptionSelect
               ariaLabel="Nhân viên"
-              className="w-52"
+              className={toolbarSelect}
               value={employeeFilter}
               onValueChange={setEmployeeFilter}
               options={[
@@ -178,17 +186,25 @@ export function TimesheetBoard({
                   .map((e) => ({ value: e.id, label: e.fullName })),
               ]}
             />
-            <div className="ml-auto flex gap-1" aria-label="Chế độ hiển thị">
-              <Button
-                size="sm"
-                variant={mode === 'calendar' ? 'default' : 'outline'}
-                onClick={() => setMode('calendar')}
-              >
-                Lịch tháng
-              </Button>
-              <Button size="sm" variant={mode === 'list' ? 'default' : 'outline'} onClick={() => setMode('list')}>
-                Dòng
-              </Button>
+            <div role="group" aria-label="Chế độ hiển thị" className="ml-auto inline-flex rounded-lg bg-muted/70 p-0.5">
+              {(
+                [
+                  ['calendar', 'Lịch tháng'],
+                  ['list', 'Dòng'],
+                ] as const
+              ).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={mode === value}
+                  onClick={() => setMode(value)}
+                  className={`h-7 rounded-md px-3 text-[13px] font-medium transition-colors ${
+                    mode === value ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
           </div>
           {mode === 'calendar' && (

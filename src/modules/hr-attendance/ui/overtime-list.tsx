@@ -1,12 +1,13 @@
 'use client'
 import { useState, useTransition } from 'react'
+import { TimeField } from '@/components/time-field'
 import { useRouter } from 'next/navigation'
 import { DateField } from '@/components/date-field'
 import { DeleteButton } from '@/components/delete-button'
 import { FormDialog } from '@/components/form-dialog'
 import { useTableFilter } from '@/components/list/table-filter'
 import { EmptyState } from '@/components/list/empty-state'
-import { MonthSwitcher } from '@/components/list/month-switcher'
+import { YearMonthAccordion } from '@/components/list/year-month-accordion'
 import { PageHeader } from '@/components/list/page-header'
 import { SummaryStrip } from '@/components/list/summary-strip'
 import { OptionSelect } from '@/components/option-select'
@@ -37,14 +38,23 @@ const hoursText = (value: number) => value.toLocaleString('vi-VN', { maximumFrac
 
 export function OvertimeList({
   month,
+  year,
+  collapsed,
   records,
   employees,
   canEdit,
+  basePath = '/hr/overtime',
 }: {
   month: string
+  /** Năm đang lọc khi thu gọn hết các tháng. */
+  year?: number
+  /** Đang thu gọn hết: chỉ hiện bộ lọc năm và các dòng tháng. */
+  collapsed?: boolean
   records: AttendanceRecord[]
   employees: EmployeeOption[]
   canEdit: boolean
+  /** Đường dẫn trang để chuyển tháng; trang cá nhân của nhân viên dùng đường dẫn riêng. */
+  basePath?: string
 }) {
   // `null`: đóng; `'new'`: thêm mới; còn lại là bản ghi đang sửa.
   const [editing, setEditing] = useState<AttendanceRecord | 'new' | null>(null)
@@ -67,65 +77,68 @@ export function OvertimeList({
           ) : undefined
         }
       />
-      <SummaryStrip
-        items={[
-          { label: 'Tổng giờ', value: hoursText(filtered.reduce((sum, r) => sum + overtimeHours(r), 0)), unit: 'giờ' },
-          { label: 'Số lần tăng ca', value: String(filtered.length), unit: 'lần' },
-          { label: 'Nhân viên', value: String(new Set(filtered.map((r) => r.employeeId)).size), unit: 'người' },
-        ]}
-      />
-      <div className="flex flex-wrap items-center gap-2">
-        <MonthSwitcher month={month} basePath="/hr/overtime" />
-        {controls}
-      </div>
-      {filtered.length === 0 ? (
-        <EmptyState title={active ? 'Không có kết quả phù hợp bộ lọc' : 'Không có tăng ca nào trong tháng'} />
-      ) : (
-        <div className="overflow-x-auto rounded-2xl border border-border/80 bg-card">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Ngày</TableHead>
-                <TableHead>Nhân viên</TableHead>
-                <TableHead>Thời gian</TableHead>
-                <TableHead className="text-right">Số giờ</TableHead>
-                <TableHead>Ghi chú</TableHead>
-                {canEdit && <TableHead />}
-              </TableRow>
-            </TableHeader>
-            <TableBody className="tabular-nums">
-              {filtered.map((record) => (
-                <TableRow key={record.id}>
-                  <TableCell>{formatDateVN(record.day)}</TableCell>
-                  <TableCell className="font-medium">{name(record.employeeId)}</TableCell>
-                  <TableCell>
-                    {record.actualStart && record.actualEnd
-                      ? `${timeVN(record.actualStart)}–${timeVN(record.actualEnd)}${
-                          dayVN(record.actualEnd) > dayVN(record.actualStart) ? ' (hôm sau)' : ''
-                        }`
-                      : 'Thiếu giờ'}
-                  </TableCell>
-                  <TableCell className="text-right font-semibold">{hoursText(overtimeHours(record))}</TableCell>
-                  <TableCell className="whitespace-normal">{record.note || '—'}</TableCell>
-                  {canEdit && (
-                    <TableCell>
-                      <RowActions>
-                        <RowEditButton label="Sửa tăng ca" onClick={() => setEditing(record)} />
-                        <DeleteButton
-                          label="Xoá tăng ca"
-                          title="Xoá lần tăng ca này?"
-                          description={`${name(record.employeeId)}, ngày ${formatDateVN(record.day)}.`}
-                          action={() => deleteAttendanceAction(record.id)}
-                        />
-                      </RowActions>
-                    </TableCell>
-                  )}
+      <YearMonthAccordion basePath={basePath} month={collapsed ? null : month} year={year}>
+        <SummaryStrip
+          items={[
+            {
+              label: 'Tổng giờ',
+              value: hoursText(filtered.reduce((sum, r) => sum + overtimeHours(r), 0)),
+              unit: 'giờ',
+            },
+            { label: 'Số lần tăng ca', value: String(filtered.length), unit: 'lần' },
+            { label: 'Nhân viên', value: String(new Set(filtered.map((r) => r.employeeId)).size), unit: 'người' },
+          ]}
+        />
+        <div className="flex flex-wrap items-center gap-2">{controls}</div>
+        {filtered.length === 0 ? (
+          <EmptyState title={active ? 'Không có kết quả phù hợp bộ lọc' : 'Không có tăng ca nào trong tháng'} />
+        ) : (
+          <div className="overflow-x-auto rounded-2xl border border-border/80 bg-card">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Ngày</TableHead>
+                  <TableHead>Nhân viên</TableHead>
+                  <TableHead>Thời gian</TableHead>
+                  <TableHead className="text-right">Số giờ</TableHead>
+                  <TableHead>Ghi chú</TableHead>
+                  {canEdit && <TableHead />}
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
-      )}
+              </TableHeader>
+              <TableBody className="tabular-nums">
+                {filtered.map((record) => (
+                  <TableRow key={record.id}>
+                    <TableCell>{formatDateVN(record.day)}</TableCell>
+                    <TableCell className="font-medium">{name(record.employeeId)}</TableCell>
+                    <TableCell>
+                      {record.actualStart && record.actualEnd
+                        ? `${timeVN(record.actualStart)}–${timeVN(record.actualEnd)}${
+                            dayVN(record.actualEnd) > dayVN(record.actualStart) ? ' (hôm sau)' : ''
+                          }`
+                        : 'Thiếu giờ'}
+                    </TableCell>
+                    <TableCell className="text-right font-semibold">{hoursText(overtimeHours(record))}</TableCell>
+                    <TableCell className="whitespace-normal">{record.note || '—'}</TableCell>
+                    {canEdit && (
+                      <TableCell>
+                        <RowActions>
+                          <RowEditButton label="Sửa tăng ca" onClick={() => setEditing(record)} />
+                          <DeleteButton
+                            label="Xoá tăng ca"
+                            title="Xoá lần tăng ca này?"
+                            description={`${name(record.employeeId)}, ngày ${formatDateVN(record.day)}.`}
+                            action={() => deleteAttendanceAction(record.id)}
+                          />
+                        </RowActions>
+                      </TableCell>
+                    )}
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        )}
+      </YearMonthAccordion>
       {editing && (
         <OvertimeDialog
           month={month}
@@ -215,11 +228,11 @@ function OvertimeDialog({
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-1.5">
             <Label htmlFor="overtime-start">Từ giờ</Label>
-            <Input id="overtime-start" type="time" value={start} onChange={(e) => setStart(e.target.value)} />
+            <TimeField id="overtime-start" ariaLabel="Từ giờ" value={start} onValueChange={setStart} />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="overtime-end">Đến giờ</Label>
-            <Input id="overtime-end" type="time" value={end} onChange={(e) => setEnd(e.target.value)} />
+            <TimeField id="overtime-end" ariaLabel="Đến giờ" value={end} onValueChange={setEnd} />
           </div>
         </div>
         <div className="space-y-1.5">

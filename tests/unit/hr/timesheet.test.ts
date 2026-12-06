@@ -88,6 +88,18 @@ describe('bảng công tháng', () => {
     const totals = row(buildTimesheet({ ...input, shifts: [s], records: [r] }), 'b').totals
     expect(totals).toMatchObject({ workedMinutes: 420, lateDays: 1, earlyDays: 1 })
   })
+  it('công theo ca chưa gắn ca vẫn hiện trên lịch nhưng chưa tính lương', () => {
+    const r = {
+      ...worked(shift('2026-11-02'), '2026-11-02', at('2026-11-02', '08:15')),
+      shiftId: null,
+      plannedStart: null,
+      plannedEnd: null,
+    }
+    const b = row(buildTimesheet({ ...input, shifts: [], records: [r] }), 'b')
+    expect(cell(b, '2026-11-02').status).toBe('recorded')
+    expect(b.totals.paidMinutes).toBe(0)
+    expect(b.totals.workedMinutes).toBeGreaterThan(0)
+  })
   it('dựng đúng bộ mẫu tháng 11', () => {
     const sheet = buildTimesheet(input)
     const a = row(sheet, 'a'),

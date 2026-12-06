@@ -16,7 +16,16 @@ export async function moveShiftAction(input: unknown) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
     const result = await moveShift(db, ctx, input)
-    for (const path of ['/hr/timesheet', '/my-schedule', '/my-attendance', '/hr/payroll']) revalidatePath(path)
+    for (const path of [
+      '/hr/timesheet',
+      '/my-schedule',
+      '/my-attendance',
+      '/my-leaves',
+      '/my-overtime',
+      '/my-payroll',
+      '/hr/payroll',
+    ])
+      revalidatePath(path)
     return result
   })
 }

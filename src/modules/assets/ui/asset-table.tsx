@@ -1,5 +1,6 @@
 'use client'
 
+import { toolbarSelect } from '@/components/list/toolbar-style'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useMemo, useState } from 'react'
@@ -255,7 +256,7 @@ export function AssetTable({
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Tìm mã, tên, loại…"
-            className="h-9 pl-9"
+            className="h-8 pl-9 text-[13px]"
           />
         </div>
         {controls}
@@ -275,10 +276,7 @@ export function AssetTable({
             { value: 'stock', label: ASSET_GROUP_LABELS.stock },
           ]}
         >
-          <SelectTrigger
-            aria-label="Lọc kiểu quản lý"
-            className="h-9 gap-2 border-border/80 bg-card px-2.5 text-[13px]"
-          >
+          <SelectTrigger aria-label="Lọc kiểu quản lý" className={toolbarSelect}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent align="start">
@@ -292,7 +290,7 @@ export function AssetTable({
           onValueChange={(value) => setState(value && value !== 'all' ? value : '')}
           items={[{ value: 'all', label: 'Tình trạng' }, ...ASSET_STATE_OPTIONS.map((s) => ({ value: s, label: s }))]}
         >
-          <SelectTrigger aria-label="Lọc tình trạng" className="h-9 gap-2 border-border/80 bg-card px-2.5 text-[13px]">
+          <SelectTrigger aria-label="Lọc tình trạng" className={toolbarSelect}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent align="start">

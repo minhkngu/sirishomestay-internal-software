@@ -1,13 +1,10 @@
 'use client'
 import { useState } from 'react'
 import { Eye, ImageDown } from 'lucide-react'
-import { toast } from 'sonner'
 import { DepartmentHeading } from '@/components/department-heading'
 import { FormDialog } from '@/components/form-dialog'
 import { EmptyState } from '@/components/list/empty-state'
 import { useTableFilter } from '@/components/list/table-filter'
-import { MonthSwitcher } from '@/components/list/month-switcher'
-import { PageHeader } from '@/components/list/page-header'
 import { SummaryStrip } from '@/components/list/summary-strip'
 import { RowEditButton } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
@@ -17,12 +14,13 @@ import { formatVND } from '@/domain/money'
 import { cn } from '@/lib/utils'
 import type { EmployeeOption } from '@/modules/hr'
 import type { EditableAdjustment } from '../domain/adjustment-edit'
+import type { EmployeePayroll } from '../domain/payroll'
 import { payrollColumnOf, toPayrollColumns, type PayrollColumns } from '../domain/payroll-columns'
 import type { FinalizedPayroll, PayrollDraft } from '../index'
 import { AdjustmentDialog, type AdjustmentKind, type ViolationRule } from './adjustment-dialog'
 import { PayrollRowDetail, signedMoney } from './payroll-row-detail'
 import { PayrollSourceCell } from './payroll-source-cell'
-import { createPayrollImage } from './export-payroll-image'
+import { PayslipPreview } from './payslip-preview'
 
 const COLUMNS = [
   ['work', 'Lương công'],
@@ -33,10 +31,9 @@ const COLUMNS = [
   ['deduction', 'Trừ'],
   ['insurance', 'BHXH'],
   ['advance', 'Ứng'],
-  ['reimbursement', 'Hoàn chi hộ'],
 ] as const
 const GRID =
-  'grid grid-cols-6 items-center gap-x-3 px-4 py-2.5 xl:min-w-[1300px] xl:grid-cols-[4rem_minmax(12rem,1.6fr)_repeat(10,minmax(0,1fr))]'
+  'grid grid-cols-6 items-center gap-x-3 px-4 py-2.5 xl:min-w-[1200px] xl:grid-cols-[4rem_minmax(12rem,1.6fr)_repeat(9,minmax(0,1fr))]'
 const AMOUNT = 'text-right tabular-nums'
 
 /** Máy tính: nút ở cột đầu. Điện thoại: tên, nút, còn trả ở dòng trên; các khoản nằm các dòng dưới. */
@@ -106,7 +103,7 @@ export function MonthlyPayroll({
   const finalized = 'status' in payroll,
     draft = finalized ? payroll.snapshot : payroll
   const [open, setOpen] = useState<string | null>(null)
-  const [imagePreview, setImagePreview] = useState<{ src: string; employeeId: string; fullName: string } | null>(null)
+  const [imagePreview, setImagePreview] = useState<EmployeePayroll | null>(null)
   const [adjustment, setAdjustment] = useState<{ kind?: AdjustmentKind; employeeId?: string } | null>(null)
   const [editing, setEditing] = useState<EditableAdjustment | null>(null)
 
@@ -183,7 +180,6 @@ export function MonthlyPayroll({
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Bảng lương" />
       <SummaryStrip
         items={[
           {
@@ -196,7 +192,7 @@ export function MonthlyPayroll({
             label: 'Thu nhập',
             value: formatVND(income),
             unit: '₫',
-            detail: parts(['work', 'allowance', 'overtime', 'bonus', 'adjustment', 'reimbursement']),
+            detail: parts(['work', 'allowance', 'overtime', 'bonus', 'adjustment']),
           },
           {
             label: 'Khoản trừ',
@@ -227,10 +223,7 @@ export function MonthlyPayroll({
           </ul>
         </div>
       )}
-      <div className="flex flex-wrap items-center gap-3">
-        <MonthSwitcher month={month} basePath="/hr/payroll" />
-        {controls}
-      </div>
+      <div className="flex flex-wrap items-center gap-3">{controls}</div>
       {rows.length === 0 ? (
         <EmptyState title={active ? 'Không có kết quả phù hợp bộ lọc' : 'Chưa có nhân viên để tính lương'} />
       ) : (
@@ -248,7 +241,7 @@ export function MonthlyPayroll({
             </div>
           </div>
           {sections.map((section) => (
-            <div key={section.value} role="rowgroup" aria-label={section.label} className="xl:min-w-[1300px]">
+            <div key={section.value} role="rowgroup" aria-label={section.label} className="xl:min-w-[1200px]">
               <div role="row" className="border-t border-border bg-muted px-4 py-2">
                 <div role="cell" className="flex flex-wrap items-center gap-x-4 gap-y-1">
                   <DepartmentHeading group={section.value} label={section.label} count={section.members.length} />
@@ -301,17 +294,7 @@ export function MonthlyPayroll({
                           size="icon-sm"
                           aria-label={`Xem trước ảnh lương ${employee.fullName}`}
                           title="Xem trước và xuất ảnh"
-                          onClick={() => {
-                            try {
-                              setImagePreview({
-                                src: createPayrollImage(employee, month),
-                                employeeId: employee.employeeId,
-                                fullName: employee.fullName,
-                              })
-                            } catch {
-                              toast.error('Không thể xuất ảnh phiếu lương')
-                            }
-                          }}
+                          onClick={() => setImagePreview(employee)}
                         >
                           <ImageDown className="size-4" />
                         </Button>
@@ -401,21 +384,7 @@ export function MonthlyPayroll({
             if (!value) setImagePreview(null)
           }}
         >
-          <div className="space-y-3">
-            {/* eslint-disable-next-line @next/next/no-img-element -- ảnh tạo cục bộ từ canvas */}
-            <img
-              src={imagePreview.src}
-              alt={`Phiếu lương ${imagePreview.fullName}`}
-              className="w-full rounded-md border"
-            />
-            <a
-              href={imagePreview.src}
-              download={`phieu-luong-${month}-${imagePreview.employeeId}.png`}
-              className="inline-flex h-9 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground"
-            >
-              Tải ảnh PNG
-            </a>
-          </div>
+          <PayslipPreview employee={imagePreview} month={month} />
         </FormDialog>
       )}
     </div>

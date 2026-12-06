@@ -1,5 +1,6 @@
 'use client'
 import { formatDateVN } from '@/domain/dates'
+import { TimeField } from '@/components/time-field'
 import { RowRemoveButton } from '@/components/row-actions'
 import { DateField } from '@/components/date-field'
 import { Plus } from 'lucide-react'
@@ -103,10 +104,10 @@ export function ScheduleFields({ values, onChange }: { values: TermsValues; onCh
   const hours = values.hours
   const set = (patch: Partial<Day>) => onChange({ ...values, hours: { ...hours, ...patch } })
   return (
-    <div className="space-y-2">
+    <div className="space-y-3">
       <h3 className="font-semibold">Ngày nghỉ và giờ làm cố định</h3>
-      <div className="grid grid-cols-2 items-end gap-3 sm:grid-cols-5">
-        <div className="space-y-1.5">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="space-y-1.5 sm:col-span-2 sm:max-w-[calc(50%-0.375rem)]">
           <Label htmlFor="terms-days-off">Ngày nghỉ/tháng</Label>
           <Input
             id="terms-days-off"
@@ -119,11 +120,16 @@ export function ScheduleFields({ values, onChange }: { values: TermsValues; onCh
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="terms-start">Giờ vào</Label>
-          <Input id="terms-start" type="time" value={hours.start} onChange={(e) => set({ start: e.target.value })} />
+          <TimeField
+            id="terms-start"
+            ariaLabel="Giờ vào"
+            value={hours.start}
+            onValueChange={(start) => set({ start })}
+          />
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="terms-end">Giờ ra</Label>
-          <Input id="terms-end" type="time" value={hours.end} onChange={(e) => set({ end: e.target.value })} />
+          <TimeField id="terms-end" ariaLabel="Giờ ra" value={hours.end} onValueChange={(end) => set({ end })} />
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="terms-break">Nghỉ giữa ca (phút)</Label>
@@ -138,11 +144,11 @@ export function ScheduleFields({ values, onChange }: { values: TermsValues; onCh
         {hours.breakMinutes > 0 && (
           <div className="space-y-1.5">
             <Label htmlFor="terms-break-start">Nghỉ từ</Label>
-            <Input
+            <TimeField
               id="terms-break-start"
-              type="time"
+              ariaLabel="Nghỉ từ"
               value={hours.breakStart ?? ''}
-              onChange={(e) => set({ breakStart: e.target.value })}
+              onValueChange={(breakStart) => set({ breakStart })}
             />
           </div>
         )}
@@ -196,27 +202,37 @@ export function TermsFields({
               onValueChange={(hourlyRate) => set({ hourlyRate })}
             />
           </div>
-          {shiftTemplates
-            .filter((template) => template.active || values.shiftHourlyRates[template.id] !== undefined)
-            .map((template) => (
-              <div key={template.id} className="space-y-1.5">
-                <Label htmlFor={`terms-shift-${template.id}`}>
-                  {template.name} · {template.startTime}–{template.endTime}
-                  {!template.active && ' (ngừng sử dụng)'}
-                </Label>
-                <MoneyInput
-                  id={`terms-shift-${template.id}`}
-                  placeholder="Dùng đơn giá mặc định"
-                  value={values.shiftHourlyRates[template.id] ?? ''}
-                  onValueChange={(next) =>
-                    set({ shiftHourlyRates: { ...values.shiftHourlyRates, [template.id]: next } })
-                  }
-                />
+          {shiftTemplates.length > 0 && (
+            <div className="space-y-1.5">
+              <p className="text-[13px] font-medium">Đơn giá theo ca (đồng)</p>
+              <div className="divide-y divide-border/60 border-y border-border/60">
+                {shiftTemplates
+                  .filter((template) => template.active || values.shiftHourlyRates[template.id] !== undefined)
+                  .map((template) => (
+                    <div key={template.id} className="flex items-center justify-between gap-3 py-1.5">
+                      <Label htmlFor={`terms-shift-${template.id}`} className="font-normal">
+                        {template.name.includes(template.startTime)
+                          ? template.name
+                          : `${template.name} · ${template.startTime}–${template.endTime}`}
+                        {!template.active && ' (ngừng sử dụng)'}
+                      </Label>
+                      <MoneyInput
+                        id={`terms-shift-${template.id}`}
+                        className="h-8 w-40 text-right"
+                        placeholder="Mặc định"
+                        value={values.shiftHourlyRates[template.id] ?? ''}
+                        onValueChange={(next) =>
+                          set({ shiftHourlyRates: { ...values.shiftHourlyRates, [template.id]: next } })
+                        }
+                      />
+                    </div>
+                  ))}
               </div>
-            ))}
+            </div>
+          )}
           {shiftTemplates.length > 0 && (
             <p className="text-xs text-muted-foreground">
-              Để trống để dùng đơn giá giờ mặc định. Lương ca tính theo giờ làm thực tế.
+              Để trống thì dùng đơn giá mặc định. Lương ca tính theo giờ làm thực tế.
             </p>
           )}
         </div>

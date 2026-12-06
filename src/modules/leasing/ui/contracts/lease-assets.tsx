@@ -403,7 +403,7 @@ export function LeaseAssets({
               {adding && (
                 <div className="space-y-3 rounded-xl border border-border/70 bg-muted/20 p-3.5">
                   <div className="space-y-1.5 text-xs text-muted-foreground">
-                    <span>Thêm tài sản có sẵn</span>
+                    <span className="block">Thêm tài sản có sẵn</span>
                     <BareSelect
                       ariaLabel="Thêm tài sản có sẵn"
                       value=""

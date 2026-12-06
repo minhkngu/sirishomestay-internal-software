@@ -1,5 +1,6 @@
 'use client'
 
+import { toolbarSelect } from '@/components/list/toolbar-style'
 import { useMemo, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { FileImage } from 'lucide-react'
@@ -204,7 +205,7 @@ export function InvoiceList({
             onValueChange={(v) => setListParams({ loai: v ? String(v) : null })}
             items={kindOptions}
           >
-            <SelectTrigger aria-label="Loại hoá đơn" className="h-9 w-32">
+            <SelectTrigger aria-label="Loại hoá đơn" className={toolbarSelect}>
               <SelectValue placeholder="Tất cả loại" />
             </SelectTrigger>
             <SelectContent>

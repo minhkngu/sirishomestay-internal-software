@@ -1,5 +1,6 @@
 'use client'
 
+import { toolbarSelect } from '@/components/list/toolbar-style'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
@@ -77,7 +78,7 @@ export function UserTable({
         />
         <OptionSelect
           ariaLabel="Lọc theo vai trò"
-          className="w-44"
+          className={toolbarSelect}
           value={role}
           onValueChange={setRole}
           options={[
@@ -88,7 +89,7 @@ export function UserTable({
         />
         <OptionSelect
           ariaLabel="Lọc theo trạng thái"
-          className="w-44"
+          className={toolbarSelect}
           value={status}
           onValueChange={setStatus}
           options={[

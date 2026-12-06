@@ -1,5 +1,6 @@
 'use client'
 import { DateField } from '@/components/date-field'
+import { TimeField } from '@/components/time-field'
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { OptionSelect } from '@/components/option-select'
@@ -42,14 +43,12 @@ export function DateTime24({
           value={date || ''}
           onValueChange={(next) => onChange(`${next}T${time || ''}`)}
         />
-        <Input
+        <TimeField
           id={id}
-          className="w-24 shrink-0"
-          type="text"
-          placeholder="HH:mm"
-          maxLength={5}
+          ariaLabel={label}
+          className="w-40 shrink-0"
           value={time || ''}
-          onChange={(e) => onChange(e.target.value ? `${date || day}T${e.target.value}` : '')}
+          onValueChange={(next) => onChange(next ? `${date || day}T${next}` : '')}
         />
       </div>
     </div>

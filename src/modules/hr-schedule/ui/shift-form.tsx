@@ -1,5 +1,6 @@
 'use client'
 import { DateField } from '@/components/date-field'
+import { TimeField } from '@/components/time-field'
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { ConfirmDialog } from '@/components/confirm-dialog'
@@ -123,41 +124,35 @@ export function ShiftForm({
         <legend className="px-1 text-sm font-medium">Thời gian ca</legend>
         <div className="space-y-1.5">
           <Label htmlFor="shift-start">Bắt đầu</Label>
-          <div className="grid grid-cols-[minmax(0,1fr)_6.5rem] gap-2">
+          <div className="grid grid-cols-[minmax(0,1fr)_10.5rem] gap-2">
             <DateField
               id="shift-start-date"
               ariaLabel="Ngày bắt đầu ca"
               value={start.slice(0, 10)}
               onValueChange={(next) => setStart(`${next}T${start.slice(11)}`)}
             />
-            <Input
+            <TimeField
               id="shift-start"
-              aria-label="Giờ bắt đầu ca"
-              type="text"
-              placeholder="HH:mm"
-              maxLength={5}
+              ariaLabel="Giờ bắt đầu ca"
               value={start.slice(11)}
-              onChange={(e) => setStart(`${start.slice(0, 10)}T${e.target.value}`)}
+              onValueChange={(time) => setStart(`${start.slice(0, 10)}T${time}`)}
             />
           </div>
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="shift-end">Kết thúc</Label>
-          <div className="grid grid-cols-[minmax(0,1fr)_6.5rem] gap-2">
+          <div className="grid grid-cols-[minmax(0,1fr)_10.5rem] gap-2">
             <DateField
               id="shift-end-date"
               ariaLabel="Ngày kết thúc ca"
               value={end.slice(0, 10)}
               onValueChange={(next) => setEnd(`${next}T${end.slice(11)}`)}
             />
-            <Input
+            <TimeField
               id="shift-end"
-              aria-label="Giờ kết thúc ca"
-              type="text"
-              placeholder="HH:mm"
-              maxLength={5}
+              ariaLabel="Giờ kết thúc ca"
               value={end.slice(11)}
-              onChange={(e) => setEnd(`${end.slice(0, 10)}T${e.target.value}`)}
+              onValueChange={(time) => setEnd(`${end.slice(0, 10)}T${time}`)}
             />
           </div>
         </div>

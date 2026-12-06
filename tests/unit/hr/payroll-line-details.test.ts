@@ -90,6 +90,43 @@ describe('gộp ca làm trên phiếu lương', () => {
   })
 })
 
+describe('ca đêm trên phiếu lương', () => {
+  it('ca bị tách theo ngày và giờ đêm vẫn ghi thành một dòng cho cả ca', () => {
+    // Ca 17:57 ngày 06/11 đến 04:54 ngày 07/11 (giờ Việt Nam), tính lương thành ba đoạn.
+    const part = (description: string, minutes: number) => ({
+      kind: 'shift',
+      description,
+      amount: minutes * 750,
+      minutes,
+      hourlyRate: '45000',
+      sourceId: 'ca-dem',
+      actualStart: '2026-11-06T10:57:00Z',
+      actualEnd: '2026-11-06T21:54:00Z',
+    })
+    const result = summarizeShifts([
+      part('Ca 2026-11-06', 243),
+      part('Ca 2026-11-06 (giờ đêm)', 120),
+      part('Ca 2026-11-07 (giờ đêm)', 294),
+    ])
+    expect(result.rows).toEqual([
+      {
+        label: '06/11 · 17:57–04:54 (qua ngày) · 10 giờ 57 phút (gồm giờ đêm)',
+        amount: (243 + 120 + 294) * 750,
+        detail: '',
+        night: true,
+        title: 'T6 06/11',
+        shiftRange: '17:57–04:54',
+        shiftDuration: '10 giờ 57 phút',
+        shiftRate: '45.000',
+        holiday: '',
+        late: 0,
+        early: 0,
+      },
+    ])
+    expect(result.duration).toBe('10 giờ 57 phút')
+  })
+})
+
 describe('gộp tăng ca trên phiếu lương', () => {
   const part = (day: string, minutes: number, amount: number) => ({
     kind: 'overtime',

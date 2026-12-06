@@ -1,11 +1,12 @@
 'use client'
 
+import { MonthSwitcher } from '@/components/list/month-switcher'
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { CalendarDays, ChevronLeft, ChevronRight, Plus } from 'lucide-react'
+import { CalendarDays, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { addDays, addMonths, daysInMonth, formatDateVN, todayVN, VN_TIME_ZONE } from '@/domain/dates'
+import { addDays, daysInMonth, formatDateVN, todayVN, VN_TIME_ZONE } from '@/domain/dates'
 import { dayBounds, overlaps } from '@/domain/hr-schedule'
 import { cn } from '@/lib/utils'
 import type { MyShiftView, ShiftView } from '../index'
@@ -26,12 +27,20 @@ const dayOf = new Intl.DateTimeFormat('en-CA', {
   month: '2-digit',
   day: '2-digit',
 })
-function shiftTime(shift: DisplayShift): string {
+/** Giờ vào–ra và, nếu ca qua ngày, ngày kết thúc để ghi ở dòng riêng. */
+function shiftTimeParts(shift: DisplayShift): { range: string; endsOn: string | null } {
   const starts = new Date(shift.startsAt),
     ends = new Date(shift.endsAt)
   const endDay = dayOf.format(ends),
     startDay = dayOf.format(starts)
-  return `${clock.format(starts)} – ${clock.format(ends)}${endDay !== startDay ? ` (${formatDateVN(endDay)})` : ''}`
+  return {
+    range: `${clock.format(starts)} – ${clock.format(ends)}`,
+    endsOn: endDay !== startDay ? formatDateVN(endDay) : null,
+  }
+}
+function shiftTime(shift: DisplayShift): string {
+  const { range, endsOn } = shiftTimeParts(shift)
+  return `${range}${endsOn ? ` (${endsOn})` : ''}`
 }
 
 /** Buồng phòng không chia nghỉ có lương hay không, chỉ ghi khi không báo trước. */
@@ -48,6 +57,7 @@ export function MonthCalendar({
   canEdit = false,
   personal = false,
   leaves = [],
+  actuals = [],
   housekeeping = false,
   employment,
 }: {
@@ -59,6 +69,8 @@ export function MonthCalendar({
   housekeeping?: boolean
   employment?: { startDate: string; endDate: string | null }
   leaves?: { id: string; day: string; kind?: string; noNotice?: boolean; name?: string }[]
+  /** Giờ vào–ra thực tế đã chấm công, hiện ngay trong ô ngày (lịch cá nhân). */
+  actuals?: { id: string; day: string; actualStart: string | null; actualEnd: string | null }[]
 }) {
   const today = todayVN()
   const [selected, setSelected] = useState(month === today.slice(0, 7) ? today : `${month}-01`)
@@ -88,43 +100,18 @@ export function MonthCalendar({
   const outsideEmployment =
     employment && (activeDay < employment.startDate || (!!employment.endDate && activeDay > employment.endDate))
   const path = personal ? '/my-schedule' : '/hr/schedule'
-  const monthUrl = (offset: number) => `${path}?month=${addMonths(first, offset).slice(0, 7)}`
   const edit = (day: string, shift: DisplayShift) => {
     if (canEdit && shift.employeeId && shift.employeeName) setDialog({ day, shift: shift as ShiftView })
   }
-  const [year, monthNumber] = month.split('-')
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex items-center rounded-lg border border-border/70 bg-card">
-          <Button
-            nativeButton={false}
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Tháng trước"
-            render={<Link href={monthUrl(-1)} />}
-          >
-            <ChevronLeft />
-          </Button>
-          <div className="min-w-32 px-2 text-center text-sm font-semibold">
-            Tháng {Number(monthNumber)}, {year}
-          </div>
-          <Button
-            nativeButton={false}
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Tháng sau"
-            render={<Link href={monthUrl(1)} />}
-          >
-            <ChevronRight />
-          </Button>
-        </div>
-        <Button nativeButton={false} variant="outline" render={<Link href={`${path}?month=${today.slice(0, 7)}`} />}>
-          Hôm nay
-        </Button>
+        <MonthSwitcher month={month} basePath={path} />
         <span className="ml-auto text-sm text-muted-foreground">
-          {housekeeping ? `${leaves.length} ngày nghỉ trong tháng` : `${shifts.length} ca · ${leaves.length} ngày nghỉ`}
+          {housekeeping
+            ? `${leaves.length} ngày nghỉ trong tháng`
+            : `${shifts.length} ca · ${actuals.length} ngày đã chấm công`}
         </span>
       </div>
       {!personal && employees.length === 0 && (
@@ -156,6 +143,7 @@ export function MonthCalendar({
               )
             const dayShifts = shiftsOn(day),
               dayLeaves = leaves.filter((leave) => leave.day === day),
+              dayActuals = actuals.filter((item) => item.day === day),
               selectedDay = day === activeDay
             return (
               <div
@@ -191,7 +179,7 @@ export function MonthCalendar({
                     </Button>
                   )}
                 </div>
-                {(dayShifts.length > 0 || dayLeaves.length > 0) && (
+                {(dayShifts.length > 0 || dayLeaves.length > 0 || dayActuals.length > 0) && (
                   <span className="mx-auto mt-1 block size-1.5 rounded-full bg-primary md:hidden" />
                 )}
                 <div className="mt-1 hidden space-y-1 md:block">
@@ -213,12 +201,24 @@ export function MonthCalendar({
                         <span className="block truncate text-muted-foreground">{shiftTime(shift)}</span>
                       </button>
                     ) : (
-                      <div key={shift.id} className="truncate rounded-md bg-primary/10 px-1.5 py-1 text-xs">
+                      <div key={shift.id} className="rounded-md bg-primary/10 px-1.5 py-1 text-xs">
                         {shift.employeeName && <span className="block truncate font-medium">{shift.employeeName}</span>}
-                        {shiftTime(shift)}
+                        <span className="block whitespace-nowrap">{shiftTimeParts(shift).range}</span>
+                        {shiftTimeParts(shift).endsOn && (
+                          <span className="block text-muted-foreground">đến {shiftTimeParts(shift).endsOn}</span>
+                        )}
                       </div>
                     ),
                   )}
+                  {dayActuals.map((item) => (
+                    <div key={item.id} className="rounded-md bg-emerald-100 px-1.5 py-1 text-xs text-emerald-900">
+                      <span className="block text-[11px] text-emerald-800/80">Chấm công</span>
+                      <span className="block whitespace-nowrap">
+                        {item.actualStart ? clock.format(new Date(item.actualStart)) : '--:--'} –{' '}
+                        {item.actualEnd ? clock.format(new Date(item.actualEnd)) : '--:--'}
+                      </span>
+                    </div>
+                  ))}
                   {dayShifts.length > 3 && (
                     <button
                       type="button"
@@ -234,55 +234,57 @@ export function MonthCalendar({
           })}
         </div>
       </div>
-      <section className="rounded-2xl border border-border/70 bg-card p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="font-semibold">Ngày {formatDateVN(activeDay)}</h2>
-            <p className="text-sm text-muted-foreground">
-              {housekeeping && outsideEmployment
-                ? 'Ngoài thời gian làm việc'
-                : housekeeping && selectedLeaves.length === 0
-                  ? 'Mặc định đi làm'
-                  : `${selectedShifts.length} ca · ${selectedLeaves.length} ngày nghỉ`}
+      {!personal && (
+        <section className="rounded-2xl border border-border/70 bg-card p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="font-semibold">Ngày {formatDateVN(activeDay)}</h2>
+              <p className="text-sm text-muted-foreground">
+                {housekeeping && outsideEmployment
+                  ? 'Ngoài thời gian làm việc'
+                  : housekeeping && selectedLeaves.length === 0
+                    ? 'Mặc định đi làm'
+                    : `${selectedShifts.length} ca · ${selectedLeaves.length} ngày nghỉ`}
+              </p>
+            </div>
+            {canEdit && employees.length > 0 && (
+              <Button variant="outline" onClick={() => setDialog({ day: activeDay })}>
+                <Plus /> Thêm ca
+              </Button>
+            )}
+          </div>
+          {selectedLeaves.map((leave) => (
+            <p key={leave.id} className="pt-3 text-sm">
+              {leave.name ? `${leave.name}: ` : ''}
+              {leaveText(leave, housekeeping)}
             </p>
-          </div>
-          {canEdit && employees.length > 0 && (
-            <Button variant="outline" onClick={() => setDialog({ day: activeDay })}>
-              <Plus /> Thêm ca
-            </Button>
-          )}
-        </div>
-        {selectedLeaves.map((leave) => (
-          <p key={leave.id} className="pt-3 text-sm">
-            {leave.name ? `${leave.name}: ` : ''}
-            {leaveText(leave, housekeeping)}
-          </p>
-        ))}
-        {selectedShifts.length === 0 && selectedLeaves.length === 0 && !housekeeping ? (
-          <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
-            <CalendarDays className="size-4" /> Chưa có ca nào trong ngày này.
-          </div>
-        ) : selectedShifts.length > 0 ? (
-          <div className="mt-3 divide-y divide-border/70">
-            {selectedShifts.map((shift) => (
-              <div key={shift.id} className="flex items-center justify-between gap-3 py-3 text-sm">
-                <div>
-                  <p className="font-medium">{shift.employeeName || 'Ca làm việc'}</p>
-                  <p className="text-muted-foreground">
-                    {shiftTime(shift)}
-                    {shift.note && ` · ${shift.note}`}
-                  </p>
+          ))}
+          {selectedShifts.length === 0 && selectedLeaves.length === 0 && !housekeeping ? (
+            <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
+              <CalendarDays className="size-4" /> Chưa có ca nào trong ngày này.
+            </div>
+          ) : selectedShifts.length > 0 ? (
+            <div className="mt-3 divide-y divide-border/70">
+              {selectedShifts.map((shift) => (
+                <div key={shift.id} className="flex items-center justify-between gap-3 py-3 text-sm">
+                  <div>
+                    <p className="font-medium">{shift.employeeName || 'Ca làm việc'}</p>
+                    <p className="text-muted-foreground">
+                      {shiftTime(shift)}
+                      {shift.note && ` · ${shift.note}`}
+                    </p>
+                  </div>
+                  {canEdit && (
+                    <Button variant="ghost" size="sm" onClick={() => edit(activeDay, shift)}>
+                      Sửa
+                    </Button>
+                  )}
                 </div>
-                {canEdit && (
-                  <Button variant="ghost" size="sm" onClick={() => edit(activeDay, shift)}>
-                    Sửa
-                  </Button>
-                )}
-              </div>
-            ))}
-          </div>
-        ) : null}
-      </section>
+              ))}
+            </div>
+          ) : null}
+        </section>
+      )}
       {dialog && (
         <ShiftDialog day={dialog.day} shift={dialog.shift} employees={employees} onClose={() => setDialog(null)} />
       )}

@@ -49,11 +49,14 @@ export async function buildTemplateWorkbook(
   sheetName: string,
   headers: string[],
   example: string[],
+  /** Các dòng điền sẵn, nằm sau dòng ví dụ (nếu có). */
+  extraRows: string[][] = [],
 ): Promise<ArrayBuffer> {
   const wb = new ExcelJS.Workbook()
   const ws = wb.addWorksheet(sheetName.slice(0, 30))
   ws.addRow(headers)
-  ws.addRow(example)
+  if (example.length) ws.addRow(example)
+  for (const row of extraRows) ws.addRow(row)
   ws.getRow(1).font = { bold: true }
   headers.forEach((_, i) => {
     ws.getColumn(i + 1).width = 22

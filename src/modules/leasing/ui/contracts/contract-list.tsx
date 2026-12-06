@@ -1,5 +1,6 @@
 'use client'
 
+import {} from '@/components/list/toolbar-style'
 import { useMemo, useState } from 'react'
 import { Search } from 'lucide-react'
 import { PopupLink } from '@/components/popup-link'
@@ -174,7 +175,7 @@ export function ContractList({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Tìm mã hợp đồng, khách thuê, phòng…"
-            className="h-9 w-full rounded-lg border border-input bg-card pl-9 pr-3 text-[13px] text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-ring focus:ring-2 focus:ring-ring/20"
+            className="h-8 w-full rounded-lg border border-input bg-card pl-9 pr-3 text-[13px] text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-ring focus:ring-2 focus:ring-ring/20"
           />
         </label>
         {controls}

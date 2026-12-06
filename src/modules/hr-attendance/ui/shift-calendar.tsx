@@ -40,6 +40,21 @@ const DEPARTMENTS = [
     chip: 'border-l-amber-500 bg-amber-50/60 hover:bg-amber-100 dark:bg-amber-950/40 dark:hover:bg-amber-950/70',
   },
 ]
+/** Màu riêng cho từng nhân viên để nhìn lịch là phân biệt được ngay; chọn theo thứ tự trong bảng. */
+const EMPLOYEE_COLORS = [
+  { bar: 'border-l-sky-500', tint: 'bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/40', dot: 'bg-sky-500' },
+  { bar: 'border-l-rose-500', tint: 'bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40', dot: 'bg-rose-500' },
+  { bar: 'border-l-violet-500', tint: 'bg-violet-50 hover:bg-violet-100 dark:bg-violet-950/40', dot: 'bg-violet-500' },
+  { bar: 'border-l-amber-500', tint: 'bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40', dot: 'bg-amber-500' },
+  {
+    bar: 'border-l-emerald-500',
+    tint: 'bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40',
+    dot: 'bg-emerald-500',
+  },
+  { bar: 'border-l-pink-500', tint: 'bg-pink-50 hover:bg-pink-100 dark:bg-pink-950/40', dot: 'bg-pink-500' },
+  { bar: 'border-l-teal-500', tint: 'bg-teal-50 hover:bg-teal-100 dark:bg-teal-950/40', dot: 'bg-teal-500' },
+  { bar: 'border-l-orange-500', tint: 'bg-orange-50 hover:bg-orange-100 dark:bg-orange-950/40', dot: 'bg-orange-500' },
+]
 const CHIP =
   'mb-1 block w-full rounded border-l-2 px-1.5 py-1 text-left text-xs leading-4 outline-none transition-colors last:mb-0 focus-visible:ring-3 focus-visible:ring-ring/40'
 
@@ -89,6 +104,7 @@ function CalendarShift({
   actualText,
   cell,
   className,
+  dot,
   onClick,
 }: {
   shift: ShiftView
@@ -98,6 +114,7 @@ function CalendarShift({
   actualText: string
   cell: TimesheetCell
   className: string
+  dot: string
   onClick: () => void
 }) {
   const draggable = canEdit && !pending
@@ -133,7 +150,10 @@ function CalendarShift({
       )}
     >
       <span className="block font-semibold tabular-nums">{time}</span>
-      <span className="block break-words">{shift.employeeName}</span>
+      <span className="flex items-center gap-1 font-medium break-words">
+        <span className={cn('size-2 shrink-0 rounded-full', dot)} />
+        {shift.employeeName}
+      </span>
       {actualText && (
         <span className="block text-[11px] whitespace-nowrap text-muted-foreground tabular-nums">
           Công {actualText}
@@ -180,6 +200,13 @@ export function ShiftCalendar({
   shiftTemplates: ShiftTemplateOption[]
 }) {
   const [editing, setEditing] = useState<{ shift: ShiftView; day: string } | null>(null)
+  const colorOf = (employeeId: string) =>
+    EMPLOYEE_COLORS[
+      Math.max(
+        0,
+        sheet.rows.findIndex((row) => row.employeeId === employeeId),
+      ) % EMPLOYEE_COLORS.length
+    ]
   const inline = canEditAttendance && records !== null
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
@@ -195,13 +222,18 @@ export function ShiftCalendar({
   }
   return (
     <>
-      <ul className="flex gap-4 text-xs text-muted-foreground" aria-label="Chú thích bộ phận">
-        {DEPARTMENTS.filter((item) => sheet.rows.some((row) => row.group === item.group)).map((item) => (
-          <li key={item.group} className="flex items-center gap-1.5">
-            <span className={cn('size-2.5 rounded-full', item.dot)} />
-            {item.name}
-          </li>
-        ))}
+      <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground" aria-label="Chú thích nhân viên">
+        {DEPARTMENTS.flatMap((item) =>
+          sheet.rows
+            .filter((row) => row.group === item.group)
+            .map((row) => (
+              <li key={row.employeeId} className="flex items-center gap-1.5">
+                <span className={cn('size-2.5 rounded-full', colorOf(row.employeeId).dot)} />
+                <span className="text-foreground">{row.fullName}</span>
+                <span>{item.name}</span>
+              </li>
+            )),
+        )}
       </ul>
       <DndContext
         id="hr-shift-calendar"
@@ -247,7 +279,8 @@ export function ShiftCalendar({
                               pending={pending}
                               actualText={actual(row.employeeId, day)}
                               cell={cell}
-                              className={department.chip}
+                              className={cn(colorOf(row.employeeId).bar, colorOf(row.employeeId).tint)}
+                              dot={colorOf(row.employeeId).dot}
                               // Ngày nhiều ca không lưu theo ngày được nên vẫn mở bảng chi tiết.
                               onClick={() =>
                                 inline && dayShifts.length === 1
@@ -265,10 +298,11 @@ export function ShiftCalendar({
                               CHIP,
                               cell.status === 'leave'
                                 ? 'border-l-destructive bg-destructive/10 text-destructive hover:bg-destructive/20'
-                                : department.chip,
+                                : cn(colorOf(row.employeeId).bar, colorOf(row.employeeId).tint),
                             )}
                           >
-                            <span className="block break-words" title={row.fullName}>
+                            <span className="flex items-center gap-1 font-medium break-words" title={row.fullName}>
+                              <span className={cn('size-2 shrink-0 rounded-full', colorOf(row.employeeId).dot)} />
                               {row.fullName}
                             </span>
                             <span

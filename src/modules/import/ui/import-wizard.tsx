@@ -205,7 +205,7 @@ export function ImportWizard() {
           <div className="grid gap-2 sm:grid-cols-2">
             {fields.map((f) => (
               <label key={f.key} className="space-y-1 text-sm">
-                <span>
+                <span className="block">
                   {f.label}
                   {f.required && ' *'}
                 </span>

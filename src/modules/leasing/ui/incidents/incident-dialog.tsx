@@ -436,7 +436,7 @@ export function IncidentDialog({
               )}
             </div>
             <div className="space-y-1.5">
-              <span className="text-[13px] font-medium">Ảnh</span>
+              <span className="block text-[13px] font-medium">Ảnh</span>
               <AttachmentPhotos photos={data.photos} readOnly={!data.canEdit} onDeleted={() => void load()} />
               <FileUpload
                 ownerType="incident_photo"

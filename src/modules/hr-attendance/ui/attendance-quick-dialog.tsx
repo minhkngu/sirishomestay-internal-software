@@ -1,11 +1,11 @@
 'use client'
 import { useState, useTransition } from 'react'
+import { TimeField } from '@/components/time-field'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { DeleteButton } from '@/components/delete-button'
 import { FormDialog } from '@/components/form-dialog'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { formatDateVN } from '@/domain/dates'
 import type { EmployeeOption } from '@/modules/hr'
 import type { ShiftTemplateOption, ShiftView } from '@/modules/hr-schedule'
@@ -89,15 +89,12 @@ export function AttendanceQuickDialog({
   }
   const field = (key: keyof Times, name: string) => (
     <label className="space-y-1">
-      <span>{name}</span>
-      <Input
-        autoFocus={key === 'actualStart'}
-        aria-label={name}
-        placeholder="HH:mm"
-        maxLength={5}
+      <span className="block">{name}</span>
+      <TimeField
+        ariaLabel={name}
         disabled={!key.startsWith('actual') && !canEditShift}
         value={value[key]}
-        onChange={(e) => setValue({ ...value, [key]: e.target.value })}
+        onValueChange={(next) => setValue({ ...value, [key]: next })}
       />
     </label>
   )
@@ -119,7 +116,7 @@ export function AttendanceQuickDialog({
       >
         {canEditShift && (
           <label className="block space-y-1">
-            <span>Nhân viên</span>
+            <span className="block">Nhân viên</span>
             <select
               aria-label="Nhân viên"
               className={SELECT}
@@ -143,7 +140,7 @@ export function AttendanceQuickDialog({
         )}
         {canEditShift && (
           <label className="block space-y-1">
-            <span>Mẫu ca</span>
+            <span className="block">Mẫu ca</span>
             <select
               aria-label="Mẫu ca"
               className={SELECT}

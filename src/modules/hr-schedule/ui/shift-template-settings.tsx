@@ -1,5 +1,6 @@
 'use client'
 import { useState, useTransition } from 'react'
+import { TimeField } from '@/components/time-field'
 import { useRouter } from 'next/navigation'
 import { FormDialog } from '@/components/form-dialog'
 import { Button } from '@/components/ui/button'
@@ -131,27 +132,21 @@ export function ShiftTemplateSettings({ templates, canEdit }: { templates: Shift
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label htmlFor="template-start">Giờ bắt đầu</Label>
-                <Input
-                  id="template-start"
-                  value={startTime}
-                  onChange={(event) => setStartTime(event.target.value)}
-                  placeholder="08:00"
-                  maxLength={5}
-                />
+                <TimeField id="template-start" ariaLabel="Giờ bắt đầu" value={startTime} onValueChange={setStartTime} />
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="template-end">Giờ kết thúc</Label>
-                <Input
+                <TimeField
                   id="template-end"
+                  ariaLabel="Giờ kết thúc"
+                  allowEndOfDay
                   value={endTime}
-                  onChange={(event) => setEndTime(event.target.value)}
-                  placeholder="17:00"
-                  maxLength={5}
+                  onValueChange={setEndTime}
                 />
               </div>
             </div>
             <p className="text-xs text-muted-foreground">
-              Dùng giờ 24 giờ. Giờ kết thúc bằng hoặc trước giờ bắt đầu là ca qua ngày; 24:00 là nửa đêm.
+              Giờ theo 24 giờ. Giờ kết thúc bằng hoặc trước giờ bắt đầu là ca qua ngày; 24:00 là nửa đêm.
             </p>
             {error && (
               <p role="alert" className="text-sm text-destructive">

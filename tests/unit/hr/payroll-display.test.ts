@@ -148,4 +148,34 @@ describe('dữ liệu hiển thị bảng lương', () => {
     })
     expect(display.payroll.missing).toEqual(['An: Ca ngày 05/12/2026 chưa có chấm công'])
   })
+  it('bổ sung ngày ghi cho khoản vi phạm để phiếu lương ghi rõ khoản trừ', () => {
+    const draft: PayrollDraft = {
+      month: '2026-12',
+      total: -100,
+      missing: [],
+      employees: [
+        {
+          employeeId: 'a',
+          fullName: 'A',
+          lines: [{ kind: 'violation', amount: -100, description: 'Đi trễ', sourceId: 'vp' }],
+          gross: -100,
+          payable: -100,
+          advanceRecoveries: [],
+          missing: [],
+        },
+      ],
+      evidence: {
+        month: '2026-12',
+        terms: [],
+        holidays: [],
+        shifts: [],
+        attendance: [],
+        adjustments: [
+          { id: 'vp', employeeId: 'a', day: '2026-12-03', kind: 'violation', amount: '100', description: 'Đi trễ' },
+        ],
+        advances: [],
+      },
+    }
+    expect(toPayrollDisplay(draft).payroll.employees[0].lines[0].day).toBe('2026-12-03')
+  })
 })

@@ -59,6 +59,7 @@ export async function getMyEmployee(db: DB, ctx: AccessContext) {
   const [row] = await db
     .select({
       id: hrEmployees.id,
+      fullName: hrEmployees.fullName,
       group: hrEmployees.group,
       startDate: hrEmployees.startDate,
       endDate: hrEmployees.endDate,

@@ -32,7 +32,7 @@ describe('thực chi và thu hồi ứng', () => {
     employeeId = (await saveEmployee(db, ctx, { fullName: 'An', group: 'customer_service', startDate: '2026-01-01' }))
       .id
   })
-  it('giữ khoản chi hộ trong kỳ và chỉ hoàn khi thực chi đủ', async () => {
+  it('khoản chi hộ không vào bảng lương, hoàn riêng ở quỹ tiền mặt', async () => {
     const linked = await saveEmployee(db, ctx, {
       fullName: 'Bình',
       group: 'customer_service',
@@ -50,39 +50,27 @@ describe('thực chi và thu hồi ứng', () => {
       })
       .returning()
     await recordBonus(db, ctx, { employeeId: linked.id, day: '2026-11-01', amount: '1000000', description: 'Thưởng' })
-    const first = await saveDisbursement(db, ctx, {
+    const payroll = await getPayrollMonth(db, ctx, '2026-11')
+    if ('status' in payroll) throw new Error('Bảng lương cần tính trực tiếp')
+    const mine = payroll.employees.find((item) => item.employeeId === linked.id)
+    expect(mine?.lines.some((line) => line.kind === 'staff_reimbursement')).toBe(false)
+    expect(mine?.payable).toBe(1000000)
+    const disbursement = await saveDisbursement(db, ctx, {
       employeeId: linked.id,
       month: '2026-11',
-      expectedPayrollAmount: 1200000,
+      expectedPayrollAmount: 1000000,
       expectedUpdatedAt: null,
       paidAmount: 1000000,
-      retainedAmount: 200000,
-    })
-    let [row] = await db.select().from(shortTermCashTransactions).where(eq(shortTermCashTransactions.id, expense.id))
-    expect(row.payrollDisbursementId).toBe(first.id)
-    expect(row.reimbursedAt).toBeNull()
-    const cashCtx: AccessContext = { ...ctx, permissions: new Set(['short_term_cash']) }
-    await expect(reimburseStaffAdvance(db, cashCtx, expense.id, { reimbursementMethod: 'external' })).rejects.toThrow(
-      'thực chi lương',
-    )
-    const next = await getPayrollMonth(db, ctx, '2026-12')
-    if ('status' in next) throw new Error('Bảng lương cần tính trực tiếp')
-    expect(
-      next.employees
-        .find((item) => item.employeeId === linked.id)
-        ?.lines.some((line) => line.kind === 'staff_reimbursement'),
-    ).toBe(false)
-    await saveDisbursement(db, ctx, {
-      employeeId: linked.id,
-      month: '2026-11',
-      expectedPayrollAmount: 1200000,
-      expectedUpdatedAt: first.updatedAt.toISOString(),
-      paidAmount: 1200000,
       retainedAmount: 0,
     })
+    expect(Number(disbursement.paidAmount)).toBe(1000000)
+    let [row] = await db.select().from(shortTermCashTransactions).where(eq(shortTermCashTransactions.id, expense.id))
+    expect(row.payrollDisbursementId).toBeNull()
+    expect(row.reimbursedAt).toBeNull()
+    const cashCtx: AccessContext = { ...ctx, permissions: new Set(['short_term_cash']) }
+    await reimburseStaffAdvance(db, cashCtx, expense.id, { reimbursementMethod: 'external' })
     ;[row] = await db.select().from(shortTermCashTransactions).where(eq(shortTermCashTransactions.id, expense.id))
     expect(row.reimbursedAt).not.toBeNull()
-    expect(row.reimbursementNote).toContain('2026-11')
   })
   it('chỉ thu hồi ứng một lần, giữ lịch sử chi và số lương tại thời điểm chi', async () => {
     await recordBonus(db, ctx, { employeeId, day: '2026-11-01', amount: '1000000', description: 'Thưởng' })

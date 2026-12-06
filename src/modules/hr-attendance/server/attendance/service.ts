@@ -345,16 +345,21 @@ export async function listMyAttendanceMonth(db: DB, ctx: AccessContext, month: s
     }),
   )
 }
+/** Bản ghi công đầy đủ của chính người đăng nhập, dùng chung giao diện với trang quản lý. */
+export async function listMyAttendanceRecords(db: DB, ctx: AccessContext, month: string): Promise<AttendanceRecord[]> {
+  const employeeId = await getMyEmployeeId(db, ctx)
+  return employeeId ? listAttendanceRows(db, month, employeeId) : []
+}
 export async function listAttendanceForPayroll(db: DB, ctx: AccessContext, month: string) {
   assertCanView(ctx, 'hr_payroll')
   return (await listAttendanceRows(db, month)).map(({ id, employeeId, day, kind }) => ({ id, employeeId, day, kind }))
 }
 export async function saveAttendance(db: DB, ctx: AccessContext, input: unknown): Promise<AttendanceRecord> {
   assertCan(ctx, 'hr_attendance')
-  const { id, actualStart, actualEnd, ...data } = parseInput(attendanceSchema, input)
+  const { id, actualStart, actualEnd, allowNoShift, ...data } = parseInput(attendanceSchema, input)
   const actualFrom = actualStart ? new Date(actualStart) : null,
     actualTo = actualEnd ? new Date(actualEnd) : null
-  if (data.kind === 'shift' && !data.shiftId) throw new ValidationError('Chọn ca dự kiến để chấm công')
+  if (data.kind === 'shift' && !data.shiftId && !allowNoShift) throw new ValidationError('Chọn ca dự kiến để chấm công')
   return db.transaction(async (tx) => {
     await lockPayroll(tx)
     const [employee] = await tx.select().from(hrEmployees).where(eq(hrEmployees.id, data.employeeId)).for('update')
@@ -489,8 +494,8 @@ export async function saveAttendance(db: DB, ctx: AccessContext, input: unknown)
       })
       if (conflicts) throw new ValidationError('Ngày nghỉ cả ngày xung đột với thời gian làm việc')
     }
-    let plannedStart = before?.plannedStart ?? shift?.startsAt ?? null
-    let plannedEnd = before?.plannedEnd ?? shift?.endsAt ?? null
+    let plannedStart = before?.plannedStart ?? shift?.startsAt
+    let plannedEnd = before?.plannedEnd ?? shift?.endsAt
     if (employee.group === 'housekeeping' && data.kind === 'variance' && !plannedStart) {
       const versions = await tx.select().from(hrEmploymentTerms).where(eq(hrEmploymentTerms.employeeId, employee.id))
       const schedule = resolveTerms(versions, data.day)?.weeklySchedule?.[

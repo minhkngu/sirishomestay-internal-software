@@ -1,16 +1,9 @@
-import { and, asc, eq, gt, inArray, isNull } from 'drizzle-orm'
+import { and, asc, eq, gt } from 'drizzle-orm'
 import { z } from 'zod'
-import {
-  hrEmployees,
-  hrPayrollDisbursements,
-  hrPayrollDisbursementEvents,
-  hrPayrollVersions,
-  shortTermCashTransactions,
-} from '@/db'
+import { hrEmployees, hrPayrollDisbursements, hrPayrollDisbursementEvents, hrPayrollVersions } from '@/db'
 import type { DB } from '@/db/client'
 import { assertCan, assertCanView, NotFoundError, type AccessContext } from '@/domain/access'
 import { ValidationError } from '@/domain/errors'
-import { todayVN } from '@/domain/dates'
 import { MAX_MONEY } from '@/domain/money'
 import { parseInput } from '@/lib/zod-errors'
 import { lockPayroll } from '@/modules/hr-core'
@@ -92,8 +85,6 @@ export async function saveDisbursement(db: DB, ctx: AccessContext, input: unknow
         throw new ValidationError('Đã ghi lương tháng sau; không thể tạo phân bổ ứng cho tháng trước')
     }
     const due = previous ? Number(previous.payrollAmount) : payroll.payable
-    if (!previous && due <= 0 && payroll.lines.some((line) => line.kind === 'staff_reimbursement'))
-      throw new ValidationError('Kỳ lương không có số tiền phải trả; hãy hoàn riêng khoản chi hộ qua quỹ tiền mặt')
     try {
       calculateDisbursement({ due, retained: data.retainedAmount, paid: data.paidAmount })
     } catch {
@@ -101,15 +92,6 @@ export async function saveDisbursement(db: DB, ctx: AccessContext, input: unknow
     }
     if (previous && data.paidAmount < Number(previous.paidAmount) && !data.note)
       throw new ValidationError('Nhập lý do khi điều chỉnh giảm số tiền đã chi')
-    const linked = previous
-      ? await tx
-          .select()
-          .from(shortTermCashTransactions)
-          .where(eq(shortTermCashTransactions.payrollDisbursementId, previous.id))
-          .for('update')
-      : []
-    if (linked.some((row) => row.reimbursedAt) && (data.paidAmount < due || data.retainedAmount > 0))
-      throw new ValidationError('Khoản chi hộ đã hoàn cùng lương; không thể điều chỉnh thực chi xuống dưới số phải trả')
     const values = {
       paidAmount: String(data.paidAmount),
       retainedAmount: String(data.retainedAmount),
@@ -132,58 +114,6 @@ export async function saveDisbursement(db: DB, ctx: AccessContext, input: unknow
             ...values,
           })
           .returning()
-    const expenseIds = previous
-      ? linked.map((item) => item.id)
-      : payroll.lines
-          .filter((line) => line.kind === 'staff_reimbursement' && line.sourceId)
-          .map((line) => line.sourceId!)
-    if (!previous && expenseIds.length) {
-      const reserved = await tx
-        .update(shortTermCashTransactions)
-        .set({ payrollDisbursementId: record.id, updatedAt: new Date() })
-        .where(
-          and(
-            inArray(shortTermCashTransactions.id, expenseIds),
-            isNull(shortTermCashTransactions.payrollDisbursementId),
-            isNull(shortTermCashTransactions.reimbursedAt),
-          ),
-        )
-        .returning()
-      if (
-        reserved.length !== expenseIds.length ||
-        reserved.some((item) => {
-          const line = payroll.lines.find((entry) => entry.kind === 'staff_reimbursement' && entry.sourceId === item.id)
-          return (
-            !line ||
-            line.amount !== item.amount ||
-            (item.advancedByEmployeeId
-              ? item.advancedByEmployeeId !== data.employeeId
-              : item.advancedByUserId !== employee.userProfileId) ||
-            line.description !== `Hoàn chi hộ ${item.occurredOn}${item.note ? ` · ${item.note}` : ''}`
-          )
-        })
-      )
-        throw new ValidationError('Khoản chi hộ đã thay đổi hoặc được hoàn; hãy tải lại bảng lương')
-    }
-    if (expenseIds.length && due > 0 && data.paidAmount >= due && data.retainedAmount === 0) {
-      await tx
-        .update(shortTermCashTransactions)
-        .set({
-          reimbursedAt: new Date(),
-          reimbursedOn: todayVN(),
-          reimbursedBy: ctx.userId,
-          reimbursementMethod: 'external',
-          reimbursementNote: `Hoàn cùng lương tháng ${data.month}`,
-          updatedAt: new Date(),
-        })
-        .where(
-          and(
-            inArray(shortTermCashTransactions.id, expenseIds),
-            eq(shortTermCashTransactions.payrollDisbursementId, record.id),
-            isNull(shortTermCashTransactions.reimbursedAt),
-          ),
-        )
-    }
     await tx.insert(hrPayrollDisbursementEvents).values({
       disbursementId: record.id,
       paidAmount: values.paidAmount,

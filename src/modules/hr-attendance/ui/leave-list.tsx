@@ -6,7 +6,7 @@ import { DeleteButton } from '@/components/delete-button'
 import { FormDialog } from '@/components/form-dialog'
 import { useTableFilter } from '@/components/list/table-filter'
 import { EmptyState } from '@/components/list/empty-state'
-import { MonthSwitcher } from '@/components/list/month-switcher'
+import { YearMonthAccordion } from '@/components/list/year-month-accordion'
 import { PageHeader } from '@/components/list/page-header'
 import { SummaryStrip } from '@/components/list/summary-strip'
 import { OptionSelect } from '@/components/option-select'
@@ -30,20 +30,29 @@ const weekdayOf = (day: string) => WEEKDAYS[new Date(`${day}T00:00:00Z`).getUTCD
 /** Theo dõi ngày nghỉ của buồng phòng theo tháng; tiền cộng, trừ xem ở Bảng lương. */
 export function LeaveList({
   month,
+  year,
+  collapsed,
   records,
   employees,
   shifts,
   penalties,
   canViewPayroll,
   canEdit,
+  basePath = '/hr/leaves',
 }: {
   month: string
+  /** Năm đang lọc khi thu gọn hết các tháng. */
+  year?: number
+  /** Đang thu gọn hết: chỉ hiện bộ lọc năm và các dòng tháng. */
+  collapsed?: boolean
   records: AttendanceRecord[]
   employees: EmployeeOption[]
   shifts: ShiftView[]
   penalties: Record<string, number>
   canViewPayroll: boolean
   canEdit: boolean
+  /** Đường dẫn trang để chuyển tháng; trang cá nhân của nhân viên dùng đường dẫn riêng. */
+  basePath?: string
 }) {
   // `null`: đóng; `'new'`: thêm mới; còn lại là bản ghi đang sửa.
   const [editing, setEditing] = useState<AttendanceRecord | 'new' | null>(null)
@@ -70,98 +79,100 @@ export function LeaveList({
           ) : undefined
         }
       />
-      <SummaryStrip
-        items={[
-          { label: 'Ngày nghỉ', value: String(filtered.length), unit: 'ngày' },
-          { label: 'Không báo trước', value: String(filtered.filter((row) => row.noNotice).length), unit: 'ngày' },
-          { label: 'Nhân viên', value: String(new Set(filtered.map((row) => row.employeeId)).size), unit: 'người' },
-        ]}
-      />
-      <MonthSwitcher month={month} basePath="/hr/leaves" />
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="w-56">
-          <OptionSelect
-            ariaLabel="Nhóm nhân viên"
-            value={group}
-            onValueChange={setGroup}
-            options={[
-              { value: 'all', label: 'Tất cả nhân viên' },
-              ...EMPLOYEE_GROUPS.map((item) => ({ value: item.value, label: item.label })),
-            ]}
-          />
-        </div>
-        {controls}
-      </div>
-      {filtered.length === 0 ? (
-        <EmptyState
-          title={active || group !== 'all' ? 'Không có kết quả phù hợp bộ lọc' : 'Không có ngày nghỉ nào trong tháng'}
+      <YearMonthAccordion basePath={basePath} month={collapsed ? null : month} year={year}>
+        <SummaryStrip
+          items={[
+            { label: 'Ngày nghỉ', value: String(filtered.length), unit: 'ngày' },
+            { label: 'Không báo trước', value: String(filtered.filter((row) => row.noNotice).length), unit: 'ngày' },
+            { label: 'Nhân viên', value: String(new Set(filtered.map((row) => row.employeeId)).size), unit: 'người' },
+          ]}
         />
-      ) : (
-        <div className="overflow-x-auto rounded-2xl border border-border/80 bg-card">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Ngày</TableHead>
-                <TableHead>Nhân viên</TableHead>
-                <TableHead>Loại</TableHead>
-                <TableHead>Hậu quả</TableHead>
-                <TableHead>Ghi chú</TableHead>
-                {canEdit && <TableHead />}
-              </TableRow>
-            </TableHeader>
-            <TableBody className="tabular-nums">
-              {filtered.map((record) => (
-                <TableRow key={record.id}>
-                  <TableCell>
-                    {formatDateVN(record.day)}
-                    <span className="block text-xs text-muted-foreground">{weekdayOf(record.day)}</span>
-                  </TableCell>
-                  <TableCell className="font-medium">
-                    {name(record.employeeId)}
-                    <span className="block text-xs font-normal text-muted-foreground">
-                      {EMPLOYEE_GROUPS.find(
-                        (item) => item.value === employees.find((employee) => employee.id === record.employeeId)?.group,
-                      )?.label ?? '—'}
-                    </span>
-                  </TableCell>
-                  <TableCell>
-                    {attendanceLabel(
-                      { kind: record.kind },
-                      employees.find((employee) => employee.id === record.employeeId)?.group ?? '',
-                    )}{' '}
-                    <span className="block text-xs text-muted-foreground">
-                      {NOTICE_OPTIONS[record.noNotice ? 1 : 0].label}
-                    </span>
-                  </TableCell>
-                  <TableCell>
-                    {leaveConsequence(
-                      employees.find((employee) => employee.id === record.employeeId)?.group ?? '',
-                      record.noNotice,
-                      penalties[record.id] ?? null,
-                      canViewPayroll,
-                      record.kind,
-                    )}
-                  </TableCell>
-                  <TableCell className="whitespace-normal">{record.note || '—'}</TableCell>
-                  {canEdit && (
-                    <TableCell>
-                      <RowActions>
-                        <RowEditButton label="Sửa ngày nghỉ" onClick={() => setEditing(record)} />
-                        <DeleteButton
-                          label="Xoá ngày nghỉ"
-                          title="Xoá ngày nghỉ này?"
-                          description={`${name(record.employeeId)}, ngày ${formatDateVN(record.day)}.`}
-                          action={() => deleteAttendanceAction(record.id)}
-                        />
-                      </RowActions>
-                    </TableCell>
-                  )}
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="w-56">
+            <OptionSelect
+              ariaLabel="Nhóm nhân viên"
+              value={group}
+              onValueChange={setGroup}
+              options={[
+                { value: 'all', label: 'Tất cả nhân viên' },
+                ...EMPLOYEE_GROUPS.map((item) => ({ value: item.value, label: item.label })),
+              ]}
+            />
+          </div>
+          {controls}
         </div>
-      )}
+        {filtered.length === 0 ? (
+          <EmptyState
+            title={active || group !== 'all' ? 'Không có kết quả phù hợp bộ lọc' : 'Không có ngày nghỉ nào trong tháng'}
+          />
+        ) : (
+          <div className="overflow-x-auto rounded-2xl border border-border/80 bg-card">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Ngày</TableHead>
+                  <TableHead>Nhân viên</TableHead>
+                  <TableHead>Loại</TableHead>
+                  <TableHead>Hậu quả</TableHead>
+                  <TableHead>Ghi chú</TableHead>
+                  {canEdit && <TableHead />}
+                </TableRow>
+              </TableHeader>
+              <TableBody className="tabular-nums">
+                {filtered.map((record) => (
+                  <TableRow key={record.id}>
+                    <TableCell>
+                      {formatDateVN(record.day)}
+                      <span className="block text-xs text-muted-foreground">{weekdayOf(record.day)}</span>
+                    </TableCell>
+                    <TableCell className="font-medium">
+                      {name(record.employeeId)}
+                      <span className="block text-xs font-normal text-muted-foreground">
+                        {EMPLOYEE_GROUPS.find(
+                          (item) =>
+                            item.value === employees.find((employee) => employee.id === record.employeeId)?.group,
+                        )?.label ?? '—'}
+                      </span>
+                    </TableCell>
+                    <TableCell>
+                      {attendanceLabel(
+                        { kind: record.kind },
+                        employees.find((employee) => employee.id === record.employeeId)?.group ?? '',
+                      )}{' '}
+                      <span className="block text-xs text-muted-foreground">
+                        {NOTICE_OPTIONS[record.noNotice ? 1 : 0].label}
+                      </span>
+                    </TableCell>
+                    <TableCell>
+                      {leaveConsequence(
+                        employees.find((employee) => employee.id === record.employeeId)?.group ?? '',
+                        record.noNotice,
+                        penalties[record.id] ?? null,
+                        canViewPayroll,
+                        record.kind,
+                      )}
+                    </TableCell>
+                    <TableCell className="whitespace-normal">{record.note || '—'}</TableCell>
+                    {canEdit && (
+                      <TableCell>
+                        <RowActions>
+                          <RowEditButton label="Sửa ngày nghỉ" onClick={() => setEditing(record)} />
+                          <DeleteButton
+                            label="Xoá ngày nghỉ"
+                            title="Xoá ngày nghỉ này?"
+                            description={`${name(record.employeeId)}, ngày ${formatDateVN(record.day)}.`}
+                            action={() => deleteAttendanceAction(record.id)}
+                          />
+                        </RowActions>
+                      </TableCell>
+                    )}
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        )}
+      </YearMonthAccordion>
       {editing && (
         <LeaveDialog
           month={month}

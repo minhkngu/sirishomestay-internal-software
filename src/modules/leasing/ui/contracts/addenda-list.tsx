@@ -69,7 +69,7 @@ export function AddendaList({
   if (!items.length) return <p className="py-3 text-sm text-muted-foreground">Chưa có phụ lục nào.</p>
   return (
     <>
-      {controls}
+      <div className="mb-3">{controls}</div>
       <ul className="divide-y divide-border/60">
         {filtered.map((a) => (
           <li key={a.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3 first:pt-0 last:pb-0">

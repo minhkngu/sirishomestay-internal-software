@@ -77,9 +77,14 @@ export type PayrollLine = {
   /** Ngày đã đưa khoản ứng; kỳ chốt cũ không có. */
   paidOn?: string
   minutes?: number
+  /** Ngày ghi khoản (vi phạm, thưởng, điều chỉnh), bổ sung từ bằng chứng khi hiển thị. */
+  day?: string
   /** Giờ vào/ra thực tế được bổ sung từ bằng chứng chấm công khi hiển thị. */
   actualStart?: string
   actualEnd?: string
+  /** Giờ ca dự kiến, để phiếu lương ghi đi trễ, về sớm. */
+  plannedStart?: string
+  plannedEnd?: string
   /** Đơn giá thực tế đã dùng để tính từng dòng tăng ca, lưu cùng kỳ chốt. */
   hourlyRate?: string
   hourlyRateApproximate?: boolean

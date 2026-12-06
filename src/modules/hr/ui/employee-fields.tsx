@@ -1,5 +1,6 @@
 'use client'
 import { useEffect, useState } from 'react'
+import { DateField } from '@/components/date-field'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -68,7 +69,17 @@ export function EmployeeFields({
       ).map(([key, label, type]) => (
         <div key={key} className={key === 'fullName' && twoColumns ? 'space-y-1 sm:col-span-2' : 'space-y-1'}>
           <Label htmlFor={`hr-${key}`}>{label}</Label>
-          <Input id={`hr-${key}`} type={type} value={form[key]} onChange={(event) => set(key, event.target.value)} />
+          {type === 'date' ? (
+            <DateField
+              id={`hr-${key}`}
+              ariaLabel={label}
+              value={form[key]}
+              clearable={key === 'endDate'}
+              onValueChange={(next) => set(key, next)}
+            />
+          ) : (
+            <Input id={`hr-${key}`} type={type} value={form[key]} onChange={(event) => set(key, event.target.value)} />
+          )}
         </div>
       ))}
       <div className="space-y-1">

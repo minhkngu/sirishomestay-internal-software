@@ -26,7 +26,10 @@ export async function saveViolationRuleAction(input: unknown) {
     revalidatePath('/settings')
     revalidatePath('/hr/payroll')
     revalidatePath('/hr/advances')
+    revalidatePath('/my-advances')
+    revalidatePath('/my-payroll')
     revalidatePath('/hr/violations')
+    revalidatePath('/my-violations')
     return result
   })
 }
@@ -36,7 +39,10 @@ export async function recordViolationAction(input: unknown) {
     const result = await recordViolation(db, ctx, input)
     revalidatePath('/hr/payroll')
     revalidatePath('/hr/advances')
+    revalidatePath('/my-advances')
+    revalidatePath('/my-payroll')
     revalidatePath('/hr/violations')
+    revalidatePath('/my-violations')
     return result
   })
 }
@@ -46,7 +52,10 @@ export async function recordAllowanceAction(input: unknown) {
     const result = await recordAllowance(db, ctx, input)
     revalidatePath('/hr/payroll')
     revalidatePath('/hr/advances')
+    revalidatePath('/my-advances')
+    revalidatePath('/my-payroll')
     revalidatePath('/hr/violations')
+    revalidatePath('/my-violations')
     return result
   })
 }
@@ -56,7 +65,10 @@ export async function recordSalaryAdvanceAction(input: unknown) {
     const result = await recordSalaryAdvance(db, ctx, input)
     revalidatePath('/hr/payroll')
     revalidatePath('/hr/advances')
+    revalidatePath('/my-advances')
+    revalidatePath('/my-payroll')
     revalidatePath('/hr/violations')
+    revalidatePath('/my-violations')
     return result
   })
 }
@@ -66,6 +78,8 @@ export async function updateSalaryAdvanceAction(input: unknown) {
     const result = await updateSalaryAdvance(db, ctx, input)
     revalidatePath('/hr/payroll')
     revalidatePath('/hr/advances')
+    revalidatePath('/my-advances')
+    revalidatePath('/my-payroll')
     return result
   })
 }

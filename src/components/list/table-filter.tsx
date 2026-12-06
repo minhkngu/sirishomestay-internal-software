@@ -3,7 +3,9 @@
 import { RowRemoveButton } from '@/components/row-actions'
 import { useState } from 'react'
 import { Filter, Plus } from 'lucide-react'
+import { DateField } from '@/components/date-field'
 import { OptionSelect } from '@/components/option-select'
+import { toolbarSelect } from './toolbar-style'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -27,44 +29,72 @@ const orderedOperators = [
   { value: 'notEmpty', label: 'không trống' },
 ]
 
-export function useTableFilter<T>(rows: T[], fields: FilterField<T>[]) {
+/** `compact`: kiểu thanh công cụ như Lark Base — nút phẳng, cao 32px, đổi màu khi đang lọc. */
+export function useTableFilter<T>(rows: T[], fields: FilterField<T>[], { compact = true }: { compact?: boolean } = {}) {
   const [conditions, setConditions] = useState<Condition[]>([])
   const [mode, setMode] = useState('all')
   const valid = conditions.filter((c) => c.operator === 'empty' || c.operator === 'notEmpty' || c.value.trim() !== '')
   const filtered = filterRows(rows, fields, valid, mode)
   const controls = (
     <Popover>
-      <PopoverTrigger render={<Button variant="outline" size="sm" />}>
+      <PopoverTrigger
+        render={
+          compact ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              className={valid.length > 0 ? 'bg-primary/10 text-primary hover:bg-primary/15' : undefined}
+            />
+          ) : (
+            <Button variant="outline" />
+          )
+        }
+      >
         <Filter /> Bộ lọc{valid.length > 0 ? ` (${valid.length})` : ''}
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-[min(95vw,38rem)] p-4">
-        <div className="flex items-center justify-between gap-3">
-          <strong>Bộ lọc</strong>
+      <PopoverContent align="start" className="w-[min(95vw,40rem)] gap-3 p-3">
+        <div className="flex min-h-8 items-center justify-between gap-3 text-[13px] text-muted-foreground">
+          {conditions.length === 0 ? (
+            <span>Chưa có điều kiện lọc. Thêm điều kiện để thu hẹp danh sách.</span>
+          ) : (
+            <span className="flex items-center gap-2">
+              Hiển thị dòng thỏa
+              {conditions.length > 1 ? (
+                <OptionSelect
+                  ariaLabel="Kết hợp điều kiện"
+                  className={`${toolbarSelect} border-border bg-card`}
+                  value={mode}
+                  onValueChange={setMode}
+                  options={[
+                    { value: 'all', label: 'tất cả' },
+                    { value: 'any', label: 'một trong các' },
+                  ]}
+                />
+              ) : (
+                'điều kiện'
+              )}
+              {conditions.length > 1 && 'điều kiện sau'}
+            </span>
+          )}
           {conditions.length > 0 && (
-            <Button variant="ghost" size="sm" onClick={() => setConditions([])}>
-              Xóa bộ lọc
+            <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => setConditions([])}>
+              Xóa tất cả
             </Button>
           )}
         </div>
-        {conditions.length > 1 && (
-          <OptionSelect
-            ariaLabel="Kết hợp điều kiện"
-            value={mode}
-            onValueChange={setMode}
-            options={[
-              { value: 'all', label: 'Thỏa tất cả điều kiện' },
-              { value: 'any', label: 'Thỏa một trong các điều kiện' },
-            ]}
-          />
-        )}
         {conditions.map((condition, index) => {
           const field = fields.find((item) => item.id === condition.field) ?? fields[0]
           const update = (patch: Partial<Condition>) =>
             setConditions((current) => current.map((item, i) => (i === index ? { ...item, ...patch } : item)))
+          const control = 'h-8 text-[13px]'
           return (
-            <div key={index} className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]">
+            <div key={index} className="grid grid-cols-1 items-center gap-2 sm:grid-cols-[3rem_1fr_7rem_1fr_auto]">
+              <span className="text-[13px] text-muted-foreground">
+                {index === 0 ? 'Khi' : mode === 'any' ? 'Hoặc' : 'Và'}
+              </span>
               <OptionSelect
                 ariaLabel={`Trường lọc ${index + 1}`}
+                className={control}
                 value={condition.field}
                 onValueChange={(value) => {
                   const next = fields.find((f) => f.id === value)
@@ -78,17 +108,31 @@ export function useTableFilter<T>(rows: T[], fields: FilterField<T>[]) {
               />
               <OptionSelect
                 ariaLabel={`Điều kiện ${index + 1}`}
+                className={control}
                 value={condition.operator}
                 onValueChange={(operator) => update({ operator })}
                 options={field.type === 'number' || field.type === 'date' ? orderedOperators : textOperators}
               />
               {condition.operator !== 'empty' && condition.operator !== 'notEmpty' ? (
-                <Input
-                  aria-label={`Giá trị lọc ${index + 1}`}
-                  type={field.type === 'number' ? 'number' : field.type === 'date' ? 'date' : 'text'}
-                  value={condition.value}
-                  onChange={(e) => update({ value: e.target.value })}
-                />
+                field.type === 'date' ? (
+                  <DateField
+                    id={`filter-date-${index}`}
+                    ariaLabel={`Giá trị lọc ${index + 1}`}
+                    placeholder="Chọn ngày"
+                    value={condition.value}
+                    onValueChange={(value) => update({ value })}
+                    className="[&_button]:h-8"
+                  />
+                ) : (
+                  <Input
+                    aria-label={`Giá trị lọc ${index + 1}`}
+                    className={control}
+                    placeholder="Nhập giá trị"
+                    type={field.type === 'number' ? 'number' : 'text'}
+                    value={condition.value}
+                    onChange={(e) => update({ value: e.target.value })}
+                  />
+                )
               ) : (
                 <span />
               )}
@@ -102,7 +146,7 @@ export function useTableFilter<T>(rows: T[], fields: FilterField<T>[]) {
         <Button
           variant="ghost"
           size="sm"
-          className="self-start"
+          className="self-start text-primary hover:bg-primary/10 hover:text-primary"
           onClick={() =>
             setConditions((current) => [
               ...current,

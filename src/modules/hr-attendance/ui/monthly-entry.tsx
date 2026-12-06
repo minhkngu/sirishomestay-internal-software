@@ -135,7 +135,7 @@ export function MonthlyEntry({
       <div className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="space-y-1 text-sm">
-            <span>Tháng</span>
+            <span className="block">Tháng</span>
             {singleDay ? (
               <Input disabled value={`Tháng ${Number(month.slice(5, 7))}/${month.slice(0, 4)}`} />
             ) : (
@@ -152,7 +152,7 @@ export function MonthlyEntry({
             )}
           </label>
           <label className="space-y-1 text-sm">
-            <span>Nhân viên CSKH</span>
+            <span className="block">Nhân viên CSKH</span>
             <OptionSelect
               ariaLabel="Nhân viên CSKH"
               value={employeeId}

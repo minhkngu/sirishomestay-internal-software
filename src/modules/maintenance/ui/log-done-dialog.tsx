@@ -109,7 +109,7 @@ export function LogDoneDialog({
       <div className="space-y-4">
         <DateField id="log-date" label="Ngày làm" value={date} onValueChange={setDate} />
         <div className="space-y-1.5">
-          <span className="text-[13px] font-medium">Người làm</span>
+          <span className="block text-[13px] font-medium">Người làm</span>
           <Segmented ariaLabel="Người làm" value={who} onChange={setWho} options={whoOptions} />
           {who === 'staff' && (
             <OptionSelect
@@ -135,7 +135,7 @@ export function LogDoneDialog({
           <MoneyInput id="log-cost" value={cost} onValueChange={setCost} placeholder="0" />
         </div>
         <div className="space-y-1.5">
-          <span className="text-[13px] font-medium">Ảnh xác minh</span>
+          <span className="block text-[13px] font-medium">Ảnh xác minh</span>
           <div className="flex flex-wrap gap-2">
             {previews.map((src, i) => (
               <div key={src} className="relative">

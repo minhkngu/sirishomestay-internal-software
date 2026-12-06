@@ -1,5 +1,6 @@
 'use client'
 
+import { toolbarSelect } from '@/components/list/toolbar-style'
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
@@ -143,7 +144,7 @@ export function IncidentList({
         <RoomFilter rooms={rooms} facilities={facilities} />
         <OptionSelect
           ariaLabel="Lọc theo trạng thái"
-          className="w-full sm:w-40"
+          className={toolbarSelect}
           value={status}
           onValueChange={(v) => setListParams({ status: v || null })}
           options={[
@@ -155,7 +156,7 @@ export function IncidentList({
         />
         <OptionSelect
           ariaLabel="Lọc theo mức độ"
-          className="w-full sm:w-40"
+          className={toolbarSelect}
           value={prio}
           onValueChange={(v) => setListParams({ prio: v || null })}
           options={[
@@ -167,7 +168,7 @@ export function IncidentList({
         />
         <OptionSelect
           ariaLabel="Lọc theo phạm vi"
-          className="w-full sm:w-44"
+          className={toolbarSelect}
           value={scope}
           onValueChange={(v) => setListParams({ scope: v || null })}
           options={[

@@ -14,6 +14,7 @@ import { ValidationError } from '@/domain/errors'
 import { parseInput } from '@/lib/zod-errors'
 import { recordAudit, registerOwnerResolver, deleteFile, listFiles, type StorageAdapter } from '@/modules/platform'
 import { lockPayroll } from '@/modules/hr-core'
+import { getMyEmployeeId } from '@/modules/hr'
 import { MAX_MONEY } from '@/domain/money'
 import {
   advanceSchema,
@@ -35,6 +36,20 @@ export async function listAdjustments(db: DB, ctx: AccessContext) {
     db.select().from(hrSalaryAdvances).orderBy(asc(hrSalaryAdvances.paidOn)),
   ])
   return { rules, adjustments, advances }
+}
+/** Khoản ứng và vi phạm của chính người đăng nhập, lấy theo phiên; không cần quyền Bảng lương. */
+export async function getMyAdjustments(db: DB, ctx: AccessContext) {
+  const employeeId = await getMyEmployeeId(db, ctx)
+  if (!employeeId) return { employeeId: null, adjustments: [], advances: [] }
+  const [adjustments, advances] = await Promise.all([
+    db.select().from(hrAdjustments).where(eq(hrAdjustments.employeeId, employeeId)).orderBy(asc(hrAdjustments.day)),
+    db
+      .select()
+      .from(hrSalaryAdvances)
+      .where(eq(hrSalaryAdvances.employeeId, employeeId))
+      .orderBy(asc(hrSalaryAdvances.paidOn)),
+  ])
+  return { employeeId, adjustments, advances }
 }
 export async function listViolationRules(db: DB, ctx: AccessContext) {
   assertCanView(ctx, 'settings')

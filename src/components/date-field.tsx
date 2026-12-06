@@ -30,6 +30,7 @@ export function DateField({
   className,
   startYear = 1940,
   endYear = 2040,
+  clearable = false,
 }: {
   id: string
   label?: string
@@ -42,6 +43,8 @@ export function DateField({
   className?: string
   startYear?: number
   endYear?: number
+  /** Cho phép xoá ngày đã chọn (trường không bắt buộc). */
+  clearable?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const selected = value ? fromIso(value) : undefined
@@ -87,6 +90,34 @@ export function DateField({
             labels={{ labelNext: () => 'Tháng sau', labelPrevious: () => 'Tháng trước' }}
             className="rounded-xl"
           />
+          <div className="flex items-center justify-between border-t border-border/60 px-2 py-1.5">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="text-primary hover:bg-primary/10 hover:text-primary"
+              onClick={() => {
+                onValueChange(toIso(new Date()))
+                setOpen(false)
+              }}
+            >
+              Hôm nay
+            </Button>
+            {clearable && value && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="text-muted-foreground"
+                onClick={() => {
+                  onValueChange('')
+                  setOpen(false)
+                }}
+              >
+                Xoá ngày
+              </Button>
+            )}
+          </div>
         </PopoverContent>
       </Popover>
       {hint && <div className="text-xs text-muted-foreground">{hint}</div>}

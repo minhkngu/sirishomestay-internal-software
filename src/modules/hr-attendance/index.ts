@@ -8,6 +8,7 @@ export {
   generateHousekeepingShifts,
   listAttendanceMonth,
   listMyAttendanceMonth,
+  listMyAttendanceRecords,
   listScheduleLeaves,
   listWorkWeekdays,
   listAttendanceForPayroll,

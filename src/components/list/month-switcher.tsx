@@ -8,15 +8,20 @@ export function MonthSwitcher({
   month,
   basePath,
   params,
+  compact = true,
 }: {
   month: string
   basePath: string
   params?: Record<string, string>
+  /** Kiểu thanh công cụ: nút phẳng cao 32px. */
+  compact?: boolean
 }) {
   const href = (value: string) => `${basePath}?${new URLSearchParams({ ...params, month: value })}`
   const shift = (delta: number) => addMonths(`${month}-01`, delta).slice(0, 7)
   const [year, number] = month.split('-').map(Number)
-  const arrow = buttonVariants({ variant: 'outline', size: 'icon' })
+  const arrow = compact
+    ? buttonVariants({ variant: 'ghost', size: 'icon-sm' })
+    : buttonVariants({ variant: 'outline', size: 'icon' })
   return (
     <div className="flex items-center gap-1.5">
       <Link href={href(shift(-1))} className={arrow} aria-label="Tháng trước">
@@ -28,7 +33,10 @@ export function MonthSwitcher({
       <Link href={href(shift(1))} className={arrow} aria-label="Tháng sau">
         <ChevronRight />
       </Link>
-      <Link href={href(todayVN().slice(0, 7))} className={buttonVariants({ variant: 'ghost' })}>
+      <Link
+        href={href(todayVN().slice(0, 7))}
+        className={buttonVariants({ variant: 'outline', size: compact ? 'sm' : 'default' })}
+      >
         Hôm nay
       </Link>
     </div>

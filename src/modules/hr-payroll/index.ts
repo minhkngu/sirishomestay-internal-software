@@ -1,5 +1,6 @@
 export {
   listAdjustments,
+  getMyAdjustments,
   listViolationRules,
   saveViolationRule,
   recordViolation,

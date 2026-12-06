@@ -1,5 +1,6 @@
 'use client'
 
+import { toolbarSelect } from '@/components/list/toolbar-style'
 import { useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Plus, Search } from 'lucide-react'
@@ -71,18 +72,18 @@ export function ModelList({ models, categories }: { models: AssetModelItem[]; ca
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Tìm tên, hãng, model, loại…"
-            className="h-9 pl-9"
+            className="h-8 pl-9 text-[13px]"
           />
         </div>
         {controls}
         <OptionSelect
           ariaLabel="Lọc loại tài sản"
-          className="w-full sm:w-44"
+          className={toolbarSelect}
           value={categoryId}
           onValueChange={setCategoryId}
           options={[{ value: '', label: 'Mọi loại' }, ...activeCategories.map((c) => ({ value: c.id, label: c.name }))]}
         />
-        <Button size="sm" className="ml-auto h-9" onClick={() => setAdding(true)}>
+        <Button size="sm" className="ml-auto" onClick={() => setAdding(true)}>
           <Plus className="size-4" />
           Thêm sản phẩm
         </Button>

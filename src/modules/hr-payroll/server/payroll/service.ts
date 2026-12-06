@@ -1,4 +1,4 @@
-import { and, desc, eq, lt, or, isNull, sql } from 'drizzle-orm'
+import { and, desc, eq, lt, sql } from 'drizzle-orm'
 import {
   hrAdjustments,
   hrAdvanceRecoveries,
@@ -10,7 +10,6 @@ import {
   hrPayrollDisbursements,
   hrSalaryAdvances,
   hrShifts,
-  shortTermCashTransactions,
 } from '@/db'
 import type { DB } from '@/db/client'
 import { assertCan, assertCanView, NotFoundError, type AccessContext } from '@/domain/access'
@@ -20,6 +19,7 @@ import { recordAudit } from '@/modules/platform'
 import { calculateMonthlyPayroll, type PayrollDraft } from '../../domain/payroll'
 import { lockPayroll } from '@/modules/hr-core'
 import { getMyEmployeeId } from '@/modules/hr'
+import { toPayrollDisplay } from '../../domain/payroll-display'
 
 export type FinalizedPayroll = {
   month: string
@@ -134,51 +134,8 @@ export async function calculate(db: DB, month: string, employeeId?: string): Pro
     })),
   })
   const legacy = finalized.find((row) => row.month === month)?.snapshot as PayrollDraft | undefined
-  const expenses = await db
-    .select({
-      id: shortTermCashTransactions.id,
-      employeeId: hrEmployees.id,
-      amount: shortTermCashTransactions.amount,
-      day: shortTermCashTransactions.occurredOn,
-      note: shortTermCashTransactions.note,
-    })
-    .from(shortTermCashTransactions)
-    .leftJoin(hrPayrollDisbursements, eq(shortTermCashTransactions.payrollDisbursementId, hrPayrollDisbursements.id))
-    .innerJoin(
-      hrEmployees,
-      or(
-        eq(hrPayrollDisbursements.employeeId, hrEmployees.id),
-        and(
-          isNull(shortTermCashTransactions.payrollDisbursementId),
-          or(
-            eq(shortTermCashTransactions.advancedByUserId, hrEmployees.userProfileId),
-            eq(shortTermCashTransactions.advancedByEmployeeId, hrEmployees.id),
-          ),
-        ),
-      ),
-    )
-    .where(
-      and(
-        eq(shortTermCashTransactions.kind, 'staff_advance'),
-        eq(shortTermCashTransactions.isDemo, false),
-        lt(shortTermCashTransactions.occurredOn, addMonths(`${month}-01`, 1)),
-        or(
-          and(isNull(shortTermCashTransactions.payrollDisbursementId), isNull(shortTermCashTransactions.reimbursedAt)),
-          eq(hrPayrollDisbursements.month, month),
-        ),
-        employeeId ? eq(hrEmployees.id, employeeId) : undefined,
-      ),
-    )
+  // Tiền nhân viên chi hộ không phải lương: theo dõi và hoàn riêng ở quỹ tiền mặt.
   for (const employee of draft.employees) {
-    for (const expense of expenses.filter((item) => item.employeeId === employee.employeeId)) {
-      employee.lines.push({
-        kind: 'staff_reimbursement',
-        amount: expense.amount,
-        description: `Hoàn chi hộ ${expense.day}${expense.note ? ` · ${expense.note}` : ''}`,
-        sourceId: expense.id,
-      })
-    }
-    employee.payable = employee.lines.reduce((sum, line) => sum + line.amount, 0)
     const legacyEmployee = legacy?.employees.find((item) => item.employeeId === employee.employeeId)
     const saved = disbursements.find((row) => row.month === month && row.employeeId === employee.employeeId)
     const fixed = legacyEmployee?.advanceRecoveries ?? saved?.recoveries
@@ -212,9 +169,20 @@ export async function getMyPayroll(db: DB, ctx: AccessContext, month: string) {
   validMonth(month)
   const employeeId = await getMyEmployeeId(db, ctx)
   if (!employeeId) return null
-  const employee = (await calculate(db, month, employeeId)).employees.find((item) => item.employeeId === employeeId)
+  const draft = await calculate(db, month, employeeId)
+  const employee = draft.employees.find((item) => item.employeeId === employeeId)
   if (!employee) return null
-  return { month, gross: employee.gross, payable: employee.payable, lines: employee.lines }
+  // Cùng dữ liệu hiển thị như trang quản lý (giờ ca thực tế, ngày vi phạm) nhưng chỉ của chính người này.
+  const display = toPayrollDisplay({ ...draft, employees: [employee] })
+  return {
+    month,
+    gross: employee.gross,
+    payable: employee.payable,
+    lines: employee.lines,
+    employee: display.payroll.employees[0],
+    // Chỉ giữ mức quy chuẩn của các khoản vi phạm nằm trong lương của chính người này.
+    violations: display.violations.filter((item) => employee.lines.some((line) => line.sourceId === item.id)),
+  }
 }
 /** Tương thích với mã gọi cũ; hiện không còn yêu cầu chốt kỳ. */
 export const getMyFinalizedPayroll = getMyPayroll

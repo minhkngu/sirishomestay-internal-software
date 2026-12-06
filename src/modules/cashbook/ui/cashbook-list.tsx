@@ -1,5 +1,6 @@
 'use client'
 
+import {} from '@/components/list/toolbar-style'
 import { useRouter } from 'next/navigation'
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
@@ -225,7 +226,7 @@ export function CashbookList({
             onChange={(e) => setQ(e.target.value)}
             placeholder="Tìm theo tên, phòng…"
             aria-label="Tìm kiếm"
-            className="h-9 w-full sm:w-64"
+            className="h-8 w-full text-[13px] sm:w-64"
           />
           <div className="flex flex-wrap items-center gap-2">
             {controls}

@@ -1,0 +1,148 @@
+'use client'
+import { Moon } from 'lucide-react'
+import type { EmployeePayroll } from '../domain/payroll'
+import { buildPayslip, type PayslipMode } from './payslip-model'
+import { signedMoney } from './payroll-row-detail'
+
+/** Phiếu lương dạng bảng như Lark Base: ô có viền, hàng tiêu đề mục, cột số tiền căn phải. */
+export function PayslipTable({ employee, mode = 'full' }: { employee: EmployeePayroll; mode?: PayslipMode }) {
+  const { sections, reimbursement, leave, warnings, gross, salaryPayable } = buildPayslip(employee, mode)
+  const cell = 'border border-border px-3 py-2 align-top'
+  return (
+    <div className="space-y-3">
+      {warnings.length > 0 && (
+        <p role="status" className="rounded-md border border-border bg-muted/40 p-3 text-sm">
+          Chưa đủ dữ liệu tính lương: {warnings.join('; ')}
+        </p>
+      )}
+      {leave.length > 0 && (
+        <div className="rounded-md border border-border bg-muted/30 p-3 text-sm">
+          <p className="font-medium">Ngày nghỉ</p>
+          {leave.map((line) => (
+            <p key={line} className="text-muted-foreground">
+              {line}
+            </p>
+          ))}
+        </div>
+      )}
+      <div className="overflow-x-auto rounded-md">
+        <table className="w-full min-w-[46rem] border-collapse text-sm">
+          <thead>
+            <tr className="bg-muted/60 text-left text-muted-foreground">
+              <th className={`${cell} w-[30%] font-medium`}>Khoản mục</th>
+              <th className={`${cell} font-medium`}>Giờ vào – ra / chi tiết</th>
+              <th className={`${cell} w-32 font-medium`}>Số giờ</th>
+              <th className={`${cell} w-32 text-right font-medium`}>Đơn giá (₫/giờ)</th>
+              <th className={`${cell} w-36 text-right font-medium`}>Số tiền (₫)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {sections.length === 0 && (
+              <tr>
+                <td colSpan={5} className={`${cell} text-muted-foreground`}>
+                  Không có khoản nào trong kỳ.
+                </td>
+              </tr>
+            )}
+            {sections.map((section) => (
+              <SectionRows key={section.key} section={section} cell={cell} />
+            ))}
+            <tr className="bg-muted/40 font-semibold">
+              <td colSpan={4} className={cell}>
+                Tổng lương
+              </td>
+              <td className={`${cell} text-right tabular-nums`}>{signedMoney(gross)}</td>
+            </tr>
+            <tr className="bg-primary/10 font-semibold">
+              <td colSpan={4} className={cell}>
+                Lương còn trả
+              </td>
+              <td className={`${cell} text-right tabular-nums`}>{signedMoney(salaryPayable)}</td>
+            </tr>
+            {reimbursement && (
+              <>
+                <SectionRows section={reimbursement} cell={cell} />
+                <tr className="bg-primary/10 font-semibold">
+                  <td colSpan={4} className={cell}>
+                    Tổng thực chuyển (lương + hoàn chi hộ)
+                  </td>
+                  <td className={`${cell} text-right tabular-nums`}>{signedMoney(employee.payable)}</td>
+                </tr>
+              </>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+}
+
+function SectionRows({
+  section,
+  cell,
+}: {
+  section: ReturnType<typeof buildPayslip>['sections'][number]
+  cell: string
+}) {
+  return (
+    <>
+      <tr
+        className={`bg-muted/40 font-medium ${section.total === 0 && !section.rows.length ? 'text-muted-foreground' : ''}`}
+      >
+        <td colSpan={4} className={cell}>
+          {section.label}
+          {section.notes.map((note) => (
+            <span key={note} className="block text-xs font-normal text-muted-foreground">
+              {note}
+            </span>
+          ))}
+        </td>
+        <td className={`${cell} text-right tabular-nums ${section.total === 0 ? 'text-muted-foreground' : ''}`}>
+          {signedMoney(section.total)}
+        </td>
+      </tr>
+      {section.rows.map((row, index) => (
+        <tr key={index}>
+          <td className={cell}>
+            <span className="font-medium tabular-nums">{row.label}</span>
+            {!!row.late && (
+              <span className="ml-2 inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">
+                Đi trễ {row.late} phút
+              </span>
+            )}
+            {!!row.early && (
+              <span className="ml-2 inline-flex items-center rounded-full bg-rose-100 px-2 py-0.5 text-xs font-medium text-rose-900">
+                Về sớm {row.early} phút
+              </span>
+            )}
+            {!!row.holiday && (
+              <span className="ml-2 inline-flex items-center rounded-full bg-violet-100 px-2 py-0.5 text-xs font-medium text-violet-900">
+                Ngày lễ {row.holiday}
+              </span>
+            )}
+            {row.night && (
+              <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-medium text-indigo-800">
+                <Moon className="size-3" aria-hidden />
+                Ca đêm
+              </span>
+            )}
+          </td>
+          {row.range !== undefined ? (
+            <>
+              <td className={`${cell} tabular-nums text-muted-foreground`}>{row.range}</td>
+              <td className={`${cell} tabular-nums text-muted-foreground`}>{row.duration}</td>
+              <td className={`${cell} text-right tabular-nums text-muted-foreground`}>{row.rate}</td>
+            </>
+          ) : (
+            <td colSpan={3} className={`${cell} tabular-nums text-muted-foreground`}>
+              {row.details}
+            </td>
+          )}
+          <td className={`${cell} text-right tabular-nums ${row.amount < 0 ? 'text-destructive' : ''}`}>
+            {signedMoney(row.amount)}
+          </td>
+        </tr>
+      ))}
+    </>
+  )
+}

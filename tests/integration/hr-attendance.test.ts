@@ -213,3 +213,44 @@ describe('điều khoản và chấm công', () => {
     ).toHaveLength(0)
   })
 })
+
+describe('nhập chấm công từ Excel', () => {
+  it('xem trước không ghi gì, nhập thật thì ghi và ca qua ngày tính sang hôm sau', async () => {
+    const { previewAttendanceImport, runAttendanceImport } =
+      await import('@/modules/hr-attendance/server/attendance/import')
+    const db = await createTestDb()
+    await db.insert(userProfiles).values({ id: ctx.userId, email: ctx.email, fullName: ctx.fullName })
+    const employeeId = (
+      await saveEmployee(db, ctx, { fullName: 'Bảo', group: 'customer_service', startDate: '2026-01-01' })
+    ).id
+    await saveShift(db, ctx, {
+      employeeId,
+      startsAt: '2026-12-01T18:00:00+07:00',
+      endsAt: '2026-12-02T03:00:00+07:00',
+    })
+    const rows = [
+      { row: 2, employee: 'bao', day: '2026-12-01', start: '17:57', end: '04:54', note: null },
+      { row: 3, employee: 'Bảo', day: '2026-12-05', start: '09:00', end: '18:00', note: null },
+    ]
+    const preview = await previewAttendanceImport(db, ctx, rows)
+    expect(preview.map((i) => i.action)).toEqual(['create', 'create'])
+    expect(await listAttendanceMonth(db, ctx, '2026-12')).toHaveLength(0)
+    const result = await runAttendanceImport(db, ctx, rows)
+    expect(result.map((i) => i.action)).toEqual(['create', 'create'])
+    const records = await listAttendanceMonth(db, ctx, '2026-12')
+    expect(records).toHaveLength(2)
+    const record = records.find((r) => r.day === '2026-12-01')!
+    expect(record.actualEnd?.toISOString()).toBe('2026-12-01T21:54:00.000Z')
+    expect(result[1].warning).toMatch(/Chưa có ca/)
+    expect(result[0].warning).toBeUndefined()
+    expect(record.shiftId).not.toBeNull()
+    expect(records.find((r) => r.day === '2026-12-05')?.shiftId).toBeNull()
+    const { attendanceTemplateRows } = await import('@/modules/hr-attendance/server/attendance/import')
+    const template = await attendanceTemplateRows(db, ctx, '2026-12')
+    expect(template).toHaveLength(31)
+    expect(template[0]).toEqual(['Bảo', '01/12/2026', '', '', ''])
+    expect(await attendanceTemplateRows(db, ctx, '2025-12')).toHaveLength(0)
+    const again = await previewAttendanceImport(db, ctx, [rows[0]])
+    expect(again[0].action).toBe('update')
+  })
+})

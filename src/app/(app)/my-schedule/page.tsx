@@ -7,6 +7,7 @@ import { listMyMonthShifts } from '@/modules/hr-schedule'
 import { MonthCalendar } from '@/modules/hr-schedule/ui'
 import { getAccessContext } from '@/modules/platform'
 
+/** Lịch làm việc của chính nhân viên, giờ chấm công thực tế hiện ngay trong từng ô ngày. */
 export default async function MySchedulePage({
   searchParams,
 }: {
@@ -22,16 +23,26 @@ export default async function MySchedulePage({
     : [[], []]
   return (
     <div className="space-y-4">
-      <PageHeader title="Lịch của tôi" />
+      <PageHeader title="Lịch & chấm công" />
       {employee ? (
-        <MonthCalendar
-          month={month}
-          shifts={employee.group === 'housekeeping' ? [] : shifts}
-          personal
-          housekeeping={employee.group === 'housekeeping'}
-          employment={{ startDate: employee.startDate, endDate: employee.endDate }}
-          leaves={attendance.filter((item) => ['paid_leave', 'unpaid_leave'].includes(item.kind))}
-        />
+        <>
+          <MonthCalendar
+            month={month}
+            shifts={employee.group === 'housekeeping' ? [] : shifts}
+            personal
+            housekeeping={employee.group === 'housekeeping'}
+            employment={{ startDate: employee.startDate, endDate: employee.endDate }}
+            leaves={attendance.filter((item) => ['paid_leave', 'unpaid_leave'].includes(item.kind))}
+            actuals={attendance
+              .filter((item) => item.actualStart || item.actualEnd)
+              .map((item) => ({
+                id: item.id,
+                day: item.day,
+                actualStart: item.actualStart?.toISOString() ?? null,
+                actualEnd: item.actualEnd?.toISOString() ?? null,
+              }))}
+          />
+        </>
       ) : (
         <p>Tài khoản chưa liên kết hồ sơ nhân sự. Vui lòng liên hệ quản lý.</p>
       )}

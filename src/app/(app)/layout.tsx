@@ -7,11 +7,14 @@ import { canView, type UsePermission } from '@/domain/access'
 import { getAccessContext } from '@/modules/platform'
 import { logout } from '../login/actions'
 
+/** Trang cá nhân của nhân viên: chỉ hiện khi tài khoản có liên kết hồ sơ nhân sự. */
+const MY_HR_PAGES = ['/my-schedule', '/my-payroll', '/my-leaves', '/my-overtime', '/my-advances', '/my-violations']
+
 export default async function AppLayout({ children, modal }: { children: React.ReactNode; modal: React.ReactNode }) {
   const ctx = await getAccessContext()
   const employeeId = await getMyEmployeeId(db, ctx)
   const hrefs = NAV_ITEMS.filter((i) => {
-    if (['/my-schedule', '/my-attendance', '/my-payroll'].includes(i.href)) return Boolean(employeeId)
+    if (MY_HR_PAGES.includes(i.href)) return Boolean(employeeId)
     if (!i.requires) return true
     const reqs = Array.isArray(i.requires) ? i.requires : [i.requires]
     return reqs.some((r) => canView(ctx, r as UsePermission))

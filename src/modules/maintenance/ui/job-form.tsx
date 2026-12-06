@@ -173,7 +173,7 @@ export function JobFormDialog({
           </div>
         </div>
         <div className="space-y-1.5">
-          <span className="text-[13px] font-medium">Cách tính hạn</span>
+          <span className="block text-[13px] font-medium">Cách tính hạn</span>
           <Segmented
             ariaLabel="Cách tính hạn"
             value={mode}
@@ -193,7 +193,7 @@ export function JobFormDialog({
         />
         {contactOptions && (
           <div className="space-y-1.5">
-            <span className="text-[13px] font-medium">Người liên hệ (thợ, nhà cung cấp)</span>
+            <span className="block text-[13px] font-medium">Người liên hệ (thợ, nhà cung cấp)</span>
             <ContactField
               options={contactOptions}
               value={contactIds}

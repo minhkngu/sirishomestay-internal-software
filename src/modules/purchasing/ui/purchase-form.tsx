@@ -442,7 +442,7 @@ export function PurchaseFormDialog({
               </button>
             </div>
           </div>
-          <div className="grid grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-[4rem_1fr_1fr] gap-2 sm:grid-cols-3 sm:gap-2.5">
             <div className="space-y-1.5">
               <Label htmlFor="pur-qty">Số lượng</Label>
               <Input
@@ -459,6 +459,7 @@ export function PurchaseFormDialog({
               <Label htmlFor="pur-unit-price">Đơn giá</Label>
               <MoneyInput
                 id="pur-unit-price"
+                className="px-2"
                 disabled={priceMode !== 'unit'}
                 value={unitPrice}
                 onValueChange={changeUnitPrice}
@@ -469,6 +470,7 @@ export function PurchaseFormDialog({
               <Label htmlFor="pur-price">Tổng giá</Label>
               <MoneyInput
                 id="pur-price"
+                className="px-2"
                 disabled={priceMode !== 'total'}
                 value={price}
                 onValueChange={changeTotalPrice}
@@ -479,7 +481,7 @@ export function PurchaseFormDialog({
         </div>
         {contactOptions && (
           <div className="space-y-1.5">
-            <span className="text-[13px] font-medium">Nhà cung cấp</span>
+            <span className="block text-[13px] font-medium">Nhà cung cấp</span>
             <ContactField
               options={contactOptions}
               value={contactIds}

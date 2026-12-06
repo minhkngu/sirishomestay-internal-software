@@ -1,5 +1,6 @@
 'use client'
 
+import {} from '@/components/list/toolbar-style'
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { PackagePlus, Search } from 'lucide-react'
@@ -99,7 +100,7 @@ export function StockTable({
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Tìm vật tư, vị trí…"
-            className="h-9 pl-9"
+            className="h-8 pl-9 text-[13px]"
           />
         </div>
         {controls}
@@ -111,10 +112,10 @@ export function StockTable({
           onLocationChange={onLocationChange}
         />
         <div className="flex gap-2 sm:ml-auto">
-          <Button variant="outline" size="sm" className="h-9" onClick={() => setAddOpen(true)}>
+          <Button variant="outline" size="sm" onClick={() => setAddOpen(true)}>
             Nhập vật tư có sẵn
           </Button>
-          <Button size="sm" className="h-9" onClick={() => setMoveOpen(true)}>
+          <Button size="sm" onClick={() => setMoveOpen(true)}>
             <PackagePlus className="size-4" />
             Cập nhật kho
           </Button>

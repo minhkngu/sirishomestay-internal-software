@@ -90,6 +90,8 @@ export const attendanceSchema = z
     day: z.iso.date(),
     kind: z.enum(['shift', 'unpaid_leave', 'paid_leave', 'overtime', 'holiday_work', 'variance']),
     noNotice: z.boolean().default(false),
+    /** Chỉ dùng khi nhập Excel: ghi giờ vào–ra khi chưa có ca dự kiến; chưa tính lương cho đến khi xếp ca. */
+    allowNoShift: z.boolean().default(false),
     actualStart: datetime,
     actualEnd: datetime,
     unpaidBreaks: z

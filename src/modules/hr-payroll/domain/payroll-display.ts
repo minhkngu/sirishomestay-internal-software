@@ -41,11 +41,20 @@ export function toPayrollDisplay(draft: PayrollDraft) {
               ? {
                   actualStart: new Date(attendance.actualStart).toISOString(),
                   actualEnd: new Date(attendance.actualEnd).toISOString(),
+                  ...(attendance.plannedStart &&
+                    attendance.plannedEnd && {
+                      plannedStart: new Date(attendance.plannedStart).toISOString(),
+                      plannedEnd: new Date(attendance.plannedEnd).toISOString(),
+                    }),
                 }
               : {}
+          const adjustment = ['violation', 'allowance', 'bonus'].includes(line.kind)
+            ? evidence?.adjustments.find((item) => item.id === line.sourceId && item.employeeId === employee.employeeId)
+            : undefined
           return {
             ...line,
             ...actual,
+            ...(adjustment && { day: adjustment.day }),
             ...(hourlyRate !== undefined && { hourlyRate }),
             description: readable(line.description),
           }

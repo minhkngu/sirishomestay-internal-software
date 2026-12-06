@@ -194,7 +194,8 @@ export function buildTimesheet(input: TimesheetInput): Timesheet {
               : own.some((r) => r.kind === 'paid_leave')
                 ? 'paid'
                 : null
-        const hasWork = own.some((r) => WORK_KINDS.includes(r.kind))
+        // Công theo ca chưa gắn ca (nhập từ Excel khi chưa xếp ca) vẫn hiện trên lịch.
+        const hasWork = own.some((r) => WORK_KINDS.includes(r.kind) || (r.kind === 'shift' && !r.shiftId))
         const cell: TimesheetCell = {
           ...empty,
           shifts: dayShifts.map((s) => ({

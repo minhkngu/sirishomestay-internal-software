@@ -10,14 +10,32 @@ import {
   toEditableAdjustment,
   toPayrollDisplay,
 } from '@/modules/hr-payroll'
+import { PageHeader } from '@/components/list/page-header'
+import { YearMonthAccordion } from '@/components/list/year-month-accordion'
 import { MonthlyPayroll } from '@/modules/hr-payroll/ui'
 import { getAccessContext } from '@/modules/platform'
 
-export default async function PayrollPage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
+export default async function PayrollPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ month?: string; year?: string }>
+}) {
   const ctx = await getAccessContext()
   if (!canView(ctx, 'hr_payroll')) notFound()
   const params = await searchParams
-  const month = params.month && /^\d{4}-(0[1-9]|1[0-2])$/.test(params.month) ? params.month : todayVN().slice(0, 7)
+  const validMonth = params.month && /^\d{4}-(0[1-9]|1[0-2])$/.test(params.month) ? params.month : null
+  // Có `?year=` mà không có tháng: người dùng đã thu gọn hết, chỉ giữ bộ lọc năm.
+  const yearOnly = !validMonth && params.year && /^\d{4}$/.test(params.year) ? Number(params.year) : null
+  if (yearOnly)
+    return (
+      <div className="space-y-4">
+        <PageHeader title="Bảng lương" />
+        <YearMonthAccordion basePath="/hr/payroll" month={null} year={yearOnly}>
+          {null}
+        </YearMonthAccordion>
+      </div>
+    )
+  const month = validMonth ?? todayVN().slice(0, 7)
   const [payroll, employees, { rules, adjustments }, versions] = await Promise.all([
     getPayrollMonth(db, ctx, month),
     listEmployeeOptions(db, ctx, 'hr_payroll'),
@@ -33,7 +51,7 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
     reopenReason,
     snapshot: toPayrollDisplay(snapshot as import('@/modules/hr-payroll').PayrollDraft).payroll,
   }))
-  return (
+  const content = (
     <MonthlyPayroll
       key={month}
       month={month}
@@ -48,5 +66,13 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
       canViewEmployees={canView(ctx, 'hr')}
       canViewAttendance={canView(ctx, 'hr_attendance')}
     />
+  )
+  return (
+    <div className="space-y-4">
+      <PageHeader title="Bảng lương" />
+      <YearMonthAccordion basePath="/hr/payroll" month={month}>
+        {content}
+      </YearMonthAccordion>
+    </div>
   )
 }

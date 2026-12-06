@@ -1,5 +1,6 @@
 'use client'
 
+import {} from '@/components/list/toolbar-style'
 import { useMemo, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -80,7 +81,7 @@ export function StaysList({
             setPage(1)
           }}
           placeholder="Tìm theo tên khách, SĐT, liên hệ, ghi chú..."
-          className="h-9 w-full sm:w-80"
+          className="h-8 w-full text-[13px] sm:w-80"
         />
         {controls}
         {facilities.length > 0 && <FacilityFilter rooms={rooms} facilities={facilities} />}

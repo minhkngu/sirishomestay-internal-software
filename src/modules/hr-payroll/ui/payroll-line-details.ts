@@ -18,6 +18,8 @@ const date = (value: string) =>
     day: '2-digit',
   }).format(new Date(value))
 
+const WEEKDAYS = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7']
+
 const duration = (total: number) => {
   const hours = Math.floor(total / 60)
   const minutes = total % 60
@@ -56,19 +58,64 @@ export function summarizeOvertime(lines: PayrollLine[]) {
   }
 }
 
-/** Gộp ca làm trên phiếu lương: mỗi ca một dòng "ngày · giờ vào–ra · số giờ", đơn giá chung chỉ ghi một lần. */
+/**
+ * Gộp ca làm trên phiếu lương: mỗi ca một dòng "ngày · giờ vào–ra · số giờ", đơn giá chung chỉ ghi một lần.
+ * Ca qua đêm hoặc qua mốc giờ đêm được tính thành nhiều đoạn theo ngày, nhưng phiếu vẫn ghi một dòng cho cả ca.
+ */
 export function summarizeShifts(lines: PayrollLine[]) {
-  const rows = lines.map((line) => {
-    const day = line.description
+  const shortDay = (description: string) =>
+    description
       .replace(/^Ca /, '')
       .replace(/(\d{4})-(\d{2})-(\d{2})/, '$3/$2')
       .replace(/(\d{2}\/\d{2})\/\d{4}/, '$1')
       .replace('(giờ đêm)', '(đêm)')
-    const hours = line.actualStart && line.actualEnd ? `${time(line.actualStart)}–${time(line.actualEnd)}` : ''
+  // Các đoạn cùng một bản ghi chấm công thuộc cùng một ca; dòng không có mã nguồn đứng riêng.
+  const shifts = new Map<string, PayrollLine[]>()
+  lines.forEach((line, index) => {
+    const key = line.sourceId ?? `dong-${index}`
+    shifts.set(key, [...(shifts.get(key) ?? []), line])
+  })
+  const rows = [...shifts.values()].map((parts) => {
+    const first = parts[0]
+    const hours = first.actualStart && first.actualEnd ? `${time(first.actualStart)}–${time(first.actualEnd)}` : ''
+    const minutes = parts.some((part) => part.minutes != null)
+      ? parts.reduce((sum, part) => sum + (part.minutes ?? 0), 0)
+      : null
+    const split = parts.length > 1
+    // Ca bị tách đoạn: ghi ngày bắt đầu ca, báo ca qua ngày và có giờ đêm thay vì liệt kê từng đoạn.
+    const overnight =
+      split && first.actualStart && first.actualEnd && date(first.actualStart) !== date(first.actualEnd)
+        ? ' (qua ngày)'
+        : ''
+    const night = split && parts.some((part) => part.description.includes('(giờ đêm)')) ? ' (gồm giờ đêm)' : ''
+    const day = split ? shortDay(first.description).replace(' (đêm)', '') : shortDay(first.description)
+    const crossesDay = first.actualStart && first.actualEnd ? date(first.actualStart) !== date(first.actualEnd) : false
+    const isNight = parts.some((part) => part.description.includes('(giờ đêm)')) || crossesDay
+    const startDay = first.actualStart ? date(first.actualStart) : ''
+    const weekday = startDay ? WEEKDAYS[new Date(`${startDay}T00:00:00Z`).getUTCDay()] : ''
     return {
-      label: [day, hours, line.minutes != null ? duration(line.minutes) : ''].filter(Boolean).join(' · '),
-      amount: line.amount,
-      rate: line.hourlyRate != null ? `${line.hourlyRateApproximate ? '≈ ' : ''}${number(line.hourlyRate)} ₫/giờ` : '',
+      sortKey: first.actualStart ?? '',
+      night: isNight,
+      title: startDay ? `${weekday} ${startDay.slice(8)}/${startDay.slice(5, 7)}` : '',
+      shiftRange: hours,
+      late:
+        first.actualStart && first.plannedStart
+          ? Math.max(0, Math.round((Date.parse(first.actualStart) - Date.parse(first.plannedStart)) / 60000))
+          : 0,
+      early:
+        first.actualEnd && first.plannedEnd
+          ? Math.max(0, Math.round((Date.parse(first.plannedEnd) - Date.parse(first.actualEnd)) / 60000))
+          : 0,
+      shiftDuration: minutes != null ? duration(minutes) : '',
+      label: [day, `${hours}${overnight}`.trim(), minutes != null ? `${duration(minutes)}${night}` : '']
+        .filter(Boolean)
+        .join(' · '),
+      amount: parts.reduce((sum, part) => sum + part.amount, 0),
+      holiday: first.kind === 'holiday' && first.multiplier ? `×${Number(first.multiplier)}` : '',
+      shiftRate:
+        first.hourlyRate != null ? `${first.hourlyRateApproximate ? '≈ ' : ''}${number(first.hourlyRate)}` : '',
+      rate:
+        first.hourlyRate != null ? `${first.hourlyRateApproximate ? '≈ ' : ''}${number(first.hourlyRate)} ₫/giờ` : '',
     }
   })
   const rates = new Set(rows.map((row) => row.rate))
@@ -77,7 +124,21 @@ export function summarizeShifts(lines: PayrollLine[]) {
   return {
     duration: minutes ? duration(minutes) : '',
     note: sharedRate ? `Đơn giá ${sharedRate}` : '',
-    rows: rows.map(({ label, amount, rate }) => ({ label, amount, detail: sharedRate ? '' : rate })),
+    rows: [...rows]
+      .sort((a, b) => a.sortKey.localeCompare(b.sortKey))
+      .map(({ label, amount, rate, night, title, shiftRange, shiftDuration, shiftRate, holiday, late, early }) => ({
+        label,
+        amount,
+        detail: sharedRate ? '' : rate,
+        night,
+        title,
+        shiftRange,
+        shiftDuration,
+        shiftRate,
+        holiday,
+        late,
+        early,
+      })),
   }
 }
 

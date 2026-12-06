@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { MoneyInput } from '@/components/ui/money-input'
-import { VIOLATION_PENALTY_LABELS } from '@/domain/hr-labels'
+import { EMPLOYEE_GROUPS, VIOLATION_PENALTY_LABELS } from '@/domain/hr-labels'
 import { formatVND } from '@/domain/money'
 import { PAYMENT_METHOD_LABELS } from '@/domain/payment-labels'
 import type { EmployeeOption } from '@/modules/hr'
@@ -91,6 +91,8 @@ export function AdjustmentDialog({
   const activeRules = rules.filter((rule) => rule.active || rule.id === editing?.ruleId)
   const [kind, setKind] = useState<AdjustmentKind>(fixedKind ?? 'advance')
   const [employeeId, setEmployeeId] = useState(editing?.employeeId ?? fixedEmployeeId ?? employees[0]?.id ?? '')
+  const [department, setDepartment] = useState(employees.find((e) => e.id === employeeId)?.group ?? '')
+  const departmentEmployees = department ? employees.filter((e) => e.group === department) : employees
   const [day, setDay] = useState(editing?.day ?? `${month}-01`)
   const [amount, setAmount] = useState(editing ? String(Math.abs(editing.amount)) : '')
   const [direction, setDirection] = useState(editing && editing.amount < 0 ? 'subtract' : 'add')
@@ -178,13 +180,31 @@ export function AdjustmentDialog({
           </div>
         )}
         <div className="space-y-1.5">
+          <Label htmlFor="adjustment-department">Bộ phận</Label>
+          <OptionSelect
+            id="adjustment-department"
+            ariaLabel="Bộ phận"
+            value={department}
+            onValueChange={(value) => {
+              setDepartment(value)
+              setEmployeeId(employees.find((e) => e.group === value)?.id ?? '')
+            }}
+            options={EMPLOYEE_GROUPS.filter((g) => employees.some((e) => e.group === g.value)).map((g) => ({
+              value: g.value,
+              label: g.label,
+            }))}
+            placeholder="Chọn bộ phận"
+          />
+        </div>
+        <div className="space-y-1.5">
           <Label htmlFor="adjustment-employee">Nhân viên</Label>
           <OptionSelect
             id="adjustment-employee"
             ariaLabel="Nhân viên"
             value={employeeId}
             onValueChange={setEmployeeId}
-            options={employees.map((e) => ({ value: e.id, label: e.fullName }))}
+            options={departmentEmployees.map((e) => ({ value: e.id, label: e.fullName }))}
+            placeholder="Chọn nhân viên"
           />
         </div>
         <div className="space-y-1.5">
