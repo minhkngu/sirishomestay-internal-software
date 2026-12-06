@@ -20,8 +20,8 @@ import type { DB } from '@/db/client'
 import { can, facilityScope, type AccessContext, canView } from '@/domain/access'
 import { addDays, hourVN, todayVN } from '@/domain/dates'
 import { buildReminders, type Reminder, type Snapshot } from '../../domain/reminders'
-import { getSettings } from '@/modules/platform'
-import { getTomorrowUnnotifiedCount } from '@/modules/short-term'
+import { collectExtraReminders, getSettings } from '@/modules/platform'
+import { getTomorrowUnnotifiedCount, listCashFundOverview, listShortTermStays } from '@/modules/short-term'
 
 export type ExpiringVisa = {
   tenantId: string
@@ -334,6 +334,9 @@ export async function getDashboard(
   const housekeepingTomorrowUnnotified =
     hourVN() >= settings.housekeepingReminderHour ? await getTomorrowUnnotifiedCount(db, ctx, today) : 0
 
+  const cash = can(ctx, 'short_term_cash') ? await listCashFundOverview(db, ctx) : null
+  const stays = can(ctx, 'short_term_guests') ? await listShortTermStays(db, ctx, { status: 'checked_in' }) : []
+
   const snapshot: Snapshot = {
     invoices: invoiceRows,
     visas,
@@ -344,6 +347,33 @@ export async function getDashboard(
     photos,
     housekeepingTomorrowUnnotified,
     maintenance: await listDueMaintenance(db, ctx, { withinDays: 7, today }),
+    cashAdvances: (cash?.advances ?? [])
+      .filter((t) => t.reimbursedAt === null)
+      .map((t) => ({
+        id: t.id,
+        label: `${t.advancedByName ?? 'Nhân viên'} ứng${t.categoryName ? ` · ${t.categoryName}` : ''}`,
+        amount: t.amount,
+        occurredOn: t.occurredOn,
+        facilityId: t.facilityId,
+      })),
+    cashPending: (cash?.pendingBoxOrChange ?? []).map((t) => ({
+      id: t.id,
+      label: `${t.guestName ?? 'Thu tiền mặt'}${t.roomCode ? ` · phòng ${t.roomCode}` : ''}`,
+      boxAmount: t.fundStatus === 'in_box' ? t.amount : 0,
+      changeDue: t.changeReturnedAt === null ? t.changeDueAmount : 0,
+      facilityId: t.facilityId,
+      roomId: t.roomId,
+    })),
+    shortTermCheckouts: stays
+      .filter((s) => s.checkOutDate && s.checkOutDate <= today)
+      .map((s) => ({
+        stayId: s.id,
+        guestName: s.primaryGuestName,
+        roomCode: s.roomCode,
+        roomId: s.roomId,
+        facilityId: s.facilityId,
+        checkOutDate: s.checkOutDate!,
+      })),
     leases: can(ctx, 'contracts')
       ? activeLeases.map((x) => ({
           id: x.l.id,
@@ -375,6 +405,13 @@ export async function getDashboard(
       vacant: roomRows.length - roomRows.filter((r) => occupiedIds.has(r.id)).length - deposited,
       overdueDebt,
     },
-    reminders: buildReminders(snapshot, ctx, today, settings),
+    reminders: [
+      ...buildReminders(snapshot, ctx, today, settings),
+      ...(await collectExtraReminders(db, ctx, today)).map((r) => ({
+        ...r,
+        kind: r.kind as Reminder['kind'],
+        count: r.items.length,
+      })),
+    ],
   }
 }

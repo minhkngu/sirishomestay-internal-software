@@ -5,13 +5,19 @@ import { useMemo } from 'react'
 import {
   AlertTriangle,
   ArrowRight,
+  Banknote,
+  CalendarX,
+  Package,
+  Wallet,
   Clock,
   CreditCard,
   FileCheck,
   FilePlus,
   FileText,
   Gauge,
+  LogOut,
   Receipt,
+  Sparkles,
   UserCheck,
   Wrench,
 } from 'lucide-react'
@@ -51,6 +57,13 @@ const KIND_ICON: Record<string, React.ComponentType<{ className?: string }>> = {
   pending_deposits: CreditCard,
   photos_expiring: Clock,
   maintenance_due: Wrench,
+  cash_advances_pending: Banknote,
+  cash_box_pending: Banknote,
+  short_term_checkout: LogOut,
+  housekeeping_tomorrow: Sparkles,
+  purchase_waiting: Package,
+  payroll_not_finalized: Wallet,
+  attendance_missing: CalendarX,
 }
 
 const rank = { danger: 0, warning: 1, info: 2 } as const

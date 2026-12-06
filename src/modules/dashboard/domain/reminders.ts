@@ -15,6 +15,12 @@ export type ReminderKind =
   | 'photos_expiring'
   | 'housekeeping_tomorrow'
   | 'maintenance_due'
+  | 'cash_advances_pending'
+  | 'cash_box_pending'
+  | 'short_term_checkout'
+  | 'purchase_waiting'
+  | 'payroll_not_finalized'
+  | 'attendance_missing'
 /** `facilityId`, `roomId` để lọc theo toà, phòng ở trang Nhắc việc (không có phòng thì để trống). */
 export type ReminderItem = {
   label: string
@@ -78,6 +84,26 @@ export type Snapshot = {
     roomId?: string | null
     nextDueOn: string
     status: 'overdue' | 'soon'
+  }[]
+  /** Khoản nhân viên ứng tiền quỹ chưa hoàn. */
+  cashAdvances?: { id: string; label: string; amount: number; occurredOn: string; facilityId?: string | null }[]
+  /** Thu tiền mặt còn tiền trong hộp chưa nộp quỹ hoặc còn tiền thối chưa trả khách. */
+  cashPending?: {
+    id: string
+    label: string
+    boxAmount: number
+    changeDue: number
+    facilityId?: string | null
+    roomId?: string | null
+  }[]
+  /** Khách ngắn hạn đang ở mà ngày trả phòng đã tới hoặc đã qua. */
+  shortTermCheckouts?: {
+    stayId: string
+    guestName: string
+    roomCode: string | null
+    roomId: string | null
+    facilityId: string | null
+    checkOutDate: string
   }[]
 }
 export type ReminderSettings = { visaWarningDays: number; contractWarningDays: number }
@@ -269,6 +295,62 @@ export function buildReminders(s: Snapshot, ctx: AccessContext, today: string, s
         roomId: m.roomId ?? null,
       })),
   )
+  if (can(ctx, 'short_term_cash')) {
+    add(
+      'cash_advances_pending',
+      'Khoản ứng chờ hoàn',
+      '/short-term-cash',
+      (s.cashAdvances ?? [])
+        .sort((a, b) => a.occurredOn.localeCompare(b.occurredOn))
+        .map((a) => ({
+          label: a.label,
+          sub: `${a.amount.toLocaleString('vi-VN')} đ · ứng ${formatDateVN(a.occurredOn)}`,
+          href: '/short-term-cash',
+          severity: daysBetween(a.occurredOn, today) > 14 ? ('danger' as const) : ('warning' as const),
+          facilityId: a.facilityId ?? undefined,
+          roomId: null,
+        })),
+    )
+    add(
+      'cash_box_pending',
+      'Tiền hộp chưa nộp quỹ / chưa thối khách',
+      '/short-term-cash',
+      (s.cashPending ?? []).map((c) => ({
+        label: c.label,
+        sub: [
+          c.boxAmount > 0 ? `Trong hộp ${c.boxAmount.toLocaleString('vi-VN')} đ` : '',
+          c.changeDue > 0 ? `chưa thối khách ${c.changeDue.toLocaleString('vi-VN')} đ` : '',
+        ]
+          .filter(Boolean)
+          .join(' · '),
+        href: '/short-term-cash',
+        severity: c.changeDue > 0 ? ('danger' as const) : ('warning' as const),
+        facilityId: c.facilityId ?? undefined,
+        roomId: c.roomId ?? null,
+      })),
+    )
+  }
+  if (can(ctx, 'short_term_guests')) {
+    add(
+      'short_term_checkout',
+      'Khách ngắn hạn tới ngày trả phòng',
+      '/short-term-guests',
+      (s.shortTermCheckouts ?? [])
+        .filter((c) => !c.facilityId || ok('short_term_guests', c.facilityId))
+        .sort((a, b) => a.checkOutDate.localeCompare(b.checkOutDate))
+        .map((c) => ({
+          label: `${c.guestName}${c.roomCode ? ` · phòng ${c.roomCode}` : ''}`,
+          sub:
+            c.checkOutDate < today
+              ? `quá hạn ${-daysBetween(today, c.checkOutDate)} ngày (trả ${formatDateVN(c.checkOutDate)})`
+              : `trả phòng hôm nay ${formatDateVN(c.checkOutDate)}`,
+          href: `/short-term-guests/${c.stayId}`,
+          severity: c.checkOutDate < today ? ('danger' as const) : ('warning' as const),
+          facilityId: c.facilityId ?? undefined,
+          roomId: c.roomId,
+        })),
+    )
+  }
   if ((s.housekeepingTomorrowUnnotified ?? 0) > 0 && (can(ctx, 'housekeeping') || can(ctx, 'short_term_guests'))) {
     const cnt = s.housekeepingTomorrowUnnotified!
     out.push({

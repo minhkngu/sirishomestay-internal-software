@@ -82,3 +82,72 @@ describe('nhắc việc bảo trì định kỳ', () => {
     expect(r.some((x) => x.kind === 'maintenance_due')).toBe(false)
   })
 })
+
+describe('nhắc việc khách ngắn hạn và quỹ tiền mặt', () => {
+  const settings = { visaWarningDays: 30, contractWarningDays: 30 }
+  const snap: Snapshot = {
+    ...emptySnapshot,
+    housekeepingTomorrowUnnotified: 0,
+    cashAdvances: [
+      { id: 'a1', label: 'Lan ứng', amount: 500000, occurredOn: '2026-11-01' },
+      { id: 'a2', label: 'Hà ứng', amount: 200000, occurredOn: '2026-11-27' },
+    ],
+    cashPending: [
+      { id: 'c1', label: 'Khách A', boxAmount: 1000000, changeDue: 0 },
+      { id: 'c2', label: 'Khách B', boxAmount: 0, changeDue: 300000 },
+    ],
+    shortTermCheckouts: [
+      {
+        stayId: 's1',
+        guestName: 'Khách C',
+        roomCode: '101',
+        roomId: 'r1',
+        facilityId: 'f1',
+        checkOutDate: '2026-11-28',
+      },
+      {
+        stayId: 's2',
+        guestName: 'Khách D',
+        roomCode: '102',
+        roomId: 'r2',
+        facilityId: 'f1',
+        checkOutDate: '2026-11-25',
+      },
+    ],
+  }
+
+  it('khoản ứng chờ hoàn: quá 14 ngày là khẩn, còn lại là sắp tới', () => {
+    const r = buildReminders(snap, makeCtx(new Set(['short_term_cash'])), '2026-11-28', settings).find(
+      (x) => x.kind === 'cash_advances_pending',
+    )
+    expect(r?.count).toBe(2)
+    expect(r?.items[0].severity).toBe('danger')
+    expect(r?.items[1].severity).toBe('warning')
+  })
+
+  it('tiền hộp: còn tiền thối khách là khẩn', () => {
+    const r = buildReminders(snap, makeCtx(new Set(['short_term_cash'])), '2026-11-28', settings).find(
+      (x) => x.kind === 'cash_box_pending',
+    )
+    expect(r?.count).toBe(2)
+    expect(r?.items.find((i) => i.label === 'Khách B')?.severity).toBe('danger')
+    expect(r?.items.find((i) => i.label === 'Khách A')?.severity).toBe('warning')
+  })
+
+  it('khách tới ngày trả phòng: quá hạn là khẩn, hôm nay là sắp tới', () => {
+    const r = buildReminders(snap, makeCtx(new Set(['short_term_guests'])), '2026-11-28', settings).find(
+      (x) => x.kind === 'short_term_checkout',
+    )
+    expect(r?.count).toBe(2)
+    expect(r?.items[0].severity).toBe('danger')
+    expect(r?.items[1].severity).toBe('warning')
+    expect(r?.items[1].href).toBe('/short-term-guests/s1')
+  })
+
+  it('không có quyền thì không hiện các thẻ này', () => {
+    const r = buildReminders(snap, makeCtx(new Set(['tenants'])), '2026-11-28', settings)
+    expect(r.some((x) => ['cash_advances_pending', 'cash_box_pending', 'short_term_checkout'].includes(x.kind))).toBe(
+      false,
+    )
+  })
+})
