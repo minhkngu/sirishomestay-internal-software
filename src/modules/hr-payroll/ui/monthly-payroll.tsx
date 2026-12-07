@@ -1,13 +1,18 @@
 'use client'
-import { useState } from 'react'
-import { Eye, ImageDown } from 'lucide-react'
+import { useState, useTransition } from 'react'
+import { Eye, ImageDown, Send } from 'lucide-react'
+import { toast } from 'sonner'
 import { DepartmentHeading } from '@/components/department-heading'
 import { FormDialog } from '@/components/form-dialog'
 import { EmptyState } from '@/components/list/empty-state'
 import { useTableFilter } from '@/components/list/table-filter'
 import { SummaryStrip } from '@/components/list/summary-strip'
 import { RowEditButton } from '@/components/row-actions'
+import { useTelegramEnabledEvents } from '@/components/telegram/telegram-share-button'
 import { Button } from '@/components/ui/button'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
+import { notifyPayrollDisbursementAction } from '../actions'
 import { formatDateVN } from '@/domain/dates'
 import { EMPLOYEE_GROUPS } from '@/domain/hr-labels'
 import { formatVND } from '@/domain/money'
@@ -106,6 +111,10 @@ export function MonthlyPayroll({
   const [imagePreview, setImagePreview] = useState<EmployeePayroll | null>(null)
   const [adjustment, setAdjustment] = useState<{ kind?: AdjustmentKind; employeeId?: string } | null>(null)
   const [editing, setEditing] = useState<EditableAdjustment | null>(null)
+  const [notifyOpen, setNotifyOpen] = useState(false)
+  const [notifyNote, setNotifyNote] = useState('')
+  const [notifying, startNotify] = useTransition()
+  const { data: enabledEvents = [] } = useTelegramEnabledEvents()
 
   const groupOf = (id: string) => employees.find((e) => e.id === id)?.group
   const { filtered, controls, active } = useTableFilter(draft.employees, [
@@ -117,6 +126,7 @@ export function MonthlyPayroll({
     },
     { id: 'payable', label: 'Còn trả', type: 'number', value: (employee) => employee.payable },
   ])
+  const canNotifyPayroll = canEdit && filtered.length > 0 && enabledEvents.includes('payroll_disbursed')
   const rows = filtered.map((employee) => ({ employee, columns: toPayrollColumns(employee.lines) }))
   const filteredTotal = filtered.reduce((sum, employee) => sum + employee.payable, 0)
   const totals = toPayrollColumns(filtered.flatMap((employee) => employee.lines))
@@ -223,7 +233,79 @@ export function MonthlyPayroll({
           </ul>
         </div>
       )}
-      <div className="flex flex-wrap items-center gap-3">{controls}</div>
+      <div className="flex flex-wrap items-center gap-3">
+        {controls}
+        {canNotifyPayroll && (
+          <Button type="button" size="sm" variant="outline" className="ml-auto" onClick={() => setNotifyOpen(true)}>
+            <Send className="mr-1.5 size-3.5" />
+            Báo chi lương
+          </Button>
+        )}
+      </div>
+      <FormDialog
+        open={notifyOpen}
+        onOpenChange={setNotifyOpen}
+        title={`Báo chi lương tháng ${String(number).padStart(2, '0')}/${year}`}
+        description="Gửi tóm tắt bảng lương đang xem vào nhóm Telegram đã cấu hình."
+      >
+        <div className="space-y-4">
+          <div className="rounded-xl border border-border/70 bg-muted/30 p-3 text-sm space-y-1">
+            <p>
+              Nhân sự: <strong>{filtered.length}</strong> người
+            </p>
+            <p>
+              Tổng còn trả: <strong className="tabular-nums">{formatVND(filteredTotal)}</strong>
+            </p>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="payroll-notify-note">Ghi chú (tuỳ chọn)</Label>
+            <Textarea
+              id="payroll-notify-note"
+              rows={2}
+              placeholder="Ví dụ: Đã chuyển khoản lương đợt 1"
+              value={notifyNote}
+              onChange={(e) => setNotifyNote(e.target.value)}
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setNotifyOpen(false)}>
+              Huỷ
+            </Button>
+            <Button
+              type="button"
+              disabled={notifying}
+              onClick={() =>
+                startNotify(async () => {
+                  const res = await notifyPayrollDisbursementAction({
+                    month,
+                    employeeCount: filtered.length,
+                    totalPayable: filteredTotal,
+                    sections: sections.map((s) => ({
+                      label: s.label,
+                      count: s.members.length,
+                      payable: s.payable,
+                      members: s.members.map(({ employee }) => ({
+                        fullName: employee.fullName,
+                        payable: employee.payable,
+                      })),
+                    })),
+                    note: notifyNote.trim() || undefined,
+                  })
+                  if (!res.ok) {
+                    toast.error(res.error)
+                    return
+                  }
+                  toast.success(`Đã gửi báo chi lương tới ${res.data.sent} nhóm Telegram`)
+                  setNotifyOpen(false)
+                  setNotifyNote('')
+                })
+              }
+            >
+              Gửi vào nhóm Telegram
+            </Button>
+          </div>
+        </div>
+      </FormDialog>
       {rows.length === 0 ? (
         <EmptyState title={active ? 'Không có kết quả phù hợp bộ lọc' : 'Chưa có nhân viên để tính lương'} />
       ) : (

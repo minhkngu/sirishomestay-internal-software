@@ -4,6 +4,7 @@ import {} from '@/components/list/toolbar-style'
 import { useMemo, useState } from 'react'
 import { Search } from 'lucide-react'
 import { PopupLink } from '@/components/popup-link'
+import { TelegramShareButton } from '@/components/telegram/telegram-share-button'
 import { FacilityFilter } from '@/components/list/facility-filter'
 import { useTableFilter } from '@/components/list/table-filter'
 import { Pager } from '@/components/list/pager'
@@ -183,7 +184,80 @@ export function ContractList({
         <RoomFilter rooms={rooms} facilities={facilities} align="right" />
       </div>
 
-      <div className="overflow-x-auto rounded-2xl border border-border/80 bg-card">
+      <div className="space-y-2.5 md:hidden">
+        {shown.leases.map((l) => {
+          const { left } = termProgress(l.startDate, l.endDate, today)
+          return (
+            <div key={l.id} className="rounded-2xl border border-border/80 bg-card p-3.5 shadow-2xs space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <PopupLink className="text-sm font-semibold text-primary hover:underline" href={`/contracts/${l.id}`}>
+                  Phòng {l.roomCode} · {l.code}
+                </PopupLink>
+                <SignStateChip status={l.signStatus} />
+              </div>
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="truncate font-medium text-foreground">{l.tenantName}</span>
+                {facilities.length > 1 && names[l.facilityId] && (
+                  <span className="shrink-0 text-muted-foreground">{names[l.facilityId]}</span>
+                )}
+              </div>
+              <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                <span>
+                  {formatDateVN(l.startDate)} – {formatDateVN(l.endDate)}
+                </span>
+                <span className={l.status === 'active' && left <= 30 ? 'font-medium text-amber-700' : ''}>
+                  {termLabel(left, l.status !== 'active')}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2 border-t border-border/50 pt-2">
+                <span className="text-xs font-semibold tabular-nums text-foreground">{formatVND(l.monthlyRent)}</span>
+                <div className="flex items-center gap-1.5">
+                  <TelegramShareButton kind="lease" id={l.id} fallbackQuery={`hd ${l.code}`} />
+                  {renderActions({
+                    id: l.id,
+                    kind: 'lease',
+                    active: l.status === 'active',
+                    canDelete: deleteFacilityIds.includes(l.facilityId),
+                  })}
+                </div>
+              </div>
+            </div>
+          )
+        })}
+        {shown.deposits.map((c) => (
+          <div key={c.id} className="rounded-2xl border border-border/80 bg-card p-3.5 shadow-2xs space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <PopupLink className="text-sm font-semibold text-primary hover:underline" href={`/contracts/${c.id}`}>
+                Cọc {c.roomCode}
+              </PopupLink>
+              <SignStateChip status={c.signStatus} />
+            </div>
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="truncate font-medium text-foreground">{c.tenantName}</span>
+              {facilities.length > 1 && names[c.facilityId] && (
+                <span className="shrink-0 text-muted-foreground">{names[c.facilityId]}</span>
+              )}
+            </div>
+            <div className="text-[11px] text-muted-foreground">Vào ở {formatDateVN(c.expectedMoveIn)} (Giữ chỗ)</div>
+            <div className="flex items-center justify-between border-t border-border/50 pt-2">
+              <span className="text-xs font-semibold tabular-nums text-foreground">{formatVND(c.agreedRent)}</span>
+              {renderActions({
+                id: c.id,
+                kind: 'deposit',
+                active: false,
+                canDelete: deleteFacilityIds.includes(c.facilityId),
+              })}
+            </div>
+          </div>
+        ))}
+        {shown.leases.length + shown.deposits.length === 0 && (
+          <div className="rounded-2xl border border-border/80 bg-card p-8 text-center text-sm text-muted-foreground">
+            {query ? `Không có hợp đồng nào khớp “${query}”.` : 'Không có hợp đồng nào ở trạng thái này.'}
+          </div>
+        )}
+      </div>
+
+      <div className="hidden overflow-x-auto rounded-2xl border border-border/80 bg-card md:block">
         <table className="w-full text-[13px]">
           <caption className="sr-only">{`${pager.total} hợp đồng trong phạm vi đang chọn`}</caption>
           <thead>

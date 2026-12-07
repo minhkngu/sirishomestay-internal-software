@@ -1,9 +1,10 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { FormDialog, type FormDialogSize } from '@/components/form-dialog'
 import { RouteModalContext } from '@/components/route-modal-context'
+import { useTelegram } from '@/components/telegram/telegram-provider'
 
 /** Popup của route chặn (`@modal/(.)<mục>/new`): luôn mở; đóng thì quay về trang trước (giữ nguyên URL và bộ lọc). */
 export function RouteModal({
@@ -20,6 +21,8 @@ export function RouteModal({
   children: ReactNode
 }) {
   const router = useRouter()
+  const { registerModalOpen } = useTelegram()
+  useEffect(() => registerModalOpen(), [registerModalOpen])
   return (
     <FormDialog
       open

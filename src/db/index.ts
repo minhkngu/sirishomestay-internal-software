@@ -25,3 +25,4 @@ export * from './schema/purchasing'
 export * from './schema/maintenance'
 
 export * from './schema/hr'
+export * from './schema/telegram'

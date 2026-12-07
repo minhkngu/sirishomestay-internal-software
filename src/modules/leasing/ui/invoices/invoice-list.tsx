@@ -30,6 +30,7 @@ import {
 import { formatDateVN } from '@/domain/dates'
 import { matchesInvoiceView, matchesPeriod, type InvoiceView } from '@/domain/list-filters'
 import { formatVND } from '@/domain/money'
+import { openAppFile } from '@/lib/open-file'
 import { INVOICE_KIND_LABELS, INVOICE_STATUS_LABELS } from '../../domain/labels'
 import type { listInvoices } from '../../server/invoices/queries'
 
@@ -85,7 +86,7 @@ export function InvoiceList({
         format: 'png',
       })
       if (!r.ok) toast.error(r.error)
-      else window.location.assign(new URL(`/api/files/${r.data.fileId}`, window.location.origin))
+      else await openAppFile(r.data.fileId)
     })
   // Tổng dư nợ theo hợp đồng: các hoá đơn đã duyệt còn thiếu tiền (hoá đơn hoàn khách không tính)
   const debtByLease = useMemo(() => {

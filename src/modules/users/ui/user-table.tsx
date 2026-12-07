@@ -104,7 +104,7 @@ export function UserTable({
         <table className="w-full text-[13px]">
           <thead className="border-b border-border/70 text-left">
             <tr>
-              {['Người dùng', 'Vai trò', 'Cơ sở', 'Quyền', 'Trạng thái', ''].map((h) => (
+              {['Người dùng', 'Vai trò', 'Cơ sở', 'Quyền', 'Telegram', 'Trạng thái', ''].map((h) => (
                 <th key={h} className="px-3.5 py-2.5 text-[13px] font-medium text-muted-foreground">
                   {h}
                 </th>
@@ -132,6 +132,9 @@ export function UserTable({
                   {u.isAdmin ? 'Tất cả' : u.facilityNames.join(', ') || '—'}
                 </td>
                 <td className="px-3.5 py-2.5 tabular-nums">{u.isAdmin ? 'Tất cả' : u.permissions.length}</td>
+                <td className="px-3.5 py-2.5 text-xs text-muted-foreground">
+                  {u.telegramUserId ? (u.telegramUsername ? `@${u.telegramUsername}` : `ID: ${u.telegramUserId}`) : '—'}
+                </td>
                 <td className="px-3.5 py-2.5">
                   <span className="inline-flex items-center gap-1.5">
                     <span

@@ -1,5 +1,6 @@
 'use client'
 
+import { usePathname, useSearchParams } from 'next/navigation'
 import { useState, useSyncExternalStore } from 'react'
 import { BankAccountFields, emptyBankAccount } from '@/components/bank-account/bank-account-fields'
 import { Button } from '@/components/ui/button'
@@ -15,7 +16,8 @@ import type { CashCategoryRow } from '@/modules/short-term'
 import { CashCategorySettings } from '@/modules/short-term/ui'
 import { Msg, useRun } from '@/components/use-run'
 import { updateSettingsAction } from '@/modules/platform/actions'
-import type { Settings } from '@/modules/platform'
+import type { Settings, TelegramGroupRow, TelegramNotificationRuleRow } from '@/modules/platform'
+import { TelegramNotificationsSettings } from '@/modules/platform/ui'
 import type { Holiday } from '@/modules/hr-attendance'
 import { HrSettings } from './hr-settings'
 import { ShiftTemplateSettings, type ShiftTemplateSetting } from '@/modules/hr-schedule/ui'
@@ -55,6 +57,9 @@ type Props = {
   }[]
   canEditHrSettings: boolean
   shiftTemplates: ShiftTemplateSetting[]
+  telegramGroups: TelegramGroupRow[]
+  telegramRules: TelegramNotificationRuleRow[]
+  telegramBotUsername: string | null
 }
 
 function GeneralTab({ s }: { s: Settings }) {
@@ -67,7 +72,6 @@ function GeneralTab({ s }: { s: Settings }) {
   const [invoiceDay, setInvoiceDay] = useState(String(s.dueRule.kind === 'day_of_invoice_month' ? s.dueRule.day : 5))
   const [after, setAfter] = useState(String(s.dueRule.kind === 'days_after_approval' ? s.dueRule.days : 5))
   const [retention, setRetention] = useState(String(s.photoRetentionDays))
-  const [hkHour, setHkHour] = useState(String(s.housekeepingReminderHour))
   return (
     <div className="max-w-md space-y-4">
       <div className="space-y-1">
@@ -154,10 +158,6 @@ function GeneralTab({ s }: { s: Settings }) {
         <Label htmlFor="retention">Giữ ảnh bàn giao sau thanh lý (ngày)</Label>
         <Input id="retention" inputMode="numeric" value={retention} onChange={(e) => setRetention(e.target.value)} />
       </div>
-      <div className="space-y-1">
-        <Label htmlFor="hk-hour">Giờ nhắc Lịch dọn ngày mai (0–23 giờ VN)</Label>
-        <Input id="hk-hour" inputMode="numeric" value={hkHour} onChange={(e) => setHkHour(e.target.value)} />
-      </div>
       <Msg error={error} ok={ok} />
       <Button
         disabled={pending}
@@ -168,7 +168,6 @@ function GeneralTab({ s }: { s: Settings }) {
               contractWarningDays: Number(contract),
               proration,
               photoRetentionDays: Number(retention),
-              housekeepingReminderHour: Number(hkHour),
               dueRule:
                 ruleKind === 'day_of_invoice_month'
                   ? { kind: 'day_of_invoice_month', day: Number(invoiceDay) }
@@ -228,13 +227,46 @@ export function SettingsTabs({
   violationRules,
   canEditHrSettings,
   shiftTemplates,
+  telegramGroups,
+  telegramRules,
+  telegramBotUsername,
 }: Props) {
   const wide = useWideScreen()
   const tab = cn(
     wide && 'h-9 flex-none justify-start px-3 text-sm data-active:border-transparent data-active:bg-primary/10',
   )
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
+  const validTabs = new Set([
+    'general',
+    'fees',
+    'meter-types',
+    'amenities',
+    'asset-categories',
+    ...(cashCategories ? ['short-term-cash'] : []),
+    'bank',
+    'hr',
+    'telegram',
+  ])
+  const tabParam = searchParams.get('tab')
+  const [activeTab, setActiveTab] = useState(tabParam && validTabs.has(tabParam) ? tabParam : 'general')
+
+  const handleTabChange = (nextTab: string) => {
+    setActiveTab(nextTab)
+    const params = new URLSearchParams(window.location.search)
+    if (nextTab === 'general') params.delete('tab')
+    else params.set('tab', nextTab)
+    const qs = params.toString()
+    window.history.replaceState(null, '', qs ? `${pathname}?${qs}` : pathname)
+  }
+
   return (
-    <Tabs defaultValue="general" orientation={wide ? 'vertical' : 'horizontal'} className={cn(wide && 'gap-8')}>
+    <Tabs
+      value={activeTab}
+      onValueChange={handleTabChange}
+      orientation={wide ? 'vertical' : 'horizontal'}
+      className={cn(wide && 'gap-8')}
+    >
       <div className={cn('max-w-full overflow-x-auto', wide && 'w-52 shrink-0 self-start overflow-visible')}>
         <TabsList className={cn(wide && 'w-full items-stretch gap-0.5 border-0 bg-transparent p-0')}>
           <TabsTrigger value="general" className={tab}>
@@ -263,9 +295,20 @@ export function SettingsTabs({
           <TabsTrigger value="hr" className={tab}>
             Nhân sự
           </TabsTrigger>
+          <TabsTrigger value="telegram" className={tab}>
+            Thông báo Telegram
+          </TabsTrigger>
         </TabsList>
       </div>
       <div className="min-w-0 flex-1">
+        <TabsContent value="telegram">
+          <TelegramNotificationsSettings
+            groups={telegramGroups}
+            rules={telegramRules}
+            facilities={facilities}
+            botUsername={telegramBotUsername}
+          />
+        </TabsContent>
         <TabsContent value="hr">
           <div className="space-y-4">
             <ShiftTemplateSettings templates={shiftTemplates} canEdit={canEditHrSettings} />

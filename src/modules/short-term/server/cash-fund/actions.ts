@@ -2,10 +2,15 @@
 
 import '@/modules/registrations'
 
+import { eq } from 'drizzle-orm'
 import { revalidatePath } from 'next/cache'
+import { facilities, rooms, shortTermCashCategories, shortTermCashTransactions } from '@/db'
 import { db } from '@/db/client'
 import { toActionResult } from '@/lib/action-result'
-import { getAccessContext } from '@/modules/platform'
+import { formatShortTermCashAlertMessage } from '@/lib/telegram/notifications'
+import { runAfterSafe } from '@/lib/telegram/run-after'
+import { dispatchTelegramEvent, getAccessContext } from '@/modules/platform'
+import { fundDeltaForTransaction } from '../../domain/cash-fund'
 import {
   applyGuestCredit,
   createGuestCredit,
@@ -26,6 +31,47 @@ import {
   updateCashCategory,
   updateCashTransaction,
 } from './service'
+
+async function loadShortTermCashAlertContext(tx: {
+  facilityId: string | null
+  roomId: string | null
+  categoryId: string | null
+}) {
+  const [facilityRow, roomRow, categoryRow, allTxs] = await Promise.all([
+    tx.facilityId
+      ? db.select({ name: facilities.name }).from(facilities).where(eq(facilities.id, tx.facilityId)).limit(1)
+      : Promise.resolve([]),
+    tx.roomId
+      ? db.select({ code: rooms.code }).from(rooms).where(eq(rooms.id, tx.roomId)).limit(1)
+      : Promise.resolve([]),
+    tx.categoryId
+      ? db
+          .select({ name: shortTermCashCategories.name })
+          .from(shortTermCashCategories)
+          .where(eq(shortTermCashCategories.id, tx.categoryId))
+          .limit(1)
+      : Promise.resolve([]),
+    db
+      .select({
+        kind: shortTermCashTransactions.kind,
+        amount: shortTermCashTransactions.amount,
+        reimbursedAt: shortTermCashTransactions.reimbursedAt,
+        reimbursementMethod: shortTermCashTransactions.reimbursementMethod,
+        fundStatus: shortTermCashTransactions.fundStatus,
+        changeDueAmount: shortTermCashTransactions.changeDueAmount,
+        changeReturnedAt: shortTermCashTransactions.changeReturnedAt,
+        changeReturnMethod: shortTermCashTransactions.changeReturnMethod,
+      })
+      .from(shortTermCashTransactions),
+  ])
+  const currentBalance = allTxs.reduce((sum, row) => sum + fundDeltaForTransaction(row), 0)
+  return {
+    facilityName: facilityRow[0]?.name ?? null,
+    roomCode: roomRow[0]?.code ?? null,
+    categoryName: categoryRow[0]?.name ?? null,
+    currentBalance,
+  }
+}
 
 export async function createCashCategoryAction(input: unknown) {
   const ctx = await getAccessContext()
@@ -52,6 +98,26 @@ export async function createCashTransactionAction(input: unknown) {
   return toActionResult(async () => {
     const res = await createCashTransaction(db, ctx, input)
     revalidatePath('/short-term-cash')
+    runAfterSafe(async () => {
+      const alertCtx = await loadShortTermCashAlertContext(res)
+      const msg = formatShortTermCashAlertMessage({
+        direction: res.kind,
+        facilityName: alertCtx.facilityName,
+        roomCode: alertCtx.roomCode,
+        categoryName: alertCtx.categoryName,
+        amount: res.amount,
+        currentBalance: alertCtx.currentBalance,
+        occurredOn: res.occurredOn,
+        actorName: ctx.fullName || ctx.email,
+        note: res.note,
+      })
+      await dispatchTelegramEvent(db, {
+        eventType: 'short_term_cash',
+        facilityId: res.facilityId,
+        text: msg.text,
+        variables: msg.variables,
+      })
+    })
     return res
   })
 }
@@ -105,6 +171,26 @@ export async function collectBoxCashAction(id: string, input: unknown) {
   return toActionResult(async () => {
     const res = await collectBoxCash(db, ctx, id, input)
     revalidatePath('/short-term-cash')
+    runAfterSafe(async () => {
+      const alertCtx = await loadShortTermCashAlertContext(res)
+      const msg = formatShortTermCashAlertMessage({
+        kindLabel: 'Thu hộp tiền mặt',
+        facilityName: alertCtx.facilityName,
+        roomCode: alertCtx.roomCode,
+        categoryName: alertCtx.categoryName,
+        amount: res.amount,
+        currentBalance: alertCtx.currentBalance,
+        occurredOn: res.collectedOn ?? (res.collectedAt ? new Date(res.collectedAt).toISOString().slice(0, 10) : null),
+        actorName: ctx.fullName || ctx.email,
+        note: res.note,
+      })
+      await dispatchTelegramEvent(db, {
+        eventType: 'short_term_cash',
+        facilityId: res.facilityId,
+        text: msg.text,
+        variables: msg.variables,
+      })
+    })
     return res
   })
 }

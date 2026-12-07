@@ -23,6 +23,9 @@ export const publicEnv = {
 
 export type ServerEnv = {
   supabaseServiceRoleKey?: string
+  telegramBotToken?: string
+  telegramBotUsername?: string
+  telegramWebhookSecret?: string
   storageDriver: 'supabase' | 'r2' | 'memory'
   r2?: { accountId: string; accessKeyId: string; secretAccessKey: string; bucket: string }
   demoPassword?: string
@@ -35,6 +38,9 @@ const serverSchema = z.object({
   STORAGE_DRIVER: z.preprocess(blank, z.enum(['supabase', 'r2', 'memory']).default('supabase')),
   NEXT_PUBLIC_SUPABASE_URL: optional,
   SUPABASE_SERVICE_ROLE_KEY: optional,
+  TELEGRAM_BOT_TOKEN: optional,
+  TELEGRAM_BOT_USERNAME: optional,
+  TELEGRAM_WEBHOOK_SECRET: optional,
   DEMO_PASSWORD: optional,
   R2_ACCOUNT_ID: optional,
   R2_ACCESS_KEY_ID: optional,
@@ -61,6 +67,14 @@ export function getServerEnv(): ServerEnv {
   } else {
     storageDriver = 'supabase'
   }
-  cached = { supabaseServiceRoleKey: e.SUPABASE_SERVICE_ROLE_KEY, storageDriver, r2, demoPassword: e.DEMO_PASSWORD }
+  cached = {
+    supabaseServiceRoleKey: e.SUPABASE_SERVICE_ROLE_KEY,
+    telegramBotToken: e.TELEGRAM_BOT_TOKEN,
+    telegramBotUsername: e.TELEGRAM_BOT_USERNAME,
+    telegramWebhookSecret: e.TELEGRAM_WEBHOOK_SECRET,
+    storageDriver,
+    r2,
+    demoPassword: e.DEMO_PASSWORD,
+  }
   return cached
 }

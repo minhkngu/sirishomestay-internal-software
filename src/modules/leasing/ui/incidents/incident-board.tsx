@@ -5,7 +5,7 @@ import { IncidentContacts } from './incident-contacts'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { Link2 } from 'lucide-react'
-
+import { TelegramShareButton } from '@/components/telegram/telegram-share-button'
 import { IconTipGroup } from '@/components/ui/tooltip'
 import { INCIDENT_PRIORITY_LABELS, INCIDENT_STATUS_LABELS } from '@/domain/incident-labels'
 import { cn } from '@/lib/utils'
@@ -166,11 +166,14 @@ export function IncidentBoard({
                               </span>
                               {i.related.length > 0 && <RelatedBadge items={i.related} onOpen={onOpen} />}
                             </div>
-                            {next && (
-                              <RowPrimaryButton disabled={pending} onClick={() => advance(i.id, next[0])}>
-                                {next[1]}
-                              </RowPrimaryButton>
-                            )}
+                            <div className="flex items-center gap-1.5">
+                              <TelegramShareButton kind="incident" id={i.id} fallbackQuery={`sc ${i.title}`} />
+                              {next && (
+                                <RowPrimaryButton disabled={pending} onClick={() => advance(i.id, next[0])}>
+                                  {next[1]}
+                                </RowPrimaryButton>
+                              )}
+                            </div>
                           </div>
                         </>
                       )}

@@ -8,7 +8,7 @@ import { Label } from '@/components/ui/label'
 import { Lock, Mail } from 'lucide-react'
 import { login } from './actions'
 
-export function LoginForm() {
+export function LoginForm({ telegramInitData }: { telegramInitData?: string }) {
   const [state, action, pending] = useActionState(login, null)
   return (
     <Card className="border-border/80">
@@ -17,6 +17,7 @@ export function LoginForm() {
       </CardHeader>
       <CardContent>
         <form action={action} className="space-y-4">
+          <input type="hidden" name="telegramInitData" value={telegramInitData ?? ''} />
           <div className="space-y-1.5">
             <Label htmlFor="email" className="text-xs font-medium text-foreground/80">
               Email

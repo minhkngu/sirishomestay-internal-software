@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { FileUpload } from '@/modules/platform/ui'
 import { formatDateVN } from '@/domain/dates'
+import { openAppFile } from '@/lib/open-file'
 import { exportAddendumAction, setAddendumSignStatusAction } from '../../server/addenda/actions'
 import { previewContractRestoreAction, restoreContractAction } from '../../server/contracts/actions'
 import { SignChip } from '@/components/contract-ui'
@@ -127,7 +128,7 @@ export function AddendaList({
                       const r = await exportAddendumAction(a.id)
                       if (!r.ok) toast.error(r.error)
                       else {
-                        window.location.assign(new URL(`/api/files/${r.data.fileId}`, window.location.origin))
+                        await openAppFile(r.data.fileId)
                         router.refresh()
                       }
                     })

@@ -248,6 +248,25 @@ export async function retryPendingFileDeletions(db: DB, ctx: AccessContext, stor
   return { examined: pending.length, failures }
 }
 
+/** URL ký có hạn 5 phút kèm tên tệp gốc (không bao giờ trả URL công khai cố định). */
+export async function getDownloadInfo(
+  db: DB,
+  ctx: AccessContext,
+  storage: StorageAdapter,
+  fileId: string,
+  thumb: boolean,
+  inline = false,
+): Promise<{ url: string; fileName: string; contentType: string }> {
+  const { row: f } = await loadFile(db, ctx, fileId, true)
+  if (!f.confirmedAt) throw new NotFoundError()
+  const url = await storage.createDownloadUrl(
+    thumb && f.thumbKey ? f.thumbKey : f.storageKey,
+    300,
+    f.ownerType === 'export' && !thumb && !(inline && f.contentType === 'application/pdf') ? f.name : undefined,
+  )
+  return { url, fileName: f.name || f.id, contentType: f.contentType }
+}
+
 /** URL ký có hạn 5 phút (không bao giờ trả URL công khai cố định). */
 export async function getDownloadUrl(
   db: DB,
@@ -257,13 +276,8 @@ export async function getDownloadUrl(
   thumb: boolean,
   inline = false,
 ): Promise<string> {
-  const { row: f } = await loadFile(db, ctx, fileId, true)
-  if (!f.confirmedAt) throw new NotFoundError()
-  return storage.createDownloadUrl(
-    thumb && f.thumbKey ? f.thumbKey : f.storageKey,
-    300,
-    f.ownerType === 'export' && !thumb && !(inline && f.contentType === 'application/pdf') ? f.name : undefined,
-  )
+  const info = await getDownloadInfo(db, ctx, storage, fileId, thumb, inline)
+  return info.url
 }
 
 /** Số tệp hợp đồng chờ dọn: chờ xoá (cần quyền xoá hợp đồng) và chờ khôi phục, lọc theo cơ sở của người xem. */

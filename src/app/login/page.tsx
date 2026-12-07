@@ -1,3 +1,4 @@
+import { Suspense } from 'react'
 import { db } from '@/db/client'
 import { publicEnv } from '@/lib/env'
 import { listDemoAccounts } from '@/modules/users'
@@ -5,6 +6,7 @@ import { PERMISSION_LABELS } from '@/domain/access'
 import { Building2 } from 'lucide-react'
 import { LoginForm } from './login-form'
 import { DemoQuickLogin } from './demo-quick-login'
+import { TelegramAutoLogin } from './telegram-auto-login'
 
 export const dynamic = 'force-dynamic'
 
@@ -23,7 +25,9 @@ export default async function LoginPage() {
           <p className="mt-1 text-sm text-muted-foreground">Đăng nhập để quản lý các toà nhà và công việc hằng ngày.</p>
         </div>
 
-        <LoginForm />
+        <Suspense fallback={<LoginForm />}>
+          <TelegramAutoLogin />
+        </Suspense>
 
         {demo && accounts.length > 0 && (
           <DemoQuickLogin

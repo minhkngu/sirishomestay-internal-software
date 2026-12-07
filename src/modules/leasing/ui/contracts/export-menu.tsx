@@ -4,6 +4,7 @@ import { useState, useTransition, type ReactNode } from 'react'
 import { FileDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { openAppFile } from '@/lib/open-file'
 import { exportContractAction } from '../../server/contracts/actions'
 
 export type TemplateOption = { id: string; name: string; isDefault: boolean }
@@ -55,7 +56,7 @@ export function ExportMenu({
         return
       }
       setMsg(r.data.warnings.length ? `Chỗ điền thiếu dữ liệu: ${r.data.warnings.join(', ')}` : 'Đã xuất')
-      window.location.assign(new URL(`/api/files/${r.data.fileId}`, window.location.origin))
+      await openAppFile(r.data.fileId)
     })
 
   if (compact)

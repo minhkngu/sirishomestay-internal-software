@@ -40,7 +40,11 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="vi" className={`${beVietnam.variable} ${beVietnam.className} h-full antialiased`}>
-      <body className={`${beVietnam.className} min-h-full flex flex-col font-sans`}>
+      <head>
+        {/* eslint-disable-next-line @next/next/no-sync-scripts -- Telegram WebApp SDK cần chạy trước khi React hydrate để đọc initData ngay */}
+        <script src="https://telegram.org/js/telegram-web-app.js" />
+      </head>
+      <body className={`${beVietnam.className} min-h-full flex flex-col font-sans pb-[var(--tg-safe-bottom,0px)]`}>
         <Providers>{children}</Providers>
       </body>
     </html>
