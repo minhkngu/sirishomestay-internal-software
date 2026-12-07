@@ -3,7 +3,14 @@ import { can } from '@/domain/access'
 import { listHolidays } from '@/modules/hr-attendance'
 import { listViolationRules } from '@/modules/hr-payroll'
 import { listShiftTemplatesForSettings } from '@/modules/hr-schedule'
-import { RequirePermission, getAccessContext, getSettings } from '@/modules/platform'
+import {
+  RequirePermission,
+  getAccessContext,
+  getSettings,
+  getTelegramBotUsername,
+  listNotificationRules,
+  listTelegramGroups,
+} from '@/modules/platform'
 import {
   listFacilities,
   listAmenities,
@@ -41,6 +48,8 @@ async function Settings({ ctx }: { ctx: Awaited<ReturnType<typeof getAccessConte
     holidays,
     violationRules,
     shiftTemplates,
+    telegramGroups,
+    telegramRules,
   ] = await Promise.all([
     getSettings(db),
     listFacilities(db, ctx),
@@ -55,6 +64,8 @@ async function Settings({ ctx }: { ctx: Awaited<ReturnType<typeof getAccessConte
     listHolidays(db, ctx),
     listViolationRules(db, ctx),
     listShiftTemplatesForSettings(db, ctx),
+    listTelegramGroups(db, ctx),
+    listNotificationRules(db, ctx),
   ])
   return (
     <div className="space-y-4">
@@ -87,6 +98,9 @@ async function Settings({ ctx }: { ctx: Awaited<ReturnType<typeof getAccessConte
           active,
         }))}
         canEditHrSettings={can(ctx, 'settings')}
+        telegramGroups={telegramGroups}
+        telegramRules={telegramRules}
+        telegramBotUsername={getTelegramBotUsername()}
       />
     </div>
   )

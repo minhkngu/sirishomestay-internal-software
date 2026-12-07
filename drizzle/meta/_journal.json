@@ -512,6 +512,34 @@
       "when": 1796443020047,
       "tag": "0072_fearless_shotgun",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1796552787989,
+      "tag": "0073_neat_william_stryker",
+      "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1796580917770,
+      "tag": "0074_shocking_dexter_bennett",
+      "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1796621843685,
+      "tag": "0075_naive_dagger",
+      "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1796623914984,
+      "tag": "0076_warm_namora",
+      "breakpoints": true
     }
   ]
 }

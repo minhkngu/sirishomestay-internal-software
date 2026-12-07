@@ -5,11 +5,16 @@ import '@/modules/registrations'
 import { revalidatePath } from 'next/cache'
 import { db } from '@/db/client'
 import { toActionResult } from '@/lib/action-result'
-import { getAccessContext } from '@/modules/platform'
+import { formatIncidentAlertMessage } from '@/lib/telegram/notifications'
+import { runAfterSafe } from '@/lib/telegram/run-after'
+import { listFacilities, roomCodesByIds } from '@/modules/facilities'
+import { dispatchTelegramEvent, getAccessContext, getTelegramBotUsername } from '@/modules/platform'
+import { userNamesByIds } from '@/modules/users'
 import {
   acceptIncident,
   createIncident,
   deleteIncident,
+  getIncident,
   getIncidentEditOptions,
   getIncidentHandlerOptions,
   getIncidentPeek,
@@ -25,11 +30,47 @@ const refresh = () => {
   revalidatePath('/rooms', 'layout')
   revalidatePath('/contracts', 'layout')
 }
+
+async function notifyIncident(
+  mode: 'created' | 'updated',
+  id: string,
+  ctx: Awaited<ReturnType<typeof getAccessContext>>,
+) {
+  const inc = await getIncident(db, ctx, id)
+  const [facilities, roomCodes, assignees] = await Promise.all([
+    listFacilities(db, ctx),
+    inc.roomId ? roomCodesByIds(db, ctx, [inc.roomId]) : Promise.resolve(new Map<string, string>()),
+    inc.assigneeId ? userNamesByIds(db, ctx, [inc.assigneeId]) : Promise.resolve(new Map<string, string>()),
+  ])
+  const facilityName = facilities.find((f) => f.id === inc.facilityId)?.name ?? null
+  const msg = formatIncidentAlertMessage({
+    mode,
+    id: inc.id,
+    title: inc.title,
+    status: inc.status,
+    priority: inc.priority,
+    facilityName,
+    roomCode: inc.roomId ? (roomCodes.get(inc.roomId) ?? null) : null,
+    assigneeName: inc.assigneeId ? (assignees.get(inc.assigneeId) ?? null) : null,
+    actorName: ctx.fullName || ctx.email,
+    description: inc.description,
+    botUsername: getTelegramBotUsername(),
+  })
+  await dispatchTelegramEvent(db, {
+    eventType: mode === 'created' ? 'incident_created' : 'incident_updated',
+    facilityId: inc.facilityId,
+    text: msg.text,
+    variables: msg.variables,
+    replyMarkup: msg.replyMarkup,
+  })
+}
+
 export async function createIncidentAction(input: unknown) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
     const r = await createIncident(db, ctx, input)
     refresh()
+    runAfterSafe(() => notifyIncident('created', r.id, ctx))
     return { id: r.id }
   })
 }
@@ -46,6 +87,7 @@ export async function setIncidentStatusAction(id: string, status: IncidentStatus
   return toActionResult(async () => {
     await setIncidentStatus(db, ctx, id, status)
     refresh()
+    runAfterSafe(() => notifyIncident('updated', id, ctx))
     return {}
   })
 }
@@ -97,6 +139,7 @@ export async function acceptIncidentAction(id: string, input: unknown) {
   return toActionResult(async () => {
     await acceptIncident(db, ctx, id, input)
     refresh()
+    runAfterSafe(() => notifyIncident('updated', id, ctx))
     return {}
   })
 }

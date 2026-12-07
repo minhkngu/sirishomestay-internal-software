@@ -2,16 +2,19 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { NAV_SECTION_LABELS, NAV_SECTION_ORDER, type NavItem } from './nav'
 
 export function Sidebar({
   items,
   onNavigate,
+  footer,
   className,
 }: {
   items: NavItem[]
   onNavigate?: () => void
+  footer?: ReactNode
   className?: string
 }) {
   const pathname = usePathname()
@@ -27,8 +30,8 @@ export function Sidebar({
   })).filter((g) => g.items.length > 0)
 
   return (
-    <div className={cn('flex h-full flex-col justify-between p-3', className)}>
-      <nav aria-label="Menu chính" className="flex flex-col gap-1 overflow-y-auto">
+    <div className={cn('flex h-full flex-col justify-between overflow-hidden p-3', className)}>
+      <nav aria-label="Menu chính" className="flex flex-1 flex-col gap-1 overflow-y-auto pr-1">
         {grouped.map((group) => (
           <div key={group.section} className="flex flex-col gap-0.5">
             {group.label && (
@@ -67,9 +70,12 @@ export function Sidebar({
         ))}
       </nav>
 
-      <div className="mt-auto border-t border-border/60 px-2 pt-4 text-xs text-muted-foreground">
-        <p className="font-medium text-foreground">Siris Residences</p>
-        <p className="text-xs text-muted-foreground">Quản trị căn hộ dịch vụ</p>
+      <div className="mt-auto shrink-0 space-y-2 border-t border-border/60 px-2 pt-3 text-xs text-muted-foreground">
+        {footer}
+        <div>
+          <p className="font-medium text-foreground">Siris Residences</p>
+          <p className="text-xs text-muted-foreground">Quản trị căn hộ dịch vụ</p>
+        </div>
       </div>
     </div>
   )

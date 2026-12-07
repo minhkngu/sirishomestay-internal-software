@@ -12,4 +12,9 @@ export {
   updateBonusAction,
   recordSalaryAdvanceAction,
 } from './server/adjustments/actions'
-export { finalizePayrollAction, reopenPayrollAction, saveDisbursementAction } from './server/payroll/actions'
+export {
+  finalizePayrollAction,
+  notifyPayrollDisbursementAction,
+  reopenPayrollAction,
+  saveDisbursementAction,
+} from './server/payroll/actions'

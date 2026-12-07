@@ -1,0 +1,879 @@
+'use client'
+
+import { useQueryClient } from '@tanstack/react-query'
+import { useRouter } from 'next/navigation'
+import { useMemo, useState, useTransition } from 'react'
+import { toast } from 'sonner'
+import { Bell, Clock, FileEdit, MousePointerClick, Plus, RotateCcw, Send, Zap } from 'lucide-react'
+import { ConfirmDialog } from '@/components/confirm-dialog'
+import { FormDialog } from '@/components/form-dialog'
+import { RowActions, RowDeleteButton, RowEditButton, RowMoreMenu } from '@/components/row-actions'
+import { TimeField } from '@/components/time-field'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Textarea } from '@/components/ui/textarea'
+import { VN_TIME_ZONE } from '@/domain/dates'
+import {
+  TELEGRAM_EVENT_META,
+  TELEGRAM_NOTIFICATION_EVENTS,
+  isScheduledEventType,
+  renderSamplePreview,
+  type TelegramNotificationEventType,
+} from '@/lib/telegram/notifications'
+import {
+  deleteTelegramGroupAction,
+  deleteTelegramRuleAction,
+  saveTelegramGroupAction,
+  saveTelegramRuleAction,
+  testTelegramGroupAction,
+  toggleTelegramRuleAction,
+} from '../actions'
+import type { TelegramGroupRow, TelegramNotificationRuleRow } from '../index'
+
+type Fac = { id: string; name: string }
+
+type Props = {
+  groups: TelegramGroupRow[]
+  rules: TelegramNotificationRuleRow[]
+  facilities: Fac[]
+  botUsername?: string | null
+}
+
+function formatSentTime(value: Date | string | null | undefined): string {
+  if (!value) return 'Chưa gửi lần nào'
+  const d = value instanceof Date ? value : new Date(value)
+  if (Number.isNaN(d.getTime())) return 'Chưa rõ'
+  return d.toLocaleString('vi-VN', {
+    timeZone: VN_TIME_ZONE,
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
+function ToggleSwitch({
+  checked,
+  disabled,
+  label,
+  onChange,
+}: {
+  checked: boolean
+  disabled?: boolean
+  label: string
+  onChange: () => void
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      title={checked ? 'Đang bật — bấm để tắt' : 'Đang tắt — bấm để bật'}
+      disabled={disabled}
+      onClick={onChange}
+      className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+        checked ? 'bg-primary' : 'bg-muted-foreground/30'
+      }`}
+    >
+      <span
+        className={`inline-block size-4 rounded-full bg-white shadow-xs transition-transform ${
+          checked ? 'translate-x-4' : 'translate-x-0.5'
+        }`}
+      />
+    </button>
+  )
+}
+
+export function TelegramNotificationsSettings({ groups, rules, facilities, botUsername }: Props) {
+  const router = useRouter()
+  const queryClient = useQueryClient()
+  const [pending, start] = useTransition()
+  const [runningRuleId, setRunningRuleId] = useState<string | null>(null)
+  const refreshRules = () => {
+    void queryClient.invalidateQueries({ queryKey: ['telegram-enabled-events'] })
+    router.refresh()
+  }
+
+  // Group modal state
+  const [groupModalOpen, setGroupModalOpen] = useState(false)
+  const [editingGroup, setEditingGroup] = useState<TelegramGroupRow | null>(null)
+  const [groupTitle, setGroupTitle] = useState('')
+  const [groupChatId, setGroupChatId] = useState('')
+  const [groupThreadId, setGroupThreadId] = useState('')
+  const [deletingGroup, setDeletingGroup] = useState<TelegramGroupRow | null>(null)
+
+  // Rule modal state
+  const [ruleModalOpen, setRuleModalOpen] = useState(false)
+  const [editingRule, setEditingRule] = useState<TelegramNotificationRuleRow | null>(null)
+  const [ruleName, setRuleName] = useState('')
+  const [ruleEventType, setRuleEventType] = useState<TelegramNotificationEventType>('incident_created')
+  const [ruleGroupId, setRuleGroupId] = useState('')
+  const [ruleScheduleTime, setRuleScheduleTime] = useState('07:30')
+  const [ruleFacilityIds, setRuleFacilityIds] = useState<string[]>([])
+  const [deletingRule, setDeletingRule] = useState<TelegramNotificationRuleRow | null>(null)
+
+  // Template modal state
+  const [tplTarget, setTplTarget] = useState<{
+    eventType: TelegramNotificationEventType
+    rule?: TelegramNotificationRuleRow
+    groupId: string
+    title: string
+  } | null>(null)
+  const [tplText, setTplText] = useState('')
+
+  const facilityMap = new Map(facilities.map((f) => [f.id, f.name]))
+  const formatGroupLabel = (g: TelegramGroupRow) =>
+    g.messageThreadId ? `${g.title} (Topic #${g.messageThreadId})` : g.title
+  const groupLabelMap = useMemo(() => new Map(groups.map((g) => [g.id, formatGroupLabel(g)])), [groups])
+
+  function openNewGroup() {
+    setEditingGroup(null)
+    setGroupTitle('')
+    setGroupChatId('')
+    setGroupThreadId('')
+    setGroupModalOpen(true)
+  }
+
+  function openEditGroup(g: TelegramGroupRow) {
+    setEditingGroup(g)
+    setGroupTitle(g.title)
+    setGroupChatId(g.chatId)
+    setGroupThreadId(g.messageThreadId ? String(g.messageThreadId) : '')
+    setGroupModalOpen(true)
+  }
+
+  function saveGroup() {
+    start(async () => {
+      const threadNum = groupThreadId.trim() ? Number(groupThreadId.trim()) : null
+      const res = await saveTelegramGroupAction({
+        id: editingGroup?.id,
+        title: groupTitle,
+        chatId: groupChatId,
+        messageThreadId: threadNum && Number.isFinite(threadNum) ? threadNum : null,
+      })
+      if (!res.ok) {
+        toast.error(res.error)
+        return
+      }
+      toast.success(editingGroup ? 'Đã cập nhật nhóm' : 'Đã thêm nhóm Telegram')
+      setGroupModalOpen(false)
+      router.refresh()
+    })
+  }
+
+  function testGroup(g: TelegramGroupRow) {
+    start(async () => {
+      const res = await testTelegramGroupAction(g.id)
+      if (!res.ok) toast.error(res.error)
+      else toast.success(`Đã gửi tin thử vào nhóm "${g.title}"`)
+    })
+  }
+
+  function openNewRule() {
+    const firstEvent = TELEGRAM_NOTIFICATION_EVENTS[0]
+    setEditingRule(null)
+    setRuleName(firstEvent.label)
+    setRuleEventType(firstEvent.code)
+    setRuleGroupId(groups[0]?.id ?? '')
+    setRuleScheduleTime(firstEvent.defaultScheduleTime ?? '08:00')
+    setRuleFacilityIds([])
+    setRuleModalOpen(true)
+  }
+
+  function openEditRule(r: TelegramNotificationRuleRow) {
+    setEditingRule(r)
+    setRuleName(r.name)
+    setRuleEventType(r.eventType as TelegramNotificationEventType)
+    setRuleGroupId(r.groupId)
+    setRuleScheduleTime(
+      r.scheduleTime ??
+        TELEGRAM_EVENT_META[r.eventType as TelegramNotificationEventType]?.defaultScheduleTime ??
+        '08:00',
+    )
+    setRuleFacilityIds(r.facilityIds ?? [])
+    setRuleModalOpen(true)
+  }
+
+  function handleSelectEventType(nextType: TelegramNotificationEventType) {
+    const prevMeta = TELEGRAM_EVENT_META[ruleEventType]
+    const nextMeta = TELEGRAM_EVENT_META[nextType]
+    setRuleEventType(nextType)
+    if (!ruleName.trim() || ruleName === prevMeta?.label) {
+      setRuleName(nextMeta.label)
+    }
+    if (nextMeta.defaultScheduleTime) {
+      setRuleScheduleTime(nextMeta.defaultScheduleTime)
+    }
+  }
+
+  function toggleFacility(facId: string) {
+    setRuleFacilityIds((prev) => (prev.includes(facId) ? prev.filter((id) => id !== facId) : [...prev, facId]))
+  }
+
+  function saveRule() {
+    if (!ruleGroupId) {
+      toast.error('Vui lòng chọn nhóm Telegram nhận thông báo')
+      return
+    }
+    start(async () => {
+      const res = await saveTelegramRuleAction({
+        id: editingRule?.id,
+        name: ruleName,
+        eventType: ruleEventType,
+        groupId: ruleGroupId,
+        facilityIds: ruleFacilityIds,
+        enabled: editingRule?.enabled ?? true,
+        scheduleTime: isScheduledEventType(ruleEventType) ? ruleScheduleTime : null,
+      })
+      if (!res.ok) {
+        toast.error(res.error)
+        return
+      }
+      toast.success(editingRule ? 'Đã cập nhật quy tắc' : 'Đã tạo quy tắc thông báo')
+      setRuleModalOpen(false)
+      refreshRules()
+    })
+  }
+
+  async function runRuleNow(rule: TelegramNotificationRuleRow) {
+    setRunningRuleId(rule.id)
+    try {
+      const res = await fetch('/api/telegram/notifications/run', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ ruleId: rule.id }),
+      })
+      const data = (await res.json().catch(() => ({}))) as { error?: string }
+      if (!res.ok) {
+        toast.error(data.error || 'Gửi thất bại')
+      } else {
+        toast.success(`Đã gửi thông báo tới "${rule.groupTitle}"`)
+      }
+      router.refresh()
+    } finally {
+      setRunningRuleId(null)
+    }
+  }
+
+  const botMention = botUsername ? `@${botUsername.replace(/^@/, '')}` : '@sirispms_bot'
+  const manualEvents = TELEGRAM_NOTIFICATION_EVENTS.filter((e) => e.mode === 'manual')
+  const autoEvents = TELEGRAM_NOTIFICATION_EVENTS.filter((e) => e.mode !== 'manual')
+  const autoRules = rules.filter(
+    (r) => TELEGRAM_EVENT_META[r.eventType as TelegramNotificationEventType]?.mode !== 'manual',
+  )
+
+  function saveManualButtonRule(
+    ev: (typeof manualEvents)[number],
+    existing: TelegramNotificationRuleRow | undefined,
+    nextGroupId: string,
+    nextEnabled: boolean,
+  ) {
+    if (!nextGroupId) {
+      toast.error('Hãy kết nối ít nhất 1 nhóm Telegram trước')
+      return
+    }
+    start(async () => {
+      const res = await saveTelegramRuleAction({
+        id: existing?.id,
+        name: existing?.name || ev.label,
+        eventType: ev.code,
+        groupId: nextGroupId,
+        facilityIds: existing?.facilityIds ?? [],
+        enabled: nextEnabled,
+        scheduleTime: null,
+      })
+      if (!res.ok) {
+        toast.error(res.error)
+        return
+      }
+      toast.success(nextEnabled ? `Đã bật "${ev.label}"` : `Đã tắt "${ev.label}"`)
+      refreshRules()
+    })
+  }
+
+  function openTemplateEditor(eventType: TelegramNotificationEventType, rule?: TelegramNotificationRuleRow) {
+    const meta = TELEGRAM_EVENT_META[eventType]
+    const groupId = rule?.groupId ?? groups[0]?.id ?? ''
+    if (!groupId) {
+      toast.error('Hãy kết nối ít nhất 1 nhóm Telegram trước')
+      return
+    }
+    setTplTarget({
+      eventType,
+      rule,
+      groupId,
+      title: rule?.name || meta.label,
+    })
+    setTplText(rule?.messageTemplate?.trim() ? rule.messageTemplate : meta.defaultTemplate)
+  }
+
+  function saveTemplate() {
+    if (!tplTarget) return
+    const meta = TELEGRAM_EVENT_META[tplTarget.eventType]
+    const isDefault = tplText.trim() === meta.defaultTemplate.trim()
+    start(async () => {
+      const res = await saveTelegramRuleAction({
+        id: tplTarget.rule?.id,
+        name: tplTarget.rule?.name || meta.label,
+        eventType: tplTarget.eventType,
+        groupId: tplTarget.groupId,
+        facilityIds: tplTarget.rule?.facilityIds ?? [],
+        enabled: tplTarget.rule?.enabled ?? true,
+        scheduleTime: tplTarget.rule?.scheduleTime ?? null,
+        messageTemplate: isDefault ? null : tplText.trim(),
+      })
+      if (!res.ok) {
+        toast.error(res.error)
+        return
+      }
+      toast.success('Đã lưu mẫu tin nhắn Telegram')
+      setTplTarget(null)
+      refreshRules()
+    })
+  }
+
+  return (
+    <div className="max-w-4xl space-y-6">
+      {/* Khối 1: Nhóm Telegram đã kết nối */}
+      <section className="space-y-3 rounded-2xl border border-border/80 bg-card p-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="space-y-1">
+            <h2 className="text-base font-semibold text-foreground">Nhóm Telegram đã kết nối</h2>
+            <p className="text-xs text-muted-foreground">
+              Thêm <strong>{botMention}</strong> vào nhóm Telegram (hoặc vào đúng Topic) rồi gõ{' '}
+              <code className="rounded bg-muted px-1.5 py-0.5 text-[11px] font-medium">/connect</code> để tự đồng bộ.
+            </p>
+          </div>
+          <Button type="button" size="sm" variant="outline" onClick={openNewGroup}>
+            <Plus className="mr-1.5 size-4" />
+            Thêm nhóm thủ công
+          </Button>
+        </div>
+
+        {groups.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-border/80 bg-muted/20 p-6 text-center text-xs text-muted-foreground">
+            Chưa có nhóm Telegram nào. Hãy thêm bot vào nhóm rồi gõ <code>/connect</code> hoặc bấm &ldquo;Thêm nhóm thủ
+            công&rdquo;.
+          </div>
+        ) : (
+          <div className="divide-y divide-border/60 rounded-xl border border-border/70">
+            {groups.map((g) => (
+              <div key={g.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium text-foreground">{g.title}</span>
+                    {g.messageThreadId ? (
+                      <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+                        Topic #{g.messageThreadId}
+                      </span>
+                    ) : (
+                      <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
+                        {g.chatType}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-muted-foreground">Chat ID: {g.chatId}</p>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => testGroup(g)}>
+                    <Send className="mr-1 size-3.5" />
+                    Gửi thử
+                  </Button>
+                  <RowActions>
+                    <RowEditButton label={`Sửa nhóm ${g.title}`} onClick={() => openEditGroup(g)} />
+                    <RowDeleteButton label={`Xoá nhóm ${g.title}`} onClick={() => setDeletingGroup(g)} />
+                  </RowActions>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Khối 2: Nút gửi tin nhắn trên các tab */}
+      <section className="space-y-3 rounded-2xl border border-border/80 bg-card p-4">
+        <div className="space-y-1">
+          <h2 className="text-base font-semibold text-foreground">Nút gửi tin nhắn trên các tab</h2>
+          <p className="text-xs text-muted-foreground">
+            Bật/tắt và chọn nhóm nhận cho các nút gửi tay trên từng tab. Tắt ở đây thì nút trên tab đó sẽ tự ẩn đi.
+          </p>
+        </div>
+        <div className="divide-y divide-border/60 rounded-xl border border-border/70">
+          {manualEvents.map((ev) => {
+            const rule = rules.find((r) => r.eventType === ev.code)
+            const selectedGroupId = rule?.groupId ?? groups[0]?.id ?? ''
+            return (
+              <div
+                key={ev.code}
+                className="flex flex-col gap-3 p-4 text-sm lg:flex-row lg:items-center lg:justify-between"
+              >
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex items-center gap-2">
+                    <MousePointerClick className="size-4 shrink-0 text-sky-600 dark:text-sky-400" />
+                    <span className="font-semibold text-foreground">{ev.label}</span>
+                    {rule?.messageTemplate?.trim() && (
+                      <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+                        Mẫu riêng
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs leading-relaxed text-muted-foreground">{ev.description}</p>
+                  {rule?.lastError && <p className="text-xs text-destructive">Lỗi gần nhất: {rule.lastError}</p>}
+                </div>
+                <div className="flex items-center gap-2 lg:shrink-0">
+                  <Select
+                    value={selectedGroupId}
+                    disabled={pending || groups.length === 0}
+                    onValueChange={(nextGroupId) => {
+                      if (!nextGroupId) return
+                      saveManualButtonRule(ev, rule, nextGroupId, rule?.enabled ?? true)
+                    }}
+                  >
+                    <SelectTrigger className="w-full sm:w-48">
+                      <SelectValue placeholder={groups.length === 0 ? 'Chưa có nhóm' : 'Chọn nhóm nhận...'}>
+                        {selectedGroupId ? (groupLabelMap.get(selectedGroupId) ?? 'Chọn nhóm nhận...') : undefined}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {groups.map((g) => (
+                        <SelectItem key={g.id} value={g.id}>
+                          {formatGroupLabel(g)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <ToggleSwitch
+                    checked={Boolean(rule?.enabled)}
+                    disabled={pending || groups.length === 0}
+                    label={`Bật hoặc tắt ${ev.label}`}
+                    onChange={() => {
+                      if (rule) {
+                        start(async () => {
+                          const res = await toggleTelegramRuleAction(rule.id, !rule.enabled)
+                          if (!res.ok) toast.error(res.error)
+                          else {
+                            toast.success(!rule.enabled ? `Đã bật "${ev.label}"` : `Đã tắt "${ev.label}"`)
+                            refreshRules()
+                          }
+                        })
+                      } else {
+                        saveManualButtonRule(ev, undefined, selectedGroupId, true)
+                      }
+                    }}
+                  />
+                  <RowMoreMenu
+                    label={`Thao tác ${ev.label}`}
+                    items={[
+                      {
+                        key: 'template',
+                        label: 'Sửa mẫu tin nhắn',
+                        icon: <FileEdit className="size-4" />,
+                        disabled: pending || groups.length === 0,
+                        onSelect: () => openTemplateEditor(ev.code, rule),
+                      },
+                      ...(rule
+                        ? [
+                            {
+                              key: 'test',
+                              label: 'Gửi thử vào nhóm',
+                              icon: <Send className="size-4" />,
+                              disabled: pending || runningRuleId === rule.id,
+                              onSelect: () => runRuleNow(rule),
+                            },
+                          ]
+                        : []),
+                    ]}
+                  />
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      </section>
+
+      {/* Khối 3: Thông báo tự động & Lịch hẹn giờ */}
+      <section className="space-y-3 rounded-2xl border border-border/80 bg-card p-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="space-y-1">
+            <h2 className="text-base font-semibold text-foreground">Thông báo tự động &amp; Lịch hẹn giờ</h2>
+            <p className="text-xs text-muted-foreground">
+              Chọn loại thông báo báo ngay (Sự cố, Tài chính) hoặc gửi định kỳ theo giờ (Lịch dọn phòng, Tổng kết cuối
+              ngày). Gói Vercel Hobby chạy lịch mỗi 15 phút quanh giờ hẹn.
+            </p>
+          </div>
+          <Button type="button" size="sm" onClick={openNewRule} disabled={groups.length === 0}>
+            <Plus className="mr-1.5 size-4" />
+            Thêm quy tắc
+          </Button>
+        </div>
+
+        {autoRules.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-border/80 bg-muted/20 p-6 text-center text-xs text-muted-foreground">
+            Chưa có quy tắc tự động nào.{' '}
+            {groups.length === 0 ? 'Hãy kết nối ít nhất 1 nhóm Telegram trước.' : 'Bấm "Thêm quy tắc" để bắt đầu.'}
+          </div>
+        ) : (
+          <div className="divide-y divide-border/60 rounded-xl border border-border/70">
+            {autoRules.map((r) => {
+              const meta = TELEGRAM_EVENT_META[r.eventType as TelegramNotificationEventType]
+              const scheduled = isScheduledEventType(r.eventType)
+              const scopeLabel =
+                r.facilityIds?.length > 0
+                  ? r.facilityIds.map((id) => facilityMap.get(id) ?? id).join(', ')
+                  : 'Tất cả cơ sở'
+              return (
+                <div
+                  key={r.id}
+                  className="flex flex-col gap-3 p-4 text-sm lg:flex-row lg:items-center lg:justify-between"
+                >
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Bell className="size-3.5 shrink-0 text-primary" />
+                      <span className="font-semibold text-foreground">{r.name}</span>
+                      {r.messageTemplate?.trim() && (
+                        <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+                          Mẫu riêng
+                        </span>
+                      )}
+                      {scheduled ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                          <Clock className="size-3" />
+                          {r.scheduleTime || meta?.defaultScheduleTime} hàng ngày
+                        </span>
+                      ) : meta?.mode === 'manual' ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/10 px-2 py-0.5 text-[11px] font-medium text-sky-700 dark:text-sky-300">
+                          <MousePointerClick className="size-3" />
+                          Nút trên tab
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                          <Zap className="size-3" />
+                          Báo ngay
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                      <span>
+                        Nhóm nhận: <strong className="text-foreground">{r.groupTitle}</strong>
+                        {r.groupThreadId ? ` (Topic #${r.groupThreadId})` : ''}
+                      </span>
+                      <span>· Phạm vi: {scopeLabel}</span>
+                      <span>· Gửi gần nhất: {formatSentTime(r.lastSentAt)}</span>
+                    </div>
+                    {r.lastError && <p className="text-xs text-destructive">Lỗi gần nhất: {r.lastError}</p>}
+                  </div>
+
+                  <div className="flex items-center gap-2 lg:shrink-0">
+                    <ToggleSwitch
+                      checked={r.enabled}
+                      disabled={pending}
+                      label={`Bật hoặc tắt ${r.name}`}
+                      onChange={() =>
+                        start(async () => {
+                          const res = await toggleTelegramRuleAction(r.id, !r.enabled)
+                          if (!res.ok) toast.error(res.error)
+                          else refreshRules()
+                        })
+                      }
+                    />
+                    <RowActions>
+                      <RowMoreMenu
+                        label={`Thao tác ${r.name}`}
+                        items={[
+                          {
+                            key: 'template',
+                            label: 'Sửa mẫu tin nhắn',
+                            icon: <FileEdit className="size-4" />,
+                            disabled: pending,
+                            onSelect: () => openTemplateEditor(r.eventType as TelegramNotificationEventType, r),
+                          },
+                          {
+                            key: 'run',
+                            label: scheduled ? 'Gửi ngay' : 'Gửi thử',
+                            icon: <Send className="size-4" />,
+                            disabled: pending || runningRuleId === r.id,
+                            onSelect: () => runRuleNow(r),
+                          },
+                        ]}
+                      />
+                      <RowEditButton label={`Sửa quy tắc ${r.name}`} onClick={() => openEditRule(r)} />
+                      <RowDeleteButton label={`Xoá quy tắc ${r.name}`} onClick={() => setDeletingRule(r)} />
+                    </RowActions>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Dialog thêm/sửa nhóm */}
+      <FormDialog
+        open={groupModalOpen}
+        onOpenChange={setGroupModalOpen}
+        title={editingGroup ? 'Sửa nhóm Telegram' : 'Thêm nhóm Telegram thủ công'}
+        description="Nếu chưa có Chat ID, hãy thêm bot vào nhóm rồi gõ /connect trong nhóm."
+      >
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="tg-group-title">Tên gợi nhớ</Label>
+            <Input
+              id="tg-group-title"
+              placeholder="Ví dụ: Đội Kỹ Thuật"
+              value={groupTitle}
+              onChange={(e) => setGroupTitle(e.target.value)}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="tg-group-chatid">Chat ID</Label>
+            <Input
+              id="tg-group-chatid"
+              placeholder="-1001234567890"
+              value={groupChatId}
+              onChange={(e) => setGroupChatId(e.target.value)}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="tg-group-threadid">Topic ID (tuỳ chọn)</Label>
+            <Input
+              id="tg-group-threadid"
+              inputMode="numeric"
+              placeholder="Để trống nếu gửi vào nhóm chính"
+              value={groupThreadId}
+              onChange={(e) => setGroupThreadId(e.target.value)}
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setGroupModalOpen(false)}>
+              Huỷ
+            </Button>
+            <Button type="button" disabled={pending} onClick={saveGroup}>
+              Lưu nhóm
+            </Button>
+          </div>
+        </div>
+      </FormDialog>
+
+      {/* Dialog thêm/sửa quy tắc */}
+      <FormDialog
+        open={ruleModalOpen}
+        onOpenChange={setRuleModalOpen}
+        title={editingRule ? 'Chỉnh sửa quy tắc thông báo' : 'Thêm quy tắc thông báo'}
+      >
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="tg-rule-event">Loại thông báo</Label>
+            <Select
+              value={ruleEventType}
+              onValueChange={(v) => v && handleSelectEventType(v as TelegramNotificationEventType)}
+            >
+              <SelectTrigger id="tg-rule-event" className="w-full">
+                <SelectValue>
+                  {TELEGRAM_EVENT_META[ruleEventType]
+                    ? `${TELEGRAM_EVENT_META[ruleEventType].mode === 'realtime' ? '⚡ ' : '⏰ '}${TELEGRAM_EVENT_META[ruleEventType].label}`
+                    : ruleEventType}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {autoEvents.map((ev) => (
+                  <SelectItem key={ev.code} value={ev.code}>
+                    {ev.mode === 'realtime' ? '⚡ ' : '⏰ '}
+                    {ev.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">{TELEGRAM_EVENT_META[ruleEventType]?.description}</p>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="tg-rule-name">Tên quy tắc</Label>
+            <Input id="tg-rule-name" value={ruleName} onChange={(e) => setRuleName(e.target.value)} />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="tg-rule-group">Nhóm Telegram nhận tin</Label>
+            <Select value={ruleGroupId} onValueChange={(v) => v && setRuleGroupId(v)}>
+              <SelectTrigger id="tg-rule-group" className="w-full">
+                <SelectValue placeholder="Chọn nhóm...">
+                  {ruleGroupId ? (groupLabelMap.get(ruleGroupId) ?? 'Chọn nhóm...') : undefined}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {groups.map((g) => (
+                  <SelectItem key={g.id} value={g.id}>
+                    {formatGroupLabel(g)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          {isScheduledEventType(ruleEventType) && (
+            <div className="space-y-1.5">
+              <Label htmlFor="tg-rule-time">Giờ gửi hàng ngày (giờ VN)</Label>
+              <TimeField
+                id="tg-rule-time"
+                ariaLabel="Giờ gửi hàng ngày"
+                className="w-44"
+                value={ruleScheduleTime}
+                onValueChange={(next) =>
+                  setRuleScheduleTime(next || TELEGRAM_EVENT_META[ruleEventType]?.defaultScheduleTime || '08:00')
+                }
+              />
+              {ruleEventType === 'housekeeping_tomorrow' && (
+                <p className="text-xs text-muted-foreground">
+                  Giờ này cũng được dùng làm mốc hiện nhắc Lịch dọn ngày mai trên Dashboard.
+                </p>
+              )}
+            </div>
+          )}
+
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-medium">Phạm vi cơ sở</legend>
+            <p className="text-xs text-muted-foreground">Không chọn cơ sở nào = áp dụng cho tất cả cơ sở.</p>
+            <div className="grid gap-1.5 sm:grid-cols-2">
+              {facilities.map((f) => (
+                <label key={f.id} className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={ruleFacilityIds.includes(f.id)}
+                    onChange={() => toggleFacility(f.id)}
+                  />
+                  {f.name}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setRuleModalOpen(false)}>
+              Huỷ
+            </Button>
+            <Button type="button" disabled={pending} onClick={saveRule}>
+              {editingRule ? 'Lưu thay đổi' : 'Tạo quy tắc'}
+            </Button>
+          </div>
+        </div>
+      </FormDialog>
+
+      <ConfirmDialog
+        open={!!deletingGroup}
+        onOpenChange={(o) => !o && setDeletingGroup(null)}
+        title={`Xoá nhóm "${deletingGroup?.title ?? ''}"?`}
+        description="Các quy tắc đang gắn với nhóm này cũng sẽ bị xoá."
+        confirmLabel="Xoá nhóm"
+        destructive
+        onConfirm={() => {
+          if (!deletingGroup) return
+          const id = deletingGroup.id
+          setDeletingGroup(null)
+          start(async () => {
+            const res = await deleteTelegramGroupAction(id)
+            if (!res.ok) toast.error(res.error)
+            else {
+              toast.success('Đã xoá nhóm')
+              router.refresh()
+            }
+          })
+        }}
+      />
+
+      <ConfirmDialog
+        open={!!deletingRule}
+        onOpenChange={(o) => !o && setDeletingRule(null)}
+        title={`Xoá quy tắc "${deletingRule?.name ?? ''}"?`}
+        description="Bot sẽ ngừng gửi thông báo cho quy tắc này."
+        confirmLabel="Xoá quy tắc"
+        destructive
+        onConfirm={() => {
+          if (!deletingRule) return
+          const id = deletingRule.id
+          setDeletingRule(null)
+          start(async () => {
+            const res = await deleteTelegramRuleAction(id)
+            if (!res.ok) toast.error(res.error)
+            else {
+              toast.success('Đã xoá quy tắc')
+              refreshRules()
+            }
+          })
+        }}
+      />
+
+      {/* Dialog chỉnh mẫu tin nhắn */}
+      <FormDialog
+        open={!!tplTarget}
+        onOpenChange={(o) => !o && setTplTarget(null)}
+        title={`Sửa mẫu tin nhắn: ${tplTarget?.title ?? ''}`}
+        description="Bấm vào thẻ biến bên dưới để chèn nhanh. Hỗ trợ thẻ HTML cơ bản như <b>in đậm</b>, <i>in nghiêng</i>."
+      >
+        {tplTarget && (
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <Label>Chèn biến nhanh</Label>
+              <div className="flex flex-wrap gap-1.5">
+                {TELEGRAM_EVENT_META[tplTarget.eventType].variables.map((v) => (
+                  <button
+                    key={v.key}
+                    type="button"
+                    title={v.label}
+                    onClick={() =>
+                      setTplText(
+                        (prev) => `${prev}${prev.endsWith(' ') || prev.endsWith('\n') || !prev ? '' : ' '}{{${v.key}}}`,
+                      )
+                    }
+                    className="rounded-md border border-border/80 bg-muted/50 px-2 py-1 text-xs font-medium text-foreground transition-colors hover:bg-primary/10 hover:text-primary"
+                  >
+                    + {v.label} <code className="text-[11px] text-muted-foreground">{`{{${v.key}}}`}</code>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="tg-tpl-textarea">Nội dung mẫu</Label>
+              <Textarea
+                id="tg-tpl-textarea"
+                rows={7}
+                className="font-mono text-xs"
+                value={tplText}
+                onChange={(e) => setTplText(e.target.value)}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>Xem trước (với dữ liệu mẫu)</Label>
+              <div className="max-h-48 overflow-y-auto whitespace-pre-wrap rounded-xl border border-border/70 bg-muted/30 p-3 text-xs leading-relaxed">
+                {renderSamplePreview(tplTarget.eventType, tplText).replace(/<[^>]+>/g, '')}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setTplText(TELEGRAM_EVENT_META[tplTarget.eventType].defaultTemplate)}
+              >
+                <RotateCcw className="mr-1.5 size-3.5" />
+                Khôi phục mặc định
+              </Button>
+              <div className="flex gap-2">
+                <Button type="button" variant="outline" onClick={() => setTplTarget(null)}>
+                  Huỷ
+                </Button>
+                <Button type="button" disabled={pending || !tplText.trim()} onClick={saveTemplate}>
+                  Lưu mẫu
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
+      </FormDialog>
+    </div>
+  )
+}

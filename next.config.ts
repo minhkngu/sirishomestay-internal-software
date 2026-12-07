@@ -16,6 +16,19 @@ const nextConfig: NextConfig = {
     // để chuyển tab không gọi lại server.
     staleTimes: { dynamic: 3600, static: 3600 },
   },
+  async headers() {
+    return [
+      {
+        source: '/(.*)',
+        headers: [
+          {
+            key: 'Content-Security-Policy',
+            value: "frame-ancestors 'self' https://web.telegram.org https://*.telegram.org;",
+          },
+        ],
+      },
+    ]
+  },
   webpack(config) {
     config.module.rules.push({ test: /globals\.css$/, use: [{ loader: '@tailwindcss/turbopack' }] })
     return config

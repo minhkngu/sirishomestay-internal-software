@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { PopupLink } from '@/components/popup-link'
+import { TelegramShareButton } from '@/components/telegram/telegram-share-button'
 import { StatusDot } from '@/components/list/status-dot'
 import { RowActions, RowDeleteButton, RowEditButton } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
@@ -84,7 +85,70 @@ export function TenantTable({
 
   return (
     <>
-      <div className="overflow-x-auto rounded-2xl border border-border/80 bg-card">
+      <div className="space-y-2.5 md:hidden">
+        {tenants.map((t) => {
+          const name = displayName(t)
+          const phone = formatPhoneDisplay(t.phone)
+          return (
+            <div key={t.id} className="rounded-2xl border border-border/80 bg-card p-3.5 shadow-2xs space-y-2">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <PopupLink
+                    className="block truncate text-sm font-semibold text-primary hover:underline"
+                    href={`/tenants/${t.id}`}
+                  >
+                    {name}
+                  </PopupLink>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                    <span className="rounded-full border border-border/80 bg-muted/60 px-2 py-0.2 font-medium">
+                      {TENANT_KIND_SHORT_LABELS[t.kind]}
+                    </span>
+                    <RoomsCell
+                      rooms={roomsByTenant[t.id]}
+                      deposits={depositsByTenant[t.id]}
+                      facilityNames={facilityNames}
+                    />
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  <TelegramShareButton kind="tenant" id={t.id} fallbackQuery={`kh ${name}`} />
+                  <RowActions>
+                    <RowEditButton label={`Sửa khách ${name}`} disabled={pending} onClick={() => setEditing(t)} />
+                    {mayDelete(t) && (
+                      <RowDeleteButton
+                        label={`Xoá khách ${name}`}
+                        disabled={pending}
+                        onClick={() => setAskTarget({ ids: [t.id], label: `khách ${name}` })}
+                      />
+                    )}
+                  </RowActions>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/50 pt-2 text-xs">
+                {t.phone ? (
+                  <a href={`tel:${t.phone}`} className="font-medium text-primary hover:underline">
+                    {phone}
+                  </a>
+                ) : (
+                  <span className="text-muted-foreground">—</span>
+                )}
+                {t.visaExpiry ? (
+                  <VisaBadge expiry={t.visaExpiry} days={diffDays(today, t.visaExpiry)} warn={visaWarningDays} />
+                ) : (
+                  <span className="text-muted-foreground">{t.passportNumber ?? t.idNumber ?? t.taxCode ?? '—'}</span>
+                )}
+              </div>
+            </div>
+          )
+        })}
+        {tenants.length === 0 && (
+          <div className="rounded-2xl border border-border/80 bg-card p-8 text-center text-xs text-muted-foreground">
+            Không có khách nào
+          </div>
+        )}
+      </div>
+
+      <div className="hidden overflow-x-auto rounded-2xl border border-border/80 bg-card md:block">
         <table className="w-full text-[13px]">
           <thead className="border-b border-border/70 text-left">
             <tr>

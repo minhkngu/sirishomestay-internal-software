@@ -1,0 +1,45 @@
+import { sql } from 'drizzle-orm'
+import { boolean, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
+
+export const telegramGroups = pgTable(
+  'telegram_groups',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    botUsername: text('bot_username').notNull().default('sirispms_bot'),
+    chatId: text('chat_id').notNull(),
+    messageThreadId: integer('message_thread_id'),
+    title: text('title').notNull(),
+    chatType: text('chat_type').notNull().default('supergroup'),
+    isActive: boolean('is_active').notNull().default(true),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('telegram_groups_chat_thread_uidx').on(t.botUsername, t.chatId, sql`coalesce(${t.messageThreadId}, 0)`),
+  ],
+)
+
+export const telegramNotificationRules = pgTable(
+  'telegram_notification_rules',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    name: text('name').notNull(),
+    eventType: text('event_type').notNull(),
+    groupId: uuid('group_id')
+      .notNull()
+      .references(() => telegramGroups.id, { onDelete: 'cascade' }),
+    facilityIds: jsonb('facility_ids').$type<string[]>().notNull().default([]),
+    enabled: boolean('enabled').notNull().default(true),
+    scheduleTime: text('schedule_time'),
+    messageTemplate: text('message_template'),
+    lastSentDate: text('last_sent_date'),
+    lastSentAt: timestamp('last_sent_at', { withTimezone: true }),
+    lastError: text('last_error'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('telegram_notification_rules_event_enabled_idx').on(t.eventType, t.enabled),
+    index('telegram_notification_rules_group_idx').on(t.groupId),
+  ],
+)

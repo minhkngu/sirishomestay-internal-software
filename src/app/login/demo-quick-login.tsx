@@ -2,11 +2,13 @@
 
 import { useState, useTransition } from 'react'
 import { ArrowRight } from 'lucide-react'
+import { useTelegram } from '@/components/telegram/telegram-provider'
 import { demoLogin } from './actions'
 
 export function DemoQuickLogin({ accounts }: { accounts: { email: string; name: string; summary: string }[] }) {
   const [pending, start] = useTransition()
   const [error, setError] = useState<string | null>(null)
+  const { initData } = useTelegram()
   return (
     <section className="space-y-3 pt-2">
       <div className="flex items-center justify-between">
@@ -25,7 +27,7 @@ export function DemoQuickLogin({ accounts }: { accounts: { email: string; name: 
               disabled={pending}
               onClick={() =>
                 start(async () => {
-                  const r = await demoLogin(a.email)
+                  const r = await demoLogin(a.email, initData || undefined)
                   if (r && !r.ok) setError(r.error)
                 })
               }
