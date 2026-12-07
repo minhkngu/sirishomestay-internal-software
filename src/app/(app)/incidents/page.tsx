@@ -46,7 +46,7 @@ export default async function IncidentsPage() {
             ) : undefined
           }
         />
-        <p className="text-[13px] text-muted-foreground">
+        <p className="text-[13px] text-muted-foreground max-md:hidden">
           Theo dõi tiếp nhận, phân công xử lý và lịch sử sửa chữa tại các cơ sở.
         </p>
       </div>

@@ -333,7 +333,7 @@ export function TerminationWizard({
                       type="file"
                       accept="image/*"
                       multiple
-                      className="max-w-44 text-[11px]"
+                      className="max-w-44 text-xs"
                       onChange={(e) => patchAsset(a.assetId, { photos: Array.from(e.target.files ?? []) })}
                     />
                   </label>

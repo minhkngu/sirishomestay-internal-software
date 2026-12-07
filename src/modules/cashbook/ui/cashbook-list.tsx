@@ -201,9 +201,12 @@ export function CashbookList({
             </>
           }
         />
-        <p className="text-sm text-muted-foreground">Sổ quỹ chung: tiền thuê, cọc và các khoản chi.</p>
+        <p className="text-sm text-muted-foreground max-md:hidden">Sổ quỹ chung: tiền thuê, cọc và các khoản chi.</p>
       </div>
-      <div className="grid grid-cols-2 divide-x divide-y divide-border/60 overflow-hidden rounded-2xl border border-border/70 bg-card lg:grid-cols-4 lg:divide-y-0">
+      <div
+        data-stats
+        className="grid grid-cols-2 divide-x divide-y divide-border/60 overflow-hidden rounded-2xl border border-border/70 bg-card lg:grid-cols-4 lg:divide-y-0"
+      >
         <Stat label="Thu" value={income} tone="in" />
         <Stat label="Chi" value={expense} tone="out" />
         <Stat label="Chênh lệch" value={net} />

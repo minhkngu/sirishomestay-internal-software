@@ -212,7 +212,7 @@ export function MonthCalendar({
                   )}
                   {dayActuals.map((item) => (
                     <div key={item.id} className="rounded-md bg-emerald-100 px-1.5 py-1 text-xs text-emerald-900">
-                      <span className="block text-[11px] text-emerald-800/80">Chấm công</span>
+                      <span className="block text-xs text-emerald-800/80">Chấm công</span>
                       <span className="block whitespace-nowrap">
                         {item.actualStart ? clock.format(new Date(item.actualStart)) : '--:--'} –{' '}
                         {item.actualEnd ? clock.format(new Date(item.actualEnd)) : '--:--'}

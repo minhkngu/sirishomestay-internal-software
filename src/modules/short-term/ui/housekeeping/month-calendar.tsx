@@ -62,7 +62,7 @@ function TaskCardBody({ task, facilityColor }: { task: HousekeepingTaskItem; fac
   return (
     <div className="flex items-center gap-1.5">
       <span
-        className={cn('shrink-0 rounded border px-1 py-px text-[10px] leading-none font-semibold', facilityColor)}
+        className={cn('shrink-0 rounded border px-1 py-px text-xs leading-none font-semibold', facilityColor)}
         title={task.facilityName}
       >
         {task.facilityCode}
@@ -123,7 +123,7 @@ function TaskHoverDetails({ task }: { task: HousekeepingTaskItem }) {
       )}
       {task.note && (
         <div className="border-t border-border/70 pt-1">
-          <p className="text-[11px] font-medium text-muted-foreground">Ghi chú</p>
+          <p className="text-xs font-medium text-muted-foreground">Ghi chú</p>
           <p className="whitespace-pre-wrap">{task.note}</p>
         </div>
       )}
@@ -160,7 +160,7 @@ function SortableTaskCard({
       {...(canDrag ? { ...attributes, ...listeners } : {})}
       onClick={onClick}
       className={cn(
-        'group relative cursor-pointer rounded-md border px-1.5 py-1 text-left text-[11px] transition hover:ring-1 hover:ring-primary/40',
+        'group relative cursor-pointer rounded-md border px-1.5 py-1 text-left text-xs transition hover:ring-1 hover:ring-primary/40',
         cardStyle(task.status),
         isDragging && 'opacity-30',
       )}
@@ -212,7 +212,7 @@ function DayCell({
           >
             {dayNum}
           </span>
-          {tasks.length > 0 && <span className="text-[11px] text-muted-foreground tabular-nums">{tasks.length}</span>}
+          {tasks.length > 0 && <span className="text-xs text-muted-foreground tabular-nums">{tasks.length}</span>}
         </div>
         {canDrag && onQuickAdd && (
           <button
@@ -338,7 +338,7 @@ export function MonthCalendar({
             <span key={f.id} className="inline-flex items-center gap-1.5">
               <span
                 className={cn(
-                  'rounded border px-1.5 py-0.5 text-[10px] leading-none font-semibold',
+                  'rounded border px-1.5 py-0.5 text-xs leading-none font-semibold',
                   facilityColors.get(f.id) ?? FACILITY_COLORS[0],
                 )}
               >
@@ -388,7 +388,7 @@ export function MonthCalendar({
             {activeTask ? (
               <div
                 className={cn(
-                  'w-40 rounded-md border px-1.5 py-1 text-left text-[11px] shadow-md',
+                  'w-40 rounded-md border px-1.5 py-1 text-left text-xs shadow-md',
                   cardStyle(activeTask.status),
                 )}
               >
@@ -404,7 +404,7 @@ export function MonthCalendar({
 
       <div className="space-y-3 lg:hidden">
         <div className="overflow-hidden rounded-2xl border border-border/70 bg-card p-2">
-          <div className="grid grid-cols-7 pb-1 text-center text-[11px] font-medium text-muted-foreground">
+          <div className="grid grid-cols-7 pb-1 text-center text-xs font-medium text-muted-foreground">
             {WEEKDAYS.map((d) => (
               <div key={d}>{d}</div>
             ))}

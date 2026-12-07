@@ -38,7 +38,7 @@ export default async function PurchasingPage({ searchParams }: { searchParams: P
   return (
     <div className="space-y-4">
       <PageHeader title="Mua hàng" />
-      <p className="-mt-2 text-sm text-muted-foreground">
+      <p className="-mt-2 text-sm text-muted-foreground max-md:hidden">
         Chọn mẫu chuẩn (hãng, model), số lượng, tổng giá và nhà cung cấp. Khi hàng về, tài sản phòng/hạ tầng sẽ tự sinh
         đủ mã; dụng cụ/đồ vải cộng thẳng vào kho Vật tư.
       </p>

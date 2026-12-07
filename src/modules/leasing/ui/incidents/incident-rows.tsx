@@ -104,7 +104,7 @@ export function IncidentRows({
                   </div>
                   <span
                     className={cn(
-                      'w-fit rounded-full border px-2.5 py-0.5 text-[11px] font-medium',
+                      'w-fit rounded-full border px-2.5 py-0.5 text-xs font-medium',
                       PRIORITY_CHIP[i.priority] ?? PRIORITY_CHIP.normal,
                     )}
                   >
@@ -112,7 +112,7 @@ export function IncidentRows({
                   </span>
                   <span
                     className={cn(
-                      'w-fit rounded-full border px-2.5 py-0.5 text-[11px] font-medium',
+                      'w-fit rounded-full border px-2.5 py-0.5 text-xs font-medium',
                       STATUS_CHIP[i.status] ?? STATUS_CHIP.new,
                     )}
                   >

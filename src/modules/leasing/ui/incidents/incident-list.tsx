@@ -103,7 +103,10 @@ export function IncidentList({
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 divide-y divide-border/70 overflow-hidden rounded-2xl border border-border/80 bg-card md:grid-cols-4 md:divide-x md:divide-y-0">
+      <div
+        data-stats
+        className="grid grid-cols-2 divide-y divide-border/70 overflow-hidden rounded-2xl border border-border/80 bg-card md:grid-cols-4 md:divide-x md:divide-y-0"
+      >
         {stats.map((s) => (
           <div key={s.label} className="px-5 py-3.5">
             <div className="text-[13px] font-medium text-muted-foreground">{s.label}</div>

@@ -1,5 +1,6 @@
 'use client'
 
+import { CardLabels } from '@/components/table-cards'
 import { useState } from 'react'
 import { Plus } from 'lucide-react'
 import { FormDialog } from '@/components/form-dialog'
@@ -12,17 +13,21 @@ import type { CashCategoryDirection } from '../../domain/constants'
 import { createCashCategoryAction, updateCashCategoryAction } from '../../server/cash-fund/actions'
 import type { CashCategoryRow } from '../../server/cash-fund/service'
 
+const LINK_HINTS = { incident: 'Gắn với sự cố', purchase: 'Gắn với mua hàng' } as const
+
 function DirectionSection({
   direction,
   title,
   placeholder,
-  rows,
+  rows: all,
 }: {
   direction: CashCategoryDirection
   title: string
   placeholder: string
   rows: CashCategoryRow[]
 }) {
+  const rows = all.filter((r) => !r.linkType)
+  const fixed = all.filter((r) => r.linkType)
   const { pending, error, ok, run } = useRun()
   const [names, setNames] = useState<Record<string, string>>(() => Object.fromEntries(rows.map((r) => [r.id, r.name])))
   const [newName, setNewName] = useState('')
@@ -45,7 +50,7 @@ function DirectionSection({
       <div className="-ml-3">{controls}</div>
       {rows.length > 0 && (
         <div className="overflow-x-auto">
-          <table className="w-full text-[13px]">
+          <table data-cards className="w-full text-[13px]">
             <thead className="text-left">
               <tr>
                 <th className="py-2 pr-3 font-medium text-muted-foreground">Tên nội dung</th>
@@ -127,6 +132,21 @@ function DirectionSection({
               })}
             </tbody>
           </table>
+          <CardLabels />
+        </div>
+      )}
+
+      {fixed.length > 0 && (
+        <div className="space-y-1.5 border-t pt-3">
+          <p className="text-xs text-muted-foreground">Mục cố định, gắn với lịch sử nên không sửa được</p>
+          <ul className="space-y-1 text-[13px]">
+            {fixed.map((c) => (
+              <li key={c.id} className="flex items-center justify-between gap-3">
+                <span>{c.name}</span>
+                <span className="text-xs text-muted-foreground">{LINK_HINTS[c.linkType!]}</span>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
 

@@ -18,7 +18,7 @@ import { TenantDeleteButton, TenantDocuments, TenantEditButton } from '@/modules
 function InfoItem({ label, value }: { label: string; value: string | null | undefined }) {
   return (
     <div className="space-y-0.5">
-      <dt className="text-[11px] font-medium text-muted-foreground">{label}</dt>
+      <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
       <dd className="text-xs font-medium text-foreground">{value || '—'}</dd>
     </div>
   )
@@ -201,12 +201,12 @@ export default async function TenantDetail({ id, embedded = false }: { id: strin
                         >
                           {c.code}
                         </PopupLink>
-                        <span className="rounded-full border border-border/80 bg-muted/60 px-2 py-0.5 text-[11px] font-medium text-foreground">
+                        <span className="rounded-full border border-border/80 bg-muted/60 px-2 py-0.5 text-xs font-medium text-foreground">
                           Phòng {c.roomCode}
                         </span>
                       </div>
                       <p className="mt-0.5 text-xs text-muted-foreground">
-                        Mã hợp đồng: <span className="font-mono text-[11px]">{c.id.slice(0, 8)}</span>
+                        Mã hợp đồng: <span className="font-mono text-xs">{c.id.slice(0, 8)}</span>
                       </p>
                     </div>
                   </div>
@@ -214,7 +214,7 @@ export default async function TenantDetail({ id, embedded = false }: { id: strin
                   <div className="flex items-center gap-3">
                     <span
                       className={cn(
-                        'inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium',
+                        'inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium',
                         isActive
                           ? 'border border-emerald-200/80 bg-emerald-50 text-emerald-700'
                           : 'border border-border/80 bg-muted/60 text-muted-foreground',

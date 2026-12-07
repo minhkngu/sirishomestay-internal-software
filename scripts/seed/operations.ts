@@ -51,10 +51,12 @@ export const operationsSeed: SeedModule = {
         isDemo: true,
       })),
     )
+    const used = (await db.select({ code: purchases.code }).from(purchases)).map((p) => Number(p.code.slice(3)) || 0)
+    const seq = String(Math.max(0, ...used) + 1).padStart(4, '0')
     const [purchase] = await db
       .insert(purchases)
       .values({
-        code: 'MH-0001',
+        code: `MH-${seq}`,
         facilityId,
         name: 'Máy lạnh Daikin 1.5HP',
         brand: 'Daikin',
@@ -69,7 +71,7 @@ export const operationsSeed: SeedModule = {
       })
       .returning()
     await db.insert(assets).values({
-      code: 'TS-MH0001',
+      code: `TS-MH${seq}`,
       name: 'Máy lạnh Daikin 1.5HP',
       brand: 'Daikin',
       model: 'FTKA35VMVM',
@@ -79,13 +81,23 @@ export const operationsSeed: SeedModule = {
       locationId: facilityId,
       facilityId,
       purchaseId: purchase.id,
-      searchText: 'ts-mh0001 may lanh daikin 1.5hp ftka35vmvm dien lanh',
+      searchText: `ts-mh${seq} may lanh daikin 1.5hp ftka35vmvm dien lanh`,
       isDemo: true,
     })
-    const [cat] = await db
-      .insert(shortTermCashCategories)
-      .values({ direction: 'out', name: 'Mua sắm', linkType: 'purchase', sortOrder: 21 })
-      .returning()
+    // Mục "Mua sắm" là mục cố định: dùng lại nếu đã có, không tạo trùng
+    const [existing] = await db
+      .select()
+      .from(shortTermCashCategories)
+      .where(eq(shortTermCashCategories.linkType, 'purchase'))
+      .limit(1)
+    const cat =
+      existing ??
+      (
+        await db
+          .insert(shortTermCashCategories)
+          .values({ direction: 'out', name: 'Mua sắm', linkType: 'purchase', sortOrder: 21 })
+          .returning()
+      )[0]
     const [cash] = await db
       .insert(shortTermCashTransactions)
       .values({
@@ -94,7 +106,7 @@ export const operationsSeed: SeedModule = {
         occurredOn: addDays(today, -2),
         facilityId,
         categoryId: cat.id,
-        note: 'Mua hàng: MH-0001 · Máy lạnh Daikin 1.5HP',
+        note: `Mua hàng: MH-${seq} · Máy lạnh Daikin 1.5HP`,
         purchaseId: purchase.id,
         purchaseKind: 'deposit',
         recordedBy: userId,

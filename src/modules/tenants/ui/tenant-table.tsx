@@ -1,5 +1,6 @@
 'use client'
 
+import { CardLabels } from '@/components/table-cards'
 import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
@@ -99,7 +100,7 @@ export function TenantTable({
                   >
                     {name}
                   </PopupLink>
-                  <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                  <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                     <span className="rounded-full border border-border/80 bg-muted/60 px-2 py-0.2 font-medium">
                       {TENANT_KIND_SHORT_LABELS[t.kind]}
                     </span>
@@ -149,7 +150,7 @@ export function TenantTable({
       </div>
 
       <div className="hidden overflow-x-auto rounded-2xl border border-border/80 bg-card md:block">
-        <table className="w-full text-[13px]">
+        <table data-cards className="w-full text-[13px]">
           <thead className="border-b border-border/70 text-left">
             <tr>
               <th className="w-10 p-3">
@@ -215,7 +216,7 @@ export function TenantTable({
                     </PopupLink>
                   </td>
                   <td className="p-3 whitespace-nowrap">
-                    <span className="inline-flex rounded-full border border-border/80 bg-muted/60 px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground whitespace-nowrap shrink-0">
+                    <span className="inline-flex rounded-full border border-border/80 bg-muted/60 px-2.5 py-0.5 text-xs font-medium text-muted-foreground whitespace-nowrap shrink-0">
                       {TENANT_KIND_SHORT_LABELS[t.kind]}
                     </span>
                   </td>
@@ -249,6 +250,7 @@ export function TenantTable({
             )}
           </tbody>
         </table>
+        <CardLabels />
       </div>
 
       {selectedIds.length > 0 && (
@@ -310,7 +312,7 @@ function RoomsCell({
       const [dep] = deposits
       return (
         <span className="inline-flex items-center gap-1">
-          <span className="rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-800">
+          <span className="rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-800">
             Cọc {dep.code}
           </span>
           {facilityNames[dep.facilityId] && (
@@ -352,7 +354,7 @@ function RoomsCell({
     >
       <span tabIndex={0} className="inline-flex cursor-default items-center gap-1.5">
         <span>{label(first)}</span>
-        <span className="rounded-full border border-border/80 bg-muted/60 px-1.5 py-0.5 text-[11px] font-medium text-foreground transition-colors hover:bg-primary/10 hover:text-primary">
+        <span className="rounded-full border border-border/80 bg-muted/60 px-1.5 py-0.5 text-xs font-medium text-foreground transition-colors hover:bg-primary/10 hover:text-primary">
           +{rooms.length - 1}
         </span>
       </span>
@@ -373,7 +375,7 @@ function VisaBadge({ expiry, days, warn }: { expiry: string; days: number; warn:
         <span className={cls}>
           {days < 0 ? `Đã hết hạn ${-days} ngày` : days === 0 ? 'Hết hạn hôm nay' : `Còn ${days} ngày`}
         </span>
-        <span className="text-[11px] text-muted-foreground tabular-nums">({formatDateVN(expiry)})</span>
+        <span className="text-xs text-muted-foreground tabular-nums">({formatDateVN(expiry)})</span>
       </span>
     </StatusDot>
   )

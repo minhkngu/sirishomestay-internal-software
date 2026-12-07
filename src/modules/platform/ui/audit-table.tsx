@@ -1,5 +1,6 @@
 'use client'
 
+import { CardLabels } from '@/components/table-cards'
 import { Pager } from '@/components/list/pager'
 import { usePager } from '@/components/list/use-list-params'
 import { useTableFilter } from '@/components/list/table-filter'
@@ -21,7 +22,7 @@ export function AuditTable({ rows }: { rows: AuditRow[] }) {
         <span className="text-xs text-muted-foreground">Lọc trong toàn bộ nhật ký thuộc phạm vi được xem.</span>
       </div>
       <div className="overflow-x-auto rounded-2xl border border-border/80 bg-card">
-        <table className="w-full text-[13px]">
+        <table data-cards className="w-full text-[13px]">
           <thead className="border-b border-border/70 text-left">
             <tr>
               {['Thời gian', 'Người thực hiện', 'Thao tác', 'Đối tượng'].map((label) => (
@@ -49,6 +50,7 @@ export function AuditTable({ rows }: { rows: AuditRow[] }) {
             )}
           </tbody>
         </table>
+        <CardLabels />
       </div>
       <Pager {...pager} />
     </div>

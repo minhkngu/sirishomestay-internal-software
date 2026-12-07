@@ -84,6 +84,16 @@ export function TenantForm({ tenant, onCreated, onSaved, kinds, deferCreate, bar
   const [error, setError] = useState<string | null>(null)
   const [fe, setFe] = useState<Record<string, string>>({})
 
+  /** Sửa ô nào thì lỗi của ô đó tự mất; hết lỗi ô thì dòng báo chung cũng tắt. */
+  function setField(key: string, next: string) {
+    setValues((v) => ({ ...v, [key]: next }))
+    if (!fe[key]) return
+    const rest = { ...fe }
+    delete rest[key]
+    setFe(rest)
+    if (Object.keys(rest).length === 0) setError(null)
+  }
+
   function submit() {
     setError(null)
     setFe({})
@@ -164,7 +174,7 @@ export function TenantForm({ tenant, onCreated, onSaved, kinds, deferCreate, bar
                 id={`t-${f.key}`}
                 label={f.label}
                 value={values[f.key] ?? ''}
-                onValueChange={(next) => setValues({ ...values, [f.key]: next })}
+                onValueChange={(next) => setField(f.key, next)}
               />
             ) : (
               <>
@@ -175,7 +185,8 @@ export function TenantForm({ tenant, onCreated, onSaved, kinds, deferCreate, bar
                   id={`t-${f.key}`}
                   type="text"
                   value={values[f.key] ?? ''}
-                  onChange={(e) => setValues({ ...values, [f.key]: e.target.value })}
+                  onChange={(e) => setField(f.key, e.target.value)}
+                  aria-invalid={fe[f.key] ? true : undefined}
                 />
               </>
             )}
@@ -186,7 +197,11 @@ export function TenantForm({ tenant, onCreated, onSaved, kinds, deferCreate, bar
                   : 'Số điện thoại chưa hợp lệ'}
               </p>
             )}
-            {fe[f.key] && <p className="text-xs text-destructive">{fe[f.key]}</p>}
+            {fe[f.key] && (
+              <p role="alert" className="text-xs text-destructive">
+                {fe[f.key]}
+              </p>
+            )}
           </div>
         ))}
       </div>

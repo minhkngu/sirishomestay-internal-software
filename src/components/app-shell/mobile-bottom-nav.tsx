@@ -31,7 +31,7 @@ export function MobileBottomNav({ items, onMore }: { items: NavItem[]; onMore: (
   return (
     <nav
       aria-label="Điều hướng nhanh"
-      className="fixed inset-x-0 bottom-0 z-30 border-t border-border/80 bg-card/95 pb-[var(--tg-safe-bottom,0px)] backdrop-blur-md md:hidden"
+      className="fixed inset-x-0 bottom-0 z-30 border-t border-border/80 bg-card/95 pb-[calc(var(--tg-safe-bottom,0px)+env(safe-area-inset-bottom))] backdrop-blur-md md:hidden"
     >
       <div className="grid grid-cols-5">
         {primary.map((item) => {
@@ -45,11 +45,13 @@ export function MobileBottomNav({ items, onMore }: { items: NavItem[]; onMore: (
               onClick={hapticSelect}
               aria-current={active ? 'page' : undefined}
               className={cn(
-                'flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[11px] font-medium transition-colors active:scale-95',
+                'flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-xs font-medium transition-colors active:scale-95',
                 active ? 'text-primary font-semibold' : 'text-muted-foreground',
               )}
             >
-              <Icon className={cn('size-5', active && 'text-primary')} />
+              <span className={cn('flex h-7 w-14 items-center justify-center rounded-full', active && 'bg-primary/12')}>
+                <Icon className="size-5" />
+              </span>
               <span className="max-w-full truncate">{item.label}</span>
             </Link>
           )
@@ -60,9 +62,11 @@ export function MobileBottomNav({ items, onMore }: { items: NavItem[]; onMore: (
             hapticSelect()
             onMore()
           }}
-          className="flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[11px] font-medium text-muted-foreground transition-colors active:scale-95"
+          className="flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-xs font-medium text-muted-foreground transition-colors active:scale-95"
         >
-          <Menu className="size-5" />
+          <span className="flex h-7 w-14 items-center justify-center">
+            <Menu className="size-5" />
+          </span>
           <span>Thêm</span>
         </button>
       </div>

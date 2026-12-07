@@ -85,7 +85,7 @@ export function IncidentBoard({
                   <span className={cn('size-2 rounded-full', dotClass)} aria-hidden="true" />
                   <h2 className="text-[13px] font-semibold text-foreground">{label}</h2>
                 </div>
-                <span className="rounded-full border border-border/70 bg-card px-2 py-0.5 text-[11px] font-semibold tabular-nums text-muted-foreground">
+                <span className="rounded-full border border-border/70 bg-card px-2 py-0.5 text-xs font-semibold tabular-nums text-muted-foreground">
                   {colItems.length}
                 </span>
               </div>
@@ -137,7 +137,7 @@ export function IncidentBoard({
                         {prio && i.priority !== 'normal' && (
                           <span
                             className={cn(
-                              'inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium',
+                              'inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium',
                               prio.badge,
                             )}
                           >
@@ -145,7 +145,7 @@ export function IncidentBoard({
                           </span>
                         )}
                         {compact && (
-                          <span className="ml-auto shrink-0 text-[11px] tabular-nums text-muted-foreground">
+                          <span className="ml-auto shrink-0 text-xs tabular-nums text-muted-foreground">
                             {i.reportedOn}
                           </span>
                         )}
@@ -161,7 +161,7 @@ export function IncidentBoard({
                           )}
                           <div className="flex min-h-8 items-center justify-between gap-2 pt-0.5">
                             <div className="flex items-center gap-2">
-                              <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
+                              <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
                                 {i.reportedOn}
                               </span>
                               {i.related.length > 0 && <RelatedBadge items={i.related} onOpen={onOpen} />}
@@ -211,7 +211,7 @@ function RelatedBadge({
 }) {
   const [open, setOpen] = useState(false)
   const triggerClass =
-    'inline-flex items-center gap-1 rounded-md px-1 py-0.5 text-[11px] text-muted-foreground underline-offset-2 hover:bg-muted/60 hover:text-foreground hover:underline'
+    'inline-flex items-center gap-1 rounded-md px-1 py-0.5 text-xs text-muted-foreground underline-offset-2 hover:bg-muted/60 hover:text-foreground hover:underline'
 
   if (items.length === 1)
     return (

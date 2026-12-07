@@ -35,7 +35,7 @@ export function Sidebar({
         {grouped.map((group) => (
           <div key={group.section} className="flex flex-col gap-0.5">
             {group.label && (
-              <div className="px-2.5 pt-3.5 pb-1 text-[11px] font-medium tracking-wide text-muted-foreground/75">
+              <div className="px-2.5 pt-3.5 pb-1 text-xs font-medium tracking-wide text-muted-foreground/75">
                 {group.label}
               </div>
             )}

@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react'
 import Link from 'next/link'
-import { MoreHorizontal, Pencil, Trash2, Undo2, X } from 'lucide-react'
+import { CircleCheck, MoreHorizontal, Pencil, Trash2, Undo2, X } from 'lucide-react'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
@@ -231,6 +231,23 @@ export function RowPrimaryButton({
       onClick={onClick}
     >
       {children}
+    </Button>
+  )
+}
+
+/** Việc "đã làm xong" của dòng bằng biểu tượng, đứng trước Sửa và Xoá; chữ nằm ở tooltip và nhãn đọc. */
+export function RowDoneButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-sm"
+      aria-label={label}
+      title={label}
+      className="text-primary hover:bg-primary/10 hover:text-primary"
+      onClick={onClick}
+    >
+      <CircleCheck className="size-4" />
     </Button>
   )
 }

@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
+import { useConfirm } from '@/components/use-confirm'
 import { Msg, useRun } from '@/components/use-run'
 import { formatDateVN } from '@/domain/dates'
 import { formatVND } from '@/domain/money'
@@ -42,6 +43,7 @@ export function GuestCreditsSection({
   canDeleteGlobal: boolean
 }) {
   const { pending, error, ok, run } = useRun()
+  const { ask, dialog: confirmDialog } = useConfirm()
   const mayDelete = (facilityId: string | null) =>
     facilityId ? deleteFacilityIds.includes(facilityId) : canDeleteGlobal
   const inPlace = (place: { facilityId: string | null; roomId: string | null }) =>
@@ -79,8 +81,10 @@ export function GuestCreditsSection({
         label: 'Xoá',
         disabled: pending,
         onSelect: () => {
-          if (!window.confirm('Xoá khoản tiền dư này?')) return
-          run(() => deleteGuestCreditAction(c.id), 'Đã xoá khoản tiền dư')
+          ask({
+            title: 'Xoá khoản tiền dư này?',
+            onConfirm: () => run(() => deleteGuestCreditAction(c.id), 'Đã xoá khoản tiền dư'),
+          })
         },
       })
     return (
@@ -117,8 +121,10 @@ export function GuestCreditsSection({
                 <RowDeleteButton
                   label="Xoá lần sử dụng"
                   onClick={() => {
-                    if (!window.confirm('Xoá lần sử dụng tiền dư này?')) return
-                    run(() => deleteGuestCreditUsageAction(u.id), 'Đã xoá lịch sử sử dụng')
+                    ask({
+                      title: 'Xoá lần sử dụng tiền dư này?',
+                      onConfirm: () => run(() => deleteGuestCreditUsageAction(u.id), 'Đã xoá lịch sử sử dụng'),
+                    })
                   }}
                   disabled={pending}
                 />
@@ -132,6 +138,7 @@ export function GuestCreditsSection({
 
   return (
     <>
+      {confirmDialog}
       <Msg error={error} ok={ok} />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">

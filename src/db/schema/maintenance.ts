@@ -13,6 +13,8 @@ export const maintenanceJobs = pgTable(
       .notNull()
       .references(() => facilities.id, { onDelete: 'cascade' }),
     roomId: uuid('room_id').references(() => rooms.id, { onDelete: 'cascade' }),
+    /** Việc áp dụng cho nhiều phòng (từ 2 phòng); một phòng dùng roomId, trống cả hai là cả toà. */
+    roomIds: uuid('room_ids').array().notNull().default([]),
     assetId: uuid('asset_id').references(() => assets.id, { onDelete: 'set null' }),
     intervalValue: integer('interval_value').notNull(),
     intervalUnit: text('interval_unit').$type<IntervalUnit>().notNull(),
@@ -44,6 +46,8 @@ export const maintenanceLogs = pgTable(
       .references(() => maintenanceJobs.id, { onDelete: 'cascade' }),
     doneOn: date('done_on', { mode: 'string' }).notNull(),
     doneByUserId: uuid('done_by_user_id'),
+    /** Các phòng đã làm xong trong lần này. */
+    roomIds: uuid('room_ids').array().notNull().default([]),
     cost: integer('cost'),
     note: text('note').notNull().default(''),
     createdBy: uuid('created_by').notNull(),

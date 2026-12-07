@@ -15,7 +15,7 @@ export function DemoQuickLogin({ accounts }: { accounts: { email: string; name: 
         <h2 className="text-[13px] font-medium text-muted-foreground">Đăng nhập nhanh bằng tài khoản mẫu</h2>
         <span className="text-xs text-muted-foreground">Chọn 1 để thử ngay</span>
       </div>
-      <div className="grid gap-2 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {accounts.map((a, idx) => {
           const initial = a.name.charAt(0).toUpperCase()
           const isOrphan = accounts.length % 2 === 1 && idx === accounts.length - 1
@@ -50,7 +50,7 @@ export function DemoQuickLogin({ accounts }: { accounts: { email: string; name: 
                       className="size-3 text-muted-foreground/60 transition-transform group-hover:translate-x-0.5 group-hover:text-primary"
                     />
                   </div>
-                  <div className="mt-0.5 truncate text-[11px] text-muted-foreground">{a.summary}</div>
+                  <div className="mt-0.5 truncate text-xs text-muted-foreground">{a.summary}</div>
                 </div>
               </div>
             </button>

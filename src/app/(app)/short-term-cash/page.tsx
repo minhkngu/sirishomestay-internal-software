@@ -41,7 +41,13 @@ export default async function ShortTermCashPage({ searchParams }: { searchParams
     listActiveStaysForHousekeeping(db, ctx),
     listCashFundStaff(db, ctx),
     canView(ctx, 'incidents') ? listIncidents(db, ctx, {}) : Promise.resolve([]),
-    canView(ctx, 'assets') ? listPurchases(db, ctx, {}) : Promise.resolve([]),
+    canView(ctx, 'assets')
+      ? // Phần khoản chi mua hàng lỗi thì chỉ mất liên kết mua hàng, quỹ tiền mặt vẫn dùng được.
+        listPurchases(db, ctx, {}).catch((e) => {
+          console.error('[short-term-cash] không tải được danh sách mua hàng', e)
+          return []
+        })
+      : Promise.resolve([]),
   ])
 
   const incidentContacts = await listContactLinks(

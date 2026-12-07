@@ -1,5 +1,6 @@
 'use client'
 
+import { CardLabels } from '@/components/table-cards'
 import {} from '@/components/list/toolbar-style'
 import { useMemo, useState } from 'react'
 import { Search } from 'lucide-react'
@@ -126,7 +127,9 @@ export function ContractList({
 
   return (
     <>
-      <p className="-mt-2 text-sm text-muted-foreground">Hợp đồng thuê và cọc giữ chỗ tại các cơ sở bạn phụ trách.</p>
+      <p className="-mt-2 text-sm text-muted-foreground max-md:hidden">
+        Hợp đồng thuê và cọc giữ chỗ tại các cơ sở bạn phụ trách.
+      </p>
 
       <div className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-border/80 bg-border/50 lg:grid-cols-4">
         <div className="bg-card">
@@ -201,7 +204,7 @@ export function ContractList({
                   <span className="shrink-0 text-muted-foreground">{names[l.facilityId]}</span>
                 )}
               </div>
-              <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+              <div className="flex items-center justify-between text-xs text-muted-foreground">
                 <span>
                   {formatDateVN(l.startDate)} – {formatDateVN(l.endDate)}
                 </span>
@@ -238,7 +241,7 @@ export function ContractList({
                 <span className="shrink-0 text-muted-foreground">{names[c.facilityId]}</span>
               )}
             </div>
-            <div className="text-[11px] text-muted-foreground">Vào ở {formatDateVN(c.expectedMoveIn)} (Giữ chỗ)</div>
+            <div className="text-xs text-muted-foreground">Vào ở {formatDateVN(c.expectedMoveIn)} (Giữ chỗ)</div>
             <div className="flex items-center justify-between border-t border-border/50 pt-2">
               <span className="text-xs font-semibold tabular-nums text-foreground">{formatVND(c.agreedRent)}</span>
               {renderActions({
@@ -258,7 +261,7 @@ export function ContractList({
       </div>
 
       <div className="hidden overflow-x-auto rounded-2xl border border-border/80 bg-card md:block">
-        <table className="w-full text-[13px]">
+        <table data-cards className="w-full text-[13px]">
           <caption className="sr-only">{`${pager.total} hợp đồng trong phạm vi đang chọn`}</caption>
           <thead>
             <tr className="border-b border-border/70 text-left text-xs font-normal text-muted-foreground">
@@ -385,6 +388,7 @@ export function ContractList({
             )}
           </tbody>
         </table>
+        <CardLabels />
       </div>
       <Pager {...pager} />
     </>

@@ -344,7 +344,7 @@ export function TelegramNotificationsSettings({ groups, rules, facilities, botUs
             <h2 className="text-base font-semibold text-foreground">Nhóm Telegram đã kết nối</h2>
             <p className="text-xs text-muted-foreground">
               Thêm <strong>{botMention}</strong> vào nhóm Telegram (hoặc vào đúng Topic) rồi gõ{' '}
-              <code className="rounded bg-muted px-1.5 py-0.5 text-[11px] font-medium">/connect</code> để tự đồng bộ.
+              <code className="rounded bg-muted px-1.5 py-0.5 text-xs font-medium">/connect</code> để tự đồng bộ.
             </p>
           </div>
           <Button type="button" size="sm" variant="outline" onClick={openNewGroup}>
@@ -366,11 +366,11 @@ export function TelegramNotificationsSettings({ groups, rules, facilities, botUs
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-medium text-foreground">{g.title}</span>
                     {g.messageThreadId ? (
-                      <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+                      <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
                         Topic #{g.messageThreadId}
                       </span>
                     ) : (
-                      <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
+                      <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
                         {g.chatType}
                       </span>
                     )}
@@ -415,7 +415,7 @@ export function TelegramNotificationsSettings({ groups, rules, facilities, botUs
                     <MousePointerClick className="size-4 shrink-0 text-sky-600 dark:text-sky-400" />
                     <span className="font-semibold text-foreground">{ev.label}</span>
                     {rule?.messageTemplate?.trim() && (
-                      <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+                      <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
                         Mẫu riêng
                       </span>
                     )}
@@ -534,22 +534,22 @@ export function TelegramNotificationsSettings({ groups, rules, facilities, botUs
                       <Bell className="size-3.5 shrink-0 text-primary" />
                       <span className="font-semibold text-foreground">{r.name}</span>
                       {r.messageTemplate?.trim() && (
-                        <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+                        <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
                           Mẫu riêng
                         </span>
                       )}
                       {scheduled ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-300">
                           <Clock className="size-3" />
                           {r.scheduleTime || meta?.defaultScheduleTime} hàng ngày
                         </span>
                       ) : meta?.mode === 'manual' ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/10 px-2 py-0.5 text-[11px] font-medium text-sky-700 dark:text-sky-300">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/10 px-2 py-0.5 text-xs font-medium text-sky-700 dark:text-sky-300">
                           <MousePointerClick className="size-3" />
                           Nút trên tab
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
                           <Zap className="size-3" />
                           Báo ngay
                         </span>
@@ -828,7 +828,7 @@ export function TelegramNotificationsSettings({ groups, rules, facilities, botUs
                     }
                     className="rounded-md border border-border/80 bg-muted/50 px-2 py-1 text-xs font-medium text-foreground transition-colors hover:bg-primary/10 hover:text-primary"
                   >
-                    + {v.label} <code className="text-[11px] text-muted-foreground">{`{{${v.key}}}`}</code>
+                    + {v.label} <code className="text-xs text-muted-foreground">{`{{${v.key}}}`}</code>
                   </button>
                 ))}
               </div>

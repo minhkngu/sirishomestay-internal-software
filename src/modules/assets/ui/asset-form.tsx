@@ -511,11 +511,11 @@ function AssetDialogForm({
                             <span className="min-w-0 flex-1">
                               <span className="flex items-center gap-1.5">
                                 <span className="truncate font-medium text-foreground">{item.name}</span>
-                                <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                                <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground">
                                   {item.group === 'stock' ? 'Số lượng' : 'Từng chiếc'}
                                 </span>
                               </span>
-                              <span className="block truncate text-[11px] text-muted-foreground">
+                              <span className="block truncate text-xs text-muted-foreground">
                                 {item.categoryName}
                                 {item.brand || item.model
                                   ? ` · ${[item.brand, item.model].filter(Boolean).join(' ')}`

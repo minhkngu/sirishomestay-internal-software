@@ -14,7 +14,7 @@ import { deleteJobAction, deleteLogAction, getJobDetailAction, setJobActiveActio
 import type { JobItem, JobLogItem } from '../server/jobs/service'
 import { DueChip } from './due-chip'
 import { JobFormDialog } from './job-form'
-import { ruleText } from './job-row'
+import { placeText, ruleText } from './job-row'
 import { LogDoneDialog } from './log-done-dialog'
 import { PhotoViewer } from './photo-viewer'
 
@@ -81,9 +81,7 @@ export function JobDetailDialog({
     <>
       <FormDialog
         title={job.name}
-        description={[job.roomCode ? `Phòng ${job.roomCode}` : 'Cả toà', facilityName, job.assetLabel]
-          .filter(Boolean)
-          .join(' · ')}
+        description={[placeText(job), facilityName, job.assetLabel].filter(Boolean).join(' · ')}
         open={open}
         onOpenChange={onOpenChange}
         size="md"
@@ -109,6 +107,9 @@ export function JobDetailDialog({
                 <ContactChip key={c.id} contact={c} />
               ))}
             </div>
+          )}
+          {job.jobRooms.length > 0 && (
+            <p className="text-sm tabular-nums">Áp dụng cho phòng: {job.jobRooms.map((r) => r.code).join(', ')}</p>
           )}
           {job.note && <p className="text-sm text-muted-foreground">{job.note}</p>}
           <div className="space-y-2">
@@ -136,6 +137,9 @@ export function JobDetailDialog({
                         Xoá
                       </Button>
                     </div>
+                    {l.roomCodes.length > 0 && (
+                      <p className="text-[13px] tabular-nums">Phòng đã làm: {l.roomCodes.join(', ')}</p>
+                    )}
                     {l.note && <p className="text-[13px] text-muted-foreground">{l.note}</p>}
                     {l.photos.length > 0 && (
                       <div className="flex flex-wrap gap-1.5">

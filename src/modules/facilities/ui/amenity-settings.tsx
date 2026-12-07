@@ -1,5 +1,6 @@
 'use client'
 
+import { CardLabels } from '@/components/table-cards'
 import { useState } from 'react'
 import { useTableFilter } from '@/components/list/table-filter'
 import { Button } from '@/components/ui/button'
@@ -26,7 +27,7 @@ export function AmenitySettings({ amenities }: { amenities: AmenityRow[] }) {
       {controls}
       {amenities.length > 0 && (
         <div className="overflow-x-auto rounded-2xl border border-border/80 bg-card">
-          <table className="w-full text-[13px]">
+          <table data-cards className="w-full text-[13px]">
             <thead className="border-b border-border/70 text-left">
               <tr>
                 <th className="px-3 py-2.5 text-[13px] font-medium text-muted-foreground">Tên tiện ích</th>
@@ -72,6 +73,7 @@ export function AmenitySettings({ amenities }: { amenities: AmenityRow[] }) {
               ))}
             </tbody>
           </table>
+          <CardLabels />
         </div>
       )}
       <div className="max-w-md space-y-2.5 rounded-2xl border border-border/80 bg-card p-4">

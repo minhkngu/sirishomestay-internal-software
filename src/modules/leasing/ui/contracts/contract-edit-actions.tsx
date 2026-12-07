@@ -623,7 +623,7 @@ export function ContractEditActions({
                         <td className="py-1.5 pr-3 font-medium">
                           {o.name}
                           {o.id === tenantId && (
-                            <span className="ml-2 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+                            <span className="ml-2 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">
                               Đại diện
                             </span>
                           )}

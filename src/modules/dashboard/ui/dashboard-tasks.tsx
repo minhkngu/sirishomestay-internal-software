@@ -1,5 +1,6 @@
 'use client'
 
+import { CardLabels } from '@/components/table-cards'
 import Link from 'next/link'
 import { useMemo } from 'react'
 import {
@@ -153,7 +154,7 @@ export function DashboardTasks({
           </div>
 
           <div className="overflow-x-auto rounded-2xl border border-border/80 bg-card">
-            <table className="w-full text-[13px]">
+            <table data-cards className="w-full text-[13px]">
               <thead className="border-b border-border/70 text-left">
                 <tr>
                   <th className="px-3.5 py-2.5 text-[13px] font-medium text-muted-foreground">Hạng mục</th>
@@ -185,7 +186,7 @@ export function DashboardTasks({
                       <td className="px-3.5 py-2.5 text-muted-foreground">{subOf(t)}</td>
                       <td className="px-3.5 py-2.5 whitespace-nowrap">
                         <span
-                          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium whitespace-nowrap shrink-0 ${sev.badge}`}
+                          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap shrink-0 ${sev.badge}`}
                         >
                           <span className={`size-1.5 rounded-full ${sev.dot}`} />
                           <span>{sev.label}</span>
@@ -205,6 +206,7 @@ export function DashboardTasks({
                 })}
               </tbody>
             </table>
+            <CardLabels />
           </div>
         </div>
       )}
@@ -216,11 +218,12 @@ export function DashboardTasks({
           <span className="text-xs text-muted-foreground">{sorted.length} nhóm</span>
         </div>
 
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
           {sorted.map((r) => {
             return (
               <ReminderCard key={r.kind} title={r.title} count={r.count} href={r.href}>
-                {r.items.map((i, n) => {
+                {/* Mỗi thẻ chỉ liệt kê 5 việc đầu; phần còn lại xem ở trang của nhóm. */}
+                {r.items.slice(0, 5).map((i, n) => {
                   const sev = SEVERITY_CONFIG[i.severity]
                   return (
                     <li key={n} className="group py-2.5 first:pt-0 last:pb-0">
@@ -231,7 +234,7 @@ export function DashboardTasks({
                         >
                           {i.label}
                         </Link>
-                        <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${sev.badge}`}>
+                        <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${sev.badge}`}>
                           {sev.label}
                         </span>
                       </div>

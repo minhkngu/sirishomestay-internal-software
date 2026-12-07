@@ -82,6 +82,9 @@ export function RoomFilter({
     if (keep.length !== checked.length) setListParams({ phong: keep.join(',') || null })
   }, [checked, toa, needFacility, rooms])
 
+  // Chưa chọn toà thì ẩn ô Phòng (không để một ô tắt chiếm chỗ); chọn toà xong ô mới hiện ra.
+  if (needFacility) return null
+
   return (
     <details
       ref={detailsRef}

@@ -547,6 +547,13 @@
       "when": 1796628313687,
       "tag": "0077_lame_squadron_supreme",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1796653969920,
+      "tag": "0078_mysterious_sleeper",
+      "breakpoints": true
     }
   ]
 }

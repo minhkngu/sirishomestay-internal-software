@@ -17,7 +17,7 @@ export default async function TasksPage() {
     <div className="space-y-5">
       <div className="space-y-1">
         <PageHeader title="Công việc" />
-        <p className="text-[13px] text-muted-foreground">
+        <p className="text-[13px] text-muted-foreground max-md:hidden">
           {canAssign ? 'Giao việc cho nhân viên và theo dõi tiến độ, hạn hoàn thành.' : 'Các việc được giao cho bạn.'}
         </p>
       </div>

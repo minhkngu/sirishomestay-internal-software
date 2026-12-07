@@ -132,7 +132,7 @@ export function AddMeterButton({
                 ))}
               </SelectContent>
             </Select>
-            <p className="text-[11px] text-muted-foreground">Thêm loại mới ở Cài đặt → Loại đồng hồ.</p>
+            <p className="text-xs text-muted-foreground">Thêm loại mới ở Cài đặt → Loại đồng hồ.</p>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="add-meter-serial">Số seri (nếu có)</Label>

@@ -1,4 +1,5 @@
 'use client'
+import { CardLabels } from '@/components/table-cards'
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Calculator } from 'lucide-react'
@@ -132,7 +133,7 @@ export function DisbursementList({
           <p className="text-sm text-muted-foreground">Không có kết quả phù hợp bộ lọc.</p>
         )}
         <div className="overflow-x-auto rounded-xl border">
-          <table className="w-full text-left text-sm">
+          <table data-cards className="w-full text-left text-sm">
             <thead>
               <tr className="border-b bg-muted text-muted-foreground [&>th]:p-3">
                 <th>Nhân viên</th>
@@ -167,6 +168,7 @@ export function DisbursementList({
               ))}
             </tbody>
           </table>
+          <CardLabels />
         </div>
       </YearMonthAccordion>
       {employee && (

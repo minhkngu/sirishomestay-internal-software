@@ -119,7 +119,7 @@ export function HousekeepingPage({
       <div className="flex flex-wrap items-center justify-between gap-3 pb-1">
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-foreground">Lịch dọn phòng</h1>
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-muted-foreground max-md:hidden">
             Theo dõi lịch dọn định kỳ 4 ngày, kéo thả điều chỉnh ngày và nhắn báo khách trước 1 ngày.
           </p>
         </div>
@@ -140,7 +140,10 @@ export function HousekeepingPage({
         )}
       </div>
 
-      <div className="grid grid-cols-2 divide-y divide-border/60 rounded-2xl border border-border/70 bg-card lg:grid-cols-4 lg:divide-x lg:divide-y-0">
+      <div
+        data-stats
+        className="grid grid-cols-2 divide-y divide-border/60 rounded-2xl border border-border/70 bg-card lg:grid-cols-4 lg:divide-x lg:divide-y-0"
+      >
         <div className="p-4">
           <p className="text-[13px] text-muted-foreground">Tổng lịch tháng {m}</p>
           <p className="mt-1 text-2xl font-semibold tabular-nums">{filteredTasks.length}</p>

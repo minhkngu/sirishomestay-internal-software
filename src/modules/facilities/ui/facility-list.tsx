@@ -1,5 +1,6 @@
 'use client'
 
+import { CardLabels } from '@/components/table-cards'
 import Link from 'next/link'
 import { HoverTip } from '@/components/ui/tooltip'
 import { useTableFilter } from '@/components/list/table-filter'
@@ -33,7 +34,7 @@ export function FacilityList({ facilities, canManage = false }: { facilities: Fa
         <p className="text-sm text-muted-foreground">Không có kết quả phù hợp bộ lọc.</p>
       )}
       <div className="overflow-x-auto rounded-2xl border border-border/80 bg-card">
-        <table className="w-full text-left text-[13px]">
+        <table data-cards className="w-full text-left text-[13px]">
           <thead className="border-b border-border/70">
             <tr>
               {['Mã', 'Cơ sở', 'Địa chỉ', 'Vị trí', 'Số phòng', ...(canManage ? ['Thao tác'] : [])].map((h) => (
@@ -62,7 +63,7 @@ export function FacilityList({ facilities, canManage = false }: { facilities: Fa
                     {f.name}
                   </Link>
                   {!f.isActive && (
-                    <span className="ml-2 rounded-full border border-dashed px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                    <span className="ml-2 rounded-full border border-dashed px-2 py-0.5 text-xs font-medium text-muted-foreground">
                       Ngừng sử dụng
                     </span>
                   )}
@@ -83,6 +84,7 @@ export function FacilityList({ facilities, canManage = false }: { facilities: Fa
             ))}
           </tbody>
         </table>
+        <CardLabels />
       </div>
     </div>
   )

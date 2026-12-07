@@ -181,4 +181,23 @@ describe('việc bảo trì, vệ sinh định kỳ', () => {
     expect(forAsset[0].logs).toHaveLength(1)
     expect(forAsset[0].logs[0].cost).toBe(1_200_000)
   })
+
+  it('việc nhiều phòng: phải tích phòng đã làm, lịch sử ghi lại phòng', async () => {
+    const ctx = ctxOf(['maintenance'], [fa])
+    const room2 = (await db.insert(rooms).values({ facilityId: fa, code: '202' }).returning())[0].id
+    const j = await createJob(db, ctx, job({ roomIds: [room, room2] }))
+    expect(j.roomId).toBeNull()
+    expect(j.roomIds).toEqual([room, room2])
+    await expect(logJobDone(db, ctx, { jobId: j.id, doneOn: '2026-09-02' })).rejects.toThrow(ValidationError)
+    await logJobDone(db, ctx, { jobId: j.id, doneOn: '2026-09-02', roomIds: [room2, roomB] })
+    const { job: item, logs } = await getJobDetail(db, ctx, j.id)
+    expect(item.jobRooms.map((r) => r.code)).toEqual(['201', '202'])
+    expect(item.doneRoomIds).toEqual([room2])
+    expect(item.nextDueOn).toBe('2026-12-05')
+    expect(logs[0].roomCodes).toEqual(['202'])
+    expect(await listJobs(db, ctx, { tab: 'all', roomId: room2 })).toHaveLength(1)
+    const full = await logJobDone(db, ctx, { jobId: j.id, doneOn: '2026-09-10', roomIds: [room] })
+    expect(full.nextDueOn).toBe('2026-12-10')
+    expect((await getJobDetail(db, ctx, j.id)).job.doneRoomIds).toEqual([])
+  })
 })

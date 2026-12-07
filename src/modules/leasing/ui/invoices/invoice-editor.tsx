@@ -170,7 +170,7 @@ function LineTime({
   const to = typeof meta.to === 'string' ? meta.to : defaultTo
   if (!editable)
     return (
-      <p className="text-[11px] tabular-nums text-muted-foreground">
+      <p className="text-xs tabular-nums text-muted-foreground">
         {formatDateVN(from)} – {formatDateVN(to)}
       </p>
     )
@@ -186,7 +186,7 @@ function LineTime({
     onChange({ ...meta, from: nextFrom, to: nextTo, coefficient: next, coefficientOverride: false })
   }
   return (
-    <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
+    <div className="flex items-center gap-1 text-xs text-muted-foreground">
       <DateField
         id={`line-from-${uid}`}
         ariaLabel="Từ ngày"
@@ -521,7 +521,7 @@ export function InvoiceEditor(p: Props) {
           <div className="flex items-center gap-2">
             <Layers className="size-4 text-primary" />
             <h2 className="text-sm font-semibold tracking-tight text-foreground">Các dòng</h2>
-            <span className="rounded-full border border-border/70 bg-muted/50 px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+            <span className="rounded-full border border-border/70 bg-muted/50 px-2 py-0.5 text-xs font-medium text-muted-foreground">
               {lines.filter((l) => !extraKind(l)).length} mục
             </span>
           </div>
@@ -641,7 +641,7 @@ export function InvoiceEditor(p: Props) {
                     })()}
                   </div>
                   <label className="space-y-1 lg:space-y-0">
-                    <span className="block text-[11px] text-muted-foreground lg:hidden">Số lượng</span>
+                    <span className="block text-xs text-muted-foreground lg:hidden">Số lượng</span>
                     {isMeterLine(l) ? (
                       <span className="hidden h-9 items-center justify-end text-muted-foreground/60 lg:flex">—</span>
                     ) : (
@@ -658,7 +658,7 @@ export function InvoiceEditor(p: Props) {
                     )}
                   </label>
                   <div className="space-y-1 lg:space-y-0">
-                    <span className="block text-[11px] text-muted-foreground lg:hidden">Đơn giá</span>
+                    <span className="block text-xs text-muted-foreground lg:hidden">Đơn giá</span>
                     {frozen ? (
                       <span className="flex h-9 items-center justify-end text-sm tabular-nums text-foreground">
                         {formatVND(l.unitPrice)}
@@ -679,7 +679,7 @@ export function InvoiceEditor(p: Props) {
                     )}
                   </div>
                   <div className="space-y-1 lg:space-y-0">
-                    <span className="block text-[11px] text-muted-foreground lg:hidden">Thành tiền</span>
+                    <span className="block text-xs text-muted-foreground lg:hidden">Thành tiền</span>
                     <span className="flex h-9 items-center justify-end text-sm font-semibold tabular-nums text-foreground">
                       {formatVND(lineAmount(l))}
                     </span>

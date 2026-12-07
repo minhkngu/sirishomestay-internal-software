@@ -1,5 +1,6 @@
 'use client'
 
+import { CardLabels } from '@/components/table-cards'
 import { toolbarSelect } from '@/components/list/toolbar-style'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
@@ -101,7 +102,7 @@ export function UserTable({
         />
       </div>
       <div className="overflow-x-auto rounded-2xl border border-border/80 bg-card">
-        <table className="w-full text-[13px]">
+        <table data-cards className="w-full text-[13px]">
           <thead className="border-b border-border/70 text-left">
             <tr>
               {['Người dùng', 'Vai trò', 'Cơ sở', 'Quyền', 'Telegram', 'Trạng thái', ''].map((h) => (
@@ -158,6 +159,7 @@ export function UserTable({
             ))}
           </tbody>
         </table>
+        <CardLabels />
       </div>
       {editing && (
         <FormDialog

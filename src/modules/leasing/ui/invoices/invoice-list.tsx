@@ -1,5 +1,6 @@
 'use client'
 
+import { CardLabels } from '@/components/table-cards'
 import { toolbarSelect } from '@/components/list/toolbar-style'
 import { useMemo, useState, useTransition } from 'react'
 import { toast } from 'sonner'
@@ -268,7 +269,7 @@ export function InvoiceList({
 
       {/* Invoices Table */}
       <div className="relative overflow-x-auto rounded-2xl border border-border/80 bg-card">
-        <table className="w-full text-[13px]">
+        <table data-cards className="w-full text-[13px]">
           <thead className="border-b border-border/70 text-left">
             <tr>
               <th className="w-px px-1.5 py-2.5 text-[13px] font-medium text-muted-foreground whitespace-nowrap">
@@ -384,6 +385,7 @@ export function InvoiceList({
             )}
           </tbody>
         </table>
+        <CardLabels />
       </div>
       <Pager {...pager} />
       <Dialog

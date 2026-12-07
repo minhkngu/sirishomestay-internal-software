@@ -1,4 +1,5 @@
 'use client'
+import { CardLabels } from '@/components/table-cards'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
@@ -97,7 +98,7 @@ export function EmployeeList({
         <p className="text-sm text-muted-foreground">Không có nhân viên phù hợp bộ lọc.</p>
       )}
       <div className="overflow-x-auto rounded-xl border bg-card">
-        <table className="w-full text-left text-sm whitespace-nowrap">
+        <table data-cards className="w-full text-left text-sm whitespace-nowrap">
           <thead>
             <tr className="border-b text-[13px] text-muted-foreground [&>th]:font-medium">
               <th className="w-1/5 p-3 pl-7.5">Họ tên</th>
@@ -187,6 +188,7 @@ export function EmployeeList({
             </tbody>
           ))}
         </table>
+        <CardLabels />
         {employees.length === 0 && <p className="p-4 text-muted-foreground">Chưa có nhân viên.</p>}
       </div>
       {adding && <EmployeeForm open={adding} onOpenChange={setAdding} />}

@@ -31,6 +31,7 @@ export function StatStrip({
 
   return (
     <div
+      data-stats
       className={`grid grid-cols-2 divide-y divide-border/70 overflow-hidden rounded-2xl border border-border/80 bg-card md:divide-y-0 md:divide-x ${
         showDebt ? 'md:grid-cols-4' : 'md:grid-cols-3'
       }`}

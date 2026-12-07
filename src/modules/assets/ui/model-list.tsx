@@ -1,5 +1,6 @@
 'use client'
 
+import { CardLabels } from '@/components/table-cards'
 import { toolbarSelect } from '@/components/list/toolbar-style'
 import { useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
@@ -90,7 +91,7 @@ export function ModelList({ models, categories }: { models: AssetModelItem[]; ca
       </div>
 
       <div className="overflow-hidden rounded-2xl border border-border/70 bg-card">
-        <table className="w-full text-sm">
+        <table data-cards className="w-full text-sm">
           <thead className="hidden lg:table-header-group">
             <tr className="border-b border-border/60 text-left text-[13px] font-medium text-muted-foreground">
               <th className="px-3 py-2.5">Mẫu chuẩn</th>
@@ -134,6 +135,7 @@ export function ModelList({ models, categories }: { models: AssetModelItem[]; ca
             )}
           </tbody>
         </table>
+        <CardLabels />
       </div>
 
       {(adding || editing) && (

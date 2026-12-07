@@ -309,7 +309,7 @@ export function DepositForm({
             >
               {pending ? 'Đang tạo…' : 'Tạo hợp đồng cọc'}
             </Button>
-            <p className="text-[11px] leading-relaxed text-muted-foreground">
+            <p className="text-xs leading-relaxed text-muted-foreground">
               Khi chuyển thành hợp đồng thuê, toàn bộ giá thuê, tiền cọc và phí sẽ được điền sẵn.
             </p>
           </div>

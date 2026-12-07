@@ -15,7 +15,7 @@ export function StatusChip({
   return (
     <span
       className={cn(
-        'inline-flex h-6 shrink-0 items-center whitespace-nowrap rounded-full border px-2.5 text-[11px] font-medium',
+        'inline-flex h-6 shrink-0 items-center whitespace-nowrap rounded-full border px-2.5 text-xs font-medium',
         tone === 'positive' && 'border-primary/20 bg-primary/8 text-primary',
         tone === 'warning' && 'border-amber-200/80 bg-amber-50 text-amber-800',
         tone === 'negative' && 'border-destructive/20 bg-destructive/8 text-destructive',
@@ -89,9 +89,7 @@ export function TermBar({
         />
       </div>
       {withLabel && (
-        <p className={cn('text-[11px]', danger ? 'text-amber-800' : 'text-muted-foreground')}>
-          {termLabel(left, ended)}
-        </p>
+        <p className={cn('text-xs', danger ? 'text-amber-800' : 'text-muted-foreground')}>{termLabel(left, ended)}</p>
       )}
     </div>
   )

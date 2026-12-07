@@ -6,6 +6,7 @@ export const jobInputSchema = z.object({
   name: z.string().trim().min(1, 'Nhập tên việc'),
   facilityId: z.string().uuid('Chọn toà'),
   roomId: z.string().uuid().nullable().optional().default(null),
+  roomIds: z.array(z.string().uuid()).max(500).default([]),
   assetId: z.string().uuid().nullable().optional().default(null),
   intervalValue: z.number().int('Chu kỳ không hợp lệ').min(1, 'Chu kỳ tối thiểu là 1').max(365, 'Chu kỳ quá dài'),
   intervalUnit: z.enum(['day', 'week', 'month', 'year']),
@@ -21,6 +22,7 @@ export const logDoneSchema = z.object({
   doneOn: isoDate,
   doneByUserId: z.string().uuid().nullable().optional(),
   contactIds: z.array(z.string().uuid()).max(20).default([]),
+  roomIds: z.array(z.string().uuid()).max(500).default([]),
   cost: z.number().int().min(0, 'Giá không được âm').nullable().optional(),
   note: z.string().trim().default(''),
 })

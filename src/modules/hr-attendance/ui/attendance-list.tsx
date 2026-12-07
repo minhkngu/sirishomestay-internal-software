@@ -1,6 +1,8 @@
 'use client'
+import { CardLabels } from '@/components/table-cards'
 import { DateTime24 } from './attendance-form'
 import { DateField } from '@/components/date-field'
+import { useConfirm } from '@/components/use-confirm'
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { FormDialog } from '@/components/form-dialog'
@@ -43,6 +45,7 @@ export function AttendanceList({
   const [error, setError] = useState(''),
     [pending, transition] = useTransition()
   const router = useRouter()
+  const { ask, dialog: confirmDialog } = useConfirm()
   const isHousekeeping = employees.find((employee) => employee.id === employeeId)?.group === 'housekeeping'
   const isLeave = kind === 'paid_leave' || kind === 'unpaid_leave'
   const submit = () =>
@@ -73,6 +76,7 @@ export function AttendanceList({
     })
   return (
     <div className="space-y-4">
+      {confirmDialog}
       <div className="flex flex-wrap gap-2">
         {canEdit && (
           <Button
@@ -103,7 +107,7 @@ export function AttendanceList({
         </p>
       )}
       <div className="overflow-x-auto rounded border">
-        <table className="w-full text-left text-sm">
+        <table data-cards className="w-full text-left text-sm">
           <thead>
             <tr>
               <th className="p-2">Ngày</th>
@@ -173,15 +177,18 @@ export function AttendanceList({
                       variant="ghost"
                       disabled={pending}
                       onClick={() => {
-                        if (!window.confirm('Xóa ngày nghỉ đã ghi?')) return
-                        transition(async () => {
-                          const result = await deleteAttendanceAction(record.id)
-                          if (!result.ok) {
-                            setError(result.error)
-                            return
-                          }
-                          setError('')
-                          router.refresh()
+                        ask({
+                          title: 'Xoá ngày nghỉ đã ghi?',
+                          onConfirm: () =>
+                            transition(async () => {
+                              const result = await deleteAttendanceAction(record.id)
+                              if (!result.ok) {
+                                setError(result.error)
+                                return
+                              }
+                              setError('')
+                              router.refresh()
+                            }),
                         })
                       }}
                     >
@@ -193,6 +200,7 @@ export function AttendanceList({
             ))}
           </tbody>
         </table>
+        <CardLabels />
       </div>
       {shifts.some((shift) => !records.some((record) => record.shiftId === shift.id)) && (
         <section className="rounded border p-3">

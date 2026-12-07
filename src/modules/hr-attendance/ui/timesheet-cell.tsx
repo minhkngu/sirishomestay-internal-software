@@ -92,7 +92,7 @@ function CellBody({ cell }: { cell: TimesheetCell }) {
       )}
       {worked && <span className="font-semibold">✓</span>}
       {cell.status === 'off' && <span>–</span>}
-      {marks.length > 0 && <span className="text-[10px] font-semibold">{marks.join(' ')}</span>}
+      {marks.length > 0 && <span className="text-xs font-semibold">{marks.join(' ')}</span>}
       {!showShift && cell.continuesUntil && (
         <span className="text-[9px] text-muted-foreground">đến {shortTime(cell.continuesUntil)}</span>
       )}

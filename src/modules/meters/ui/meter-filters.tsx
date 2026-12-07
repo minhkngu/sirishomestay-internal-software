@@ -18,7 +18,7 @@ const MONTH_OPTIONS: Option[] = [
 function FilterField({ label, className, children }: { label: string; className?: string; children: React.ReactNode }) {
   return (
     <div className={cn('flex min-w-0 flex-col gap-1', className)}>
-      <span className="block text-[11px] font-medium leading-none text-muted-foreground">{label}</span>
+      <span className="block text-xs font-medium leading-none text-muted-foreground">{label}</span>
       {children}
     </div>
   )

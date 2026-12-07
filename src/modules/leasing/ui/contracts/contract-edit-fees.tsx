@@ -167,7 +167,7 @@ export function ContractEditFees({
                                 onChange={(e) => patchFee(r.key, { initialReading: e.target.value })}
                               />
                               {r.openingReadOn && (
-                                <span className="block text-[11px] text-muted-foreground">
+                                <span className="block text-xs text-muted-foreground">
                                   chốt {formatDateVN(r.openingReadOn)}
                                 </span>
                               )}

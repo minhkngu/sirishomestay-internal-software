@@ -1,4 +1,5 @@
 'use client'
+import { CardLabels } from '@/components/table-cards'
 import { useState, useTransition } from 'react'
 import { TimeField } from '@/components/time-field'
 import { useRouter } from 'next/navigation'
@@ -100,7 +101,7 @@ export function OvertimeList({
           <EmptyState title={active ? 'Không có kết quả phù hợp bộ lọc' : 'Không có tăng ca nào trong tháng'} />
         ) : (
           <div className="overflow-x-auto rounded-2xl border border-border/80 bg-card">
-            <Table>
+            <Table data-cards>
               <TableHeader>
                 <TableRow>
                   <TableHead>Ngày</TableHead>
@@ -142,6 +143,7 @@ export function OvertimeList({
                 ))}
               </TableBody>
             </Table>
+            <CardLabels />
           </div>
         )}
       </YearMonthAccordion>

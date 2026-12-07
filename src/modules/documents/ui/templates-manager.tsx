@@ -144,16 +144,16 @@ export function TemplatesManager({ templates }: { templates: Tpl[] }) {
                         <span className="font-medium text-foreground">{t.name}</span>
                       )}
                       {t.hasBody ? (
-                        <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
+                        <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
                           {STYLE_LABEL[t.style]}
                         </span>
                       ) : (
-                        <span className="rounded-full border border-amber-200/80 bg-amber-50 px-2 py-0.5 text-[11px] text-amber-800">
+                        <span className="rounded-full border border-amber-200/80 bg-amber-50 px-2 py-0.5 text-xs text-amber-800">
                           Mẫu Word cũ, cần soạn lại
                         </span>
                       )}
                       {t.isDefault && t.hasBody && (
-                        <span className="rounded-full border border-emerald-200/80 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-800">
+                        <span className="rounded-full border border-emerald-200/80 bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-800">
                           Mặc định
                         </span>
                       )}

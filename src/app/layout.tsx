@@ -39,7 +39,12 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="vi" className={`${beVietnam.variable} ${beVietnam.className} h-full antialiased`}>
+    // Telegram SDK ghi biến --tg-* vào <html> trước khi React hydrate
+    <html
+      lang="vi"
+      className={`${beVietnam.variable} ${beVietnam.className} h-full antialiased`}
+      suppressHydrationWarning
+    >
       <head>
         {/* eslint-disable-next-line @next/next/no-sync-scripts -- Telegram WebApp SDK cần chạy trước khi React hydrate để đọc initData ngay */}
         <script src="https://telegram.org/js/telegram-web-app.js" />

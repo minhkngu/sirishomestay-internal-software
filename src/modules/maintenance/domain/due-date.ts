@@ -66,3 +66,21 @@ export function dueStatus(nextDue: string, today: string, soonDays = 7): DueStat
   if (left < 0) return 'overdue'
   return left <= soonDays ? 'soon' : 'ok'
 }
+
+/**
+ * Việc nhiều phòng cộng dồn: một đợt chỉ xong khi mọi phòng đã được tích, tính theo ngày của lần ghi cuối đợt.
+ * Việc một phòng hoặc cả toà: mỗi lần ghi là một đợt xong. `logs` xếp từ cũ đến mới.
+ */
+export function cycleState(jobRoomIds: string[], logs: { doneOn: string; roomIds: string[] }[]) {
+  if (!jobRoomIds.length) return { completedOn: logs.map((l) => l.doneOn), doneRoomIds: [] as string[] }
+  const completedOn: string[] = []
+  const done = new Set<string>()
+  for (const l of logs) {
+    for (const id of l.roomIds) if (jobRoomIds.includes(id)) done.add(id)
+    if (jobRoomIds.every((id) => done.has(id))) {
+      completedOn.push(l.doneOn)
+      done.clear()
+    }
+  }
+  return { completedOn, doneRoomIds: [...done] }
+}

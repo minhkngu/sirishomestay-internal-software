@@ -1,5 +1,6 @@
 'use client'
 
+import { CardLabels } from '@/components/table-cards'
 import { useState } from 'react'
 import { RowDeleteButton } from '@/components/row-actions'
 import { useTableFilter } from '@/components/list/table-filter'
@@ -30,7 +31,7 @@ export function MeterTypeSettings({ types }: { types: MeterTypeRow[] }) {
       </p>
       {controls}
       <div className="overflow-x-auto rounded-2xl border border-border/80 bg-card">
-        <table className="w-full text-[13px]">
+        <table data-cards className="w-full text-[13px]">
           <thead className="border-b border-border/70 text-left">
             <tr>
               <th className="px-3 py-2.5 text-[13px] font-medium text-muted-foreground">Tên loại</th>
@@ -81,6 +82,7 @@ export function MeterTypeSettings({ types }: { types: MeterTypeRow[] }) {
             })}
           </tbody>
         </table>
+        <CardLabels />
       </div>
       <div className="max-w-md space-y-2.5 rounded-2xl border border-border/80 bg-card p-4">
         <h3 className="text-sm font-medium">Thêm loại đồng hồ</h3>

@@ -98,7 +98,7 @@ export function AssetsView({
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-xl font-semibold tracking-tight text-foreground">Tài sản &amp; Vật tư</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
+          <p className="mt-1 text-sm text-muted-foreground max-md:hidden">
             Sắp xếp vị trí, phân bổ và theo dõi tài sản, hạ tầng, vật tư đang có tại các cơ sở.
           </p>
         </div>

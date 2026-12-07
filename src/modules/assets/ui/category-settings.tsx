@@ -1,5 +1,6 @@
 'use client'
 
+import { CardLabels } from '@/components/table-cards'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Plus } from 'lucide-react'
@@ -68,7 +69,7 @@ export function CategorySettings({ categories }: { categories: AssetCategoryRow[
       </div>
       {categories.length > 0 && (
         <div className="overflow-x-auto rounded-2xl border border-border/80 bg-card">
-          <table className="w-full text-[13px]">
+          <table data-cards className="w-full text-[13px]">
             <thead className="border-b border-border/70 text-left">
               <tr>
                 <th className="px-3 py-2.5 font-medium text-muted-foreground">Tên loại</th>
@@ -163,6 +164,7 @@ export function CategorySettings({ categories }: { categories: AssetCategoryRow[
               })}
             </tbody>
           </table>
+          <CardLabels />
         </div>
       )}
 

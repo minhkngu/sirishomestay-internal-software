@@ -155,9 +155,7 @@ function CalendarShift({
         {shift.employeeName}
       </span>
       {actualText && (
-        <span className="block text-[11px] whitespace-nowrap text-muted-foreground tabular-nums">
-          Công {actualText}
-        </span>
+        <span className="block text-xs whitespace-nowrap text-muted-foreground tabular-nums">Công {actualText}</span>
       )}
       {(cell.late || cell.early || cell.status === 'missing') && (
         <span className="mt-1 flex flex-wrap gap-1">
@@ -263,7 +261,7 @@ export function ShiftCalendar({
                   return (
                     <section key={department.group} className="mt-1.5 first-of-type:mt-0">
                       {/* Ngày nào cũng ghi tên bộ phận để các ô thẳng hàng như nhau. */}
-                      <h3 className={cn('mb-0.5 text-[11px] font-semibold', department.text)}>{department.name}</h3>
+                      <h3 className={cn('mb-0.5 text-xs font-semibold', department.text)}>{department.name}</h3>
                       {rows.map((row) => {
                         const cell = row.cells[i]
                         const dayShifts = cell.shifts
@@ -309,7 +307,7 @@ export function ShiftCalendar({
                               className={
                                 cell.status === 'default'
                                   ? 'sr-only'
-                                  : 'mt-0.5 inline-block rounded bg-card px-1 text-[11px] font-medium first-letter:uppercase'
+                                  : 'mt-0.5 inline-block rounded bg-card px-1 text-xs font-medium first-letter:uppercase'
                               }
                             >
                               {statusText(cell)}

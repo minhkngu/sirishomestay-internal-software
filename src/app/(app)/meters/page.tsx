@@ -136,7 +136,7 @@ async function Meters({
           ) : undefined
         }
       />
-      <p className="-mt-2 text-sm text-muted-foreground">
+      <p className="-mt-2 text-sm text-muted-foreground max-md:hidden">
         Các lần chốt gần đây; lọc theo năm, tháng hoặc xem tất cả. Bấm Chốt chỉ số để điền số cho đồng hồ chưa chốt.
       </p>
 

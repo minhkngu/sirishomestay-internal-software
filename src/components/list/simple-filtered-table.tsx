@@ -1,5 +1,6 @@
 'use client'
 
+import { CardLabels } from '@/components/table-cards'
 import { formatDateVN } from '@/domain/dates'
 import { formatVND } from '@/domain/money'
 import { useTableFilter } from './table-filter'
@@ -20,7 +21,7 @@ export function SimpleFilteredTable({ rows, columns }: { rows: Row[]; columns: C
     <div className="space-y-3">
       {controls}
       <div className="overflow-x-auto rounded-xl border">
-        <table className="w-full text-left text-sm">
+        <table data-cards className="w-full text-left text-sm">
           <thead>
             <tr>
               {columns.map((column) => (
@@ -48,6 +49,7 @@ export function SimpleFilteredTable({ rows, columns }: { rows: Row[]; columns: C
             ))}
           </tbody>
         </table>
+        <CardLabels />
         {filtered.length === 0 && <p className="p-4 text-sm text-muted-foreground">Không có kết quả phù hợp bộ lọc.</p>}
       </div>
     </div>

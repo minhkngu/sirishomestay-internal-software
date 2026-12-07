@@ -13,6 +13,7 @@ import { todayVN } from '@/domain/dates'
 import { INTERVAL_UNIT_LABELS, SCHEDULE_MODE_LABELS, type IntervalUnit, type ScheduleMode } from '../domain/due-date'
 import { createJobAction, updateJobAction } from '../server/jobs/actions'
 import { ContactField, type ContactOption } from '@/modules/contacts/ui'
+import { RoomChecklist } from './room-checklist'
 import { Segmented } from './segmented'
 
 export type JobFormValue = {
@@ -20,6 +21,7 @@ export type JobFormValue = {
   name: string
   facilityId: string
   roomId: string | null
+  roomIds?: string[]
   assetId?: string | null
   intervalValue: number
   intervalUnit: IntervalUnit
@@ -60,7 +62,11 @@ export function JobFormDialog({
   const router = useRouter()
   const [name, setName] = useState(job?.name ?? '')
   const [facilityId, setFacilityId] = useState(job?.facilityId ?? initialFacilityId ?? facilities[0]?.id ?? '')
-  const [roomId, setRoomId] = useState(job?.roomId ?? initialRoomId ?? '')
+  const [roomIds, setRoomIds] = useState<string[]>(() => {
+    if (job?.roomIds?.length) return job.roomIds
+    const one = job ? job.roomId : initialRoomId
+    return one ? [one] : []
+  })
   const [assetId, setAssetId] = useState(job?.assetId ?? '')
   const [value, setValue] = useState(String(job?.intervalValue ?? 3))
   const [unit, setUnit] = useState<IntervalUnit>(job?.intervalUnit ?? 'month')
@@ -78,7 +84,8 @@ export function JobFormDialog({
       const input = {
         name,
         facilityId,
-        roomId: roomId || null,
+        roomId: null,
+        roomIds,
         assetId: assetId || null,
         intervalValue: Number(value),
         intervalUnit: unit,
@@ -111,33 +118,28 @@ export function JobFormDialog({
             onChange={(e) => setName(e.target.value)}
           />
         </div>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="job-facility">Toà</Label>
-            <OptionSelect
-              id="job-facility"
-              value={facilityId}
-              onValueChange={(v) => {
-                setFacilityId(v)
-                setRoomId('')
-                setAssetId('')
-              }}
-              options={facilities.map((f) => ({ value: f.id, label: f.name }))}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="job-room">Phòng</Label>
-            <OptionSelect
-              id="job-room"
-              value={roomId}
-              onValueChange={setRoomId}
-              options={[
-                { value: '', label: 'Cả toà' },
-                ...roomOptions.map((r) => ({ value: r.id, label: `Phòng ${r.code}` })),
-              ]}
-            />
-          </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="job-facility">Toà</Label>
+          <OptionSelect
+            id="job-facility"
+            value={facilityId}
+            onValueChange={(v) => {
+              setFacilityId(v)
+              setRoomIds([])
+              setAssetId('')
+            }}
+            options={facilities.map((f) => ({ value: f.id, label: f.name }))}
+          />
         </div>
+        {roomOptions.length > 0 && (
+          <RoomChecklist
+            label="Phòng"
+            hint="Không tích phòng nào là việc chung của cả toà."
+            rooms={roomOptions}
+            value={roomIds}
+            onChange={setRoomIds}
+          />
+        )}
         {facAssets.length > 0 && (
           <div className="space-y-1.5">
             <Label htmlFor="job-asset">Thiết bị / Hạ tầng (tuỳ chọn)</Label>

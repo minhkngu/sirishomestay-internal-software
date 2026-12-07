@@ -27,7 +27,7 @@ export function WalletPanel({ balance, entries }: { balance: number; entries: Wa
           </p>
         </div>
         <p className="text-right">
-          <span className="block text-[11px] font-medium text-muted-foreground">Số dư</span>
+          <span className="block text-xs font-medium text-muted-foreground">Số dư</span>
           <span className="text-lg font-bold tabular-nums text-foreground">{formatVND(balance)} đ</span>
         </p>
       </div>

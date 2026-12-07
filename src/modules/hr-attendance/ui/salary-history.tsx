@@ -1,4 +1,5 @@
 'use client'
+import { CardLabels } from '@/components/table-cards'
 import { useTableFilter } from '@/components/list/table-filter'
 import { DeleteButton } from '@/components/delete-button'
 import { RowActions, RowEditButton } from '@/components/row-actions'
@@ -41,7 +42,7 @@ export function SalaryHistory({
     <div className="space-y-3">
       {controls}
       <div className="overflow-x-auto rounded-md border">
-        <table className="w-full text-left text-sm">
+        <table data-cards className="w-full text-left text-sm">
           <thead>
             <tr className="border-b text-[13px] text-muted-foreground [&>th]:p-2 [&>th]:font-medium">
               <th>Ngày áp dụng</th>
@@ -97,6 +98,7 @@ export function SalaryHistory({
             ))}
           </tbody>
         </table>
+        <CardLabels />
       </div>
     </div>
   )

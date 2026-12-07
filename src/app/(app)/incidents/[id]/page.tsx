@@ -89,7 +89,7 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
         <div className="flex flex-wrap items-center gap-2.5">
           <h1 className="text-xl font-semibold tracking-tight text-foreground">{inc.title}</h1>
           <span
-            className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+            className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${
               STATUS_BADGE[inc.status] ?? STATUS_BADGE.new
             }`}
           >
@@ -97,7 +97,7 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
           </span>
           {inc.priority !== 'normal' && (
             <span
-              className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+              className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${
                 PRIORITY_BADGE[inc.priority] ?? PRIORITY_BADGE.normal
               }`}
             >

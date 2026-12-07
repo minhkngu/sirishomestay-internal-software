@@ -1,4 +1,5 @@
 'use client'
+import { CardLabels } from '@/components/table-cards'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { DateField } from '@/components/date-field'
@@ -119,7 +120,7 @@ export function LeaveList({
           />
         ) : (
           <div className="overflow-x-auto rounded-2xl border border-border/80 bg-card">
-            <Table>
+            <Table data-cards>
               <TableHeader>
                 <TableRow>
                   <TableHead>Ngày</TableHead>
@@ -182,6 +183,7 @@ export function LeaveList({
                 ))}
               </TableBody>
             </Table>
+            <CardLabels />
           </div>
         )}
       </YearMonthAccordion>

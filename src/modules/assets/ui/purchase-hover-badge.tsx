@@ -38,7 +38,7 @@ export function PurchaseHoverBadge({
   const triggerClass = cn(
     variant === 'button'
       ? 'inline-flex h-8 items-center gap-1.5 rounded-lg border border-border/80 bg-muted/40 px-2.5 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-muted/70 hover:text-primary'
-      : 'inline-flex items-center gap-1 rounded-full border border-emerald-200/80 bg-emerald-50/70 px-2 py-0.5 text-[11px] font-medium text-emerald-800 transition-colors hover:border-emerald-300 hover:bg-emerald-100/70',
+      : 'inline-flex items-center gap-1 rounded-full border border-emerald-200/80 bg-emerald-50/70 px-2 py-0.5 text-xs font-medium text-emerald-800 transition-colors hover:border-emerald-300 hover:bg-emerald-100/70',
     className,
   )
   const triggerText = label ?? info?.code ?? 'Lô mua'
@@ -66,15 +66,15 @@ export function PurchaseHoverBadge({
               {info.code} · {info.name}
             </div>
             {info.suppliers.length > 0 && (
-              <div className="mt-0.5 truncate text-[11px] text-muted-foreground">NCC: {info.suppliers.join(', ')}</div>
+              <div className="mt-0.5 truncate text-xs text-muted-foreground">NCC: {info.suppliers.join(', ')}</div>
             )}
           </div>
-          <span className="shrink-0 rounded-full border border-border/70 bg-muted/60 px-2 py-0.5 text-[11px] font-medium text-foreground">
+          <span className="shrink-0 rounded-full border border-border/70 bg-muted/60 px-2 py-0.5 text-xs font-medium text-foreground">
             {info.statusLabel}
           </span>
         </div>
 
-        <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-[11px]">
+        <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs">
           <span className="text-muted-foreground">Số lượng cả lô</span>
           <span className="text-right font-medium text-foreground tabular-nums">
             {info.quantity} {info.unit}
@@ -94,7 +94,7 @@ export function PurchaseHoverBadge({
         {info.events.length > 0 && (
           <div className="space-y-1.5 border-t border-border/60 pt-2">
             <div className="font-medium text-foreground">Lịch sử mua hàng</div>
-            <ul className="max-h-36 space-y-1 overflow-y-auto text-[11px] text-muted-foreground">
+            <ul className="max-h-36 space-y-1 overflow-y-auto text-xs text-muted-foreground">
               {info.events.map((ev) => (
                 <li key={ev.id} className="flex items-baseline justify-between gap-2">
                   <span className="truncate">

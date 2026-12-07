@@ -24,7 +24,15 @@ export function useRun() {
 
 export const Msg = ({ error, ok }: { error: string | null; ok: string | null }) => (
   <>
-    {error && <p className="text-sm text-destructive">{error}</p>}
-    {ok && <p className="text-sm text-green-700">{ok}</p>}
+    {error && (
+      <p role="alert" className="text-sm text-destructive">
+        {error}
+      </p>
+    )}
+    {ok && (
+      <p role="status" className="text-sm text-green-700">
+        {ok}
+      </p>
+    )}
   </>
 )

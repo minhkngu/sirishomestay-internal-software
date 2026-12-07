@@ -115,7 +115,10 @@ export function PurchaseList({
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-1 divide-y divide-border/70 overflow-hidden rounded-2xl border border-border/70 bg-card sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+      <div
+        data-stats
+        className="grid grid-cols-1 divide-y divide-border/70 overflow-hidden rounded-2xl border border-border/70 bg-card sm:grid-cols-3 sm:divide-x sm:divide-y-0"
+      >
         {(
           [
             ['Đang chờ hàng', String(waiting), 'lô'],
@@ -132,7 +135,7 @@ export function PurchaseList({
         ))}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div data-filterbar className="flex flex-wrap items-center gap-2">
         <Input
           aria-label="Tìm lô hàng"
           placeholder="Tìm tên, mã lô, hãng, model…"
@@ -245,7 +248,7 @@ export function PurchaseList({
                       <button
                         type="button"
                         onClick={() => setOpenId(i.id)}
-                        className="min-w-0 text-left focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+                        className="min-w-0 text-left max-lg:col-span-2 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
                       >
                         <span className="block truncate text-sm font-medium hover:underline lg:overflow-visible lg:whitespace-nowrap">
                           <span className="mr-1.5 font-normal text-muted-foreground lg:hidden">{i.code}</span>
@@ -319,7 +322,7 @@ export function PurchaseList({
                           {i.quantity} {i.unit} × {formatVND(unitPrice)} đ
                         </p>
                       </div>
-                      <div className="col-span-2 flex items-center justify-start gap-2 lg:col-span-1">
+                      <div className="flex items-center justify-start gap-2">
                         {canEdit ? (
                           <Popover open={statusMenuId === i.id} onOpenChange={(o) => setStatusMenuId(o ? i.id : null)}>
                             <PopoverTrigger
@@ -374,7 +377,7 @@ export function PurchaseList({
                           </span>
                         )}
                       </div>
-                      <span className="flex shrink-0 items-center justify-end gap-0.5 max-lg:col-start-2 max-lg:row-start-1 lg:order-first lg:justify-start">
+                      <span className="flex shrink-0 items-center justify-end gap-0.5 lg:order-first lg:justify-start">
                         {canEdit && (
                           <Button
                             type="button"

@@ -26,7 +26,7 @@ export function PayslipTable({ employee, mode = 'full' }: { employee: EmployeePa
         </div>
       )}
       <div className="overflow-x-auto rounded-md">
-        <table className="w-full min-w-[46rem] border-collapse text-sm">
+        <table data-payslip className="w-full min-w-[46rem] border-collapse text-sm">
           <thead>
             <tr className="bg-muted/60 text-left text-muted-foreground">
               <th className={`${cell} w-[30%] font-medium`}>Khoản mục</th>

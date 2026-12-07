@@ -13,6 +13,7 @@ import { Badge } from '@/components/ui/badge'
 import { RowMoreMenu, RowPrimaryButton, type RowMenuItem } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { useConfirm } from '@/components/use-confirm'
 import { Msg, useRun } from '@/components/use-run'
 import { formatDateVN } from '@/domain/dates'
 import { formatVND } from '@/domain/money'
@@ -114,6 +115,7 @@ export function CashFundPage({
   const mayDelete = (facilityId: string | null) =>
     facilityId ? deleteFacilityIds.includes(facilityId) : canDeleteGlobal
   const { pending, error, ok, run } = useRun()
+  const { ask, dialog: confirmDialog } = useConfirm()
 
   // Bộ lọc toà, phòng dùng chung cho cả bốn tab (tham số URL toa, phong)
   const facilityOptions = useMemo(() => facilities.map((f) => ({ id: f.id, name: f.name })), [facilities])
@@ -249,8 +251,10 @@ export function CashFundPage({
       add('edit', 'Sửa', () => openEdit(t))
       if (mayDelete(t.facilityId))
         add('delete', 'Xoá', () => {
-          if (!window.confirm('Xoá giao dịch này?')) return
-          run(() => deleteCashTransactionAction(t.id), 'Đã xoá giao dịch')
+          ask({
+            title: 'Xoá giao dịch này?',
+            onConfirm: () => run(() => deleteCashTransactionAction(t.id), 'Đã xoá giao dịch'),
+          })
         })
     }
     return (
@@ -276,10 +280,11 @@ export function CashFundPage({
 
   return (
     <div className="space-y-4">
+      {confirmDialog}
       <div className="flex flex-wrap items-center justify-between gap-3 pb-1">
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-foreground">Quỹ tiền mặt ngắn hạn</h1>
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-muted-foreground max-md:hidden">
             Quỹ chung mảng ngắn hạn — ghi nhận thu/chi theo toà, tiền trong hộp, nhân viên ứng và tiền dư khách.
           </p>
         </div>
@@ -300,7 +305,10 @@ export function CashFundPage({
       </div>
 
       {/* Dải tổng quan 1 khung */}
-      <div className="grid grid-cols-2 divide-y divide-border/60 rounded-2xl border border-border/70 bg-card lg:grid-cols-4 lg:divide-x lg:divide-y-0">
+      <div
+        data-stats
+        className="grid grid-cols-2 divide-y divide-border/60 rounded-2xl border border-border/70 bg-card lg:grid-cols-4 lg:divide-x lg:divide-y-0"
+      >
         <div className="p-4">
           <p className="text-[13px] text-muted-foreground">Tồn quỹ hiện tại</p>
           <p className="mt-1 text-2xl font-semibold tabular-nums">{formatVND(summary.currentBalance)}đ</p>

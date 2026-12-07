@@ -238,13 +238,13 @@ export function IncidentThread({ incidentId, canPost }: { incidentId: string; ca
         )}
         {items?.map((c) =>
           c.kind === 'status' ? (
-            <p key={c.id} className="text-center text-[11px] text-muted-foreground">
+            <p key={c.id} className="text-center text-xs text-muted-foreground">
               {c.authorName} đổi trạng thái: <span className="font-medium text-foreground/80">{c.body}</span> ·{' '}
               <span className="tabular-nums">{formatTimeVN(c.createdAt)}</span>
             </p>
           ) : (
             <div key={c.id} className={cn('group/msg flex flex-col gap-0.5', c.mine ? 'items-end' : 'items-start')}>
-              <div className="flex items-center gap-1.5 px-1 text-[11px] text-muted-foreground">
+              <div className="flex items-center gap-1.5 px-1 text-xs text-muted-foreground">
                 <span className="font-medium text-foreground/80">{c.mine ? 'Bạn' : c.authorName}</span>
                 <span className="tabular-nums">{formatTimeVN(c.createdAt)}</span>
                 {c.editedAt && <span>· đã sửa</span>}
@@ -496,7 +496,7 @@ export function IncidentThread({ incidentId, canPost }: { incidentId: string; ca
                 variant="ghost"
                 onUploaded={(id, file) => setPhotos((cur) => [...cur, { id, name: file.name }])}
               />
-              <span className="ml-auto hidden text-[11px] text-muted-foreground sm:inline">Ctrl+Enter để gửi</span>
+              <span className="ml-auto hidden text-xs text-muted-foreground sm:inline">Ctrl+Enter để gửi</span>
               <Button type="button" size="sm" disabled={pending || !canSend} onClick={send}>
                 <Send className="mr-1.5 size-3.5" /> Gửi
               </Button>

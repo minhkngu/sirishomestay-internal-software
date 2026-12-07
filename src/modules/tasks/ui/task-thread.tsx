@@ -111,7 +111,7 @@ export function TaskThread({ taskId }: { taskId: string }) {
             </p>
           ) : (
             <div key={c.id} className={cn('flex flex-col gap-0.5', c.mine ? 'items-end' : 'items-start')}>
-              <span className="text-[11px] text-muted-foreground">
+              <span className="text-xs text-muted-foreground">
                 {c.mine ? 'Bạn' : c.authorName} · {formatTimeVN(c.createdAt)}
               </span>
               <p
@@ -167,7 +167,7 @@ export function TaskThread({ taskId }: { taskId: string }) {
               ))}
             </PopoverContent>
           </Popover>
-          <span className="ml-auto hidden text-[11px] text-muted-foreground sm:inline">Ctrl+Enter để gửi</span>
+          <span className="ml-auto hidden text-xs text-muted-foreground sm:inline">Ctrl+Enter để gửi</span>
           <Button type="button" size="sm" disabled={pending || !text.trim()} onClick={send}>
             <Send className="mr-1.5 size-3.5" /> Gửi
           </Button>

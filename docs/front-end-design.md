@@ -43,6 +43,10 @@
 - Chip hạn việc định kỳ: đỏ nhạt (quá hạn), vàng (trong 7 ngày), xanh (còn xa), xám (đã tắt).
 
 ### Điện thoại
+- Khung kiểu app (dưới `md`): thanh trên có nút quay lại ở trang con, tiêu đề trang hiện lên khi tiêu đề lớn đã cuộn khuất, ảnh đại diện mở menu; menu là tấm trượt từ đáy, đăng xuất nằm trong đó.
+- `DialogContent` tự thành tấm trượt từ đáy; không tự canh giữa popup riêng.
+- Dải số liệu thêm `data-stats` (hai cột gọn, số dài không tràn); hàng bộ lọc nhiều ô thêm `data-filterbar` (ô tìm cả hàng, ô chọn hai cột).
+- Bảng danh sách thêm `data-cards` và `<CardLabels />`, không để kéo ngang. Mô tả dưới tiêu đề trang ẩn bằng `max-md:hidden`.
 - Topbar gọn: "Siris" + avatar + Đăng xuất; ẩn tên người dùng ở màn hẹp.
 - Bộ lọc xuống dòng gọn, không tràn ngang; bảng thành dòng 2 dòng; nút chính vẫn ở đầu trang hoặc đầu tab.
 - Khi đổi một `<select>` native sang `Select`, cập nhật e2e từ `selectOption` sang click trigger rồi `getByRole('option')`.
@@ -413,3 +417,12 @@ Mọi danh sách dùng chung một kiểu (`src/components/row-actions.tsx`), kh
 - **Gỡ một mục khỏi danh sách đang chọn** (tài sản đã chọn, ảnh, người ở, sự cố tham khảo): `RowRemoveButton` (dấu X). Không dùng cho xoá dữ liệu thật.
 - Test `tests/unit/architecture/row-actions.test.ts` chặn việc tự dựng các nút này.
 - Xoá luôn qua `ConfirmDialog`, không dùng `window.confirm`.
+
+## Màu trạng thái, đầu trang, bảng trên điện thoại
+
+- **Màu trạng thái:** dùng `StatusChip tone="ok|warn|danger|muted"` (`src/components/status-chip.tsx`), màu lấy từ biến `--status-*` trong `globals.css`. ok = tốt, đã thu đủ, còn xa; warn = sắp hạn, nợ một phần; danger = quá hạn, khẩn cấp, hỏng; muted = nháp, đã tắt, đã thanh lý. Chỗ mới không viết cứng `rose/amber/emerald`; chỗ cũ chuyển dần.
+- **Cỡ chữ:** tối thiểu 12px (`text-xs`), kể cả chip và dòng phụ.
+- **Đầu trang:** `PageHeader` (`src/components/page-header.tsx`): tiêu đề, một dòng mô tả, một nút chính đặc. Thứ tự cả trang: đầu trang, dải tổng quan, tab, bộ lọc, bảng.
+- **Bảng thành thẻ dưới `lg`:** thêm thuộc tính `data-cards` vào `<table>`; `TableCards` gắn nhãn từ tiêu đề cột và CSS trong `globals.css` đổi mỗi dòng thành thẻ 2 cột. Ô không có tiêu đề (thao tác, ô chọn) chiếm cả hàng.
+- **Ô lọc Phòng:** chỉ hiện sau khi đã chọn toà.
+- **Xác nhận xoá:** dùng `ConfirmDialog` hoặc `useConfirm` (`src/components/use-confirm.tsx`), không dùng `window.confirm`.

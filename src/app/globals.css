@@ -413,3 +413,191 @@ html[data-tg='1'] body {
     font-size: 16px;
   }
 }
+
+/* table-cards: bảng có data-cards chuyển thành thẻ dưới lg, không phải kéo ngang (nhãn do TableCards gắn). */
+@media (max-width: 1023px) {
+  table[data-cards],
+  table[data-cards] tbody {
+    display: block;
+  }
+  table[data-cards] thead {
+    display: none;
+  }
+  table[data-cards] tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem 0.75rem;
+    padding: 0.75rem 0.875rem;
+    border-top: 1px solid var(--border);
+  }
+  table[data-cards] tbody tr:first-child {
+    border-top: 0;
+  }
+  table[data-cards] tbody td {
+    display: block;
+    min-width: 0;
+    width: auto;
+    padding: 0;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  table[data-cards] tbody td[data-label]:not([data-label=''])::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 0.125rem;
+    font-size: 0.75rem;
+    color: var(--muted-foreground);
+  }
+  /* Ô không có tiêu đề (thao tác, ô chọn) chiếm cả hàng. */
+  table[data-cards] tbody td[data-label=''] {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Màn hình cảm ứng: vùng chạm tối thiểu 40px cho nút (kể cả nút chỉ có biểu tượng). */
+@media (pointer: coarse) {
+  [data-slot='button'] {
+    min-height: 2.5rem;
+  }
+  [data-slot='button'][class*='size-6'],
+  [data-slot='button'][class*='size-7'],
+  [data-slot='button'][class*='size-8'] {
+    min-width: 2.5rem;
+  }
+  input[type='checkbox'] {
+    min-width: 1.25rem;
+    min-height: 1.25rem;
+  }
+}
+
+/* Người dùng chọn giảm chuyển động: tắt animation và transition. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Màu trạng thái dùng chung (xem docs/front-end-design.md, mục "Màu trạng thái"). Dùng qua StatusChip, không viết cứng rose/amber/emerald. */
+:root {
+  --status-ok-bg: #e6f4ee;
+  --status-ok-fg: #0a5339;
+  --status-ok-border: #b7dfcd;
+  --status-warn-bg: #fdf3dc;
+  --status-warn-fg: #8a5a00;
+  --status-warn-border: #f1d79a;
+  --status-danger-bg: #fbe9e6;
+  --status-danger-fg: #a12a1c;
+  --status-danger-border: #f1bdb5;
+  --status-muted-bg: #f1f3f2;
+  --status-muted-fg: #526058;
+  --status-muted-border: #dfe4e1;
+}
+.dark {
+  --status-ok-bg: #12382a;
+  --status-ok-fg: #7fe0b6;
+  --status-ok-border: #1d5a43;
+  --status-warn-bg: #3a2c0b;
+  --status-warn-fg: #f3c969;
+  --status-warn-border: #5c4513;
+  --status-danger-bg: #40191a;
+  --status-danger-fg: #ff9d92;
+  --status-danger-border: #6b2a2a;
+  --status-muted-bg: #1d2a23;
+  --status-muted-fg: #9db4a7;
+  --status-muted-border: #2c3e34;
+}
+
+/* Điện thoại (docs/front-end-design.md, mục "Điện thoại"): cảm giác như app. */
+@media (max-width: 767px) {
+  body {
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: none;
+  }
+  [data-slot='tabs-list'] {
+    scrollbar-width: none;
+  }
+  [data-slot='tabs-list']::-webkit-scrollbar {
+    display: none;
+  }
+  /* Dải tổng quan: hai cột gọn, số tiền dài không tràn khung. */
+  [data-stats] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  [data-stats] > * {
+    min-width: 0;
+    padding: 0.625rem 0.75rem;
+  }
+  [data-stats] :is([class*='text-2xl'], [class*='text-xl']) {
+    margin-top: 0.125rem;
+    font-size: 1.125rem;
+    line-height: 1.5rem;
+    overflow-wrap: anywhere;
+  }
+  /* Thanh lọc: ô tìm chiếm cả hàng, các ô chọn xếp hai cột. */
+  [data-filterbar] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  [data-filterbar] > * {
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+    margin-left: 0;
+  }
+  [data-filterbar] > :is(input, :has(input:not([type='checkbox']))) {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Phiếu lương trên điện thoại: tên khoản và số tiền cùng hàng, chi tiết xuống dòng dưới. */
+@media (max-width: 767px) {
+  table[data-payslip] {
+    display: block;
+    min-width: 0;
+  }
+  table[data-payslip] tbody {
+    display: block;
+  }
+  table[data-payslip] thead {
+    display: none;
+  }
+  table[data-payslip] tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 0.75rem;
+    padding: 0.5rem 0.75rem;
+    border-top: 1px solid var(--border);
+  }
+  table[data-payslip] td {
+    order: 2;
+    width: auto;
+    border: 0;
+    padding: 0;
+    text-align: left;
+    font-size: 0.8125rem;
+  }
+  table[data-payslip] td:empty {
+    display: none;
+  }
+  table[data-payslip] td:first-child {
+    order: 0;
+    flex: 1;
+    min-width: 0;
+    font-size: 0.875rem;
+  }
+  table[data-payslip] td:last-child {
+    order: 1;
+    font-size: 0.875rem;
+  }
+  /* Ép phần chi tiết xuống hàng mới. */
+  table[data-payslip] td:nth-child(2):not(:last-child) {
+    flex-basis: 100%;
+  }
+}

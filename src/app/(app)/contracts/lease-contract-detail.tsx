@@ -326,7 +326,7 @@ export async function LeaseContractDetail({
                   .sort((a, b) => Number(b.id === lease.tenantId) - Number(a.id === lease.tenantId))
                   .map((o) => (
                     <li key={o.id} className="flex items-start gap-3 py-2.5 first:pt-0 last:pb-0">
-                      <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-secondary text-[11px] font-semibold text-secondary-foreground">
+                      <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-semibold text-secondary-foreground">
                         {o.name
                           .split(/\s+/)
                           .filter(Boolean)
@@ -339,7 +339,7 @@ export async function LeaseContractDetail({
                         <p className="flex flex-wrap items-center gap-1.5 text-[13px] font-medium text-foreground">
                           <span className="truncate">{o.name}</span>
                           {o.id === lease.tenantId && (
-                            <StatusChip tone="positive" className="h-5 px-2 text-[11px]">
+                            <StatusChip tone="positive" className="h-5 px-2 text-xs">
                               Đại diện
                             </StatusChip>
                           )}

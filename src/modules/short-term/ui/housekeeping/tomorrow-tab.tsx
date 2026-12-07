@@ -147,7 +147,7 @@ export function TomorrowTab({
                         {item.staleRoomChangeWarning && (
                           <span
                             title={`Khách đã đổi sang P.${item.staleRoomChangeWarning.newRoomCode}`}
-                            className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-[11px] font-medium text-rose-700"
+                            className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-xs font-medium text-rose-700"
                           >
                             <AlertTriangle className="size-3" />
                             Đổi sang P.{item.staleRoomChangeWarning.newRoomCode}
@@ -216,7 +216,7 @@ export function TomorrowTab({
                       </Badge>
                       <span className="text-sm font-semibold">P.{item.roomCode}</span>
                       {item.staleRoomChangeWarning && (
-                        <span className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-[11px] font-medium text-rose-700">
+                        <span className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-xs font-medium text-rose-700">
                           <AlertTriangle className="size-3" />
                           Đổi P.{item.staleRoomChangeWarning.newRoomCode}
                         </span>

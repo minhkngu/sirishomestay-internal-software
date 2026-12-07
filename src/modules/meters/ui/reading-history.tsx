@@ -155,17 +155,17 @@ export function ReadingHistory({
       <div className="text-foreground">
         {r.meterName}
         {r.kind === 'handover' && (
-          <span className="ml-1.5 rounded-full bg-muted px-2 py-0.5 text-[11px] font-normal text-muted-foreground">
+          <span className="ml-1.5 rounded-full bg-muted px-2 py-0.5 text-xs font-normal text-muted-foreground">
             chỉ số bàn giao
           </span>
         )}
         {r.kind === 'termination' && (
-          <span className="ml-1.5 rounded-full bg-muted px-2 py-0.5 text-[11px] font-normal text-muted-foreground">
+          <span className="ml-1.5 rounded-full bg-muted px-2 py-0.5 text-xs font-normal text-muted-foreground">
             chốt thanh lý
           </span>
         )}
       </div>
-      {r.meterCode && <div className="text-[11px] text-muted-foreground">{r.meterCode}</div>}
+      {r.meterCode && <div className="text-xs text-muted-foreground">{r.meterCode}</div>}
     </>
   )
   const roomCell = (r: ReadingHistoryRow) => `Phòng ${r.roomCode} · ${facilityName}`
@@ -274,7 +274,7 @@ export function ReadingHistory({
                 )}
                 <div className="min-w-0 flex-1">
                   <div className="text-sm font-medium text-foreground">{r.meterName}</div>
-                  <div className="mt-0.5 text-[11px] text-muted-foreground">
+                  <div className="mt-0.5 text-xs text-muted-foreground">
                     {roomCell(r)} · chốt {formatDateVN(r.readOn)}
                   </div>
                 </div>

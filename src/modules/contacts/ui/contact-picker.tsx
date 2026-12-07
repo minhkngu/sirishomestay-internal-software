@@ -127,9 +127,9 @@ export function ContactField({
                 >
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium text-foreground">{o.name}</span>
-                    {o.phone && <span className="block truncate text-[11px] text-muted-foreground">{o.phone}</span>}
+                    {o.phone && <span className="block truncate text-xs text-muted-foreground">{o.phone}</span>}
                   </span>
-                  <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                  <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
                     {contactGroupLabel(o.group)}
                   </span>
                   {selected && <Check className="size-3.5 shrink-0 text-primary" />}

@@ -3,7 +3,10 @@ import { cn } from '@/lib/utils'
 /** Dải tổng quan của trang danh sách: một khung chia ô, 2 cột trên điện thoại, 4 cột trên desktop. */
 export function SummaryStrip({ items }: { items: { label: string; value: string; unit?: string; detail?: string }[] }) {
   return (
-    <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-border/80 bg-border/50 lg:grid-cols-4">
+    <dl
+      data-stats
+      className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-border/80 bg-border/50 lg:grid-cols-4"
+    >
       {items.map((item) => (
         <div key={item.label} className="bg-card px-4 py-3">
           <dt className="text-[13px] text-muted-foreground">{item.label}</dt>

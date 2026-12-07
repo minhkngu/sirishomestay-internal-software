@@ -24,9 +24,11 @@ import { deleteTaskAction } from '../server/tasks/actions'
 import { TaskDetailDialog, type TaskRow } from './task-detail-dialog'
 import { TaskFormDialog } from './task-form-dialog'
 
-const GRID = 'grid grid-cols-[minmax(0,2.5fr)_1fr_1fr_1fr_6.5rem_6rem_6.5rem] items-center gap-x-3'
+// Điện thoại: tiêu đề một hàng, các thông tin còn lại xuống dòng; từ lg thành cột.
+const GRID =
+  'flex flex-wrap items-center gap-x-3 gap-y-1.5 lg:grid lg:grid-cols-[minmax(0,2.5fr)_1fr_1fr_1fr_6.5rem_6rem_6.5rem]'
 
-const ACTIONS_W = 'w-[5.5rem] shrink-0 pl-3'
+const ACTIONS_W = 'shrink-0 max-lg:pr-2 lg:w-[5.5rem] lg:pl-3'
 
 type Tab = 'mine' | 'assigned' | 'all'
 
@@ -137,7 +139,7 @@ export function TaskList({
           </Button>
         )}
       </div>
-      <div className="flex flex-wrap items-center gap-2">
+      <div data-filterbar className="flex flex-wrap items-center gap-2">
         <Input
           aria-label="Tìm công việc"
           placeholder="Tìm theo tiêu đề…"
@@ -183,7 +185,7 @@ export function TaskList({
         />
       ) : (
         <div className="overflow-x-auto rounded-2xl border border-border/70 bg-card">
-          <div className="flex min-w-[64rem] border-b border-border/70 text-[13px] text-muted-foreground">
+          <div className="hidden min-w-[64rem] border-b border-border/70 text-[13px] text-muted-foreground lg:flex">
             <span className={ACTIONS_W} />
             <div className={cn(GRID, 'min-w-0 flex-1 py-2.5 pr-4')}>
               <span>Công việc</span>
@@ -195,12 +197,12 @@ export function TaskList({
               <span>Trạng thái</span>
             </div>
           </div>
-          <ul className="min-w-[64rem] divide-y divide-border/60">
+          <ul className="divide-y lg:min-w-[64rem] divide-border/60">
             {shown.map((t) => {
               const overdue = isOverdue(t, today)
               const done = t.status === 'done'
               return (
-                <li key={t.id} className="flex items-center hover:bg-muted/40">
+                <li key={t.id} className="flex items-center hover:bg-muted/40 max-lg:flex-row-reverse">
                   <div className={cn(ACTIONS_W, 'flex justify-start')}>
                     {t.canEdit && (
                       <RowActions className="justify-start">
@@ -214,10 +216,10 @@ export function TaskList({
                     onClick={() => setOpenId(t.id)}
                     className={cn(
                       GRID,
-                      'min-w-0 flex-1 py-3 pr-4 text-left text-[13px] focus-visible:bg-muted/40 focus-visible:outline-none',
+                      'min-w-0 flex-1 py-3 pr-4 text-left max-lg:pl-4 max-lg:pr-1 text-[13px] focus-visible:bg-muted/40 focus-visible:outline-none',
                     )}
                   >
-                    <span className="min-w-0">
+                    <span className="min-w-0 max-lg:basis-full">
                       <span
                         className={cn(
                           'block truncate text-sm font-medium',
@@ -231,7 +233,7 @@ export function TaskList({
                       )}
                     </span>
                     <span className="truncate text-muted-foreground">{t.facilityName ?? '—'}</span>
-                    <span className="truncate">{t.assignerId === userId ? 'Bạn' : t.assignerName}</span>
+                    <span className="truncate max-lg:hidden">{t.assignerId === userId ? 'Bạn' : t.assignerName}</span>
                     <span className="truncate">{t.assigneeId === userId ? 'Bạn' : t.assigneeName}</span>
                     <span
                       className={cn(

@@ -30,7 +30,7 @@ export default async function MaintenancePage({ searchParams }: { searchParams: 
   return (
     <div className="space-y-4">
       <PageHeader title="Bảo trì định kỳ" />
-      <p className="-mt-2 text-sm text-muted-foreground">
+      <p className="-mt-2 text-sm text-muted-foreground max-md:hidden">
         Việc bảo trì, vệ sinh lặp lại theo toà hoặc phòng. Ghi mỗi lần làm để biết ai làm và khi nào đến hạn tiếp.
       </p>
       <JobList

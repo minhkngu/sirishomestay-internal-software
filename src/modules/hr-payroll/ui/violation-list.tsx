@@ -1,4 +1,5 @@
 'use client'
+import { CardLabels } from '@/components/table-cards'
 import { useState } from 'react'
 import { useTableFilter } from '@/components/list/table-filter'
 import { EmptyState } from '@/components/list/empty-state'
@@ -89,7 +90,7 @@ export function ViolationList({
           <EmptyState title={active ? 'Không có kết quả phù hợp bộ lọc' : 'Không có vi phạm nào trong tháng'} />
         ) : (
           <div className="overflow-x-auto rounded-2xl border border-border/80 bg-card">
-            <Table>
+            <Table data-cards>
               <TableHeader>
                 <TableRow>
                   {canEdit && (
@@ -134,6 +135,7 @@ export function ViolationList({
                 ))}
               </TableBody>
             </Table>
+            <CardLabels />
           </div>
         )}
       </YearMonthAccordion>

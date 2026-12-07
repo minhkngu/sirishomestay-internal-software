@@ -22,7 +22,7 @@ async function Catalog() {
   return (
     <div className="space-y-4">
       <PageHeader title="Danh mục sản phẩm" />
-      <p className="-mt-2 text-sm text-muted-foreground">
+      <p className="-mt-2 text-sm text-muted-foreground max-md:hidden">
         Nơi định nghĩa duy nhất các sản phẩm (tài sản từng chiếc và vật tư theo số lượng) để chọn khi mua hàng hoặc nhập
         đồ có sẵn.
       </p>

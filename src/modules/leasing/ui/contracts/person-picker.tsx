@@ -71,7 +71,7 @@ export function PersonPicker({
                     setOpen(false)
                   }}
                 >
-                  <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-secondary text-[11px] font-semibold text-secondary-foreground">
+                  <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-semibold text-secondary-foreground">
                     {initials(person.name)}
                   </span>
                   <span className="min-w-0 flex-1">
@@ -81,7 +81,7 @@ export function PersonPicker({
                     </span>
                   </span>
                   {person.kind === 'company' && (
-                    <span className="shrink-0 rounded-full border border-border/80 bg-muted/60 px-2 py-0.5 text-[11px] text-muted-foreground">
+                    <span className="shrink-0 rounded-full border border-border/80 bg-muted/60 px-2 py-0.5 text-xs text-muted-foreground">
                       Công ty
                     </span>
                   )}
