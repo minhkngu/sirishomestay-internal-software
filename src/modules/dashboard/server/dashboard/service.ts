@@ -110,6 +110,14 @@ export async function getExpiringVisas(
 export type DashboardStats = { occupied: number; vacant: number; deposited: number; overdueDebt: number }
 
 /** Dải số liệu + các thẻ nhắc việc theo quyền và cơ sở của người dùng. */
+async function extraReminderCards(db: DB, ctx: AccessContext, today: string): Promise<Reminder[]> {
+  return (await collectExtraReminders(db, ctx, today)).map((r) => ({
+    ...r,
+    kind: r.kind as Reminder['kind'],
+    count: r.items.length,
+  }))
+}
+
 export async function getDashboard(
   db: DB,
   ctx: AccessContext,
@@ -117,7 +125,11 @@ export async function getDashboard(
 ): Promise<{ stats: DashboardStats; reminders: Reminder[] }> {
   const scope = facilityScope(ctx)
   if (scope !== 'all' && scope.length === 0)
-    return { stats: { occupied: 0, vacant: 0, deposited: 0, overdueDebt: 0 }, reminders: [] }
+    // Chưa gắn cơ sở nào: vẫn có thẻ riêng của người dùng (vd. việc được giao), các provider tự kiểm quyền.
+    return {
+      stats: { occupied: 0, vacant: 0, deposited: 0, overdueDebt: 0 },
+      reminders: await extraReminderCards(db, ctx, today),
+    }
   const inScope = (col: Parameters<typeof inArray>[0]) => (scope === 'all' ? undefined : inArray(col, scope))
   const month = today.slice(0, 7),
     monthStart = `${month}-01`,
@@ -405,13 +417,6 @@ export async function getDashboard(
       vacant: roomRows.length - roomRows.filter((r) => occupiedIds.has(r.id)).length - deposited,
       overdueDebt,
     },
-    reminders: [
-      ...buildReminders(snapshot, ctx, today, settings),
-      ...(await collectExtraReminders(db, ctx, today)).map((r) => ({
-        ...r,
-        kind: r.kind as Reminder['kind'],
-        count: r.items.length,
-      })),
-    ],
+    reminders: [...buildReminders(snapshot, ctx, today, settings), ...(await extraReminderCards(db, ctx, today))],
   }
 }

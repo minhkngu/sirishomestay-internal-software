@@ -21,6 +21,10 @@ export type ReminderKind =
   | 'purchase_waiting'
   | 'payroll_not_finalized'
   | 'attendance_missing'
+  | 'incident_new_messages'
+  | 'task_overdue'
+  | 'task_assigned'
+  | 'task_done'
 /** `facilityId`, `roomId` để lọc theo toà, phòng ở trang Nhắc việc (không có phòng thì để trống). */
 export type ReminderItem = {
   label: string

@@ -31,6 +31,7 @@ import { HandlerKindField, type HandlerKind } from './handler-kind-field'
 import { HandlerSuggestions } from './handler-suggestions'
 import { IncidentPlaceField } from './incident-place-field'
 import { IncidentPeek } from './incident-peek'
+import { IncidentThread } from './incident-thread'
 
 type Data = {
   id: string
@@ -515,6 +516,7 @@ export function IncidentDialog({
                 </ul>
               )}
             </div>
+            <IncidentThread incidentId={data.id} canPost={data.canEdit} />
             <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border/60 pt-3">
               <div className="flex flex-wrap gap-2">
                 {data.canEdit && <DetailEditButton disabled={pending} onClick={() => setEditing(true)} />}

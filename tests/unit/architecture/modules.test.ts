@@ -83,6 +83,7 @@ describe('MODULE_TIERS', () => {
       assets: 3,
       meters: 3,
       leasing: 4,
+      tasks: 4,
       'short-term': 4,
       maintenance: 4,
       import: 5,

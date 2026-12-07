@@ -192,7 +192,7 @@ export function PurchaseList({
       <div className="overflow-hidden rounded-2xl border border-border/70 bg-card">
         <div className="overflow-x-auto">
           {/* Một lưới chung: tiêu đề và mọi dòng dùng lại cùng bộ cột (subgrid) nên luôn thẳng hàng. */}
-          <div className="lg:grid lg:w-max lg:min-w-full lg:grid-cols-[4.5rem_minmax(7.5rem,1fr)_minmax(4.5rem,auto)_minmax(5.5rem,auto)_3.75rem_minmax(6.25rem,auto)_5.25rem_auto] lg:gap-x-1.5 min-[90rem]:gap-x-3 min-[90rem]:grid-cols-[4.5rem_minmax(7.5rem,1fr)_minmax(4.5rem,auto)_minmax(5.5rem,auto)_3.75rem_4.25rem_minmax(5.75rem,auto)_minmax(6.25rem,auto)_5.25rem_auto]">
+          <div className="lg:grid lg:w-max lg:min-w-full lg:grid-cols-[auto_4.5rem_minmax(7.5rem,1fr)_minmax(4.5rem,auto)_minmax(5.5rem,auto)_3.75rem_minmax(6.25rem,auto)_5.25rem_auto] lg:gap-x-3 min-[90rem]:gap-x-6 min-[90rem]:grid-cols-[auto_4.5rem_minmax(7.5rem,1fr)_minmax(4.5rem,auto)_minmax(5.5rem,auto)_3.75rem_4.25rem_minmax(5.75rem,auto)_minmax(6.25rem,auto)_5.25rem_auto]">
             <div className="col-span-full hidden grid-cols-subgrid border-b border-border/70 px-3 min-[90rem]:px-4 py-2.5 text-[13px] text-muted-foreground lg:grid">
               <span>Mã lô</span>
               <span>Danh mục</span>
@@ -203,7 +203,7 @@ export function PurchaseList({
               <span className="hidden text-right min-[90rem]:block">Đơn giá</span>
               <span className="text-right">Tổng chi phí</span>
               <span>Trạng thái</span>
-              <span className="sticky right-0 bg-card text-right">Thao tác</span>
+              <span className="lg:order-first">Thao tác</span>
             </div>
             {shown.length === 0 ? (
               <p className="col-span-full px-4 py-10 text-center text-sm text-muted-foreground">
@@ -233,7 +233,7 @@ export function PurchaseList({
                   return (
                     <li
                       key={i.id}
-                      className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 px-4 py-2.5 hover:bg-muted/30 lg:col-span-full lg:grid-cols-subgrid lg:gap-x-1.5 lg:px-3 min-[90rem]:gap-x-3 min-[90rem]:px-4"
+                      className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 px-4 py-2.5 hover:bg-muted/30 lg:col-span-full lg:grid-cols-subgrid lg:gap-x-3 lg:px-3 min-[90rem]:gap-x-6 min-[90rem]:px-4"
                     >
                       <button
                         type="button"
@@ -374,7 +374,7 @@ export function PurchaseList({
                           </span>
                         )}
                       </div>
-                      <span className="flex shrink-0 items-center justify-end gap-0.5 max-lg:col-start-2 max-lg:row-start-1 lg:sticky lg:right-0 lg:bg-card">
+                      <span className="flex shrink-0 items-center justify-end gap-0.5 max-lg:col-start-2 max-lg:row-start-1 lg:order-first lg:justify-start">
                         {canEdit && (
                           <Button
                             type="button"

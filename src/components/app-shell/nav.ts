@@ -18,6 +18,7 @@ import {
   HandCoins,
   History,
   IdCard,
+  ListChecks,
   Package,
   Receipt,
   Settings,
@@ -32,7 +33,7 @@ import {
 } from 'lucide-react'
 import type { UsePermission } from '@/domain/access'
 
-export type NavSection = 'general' | 'long_term' | 'assets_incidents' | 'short_term' | 'hr' | 'system'
+export type NavSection = 'general' | 'long_term' | 'assets_incidents' | 'short_term' | 'hr' | 'self' | 'system'
 
 export const NAV_SECTION_ORDER: NavSection[] = [
   'general',
@@ -40,15 +41,17 @@ export const NAV_SECTION_ORDER: NavSection[] = [
   'assets_incidents',
   'short_term',
   'hr',
+  'self',
   'system',
 ]
 
 export const NAV_SECTION_LABELS: Record<NavSection, string | null> = {
   general: null,
   long_term: 'Khách dài hạn',
-  assets_incidents: 'Tài sản, sự cố & vận hành',
+  assets_incidents: 'Vận hành & tài sản',
   short_term: 'Khách ngắn hạn',
   hr: 'Nhân sự',
+  self: 'Của tôi',
   system: 'Hệ thống',
 }
 
@@ -62,6 +65,7 @@ export type NavItem = {
 
 export const NAV_ITEMS: NavItem[] = [
   { href: '/', label: 'Nhắc việc', icon: BellRing, section: 'general' },
+  { href: '/tasks', label: 'Công việc', icon: ListChecks, section: 'general' },
   { href: '/facilities', label: 'Cơ sở', icon: Building2, section: 'general' },
   { href: '/rooms', label: 'Phòng', icon: DoorOpen, section: 'general' },
 
@@ -70,9 +74,6 @@ export const NAV_ITEMS: NavItem[] = [
   { href: '/meters', label: 'Chỉ số', icon: Gauge, section: 'long_term', requires: 'meters' },
   { href: '/invoices', label: 'Hoá đơn', icon: Receipt, section: 'long_term', requires: 'invoices' },
   { href: '/cashbook', label: 'Thu chi', icon: Wallet, section: 'long_term', requires: 'cashbook' },
-  { href: '/catalog', label: 'Danh mục', icon: Package, section: 'assets_incidents', requires: 'assets' },
-  { href: '/purchasing', label: 'Mua hàng', icon: ShoppingCart, section: 'assets_incidents', requires: 'assets' },
-  { href: '/assets', label: 'Tài sản', icon: Boxes, section: 'assets_incidents', requires: 'assets' },
   { href: '/incidents', label: 'Sự cố', icon: AlertTriangle, section: 'assets_incidents', requires: 'incidents' },
   {
     href: '/maintenance',
@@ -81,6 +82,9 @@ export const NAV_ITEMS: NavItem[] = [
     section: 'assets_incidents',
     requires: 'maintenance',
   },
+  { href: '/assets', label: 'Tài sản', icon: Boxes, section: 'assets_incidents', requires: 'assets' },
+  { href: '/catalog', label: 'Danh mục', icon: Package, section: 'assets_incidents', requires: 'assets' },
+  { href: '/purchasing', label: 'Mua hàng', icon: ShoppingCart, section: 'assets_incidents', requires: 'assets' },
   { href: '/contacts', label: 'Liên hệ', icon: Contact, section: 'assets_incidents', requires: 'contacts' },
 
   {
@@ -119,12 +123,12 @@ export const NAV_ITEMS: NavItem[] = [
   { href: '/hr/payments', label: 'Thực chi lương', icon: HandCoins, section: 'hr', requires: 'hr_payroll' },
   { href: '/hr/advances', label: 'Ứng lương', icon: Coins, section: 'hr', requires: 'hr_payroll' },
   { href: '/hr/violations', label: 'Vi phạm', icon: ShieldAlert, section: 'hr', requires: 'hr_payroll' },
-  { href: '/my-schedule', label: 'Lịch & chấm công của tôi', icon: CalendarCheck, section: 'hr' },
-  { href: '/my-payroll', label: 'Lương của tôi', icon: Banknote, section: 'hr' },
-  { href: '/my-leaves', label: 'Ngày nghỉ của tôi', icon: CalendarOff, section: 'hr' },
-  { href: '/my-overtime', label: 'Tăng ca của tôi', icon: AlarmClockPlus, section: 'hr' },
-  { href: '/my-advances', label: 'Ứng lương của tôi', icon: Coins, section: 'hr' },
-  { href: '/my-violations', label: 'Vi phạm của tôi', icon: ShieldAlert, section: 'hr' },
+  { href: '/my-schedule', label: 'Lịch & chấm công của tôi', icon: CalendarCheck, section: 'self' },
+  { href: '/my-payroll', label: 'Lương của tôi', icon: Banknote, section: 'self' },
+  { href: '/my-leaves', label: 'Ngày nghỉ của tôi', icon: CalendarOff, section: 'self' },
+  { href: '/my-overtime', label: 'Tăng ca của tôi', icon: AlarmClockPlus, section: 'self' },
+  { href: '/my-advances', label: 'Ứng lương của tôi', icon: Coins, section: 'self' },
+  { href: '/my-violations', label: 'Vi phạm của tôi', icon: ShieldAlert, section: 'self' },
 
   { href: '/users', label: 'Người dùng', icon: UserCog, section: 'system', requires: 'users' },
   { href: '/settings', label: 'Cài đặt', icon: Settings, section: 'system', requires: 'settings' },

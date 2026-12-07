@@ -21,6 +21,7 @@ import {
   type ContactChipData,
 } from '@/modules/contacts'
 import { listFiles, recordAudit, registerOwnerResolver } from '@/modules/platform'
+import { recordIncidentStatusEvent } from './comments'
 import { suggestHandlers, type HandlerSuggestion, type PastHandledIncident } from '../../domain/handler-suggestions'
 
 export type Incident = typeof incidents.$inferSelect
@@ -499,6 +500,7 @@ export async function setIncidentStatus(
       before: { status: before.status },
       after: { status },
     })
+    await recordIncidentStatusEvent(tx, ctx, id, before.status, row.status)
     return row
   })
 }
@@ -687,6 +689,7 @@ export async function acceptIncident(db: DB, ctx: AccessContext, id: string, inp
       before: { status: before.status, assigneeId: before.assigneeId },
       after: { status: row.status, assigneeId: row.assigneeId, contactIds: data.contactIds },
     })
+    await recordIncidentStatusEvent(tx, ctx, id, before.status, row.status)
     return row
   })
 }

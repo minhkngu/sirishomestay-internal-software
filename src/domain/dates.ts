@@ -32,6 +32,17 @@ export function hourVN(now: Date = new Date()): number {
   )
 }
 
+/** Giờ phút và ngày của một thời điểm theo múi giờ Việt Nam, dạng "14:30 06/12". */
+export function formatTimeVN(at: Date | string): string {
+  return new Intl.DateTimeFormat('vi-VN', {
+    timeZone: VN_TIME_ZONE,
+    hour: '2-digit',
+    minute: '2-digit',
+    day: '2-digit',
+    month: '2-digit',
+  }).format(typeof at === 'string' ? new Date(at) : at)
+}
+
 /** Hiểu ngày Excel, Date, d/m/yyyy, yyyy-mm-dd → yyyy-mm-dd. Chuỗi có "/" luôn là ngày/tháng/năm. */
 export function parseFlexibleDate(input: string | number | Date | null | undefined): string | null {
   if (input === null || input === undefined) return null

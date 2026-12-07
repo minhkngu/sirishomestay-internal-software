@@ -99,6 +99,9 @@ export function TenantTable({
                   />
                 )}
               </th>
+              <th className="w-24 bg-card px-3 py-2.5">
+                <span className="sr-only">Thao tác</span>
+              </th>
               <th className="px-3 py-2.5 text-[13px] font-medium text-muted-foreground">Tên</th>
               <th className="px-3 py-2.5 text-[13px] font-medium text-muted-foreground whitespace-nowrap">Loại</th>
               <th className="px-3 py-2.5 text-[13px] font-medium text-muted-foreground whitespace-nowrap">
@@ -109,7 +112,6 @@ export function TenantTable({
                 Phòng / Toà
               </th>
               <th className="px-3 py-2.5 text-[13px] font-medium text-muted-foreground whitespace-nowrap">Visa</th>
-              <th className="sticky right-0 w-24 bg-card px-3 py-2.5" />
             </tr>
           </thead>
           <tbody className="divide-y divide-border/50">
@@ -127,6 +129,18 @@ export function TenantTable({
                         onChange={() => toggle(t.id)}
                       />
                     )}
+                  </td>
+                  <td className="p-3 whitespace-nowrap">
+                    <RowActions className="justify-start">
+                      <RowEditButton label={`Sửa khách ${name}`} disabled={pending} onClick={() => setEditing(t)} />
+                      {mayDelete(t) && (
+                        <RowDeleteButton
+                          label={`Xoá khách ${name}`}
+                          disabled={pending}
+                          onClick={() => setAskTarget({ ids: [t.id], label: `khách ${name}` })}
+                        />
+                      )}
+                    </RowActions>
                   </td>
                   <td className="p-3 whitespace-nowrap">
                     <PopupLink
@@ -158,18 +172,6 @@ export function TenantTable({
                     ) : (
                       '—'
                     )}
-                  </td>
-                  <td className="sticky right-0 bg-card p-3 whitespace-nowrap">
-                    <RowActions>
-                      <RowEditButton label={`Sửa khách ${name}`} disabled={pending} onClick={() => setEditing(t)} />
-                      {mayDelete(t) && (
-                        <RowDeleteButton
-                          label={`Xoá khách ${name}`}
-                          disabled={pending}
-                          onClick={() => setAskTarget({ ids: [t.id], label: `khách ${name}` })}
-                        />
-                      )}
-                    </RowActions>
                   </td>
                 </tr>
               )

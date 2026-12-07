@@ -188,13 +188,15 @@ export function ContractList({
           <caption className="sr-only">{`${pager.total} hợp đồng trong phạm vi đang chọn`}</caption>
           <thead>
             <tr className="border-b border-border/70 text-left text-xs font-normal text-muted-foreground">
+              <th className="w-28 px-2.5 py-2.5">
+                <span className="sr-only">Thao tác</span>
+              </th>
               <th className="px-2.5 py-2.5 font-normal whitespace-nowrap">Mã HĐ</th>
               <th className="px-2.5 py-2.5 font-normal whitespace-nowrap">Khách thuê</th>
               <th className="px-2.5 py-2.5 font-normal whitespace-nowrap">Phòng / Toà</th>
               <th className="px-2.5 py-2.5 font-normal whitespace-nowrap">Thời hạn</th>
               <th className="px-2.5 py-2.5 text-right font-normal whitespace-nowrap">Giá thuê</th>
               <th className="px-2.5 py-2.5 font-normal whitespace-nowrap">Ký</th>
-              <th className="w-28 px-2.5 py-2.5" />
             </tr>
           </thead>
           <tbody className="divide-y divide-border/60">
@@ -202,6 +204,16 @@ export function ContractList({
               const { left } = termProgress(l.startDate, l.endDate, today)
               return (
                 <tr key={l.id} className="transition-colors hover:bg-muted/30">
+                  <td className="px-2.5 py-2.5 whitespace-nowrap">
+                    <div className="flex justify-start">
+                      {renderActions({
+                        id: l.id,
+                        kind: 'lease',
+                        active: l.status === 'active',
+                        canDelete: deleteFacilityIds.includes(l.facilityId),
+                      })}
+                    </div>
+                  </td>
                   <td className="px-2.5 py-2.5 whitespace-nowrap">
                     <PopupLink
                       className="font-medium text-foreground hover:text-primary hover:underline hover:underline-offset-2"
@@ -242,21 +254,21 @@ export function ContractList({
                   <td className="px-2.5 py-2.5 whitespace-nowrap">
                     <SignStateChip status={l.signStatus} />
                   </td>
-                  <td className="px-2.5 py-2.5 whitespace-nowrap">
-                    <div className="flex justify-end">
-                      {renderActions({
-                        id: l.id,
-                        kind: 'lease',
-                        active: l.status === 'active',
-                        canDelete: deleteFacilityIds.includes(l.facilityId),
-                      })}
-                    </div>
-                  </td>
                 </tr>
               )
             })}
             {shown.deposits.map((c) => (
               <tr key={c.id} className="transition-colors hover:bg-muted/30">
+                <td className="px-3 py-2.5 whitespace-nowrap xl:px-4 xl:py-3">
+                  <div className="flex justify-start">
+                    {renderActions({
+                      id: c.id,
+                      kind: 'deposit',
+                      active: false,
+                      canDelete: deleteFacilityIds.includes(c.facilityId),
+                    })}
+                  </div>
+                </td>
                 <td className="px-3 py-2.5 whitespace-nowrap xl:px-4 xl:py-3">
                   <PopupLink
                     className="font-medium text-foreground hover:text-primary hover:underline hover:underline-offset-2"
@@ -287,16 +299,6 @@ export function ContractList({
                 </td>
                 <td className="px-3 py-2.5 whitespace-nowrap xl:px-4 xl:py-3">
                   <SignStateChip status={c.signStatus} />
-                </td>
-                <td className="px-3 py-2.5 whitespace-nowrap xl:px-4 xl:py-3">
-                  <div className="flex justify-end">
-                    {renderActions({
-                      id: c.id,
-                      kind: 'deposit',
-                      active: false,
-                      canDelete: deleteFacilityIds.includes(c.facilityId),
-                    })}
-                  </div>
                 </td>
               </tr>
             ))}

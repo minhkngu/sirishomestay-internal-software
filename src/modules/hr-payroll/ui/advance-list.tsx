@@ -91,27 +91,24 @@ export function AdvanceList({
             <Table>
               <TableHeader>
                 <TableRow>
+                  {canEdit && (
+                    <TableHead>
+                      <span className="sr-only">Thao tác</span>
+                    </TableHead>
+                  )}
                   <TableHead>Ngày ứng</TableHead>
                   <TableHead>Nhân viên</TableHead>
                   <TableHead className="text-right">Số tiền</TableHead>
                   <TableHead>Hình thức chi</TableHead>
                   <TableHead>Biên nhận</TableHead>
-                  {canEdit && <TableHead />}
                 </TableRow>
               </TableHeader>
               <TableBody className="tabular-nums">
                 {filtered.map((row) => (
                   <TableRow key={row.id}>
-                    <TableCell>{formatDateVN(row.paidOn)}</TableCell>
-                    <TableCell className="font-medium">{name(row.employeeId)}</TableCell>
-                    <TableCell className="text-right font-semibold">{formatVND(row.amount)}</TableCell>
-                    <TableCell>{PAYMENT_METHOD_DISPLAY_LABELS[row.method]}</TableCell>
-                    <TableCell>
-                      {row.receipts.length > 0 ? <AttachmentPhotos photos={row.receipts} readOnly compact /> : '—'}
-                    </TableCell>
                     {canEdit && (
-                      <TableCell className="text-right">
-                        <RowActions>
+                      <TableCell>
+                        <RowActions className="justify-start">
                           <RowEditButton label="Sửa khoản ứng" onClick={() => setEditingId(row.id)} />
                           <DeleteButton
                             label="Xoá khoản ứng"
@@ -122,6 +119,13 @@ export function AdvanceList({
                         </RowActions>
                       </TableCell>
                     )}
+                    <TableCell>{formatDateVN(row.paidOn)}</TableCell>
+                    <TableCell className="font-medium">{name(row.employeeId)}</TableCell>
+                    <TableCell className="text-right font-semibold">{formatVND(row.amount)}</TableCell>
+                    <TableCell>{PAYMENT_METHOD_DISPLAY_LABELS[row.method]}</TableCell>
+                    <TableCell>
+                      {row.receipts.length > 0 ? <AttachmentPhotos photos={row.receipts} readOnly compact /> : '—'}
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>

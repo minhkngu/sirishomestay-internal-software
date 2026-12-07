@@ -2,8 +2,10 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { Plus } from 'lucide-react'
 import { ConfirmDialog } from '@/components/confirm-dialog'
-import { RowDeleteButton } from '@/components/row-actions'
+import { FormDialog } from '@/components/form-dialog'
+import { RowDeleteButton, RowEditButton } from '@/components/row-actions'
 import { useTableFilter } from '@/components/list/table-filter'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -35,9 +37,16 @@ export function CategorySettings({ categories }: { categories: AssetCategoryRow[
   const [name, setName] = useState('')
   const [codePrefix, setCodePrefix] = useState('')
   const [isStockOnly, setIsStockOnly] = useState(false)
+  const [adding, setAdding] = useState(false)
+  const [editingId, setEditingId] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<AssetCategoryRow | null>(null)
 
   const getDraft = (c: AssetCategoryRow) => drafts[c.id] ?? { name: c.name, codePrefix: c.codePrefix }
+
+  const cancelEdit = (c: AssetCategoryRow) => {
+    setDrafts({ ...drafts, [c.id]: { name: c.name, codePrefix: c.codePrefix } })
+    setEditingId(null)
+  }
 
   const { filtered, controls } = useTableFilter(categories, [
     { id: 'name', label: 'Tên loại', value: (row) => row.name },
@@ -51,7 +60,12 @@ export function CategorySettings({ categories }: { categories: AssetCategoryRow[
         chỉ có thể ẩn để không chọn cho mục mới.
       </p>
 
-      {controls}
+      <div className="flex flex-wrap items-center gap-2">
+        {controls}
+        <Button className="ml-auto" onClick={() => setAdding(true)}>
+          <Plus className="mr-1.5 size-4" /> Thêm loại
+        </Button>
+      </div>
       {categories.length > 0 && (
         <div className="overflow-x-auto rounded-2xl border border-border/80 bg-card">
           <table className="w-full text-[13px]">
@@ -66,60 +80,83 @@ export function CategorySettings({ categories }: { categories: AssetCategoryRow[
             <tbody>
               {filtered.map((c) => {
                 const d = getDraft(c)
+                const editing = editingId === c.id
                 return (
                   <tr key={c.id} className="border-t border-border/50">
                     <td className="p-2">
-                      <Input
-                        aria-label={`Tên loại ${c.name}`}
-                        value={d.name}
-                        onChange={(e) => setDrafts({ ...drafts, [c.id]: { ...d, name: e.target.value } })}
-                      />
+                      {editing ? (
+                        <Input
+                          aria-label={`Tên loại ${c.name}`}
+                          value={d.name}
+                          autoFocus
+                          onChange={(e) => setDrafts({ ...drafts, [c.id]: { ...d, name: e.target.value } })}
+                        />
+                      ) : (
+                        <span className={c.isActive ? 'font-medium' : 'text-muted-foreground'}>{c.name}</span>
+                      )}
                     </td>
                     <td className="p-2">
-                      <Input
-                        aria-label={`Tiền tố ${c.name}`}
-                        placeholder="ML"
-                        value={d.codePrefix}
-                        onChange={(e) => setDrafts({ ...drafts, [c.id]: { ...d, codePrefix: e.target.value } })}
-                      />
+                      {editing ? (
+                        <Input
+                          aria-label={`Tiền tố ${c.name}`}
+                          placeholder="ML"
+                          value={d.codePrefix}
+                          onChange={(e) => setDrafts({ ...drafts, [c.id]: { ...d, codePrefix: e.target.value } })}
+                        />
+                      ) : (
+                        <span className="text-muted-foreground">{c.codePrefix || '—'}</span>
+                      )}
                     </td>
                     <td className="p-2 text-muted-foreground">{c.isActive ? 'Đang dùng' : 'Đã ẩn'}</td>
                     <td className="flex items-center justify-end gap-1.5 whitespace-nowrap p-2">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={pending}
-                        onClick={() =>
-                          run(async () => {
-                            const r = await updateAssetCategoryAction(c.id, {
-                              name: d.name,
-                              codePrefix: d.codePrefix,
-                            })
-                            if (r.ok) router.refresh()
-                            return r
-                          })
-                        }
-                      >
-                        Lưu
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={pending}
-                        onClick={() =>
-                          run(
-                            async () => {
-                              const r = await updateAssetCategoryAction(c.id, { isActive: !c.isActive })
-                              if (r.ok) router.refresh()
-                              return r
-                            },
-                            c.isActive ? 'Đã ẩn' : 'Đã bật lại',
-                          )
-                        }
-                      >
-                        {c.isActive ? 'Ẩn' : 'Bật lại'}
-                      </Button>
-                      <RowDeleteButton label={`Xoá loại ${c.name}`} onClick={() => setDeleting(c)} />
+                      {editing ? (
+                        <>
+                          <Button
+                            size="sm"
+                            disabled={pending || !d.name.trim()}
+                            onClick={() =>
+                              run(async () => {
+                                const r = await updateAssetCategoryAction(c.id, {
+                                  name: d.name,
+                                  codePrefix: d.codePrefix,
+                                })
+                                if (r.ok) {
+                                  setEditingId(null)
+                                  router.refresh()
+                                }
+                                return r
+                              })
+                            }
+                          >
+                            Lưu
+                          </Button>
+                          <Button size="sm" variant="outline" disabled={pending} onClick={() => cancelEdit(c)}>
+                            Huỷ
+                          </Button>
+                        </>
+                      ) : (
+                        <>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={pending}
+                            onClick={() =>
+                              run(
+                                async () => {
+                                  const r = await updateAssetCategoryAction(c.id, { isActive: !c.isActive })
+                                  if (r.ok) router.refresh()
+                                  return r
+                                },
+                                c.isActive ? 'Đã ẩn' : 'Đã bật lại',
+                              )
+                            }
+                          >
+                            {c.isActive ? 'Ẩn' : 'Bật lại'}
+                          </Button>
+                          <RowEditButton label={`Sửa loại ${c.name}`} onClick={() => setEditingId(c.id)} />
+                          <RowDeleteButton label={`Xoá loại ${c.name}`} onClick={() => setDeleting(c)} />
+                        </>
+                      )}
                     </td>
                   </tr>
                 )
@@ -129,54 +166,60 @@ export function CategorySettings({ categories }: { categories: AssetCategoryRow[
         </div>
       )}
 
-      <div className="max-w-lg space-y-3 rounded-2xl border border-border/80 bg-card p-4">
-        <h3 className="text-sm font-medium">Thêm loại tài sản</h3>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="cat-name">Tên loại</Label>
-            <Input
-              id="cat-name"
-              placeholder="Ví dụ: Máy lạnh, Thang máy, Đồ vải"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
+      <FormDialog title="Thêm loại tài sản" open={adding} onOpenChange={setAdding} size="sm">
+        <div className="space-y-4">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="cat-name">Tên loại</Label>
+              <Input
+                id="cat-name"
+                placeholder="Ví dụ: Máy lạnh, Thang máy, Đồ vải"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="cat-prefix">Tiền tố mã (tuỳ chọn)</Label>
+              <Input
+                id="cat-prefix"
+                placeholder="Ví dụ: ML, TM, CAM"
+                value={codePrefix}
+                disabled={isStockOnly}
+                onChange={(e) => setCodePrefix(e.target.value)}
+              />
+            </div>
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="cat-prefix">Tiền tố mã (tuỳ chọn)</Label>
-            <Input
-              id="cat-prefix"
-              placeholder="Ví dụ: ML, TM, CAM"
-              value={codePrefix}
-              onChange={(e) => setCodePrefix(e.target.value)}
-            />
+          <label className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Checkbox checked={isStockOnly} onCheckedChange={(v) => setIsStockOnly(!!v)} />
+            Chỉ theo dõi số lượng (không sinh mã từng chiếc, dùng cho đồ vải / dụng cụ)
+          </label>
+          {adding && <Msg error={error} ok={null} />}
+          <div className="flex justify-end">
+            <Button
+              disabled={pending || !name.trim()}
+              onClick={() =>
+                run(async () => {
+                  const r = await createAssetCategoryAction({
+                    name,
+                    group: isStockOnly ? 'stock' : 'asset',
+                    codePrefix: isStockOnly ? '' : codePrefix,
+                  })
+                  if (r.ok) {
+                    setName('')
+                    setCodePrefix('')
+                    setIsStockOnly(false)
+                    setAdding(false)
+                    router.refresh()
+                  }
+                  return r
+                }, 'Đã thêm loại tài sản')
+              }
+            >
+              Thêm loại
+            </Button>
           </div>
         </div>
-        <label className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Checkbox checked={isStockOnly} onCheckedChange={(v) => setIsStockOnly(!!v)} />
-          Chỉ theo dõi số lượng (không sinh mã từng chiếc, dùng cho đồ vải / dụng cụ)
-        </label>
-        <Button
-          disabled={pending || !name.trim()}
-          onClick={() =>
-            run(async () => {
-              const r = await createAssetCategoryAction({
-                name,
-                group: isStockOnly ? 'stock' : 'asset',
-                codePrefix: isStockOnly ? '' : codePrefix,
-              })
-              if (r.ok) {
-                setName('')
-                setCodePrefix('')
-                setIsStockOnly(false)
-                router.refresh()
-              }
-              return r
-            }, 'Đã thêm loại tài sản')
-          }
-        >
-          Thêm loại
-        </Button>
-      </div>
+      </FormDialog>
 
       <Msg error={error} ok={ok} />
 

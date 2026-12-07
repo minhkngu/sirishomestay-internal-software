@@ -277,6 +277,9 @@ export function InvoiceList({
                   onCheckedChange={(v) => toggle(pageIds, !!v)}
                 />
               </th>
+              <th className="w-px px-1.5 py-2.5 text-[13px] font-medium text-muted-foreground whitespace-nowrap">
+                <span className="sr-only">Thao tác</span>
+              </th>
               <th className="px-1.5 py-2.5 text-[13px] font-medium text-muted-foreground whitespace-nowrap">Mã</th>
               <th className="px-1.5 py-2.5 text-[13px] font-medium text-muted-foreground whitespace-nowrap">Phòng</th>
               {facilities.length > 1 && (
@@ -293,9 +296,6 @@ export function InvoiceList({
                 Đã thu
               </th>
               <th className="px-1.5 py-2.5 text-[13px] font-medium text-muted-foreground whitespace-nowrap">Hạn</th>
-              <th className="w-px px-1.5 py-2.5 text-[13px] font-medium text-muted-foreground whitespace-nowrap">
-                <span className="sr-only">Thao tác</span>
-              </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border/50">
@@ -306,6 +306,36 @@ export function InvoiceList({
                     aria-label={`Chọn ${i.code}`}
                     checked={picked.has(i.id)}
                     onCheckedChange={(v) => toggle([i.id], !!v)}
+                  />
+                </td>
+                <td className="px-1.5 py-2.5 whitespace-nowrap">
+                  <InvoiceRowActions
+                    id={i.id}
+                    code={i.code}
+                    draft={i.state === 'draft'}
+                    canDelete={deletable.has(i.facilityId)}
+                    unapproveBlock={
+                      i.paid > 0 ? 'Đã có khoản thu, xoá khoản thu ở tab Thu chi trước khi bỏ duyệt' : null
+                    }
+                    collect={
+                      i.status === 'approved' && i.total > i.paid && debtByLease[i.leaseId] > 0
+                        ? {
+                            leaseId: i.leaseId,
+                            roomCode: i.roomCode,
+                            tenantName: i.tenantName,
+                            debt: debtByLease[i.leaseId],
+                          }
+                        : i.status === 'approved' && i.total < 0 && i.paid > i.total
+                          ? {
+                              // Hoá đơn tổng âm: khoản chi hoàn khách
+                              leaseId: i.leaseId,
+                              roomCode: i.roomCode,
+                              tenantName: i.tenantName,
+                              debt: i.paid - i.total,
+                              refundInvoiceId: i.id,
+                            }
+                          : null
+                    }
                   />
                 </td>
                 <td className="px-1.5 py-2.5 whitespace-nowrap">
@@ -341,36 +371,6 @@ export function InvoiceList({
                 </td>
                 <td className="px-1.5 py-2.5 text-muted-foreground whitespace-nowrap">
                   {i.dueDate ? formatDateVN(i.dueDate) : '—'}
-                </td>
-                <td className="px-1.5 py-2.5 whitespace-nowrap">
-                  <InvoiceRowActions
-                    id={i.id}
-                    code={i.code}
-                    draft={i.state === 'draft'}
-                    canDelete={deletable.has(i.facilityId)}
-                    unapproveBlock={
-                      i.paid > 0 ? 'Đã có khoản thu, xoá khoản thu ở tab Thu chi trước khi bỏ duyệt' : null
-                    }
-                    collect={
-                      i.status === 'approved' && i.total > i.paid && debtByLease[i.leaseId] > 0
-                        ? {
-                            leaseId: i.leaseId,
-                            roomCode: i.roomCode,
-                            tenantName: i.tenantName,
-                            debt: debtByLease[i.leaseId],
-                          }
-                        : i.status === 'approved' && i.total < 0 && i.paid > i.total
-                          ? {
-                              // Hoá đơn tổng âm: khoản chi hoàn khách
-                              leaseId: i.leaseId,
-                              roomCode: i.roomCode,
-                              tenantName: i.tenantName,
-                              debt: i.paid - i.total,
-                              refundInvoiceId: i.id,
-                            }
-                          : null
-                    }
-                  />
                 </td>
               </tr>
             ))}

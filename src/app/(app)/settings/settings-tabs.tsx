@@ -1,12 +1,13 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 import { BankAccountFields, emptyBankAccount } from '@/components/bank-account/bank-account-fields'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { cn } from '@/lib/utils'
 import { CategorySettings, type AssetCategoryRow } from '@/modules/assets/ui'
 import { AmenitySettings, FeeSettings, type AmenityRow } from '@/modules/facilities/ui'
 import { MeterTypeSettings, type MeterTypeRow } from '@/modules/meters/ui'
@@ -198,6 +199,20 @@ function BankAccountTab({ settings }: { settings: Settings }) {
   )
 }
 
+const WIDE = '(min-width: 1024px)'
+/** Màn rộng: mục cài đặt xếp dọc bên trái; màn hẹp: hàng tab ngang cuộn được. */
+function useWideScreen() {
+  return useSyncExternalStore(
+    (notify) => {
+      const query = window.matchMedia(WIDE)
+      query.addEventListener('change', notify)
+      return () => query.removeEventListener('change', notify)
+    },
+    () => window.matchMedia(WIDE).matches,
+    () => false,
+  )
+}
+
 export function SettingsTabs({
   settings,
   facilities,
@@ -214,50 +229,74 @@ export function SettingsTabs({
   canEditHrSettings,
   shiftTemplates,
 }: Props) {
+  const wide = useWideScreen()
+  const tab = cn(
+    wide && 'h-9 flex-none justify-start px-3 text-sm data-active:border-transparent data-active:bg-primary/10',
+  )
   return (
-    <Tabs defaultValue="general">
-      <div className="max-w-full overflow-x-auto">
-        <TabsList>
-          <TabsTrigger value="general">Chung</TabsTrigger>
-          <TabsTrigger value="fees">Phí dịch vụ</TabsTrigger>
-          <TabsTrigger value="meter-types">Loại đồng hồ</TabsTrigger>
-          <TabsTrigger value="amenities">Tiện ích</TabsTrigger>
-          <TabsTrigger value="asset-categories">Loại tài sản</TabsTrigger>
-          {cashCategories && <TabsTrigger value="short-term-cash">Quỹ ngắn hạn</TabsTrigger>}
-          <TabsTrigger value="bank">Tài khoản nhận tiền</TabsTrigger>
-          <TabsTrigger value="hr">Nhân sự</TabsTrigger>
+    <Tabs defaultValue="general" orientation={wide ? 'vertical' : 'horizontal'} className={cn(wide && 'gap-8')}>
+      <div className={cn('max-w-full overflow-x-auto', wide && 'w-52 shrink-0 self-start overflow-visible')}>
+        <TabsList className={cn(wide && 'w-full items-stretch gap-0.5 border-0 bg-transparent p-0')}>
+          <TabsTrigger value="general" className={tab}>
+            Chung
+          </TabsTrigger>
+          <TabsTrigger value="fees" className={tab}>
+            Phí dịch vụ
+          </TabsTrigger>
+          <TabsTrigger value="meter-types" className={tab}>
+            Loại đồng hồ
+          </TabsTrigger>
+          <TabsTrigger value="amenities" className={tab}>
+            Tiện ích
+          </TabsTrigger>
+          <TabsTrigger value="asset-categories" className={tab}>
+            Loại tài sản
+          </TabsTrigger>
+          {cashCategories && (
+            <TabsTrigger value="short-term-cash" className={tab}>
+              Quỹ ngắn hạn
+            </TabsTrigger>
+          )}
+          <TabsTrigger value="bank" className={tab}>
+            Tài khoản nhận tiền
+          </TabsTrigger>
+          <TabsTrigger value="hr" className={tab}>
+            Nhân sự
+          </TabsTrigger>
         </TabsList>
       </div>
-      <TabsContent value="hr">
-        <div className="space-y-4">
-          <ShiftTemplateSettings templates={shiftTemplates} canEdit={canEditHrSettings} />
-          <HrSettings holidays={holidays} rules={violationRules} canEdit={canEditHrSettings} />
-        </div>
-      </TabsContent>
-
-      <TabsContent value="general">
-        <GeneralTab s={settings} />
-      </TabsContent>
-      <TabsContent value="meter-types">
-        <MeterTypeSettings types={meterTypes} />
-      </TabsContent>
-      <TabsContent value="amenities">
-        <AmenitySettings amenities={amenities} />
-      </TabsContent>
-      <TabsContent value="asset-categories">
-        <CategorySettings categories={assetCategories} />
-      </TabsContent>
-      {cashCategories && (
-        <TabsContent value="short-term-cash">
-          <CashCategorySettings categories={cashCategories} />
+      <div className="min-w-0 flex-1">
+        <TabsContent value="hr">
+          <div className="space-y-4">
+            <ShiftTemplateSettings templates={shiftTemplates} canEdit={canEditHrSettings} />
+            <HrSettings holidays={holidays} rules={violationRules} canEdit={canEditHrSettings} />
+          </div>
         </TabsContent>
-      )}
-      <TabsContent value="bank">
-        <BankAccountTab settings={settings} />
-      </TabsContent>
-      <TabsContent value="fees">
-        <FeeSettings defaults={defaults} units={units} feeTypes={feeTypes} facilities={facilities} prices={prices} />
-      </TabsContent>
+
+        <TabsContent value="general">
+          <GeneralTab s={settings} />
+        </TabsContent>
+        <TabsContent value="meter-types">
+          <MeterTypeSettings types={meterTypes} />
+        </TabsContent>
+        <TabsContent value="amenities">
+          <AmenitySettings amenities={amenities} />
+        </TabsContent>
+        <TabsContent value="asset-categories">
+          <CategorySettings categories={assetCategories} />
+        </TabsContent>
+        {cashCategories && (
+          <TabsContent value="short-term-cash">
+            <CashCategorySettings categories={cashCategories} />
+          </TabsContent>
+        )}
+        <TabsContent value="bank">
+          <BankAccountTab settings={settings} />
+        </TabsContent>
+        <TabsContent value="fees">
+          <FeeSettings defaults={defaults} units={units} feeTypes={feeTypes} facilities={facilities} prices={prices} />
+        </TabsContent>
+      </div>
     </Tabs>
   )
 }

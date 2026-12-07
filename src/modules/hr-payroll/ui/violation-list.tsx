@@ -92,30 +92,24 @@ export function ViolationList({
             <Table>
               <TableHeader>
                 <TableRow>
+                  {canEdit && (
+                    <TableHead>
+                      <span className="sr-only">Thao tác</span>
+                    </TableHead>
+                  )}
                   <TableHead>Ngày</TableHead>
                   <TableHead>Nhân viên</TableHead>
                   <TableHead>Nội dung</TableHead>
                   <TableHead>Cách phạt</TableHead>
                   <TableHead className="text-right">Trừ lương</TableHead>
-                  {canEdit && <TableHead />}
                 </TableRow>
               </TableHeader>
               <TableBody className="tabular-nums">
                 {filtered.map((row) => (
                   <TableRow key={row.id}>
-                    <TableCell>{formatDateVN(row.day)}</TableCell>
-                    <TableCell className="font-medium">{name(row.employeeId)}</TableCell>
-                    <TableCell className="whitespace-normal">{row.description}</TableCell>
-                    <TableCell>
-                      {VIOLATION_PENALTY_LABELS[row.byRule ? 'level' : 'actual']}
-                      {row.unit !== null && (
-                        <span className="block text-xs text-muted-foreground">Đơn giá {formatVND(row.unit)}</span>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-right font-semibold">{formatVND(row.amount)}</TableCell>
                     {canEdit && (
                       <TableCell>
-                        <RowActions>
+                        <RowActions className="justify-start">
                           <RowEditButton label="Sửa vi phạm" onClick={() => setEditing(row)} />
                           <DeleteButton
                             label="Xoá vi phạm"
@@ -126,6 +120,16 @@ export function ViolationList({
                         </RowActions>
                       </TableCell>
                     )}
+                    <TableCell>{formatDateVN(row.day)}</TableCell>
+                    <TableCell className="font-medium">{name(row.employeeId)}</TableCell>
+                    <TableCell className="whitespace-normal">{row.description}</TableCell>
+                    <TableCell>
+                      {VIOLATION_PENALTY_LABELS[row.byRule ? 'level' : 'actual']}
+                      {row.unit !== null && (
+                        <span className="block text-xs text-muted-foreground">Đơn giá {formatVND(row.unit)}</span>
+                      )}
+                    </TableCell>
+                    <TableCell className="text-right font-semibold">{formatVND(row.amount)}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>

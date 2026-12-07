@@ -7,6 +7,14 @@ import { db } from '@/db/client'
 import { toActionResult } from '@/lib/action-result'
 import { getAccessContext } from '@/modules/platform'
 import {
+  addIncidentComment,
+  deleteIncidentComment,
+  listIncidentComments,
+  listIncidentMentionable,
+  listIncidentRefOptions,
+  updateIncidentComment,
+} from './comments'
+import {
   acceptIncident,
   createIncident,
   deleteIncident,
@@ -62,6 +70,40 @@ export async function setIncidentLinksAction(id: string, ids: unknown) {
 export async function getIncidentPeekAction(id: string) {
   const ctx = await getAccessContext()
   return toActionResult(() => getIncidentPeek(db, ctx, id))
+}
+
+/** Thread trao đổi của sự cố; chỉ đọc. */
+export async function listIncidentCommentsAction(incidentId: string) {
+  const ctx = await getAccessContext()
+  return toActionResult(() => listIncidentComments(db, ctx, incidentId))
+}
+export async function addIncidentCommentAction(incidentId: string, input: unknown) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => addIncidentComment(db, ctx, incidentId, input))
+}
+export async function updateIncidentCommentAction(commentId: string, input: unknown) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    await updateIncidentComment(db, ctx, commentId, input)
+    return {}
+  })
+}
+/** Người có thể nhắc tên trong thread; chỉ đọc. */
+export async function listIncidentMentionableAction(incidentId: string) {
+  const ctx = await getAccessContext()
+  return toActionResult(() => listIncidentMentionable(db, ctx, incidentId))
+}
+/** Sự cố cũ có thể gắn vào tin; chỉ đọc. */
+export async function listIncidentRefOptionsAction(incidentId: string) {
+  const ctx = await getAccessContext()
+  return toActionResult(() => listIncidentRefOptions(db, ctx, incidentId))
+}
+export async function deleteIncidentCommentAction(commentId: string) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    await deleteIncidentComment(db, ctx, commentId)
+    return {}
+  })
 }
 
 export async function deleteIncidentAction(id: string) {

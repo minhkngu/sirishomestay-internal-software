@@ -145,14 +145,14 @@ export function CashbookList({
 
   const actions = (r: LedgerRow) =>
     r.source === 'wallet' ? null : r.source === 'expense' ? (
-      <div className="flex justify-end gap-1">
+      <div className="flex justify-start gap-1">
         <RowEditButton label="Sửa khoản chi" onClick={() => setEditing(expenses[r.id] ?? null)} />
         {deleteExpenseFacilityIds.includes(r.facilityId) && (
           <RowDeleteButton label="Xoá khoản chi" onClick={() => setRemoving(r)} />
         )}
       </div>
     ) : (
-      <div className="flex justify-end gap-1">
+      <div className="flex justify-start gap-1">
         <RowEditButton
           label={r.source === 'payment' ? 'Sửa khoản thu' : 'Sửa khoản cọc'}
           onClick={() => setEditingEntry(r)}
@@ -253,20 +253,21 @@ export function CashbookList({
         <table className="w-full min-w-[760px] text-sm">
           <thead className="border-b border-border/60 text-left text-[13px] text-muted-foreground">
             <tr>
+              <th className="w-px p-3">
+                <span className="sr-only">Thao tác</span>
+              </th>
               <th className="p-3 font-medium">Ngày</th>
               <th className="p-3 font-medium">Loại</th>
               <th className="p-3 font-medium">Phòng</th>
               <th className="p-3 font-medium">Bên liên quan</th>
               <th className="p-3 font-medium">Ghi chú</th>
               <th className="p-3 text-right font-medium">Số tiền</th>
-              <th className="sticky right-0 bg-card p-3">
-                <span className="sr-only">Thao tác</span>
-              </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border/50">
             {pageRows.map((r) => (
               <tr key={r.key} className="hover:bg-muted/30">
+                <td className="p-3 whitespace-nowrap">{actions(r)}</td>
                 <td className="p-3 whitespace-nowrap text-muted-foreground">
                   {formatDateVN(r.date)}
                   {r.time && <span className="ml-1.5 text-xs tabular-nums text-muted-foreground">{r.time}</span>}
@@ -291,7 +292,6 @@ export function CashbookList({
                   {r.note || '—'}
                 </td>
                 <td className="p-3 text-right whitespace-nowrap">{amountCell(r)}</td>
-                <td className="sticky right-0 bg-card p-3 whitespace-nowrap">{actions(r)}</td>
               </tr>
             ))}
             {filtered.length === 0 && (

@@ -405,7 +405,7 @@ Test cần thêm:
 
 Mọi danh sách dùng chung một kiểu (`src/components/row-actions.tsx`), không tự dựng nút Sửa, Xoá riêng:
 
-- **Vị trí:** cột cuối của dòng, canh sát phải. Không đặt thao tác ở cột đầu.
+- **Vị trí:** bảng ngắn: cột cuối của dòng, canh sát phải. Bảng rộng cuộn ngang (Hoá đơn, Hợp đồng, Khách thuê, Thu chi, Mua hàng, Ứng lương, Vi phạm): cột thao tác ở **đầu dòng** (sau ô chọn nếu có), canh trái, để không bị đẩy ra ngoài màn hình. Vẫn giữ thứ tự bên dưới, chỉ đổi chỗ cột.
 - **Thứ tự:** việc chính bằng chữ (`RowPrimaryButton`: Thối tiền, Ghi đã làm, Nhận xử lý, Duyệt, Thu tiền…) trước, rồi menu ⋯ (`RowMoreMenu`) gom các việc phụ (nhân bản, lưu trữ, thanh lý…), rồi biểu tượng **Sửa**, rồi biểu tượng **Xoá** ở ngoài cùng. Không dùng biểu tượng riêng cho việc chính.
 - **Ngoại lệ, Quỹ tiền mặt ngắn hạn:** mỗi dòng chỉ một việc chính; Sửa, Xoá nằm trong ⋯.
 - **Hình thức:** Sửa và Xoá luôn là biểu tượng ghost cỡ `icon-sm` (`RowEditButton`, `RowDeleteButton`, hoặc `RowEditLink` khi sửa ở route riêng), có `aria-label` và tooltip. Xoá chỉ đỏ khi rê chuột. Nút chữ chỉ dành cho việc chính của dòng.

@@ -143,7 +143,7 @@ export function ContractRowActions({
   return (
     <>
       {presentation === 'row' ? (
-        <RowActions>
+        <RowActions className="justify-start">
           <RowMoreMenu
             items={others.map((item) => ({
               key: item.key,

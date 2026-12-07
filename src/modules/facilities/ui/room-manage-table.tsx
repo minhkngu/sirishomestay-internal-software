@@ -122,11 +122,11 @@ export function RoomManageTable({
         <p className="mb-3 text-sm text-muted-foreground">Không có kết quả phù hợp bộ lọc.</p>
       )}
       <div className="overflow-x-auto rounded-2xl border border-border/80 bg-card">
-        <table className="w-full text-left text-xs">
-          <thead className="border-b border-border/70 bg-muted/40 text-muted-foreground">
+        <table className="w-full text-left text-[13px]">
+          <thead className="border-b border-border/70 text-muted-foreground">
             <tr>
               {hasActions && (
-                <th className="w-10 p-3">
+                <th className="w-10 px-3.5 py-2.5">
                   <input
                     ref={headerCheckboxRef}
                     type="checkbox"
@@ -136,13 +136,13 @@ export function RoomManageTable({
                   />
                 </th>
               )}
-              <th className="p-3 font-medium whitespace-nowrap">{showFacility ? 'Phòng / Toà' : 'Phòng'}</th>
-              <th className="p-3 font-medium whitespace-nowrap">Tầng</th>
-              <th className="p-3 font-medium whitespace-nowrap">Loại phòng</th>
-              <th className="p-3 font-medium whitespace-nowrap">Thông số</th>
-              <th className="p-3 text-right font-medium whitespace-nowrap">Giá niêm yết</th>
-              <th className="p-3 font-medium whitespace-nowrap">Trạng thái</th>
-              {hasActions && <th className="p-3 text-right font-medium whitespace-nowrap">Thao tác</th>}
+              <th className="px-3.5 py-2.5 font-medium whitespace-nowrap">{showFacility ? 'Phòng / Toà' : 'Phòng'}</th>
+              <th className="px-3.5 py-2.5 font-medium whitespace-nowrap">Tầng</th>
+              <th className="px-3.5 py-2.5 font-medium whitespace-nowrap">Loại phòng</th>
+              <th className="px-3.5 py-2.5 font-medium whitespace-nowrap">Thông số</th>
+              <th className="px-3.5 py-2.5 text-right font-medium whitespace-nowrap">Giá niêm yết</th>
+              <th className="px-3.5 py-2.5 font-medium whitespace-nowrap">Trạng thái</th>
+              {hasActions && <th className="px-3.5 py-2.5 text-right font-medium whitespace-nowrap">Thao tác</th>}
             </tr>
           </thead>
           <tbody className="divide-y divide-border/60">
@@ -164,7 +164,7 @@ export function RoomManageTable({
                   )}
                 >
                   {hasActions && (
-                    <td className="p-3">
+                    <td className="px-3.5 py-2.5">
                       {r.manage && (
                         <input
                           type="checkbox"
@@ -175,7 +175,7 @@ export function RoomManageTable({
                       )}
                     </td>
                   )}
-                  <td className="p-3 whitespace-nowrap">
+                  <td className="px-3.5 py-2.5 whitespace-nowrap">
                     <Link
                       className="font-semibold text-primary underline-offset-2 hover:underline"
                       href={`/rooms/${r.id}`}
@@ -183,18 +183,20 @@ export function RoomManageTable({
                       {r.code}
                     </Link>
                     {showFacility && r.facilityId && facilityNames?.[r.facilityId] && (
-                      <span className="ml-1.5 text-muted-foreground">· {facilityNames[r.facilityId]}</span>
+                      <span className="ml-1.5 font-normal text-muted-foreground">· {facilityNames[r.facilityId]}</span>
                     )}
                   </td>
-                  <td className="p-3 text-muted-foreground whitespace-nowrap">{r.floor ? `Tầng ${r.floor}` : '—'}</td>
-                  <td className="p-3 text-foreground whitespace-nowrap">{r.manage?.roomType || '—'}</td>
-                  <td className="p-3 text-muted-foreground whitespace-nowrap">
+                  <td className="px-3.5 py-2.5 text-muted-foreground whitespace-nowrap">
+                    {r.floor ? `Tầng ${r.floor}` : '—'}
+                  </td>
+                  <td className="px-3.5 py-2.5 text-foreground whitespace-nowrap">{r.manage?.roomType || '—'}</td>
+                  <td className="px-3.5 py-2.5 text-muted-foreground whitespace-nowrap">
                     {specs.length ? specs.join(' · ') : '—'}
                   </td>
-                  <td className="p-3 text-right font-medium tabular-nums text-foreground whitespace-nowrap">
+                  <td className="px-3.5 py-2.5 text-right font-medium tabular-nums text-foreground whitespace-nowrap">
                     {r.manage?.listPrice != null ? formatVND(r.manage.listPrice) : '—'}
                   </td>
-                  <td className="p-3 whitespace-nowrap">
+                  <td className="px-3.5 py-2.5 whitespace-nowrap">
                     <div className="flex items-center gap-2">
                       <span
                         className={cn(
@@ -208,7 +210,7 @@ export function RoomManageTable({
                     </div>
                   </td>
                   {hasActions && (
-                    <td className="p-3 whitespace-nowrap">
+                    <td className="px-3.5 py-2.5 whitespace-nowrap">
                       {r.manage && (
                         <RoomQuickActions
                           id={r.id}

@@ -10,7 +10,7 @@ import { AttachmentPhotos, FileUpload } from '@/modules/platform/ui'
 import { orNotFound } from '@/lib/or-not-found'
 import { listFiles, getAccessContext } from '@/modules/platform'
 import { getIncident, listIncidents, listIncidentLinks } from '@/modules/leasing'
-import { IncidentLinks } from '@/modules/leasing/ui'
+import { IncidentLinks, IncidentThread } from '@/modules/leasing/ui'
 import { formatDateVN } from '@/domain/dates'
 import { listFacilities, roomCodesByIds } from '@/modules/facilities'
 import { userNamesByIds } from '@/modules/users'
@@ -141,6 +141,10 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
           candidates={candidates}
           readOnly={!can(ctx, 'incidents', inc.facilityId)}
         />
+      </div>
+
+      <div className="rounded-2xl border border-border/80 bg-card p-5">
+        <IncidentThread incidentId={id} canPost={can(ctx, 'incidents', inc.facilityId)} />
       </div>
 
       <section className="space-y-3 rounded-2xl border border-border/80 bg-card p-5">

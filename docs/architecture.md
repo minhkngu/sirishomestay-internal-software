@@ -24,6 +24,7 @@ Repo là **Modular monolith**: mỗi mảng nghiệp vụ là một module ở `
 | 4 | `leasing` | cọc, hợp đồng, phụ lục, bàn giao, sổ cọc, phí phát sinh, hoá đơn (hàng loạt, hoá đơn lẻ, hoá đơn đầu giữ chỉ số riêng), thu tiền, sự cố |
 | 4 | `hr-attendance` | điều khoản, lịch chuẩn, ngày lễ và chấm công |
 | 4 | `maintenance` | việc bảo trì theo toà/phòng/thiết bị hạ tầng, các lần làm và hạn kế tiếp |
+| 4 | `tasks` | công việc quản lý giao cho nhân viên: việc, trạng thái, hạn, trao đổi; nhắc việc qua provider (quyền `tasks` = được giao việc, ai cũng xem việc của mình) |
 | 4 | `short-term` | lượt lưu trú ngắn hạn, hồ sơ khách ngắn hạn (tách riêng với `tenants`), lịch dọn phòng chu kỳ 4 ngày, lịch dọn ngày mai, quỹ tiền mặt ngắn hạn & hoàn ứng nhân viên |
 | 5 | `hr-payroll` | tính lương, thực chi, ứng lương và vi phạm |
 | 5 | `purchasing` | lô mua hàng, thanh toán, nhập kho, phân bổ và lịch sử mua hàng |
@@ -54,7 +55,7 @@ src/modules/registrations.ts   import mọi file có register* (mục 5); điể
 ```
 
 Luật:
-- **Tầng:** 1 `platform`, `hr-core`; 2 `users`, `tenants`, `facilities`, `documents`, `contacts`, `hr`; 3 `assets`, `meters`, `hr-schedule`; 4 `leasing`, `short-term`, `maintenance`, `hr-attendance`; 5 `import`, `dashboard`, `cashbook`, `purchasing`, `hr-payroll`. Module chỉ import module **tầng thấp hơn**, chỉ qua `index.ts`/`actions.ts`/`ui.ts`. Thứ tự tầng nằm ở `MODULE_TIERS`, export từ `eslint.config.mjs` (nguồn duy nhất; `tests/unit/architecture/import-graph.ts` import lại). Mảng mới: thêm vào đó.
+- **Tầng:** 1 `platform`, `hr-core`; 2 `users`, `tenants`, `facilities`, `documents`, `contacts`, `hr`; 3 `assets`, `meters`, `hr-schedule`; 4 `leasing`, `short-term`, `maintenance`, `hr-attendance`, `tasks`; 5 `import`, `dashboard`, `cashbook`, `purchasing`, `hr-payroll`. Module chỉ import module **tầng thấp hơn**, chỉ qua `index.ts`/`actions.ts`/`ui.ts`. Thứ tự tầng nằm ở `MODULE_TIERS`, export từ `eslint.config.mjs` (nguồn duy nhất; `tests/unit/architecture/import-graph.ts` import lại). Mảng mới: thêm vào đó.
 - **Trong module:** `ui` → `domain`, cổng `actions.ts` và `server/**/actions.ts` của chính module, `src/components`, `src/domain`, `src/lib`; `import type` từ `index.ts`/`server/**` của chính module và `index.ts` của module tầng thấp hơn (giá trị thì không, để code server không lọt vào bundle trình duyệt); `ui.ts`/`actions.ts` của module tầng thấp hơn. `server` → `domain`, `server` của chính module, `src/db`, `src/domain`, `src/lib`, `index.ts` của module tầng thấp hơn. `domain` → `domain` của chính module, `src/domain`.
 - **`src/proxy.ts`** chỉ import `src/lib`, `src/domain` (và package ngoài): chạy trước mọi route nên không kéo module, `src/db`, `src/components`. ESLint kiểm (file category `proxy`) và `modules.test.ts` kiểm lại (`proxy chỉ import lib/domain`).
 - **Component client trong `src/app`** (file có `'use client'` ở câu lệnh đầu) không import **giá trị** từ `index.ts` của module (cổng server; `import type` thì được); dùng `ui.ts`/`actions.ts`. ESLint không phân biệt `'use client'` nên chỉ `modules.test.ts` kiểm (`client import cổng server`).

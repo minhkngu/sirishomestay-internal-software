@@ -74,12 +74,13 @@ export function IncidentBoard({
   return (
     <IconTipGroup>
       {dialog}
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid gap-4 md:grid-cols-3 md:items-start">
         {COLS.map(([status, label, dotClass]) => {
           const colItems = items.filter((i) => i.status === status)
+          const compact = status === 'done'
           return (
-            <section key={status} className="space-y-3 rounded-2xl border border-border/70 bg-muted/40 p-3.5">
-              <div className="flex items-center justify-between px-1">
+            <section key={status} className="rounded-2xl border border-border/70 bg-muted/40">
+              <div className="flex items-center justify-between px-4 pt-3.5 pb-2.5">
                 <div className="flex items-center gap-2">
                   <span className={cn('size-2 rounded-full', dotClass)} aria-hidden="true" />
                   <h2 className="text-[13px] font-semibold text-foreground">{label}</h2>
@@ -89,71 +90,91 @@ export function IncidentBoard({
                 </span>
               </div>
 
-              <div className="space-y-2.5">
+              {/* Mỗi cột tự cuộn, tiêu đề cột luôn thấy; cột Xong gọn hơn vì chỉ để tra cứu. */}
+              <div className="max-h-[calc(100dvh-17rem)] min-h-24 space-y-2 overflow-y-auto px-3 pb-3 md:max-h-[calc(100dvh-15rem)]">
                 {colItems.map((i) => {
+                  const high = i.priority === 'high'
                   const prio = PRIORITY_CONFIG[i.priority]
                   const meta = [i.assetLabel, i.assigneeName].filter(Boolean).join(' · ')
+                  const canEdit = editableIds.includes(i.id)
+                  const next = canEdit ? NEXT[i.status] : undefined
                   return (
                     <div
                       key={i.id}
-                      className="space-y-2.5 rounded-xl border border-border/80 bg-card p-3.5 transition-colors hover:border-border"
+                      className={cn(
+                        'group/card relative overflow-hidden rounded-xl border border-border/80 bg-card transition-colors hover:border-border',
+                        compact ? 'space-y-1.5 px-3.5 py-2.5' : 'space-y-2.5 p-3.5',
+                      )}
                     >
+                      {/* Sự cố gấp có vạch đỏ bên trái để quét mắt thấy ngay. */}
+                      {high && <span className="absolute inset-y-0 left-0 w-1 bg-rose-500" aria-hidden="true" />}
                       <div className="flex items-start gap-1.5">
-                        <div className="min-w-0 flex-1 space-y-1">
-                          {prio && i.priority !== 'normal' && (
-                            <span
-                              className={cn(
-                                'inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium',
-                                prio.badge,
-                              )}
-                            >
-                              {prio.label}
-                            </span>
+                        <button
+                          type="button"
+                          className={cn(
+                            'min-w-0 flex-1 text-left font-semibold leading-snug text-foreground hover:text-primary hover:underline',
+                            compact ? 'truncate text-[13px]' : 'text-sm',
                           )}
-                          <button
-                            type="button"
-                            className="block w-full text-left text-sm font-semibold leading-snug text-foreground hover:text-primary hover:underline"
-                            onClick={() => onOpen(i.id)}
-                          >
-                            {i.title}
-                          </button>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-0.5">
-                          {editableIds.includes(i.id) && (
-                            <RowEditButton label={`Sửa ${i.title}`} onClick={() => onOpen(i.id, true)} />
-                          )}
+                          onClick={() => onOpen(i.id)}
+                        >
+                          {i.title}
+                        </button>
+                        <div className="flex shrink-0 items-center gap-0.5 transition-opacity [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-focus-within/card:opacity-100 [@media(hover:hover)]:group-hover/card:opacity-100">
+                          {canEdit && <RowEditButton label={`Sửa ${i.title}`} onClick={() => onOpen(i.id, true)} />}
                           {onDelete && deletableIds.includes(i.id) && (
                             <RowDeleteButton label={`Xoá ${i.title}`} onClick={() => onDelete(i.id, i.title)} />
                           )}
                         </div>
                       </div>
 
-                      <div className="space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                         <LocationChip
                           facilityId={i.facilityId}
                           facilityName={i.facilityName}
                           roomCode={i.roomCode}
                           area={i.locationArea}
                         />
-                        {meta && <p className="truncate text-xs text-muted-foreground">{meta}</p>}
-                        <IncidentContacts items={i.contacts} />
-                      </div>
-
-                      <div className="flex items-center justify-between gap-2 border-t border-border/50 pt-2">
-                        {editableIds.includes(i.id) && NEXT[i.status] ? (
-                          <RowPrimaryButton disabled={pending} onClick={() => advance(i.id, NEXT[i.status][0])}>
-                            {NEXT[i.status][1]}
-                          </RowPrimaryButton>
-                        ) : (
-                          <span />
+                        {prio && i.priority !== 'normal' && (
+                          <span
+                            className={cn(
+                              'inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium',
+                              prio.badge,
+                            )}
+                          >
+                            {prio.label}
+                          </span>
                         )}
-                        <div className="flex items-center gap-2">
-                          {i.related.length > 0 && <RelatedBadge items={i.related} onOpen={onOpen} />}
-                          <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
+                        {compact && (
+                          <span className="ml-auto shrink-0 text-[11px] tabular-nums text-muted-foreground">
                             {i.reportedOn}
                           </span>
-                        </div>
+                        )}
                       </div>
+
+                      {!compact && (
+                        <>
+                          {(meta || i.contacts.length > 0) && (
+                            <div className="space-y-1.5">
+                              {meta && <p className="truncate text-xs text-muted-foreground">{meta}</p>}
+                              <IncidentContacts items={i.contacts} />
+                            </div>
+                          )}
+                          <div className="flex min-h-8 items-center justify-between gap-2 pt-0.5">
+                            <div className="flex items-center gap-2">
+                              <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
+                                {i.reportedOn}
+                              </span>
+                              {i.related.length > 0 && <RelatedBadge items={i.related} onOpen={onOpen} />}
+                            </div>
+                            {next && (
+                              <RowPrimaryButton disabled={pending} onClick={() => advance(i.id, next[0])}>
+                                {next[1]}
+                              </RowPrimaryButton>
+                            )}
+                          </div>
+                        </>
+                      )}
+                      {compact && i.related.length > 0 && <RelatedBadge items={i.related} onOpen={onOpen} />}
                     </div>
                   )
                 })}

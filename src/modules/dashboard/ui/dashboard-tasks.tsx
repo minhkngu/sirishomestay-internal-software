@@ -3,10 +3,14 @@
 import Link from 'next/link'
 import { useMemo } from 'react'
 import {
+  AlarmClock,
   AlertTriangle,
+  CheckCircle2,
+  ListChecks,
   ArrowRight,
   Banknote,
   CalendarX,
+  MessageSquare,
   Package,
   Wallet,
   Clock,
@@ -64,6 +68,10 @@ const KIND_ICON: Record<string, React.ComponentType<{ className?: string }>> = {
   purchase_waiting: Package,
   payroll_not_finalized: Wallet,
   attendance_missing: CalendarX,
+  incident_new_messages: MessageSquare,
+  task_overdue: AlarmClock,
+  task_assigned: ListChecks,
+  task_done: CheckCircle2,
 }
 
 const rank = { danger: 0, warning: 1, info: 2 } as const

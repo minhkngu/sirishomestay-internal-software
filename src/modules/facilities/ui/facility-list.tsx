@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { HoverTip } from '@/components/ui/tooltip'
 import { useTableFilter } from '@/components/list/table-filter'
 import type { BankAccount } from '@/domain/types'
 import { FacilityQuickActions } from './facility-quick-actions'
@@ -35,10 +36,10 @@ export function FacilityList({ facilities, canManage = false }: { facilities: Fa
         <table className="w-full text-left text-[13px]">
           <thead className="border-b border-border/70">
             <tr>
-              {['Mã', 'Tên', 'Địa chỉ', 'Số phòng', ...(canManage ? ['Thao tác'] : [])].map((h) => (
+              {['Mã', 'Cơ sở', 'Địa chỉ', 'Vị trí', 'Số phòng', ...(canManage ? ['Thao tác'] : [])].map((h) => (
                 <th
                   key={h}
-                  className={`px-3.5 py-2.5 text-[13px] font-medium text-muted-foreground ${h === 'Thao tác' ? 'text-right' : ''}`}
+                  className={`px-3.5 py-2.5 text-[13px] font-medium text-muted-foreground ${h === 'Thao tác' ? 'text-right' : h === 'Số phòng' ? 'text-right' : ''}`}
                 >
                   {h}
                 </th>
@@ -48,8 +49,12 @@ export function FacilityList({ facilities, canManage = false }: { facilities: Fa
           <tbody className="divide-y divide-border/50">
             {filtered.map((f) => (
               <tr key={f.id} className="transition-colors hover:bg-muted/30">
-                <td className="p-3 text-muted-foreground">{f.code}</td>
-                <td className="p-3">
+                <td className="w-20 px-3.5 py-3">
+                  <span className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
+                    {f.code}
+                  </span>
+                </td>
+                <td className="px-3.5 py-3">
                   <Link
                     className="font-semibold text-primary underline-offset-2 hover:underline"
                     href={`/facilities/${f.id}`}
@@ -62,10 +67,15 @@ export function FacilityList({ facilities, canManage = false }: { facilities: Fa
                     </span>
                   )}
                 </td>
-                <td className="p-3 text-muted-foreground">{f.address || '—'}</td>
-                <td className="p-3 tabular-nums">{f.roomCount}</td>
+                <td className="max-w-[28rem] truncate px-3.5 py-3 text-muted-foreground" title={f.address}>
+                  {f.address || '—'}
+                </td>
+                <td className="px-3.5 py-3">
+                  <LocationCell locations={f.commonLocations ?? []} />
+                </td>
+                <td className="w-28 px-3.5 py-3 text-right tabular-nums">{f.roomCount}</td>
                 {canManage && (
-                  <td className="p-3">
+                  <td className="px-3.5 py-3">
                     <FacilityQuickActions facility={f} />
                   </td>
                 )}
@@ -75,5 +85,33 @@ export function FacilityList({ facilities, canManage = false }: { facilities: Fa
         </table>
       </div>
     </div>
+  )
+}
+
+const SHOWN_LOCATIONS = 2
+
+/** Vị trí chung của cơ sở: hiện vài mục đầu, rê chuột để xem đủ danh sách. */
+function LocationCell({ locations }: { locations: string[] }) {
+  if (locations.length === 0) return <span className="text-muted-foreground">—</span>
+  const rest = locations.length - SHOWN_LOCATIONS
+  return (
+    <HoverTip
+      content={
+        <ul className="space-y-0.5 px-1.5 py-1">
+          {locations.map((loc) => (
+            <li key={loc}>{loc}</li>
+          ))}
+        </ul>
+      }
+    >
+      <span className="inline-flex cursor-default flex-wrap items-center gap-1">
+        {locations.slice(0, SHOWN_LOCATIONS).map((loc) => (
+          <span key={loc} className="rounded-md bg-muted px-1.5 py-0.5 text-xs">
+            {loc}
+          </span>
+        ))}
+        {rest > 0 && <span className="text-xs text-muted-foreground">+{rest}</span>}
+      </span>
+    </HoverTip>
   )
 }

@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react'
 import Link from 'next/link'
-import { MoreHorizontal, Pencil, Trash2, X } from 'lucide-react'
+import { MoreHorizontal, Pencil, Trash2, Undo2, X } from 'lucide-react'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
@@ -98,6 +98,34 @@ export function RowDeleteButton({
 }
 
 /** Gỡ một mục khỏi danh sách đang chọn (tài sản đã chọn, ảnh, người ở, sự cố tham khảo). Không xoá dữ liệu gốc. */
+/** Hoàn tác một bước đã làm trên dòng (Bỏ duyệt…): biểu tượng quay lại, chữ nằm ở tooltip; khoá thì tooltip nói lý do. */
+export function RowUndoButton({
+  label,
+  onClick,
+  disabled,
+  tooltip,
+}: {
+  label: string
+  onClick: () => void
+  disabled?: boolean
+  tooltip?: string
+}) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-sm"
+      aria-label={label}
+      title={tooltip ?? label}
+      disabled={disabled}
+      className="text-muted-foreground hover:text-foreground"
+      onClick={onClick}
+    >
+      <Undo2 className="size-4" />
+    </Button>
+  )
+}
+
 export function RowRemoveButton({
   label,
   onClick,

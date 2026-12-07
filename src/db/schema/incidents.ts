@@ -1,4 +1,5 @@
 import type { IncidentStatus } from '@/domain/statuses'
+import { sql } from 'drizzle-orm'
 import { boolean, index, integer, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 import { assets } from './assets'
 import { facilities, rooms } from './facilities'
@@ -46,4 +47,51 @@ export const incidentLinks = pgTable(
     primaryKey({ columns: [t.incidentId, t.relatedIncidentId] }),
     index('incident_links_related_idx').on(t.relatedIncidentId),
   ],
+)
+
+/**
+ * Trò chuyện (thread) trong một sự cố: nhân viên trao đổi, cập nhật tiến độ ngay trên sự cố.
+ * `kind` = 'status' là dòng hệ thống ghi lúc đổi trạng thái. `photoIds` là ảnh của sự cố (incident_photo) đính kèm tin.
+ * Xoá sự cố thì xoá cả thread.
+ */
+export const incidentComments = pgTable(
+  'incident_comments',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    incidentId: uuid('incident_id')
+      .notNull()
+      .references(() => incidents.id, { onDelete: 'cascade' }),
+    authorId: uuid('author_id').notNull(),
+    kind: text('kind').$type<'message' | 'status'>().notNull().default('message'),
+    body: text('body').notNull(),
+    mentionIds: uuid('mention_ids')
+      .array()
+      .notNull()
+      .default(sql`'{}'::uuid[]`),
+    /** Sự cố cũ được gắn vào tin để tham khảo. */
+    incidentRefIds: uuid('incident_ref_ids')
+      .array()
+      .notNull()
+      .default(sql`'{}'::uuid[]`),
+    photoIds: uuid('photo_ids')
+      .array()
+      .notNull()
+      .default(sql`'{}'::uuid[]`),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    editedAt: timestamp('edited_at', { withTimezone: true }),
+  },
+  (t) => [index('incident_comments_incident_idx').on(t.incidentId, t.createdAt)],
+)
+
+/** Lần cuối mỗi người mở thread của một sự cố; tin sau mốc này (của người khác) là tin chưa đọc. */
+export const incidentThreadReads = pgTable(
+  'incident_thread_reads',
+  {
+    incidentId: uuid('incident_id')
+      .notNull()
+      .references(() => incidents.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id').notNull(),
+    readAt: timestamp('read_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.incidentId, t.userId] })],
 )

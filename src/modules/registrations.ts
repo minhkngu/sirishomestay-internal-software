@@ -6,6 +6,8 @@ import { registerIncidentFileOwner } from '@/modules/leasing/server/incidents/se
 import '@/modules/leasing/server/invoices/service'
 import '@/modules/meters/server/meters/service'
 import '@/modules/short-term/server/stays/service'
+import '@/modules/leasing/server/incidents/reminders'
+import '@/modules/tasks/server/tasks/reminders'
 import '@/modules/purchasing/server/purchases/service'
 import '@/modules/maintenance/server/jobs/service'
 import '@/modules/hr-payroll/server/adjustments/service'
