@@ -206,6 +206,12 @@ export function canView(ctx: AccessContext, perm: UsePermission, facilityId?: st
   return view !== undefined && can(ctx, view, facilityId)
 }
 
+/** Danh mục dùng chung mọi cơ sở (loại phí, đơn vị, loại đồng hồ, tiện ích): cần quyền Cài đặt và phạm vi tất cả cơ sở. */
+export function assertGlobalSettings(ctx: AccessContext): void {
+  assertCan(ctx, 'settings')
+  if (facilityScope(ctx) !== 'all') throw new ForbiddenError('Danh mục dùng chung chỉ quản trị sửa được')
+}
+
 export function assertCanView(ctx: AccessContext, perm: UsePermission, facilityId?: string): void {
   if (facilityId !== undefined && !inScope(ctx, facilityId)) throw new NotFoundError()
   if (!canView(ctx, perm, facilityId)) throw new ForbiddenError()

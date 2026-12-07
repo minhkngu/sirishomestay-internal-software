@@ -139,6 +139,8 @@ export async function updateCashCategory(
   return db.transaction(async (tx) => {
     const [before] = await tx.select().from(shortTermCashCategories).where(eq(shortTermCashCategories.id, id))
     if (!before) throw new NotFoundError()
+    // Mục liên kết (sửa chữa, mua sắm) gắn với lịch sử sự cố và mua hàng: không đổi tên, không ngừng dùng.
+    if (before.linkType) throw new ValidationError('Mục cố định của hệ thống, không sửa được')
     if (data.name && (await categoryNameTaken(tx, before.direction, data.name, id))) {
       throw new ValidationError(DUP_CATEGORY, { name: DUP_CATEGORY })
     }

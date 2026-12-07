@@ -49,11 +49,19 @@ export async function login(_prev: ActionResult | null, formData: FormData): Pro
 export async function demoLogin(email: string, telegramInitData?: string): Promise<ActionResult> {
   const demoPassword = getServerEnv().demoPassword
   if (!publicEnv.demoMode || !demoPassword) return { ok: false, error: 'Không bật chế độ thử' }
+  // Chốt chặn: dù lỡ bật demo mode, bản production không bao giờ cho đăng nhập nhanh.
+  if (process.env.VERCEL_ENV === 'production') return { ok: false, error: 'Không bật chế độ thử' }
   const account = (await listDemoAccounts(db)).find((a) => a.email === email)
   if (!account) return { ok: false, error: 'Không có tài khoản mẫu này' }
   const supabase = await createSupabaseServerClient()
   const { data, error } = await supabase.auth.signInWithPassword({ email, password: demoPassword })
-  if (error) return { ok: false, error: 'Đăng nhập thử thất bại' }
+  if (error) {
+    console.error(`[demoLogin] ${email}: ${error.message}`)
+    return {
+      ok: false,
+      error: 'Tài khoản mẫu chưa đặt mật khẩu thử hoặc sai email đăng nhập. Chạy lại npm run db:seed.',
+    }
+  }
 
   return redirectAfterSignIn(data.user?.id, telegramInitData ?? '')
 }

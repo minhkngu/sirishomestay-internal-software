@@ -1328,6 +1328,7 @@ export async function deleteInvoice(db: DB, ctx: AccessContext, id: string): Pro
     const tx = tx0 as unknown as DB
     const inv = await getInvoice(tx, ctx, id)
     assertCanDelete(ctx, 'invoices', inv.facilityId)
+    if (inv.status !== 'draft') throw new ValidationError('Bỏ duyệt hoá đơn trước khi xoá')
     if ((await tx.select({ id: payments.id }).from(payments).where(eq(payments.invoiceId, id))).length)
       throw new ValidationError('Gỡ các khoản đã thu trước khi xoá')
     if (inv.kind !== 'termination') await undoTransferSurplus(tx, id)
@@ -1411,6 +1412,9 @@ export async function updateLines(db: DB, ctx: AccessContext, id: string, input:
   return db.transaction(async (tx0) => {
     const tx = tx0 as unknown as DB
     const inv = await getInvoice(tx, ctx, id)
+    // Hoá đơn thanh lý đã duyệt đã gạch ví, cọc và gộp nợ: khoá dòng, muốn sửa thì bỏ duyệt trước.
+    if (inv.kind === 'termination' && inv.status !== 'draft')
+      throw new ValidationError('Hoá đơn thanh lý đã duyệt không sửa dòng được; bỏ duyệt trước khi sửa')
     const old = await tx.select().from(invoiceLines).where(eq(invoiceLines.invoiceId, id))
     // Hoá đơn nháp cũ chưa có số đầu, số cuối riêng: dòng vừa được sửa số riêng vẫn là dòng đó, không tính là đổi dòng hợp đồng
     const legacyOwn = (l: (typeof data)[number]) => {

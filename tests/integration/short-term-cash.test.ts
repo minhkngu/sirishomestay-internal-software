@@ -90,6 +90,11 @@ describe('short-term cash fund integration', () => {
     await db.insert(userPermissions).values({ userId: STAFF_ID, permission: 'short_term_cash' })
   })
 
+  it('mục cố định gắn sự cố, mua hàng không sửa hay ngừng dùng được', async () => {
+    const linked = (await listCashCategories(db, adminCtx())).find((c) => c.linkType)!
+    await expect(updateCashCategory(db, adminCtx(), linked.id, { isActive: false })).rejects.toThrow(ValidationError)
+  })
+
   it('có sẵn nội dung thu/chi mặc định và kiểm tra phân quyền danh mục', async () => {
     const seeded = await listCashCategories(db, staffCtx([f1]))
     expect(seeded.filter((c) => c.direction === 'in').length).toBeGreaterThanOrEqual(4)

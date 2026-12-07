@@ -1,7 +1,7 @@
 import { and, asc, eq, ne, sql } from 'drizzle-orm'
 import { amenities } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, NotFoundError, type AccessContext } from '@/domain/access'
+import { assertGlobalSettings, NotFoundError, type AccessContext } from '@/domain/access'
 import { ValidationError } from '@/domain/errors'
 import { recordAudit } from '@/modules/platform'
 import { amenityInput, amenityUpdateInput } from './schemas'
@@ -30,7 +30,7 @@ async function nameTaken(db: Pick<DB, 'select'>, name: string, exceptId?: string
 }
 
 export async function createAmenity(db: DB, ctx: AccessContext, input: unknown): Promise<Amenity> {
-  assertCan(ctx, 'settings')
+  assertGlobalSettings(ctx)
   const data = amenityInput.parse(input)
   return db.transaction(async (tx) => {
     if (await nameTaken(tx, data.name)) throw new ValidationError(DUP, { name: DUP })
@@ -47,7 +47,7 @@ export async function createAmenity(db: DB, ctx: AccessContext, input: unknown):
 }
 
 export async function updateAmenity(db: DB, ctx: AccessContext, id: string, input: unknown): Promise<Amenity> {
-  assertCan(ctx, 'settings')
+  assertGlobalSettings(ctx)
   const data = amenityUpdateInput.parse(input)
   return db.transaction(async (tx) => {
     const [before] = await tx.select().from(amenities).where(eq(amenities.id, id))

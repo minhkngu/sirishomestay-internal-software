@@ -253,6 +253,8 @@ export async function updatePayment(db: DB, ctx: AccessContext, id: string, inpu
       .from(tenantWalletEntries)
       .where(eq(tenantWalletEntries.paymentId, id))
       .limit(1)
+    if (before.method === 'carry')
+      throw new ValidationError('Khoản gộp vào thanh lý không sửa được; muốn đổi thì bỏ duyệt hoá đơn thanh lý')
     if (before.method === 'wallet' || linked)
       throw new ValidationError('Khoản thu có liên quan đến ví khách: gỡ khoản thu rồi ghi lại, không sửa trực tiếp')
     if (data.amount > owed)

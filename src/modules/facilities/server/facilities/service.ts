@@ -1,7 +1,7 @@
 import { and, asc, eq, inArray } from 'drizzle-orm'
 import { facilities, leases, rooms } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, facilityScope, NotFoundError, type AccessContext } from '@/domain/access'
+import { assertCan, facilityScope, ForbiddenError, NotFoundError, type AccessContext } from '@/domain/access'
 import { ValidationError } from '@/domain/errors'
 import { recordAudit } from '@/modules/platform'
 import { deleteCascade } from '../cascade-delete'
@@ -40,8 +40,13 @@ async function codeTaken(db: Pick<DB, 'select'>, code: string, exceptId?: string
   return !!row && row.id !== exceptId
 }
 
+/** Tạo và xoá cơ sở ảnh hưởng toàn hệ thống nên chỉ admin làm (cơ sở mới cũng không nằm trong phạm vi người khác). */
+function assertFacilityAdmin(ctx: AccessContext): void {
+  if (!ctx.isAdmin) throw new ForbiddenError('Chỉ quản trị viên được tạo hoặc xoá cơ sở')
+}
+
 export async function createFacility(db: DB, ctx: AccessContext, input: FacilityInput): Promise<Facility> {
-  assertCan(ctx, 'settings')
+  assertFacilityAdmin(ctx)
   const data = facilityInput.parse(input)
   return db.transaction(async (tx) => {
     if (await codeTaken(tx, data.code))
@@ -120,10 +125,17 @@ export async function setFacilityActive(db: DB, ctx: AccessContext, id: string, 
 
 /** Xoá hẳn cơ sở cùng các phòng và toàn bộ dữ liệu đi kèm (hợp đồng, công tơ, hoá đơn...). Lỗi giữa chừng thì hoàn tác hết. */
 export async function deleteFacility(db: DB, ctx: AccessContext, id: string): Promise<void> {
-  assertCan(ctx, 'settings', id)
+  assertFacilityAdmin(ctx)
   await db.transaction(async (tx) => {
     const [before] = await tx.select().from(facilities).where(eq(facilities.id, id))
     if (!before) throw new NotFoundError()
+    const [busy] = await tx
+      .select({ id: leases.id })
+      .from(leases)
+      .innerJoin(rooms, eq(rooms.id, leases.roomId))
+      .where(and(eq(rooms.facilityId, id), eq(leases.status, 'active')))
+      .limit(1)
+    if (busy) throw new ValidationError('Cơ sở còn hợp đồng thuê hiệu lực. Thanh lý hợp đồng trước khi xoá cơ sở.')
     const roomCount = (await tx.select({ id: rooms.id }).from(rooms).where(eq(rooms.facilityId, id))).length
     await deleteCascade(tx, 'facilities', 'id', [id])
     await recordAudit(tx, ctx, {

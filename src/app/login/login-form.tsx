@@ -53,7 +53,10 @@ export function LoginForm({ telegramInitData }: { telegramInitData?: string }) {
             </div>
           </div>
           {state && !state.ok && (
-            <div className="rounded-xl border border-destructive/20 bg-destructive/10 p-2.5 text-xs font-medium text-destructive">
+            <div
+              role="alert"
+              className="rounded-xl border border-destructive/20 bg-destructive/10 p-2.5 text-xs font-medium text-destructive"
+            >
               {state.error}
             </div>
           )}

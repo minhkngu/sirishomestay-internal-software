@@ -14,6 +14,7 @@ import {
   auditLogs,
   files,
   invoices,
+  payments,
 } from '@/db'
 import type { DB } from '@/db/client'
 import type { AccessContext, Permission } from '@/domain/access'
@@ -37,6 +38,7 @@ import {
   tenantBalance,
   updateLines,
 } from '@/modules/leasing/server/invoices/service'
+import { updatePayment } from '@/modules/leasing/server/invoices/payments'
 import { MemoryStorage } from '@/modules/platform/server/storage/memory'
 import { createTestDb } from '../helpers/db'
 
@@ -307,7 +309,13 @@ describe('hoá đơn và thu tiền', () => {
     })
     expect(approved.dueDate).toBe('2027-01-05')
     await addPayment(db, ctx, rows[0].id, { paidOn: '2026-12-21', amount: 1000000, method: 'cash' })
-    await expect(deleteInvoice(db, ctx, rows[0].id)).rejects.toThrow('Gỡ các khoản đã thu trước khi xoá')
+    await expect(deleteInvoice(db, ctx, rows[0].id)).rejects.toThrow('Bỏ duyệt hoá đơn trước khi xoá')
+    // Khoản "Gộp vào thanh lý" không sửa được thành tiền mặt
+    const [pay] = await db.select().from(payments).where(eq(payments.invoiceId, rows[0].id))
+    await db.update(payments).set({ method: 'carry' }).where(eq(payments.id, pay.id))
+    await expect(
+      updatePayment(db, ctx, pay.id, { paidOn: '2026-12-21', amount: 1000000, method: 'cash', note: '' }),
+    ).rejects.toThrow('Khoản gộp vào thanh lý không sửa được')
     expect(invoiceStatus(27000000, 1000000, 'approved', '2027-01-05', '2027-01-06')).toBe('overdue')
     expect(invoiceStatus(27000000, 1000000, 'approved', '2027-01-05', '2027-01-04')).toBe('partial')
   })
