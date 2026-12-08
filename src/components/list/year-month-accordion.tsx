@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
-import { ChevronDown, ChevronRight } from 'lucide-react'
+import { CaretDownIcon as ChevronDown, CaretRightIcon as ChevronRight } from '@phosphor-icons/react/ssr'
 import { buttonVariants } from '@/components/ui/button'
 import { todayVN } from '@/domain/dates'
 import { cn } from '@/lib/utils'

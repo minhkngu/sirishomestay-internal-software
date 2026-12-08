@@ -12,6 +12,10 @@ export const contacts = pgTable(
     phone2: text('phone2').notNull().default(''),
     group: text('group').notNull().default('other'),
     note: text('note').notNull().default(''),
+    /** Tài khoản nhận tiền, để tự điền khi lập phiếu thanh toán. */
+    bankName: text('bank_name').notNull().default(''),
+    bankAccount: text('bank_account').notNull().default(''),
+    bankAccountName: text('bank_account_name').notNull().default(''),
     facilityId: uuid('facility_id').references(() => facilities.id, { onDelete: 'set null' }),
     isActive: boolean('is_active').notNull().default(true),
     isDemo: boolean('is_demo').notNull().default(false),

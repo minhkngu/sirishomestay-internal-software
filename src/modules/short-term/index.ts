@@ -34,10 +34,12 @@ export {
   createCashCategory,
   updateCashCategory,
   listCashFundStaff,
+  listPurchaseAdvancers,
   listCashLinkHistory,
   createCashTransaction,
   updateCashTransaction,
   reimburseStaffAdvance,
+  reimburseStaffAdvances,
   undoReimburseStaffAdvance,
   collectBoxCash,
   returnCashChange,
@@ -62,5 +64,14 @@ export {
   updateAssetPurchaseCash,
   deleteAssetPurchaseCash,
   listAssetPurchaseCash,
+  listPurchaseAdvances,
   type AssetPurchaseCashRow,
+  type PurchaseAdvance,
 } from './server/cash-fund/asset-purchase'
+
+export {
+  listPaidIncidentIds,
+  listUnreimbursedAdvances,
+  listAdvancesByIds,
+  type UnreimbursedAdvance,
+} from './server/cash-fund/unreimbursed'

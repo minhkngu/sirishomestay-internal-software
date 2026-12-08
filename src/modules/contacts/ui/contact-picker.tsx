@@ -1,10 +1,11 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { Check, ChevronDown, Plus, Search } from 'lucide-react'
+import { CheckIcon as Check, PlusIcon as Plus, MagnifyingGlassIcon as Search } from '@phosphor-icons/react/ssr'
+import { PickerField } from '@/components/picker-field'
 import { RowRemoveButton } from '@/components/row-actions'
 import { Input } from '@/components/ui/input'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Popover, PopoverContent } from '@/components/ui/popover'
 import { removeDiacritics } from '@/domain/text'
 import { cn } from '@/lib/utils'
 import { contactGroupLabel } from '../domain/groups'
@@ -68,36 +69,24 @@ export function ContactField({
           if (!next) setSearch('')
         }}
       >
-        <PopoverTrigger
-          type="button"
-          aria-label={label}
-          className={cn(
-            'flex min-h-9 w-full items-center justify-between gap-2 rounded-md border border-input bg-transparent px-2.5 py-1 text-left text-sm shadow-xs transition-colors hover:bg-muted/30 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none',
-            chosen.length === 0 && 'text-muted-foreground',
+        <PickerField label={label} open={open}>
+          {chosen.length > 0 ? (
+            chosen.map((c) => (
+              <span
+                key={c.id}
+                className="inline-flex max-w-full items-center gap-0.5 rounded-md bg-muted py-0.5 pl-2 pr-0.5 text-xs font-medium text-foreground"
+              >
+                <span className="truncate">{c.name}</span>
+                <RowRemoveButton
+                  label={`Bỏ chọn ${c.name}`}
+                  onClick={() => onChange(value.filter((x) => x !== c.id))}
+                />
+              </span>
+            ))
+          ) : (
+            <span className="truncate text-muted-foreground">{label}</span>
           )}
-        >
-          <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
-            {chosen.length > 0 ? (
-              chosen.map((c) => (
-                <span
-                  key={c.id}
-                  className="inline-flex max-w-full items-center gap-0.5 rounded-md bg-muted py-0.5 pl-2 pr-0.5 text-xs font-medium text-foreground"
-                >
-                  <span className="truncate">{c.name}</span>
-                  <RowRemoveButton
-                    label={`Bỏ chọn ${c.name}`}
-                    onClick={() => onChange(value.filter((x) => x !== c.id))}
-                  />
-                </span>
-              ))
-            ) : (
-              <span className="truncate">{label}</span>
-            )}
-          </span>
-          <ChevronDown
-            className={cn('size-4 shrink-0 text-muted-foreground transition-transform', open && 'rotate-180')}
-          />
-        </PopoverTrigger>
+        </PickerField>
         <PopoverContent align="start" className="w-72 gap-1.5 p-2">
           <div className="relative">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />

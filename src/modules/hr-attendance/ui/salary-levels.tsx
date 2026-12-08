@@ -1,5 +1,5 @@
 'use client'
-import { Plus } from 'lucide-react'
+import { PlusIcon as Plus } from '@phosphor-icons/react/ssr'
 import { DeleteButton } from '@/components/delete-button'
 import { Button } from '@/components/ui/button'
 import { addDays, formatDateVN, todayVN } from '@/domain/dates'

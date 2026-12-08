@@ -3,7 +3,7 @@
 import { RowRemoveButton } from '@/components/row-actions'
 import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
-import { Plus } from 'lucide-react'
+import { PlusIcon as Plus } from '@phosphor-icons/react/ssr'
 import { toast } from 'sonner'
 import { FormDialog } from '@/components/form-dialog'
 import { Button } from '@/components/ui/button'

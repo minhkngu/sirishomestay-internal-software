@@ -1,5 +1,9 @@
 import Link from 'next/link'
-import { ArrowLeft, Calendar, FileText } from 'lucide-react'
+import {
+  ArrowLeftIcon as ArrowLeft,
+  CalendarBlankIcon as Calendar,
+  FileTextIcon as FileText,
+} from '@phosphor-icons/react/ssr'
 import { can, canDelete, canView, type AccessContext } from '@/domain/access'
 import {
   INVOICE_STATUS_LABELS,

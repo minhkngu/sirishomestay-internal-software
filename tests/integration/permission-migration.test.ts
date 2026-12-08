@@ -9,6 +9,7 @@ const AFTER_MIGRATION = (p: string) =>
   p.endsWith('_view') ||
   p === 'hr' ||
   p.startsWith('hr_') ||
+  p.startsWith('payments') ||
   ['contacts', 'maintenance', 'assets_delete', 'contacts_delete', 'maintenance_delete', 'tasks'].includes(p)
 
 it('chuyển đủ quyền cũ sang quyền theo menu và tạo vai trò Admin', async () => {

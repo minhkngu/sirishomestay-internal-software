@@ -168,6 +168,16 @@ export async function updateCashCategory(
 
 export async function listCashFundStaff(db: DB, ctx: AccessContext): Promise<CashFundStaffItem[]> {
   assertCanView(ctx, 'short_term_cash')
+  return activeStaff(db)
+}
+
+/** Người có thể ứng tiền mua hàng: người ghi chỉ cần quyền Tài sản. */
+export async function listPurchaseAdvancers(db: DB, ctx: AccessContext): Promise<{ id: string; fullName: string }[]> {
+  assertCan(ctx, 'assets')
+  return (await activeStaff(db)).map(({ id, fullName }) => ({ id, fullName }))
+}
+
+async function activeStaff(db: DB): Promise<CashFundStaffItem[]> {
   const accounts = await db
     .select({
       id: userProfiles.id,
@@ -190,7 +200,7 @@ export async function listCashFundStaff(db: DB, ctx: AccessContext): Promise<Cas
 const stillEmployed = () => or(isNull(hrEmployees.endDate), gte(hrEmployees.endDate, todayVN()))
 
 /** Xác định người ứng: tài khoản đang hoạt động, hoặc hồ sơ còn đang làm (giữ được người đã gắn từ trước). */
-async function resolveAdvancer(
+export async function resolveAdvancer(
   tx: Pick<DB, 'select'>,
   input: { userId?: string | null; employeeId?: string | null },
   fallbackUserId: string,
@@ -217,7 +227,7 @@ async function resolveAdvancer(
   return { userId: staff.id, employeeId: null }
 }
 
-/** Mọi khoản chi (mọi tháng) đã gắn vào sự cố hoặc món hàng, theo id sự cố / id tài sản. */
+/** Mọi khoản chi và khoản nhân viên ứng (mọi tháng) đã gắn vào sự cố hoặc món hàng, theo id sự cố / id tài sản. */
 export async function listCashLinkHistory(
   db: DB,
   ctx: AccessContext,
@@ -247,7 +257,7 @@ export async function listCashLinkHistory(
       note: shortTermCashTransactions.note,
     })
     .from(shortTermCashTransactions)
-    .where(and(eq(shortTermCashTransactions.kind, 'cash_out'), or(...links), scopeCond))
+    .where(and(inArray(shortTermCashTransactions.kind, ['cash_out', 'staff_advance']), or(...links), scopeCond))
     .orderBy(asc(shortTermCashTransactions.occurredOn), asc(shortTermCashTransactions.createdAt))
   const out: Record<string, { occurredOn: string; amount: number; note: string }[]> = {}
   for (const r of rows) {
@@ -332,7 +342,8 @@ async function validateAndNormalizeTx(
   if (cat.linkType === 'purchase' && cat.id !== existingCategoryId) {
     throw new ValidationError('Chi mua sắm cần chọn món hàng', { categoryId: 'Chi mua sắm cần chọn món hàng' })
   }
-  const incidentId = cat.linkType === 'incident' && data.kind === 'cash_out' ? (data.incidentId ?? null) : null
+  const paysIncident = cat.linkType === 'incident' && (data.kind === 'cash_out' || data.kind === 'staff_advance')
+  const incidentId = paysIncident ? (data.incidentId ?? null) : null
 
   let roomId = data.roomId ?? null
   if (roomId) {

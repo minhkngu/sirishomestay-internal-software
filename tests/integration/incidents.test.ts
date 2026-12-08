@@ -1,7 +1,7 @@
 import '@/modules/registrations'
 import { eq } from 'drizzle-orm'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { assets, facilities, leases, oneOffCharges, rooms, tenants } from '@/db'
+import { assets, facilities, incidents, leases, oneOffCharges, rooms, tenants } from '@/db'
 import type { DB } from '@/db/client'
 import type { AccessContext, Permission } from '@/domain/access'
 import { ForbiddenError, NotFoundError } from '@/domain/errors'
@@ -72,7 +72,7 @@ describe('sự cố và sửa chữa', () => {
     )
   })
 
-  it('xong có chi phí không tự tạo phí phạt cho khách; sự cố đã xong không sửa chi phí', async () => {
+  it('xong có chi phí không tự tạo phí phạt cho khách; vẫn bổ sung được chi phí', async () => {
     const ctx = context(['incidents'], facilityId)
     const inc = await createIncident(db, ctx, { roomId, title: 'Hỏng khoá', cost: 350000 })
     await setIncidentStatus(db, ctx, inc.id, 'in_progress')
@@ -80,7 +80,13 @@ describe('sự cố và sửa chữa', () => {
     const charges = await db.select().from(oneOffCharges).where(eq(oneOffCharges.leaseId, leaseId))
     expect(charges).toHaveLength(0)
     expect(done.chargedOneOffId).toBeNull()
-    await expect(updateIncident(db, ctx, inc.id, { cost: 1 })).rejects.toThrow('Sự cố đã xong')
+    await expect(updateIncident(db, ctx, inc.id, { cost: 400000 })).resolves.toMatchObject({ cost: 400000 })
+  })
+  it('đã tính phí cho khách thì không sửa chi phí', async () => {
+    const ctx = context(['incidents'], facilityId)
+    const inc = await createIncident(db, ctx, { roomId, title: 'Vỡ kính', cost: 200000 })
+    await db.update(incidents).set({ chargedOneOffId: crypto.randomUUID() }).where(eq(incidents.id, inc.id))
+    await expect(updateIncident(db, ctx, inc.id, { cost: 1 })).rejects.toThrow('đã tính phí cho khách')
   })
   it('lọc sự cố theo phòng', async () => {
     const ctx = context(['incidents'], facilityId)

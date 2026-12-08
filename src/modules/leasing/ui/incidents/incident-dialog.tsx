@@ -25,6 +25,8 @@ import {
   getIncidentPeekAction,
   updateIncidentAction,
 } from '../../server/incidents/actions'
+import type { IncidentPayment } from '../../server/incidents/service'
+import { paymentsText } from './incident-payments'
 import { ContactChip, ContactField, type ContactOption } from '@/modules/contacts/ui'
 import { useAdvanceIncident } from './receive-incident'
 import { HandlerKindField, type HandlerKind } from './handler-kind-field'
@@ -47,6 +49,8 @@ type Data = {
   status: string
   priority: string
   cost: number | null
+  costLocked: boolean
+  payments: IncidentPayment[]
   createdAt: string
   facilityName: string | null
   roomCode: string | null
@@ -201,6 +205,7 @@ export function IncidentDialog({
         ['Người xử lý', data.assigneeName ?? 'Chưa giao'],
         ['Báo ngày', formatDateVN(data.createdAt.slice(0, 10))],
         ['Chi phí', data.cost != null ? `${formatVND(data.cost)} đ` : '—'],
+        ...(data.payments.length ? [['Đã trả', paymentsText(data.payments)] as [string, string]] : []),
       ]
     : []
 
@@ -260,7 +265,7 @@ export function IncidentDialog({
         assetId: assetId || null,
         relatedIds,
         ...(opts && opts.contactOptions.length + contactIds.length > 0 ? { contactIds } : {}),
-        ...(done ? {} : { cost: cost.trim() === '' ? null : Number(cost) }),
+        ...(data.costLocked ? {} : { cost: cost.trim() === '' ? null : Number(cost) }),
       })
       if (!r.ok) {
         setFieldError(r.error)
@@ -371,7 +376,16 @@ export function IncidentDialog({
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="ie-cost">Chi phí (VND)</Label>
-                <MoneyInput id="ie-cost" placeholder="0" disabled={done} value={cost} onValueChange={setCost} />
+                <MoneyInput
+                  id="ie-cost"
+                  placeholder="0"
+                  disabled={data.costLocked}
+                  value={cost}
+                  onValueChange={setCost}
+                />
+                {data.costLocked && (
+                  <p className="text-xs text-muted-foreground">Đã tính phí cho khách nên không sửa được.</p>
+                )}
               </div>
             </div>
             <HandlerKindField
@@ -450,9 +464,6 @@ export function IncidentDialog({
                 onUploaded={() => void load()}
               />
             </div>
-            {done && (
-              <p className="text-xs text-muted-foreground">Sự cố đã xong nên không sửa được chi phí và tính phí.</p>
-            )}
             {fieldError && <p className="text-sm text-destructive">{fieldError}</p>}
             <div className="flex justify-end gap-2 pt-1">
               <Button
@@ -479,7 +490,7 @@ export function IncidentDialog({
               {rows.map(([k, v]) => (
                 <div key={k} className="contents">
                   <dt className="text-muted-foreground">{k}</dt>
-                  <dd className="break-words font-medium">{v}</dd>
+                  <dd className="break-words font-medium whitespace-pre-line">{v}</dd>
                 </div>
               ))}
             </dl>

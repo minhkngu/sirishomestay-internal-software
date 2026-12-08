@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useTransition } from 'react'
-import { ArrowRight } from 'lucide-react'
+import { ArrowRightIcon as ArrowRight } from '@phosphor-icons/react/ssr'
 import { useTelegram } from '@/components/telegram/telegram-provider'
 import { demoLogin } from './actions'
 

@@ -102,7 +102,7 @@ export function AssetsView({
             Sắp xếp vị trí, phân bổ và theo dõi tài sản, hạ tầng, vật tư đang có tại các cơ sở.
           </p>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div data-actions className="flex shrink-0 items-center gap-2">
           <AssetForm
             facilities={tree}
             categories={categories}

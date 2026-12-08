@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react'
-import { AtSign, Send } from 'lucide-react'
+import { AtIcon as AtSign, PaperPlaneTiltIcon as Send } from '@phosphor-icons/react/ssr'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'

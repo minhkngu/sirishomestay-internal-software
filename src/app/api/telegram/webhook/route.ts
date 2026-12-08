@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 import { db } from '@/db/client'
 import { can, canView, type AccessContext } from '@/domain/access'
 import { diffDays, todayVN } from '@/domain/dates'
+import { destinationLabel, topicTitle } from '@/lib/telegram/destination'
 import { getServerEnv } from '@/lib/env'
 import {
   buildTelegramDeepLink,
@@ -30,7 +31,14 @@ import {
   listLeases,
   listRoomsWithStatus,
 } from '@/modules/leasing'
-import { findUserByTelegramId, loadAccessContext, upsertTelegramGroupFromWebhook } from '@/modules/platform'
+import { handlePaymentCallback, handlePaymentReply, PAYMENT_CALLBACK_PREFIX } from '@/modules/payments'
+import {
+  findUserByTelegramId,
+  loadAccessContext,
+  migrateTelegramChat,
+  renameTelegramDestinations,
+  upsertTelegramGroupFromWebhook,
+} from '@/modules/platform'
 import { displayName, getTenant, searchTenants } from '@/modules/tenants'
 import { userNamesByIds } from '@/modules/users'
 
@@ -46,13 +54,24 @@ type TelegramUpdate = {
     from?: { id: number | string }
     chat?: { id: number; type?: string; title?: string }
     message_thread_id?: number
+    /** Chỉ true khi tin nằm trong topic; trả lời tin ở nhóm thường cũng có `message_thread_id`. */
+    is_topic_message?: boolean
+    migrate_to_chat_id?: number
+    new_chat_title?: string
+    forum_topic_edited?: { name?: string }
+    reply_to_message?: { message_id?: number; forum_topic_created?: { name?: string } }
     text?: string
   }
   callback_query?: {
     id: string
     from?: { id: number | string }
     data?: string
-    message?: { message_id: number; chat?: { id: number; type?: string } }
+    message?: {
+      message_id: number
+      chat?: { id: number; type?: string }
+      message_thread_id?: number
+      is_topic_message?: boolean
+    }
   }
 }
 
@@ -90,6 +109,31 @@ async function callTelegram(botToken: string, method: string, payload: Record<st
   if (!res.ok) {
     console.error(`Telegram ${method} failed:`, res.status, await res.text())
   }
+}
+
+/** Hỏi lý do từ chối: Telegram mở sẵn ô trả lời cho đúng người vừa bấm. Trả về id tin hỏi. */
+async function sendReasonPrompt(
+  botToken: string,
+  cb: NonNullable<TelegramUpdate['callback_query']>,
+  code: string,
+): Promise<number | null> {
+  const message = cb.message
+  if (!message?.chat?.id || !cb.from?.id) return null
+  const res = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      chat_id: message.chat.id,
+      ...(message.is_topic_message && message.message_thread_id
+        ? { message_thread_id: message.message_thread_id }
+        : {}),
+      text: `<a href="tg://user?id=${cb.from.id}">Bạn</a> đang từ chối phiếu ${code}. Trả lời tin này bằng lý do.`,
+      parse_mode: 'HTML',
+      reply_markup: { force_reply: true, selective: true, input_field_placeholder: 'Lý do từ chối' },
+    }),
+  })
+  const data = (await res.json().catch(() => ({}))) as { ok?: boolean; result?: { message_id?: number } }
+  return data.ok ? (data.result?.message_id ?? null) : null
 }
 
 function chunkButtons<T>(items: T[], size: number): T[][] {
@@ -346,6 +390,18 @@ async function handleCallbackQuery(
       callback_query_id: cb.id,
       text: 'Vui lòng mở ứng dụng Siris để liên kết tài khoản trước.',
       show_alert: true,
+    })
+    return
+  }
+
+  if (data.startsWith(PAYMENT_CALLBACK_PREFIX)) {
+    const result = await handlePaymentCallback(db, ctx, data, String(chatId), (code) =>
+      sendReasonPrompt(botToken, cb, code),
+    )
+    await callTelegram(botToken, 'answerCallbackQuery', {
+      callback_query_id: cb.id,
+      text: result.text,
+      show_alert: result.alert,
     })
     return
   }
@@ -650,8 +706,38 @@ export async function POST(req: Request) {
 
   if (update.message?.chat?.id) {
     const chat = update.message.chat
+    if (update.message.migrate_to_chat_id) {
+      await migrateTelegramChat(db, String(chat.id), String(update.message.migrate_to_chat_id))
+      return NextResponse.json({ ok: true })
+    }
+    const chatName = update.message.new_chat_title?.trim()
+    const editedName = update.message.forum_topic_edited?.name?.trim()
+    const editedThread = update.message.message_thread_id
+    if (chatName || (editedName && editedThread)) {
+      await renameTelegramDestinations(db, String(chat.id), {
+        chatName,
+        topic: editedName && editedThread ? { threadId: editedThread, name: editedName } : undefined,
+      })
+      return NextResponse.json({ ok: true })
+    }
     const text = (update.message.text ?? '').trim()
-    const threadId = update.message.message_thread_id ?? null
+    const threadId = update.message.is_topic_message ? (update.message.message_thread_id ?? null) : null
+    const topicName = (threadId && update.message.reply_to_message?.forum_topic_created?.name?.trim()) || ''
+
+    const repliedTo = update.message.reply_to_message?.message_id
+    if (repliedTo && text && update.message.from?.id) {
+      const profile = await findUserByTelegramId(db, String(update.message.from.id))
+      const ctx = profile && profile.isActive ? await loadAccessContext(db, profile.id) : null
+      const answer = ctx ? await handlePaymentReply(db, ctx, String(chat.id), repliedTo, text) : null
+      if (answer) {
+        await callTelegram(botToken, 'sendMessage', {
+          chat_id: chat.id,
+          ...(threadId ? { message_thread_id: threadId } : {}),
+          text: answer,
+        })
+        return NextResponse.json({ ok: true })
+      }
+    }
 
     if (text.startsWith('/connect') || text.startsWith('/ketnoi')) {
       if (chat.type === 'private') {
@@ -675,13 +761,13 @@ export async function POST(req: Request) {
       const saved = await upsertTelegramGroupFromWebhook(db, {
         chatId: String(chat.id),
         messageThreadId: threadId,
-        title: chat.title?.trim() || `Nhóm ${chat.id}`,
+        title: topicTitle(chat.title?.trim() || `Nhóm ${chat.id}`, topicName),
         chatType: chat.type || 'group',
       })
       await callTelegram(botToken, 'sendMessage', {
         chat_id: chat.id,
         ...(threadId ? { message_thread_id: threadId } : {}),
-        text: `✅ Đã kết nối nhóm "${saved.title}"${threadId ? ` (Topic #${threadId})` : ''} với Siris.\nVào mục Cài đặt → Thông báo Telegram trên Siris để chọn loại thông báo gửi vào nhóm này.`,
+        text: `✅ Đã kết nối ${destinationLabel(saved)} với Siris.\n${threadId ? 'Tin sẽ gửi riêng vào topic này.' : 'Tin sẽ gửi vào mục chung của nhóm. Muốn gửi vào một topic, mở topic đó rồi gõ /connect.'}\nVào Cài đặt → Thông báo Telegram trên Siris để chọn loại thông báo.`,
       })
       return NextResponse.json({ ok: true })
     }

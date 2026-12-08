@@ -13,6 +13,7 @@ import {
   type ReactNode,
 } from 'react'
 import { toast } from 'sonner'
+import { storedTheme, THEME_CHANGE_EVENT } from '@/components/theme'
 import { resolveTelegramStartParam } from '@/lib/telegram/deep-link'
 
 type TgInset = { top?: number; bottom?: number }
@@ -150,30 +151,38 @@ export function TelegramProvider({ children }: { children: ReactNode }) {
     const root = document.documentElement
     root.dataset.tg = '1'
 
+    // Người dùng chọn sáng/tối thì theo lựa chọn đó; chưa chọn thì theo Telegram.
     const applyTheme = () => {
-      const isDark = webApp.colorScheme === 'dark'
+      const telegramDark = webApp.colorScheme === 'dark'
+      const choice = storedTheme()
+      const isDark = choice ? choice === 'dark' : telegramDark
       root.classList.toggle('dark', isDark)
-      const tp = webApp.themeParams
-      if (tp) {
-        const bg = tp.secondary_bg_color || tp.bg_color
-        const card = tp.section_bg_color || tp.bg_color
-        if (bg) root.style.setProperty('--background', bg)
-        if (card) {
-          root.style.setProperty('--card', card)
-          root.style.setProperty('--popover', card)
-        }
-        if (tp.text_color) {
-          root.style.setProperty('--foreground', tp.text_color)
-          root.style.setProperty('--card-foreground', tp.text_color)
-          root.style.setProperty('--popover-foreground', tp.text_color)
-        }
-        if (tp.hint_color) root.style.setProperty('--muted-foreground', tp.hint_color)
-        if (tp.button_color) root.style.setProperty('--primary', tp.button_color)
-        if (tp.button_text_color) root.style.setProperty('--primary-foreground', tp.button_text_color)
+      // Màu của Telegram chỉ dùng khi cùng chế độ, nếu không chữ và nền sẽ lẫn nhau.
+      const tp = isDark === telegramDark ? webApp.themeParams : undefined
+      const background = tp?.secondary_bg_color || tp?.bg_color
+      const card = tp?.section_bg_color || tp?.bg_color
+      const colors: [string, string | undefined][] = [
+        ['--background', background],
+        ['--card', card],
+        ['--popover', card],
+        ['--foreground', tp?.text_color],
+        ['--card-foreground', tp?.text_color],
+        ['--popover-foreground', tp?.text_color],
+        ['--muted-foreground', tp?.hint_color],
+        ['--primary', tp?.button_color],
+        ['--primary-foreground', tp?.button_text_color],
+      ]
+      for (const [name, value] of colors) {
+        if (value) root.style.setProperty(name, value)
+        else root.style.removeProperty(name)
       }
       try {
-        webApp.setHeaderColor?.('secondary_bg_color')
-        webApp.setBackgroundColor?.('secondary_bg_color')
+        const chrome =
+          isDark === telegramDark
+            ? 'secondary_bg_color'
+            : getComputedStyle(root).getPropertyValue('--background').trim()
+        webApp.setHeaderColor?.(chrome)
+        webApp.setBackgroundColor?.(chrome)
       } catch {
         // Một số phiên bản Telegram cũ không hỗ trợ key màu ngữ nghĩa.
       }
@@ -189,6 +198,7 @@ export function TelegramProvider({ children }: { children: ReactNode }) {
     }
     applyInsets()
     webApp.onEvent?.('themeChanged', applyTheme)
+    window.addEventListener(THEME_CHANGE_EVENT, applyTheme)
     webApp.onEvent?.('safeAreaChanged', applyInsets)
     webApp.onEvent?.('contentSafeAreaChanged', applyInsets)
 
@@ -213,6 +223,7 @@ export function TelegramProvider({ children }: { children: ReactNode }) {
     }
 
     return () => {
+      window.removeEventListener(THEME_CHANGE_EVENT, applyTheme)
       webApp.offEvent?.('themeChanged', applyTheme)
       webApp.offEvent?.('safeAreaChanged', applyInsets)
       webApp.offEvent?.('contentSafeAreaChanged', applyInsets)

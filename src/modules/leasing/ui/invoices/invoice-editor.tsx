@@ -5,7 +5,12 @@ import { DateField } from '@/components/date-field'
 import { useRouter } from 'next/navigation'
 import { useId, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
-import { Check, CheckCircle2, Layers, Plus } from 'lucide-react'
+import {
+  CheckIcon as Check,
+  CheckCircleIcon as CheckCircle2,
+  StackSimpleIcon as Layers,
+  PlusIcon as Plus,
+} from '@phosphor-icons/react/ssr'
 import { useTableFilter } from '@/components/list/table-filter'
 import { Button } from '@/components/ui/button'
 import { formatDateVN } from '@/domain/dates'

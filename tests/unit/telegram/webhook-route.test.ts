@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const mockGetServerEnv = vi.fn()
 const mockFindUser = vi.fn()
 const mockLoadCtx = vi.fn()
+const mockRename = vi.fn()
 const mockUpsertGroup = vi.fn()
 const mockListLeases = vi.fn()
 const mockGetLease = vi.fn()
@@ -27,6 +28,8 @@ vi.mock('@/modules/platform', () => ({
   findUserByTelegramId: (...args: unknown[]) => mockFindUser(...args),
   loadAccessContext: (...args: unknown[]) => mockLoadCtx(...args),
   upsertTelegramGroupFromWebhook: (...args: unknown[]) => mockUpsertGroup(...args),
+  migrateTelegramChat: vi.fn(),
+  renameTelegramDestinations: (...args: unknown[]) => mockRename(...args),
 }))
 vi.mock('@/modules/facilities', () => ({
   listFacilities: (...args: unknown[]) => mockListFacilities(...args),
@@ -46,6 +49,11 @@ vi.mock('@/modules/leasing', () => ({
   listRoomsWithStatus: (...args: unknown[]) => mockListRoomsWithStatus(...args),
   getRoomDetail: (...args: unknown[]) => mockGetRoomDetail(...args),
   getIncident: (...args: unknown[]) => mockGetIncident(...args),
+}))
+vi.mock('@/modules/payments', () => ({
+  PAYMENT_CALLBACK_PREFIX: 'pr:',
+  handlePaymentCallback: vi.fn(),
+  handlePaymentReply: vi.fn(async () => null),
 }))
 vi.mock('@/modules/tenants', () => ({
   searchTenants: (...args: unknown[]) => mockSearchTenants(...args),
@@ -311,7 +319,7 @@ describe('POST /api/telegram/webhook', () => {
       facilityIds: new Set(),
       isAdmin: true,
     })
-    mockUpsertGroup.mockResolvedValue({ id: 'grp-1', title: 'Đội Kỹ Thuật' })
+    mockUpsertGroup.mockResolvedValue({ id: 'grp-1', title: 'Đội Kỹ Thuật › Kỹ thuật', messageThreadId: 12 })
 
     const { POST } = await import('@/app/api/telegram/webhook/route')
     const res = await POST(
@@ -323,6 +331,8 @@ describe('POST /api/telegram/webhook', () => {
             from: { id: 777 },
             chat: { id: -100123456, type: 'supergroup', title: 'Đội Kỹ Thuật' },
             message_thread_id: 12,
+            is_topic_message: true,
+            reply_to_message: { forum_topic_created: { name: 'Kỹ thuật' } },
             text: '/connect',
           },
         }),
@@ -331,10 +341,33 @@ describe('POST /api/telegram/webhook', () => {
     expect(res.status).toBe(200)
     expect(mockUpsertGroup).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ chatId: '-100123456', messageThreadId: 12, title: 'Đội Kỹ Thuật' }),
+      expect.objectContaining({ chatId: '-100123456', messageThreadId: 12, title: 'Đội Kỹ Thuật › Kỹ thuật' }),
     )
     const body = JSON.parse((mockFetch.mock.calls[0][1] as { body: string }).body)
     expect(body.message_thread_id).toBe(12)
-    expect(body.text).toContain('Đã kết nối nhóm')
+    expect(body.text).toContain('Đã kết nối Topic Kỹ thuật · Đội Kỹ Thuật')
+  })
+
+  it('đổi tên topic thì cập nhật tên đã lưu', async () => {
+    const { POST } = await import('@/app/api/telegram/webhook/route')
+    const res = await POST(
+      new Request('https://siris.example.com/api/telegram/webhook', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-telegram-bot-api-secret-token': 'secret-123' },
+        body: JSON.stringify({
+          message: {
+            chat: { id: -100123456, type: 'supergroup', title: 'Vận hành' },
+            message_thread_id: 12,
+            is_topic_message: true,
+            forum_topic_edited: { name: 'Bảo trì' },
+          },
+        }),
+      }),
+    )
+    expect(res.status).toBe(200)
+    expect(mockRename).toHaveBeenCalledWith(expect.anything(), '-100123456', {
+      chatName: undefined,
+      topic: { threadId: 12, name: 'Bảo trì' },
+    })
   })
 })

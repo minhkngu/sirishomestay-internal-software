@@ -2,7 +2,14 @@
 
 import type { ReactNode } from 'react'
 import Link from 'next/link'
-import { CircleCheck, MoreHorizontal, Pencil, Trash2, Undo2, X } from 'lucide-react'
+import {
+  CheckCircleIcon as CircleCheck,
+  DotsThreeIcon as MoreHorizontal,
+  PencilSimpleIcon as Pencil,
+  TrashIcon as Trash2,
+  ArrowUUpLeftIcon as Undo2,
+  XIcon as X,
+} from '@phosphor-icons/react/ssr'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'

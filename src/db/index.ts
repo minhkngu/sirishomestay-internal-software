@@ -26,3 +26,4 @@ export * from './schema/maintenance'
 
 export * from './schema/hr'
 export * from './schema/telegram'
+export * from './schema/payments'

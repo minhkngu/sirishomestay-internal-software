@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { CalendarDays } from 'lucide-react'
+import { CalendarDotsIcon as CalendarDays } from '@phosphor-icons/react/ssr'
 import { vi } from 'date-fns/locale'
 import { Button } from '@/components/ui/button'
 import { Calendar } from '@/components/ui/calendar'

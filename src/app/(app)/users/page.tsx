@@ -33,7 +33,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-semibold">Người dùng</h1>
         {!isRoles && ctx.isAdmin && (
-          <Link href="/users/new" className={buttonVariants()}>
+          <Link data-fab href="/users/new" className={buttonVariants()}>
             Thêm người dùng
           </Link>
         )}

@@ -1,7 +1,12 @@
 import Link from 'next/link'
 import { PopupLink } from '@/components/popup-link'
 import { notFound } from 'next/navigation'
-import { ArrowLeft, Calendar, FileText, User } from 'lucide-react'
+import {
+  ArrowLeftIcon as ArrowLeft,
+  CalendarBlankIcon as Calendar,
+  FileTextIcon as FileText,
+  UserIcon as User,
+} from '@phosphor-icons/react/ssr'
 import { db } from '@/db/client'
 import { NotFoundError } from '@/domain/errors'
 import { formatDateVN, todayVN } from '@/domain/dates'

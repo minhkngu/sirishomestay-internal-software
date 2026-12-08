@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
-import { ChevronDown, ChevronRight } from 'lucide-react'
+import { CaretDownIcon as ChevronDown, CaretRightIcon as ChevronRight } from '@phosphor-icons/react/ssr'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { PdfInline } from '@/components/pdf-inline'
 import { RowDeleteButton, RowEditButton } from '@/components/row-actions'

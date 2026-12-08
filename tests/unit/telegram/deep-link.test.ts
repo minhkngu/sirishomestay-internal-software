@@ -10,6 +10,7 @@ describe('resolveTelegramStartParam', () => {
     expect(resolveTelegramStartParam(`con_${UUID}`)).toBe(`/contracts/${UUID}`)
     expect(resolveTelegramStartParam(`room_${UUID}`)).toBe(`/rooms/${UUID}`)
     expect(resolveTelegramStartParam(`ten_${UUID}`)).toBe(`/tenants/${UUID}`)
+    expect(resolveTelegramStartParam(`pay_${UUID}`)).toBe(`/payments/${UUID}`)
     expect(resolveTelegramStartParam('meters')).toBe('/meters')
     expect(resolveTelegramStartParam('home')).toBe('/')
   })

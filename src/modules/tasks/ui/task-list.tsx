@@ -5,7 +5,7 @@ import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { RowActions, RowDeleteButton, RowEditButton } from '@/components/row-actions'
-import { Plus } from 'lucide-react'
+import { PlusIcon as Plus } from '@phosphor-icons/react/ssr'
 import { EmptyState } from '@/components/list/empty-state'
 import { OptionSelect } from '@/components/option-select'
 import { Badge } from '@/components/ui/badge'
@@ -112,7 +112,7 @@ export function TaskList({
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex gap-1.5" role="tablist" aria-label="Góc nhìn công việc">
+        <div className="flex gap-1.5 max-md:w-full" role="tablist" aria-label="Góc nhìn công việc">
           {tabs.map((t) => (
             <button
               key={t.value}
@@ -124,7 +124,7 @@ export function TaskList({
                 setStatus(t.value === 'all' ? 'all' : 'open')
               }}
               className={cn(
-                'min-h-9 rounded-lg border px-3 text-sm font-medium focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none',
+                'min-h-9 rounded-lg border px-3 text-sm max-md:min-h-11 max-md:flex-auto max-md:rounded-xl max-md:px-2 max-md:whitespace-nowrap font-medium focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none',
                 tab === t.value ? 'border-primary bg-primary/10 text-primary' : 'border-border/80 hover:bg-muted/50',
               )}
             >
@@ -134,42 +134,44 @@ export function TaskList({
           ))}
         </div>
         {canAssign && (
-          <Button className="ml-auto" onClick={() => setCreating(true)}>
+          <Button data-fab className="ml-auto" onClick={() => setCreating(true)}>
             <Plus className="mr-1.5 size-4" /> Giao việc
           </Button>
         )}
       </div>
-      <div data-filterbar className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Input
           aria-label="Tìm công việc"
           placeholder="Tìm theo tiêu đề…"
           value={query}
-          className="w-56"
+          className="w-56 max-md:w-full"
           onChange={(e) => setQuery(e.target.value)}
         />
-        <OptionSelect
-          ariaLabel="Lọc trạng thái"
-          value={status}
-          onValueChange={setStatus}
-          className="w-40"
-          options={[
-            { value: 'open', label: 'Chưa xong' },
-            { value: 'all', label: 'Mọi trạng thái' },
-            ...TASK_STATUSES.map((s) => ({ value: s, label: TASK_STATUS_LABELS[s] })),
-          ]}
-        />
-        {tab !== 'mine' && people.length > 1 && (
+        <div data-filters className="contents">
           <OptionSelect
-            ariaLabel="Lọc người thực hiện"
-            value={person}
-            onValueChange={setPerson}
-            className="w-48"
+            ariaLabel="Lọc trạng thái"
+            value={status}
+            onValueChange={setStatus}
+            className="w-40"
             options={[
-              { value: '', label: 'Mọi người thực hiện' },
-              ...people.map(([id, name]) => ({ value: id, label: name })),
+              { value: 'open', label: 'Chưa xong' },
+              { value: 'all', label: 'Mọi trạng thái' },
+              ...TASK_STATUSES.map((s) => ({ value: s, label: TASK_STATUS_LABELS[s] })),
             ]}
           />
-        )}
+          {tab !== 'mine' && people.length > 1 && (
+            <OptionSelect
+              ariaLabel="Lọc người thực hiện"
+              value={person}
+              onValueChange={setPerson}
+              className="w-48"
+              options={[
+                { value: '', label: 'Mọi người thực hiện' },
+                ...people.map(([id, name]) => ({ value: id, label: name })),
+              ]}
+            />
+          )}
+        </div>
       </div>
 
       {shown.length === 0 ? (

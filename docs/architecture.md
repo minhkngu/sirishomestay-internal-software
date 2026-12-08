@@ -31,6 +31,7 @@ Repo là **Modular monolith**: mỗi mảng nghiệp vụ là một module ở `
 | 5 | `import` | nhập Excel |
 | 5 | `dashboard` | nhắc việc |
 | 5 | `cashbook` | sổ Thu chi (sở hữu bảng `expenses`) |
+| 6 | `payments` | yêu cầu thanh toán: đề nghị, duyệt, chi; khi chi thì ghi qua service của module sở hữu dữ liệu |
 
 ## 2. Luồng một yêu cầu
 
@@ -55,7 +56,7 @@ src/modules/registrations.ts   import mọi file có register* (mục 5); điể
 ```
 
 Luật:
-- **Tầng:** 1 `platform`, `hr-core`; 2 `users`, `tenants`, `facilities`, `documents`, `contacts`, `hr`; 3 `assets`, `meters`, `hr-schedule`; 4 `leasing`, `short-term`, `maintenance`, `hr-attendance`, `tasks`; 5 `import`, `dashboard`, `cashbook`, `purchasing`, `hr-payroll`. Module chỉ import module **tầng thấp hơn**, chỉ qua `index.ts`/`actions.ts`/`ui.ts`. Thứ tự tầng nằm ở `MODULE_TIERS`, export từ `eslint.config.mjs` (nguồn duy nhất; `tests/unit/architecture/import-graph.ts` import lại). Mảng mới: thêm vào đó.
+- **Tầng:** 1 `platform`, `hr-core`; 2 `users`, `tenants`, `facilities`, `documents`, `contacts`, `hr`; 3 `assets`, `meters`, `hr-schedule`; 4 `leasing`, `short-term`, `maintenance`, `hr-attendance`, `tasks`; 5 `import`, `dashboard`, `cashbook`, `purchasing`, `hr-payroll`; 6 `payments`. Module chỉ import module **tầng thấp hơn**, chỉ qua `index.ts`/`actions.ts`/`ui.ts`. Thứ tự tầng nằm ở `MODULE_TIERS`, export từ `eslint.config.mjs` (nguồn duy nhất; `tests/unit/architecture/import-graph.ts` import lại). Mảng mới: thêm vào đó.
 - **Trong module:** `ui` → `domain`, cổng `actions.ts` và `server/**/actions.ts` của chính module, `src/components`, `src/domain`, `src/lib`; `import type` từ `index.ts`/`server/**` của chính module và `index.ts` của module tầng thấp hơn (giá trị thì không, để code server không lọt vào bundle trình duyệt); `ui.ts`/`actions.ts` của module tầng thấp hơn. `server` → `domain`, `server` của chính module, `src/db`, `src/domain`, `src/lib`, `index.ts` của module tầng thấp hơn. `domain` → `domain` của chính module, `src/domain`.
 - **`src/proxy.ts`** chỉ import `src/lib`, `src/domain` (và package ngoài): chạy trước mọi route nên không kéo module, `src/db`, `src/components`. ESLint kiểm (file category `proxy`) và `modules.test.ts` kiểm lại (`proxy chỉ import lib/domain`).
 - **Component client trong `src/app`** (file có `'use client'` ở câu lệnh đầu) không import **giá trị** từ `index.ts` của module (cổng server; `import type` thì được); dùng `ui.ts`/`actions.ts`. ESLint không phân biệt `'use client'` nên chỉ `modules.test.ts` kiểm (`client import cổng server`).
@@ -164,3 +165,4 @@ Luật:
 - **Ngày nghỉ chung:** `/hr/leaves` dùng bản ghi chấm công cho cả buồng phòng và CSKH. Hậu quả ngày nghỉ của CSKH lấy từ dòng phạt của bảng lương (kể cả bản chốt), chỉ gửi số tiền khi người xem có quyền bảng lương; không tạo thêm bản ghi Vi phạm.
 
 - **Tăng ca buồng phòng:** đơn giá giờ của từng ngày tăng ca bằng lương tháng hiệu lực chia số ngày công chuẩn của tháng và số giờ chuẩn sau nghỉ giữa ca; tiền từng đoạn giữ độ chính xác phân số đến khi làm tròn. Kỳ đã chốt giữ snapshot cũ.
+- Yêu cầu thanh toán: "Đã chi" gọi service của module sở hữu trong cùng một transaction (truyền `tx` thay `db`), nên quyền và luật của màn đó vẫn áp dụng; một phiếu là một đợt nhiều khoản, một khoản lỗi thì cả đợt không ghi. `payment_request_sources` chặn một khoản gốc nằm ở hai phiếu; khi chi thì nhả khoản mua hàng, khoản ứng (còn trả tiếp hoặc tự biết đã hoàn), giữ sự cố và bảo trì. Số tài khoản bị che với người chỉ xem, trong nhật ký và không gửi vào Telegram.

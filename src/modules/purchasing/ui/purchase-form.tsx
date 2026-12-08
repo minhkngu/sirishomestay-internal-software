@@ -3,7 +3,8 @@
 import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
-import { Check, ChevronDown, Plus, Search } from 'lucide-react'
+import { CheckIcon as Check, PlusIcon as Plus, MagnifyingGlassIcon as Search } from '@phosphor-icons/react/ssr'
+import { PickerField } from '@/components/picker-field'
 import { RowRemoveButton } from '@/components/row-actions'
 import { FormDialog } from '@/components/form-dialog'
 import { OptionSelect } from '@/components/option-select'
@@ -11,7 +12,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { MoneyInput } from '@/components/ui/money-input'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Popover, PopoverContent } from '@/components/ui/popover'
 import type { AssetGroup } from '@/domain/asset-labels'
 import { formatVND } from '@/domain/money'
 import { removeDiacritics } from '@/domain/text'
@@ -309,32 +310,16 @@ export function PurchaseFormDialog({
                 if (!next) setProductSearch('')
               }}
             >
-              <PopoverTrigger
-                type="button"
-                disabled={edit?.state === 'received'}
-                aria-label="Chọn sản phẩm cần mua"
-                className={cn(
-                  'flex min-h-9 w-full items-center justify-between gap-2 rounded-md border border-input bg-transparent px-2.5 py-1 text-left text-sm shadow-xs transition-colors hover:bg-muted/30 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60',
-                  !picked && 'text-muted-foreground',
+              <PickerField label="Chọn sản phẩm cần mua" open={pickingModel} disabled={edit?.state === 'received'}>
+                {picked ? (
+                  <span className="inline-flex max-w-full items-center gap-0.5 rounded-md bg-muted py-0.5 pl-2 pr-0.5 text-xs font-medium text-foreground">
+                    <span className="truncate">{picked.label}</span>
+                    {edit?.state !== 'received' && <RowRemoveButton label="Bỏ chọn sản phẩm" onClick={clearPicked} />}
+                  </span>
+                ) : (
+                  <span className="truncate text-muted-foreground">Chọn hoặc tạo sản phẩm…</span>
                 )}
-              >
-                <span className="min-w-0 flex-1 truncate">
-                  {picked ? (
-                    <span className="inline-flex max-w-full items-center gap-0.5 rounded-md bg-muted py-0.5 pl-2 pr-0.5 text-xs font-medium text-foreground">
-                      <span className="truncate">{picked.label}</span>
-                      {edit?.state !== 'received' && <RowRemoveButton label="Bỏ chọn sản phẩm" onClick={clearPicked} />}
-                    </span>
-                  ) : (
-                    'Chọn hoặc tạo sản phẩm…'
-                  )}
-                </span>
-                <ChevronDown
-                  className={cn(
-                    'size-4 shrink-0 text-muted-foreground transition-transform',
-                    pickingModel && 'rotate-180',
-                  )}
-                />
-              </PopoverTrigger>
+              </PickerField>
               <PopoverContent align="start" className="w-80 gap-1.5 p-2">
                 <div className="relative">
                   <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />

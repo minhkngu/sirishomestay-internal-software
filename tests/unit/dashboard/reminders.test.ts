@@ -77,6 +77,18 @@ describe('nhắc việc bảo trì định kỳ', () => {
     expect(r?.items[0].href).toBe('/maintenance?open=j1')
   })
 
+  it('việc gắn nhiều phòng có bản rút gọn ghi số phòng, vẫn giữ đủ phòng để lọc', () => {
+    const many = {
+      ...snapshot,
+      maintenance: [{ ...snapshot.maintenance![0], roomCode: '101, 102, 103, 104' }],
+    }
+    const r = buildReminders(many, makeCtx(new Set(['maintenance'])), '2026-11-28', settings).find(
+      (x) => x.kind === 'maintenance_due',
+    )
+    expect(r?.items[0].sub).toContain('Phòng 101, 102, 103, 104')
+    expect(r?.items[0].brief).toMatch(/^4 phòng · /)
+  })
+
   it('không có quyền Bảo trì thì không có thẻ', () => {
     const r = buildReminders(snapshot, makeCtx(new Set(['invoices'])), '2026-11-28', settings)
     expect(r.some((x) => x.kind === 'maintenance_due')).toBe(false)

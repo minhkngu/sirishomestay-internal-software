@@ -1,7 +1,7 @@
 import { and, asc, eq } from 'drizzle-orm'
 import { roles, userProfiles, userFacilities, userPermissions } from '@/db'
 import type { DB } from '@/db/client'
-import { ForbiddenError, type AccessContext, type Permission } from '@/domain/access'
+import { ForbiddenError, PERMISSION_LABELS, type AccessContext, type Permission } from '@/domain/access'
 import { ValidationError } from '@/domain/errors'
 import { recordAudit } from '@/modules/platform'
 import { assertDeleteNeedsUse } from '../roles/service'
@@ -207,4 +207,31 @@ export async function listDemoAccounts(db: Pick<DB, 'select'>): Promise<DemoAcco
     facilityIds: uf.filter((x) => x.userId === u.id).map((x) => x.facilityId),
     permissions: up.filter((x) => x.userId === u.id).map((x) => x.permission as Permission),
   }))
+}
+
+/** Bật, tắt một quyền của người dùng, giữ nguyên các quyền và cơ sở khác. Admin vốn có mọi quyền. */
+export async function setUserPermission(
+  db: DB,
+  ctx: AccessContext,
+  userId: string,
+  permission: Permission,
+  granted: boolean,
+): Promise<void> {
+  assertAdmin(ctx)
+  await db.transaction(async (tx) => {
+    const [user] = await tx.select().from(userProfiles).where(eq(userProfiles.id, userId))
+    if (!user) throw new ValidationError('Không tìm thấy người dùng')
+    if (user.isAdmin) return
+    const where = and(eq(userPermissions.userId, userId), eq(userPermissions.permission, permission))
+    const had = (await tx.select().from(userPermissions).where(where)).length > 0
+    if (had === granted) return
+    if (granted) await tx.insert(userPermissions).values({ userId, permission })
+    else await tx.delete(userPermissions).where(where)
+    await recordAudit(tx, ctx, {
+      action: 'update',
+      entity: 'user',
+      entityId: userId,
+      summary: `${granted ? 'Cấp' : 'Bỏ'} quyền ${PERMISSION_LABELS[permission]} cho ${user.fullName}`,
+    })
+  })
 }

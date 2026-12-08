@@ -1,7 +1,7 @@
 'use client'
 
 import { useGoToContract } from './go-to-contract'
-import { UserPlus } from 'lucide-react'
+import { UserPlusIcon as UserPlus } from '@phosphor-icons/react/ssr'
 import { formatPhoneDisplay } from '@/domain/phone'
 import { PersonPicker } from './person-picker'
 import { DateField } from '@/components/date-field'

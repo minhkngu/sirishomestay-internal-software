@@ -12,6 +12,7 @@ export type TelegramNotificationEventType =
   | 'cashbook_expense'
   | 'short_term_cash'
   | 'payroll_disbursed'
+  | 'payment_request'
   | 'manual_share_incident'
   | 'manual_share_lease'
   | 'manual_share_tenant'
@@ -26,6 +27,7 @@ export type TelegramRealtimeEventType =
   | 'cashbook_expense'
   | 'short_term_cash'
   | 'payroll_disbursed'
+  | 'payment_request'
   | 'manual_share_incident'
   | 'manual_share_lease'
   | 'manual_share_tenant'
@@ -57,6 +59,22 @@ const INCIDENT_VARS: TelegramTemplateVar[] = [
   { key: 'phu_trach', label: 'Người phụ trách', sample: 'Kỹ thuật A' },
   { key: 'nguoi_thuc_hien', label: 'Người thao tác', sample: 'Lễ tân An' },
   { key: 'mo_ta', label: 'Mô tả', sample: 'Nước chảy xuống sàn phòng khách.' },
+]
+
+const PAYMENT_REQUEST_TEMPLATE =
+  '💳 <b>{{tieu_de_tin}}</b>\n📌 {{ma}} · <b>{{noi_dung}}</b>\n🏷 {{loai}} · {{co_so}}\n{{cac_khoan}}\n💰 Tổng: <b>{{so_tien}}</b>\n👥 Người nhận: {{nguoi_nhan}}\n👤 Người gửi: {{nguoi_gui}}\n📝 {{ghi_chu}}'
+
+const PAYMENT_REQUEST_VARS: TelegramTemplateVar[] = [
+  { key: 'tieu_de_tin', label: 'Dòng đầu theo từng lúc', sample: 'CHỜ DUYỆT CHI' },
+  { key: 'ma', label: 'Mã phiếu', sample: 'YC-0001' },
+  { key: 'noi_dung', label: 'Nội dung', sample: 'Sửa chữa: Rò nước điều hoà' },
+  { key: 'loai', label: 'Loại khoản', sample: 'Sửa chữa, Mua hàng' },
+  { key: 'cac_khoan', label: 'Danh sách khoản', sample: '• Sự cố: Rò nước: 850.000 ₫' },
+  { key: 'nguoi_nhan', label: 'Người nhận tiền', sample: 'Anh Năm' },
+  { key: 'co_so', label: 'Cơ sở', sample: 'Thảo Điền' },
+  { key: 'so_tien', label: 'Số tiền', sample: '850.000 ₫' },
+  { key: 'nguoi_gui', label: 'Người gửi', sample: 'Lễ tân An' },
+  { key: 'ghi_chu', label: 'Ghi chú, lý do', sample: 'Đã có báo giá' },
 ]
 
 export const TELEGRAM_NOTIFICATION_EVENTS: TelegramEventMeta[] = [
@@ -137,6 +155,16 @@ export const TELEGRAM_NOTIFICATION_EVENTS: TelegramEventMeta[] = [
       { key: 'nguoi_thuc_hien', label: 'Người thực hiện', sample: 'Hân' },
       { key: 'ghi_chu', label: 'Ghi chú', sample: 'Thu hộp tiền cuối ca' },
     ],
+  },
+  {
+    code: 'payment_request',
+    label: 'Yêu cầu thanh toán',
+    description:
+      'Đợt thanh toán sửa chữa, mua hàng, hoàn ứng. Người nhận và mẫu tin từng lúc chỉnh ở Cài đặt, Duyệt chi',
+    mode: 'realtime',
+    category: 'finance',
+    defaultTemplate: PAYMENT_REQUEST_TEMPLATE,
+    variables: PAYMENT_REQUEST_VARS,
   },
   {
     code: 'payroll_disbursed',

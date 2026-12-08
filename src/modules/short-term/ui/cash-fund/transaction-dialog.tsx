@@ -67,6 +67,9 @@ export type SpendOnPurchaseFn = (input: {
   amount: number
   occurredOn: string
   note: string
+  /** Chỉ có khi nhân viên ứng tiền trả trước. */
+  advancedByUserId?: string | null
+  advancedByEmployeeId?: string | null
 }) => Promise<{ ok: boolean; error?: string }>
 
 type FacilityOpt = { id: string; code: string; name: string }
@@ -161,8 +164,9 @@ export function TransactionDialog({
   const overNet = kind === 'cash_in' && netAmount !== '' && netValue > givenAmount
   const changeDue = kind === 'cash_in' && netAmount !== '' && netValue < givenAmount ? givenAmount - netValue : 0
   const linkType = categories.find((c) => c.id === effectiveCategoryId)?.linkType ?? null
-  const wantsIncident = kind === 'cash_out' && linkType === 'incident'
-  const wantsPurchase = kind === 'cash_out' && linkType === 'purchase' && !editing
+  const isSpend = kind === 'cash_out' || kind === 'staff_advance'
+  const wantsIncident = isSpend && linkType === 'incident'
+  const wantsPurchase = isSpend && linkType === 'purchase' && !editing
 
   const facilityRooms = rooms.filter((r) => r.facilityId === facilityId)
   const facilityStays = stays.filter((s) => s.facilityId === null || s.facilityId === facilityId)
@@ -256,6 +260,8 @@ export function TransactionDialog({
           amount: payload.amount,
           occurredOn,
           note,
+          advancedByUserId: payload.advancedByUserId,
+          advancedByEmployeeId: payload.advancedByEmployeeId,
         })
         if (res.ok) onOpenChange(false)
         return res
@@ -309,8 +315,8 @@ export function TransactionDialog({
         </DialogHeader>
 
         <div className="space-y-4">
-          {/* Khoản đã ghi ở form Chi chắc chắn là chi từ quỹ; chỉ khi sửa khoản ứng cũ mới còn chọn nguồn. */}
-          {mode === 'out' && editing?.kind === 'staff_advance' && (
+          {/* Khoản mới hoặc khoản ứng cũ chọn được nguồn; khoản đã chi từ quỹ thì giữ nguyên. */}
+          {mode === 'out' && (!editing || editing.kind === 'staff_advance') && (
             <div className="space-y-1.5">
               <Label>Nguồn tiền chi</Label>
               <div className="grid grid-cols-2 gap-2">

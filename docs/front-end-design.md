@@ -30,8 +30,9 @@
 ### Màu, chữ, trạng thái
 - Nền `#F6F8F7`, card trắng, viền `border-border/70`. Xanh thương hiệu chỉ trên nút chính, tab active, mục đang chọn và chip trạng thái.
 - Không gradient, glow, icon trong ô màu. Shadow chỉ cho overlay thật (dialog/menu/thanh nổi); ưu tiên border hoặc ring.
-- Be Vietnam Pro: tiêu đề trang 20px, số tổng 24px, nội dung 14px, nhãn 12–13px.
+- Manrope (giao diện; PDF vẫn dùng Be Vietnam Pro): tiêu đề trang 20px (điện thoại 30px), số tổng 24px, nội dung 14px, nhãn 12–13px. Biểu tượng dùng Phosphor (`@phosphor-icons/react/ssr`).
 - Trạng thái tài sản: `disposed` → Đã thanh lý, `broken` → Hỏng, `in_use` → hiện tình trạng (Hư/Hỏng gộp thành Hỏng). Số 0 in là 0; thiếu dữ liệu dùng "—"; dữ liệu cũ thiếu toà ghi "Không rõ toà".
+- Chế độ ban đêm: nút ở thanh đầu trang và menu điện thoại (`ThemeToggle`, `src/components/theme.ts`). Bảng màu Tailwind được đảo trong `.dark` của `globals.css`, nên không thêm biến thể `dark:` cho các lớp màu như `bg-amber-50`; nền khung dùng `bg-card`, không dùng `bg-white`.
 
 ### Ô nhập tiền
 - Ô tiền dùng `src/components/ui/money-input.tsx` (tự thêm dấu chấm, giữ con trỏ, cho phép số âm khi cần); không dùng `type="number"` cho tiền.
@@ -43,11 +44,14 @@
 - Chip hạn việc định kỳ: đỏ nhạt (quá hạn), vàng (trong 7 ngày), xanh (còn xa), xám (đã tắt).
 
 ### Điện thoại
-- Khung kiểu app (dưới `md`): thanh trên có nút quay lại ở trang con, tiêu đề trang hiện lên khi tiêu đề lớn đã cuộn khuất, ảnh đại diện mở menu; menu là tấm trượt từ đáy, đăng xuất nằm trong đó.
+- Khung kiểu app (dưới `md`): thanh trên có nút quay lại ở trang con, tiêu đề trang hiện lên khi tiêu đề lớn đã cuộn khuất, ảnh đại diện mở menu; menu phủ toàn màn hình, đăng xuất nằm trong đó; thanh tab đáy dạng nổi.
 - `DialogContent` tự thành tấm trượt từ đáy; không tự canh giữa popup riêng.
-- Dải số liệu thêm `data-stats` (hai cột gọn, số dài không tràn); hàng bộ lọc nhiều ô thêm `data-filterbar` (ô tìm cả hàng, ô chọn hai cột).
+- Dải số liệu thêm `data-stats` (hai cột gọn, số dài không tràn); nhóm bộ lọc bọc bằng `data-filters` (một hàng vuốt ngang; dùng `className="contents"` để bản máy tính không đổi), ô tìm kiếm đặt ngoài nhóm và chiếm cả hàng.
+- Thao tác "thêm" chính thêm `data-fab` (nút nổi góc phải dưới). Cụm nút đầu trang bọc bằng `data-actions` (`PageHeader` đã có sẵn): một nút thành nút nổi, nhiều nút chia đều một hàng. Mỗi trang chỉ một nút nổi.
 - Bảng danh sách thêm `data-cards` và `<CardLabels />`, không để kéo ngang. Mô tả dưới tiêu đề trang ẩn bằng `max-md:hidden`.
-- Topbar gọn: "Siris" + avatar + Đăng xuất; ẩn tên người dùng ở màn hẹp.
+- Topbar gọn: "Siris" + avatar.
+- Theo `.claude/skills/landing-page-design` phần B: bo góc thang Tailwind, chuyển động dùng `ease-base`, vùng chạm tối thiểu 40–44px, không gradient nền. Phần dành riêng cho landing page không áp dụng.
+- Ô trong bảng thẻ có nội dung dài thêm `data-wide` để chiếm cả hàng.
 - Bộ lọc xuống dòng gọn, không tràn ngang; bảng thành dòng 2 dòng; nút chính vẫn ở đầu trang hoặc đầu tab.
 - Khi đổi một `<select>` native sang `Select`, cập nhật e2e từ `selectOption` sang click trigger rồi `getByRole('option')`.
 

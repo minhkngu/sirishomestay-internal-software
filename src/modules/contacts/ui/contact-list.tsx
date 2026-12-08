@@ -75,7 +75,7 @@ export function ContactList({
         ))}
       </div>
 
-      <div data-filterbar className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Input
           aria-label="Tìm liên hệ"
           placeholder="Tìm theo tên hoặc số điện thoại"
@@ -83,28 +83,30 @@ export function ContactList({
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
-        <OptionSelect
-          ariaLabel="Nhóm"
-          className="w-full sm:w-44"
-          value={group}
-          onValueChange={setGroup}
-          options={[
-            { value: '', label: 'Mọi nhóm' },
-            ...CONTACT_GROUPS.map((g) => ({ value: g.value, label: g.label })),
-          ]}
-        />
-        <OptionSelect
-          ariaLabel="Cơ sở"
-          className="w-full sm:w-44"
-          value={facilityId}
-          onValueChange={setFacilityId}
-          options={[{ value: '', label: 'Mọi cơ sở' }, ...facilities.map((f) => ({ value: f.id, label: f.name }))]}
-        />
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />
-          Hiện đã lưu trữ
-        </label>
-        <Button className="ml-auto" onClick={() => setAdding(true)}>
+        <div data-filters className="contents">
+          <OptionSelect
+            ariaLabel="Nhóm"
+            className="w-full sm:w-44"
+            value={group}
+            onValueChange={setGroup}
+            options={[
+              { value: '', label: 'Mọi nhóm' },
+              ...CONTACT_GROUPS.map((g) => ({ value: g.value, label: g.label })),
+            ]}
+          />
+          <OptionSelect
+            ariaLabel="Cơ sở"
+            className="w-full sm:w-44"
+            value={facilityId}
+            onValueChange={setFacilityId}
+            options={[{ value: '', label: 'Mọi cơ sở' }, ...facilities.map((f) => ({ value: f.id, label: f.name }))]}
+          />
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />
+            Hiện đã lưu trữ
+          </label>
+        </div>
+        <Button data-fab className="ml-auto" onClick={() => setAdding(true)}>
           Thêm liên hệ
         </Button>
       </div>

@@ -1,7 +1,7 @@
 'use client'
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { ChevronDownIcon } from 'lucide-react'
+import { CaretDownIcon as ChevronDownIcon } from '@phosphor-icons/react/ssr'
 import { toast } from 'sonner'
 import { DateField } from '@/components/date-field'
 import { FormDialog } from '@/components/form-dialog'

@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils'
 
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { InputGroup, InputGroupAddon } from '@/components/ui/input-group'
-import { SearchIcon } from 'lucide-react'
+import { MagnifyingGlassIcon as SearchIcon } from '@phosphor-icons/react/ssr'
 
 function Command({ className, ...props }: React.ComponentProps<typeof CommandPrimitive>) {
   return (

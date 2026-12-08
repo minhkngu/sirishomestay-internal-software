@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, type ReactElement } from 'react'
-import { UserPlus } from 'lucide-react'
+import { UserPlusIcon as UserPlus } from '@phosphor-icons/react/ssr'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { formatPhoneDisplay } from '@/domain/phone'

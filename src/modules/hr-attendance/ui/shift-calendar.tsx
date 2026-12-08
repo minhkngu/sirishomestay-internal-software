@@ -12,7 +12,7 @@ import {
 } from '@dnd-kit/core'
 import { useState } from 'react'
 import { CSS } from '@dnd-kit/utilities'
-import { Plus } from 'lucide-react'
+import { PlusIcon as Plus } from '@phosphor-icons/react/ssr'
 import { Badge } from '@/components/ui/badge'
 import { formatDateVN } from '@/domain/dates'
 import { cn } from '@/lib/utils'
@@ -36,24 +36,24 @@ const DEPARTMENTS = [
     group: 'customer_service',
     name: 'CSKH',
     dot: 'bg-amber-500',
-    text: 'text-amber-800 dark:text-amber-200',
-    chip: 'border-l-amber-500 bg-amber-50/60 hover:bg-amber-100 dark:bg-amber-950/40 dark:hover:bg-amber-950/70',
+    text: 'text-amber-800',
+    chip: 'border-l-amber-500 bg-amber-50/60 hover:bg-amber-100',
   },
 ]
 /** Màu riêng cho từng nhân viên để nhìn lịch là phân biệt được ngay; chọn theo thứ tự trong bảng. */
 const EMPLOYEE_COLORS = [
-  { bar: 'border-l-sky-500', tint: 'bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/40', dot: 'bg-sky-500' },
-  { bar: 'border-l-rose-500', tint: 'bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40', dot: 'bg-rose-500' },
-  { bar: 'border-l-violet-500', tint: 'bg-violet-50 hover:bg-violet-100 dark:bg-violet-950/40', dot: 'bg-violet-500' },
-  { bar: 'border-l-amber-500', tint: 'bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40', dot: 'bg-amber-500' },
+  { bar: 'border-l-sky-500', tint: 'bg-sky-50 hover:bg-sky-100', dot: 'bg-sky-500' },
+  { bar: 'border-l-rose-500', tint: 'bg-rose-50 hover:bg-rose-100', dot: 'bg-rose-500' },
+  { bar: 'border-l-violet-500', tint: 'bg-violet-50 hover:bg-violet-100', dot: 'bg-violet-500' },
+  { bar: 'border-l-amber-500', tint: 'bg-amber-50 hover:bg-amber-100', dot: 'bg-amber-500' },
   {
     bar: 'border-l-emerald-500',
-    tint: 'bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40',
+    tint: 'bg-emerald-50 hover:bg-emerald-100',
     dot: 'bg-emerald-500',
   },
-  { bar: 'border-l-pink-500', tint: 'bg-pink-50 hover:bg-pink-100 dark:bg-pink-950/40', dot: 'bg-pink-500' },
-  { bar: 'border-l-teal-500', tint: 'bg-teal-50 hover:bg-teal-100 dark:bg-teal-950/40', dot: 'bg-teal-500' },
-  { bar: 'border-l-orange-500', tint: 'bg-orange-50 hover:bg-orange-100 dark:bg-orange-950/40', dot: 'bg-orange-500' },
+  { bar: 'border-l-pink-500', tint: 'bg-pink-50 hover:bg-pink-100', dot: 'bg-pink-500' },
+  { bar: 'border-l-teal-500', tint: 'bg-teal-50 hover:bg-teal-100', dot: 'bg-teal-500' },
+  { bar: 'border-l-orange-500', tint: 'bg-orange-50 hover:bg-orange-100', dot: 'bg-orange-500' },
 ]
 const CHIP =
   'mb-1 block w-full rounded border-l-2 px-1.5 py-1 text-left text-xs leading-4 outline-none transition-colors last:mb-0 focus-visible:ring-3 focus-visible:ring-ring/40'

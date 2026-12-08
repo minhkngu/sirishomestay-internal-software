@@ -1,10 +1,12 @@
 import { and, eq, inArray, or } from 'drizzle-orm'
-import { shortTermCashCategories, shortTermCashTransactions } from '@/db'
+import { hrEmployees, shortTermCashCategories, shortTermCashTransactions, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
 import { assertCan, assertCanDelete, NotFoundError, type AccessContext, canView } from '@/domain/access'
+import { ValidationError } from '@/domain/errors'
 import { parseInput } from '@/lib/zod-errors'
 import { recordAudit } from '@/modules/platform'
 import { z } from 'zod'
+import { resolveAdvancer } from './service'
 
 export type AssetPurchaseCashRow = typeof shortTermCashTransactions.$inferSelect
 
@@ -20,6 +22,9 @@ const spendSchema = z
     occurredOn: isoDate,
     note: z.string().trim().default(''),
     assetLabel: z.string().trim().default(''),
+    /** Có một trong hai: nhân viên trả trước, ghi thành khoản ứng chờ hoàn thay vì trừ quỹ. */
+    advancedByUserId: z.string().uuid().nullable().optional(),
+    advancedByEmployeeId: z.string().uuid().nullable().optional(),
   })
   .refine((d) => !!(d.purchaseId || d.assetId), { message: 'Thiếu mã lô mua hàng' })
 const patchSchema = z.object({
@@ -33,7 +38,8 @@ const noteOf = (label: string, note: string) =>
   [label ? `Mua hàng: ${label}` : 'Mua hàng', note].filter(Boolean).join(' · ')
 
 /**
- * Ghi một khoản chi mua hàng (cọc hoặc thanh toán) vào Quỹ tiền mặt. Chỉ cần quyền Tài sản tại cơ sở, không cần quyền Quỹ tiền mặt.
+ * Ghi một khoản chi mua hàng (cọc hoặc thanh toán) vào Quỹ tiền mặt: trừ thẳng quỹ, hoặc là khoản nhân viên ứng.
+ * Chỉ cần quyền Tài sản tại cơ sở, không cần quyền Quỹ tiền mặt.
  * Nơi gọi (module purchasing) đã kiểm tài sản tồn tại và thuộc cơ sở này.
  */
 export async function recordAssetPurchaseCash(
@@ -56,10 +62,22 @@ export async function recordAssetPurchaseCash(
           .values({ direction: 'out', name: PURCHASE_CATEGORY, linkType: 'purchase', sortOrder: 21, isActive: true })
           .returning()
       )[0].id
+    const advancer =
+      data.advancedByUserId || data.advancedByEmployeeId
+        ? await resolveAdvancer(
+            tx,
+            { userId: data.advancedByUserId, employeeId: data.advancedByEmployeeId },
+            ctx.userId,
+            'advancedByUserId',
+            'Nhân viên ứng tiền không hợp lệ',
+          )
+        : null
     const [row] = await tx
       .insert(shortTermCashTransactions)
       .values({
-        kind: 'cash_out',
+        kind: advancer ? 'staff_advance' : 'cash_out',
+        advancedByUserId: advancer?.userId ?? null,
+        advancedByEmployeeId: advancer?.employeeId ?? null,
         amount: data.amount,
         occurredOn: data.occurredOn,
         facilityId: data.facilityId ?? null,
@@ -76,7 +94,7 @@ export async function recordAssetPurchaseCash(
       entity: 'short_term_cash_transaction',
       entityId: row.id,
       facilityId: data.facilityId ?? undefined,
-      summary: `Chi mua hàng ${data.purchaseKind === 'deposit' ? '(đặt cọc)' : '(thanh toán)'}: ${data.assetLabel}`,
+      summary: `${advancer ? 'Nhân viên ứng mua hàng' : 'Chi mua hàng'} ${data.purchaseKind === 'deposit' ? '(đặt cọc)' : '(thanh toán)'}: ${data.assetLabel}`,
       after: row,
     })
     return row
@@ -87,6 +105,9 @@ async function loadPurchaseTx(tx: Pick<DB, 'select'>, ctx: AccessContext, id: st
   const [row] = await tx.select().from(shortTermCashTransactions).where(eq(shortTermCashTransactions.id, id))
   if (!row || (!row.purchaseId && !row.assetId) || !row.facilityId) throw new NotFoundError()
   assertCan(ctx, 'assets', row.facilityId)
+  if (row.payrollDisbursementId) throw new ValidationError('Khoản ứng đã trả vào lương, không sửa hoặc xoá được')
+  if (row.reimbursedAt)
+    throw new ValidationError('Khoản ứng đã hoàn cho nhân viên. Huỷ hoàn ở Quỹ tiền mặt trước khi sửa hoặc xoá')
   return row
 }
 
@@ -155,4 +176,33 @@ export async function listAssetPurchaseCash(
   return rows.filter(
     (r) => r.facilityId && (ctx.isAdmin || ctx.facilityIds.has(r.facilityId)) && canView(ctx, 'assets'),
   )
+}
+
+export type PurchaseAdvance = { cashTransactionId: string; name: string; reimbursed: boolean }
+
+/** Khoản nhân viên ứng của một lô mua hàng: ai ứng, đã hoàn chưa. */
+export async function listPurchaseAdvances(db: DB, ctx: AccessContext, purchaseId: string): Promise<PurchaseAdvance[]> {
+  const rows = (await listAssetPurchaseCash(db, ctx, [purchaseId])).filter((r) => r.kind === 'staff_advance')
+  if (!rows.length) return []
+  const names = await db
+    .select({
+      id: shortTermCashTransactions.id,
+      userName: userProfiles.fullName,
+      employeeName: hrEmployees.fullName,
+    })
+    .from(shortTermCashTransactions)
+    .leftJoin(userProfiles, eq(userProfiles.id, shortTermCashTransactions.advancedByUserId))
+    .leftJoin(hrEmployees, eq(hrEmployees.id, shortTermCashTransactions.advancedByEmployeeId))
+    .where(
+      inArray(
+        shortTermCashTransactions.id,
+        rows.map((r) => r.id),
+      ),
+    )
+  const byId = new Map(names.map((n) => [n.id, n.userName ?? n.employeeName ?? 'Nhân viên']))
+  return rows.map((r) => ({
+    cashTransactionId: r.id,
+    name: byId.get(r.id) ?? 'Nhân viên',
+    reimbursed: !!(r.reimbursedAt || r.payrollDisbursementId),
+  }))
 }

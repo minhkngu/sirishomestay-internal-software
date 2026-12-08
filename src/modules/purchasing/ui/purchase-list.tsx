@@ -2,7 +2,7 @@
 
 import { useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { Check, ChevronDown, Wallet } from 'lucide-react'
+import { CheckIcon as Check, CaretDownIcon as ChevronDown, WalletIcon as Wallet } from '@phosphor-icons/react/ssr'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { OptionSelect } from '@/components/option-select'
@@ -135,7 +135,7 @@ export function PurchaseList({
         ))}
       </div>
 
-      <div data-filterbar className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Input
           aria-label="Tìm lô hàng"
           placeholder="Tìm tên, mã lô, hãng, model…"
@@ -143,50 +143,52 @@ export function PurchaseList({
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
-        <OptionSelect
-          ariaLabel="Toà"
-          className="w-full sm:w-40"
-          value={facilityId}
-          onValueChange={setFacilityId}
-          options={[{ value: '', label: 'Mọi toà' }, ...facilities.map((f) => ({ value: f.id, label: f.name }))]}
-        />
-        <OptionSelect
-          ariaLabel="Nhóm"
-          className="w-full sm:w-44"
-          value={group}
-          onValueChange={setGroup}
-          options={[
-            { value: '', label: 'Mọi nhóm' },
-            ...(Object.keys(ASSET_GROUP_LABELS) as AssetGroup[]).map((g) => ({
-              value: g,
-              label: ASSET_GROUP_LABELS[g],
-            })),
-          ]}
-        />
-        <OptionSelect
-          ariaLabel="Trạng thái"
-          className="w-full sm:w-44"
-          value={status}
-          onValueChange={setStatus}
-          options={[
-            { value: '', label: 'Mọi trạng thái' },
-            ...(Object.keys(STATE_LABELS) as PurchaseState[]).map((s) => ({
-              value: s,
-              label: STATE_LABELS[s],
-            })),
-          ]}
-        />
-        {suppliers.length > 0 && (
+        <div data-filters className="contents">
           <OptionSelect
-            ariaLabel="Nhà cung cấp"
-            className="w-full sm:w-44"
-            value={supplierId}
-            onValueChange={setSupplierId}
-            options={[{ value: '', label: 'Mọi nhà cung cấp' }, ...suppliers]}
+            ariaLabel="Toà"
+            className="w-full sm:w-40"
+            value={facilityId}
+            onValueChange={setFacilityId}
+            options={[{ value: '', label: 'Mọi toà' }, ...facilities.map((f) => ({ value: f.id, label: f.name }))]}
           />
-        )}
+          <OptionSelect
+            ariaLabel="Nhóm"
+            className="w-full sm:w-44"
+            value={group}
+            onValueChange={setGroup}
+            options={[
+              { value: '', label: 'Mọi nhóm' },
+              ...(Object.keys(ASSET_GROUP_LABELS) as AssetGroup[]).map((g) => ({
+                value: g,
+                label: ASSET_GROUP_LABELS[g],
+              })),
+            ]}
+          />
+          <OptionSelect
+            ariaLabel="Trạng thái"
+            className="w-full sm:w-44"
+            value={status}
+            onValueChange={setStatus}
+            options={[
+              { value: '', label: 'Mọi trạng thái' },
+              ...(Object.keys(STATE_LABELS) as PurchaseState[]).map((s) => ({
+                value: s,
+                label: STATE_LABELS[s],
+              })),
+            ]}
+          />
+          {suppliers.length > 0 && (
+            <OptionSelect
+              ariaLabel="Nhà cung cấp"
+              className="w-full sm:w-44"
+              value={supplierId}
+              onValueChange={setSupplierId}
+              options={[{ value: '', label: 'Mọi nhà cung cấp' }, ...suppliers]}
+            />
+          )}
+        </div>
         {canEdit && (
-          <Button className="ml-auto" onClick={() => setAdding(true)}>
+          <Button data-fab className="ml-auto" onClick={() => setAdding(true)}>
             Thêm lô mua hàng
           </Button>
         )}

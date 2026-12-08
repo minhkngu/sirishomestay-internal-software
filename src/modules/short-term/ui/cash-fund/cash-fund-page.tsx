@@ -2,13 +2,19 @@
 
 import { useMemo, useState, type ComponentType } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArrowDownLeft, ArrowUpRight, ChevronRight, Wallet } from 'lucide-react'
+import {
+  ArrowDownLeftIcon as ArrowDownLeft,
+  ArrowUpRightIcon as ArrowUpRight,
+  CaretRightIcon as ChevronRight,
+  WalletIcon as Wallet,
+} from '@phosphor-icons/react/ssr'
 import { useTableFilter } from '@/components/list/table-filter'
 import { EmptyState } from '@/components/list/empty-state'
 import { MonthField } from '@/components/month-field'
 import { FacilityFilter } from '@/components/list/facility-filter'
 import { RoomFilter } from '@/components/list/room-filter'
 import { matchesPlace, useFacilitySelection, useRoomSelection } from '@/components/list/use-list-params'
+import { StatusChip, type StatusTone } from '@/components/status-chip'
 import { Badge } from '@/components/ui/badge'
 import { RowMoreMenu, RowPrimaryButton, type RowMenuItem } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
@@ -47,6 +53,24 @@ import { GuestCreditsSection } from './guest-credits-section'
 
 type FacilityOpt = { id: string; code: string; name: string; commonLocations?: string[] }
 type RoomOpt = { id: string; code: string; facilityId: string }
+
+/** Màu theo chiều tiền: vào quỹ xanh, ra quỹ đỏ; khoản ứng vàng tới khi hoàn xong. */
+const KIND_TONES: Record<CashTransactionKind, StatusTone> = {
+  cash_in: 'ok',
+  fund_topup: 'ok',
+  cash_out: 'danger',
+  fund_withdraw: 'danger',
+  staff_advance: 'warn',
+}
+
+function KindChip({ tx }: { tx: Pick<CashTransactionItem, 'kind' | 'reimbursedAt'> }) {
+  const tone = tx.kind === 'staff_advance' && tx.reimbursedAt ? 'muted' : KIND_TONES[tx.kind]
+  return (
+    <StatusChip tone={tone} className="font-semibold">
+      {CASH_TRANSACTION_KIND_LABELS[tx.kind]}
+    </StatusChip>
+  )
+}
 
 function modeForKind(kind: CashTransactionKind): CashDialogMode {
   if (kind === 'cash_in') return 'in'
@@ -288,7 +312,7 @@ export function CashFundPage({
             Quỹ chung mảng ngắn hạn — ghi nhận thu/chi theo toà, tiền trong hộp, nhân viên ứng và tiền dư khách.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div data-actions className="flex flex-wrap gap-2">
           <Button type="button" onClick={() => openCreate('in')}>
             <ArrowDownLeft className="mr-1.5 size-4" />
             Thu tiền mặt
@@ -320,16 +344,14 @@ export function CashFundPage({
         </div>
         <div className="p-4">
           <p className="text-[13px] text-muted-foreground">Thu đã vào quỹ</p>
-          <p className="mt-1 text-2xl font-semibold text-emerald-700 tabular-nums dark:text-emerald-400">
+          <p className="mt-1 text-2xl font-semibold text-emerald-700 tabular-nums">
             +{formatVND(summary.periodCashIn)}đ
           </p>
           <p className="mt-0.5 text-xs text-muted-foreground">{periodLabel}</p>
         </div>
         <div className="p-4">
           <p className="text-[13px] text-muted-foreground">Chi từ quỹ</p>
-          <p className="mt-1 text-2xl font-semibold text-rose-700 tabular-nums dark:text-rose-400">
-            −{formatVND(summary.periodCashOut)}đ
-          </p>
+          <p className="mt-1 text-2xl font-semibold text-rose-700 tabular-nums">−{formatVND(summary.periodCashOut)}đ</p>
           <p className="mt-0.5 text-xs text-muted-foreground">
             {summary.pendingChangeCount > 0
               ? `Chưa thối khách: ${formatVND(summary.pendingChangeTotal)}đ`
@@ -361,7 +383,7 @@ export function CashFundPage({
         </TabsList>
 
         <TabsContent value="ledger" className="space-y-4 pt-2">
-          <div className="flex flex-wrap items-center gap-2">
+          <div data-filters className="flex flex-wrap items-center gap-2">
             <MonthField
               id="cash-month-filter"
               ariaLabel="Lọc theo tháng"
@@ -402,12 +424,10 @@ export function CashFundPage({
                         <td className="px-4 py-2.5 font-medium">
                           {f.facilityCode} — {f.facilityName}
                         </td>
-                        <td className="px-4 py-2.5 text-right text-emerald-700 tabular-nums dark:text-emerald-400">
+                        <td className="px-4 py-2.5 text-right text-emerald-700 tabular-nums">
                           +{formatVND(f.cashIn)}đ
                         </td>
-                        <td className="px-4 py-2.5 text-right text-rose-700 tabular-nums dark:text-rose-400">
-                          −{formatVND(f.cashOut)}đ
-                        </td>
+                        <td className="px-4 py-2.5 text-right text-rose-700 tabular-nums">−{formatVND(f.cashOut)}đ</td>
                         <td className="px-4 py-2.5 text-right text-muted-foreground tabular-nums">
                           {formatVND(f.staffAdvance)}đ
                         </td>
@@ -467,9 +487,7 @@ export function CashFundPage({
                               <span className="font-medium">
                                 {t.categoryName ?? CASH_TRANSACTION_KIND_LABELS[t.kind]}
                               </span>
-                              <Badge variant={t.kind === 'staff_advance' && !t.reimbursedAt ? 'secondary' : 'outline'}>
-                                {CASH_TRANSACTION_KIND_LABELS[t.kind]}
-                              </Badge>
+                              <KindChip tx={t} />
                             </div>
                             {t.kind === 'cash_in' &&
                               (t.fundStatus === 'in_box' || (t.changeDueAmount > 0 && !t.changeReturnedAt)) && (
@@ -532,9 +550,9 @@ export function CashFundPage({
                             <div className="text-xs font-normal">
                               <span className="text-muted-foreground">Quỹ </span>
                               {delta > 0 ? (
-                                <span className="text-emerald-700 dark:text-emerald-400">+{formatVND(delta)}đ</span>
+                                <span className="text-emerald-700">+{formatVND(delta)}đ</span>
                               ) : delta < 0 ? (
-                                <span className="text-rose-700 dark:text-rose-400">−{formatVND(Math.abs(delta))}đ</span>
+                                <span className="text-rose-700">−{formatVND(Math.abs(delta))}đ</span>
                               ) : (
                                 <span className="text-muted-foreground">0đ</span>
                               )}
@@ -593,12 +611,12 @@ export function CashFundPage({
                       </div>
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap gap-1">
-                          <Badge variant="outline">{CASH_TRANSACTION_KIND_LABELS[t.kind]}</Badge>
+                          <KindChip tx={t} />
                           {t.kind === 'cash_in' && t.fundStatus === 'in_box' && (
-                            <Badge variant="secondary">Đang trong hộp</Badge>
+                            <StatusChip tone="warn">Đang trong hộp</StatusChip>
                           )}
                           {t.kind === 'cash_in' && t.changeDueAmount > 0 && !t.changeReturnedAt && (
-                            <Badge variant="secondary">Chưa thối {formatVND(t.changeDueAmount)}đ</Badge>
+                            <StatusChip tone="warn">Chưa thối {formatVND(t.changeDueAmount)}đ</StatusChip>
                           )}
                         </div>
                         {renderRowActions(t, true)}
@@ -612,7 +630,7 @@ export function CashFundPage({
         </TabsContent>
 
         <TabsContent value="box-change" className="space-y-4 pt-2">
-          <div className="flex flex-wrap items-center gap-2">
+          <div data-filters className="flex flex-wrap items-center gap-2">
             {placeFilters}
             {boxControls}
           </div>
@@ -657,13 +675,13 @@ export function CashFundPage({
                         </td>
                         <td className="space-y-1 px-4 py-3">
                           {t.fundStatus === 'in_box' ? (
-                            <Badge variant="secondary">Chưa nộp vào quỹ</Badge>
+                            <StatusChip tone="warn">Chưa nộp vào quỹ</StatusChip>
                           ) : (
-                            <Badge variant="outline">Đã vào quỹ</Badge>
+                            <StatusChip tone="ok">Đã vào quỹ</StatusChip>
                           )}
                           {t.changeDueAmount > 0 && !t.changeReturnedAt && (
                             <div>
-                              <Badge variant="secondary">Chưa thối khách</Badge>
+                              <StatusChip tone="danger">Chưa thối khách</StatusChip>
                             </div>
                           )}
                         </td>
@@ -695,9 +713,9 @@ export function CashFundPage({
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap gap-1">
-                        {t.fundStatus === 'in_box' && <Badge variant="secondary">Chưa nộp quỹ</Badge>}
+                        {t.fundStatus === 'in_box' && <StatusChip tone="warn">Chưa nộp quỹ</StatusChip>}
                         {t.changeDueAmount > 0 && !t.changeReturnedAt && (
-                          <Badge variant="secondary">Chưa thối khách</Badge>
+                          <StatusChip tone="danger">Chưa thối khách</StatusChip>
                         )}
                       </div>
                       {renderRowActions(t, false)}
@@ -710,7 +728,7 @@ export function CashFundPage({
         </TabsContent>
 
         <TabsContent value="advances" className="space-y-4 pt-2">
-          <div className="flex flex-wrap items-center gap-2">
+          <div data-filters className="flex flex-wrap items-center gap-2">
             {placeFilters}
             {advanceControls}
             <div role="group" aria-label="Trạng thái hoàn" className="flex gap-1">

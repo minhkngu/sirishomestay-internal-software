@@ -21,6 +21,7 @@ import {
 } from '@/modules/facilities'
 import { listAssetCategories } from '@/modules/assets'
 import { listMeterTypes } from '@/modules/meters'
+import { getApprovalSettingsPage } from '@/modules/payments'
 import { listCashCategories } from '@/modules/short-term'
 import { SettingsTabs } from './settings-tabs'
 
@@ -50,6 +51,7 @@ async function Settings({ ctx }: { ctx: Awaited<ReturnType<typeof getAccessConte
     shiftTemplates,
     telegramGroups,
     telegramRules,
+    approval,
   ] = await Promise.all([
     getSettings(db),
     listFacilities(db, ctx),
@@ -66,6 +68,7 @@ async function Settings({ ctx }: { ctx: Awaited<ReturnType<typeof getAccessConte
     listShiftTemplatesForSettings(db, ctx),
     listTelegramGroups(db, ctx),
     listNotificationRules(db, ctx),
+    getApprovalSettingsPage(db, ctx),
   ])
   return (
     <div className="space-y-4">
@@ -100,6 +103,7 @@ async function Settings({ ctx }: { ctx: Awaited<ReturnType<typeof getAccessConte
         canEditHrSettings={can(ctx, 'settings')}
         telegramGroups={telegramGroups}
         telegramRules={telegramRules}
+        approval={approval}
         telegramBotUsername={getTelegramBotUsername()}
       />
     </div>

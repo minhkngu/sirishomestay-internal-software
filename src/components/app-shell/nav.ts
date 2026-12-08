@@ -1,36 +1,37 @@
 import {
-  AlarmClockPlus,
-  AlertTriangle,
-  Banknote,
-  BellRing,
-  Boxes,
-  Building2,
-  CalendarCheck,
-  CalendarOff,
-  CalendarDays,
-  Contact,
-  ClipboardList,
-  Coins,
-  DoorOpen,
-  FileText,
-  FileUp,
-  Gauge,
-  HandCoins,
-  History,
-  IdCard,
-  ListChecks,
-  Package,
-  Receipt,
-  Settings,
-  ShieldAlert,
-  ShoppingCart,
-  UserCheck,
-  Users,
-  UserCog,
-  Wallet,
-  Wrench,
-  type LucideIcon,
-} from 'lucide-react'
+  ClockCountdownIcon as AlarmClockPlus,
+  WarningIcon as AlertTriangle,
+  MoneyIcon as Banknote,
+  BellRingingIcon as BellRing,
+  StackIcon as Boxes,
+  BuildingsIcon as Building2,
+  CalendarCheckIcon as CalendarCheck,
+  CalendarSlashIcon as CalendarOff,
+  CalendarDotsIcon as CalendarDays,
+  AddressBookIcon as Contact,
+  ClipboardTextIcon as ClipboardList,
+  CoinsIcon as Coins,
+  CreditCardIcon as CreditCard,
+  DoorOpenIcon as DoorOpen,
+  FileTextIcon as FileText,
+  FileArrowUpIcon as FileUp,
+  GaugeIcon as Gauge,
+  HandCoinsIcon as HandCoins,
+  ClockCounterClockwiseIcon as History,
+  IdentificationCardIcon as IdCard,
+  ListChecksIcon as ListChecks,
+  PackageIcon as Package,
+  ReceiptIcon as Receipt,
+  GearIcon as Settings,
+  ShieldWarningIcon as ShieldAlert,
+  ShoppingCartIcon as ShoppingCart,
+  UserCheckIcon as UserCheck,
+  UsersIcon as Users,
+  UserGearIcon as UserCog,
+  WalletIcon as Wallet,
+  WrenchIcon as Wrench,
+} from '@phosphor-icons/react/ssr'
+import type { Icon } from '@phosphor-icons/react'
 import type { UsePermission } from '@/domain/access'
 
 export type NavSection = 'general' | 'long_term' | 'assets_incidents' | 'short_term' | 'hr' | 'self' | 'system'
@@ -58,7 +59,7 @@ export const NAV_SECTION_LABELS: Record<NavSection, string | null> = {
 export type NavItem = {
   href: string
   label: string
-  icon: LucideIcon
+  icon: Icon
   section: NavSection
   requires?: UsePermission | UsePermission[]
 }
@@ -68,6 +69,8 @@ export const NAV_ITEMS: NavItem[] = [
   { href: '/tasks', label: 'Công việc', icon: ListChecks, section: 'general' },
   { href: '/facilities', label: 'Cơ sở', icon: Building2, section: 'general' },
   { href: '/rooms', label: 'Phòng', icon: DoorOpen, section: 'general' },
+  // Ai cũng thấy: nhân viên gửi đề nghị ứng lương, hoàn ứng; danh sách tự lọc theo quyền.
+  { href: '/payments', label: 'Thanh toán', icon: CreditCard, section: 'general' },
 
   { href: '/tenants', label: 'Khách thuê', icon: Users, section: 'long_term', requires: 'tenants' },
   { href: '/contracts', label: 'Hợp đồng', icon: FileText, section: 'long_term', requires: 'contracts' },

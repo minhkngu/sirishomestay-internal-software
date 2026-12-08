@@ -4,7 +4,17 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useRouter } from 'next/navigation'
 import { useMemo, useState, useTransition } from 'react'
 import { toast } from 'sonner'
-import { Bell, Clock, FileEdit, MousePointerClick, Plus, RotateCcw, Send, Zap } from 'lucide-react'
+import {
+  BellIcon as Bell,
+  ClockIcon as Clock,
+  NotePencilIcon as FileEdit,
+  CursorClickIcon as MousePointerClick,
+  PlusIcon as Plus,
+  ArrowCounterClockwiseIcon as RotateCcw,
+  PaperPlaneTiltIcon as Send,
+  UsersThreeIcon as UsersThree,
+  LightningIcon as Zap,
+} from '@phosphor-icons/react/ssr'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { FormDialog } from '@/components/form-dialog'
 import { RowActions, RowDeleteButton, RowEditButton, RowMoreMenu } from '@/components/row-actions'
@@ -22,6 +32,7 @@ import {
   renderSamplePreview,
   type TelegramNotificationEventType,
 } from '@/lib/telegram/notifications'
+import { destinationLabel, splitDestinationTitle, topicTitle } from '@/lib/telegram/destination'
 import {
   deleteTelegramGroupAction,
   deleteTelegramRuleAction,
@@ -103,6 +114,8 @@ export function TelegramNotificationsSettings({ groups, rules, facilities, botUs
   const [groupTitle, setGroupTitle] = useState('')
   const [groupChatId, setGroupChatId] = useState('')
   const [groupThreadId, setGroupThreadId] = useState('')
+  const [groupTopicName, setGroupTopicName] = useState('')
+  const [groupIsTopic, setGroupIsTopic] = useState(false)
   const [deletingGroup, setDeletingGroup] = useState<TelegramGroupRow | null>(null)
 
   // Rule modal state
@@ -125,40 +138,67 @@ export function TelegramNotificationsSettings({ groups, rules, facilities, botUs
   const [tplText, setTplText] = useState('')
 
   const facilityMap = new Map(facilities.map((f) => [f.id, f.name]))
-  const formatGroupLabel = (g: TelegramGroupRow) =>
-    g.messageThreadId ? `${g.title} (Topic #${g.messageThreadId})` : g.title
-  const groupLabelMap = useMemo(() => new Map(groups.map((g) => [g.id, formatGroupLabel(g)])), [groups])
+  // Gom theo nhóm Telegram: mục "cả nhóm" đứng trước, các topic của nhóm đó theo sau.
+  const chats = useMemo(() => {
+    const byChat = new Map<string, TelegramGroupRow[]>()
+    for (const g of groups) byChat.set(g.chatId, [...(byChat.get(g.chatId) ?? []), g])
+    return [...byChat.values()].map((rows) => {
+      rows.sort((a, b) => (a.messageThreadId ?? 0) - (b.messageThreadId ?? 0))
+      return { chatId: rows[0].chatId, name: splitDestinationTitle(rows[0]).chat, rows }
+    })
+  }, [groups])
+  const destinations = useMemo(() => chats.flatMap((chat) => chat.rows), [chats])
+  const groupLabelMap = useMemo(() => {
+    const labels = destinations.map((g) => destinationLabel(g))
+    // Hai nhóm trùng tên (vd. nhóm cũ trước khi nâng cấp) thì thêm 4 số cuối Chat ID để chọn đúng.
+    return new Map(
+      destinations.map((g, i) => [
+        g.id,
+        labels.indexOf(labels[i]) === labels.lastIndexOf(labels[i])
+          ? labels[i]
+          : `${labels[i]} (…${g.chatId.slice(-4)})`,
+      ]),
+    )
+  }, [destinations])
 
   function openNewGroup() {
     setEditingGroup(null)
     setGroupTitle('')
     setGroupChatId('')
     setGroupThreadId('')
+    setGroupTopicName('')
+    setGroupIsTopic(false)
     setGroupModalOpen(true)
   }
 
   function openEditGroup(g: TelegramGroupRow) {
     setEditingGroup(g)
-    setGroupTitle(g.title)
+    setGroupTitle(splitDestinationTitle(g).chat)
+    setGroupTopicName(splitDestinationTitle(g).topic)
+    setGroupIsTopic(Boolean(g.messageThreadId))
     setGroupChatId(g.chatId)
     setGroupThreadId(g.messageThreadId ? String(g.messageThreadId) : '')
     setGroupModalOpen(true)
   }
 
   function saveGroup() {
+    const threadNum = groupIsTopic ? Number(groupThreadId.trim()) : null
+    if (groupIsTopic && !(Number.isInteger(threadNum) && Number(threadNum) > 0)) {
+      toast.error('Nhập Topic ID là số, hoặc chọn "Cả nhóm"')
+      return
+    }
     start(async () => {
-      const threadNum = groupThreadId.trim() ? Number(groupThreadId.trim()) : null
       const res = await saveTelegramGroupAction({
         id: editingGroup?.id,
-        title: groupTitle,
+        title: groupIsTopic && groupTitle.trim() ? topicTitle(groupTitle.trim(), groupTopicName.trim()) : groupTitle,
         chatId: groupChatId,
-        messageThreadId: threadNum && Number.isFinite(threadNum) ? threadNum : null,
+        messageThreadId: threadNum,
       })
       if (!res.ok) {
         toast.error(res.error)
         return
       }
-      toast.success(editingGroup ? 'Đã cập nhật nhóm' : 'Đã thêm nhóm Telegram')
+      toast.success(editingGroup ? 'Đã cập nhật nơi nhận' : 'Đã thêm nơi nhận')
       setGroupModalOpen(false)
       router.refresh()
     })
@@ -168,7 +208,9 @@ export function TelegramNotificationsSettings({ groups, rules, facilities, botUs
     start(async () => {
       const res = await testTelegramGroupAction(g.id)
       if (!res.ok) toast.error(res.error)
-      else toast.success(`Đã gửi tin thử vào nhóm "${g.title}"`)
+      else toast.success(`Đã gửi tin thử tới ${destinationLabel(g)}`)
+      // Nhóm vừa được nâng cấp thì Chat ID đã đổi khi gửi.
+      router.refresh()
     })
   }
 
@@ -177,7 +219,7 @@ export function TelegramNotificationsSettings({ groups, rules, facilities, botUs
     setEditingRule(null)
     setRuleName(firstEvent.label)
     setRuleEventType(firstEvent.code)
-    setRuleGroupId(groups[0]?.id ?? '')
+    setRuleGroupId(destinations[0]?.id ?? '')
     setRuleScheduleTime(firstEvent.defaultScheduleTime ?? '08:00')
     setRuleFacilityIds([])
     setRuleModalOpen(true)
@@ -215,7 +257,7 @@ export function TelegramNotificationsSettings({ groups, rules, facilities, botUs
 
   function saveRule() {
     if (!ruleGroupId) {
-      toast.error('Vui lòng chọn nhóm Telegram nhận thông báo')
+      toast.error('Vui lòng chọn nhóm hoặc topic nhận thông báo')
       return
     }
     start(async () => {
@@ -296,7 +338,7 @@ export function TelegramNotificationsSettings({ groups, rules, facilities, botUs
 
   function openTemplateEditor(eventType: TelegramNotificationEventType, rule?: TelegramNotificationRuleRow) {
     const meta = TELEGRAM_EVENT_META[eventType]
-    const groupId = rule?.groupId ?? groups[0]?.id ?? ''
+    const groupId = rule?.groupId ?? destinations[0]?.id ?? ''
     if (!groupId) {
       toast.error('Hãy kết nối ít nhất 1 nhóm Telegram trước')
       return
@@ -337,55 +379,82 @@ export function TelegramNotificationsSettings({ groups, rules, facilities, botUs
 
   return (
     <div className="max-w-4xl space-y-6">
-      {/* Khối 1: Nhóm Telegram đã kết nối */}
+      {/* Khối 1: Nhóm Telegram và topic đã kết nối */}
       <section className="space-y-3 rounded-2xl border border-border/80 bg-card p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">
-            <h2 className="text-base font-semibold text-foreground">Nhóm Telegram đã kết nối</h2>
+            <h2 className="text-base font-semibold text-foreground">Nhóm và topic nhận thông báo</h2>
             <p className="text-xs text-muted-foreground">
-              Thêm <strong>{botMention}</strong> vào nhóm Telegram (hoặc vào đúng Topic) rồi gõ{' '}
-              <code className="rounded bg-muted px-1.5 py-0.5 text-xs font-medium">/connect</code> để tự đồng bộ.
+              Thêm <strong>{botMention}</strong> vào nhóm rồi gõ{' '}
+              <code className="rounded bg-muted px-1.5 py-0.5 text-xs font-medium">/connect</code>. Gõ ở mục chung thì
+              tin gửi cho <strong>cả nhóm</strong>; mở một <strong>topic</strong> rồi gõ thì tin vào riêng topic đó.
             </p>
           </div>
           <Button type="button" size="sm" variant="outline" onClick={openNewGroup}>
             <Plus className="mr-1.5 size-4" />
-            Thêm nhóm thủ công
+            Thêm thủ công
           </Button>
         </div>
 
-        {groups.length === 0 ? (
+        {chats.length === 0 ? (
           <div className="rounded-xl border border-dashed border-border/80 bg-muted/20 p-6 text-center text-xs text-muted-foreground">
-            Chưa có nhóm Telegram nào. Hãy thêm bot vào nhóm rồi gõ <code>/connect</code> hoặc bấm &ldquo;Thêm nhóm thủ
+            Chưa có nhóm Telegram nào. Hãy thêm bot vào nhóm rồi gõ <code>/connect</code> hoặc bấm &ldquo;Thêm thủ
             công&rdquo;.
           </div>
         ) : (
-          <div className="divide-y divide-border/60 rounded-xl border border-border/70">
-            {groups.map((g) => (
-              <div key={g.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-medium text-foreground">{g.title}</span>
-                    {g.messageThreadId ? (
-                      <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
-                        Topic #{g.messageThreadId}
-                      </span>
-                    ) : (
-                      <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
-                        {g.chatType}
-                      </span>
-                    )}
+          <div className="space-y-2">
+            {chats.map((chat) => (
+              <div key={chat.chatId} className="overflow-hidden rounded-xl border border-border/70">
+                <div className="flex items-start gap-2 bg-muted/50 px-3 py-2">
+                  <UsersThree className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-foreground">{chat.name}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {chat.rows[0].chatType === 'group' ? 'Nhóm thường (không có topic)' : 'Siêu nhóm'} · Chat ID{' '}
+                      {chat.chatId}
+                    </p>
                   </div>
-                  <p className="text-xs text-muted-foreground">Chat ID: {g.chatId}</p>
                 </div>
-                <div className="flex items-center gap-1.5">
-                  <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => testGroup(g)}>
-                    <Send className="mr-1 size-3.5" />
-                    Gửi thử
-                  </Button>
-                  <RowActions>
-                    <RowEditButton label={`Sửa nhóm ${g.title}`} onClick={() => openEditGroup(g)} />
-                    <RowDeleteButton label={`Xoá nhóm ${g.title}`} onClick={() => setDeletingGroup(g)} />
-                  </RowActions>
+                <div className="divide-y divide-border/60">
+                  {chat.rows.map((g) => {
+                    const label = destinationLabel(g)
+                    const topic = splitDestinationTitle(g).topic
+                    return (
+                      <div
+                        key={g.id}
+                        className={`flex items-center justify-between gap-2 px-3 py-2 text-sm ${g.messageThreadId ? 'pl-9' : ''}`}
+                      >
+                        <div className="flex min-w-0 flex-wrap items-center gap-2">
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                              g.messageThreadId ? 'bg-sky-500/15 text-sky-700' : 'bg-primary/10 text-primary'
+                            }`}
+                          >
+                            {g.messageThreadId ? 'Topic' : 'Cả nhóm'}
+                          </span>
+                          <span className="min-w-0 truncate text-foreground">
+                            {g.messageThreadId ? topic || `#${g.messageThreadId}` : 'Mục chung'}
+                          </span>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={pending}
+                            onClick={() => testGroup(g)}
+                          >
+                            <Send className="mr-1 size-3.5" />
+                            Gửi thử
+                          </Button>
+                          <RowActions>
+                            <RowEditButton label={`Sửa ${label}`} onClick={() => openEditGroup(g)} />
+                            <RowDeleteButton label={`Xoá ${label}`} onClick={() => setDeletingGroup(g)} />
+                          </RowActions>
+                        </div>
+                      </div>
+                    )
+                  })}
                 </div>
               </div>
             ))}
@@ -398,13 +467,14 @@ export function TelegramNotificationsSettings({ groups, rules, facilities, botUs
         <div className="space-y-1">
           <h2 className="text-base font-semibold text-foreground">Nút gửi tin nhắn trên các tab</h2>
           <p className="text-xs text-muted-foreground">
-            Bật/tắt và chọn nhóm nhận cho các nút gửi tay trên từng tab. Tắt ở đây thì nút trên tab đó sẽ tự ẩn đi.
+            Bật/tắt và chọn nơi nhận (cả nhóm hoặc một topic) cho các nút gửi tay trên từng tab. Tắt ở đây thì nút trên
+            tab đó sẽ tự ẩn đi.
           </p>
         </div>
         <div className="divide-y divide-border/60 rounded-xl border border-border/70">
           {manualEvents.map((ev) => {
             const rule = rules.find((r) => r.eventType === ev.code)
-            const selectedGroupId = rule?.groupId ?? groups[0]?.id ?? ''
+            const selectedGroupId = rule?.groupId ?? destinations[0]?.id ?? ''
             return (
               <div
                 key={ev.code}
@@ -412,7 +482,7 @@ export function TelegramNotificationsSettings({ groups, rules, facilities, botUs
               >
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex items-center gap-2">
-                    <MousePointerClick className="size-4 shrink-0 text-sky-600 dark:text-sky-400" />
+                    <MousePointerClick className="size-4 shrink-0 text-sky-600" />
                     <span className="font-semibold text-foreground">{ev.label}</span>
                     {rule?.messageTemplate?.trim() && (
                       <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
@@ -432,15 +502,15 @@ export function TelegramNotificationsSettings({ groups, rules, facilities, botUs
                       saveManualButtonRule(ev, rule, nextGroupId, rule?.enabled ?? true)
                     }}
                   >
-                    <SelectTrigger className="w-full sm:w-48">
-                      <SelectValue placeholder={groups.length === 0 ? 'Chưa có nhóm' : 'Chọn nhóm nhận...'}>
-                        {selectedGroupId ? (groupLabelMap.get(selectedGroupId) ?? 'Chọn nhóm nhận...') : undefined}
+                    <SelectTrigger className="w-full sm:w-64">
+                      <SelectValue placeholder={groups.length === 0 ? 'Chưa có nhóm' : 'Chọn nơi nhận...'}>
+                        {selectedGroupId ? (groupLabelMap.get(selectedGroupId) ?? 'Chọn nơi nhận...') : undefined}
                       </SelectValue>
                     </SelectTrigger>
                     <SelectContent>
-                      {groups.map((g) => (
+                      {destinations.map((g) => (
                         <SelectItem key={g.id} value={g.id}>
-                          {formatGroupLabel(g)}
+                          {groupLabelMap.get(g.id)}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -539,17 +609,17 @@ export function TelegramNotificationsSettings({ groups, rules, facilities, botUs
                         </span>
                       )}
                       {scheduled ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-300">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-700">
                           <Clock className="size-3" />
                           {r.scheduleTime || meta?.defaultScheduleTime} hàng ngày
                         </span>
                       ) : meta?.mode === 'manual' ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/10 px-2 py-0.5 text-xs font-medium text-sky-700 dark:text-sky-300">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/10 px-2 py-0.5 text-xs font-medium text-sky-700">
                           <MousePointerClick className="size-3" />
                           Nút trên tab
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-xs font-medium text-emerald-700">
                           <Zap className="size-3" />
                           Báo ngay
                         </span>
@@ -557,8 +627,8 @@ export function TelegramNotificationsSettings({ groups, rules, facilities, botUs
                     </div>
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                       <span>
-                        Nhóm nhận: <strong className="text-foreground">{r.groupTitle}</strong>
-                        {r.groupThreadId ? ` (Topic #${r.groupThreadId})` : ''}
+                        Gửi đến:{' '}
+                        <strong className="text-foreground">{groupLabelMap.get(r.groupId) ?? r.groupTitle}</strong>
                       </span>
                       <span>· Phạm vi: {scopeLabel}</span>
                       <span>· Gửi gần nhất: {formatSentTime(r.lastSentAt)}</span>
@@ -610,25 +680,42 @@ export function TelegramNotificationsSettings({ groups, rules, facilities, botUs
         )}
       </section>
 
-      {/* Dialog thêm/sửa nhóm */}
+      {/* Dialog thêm/sửa nơi nhận */}
       <FormDialog
         open={groupModalOpen}
         onOpenChange={setGroupModalOpen}
-        title={editingGroup ? 'Sửa nhóm Telegram' : 'Thêm nhóm Telegram thủ công'}
-        description="Nếu chưa có Chat ID, hãy thêm bot vào nhóm rồi gõ /connect trong nhóm."
+        title={editingGroup ? 'Sửa nơi nhận' : 'Thêm nơi nhận thủ công'}
+        description="Cách nhanh hơn: thêm bot vào nhóm rồi gõ /connect ở mục chung hoặc trong topic cần nhận."
       >
         <div className="space-y-4">
           <div className="space-y-1.5">
-            <Label htmlFor="tg-group-title">Tên gợi nhớ</Label>
+            <Label>Gửi đến</Label>
+            <div role="radiogroup" aria-label="Gửi đến" className="grid grid-cols-2 gap-2">
+              {[false, true].map((isTopic) => (
+                <Button
+                  key={String(isTopic)}
+                  type="button"
+                  role="radio"
+                  aria-checked={groupIsTopic === isTopic}
+                  variant={groupIsTopic === isTopic ? 'default' : 'outline'}
+                  onClick={() => setGroupIsTopic(isTopic)}
+                >
+                  {isTopic ? 'Một topic' : 'Cả nhóm'}
+                </Button>
+              ))}
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="tg-group-title">Tên nhóm</Label>
             <Input
               id="tg-group-title"
-              placeholder="Ví dụ: Đội Kỹ Thuật"
+              placeholder="Ví dụ: Siris vận hành"
               value={groupTitle}
               onChange={(e) => setGroupTitle(e.target.value)}
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="tg-group-chatid">Chat ID</Label>
+            <Label htmlFor="tg-group-chatid">Chat ID của nhóm</Label>
             <Input
               id="tg-group-chatid"
               placeholder="-1001234567890"
@@ -636,22 +723,38 @@ export function TelegramNotificationsSettings({ groups, rules, facilities, botUs
               onChange={(e) => setGroupChatId(e.target.value)}
             />
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="tg-group-threadid">Topic ID (tuỳ chọn)</Label>
-            <Input
-              id="tg-group-threadid"
-              inputMode="numeric"
-              placeholder="Để trống nếu gửi vào nhóm chính"
-              value={groupThreadId}
-              onChange={(e) => setGroupThreadId(e.target.value)}
-            />
-          </div>
+          {groupIsTopic && (
+            <>
+              <div className="space-y-1.5">
+                <Label htmlFor="tg-group-topicname">Tên topic</Label>
+                <Input
+                  id="tg-group-topicname"
+                  placeholder="Ví dụ: Kỹ thuật"
+                  value={groupTopicName}
+                  onChange={(e) => setGroupTopicName(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="tg-group-threadid">Topic ID</Label>
+                <Input
+                  id="tg-group-threadid"
+                  inputMode="numeric"
+                  placeholder="12"
+                  value={groupThreadId}
+                  onChange={(e) => setGroupThreadId(e.target.value)}
+                />
+                <p className="text-xs text-muted-foreground">
+                  Sao chép link một tin trong topic: t.me/c/…/<strong>12</strong>/345, số ở giữa là Topic ID.
+                </p>
+              </div>
+            </>
+          )}
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={() => setGroupModalOpen(false)}>
               Huỷ
             </Button>
             <Button type="button" disabled={pending} onClick={saveGroup}>
-              Lưu nhóm
+              Lưu
             </Button>
           </div>
         </div>
@@ -695,17 +798,17 @@ export function TelegramNotificationsSettings({ groups, rules, facilities, botUs
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="tg-rule-group">Nhóm Telegram nhận tin</Label>
+            <Label htmlFor="tg-rule-group">Gửi đến (cả nhóm hoặc topic)</Label>
             <Select value={ruleGroupId} onValueChange={(v) => v && setRuleGroupId(v)}>
               <SelectTrigger id="tg-rule-group" className="w-full">
-                <SelectValue placeholder="Chọn nhóm...">
-                  {ruleGroupId ? (groupLabelMap.get(ruleGroupId) ?? 'Chọn nhóm...') : undefined}
+                <SelectValue placeholder="Chọn nơi nhận...">
+                  {ruleGroupId ? (groupLabelMap.get(ruleGroupId) ?? 'Chọn nơi nhận...') : undefined}
                 </SelectValue>
               </SelectTrigger>
               <SelectContent>
-                {groups.map((g) => (
+                {destinations.map((g) => (
                   <SelectItem key={g.id} value={g.id}>
-                    {formatGroupLabel(g)}
+                    {groupLabelMap.get(g.id)}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -763,9 +866,9 @@ export function TelegramNotificationsSettings({ groups, rules, facilities, botUs
       <ConfirmDialog
         open={!!deletingGroup}
         onOpenChange={(o) => !o && setDeletingGroup(null)}
-        title={`Xoá nhóm "${deletingGroup?.title ?? ''}"?`}
-        description="Các quy tắc đang gắn với nhóm này cũng sẽ bị xoá."
-        confirmLabel="Xoá nhóm"
+        title={`Xoá nơi nhận "${deletingGroup ? destinationLabel(deletingGroup) : ''}"?`}
+        description="Các quy tắc đang gửi đến đây cũng sẽ bị xoá."
+        confirmLabel="Xoá"
         destructive
         onConfirm={() => {
           if (!deletingGroup) return
@@ -775,7 +878,7 @@ export function TelegramNotificationsSettings({ groups, rules, facilities, botUs
             const res = await deleteTelegramGroupAction(id)
             if (!res.ok) toast.error(res.error)
             else {
-              toast.success('Đã xoá nhóm')
+              toast.success('Đã xoá nơi nhận')
               router.refresh()
             }
           })

@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { ChevronRight } from 'lucide-react'
+import { CaretRightIcon as ChevronRight } from '@phosphor-icons/react/ssr'
 import { RowMoreMenu, RowPrimaryButton } from '@/components/row-actions'
 import { Badge } from '@/components/ui/badge'
 import { formatDateVN } from '@/domain/dates'
@@ -83,7 +83,7 @@ export function AdvancesList({
                           .join(' · ')}
                       </div>
                       {a.reimbursedAt && (
-                        <div className="text-xs text-emerald-700 dark:text-emerald-400">
+                        <div className="text-xs text-emerald-700">
                           Đã hoàn {a.reimbursedOn ? formatDateVN(a.reimbursedOn) : ''}
                           {a.reimbursementMethod ? ` · ${REIMBURSEMENT_METHOD_LABELS[a.reimbursementMethod]}` : ''}
                           {a.reimbursementNote ? ` · ${a.reimbursementNote}` : ''}

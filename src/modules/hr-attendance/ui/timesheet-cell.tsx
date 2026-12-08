@@ -1,5 +1,5 @@
 'use client'
-import { Moon } from 'lucide-react'
+import { MoonIcon as Moon } from '@phosphor-icons/react/ssr'
 import { formatDateVN } from '@/domain/dates'
 import { EMPLOYEE_GROUPS } from '@/domain/hr-labels'
 import { cn } from '@/lib/utils'
@@ -64,8 +64,8 @@ const STYLES: Record<TimesheetStatus, string> = {
   default: 'bg-secondary text-accent-foreground',
   recorded: 'bg-secondary text-accent-foreground',
   planned: 'border border-primary bg-card text-foreground',
-  missing: 'border border-dashed border-amber-600 text-amber-900 dark:text-amber-200',
-  leave: 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200',
+  missing: 'border border-dashed border-amber-600 text-amber-900',
+  leave: 'bg-amber-100 text-amber-900',
 }
 
 function CellBody({ cell }: { cell: TimesheetCell }) {

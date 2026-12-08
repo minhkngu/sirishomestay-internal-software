@@ -4,7 +4,7 @@ import { CardLabels } from '@/components/table-cards'
 import { toolbarSelect } from '@/components/list/toolbar-style'
 import { useMemo, useState, useTransition } from 'react'
 import { toast } from 'sonner'
-import { FileImage } from 'lucide-react'
+import { FileImageIcon as FileImage } from '@phosphor-icons/react/ssr'
 import { useRouter } from 'next/navigation'
 import { Checkbox } from '@/components/ui/checkbox'
 import { ConfirmDialog } from '@/components/confirm-dialog'
@@ -198,7 +198,7 @@ export function InvoiceList({
             }))}
           />
         </div>
-        <div className="flex min-w-0 flex-wrap items-center gap-2.5 xl:justify-end">
+        <div data-filters className="flex min-w-0 flex-wrap items-center gap-2.5 xl:justify-end">
           {controls}
           <FacilityFilter rooms={rooms} facilities={facilities} align="left" />
           <RoomFilter rooms={rooms} facilities={facilities} align="left" />

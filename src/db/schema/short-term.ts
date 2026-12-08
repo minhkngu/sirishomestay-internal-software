@@ -165,7 +165,7 @@ export const shortTermCashTransactions = pgTable(
     check('short_term_cash_transactions_amount_check', sql`${t.amount} > 0`),
     check(
       'short_term_cash_tx_purchase_check',
-      sql`((${t.purchaseId} is not null or ${t.assetId} is not null) = (${t.purchaseKind} is not null)) and (${t.purchaseKind} is null or ${t.kind} = 'cash_out')`,
+      sql`((${t.purchaseId} is not null or ${t.assetId} is not null) = (${t.purchaseKind} is not null)) and (${t.purchaseKind} is null or ${t.kind} in ('cash_out','staff_advance'))`,
     ),
     check(
       'short_term_cash_transactions_kind_check',

@@ -142,44 +142,46 @@ export function IncidentList({
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
-        {controls}
-        <FacilityFilter rooms={rooms} facilities={facilities} />
-        <RoomFilter rooms={rooms} facilities={facilities} />
-        <OptionSelect
-          ariaLabel="Lọc theo trạng thái"
-          className={toolbarSelect}
-          value={status}
-          onValueChange={(v) => setListParams({ status: v || null })}
-          options={[
-            { value: '', label: 'Mọi trạng thái' },
-            { value: 'new', label: 'Mới' },
-            { value: 'in_progress', label: 'Đang xử lý' },
-            { value: 'done', label: 'Xong' },
-          ]}
-        />
-        <OptionSelect
-          ariaLabel="Lọc theo mức độ"
-          className={toolbarSelect}
-          value={prio}
-          onValueChange={(v) => setListParams({ prio: v || null })}
-          options={[
-            { value: '', label: 'Mọi mức độ' },
-            { value: 'high', label: 'Mức độ cao' },
-            { value: 'normal', label: 'Bình thường' },
-            { value: 'low', label: 'Mức độ thấp' },
-          ]}
-        />
-        <OptionSelect
-          ariaLabel="Lọc theo phạm vi"
-          className={toolbarSelect}
-          value={scope}
-          onValueChange={(v) => setListParams({ scope: v || null })}
-          options={[
-            { value: '', label: 'Mọi phạm vi' },
-            { value: 'place', label: 'Phòng / Toà nhà' },
-            { value: 'asset', label: 'Liên quan tài sản' },
-          ]}
-        />
+        <div data-filters className="contents">
+          {controls}
+          <FacilityFilter rooms={rooms} facilities={facilities} />
+          <RoomFilter rooms={rooms} facilities={facilities} />
+          <OptionSelect
+            ariaLabel="Lọc theo trạng thái"
+            className={toolbarSelect}
+            value={status}
+            onValueChange={(v) => setListParams({ status: v || null })}
+            options={[
+              { value: '', label: 'Mọi trạng thái' },
+              { value: 'new', label: 'Mới' },
+              { value: 'in_progress', label: 'Đang xử lý' },
+              { value: 'done', label: 'Xong' },
+            ]}
+          />
+          <OptionSelect
+            ariaLabel="Lọc theo mức độ"
+            className={toolbarSelect}
+            value={prio}
+            onValueChange={(v) => setListParams({ prio: v || null })}
+            options={[
+              { value: '', label: 'Mọi mức độ' },
+              { value: 'high', label: 'Mức độ cao' },
+              { value: 'normal', label: 'Bình thường' },
+              { value: 'low', label: 'Mức độ thấp' },
+            ]}
+          />
+          <OptionSelect
+            ariaLabel="Lọc theo phạm vi"
+            className={toolbarSelect}
+            value={scope}
+            onValueChange={(v) => setListParams({ scope: v || null })}
+            options={[
+              { value: '', label: 'Mọi phạm vi' },
+              { value: 'place', label: 'Phòng / Toà nhà' },
+              { value: 'asset', label: 'Liên quan tài sản' },
+            ]}
+          />
+        </div>
       </div>
       {asRows ? (
         <IncidentRows

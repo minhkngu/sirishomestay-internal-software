@@ -107,11 +107,11 @@ export function JobList({
             <TabsTrigger value="off">Đã tắt</TabsTrigger>
           </TabsList>
         </Tabs>
-        <Button className="ml-auto" onClick={() => setAdding(true)}>
+        <Button data-fab className="ml-auto" onClick={() => setAdding(true)}>
           Thêm việc định kỳ
         </Button>
       </div>
-      <div data-filterbar className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Input
           aria-label="Tìm việc"
           placeholder="Tìm theo tên việc"
@@ -119,27 +119,31 @@ export function JobList({
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
-        <OptionSelect
-          ariaLabel="Toà"
-          className="w-full sm:w-44"
-          value={facilityId}
-          onValueChange={(v) => {
-            setFacilityId(v)
-            setRoomId('')
-          }}
-          options={[{ value: '', label: 'Mọi toà' }, ...facilities.map((f) => ({ value: f.id, label: f.name }))]}
-        />
-        <OptionSelect
-          ariaLabel="Vị trí"
-          className="w-full sm:w-44"
-          value={roomId}
-          onValueChange={setRoomId}
-          disabled={!facilityId}
-          options={[
-            { value: '', label: facilityId ? 'Mọi vị trí' : 'Chọn toà trước' },
-            ...rooms.filter((r) => r.facilityId === facilityId).map((r) => ({ value: r.id, label: `Phòng ${r.code}` })),
-          ]}
-        />
+        <div data-filters className="contents">
+          <OptionSelect
+            ariaLabel="Toà"
+            className="w-full sm:w-44"
+            value={facilityId}
+            onValueChange={(v) => {
+              setFacilityId(v)
+              setRoomId('')
+            }}
+            options={[{ value: '', label: 'Mọi toà' }, ...facilities.map((f) => ({ value: f.id, label: f.name }))]}
+          />
+          <OptionSelect
+            ariaLabel="Vị trí"
+            className="w-full sm:w-44"
+            value={roomId}
+            onValueChange={setRoomId}
+            disabled={!facilityId}
+            options={[
+              { value: '', label: facilityId ? 'Mọi vị trí' : 'Chọn toà trước' },
+              ...rooms
+                .filter((r) => r.facilityId === facilityId)
+                .map((r) => ({ value: r.id, label: `Phòng ${r.code}` })),
+            ]}
+          />
+        </div>
       </div>
 
       <div className="overflow-hidden rounded-2xl border border-border/70 bg-card">

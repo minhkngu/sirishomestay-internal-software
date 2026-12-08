@@ -1,6 +1,6 @@
 'use client'
 import { useState, useTransition } from 'react'
-import { Eye, ImageDown, Send } from 'lucide-react'
+import { EyeIcon as Eye, ImageIcon as ImageDown, PaperPlaneTiltIcon as Send } from '@phosphor-icons/react/ssr'
 import { toast } from 'sonner'
 import { DepartmentHeading } from '@/components/department-heading'
 import { FormDialog } from '@/components/form-dialog'

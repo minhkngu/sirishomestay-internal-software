@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm'
 import { tenants } from '@/db'
 import type { DB } from '@/db/client'
-import type { UsePermission } from '@/domain/access'
+import type { AccessContext, UsePermission } from '@/domain/access'
 import { NotFoundError, ValidationError } from '@/domain/errors'
 import { MAX_DOCUMENT_BYTES, MAX_EXPORT_BYTES, MAX_IMAGE_BYTES } from '../../domain/upload-limits'
 
@@ -15,6 +15,7 @@ export const OWNER_TYPES = [
   'signed_contract',
   'signed_addendum',
   'advance_receipt',
+  'payment_request',
   'template',
   'export',
 ] as const
@@ -40,6 +41,8 @@ export function fileAccessPermission(ownerType: OwnerType, meta?: { docType?: st
       return 'templates'
     case 'advance_receipt':
       return 'hr_payroll'
+    case 'payment_request':
+      return 'payments'
     case 'export':
       return meta?.docType?.startsWith('invoice') || meta?.docType === 'receipt' ? 'invoices' : 'contracts'
   }
@@ -49,7 +52,14 @@ export function fileAccessPermission(ownerType: OwnerType, meta?: { docType?: st
 export type OwnerResolver = (
   db: Pick<DB, 'select'>,
   ownerId: string,
-) => Promise<{ facilityId: string | null; permission?: UsePermission; isReceipt?: boolean; locked?: boolean }>
+) => Promise<{
+  facilityId: string | null
+  permission?: UsePermission
+  isReceipt?: boolean
+  locked?: boolean
+  /** Luật riêng theo bản ghi (người lập, trạng thái…): có thì thay cho kiểm nhóm quyền. */
+  allows?: (ctx: AccessContext, write: boolean) => boolean
+}>
 
 const resolvers: Partial<Record<OwnerType, OwnerResolver>> = {
   tenant_document: async (db, id) => {
@@ -93,7 +103,7 @@ const DOCX = ['application/vnd.openxmlformats-officedocument.wordprocessingml.do
 const PDF = ['application/pdf']
 
 /** Loại tệp không thuộc cơ sở nào: chỉ kiểm nhóm quyền. */
-export const FACILITYLESS_OWNERS: OwnerType[] = ['template', 'advance_receipt']
+export const FACILITYLESS_OWNERS: OwnerType[] = ['template', 'advance_receipt', 'payment_request']
 
 export const IMAGE_OWNERS: OwnerType[] = [
   'tenant_document',
@@ -115,6 +125,7 @@ export const ALLOWED_TYPES: Record<OwnerType, { types: string[]; message: string
   signed_contract: { types: [...PDF, ...IMAGE], message: 'Chỉ nhận PDF hoặc ảnh', maxBytes: MAX_DOCUMENT_BYTES },
   signed_addendum: { types: [...PDF, ...IMAGE], message: 'Chỉ nhận PDF hoặc ảnh', maxBytes: MAX_DOCUMENT_BYTES },
   advance_receipt: { types: IMAGE, message: 'Chỉ nhận ảnh (WebP, JPEG hoặc PNG)', maxBytes: MAX_IMAGE_BYTES },
+  payment_request: { types: [...PDF, ...IMAGE], message: 'Chỉ nhận PDF hoặc ảnh', maxBytes: MAX_DOCUMENT_BYTES },
   template: { types: DOCX, message: 'Chỉ nhận file Word (.docx)', maxBytes: MAX_DOCUMENT_BYTES },
   export: { types: [...DOCX, ...PDF, 'image/png'], message: 'Định dạng xuất không hợp lệ', maxBytes: MAX_EXPORT_BYTES },
 }

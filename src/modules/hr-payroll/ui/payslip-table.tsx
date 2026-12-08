@@ -1,5 +1,5 @@
 'use client'
-import { Moon } from 'lucide-react'
+import { MoonIcon as Moon } from '@phosphor-icons/react/ssr'
 import type { EmployeePayroll } from '../domain/payroll'
 import { buildPayslip, type PayslipMode } from './payslip-model'
 import { signedMoney } from './payroll-row-detail'

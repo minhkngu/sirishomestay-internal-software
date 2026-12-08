@@ -8,6 +8,7 @@ export {
   getDownloadInfo,
   getDownloadUrl,
   listFiles,
+  purgeOwnerFiles,
 } from './server/files/service'
 export {
   registerReminderProvider,
@@ -15,7 +16,7 @@ export {
   type ExtraReminder,
   type ExtraReminderItem,
 } from './server/reminders'
-export { getSettings, type Settings } from './server/settings/service'
+export { getSettings, readAppSetting, writeAppSetting, type Settings } from './server/settings/service'
 export { bankAccountSchema } from './server/settings/schemas'
 export { getStorage, type StorageAdapter } from './server/storage'
 export { RequirePermission } from './server/require-permission'
@@ -33,12 +34,16 @@ export {
   deleteNotificationRule,
   deleteTelegramGroup,
   dispatchTelegramEvent,
+  editTelegramMessage,
+  findTelegramGroup,
   getTelegramBotUsername,
   listActiveScheduledRules,
   listEnabledEventTypes,
   listNotificationRules,
   listTelegramGroups,
   markScheduledRuleResult,
+  migrateTelegramChat,
+  renameTelegramDestinations,
   saveNotificationRule,
   sendTelegramGroupMessage,
   sendTestGroupMessage,

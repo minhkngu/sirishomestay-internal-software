@@ -12,6 +12,9 @@ export { getRoomDetail, listRoomsWithStatus } from './server/contracts/room-view
 export { getHandover, listHandovers } from './server/handovers/service'
 export {
   getIncident,
+  getIncidentPeek,
+  listIncidentPayments,
+  type IncidentPayment,
   incidentsForAsset,
   listAssignees,
   listIncidents,

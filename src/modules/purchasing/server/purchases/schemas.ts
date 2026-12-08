@@ -37,6 +37,9 @@ export const spendSchema = z.object({
   amount: money,
   occurredOn: isoDate,
   note: z.string().trim().default(''),
+  /** Chỉ dùng khi nhân viên ứng tiền trả trước. */
+  advancedByUserId: z.string().uuid().nullable().optional(),
+  advancedByEmployeeId: z.string().uuid().nullable().optional(),
 })
 
 export const patchSpendSchema = spendSchema.omit({ purchaseId: true })

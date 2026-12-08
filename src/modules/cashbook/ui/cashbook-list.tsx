@@ -231,7 +231,7 @@ export function CashbookList({
             aria-label="Tìm kiếm"
             className="h-8 w-full text-[13px] sm:w-64"
           />
-          <div className="flex flex-wrap items-center gap-2">
+          <div data-filters className="flex flex-wrap items-center gap-2">
             {controls}
             <FacilityFilter rooms={rooms} facilities={facilities} align="right" />
             <RoomFilter rooms={rooms} facilities={facilities} align="right" />

@@ -3,18 +3,18 @@
 import Link from 'next/link'
 import { useState } from 'react'
 import {
-  AlertTriangle,
-  ArrowRight,
-  ChevronRight,
-  Clock,
-  CreditCard,
-  FileCheck,
-  FilePlus,
-  FileText,
-  Gauge,
-  Receipt,
-  UserCheck,
-} from 'lucide-react'
+  WarningIcon as AlertTriangle,
+  ArrowRightIcon as ArrowRight,
+  CaretRightIcon as ChevronRight,
+  ClockIcon as Clock,
+  CreditCardIcon as CreditCard,
+  SealCheckIcon as FileCheck,
+  FilePlusIcon as FilePlus,
+  FileTextIcon as FileText,
+  GaugeIcon as Gauge,
+  ReceiptIcon as Receipt,
+  UserCheckIcon as UserCheck,
+} from '@phosphor-icons/react/ssr'
 import { useTelegram } from '@/components/telegram/telegram-provider'
 import { cn } from '@/lib/utils'
 
@@ -46,20 +46,17 @@ const KIND_ICON: Record<string, React.ComponentType<{ className?: string }>> = {
 const SEVERITY_UI = {
   danger: {
     label: 'Khẩn cấp',
-    badge:
-      'border border-rose-200/70 bg-rose-50 text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300',
-    iconBox: 'bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300',
+    badge: 'border border-rose-200/70 bg-rose-50 text-rose-700',
+    iconBox: 'bg-rose-50 text-rose-600',
   },
   warning: {
     label: 'Sắp tới',
-    badge:
-      'border border-amber-200/70 bg-amber-50 text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300',
-    iconBox: 'bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300',
+    badge: 'border border-amber-200/70 bg-amber-50 text-amber-700',
+    iconBox: 'bg-amber-50 text-amber-600',
   },
   info: {
     label: 'Cần làm',
-    badge:
-      'border border-emerald-200/70 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300',
+    badge: 'border border-emerald-200/70 bg-emerald-50 text-emerald-700',
     iconBox: 'bg-primary/10 text-primary',
   },
 } as const
@@ -119,8 +116,8 @@ export function MobileReminders({ groups }: { groups: MobileReminderGroup[] }) {
             className={cn(
               'shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors active:scale-95',
               filter === 'danger'
-                ? 'border-rose-600 bg-rose-600 text-white dark:border-rose-500 dark:bg-rose-500'
-                : 'border-rose-200/80 bg-rose-50/70 text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300',
+                ? 'border-rose-600 bg-rose-600 text-white'
+                : 'border-rose-200/80 bg-rose-50/70 text-rose-700',
             )}
           >
             Khẩn cấp ({dangerCount})

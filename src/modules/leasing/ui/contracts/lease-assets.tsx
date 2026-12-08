@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { ASSET_CONDITION } from '@/domain/asset-labels'
-import { ChevronDown } from 'lucide-react'
+import { CaretDownIcon as ChevronDown } from '@phosphor-icons/react/ssr'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { MoneyInput } from '@/components/ui/money-input'

@@ -1,6 +1,6 @@
 'use client'
 import { useState } from 'react'
-import { ImageDown } from 'lucide-react'
+import { ImageIcon as ImageDown } from '@phosphor-icons/react/ssr'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import type { EmployeePayroll } from '../domain/payroll'

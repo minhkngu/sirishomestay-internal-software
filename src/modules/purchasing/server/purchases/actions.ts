@@ -6,6 +6,7 @@ import { revalidatePath } from 'next/cache'
 import { db } from '@/db/client'
 import { toActionResult } from '@/lib/action-result'
 import { getAccessContext } from '@/modules/platform'
+import { listPurchaseAdvancers } from '@/modules/short-term'
 import {
   allocatePurchaseAssets,
   createPurchase,
@@ -53,6 +54,11 @@ export async function spendOnPurchaseAction(input: unknown) {
     refresh()
     return { id: r.id }
   })
+}
+
+export async function listPurchaseAdvancersAction() {
+  const ctx = await getAccessContext()
+  return toActionResult(() => listPurchaseAdvancers(db, ctx))
 }
 
 export async function recordPurchasePaymentAction(input: unknown) {

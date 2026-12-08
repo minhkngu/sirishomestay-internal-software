@@ -192,7 +192,7 @@ export function DayDialog({
           {outside && <p className="text-destructive">Ngày này ngoài thời gian làm việc.</p>}
           {records === null && cell.leave && <p>Nghỉ</p>}
           {cell.status === 'default' && <p>Đi làm theo lịch</p>}
-          {cell.status === 'missing' && <p className="text-amber-900 dark:text-amber-200">Chưa chấm công</p>}
+          {cell.status === 'missing' && <p className="text-amber-900">Chưa chấm công</p>}
           {cell.continuesUntil && <p className="text-muted-foreground">Ca hôm trước kéo đến {cell.continuesUntil}</p>}
           {isEmpty && cell.status !== 'default' && <p className="text-muted-foreground">Chưa có ca hay công.</p>}
           {error && (

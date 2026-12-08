@@ -2,7 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { Send } from 'lucide-react'
+import { PaperPlaneTiltIcon as Send } from '@phosphor-icons/react/ssr'
 import { toast } from 'sonner'
 import { useTelegram } from '@/components/telegram/telegram-provider'
 import { Button } from '@/components/ui/button'

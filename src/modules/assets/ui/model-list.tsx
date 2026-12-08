@@ -4,7 +4,7 @@ import { CardLabels } from '@/components/table-cards'
 import { toolbarSelect } from '@/components/list/toolbar-style'
 import { useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { Plus, Search } from 'lucide-react'
+import { PlusIcon as Plus, MagnifyingGlassIcon as Search } from '@phosphor-icons/react/ssr'
 import { toast } from 'sonner'
 import { useTableFilter } from '@/components/list/table-filter'
 import { ConfirmDialog } from '@/components/confirm-dialog'
@@ -76,15 +76,20 @@ export function ModelList({ models, categories }: { models: AssetModelItem[]; ca
             className="h-8 pl-9 text-[13px]"
           />
         </div>
-        {controls}
-        <OptionSelect
-          ariaLabel="Lọc loại tài sản"
-          className={toolbarSelect}
-          value={categoryId}
-          onValueChange={setCategoryId}
-          options={[{ value: '', label: 'Mọi loại' }, ...activeCategories.map((c) => ({ value: c.id, label: c.name }))]}
-        />
-        <Button size="sm" className="ml-auto" onClick={() => setAdding(true)}>
+        <div data-filters className="contents">
+          {controls}
+          <OptionSelect
+            ariaLabel="Lọc loại tài sản"
+            className={toolbarSelect}
+            value={categoryId}
+            onValueChange={setCategoryId}
+            options={[
+              { value: '', label: 'Mọi loại' },
+              ...activeCategories.map((c) => ({ value: c.id, label: c.name })),
+            ]}
+          />
+        </div>
+        <Button data-fab size="sm" className="ml-auto" onClick={() => setAdding(true)}>
           <Plus className="size-4" />
           Thêm sản phẩm
         </Button>

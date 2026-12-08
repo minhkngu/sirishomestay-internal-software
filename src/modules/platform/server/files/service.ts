@@ -37,12 +37,15 @@ export type UploadRequest = {
 
 /** Xin URL tải lên (ảnh có thêm URL cho thumbnail). Tệp chưa hiện ở danh sách cho tới khi `confirmUpload`. */
 export async function requestUpload(db: DB, ctx: AccessContext, storage: StorageAdapter, req: UploadRequest) {
-  const { facilityId, permission, locked } = await resolveOwner(db, req.ownerType, req.ownerId)
-  assertCan(
-    ctx,
-    permission ?? fileAccessPermission(req.ownerType, req.meta),
-    FACILITYLESS_OWNERS.includes(req.ownerType) ? undefined : facilityKey(facilityId),
-  )
+  const { facilityId, permission, locked, allows } = await resolveOwner(db, req.ownerType, req.ownerId)
+  if (allows) {
+    if (!allows(ctx, true)) throw new ForbiddenError()
+  } else
+    assertCan(
+      ctx,
+      permission ?? fileAccessPermission(req.ownerType, req.meta),
+      FACILITYLESS_OWNERS.includes(req.ownerType) ? undefined : facilityKey(facilityId),
+    )
   if (locked) throw new ValidationError('Biên bản đã hoàn tất, không sửa được')
   const rule = ALLOWED_TYPES[req.ownerType]
   if (!rule.types.includes(req.contentType)) throw new ValidationError(rule.message)
@@ -94,16 +97,20 @@ async function loadFile(
     (!view && ownerType === 'handover_photo') ||
     ownerType === 'tenant_document' ||
     ownerType === 'short_term_guest_document' ||
+    ownerType === 'payment_request' ||
     (ownerType === 'export' && (!meta?.docType || (!ctx.isAdmin && !Array.isArray(meta.identityTenantIds))))
       ? await resolveOwner(db, ownerType, f.ownerId)
       : null
   const facilityId = resolved ? resolved.facilityId : f.facilityId
   const permission = resolved?.permission ?? fileAccessPermission(ownerType, meta)
-  ;(view && ownerType !== 'tenant_document' ? assertCanView : assertCan)(
-    ctx,
-    permission,
-    FACILITYLESS_OWNERS.includes(ownerType) ? undefined : facilityKey(facilityId),
-  )
+  if (resolved?.allows) {
+    if (!resolved.allows(ctx, !view)) throw new NotFoundError()
+  } else
+    (view && ownerType !== 'tenant_document' ? assertCanView : assertCan)(
+      ctx,
+      permission,
+      FACILITYLESS_OWNERS.includes(ownerType) ? undefined : facilityKey(facilityId),
+    )
   if (!view && resolved?.locked) throw new ValidationError('Biên bản đã hoàn tất, không sửa được')
   if (ownerType === 'export' && !ctx.isAdmin) {
     if (!Array.isArray(meta?.identityTenantIds)) {
@@ -159,12 +166,15 @@ export async function confirmUpload(
 }
 
 export async function listFiles(db: DB, ctx: AccessContext, ownerType: OwnerType, ownerId: string): Promise<FileRow[]> {
-  const { facilityId, permission } = await resolveOwner(db, ownerType, ownerId)
-  ;(ownerType === 'tenant_document' ? assertCan : assertCanView)(
-    ctx,
-    permission ?? fileAccessPermission(ownerType),
-    FACILITYLESS_OWNERS.includes(ownerType) ? undefined : facilityKey(facilityId),
-  )
+  const { facilityId, permission, allows } = await resolveOwner(db, ownerType, ownerId)
+  if (allows) {
+    if (!allows(ctx, false)) throw new NotFoundError()
+  } else
+    (ownerType === 'tenant_document' ? assertCan : assertCanView)(
+      ctx,
+      permission ?? fileAccessPermission(ownerType),
+      FACILITYLESS_OWNERS.includes(ownerType) ? undefined : facilityKey(facilityId),
+    )
   return db
     .select()
     .from(files)
@@ -221,6 +231,29 @@ export async function deleteFile(db: DB, ctx: AccessContext, storage: StorageAda
     return marked ?? row
   })
   await finishFileDeletion(db, ctx, storage, pending)
+}
+
+/** Xoá mọi tệp của một bản ghi vừa bị xoá. Nơi gọi đã kiểm quyền xoá bản ghi đó. */
+export async function purgeOwnerFiles(
+  db: DB,
+  ctx: AccessContext,
+  storage: StorageAdapter,
+  ownerType: OwnerType,
+  ownerId: string,
+): Promise<void> {
+  const pending = await db
+    .update(files)
+    .set({ deletionRequestedAt: new Date(), updatedAt: new Date() })
+    .where(and(eq(files.ownerType, ownerType), eq(files.ownerId, ownerId)))
+    .returning()
+  for (const file of pending) {
+    try {
+      await finishFileDeletion(db, ctx, storage, file)
+    } catch (error) {
+      // Tệp đã đánh dấu chờ xoá: lệnh dọn tệp sẽ chạy lại.
+      console.error('purgeOwnerFiles failed:', file.id, error)
+    }
+  }
 }
 
 /** Dành cho lệnh vận hành: chạy lại từng lô, không đụng các tệp chờ của hợp đồng. */

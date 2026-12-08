@@ -1,7 +1,7 @@
 'use client'
 
 import { Fragment, useCallback, useEffect, useRef, useState, useTransition, type ReactNode } from 'react'
-import { AtSign, Link2, Send } from 'lucide-react'
+import { AtIcon as AtSign, LinkSimpleIcon as Link2, PaperPlaneTiltIcon as Send } from '@phosphor-icons/react/ssr'
 import { toast } from 'sonner'
 import { RowDeleteButton, RowEditButton, RowRemoveButton } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'

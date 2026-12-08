@@ -3,7 +3,12 @@
 import Link from 'next/link'
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { Check, ChevronDown, Plus, Search } from 'lucide-react'
+import {
+  CheckIcon as Check,
+  CaretDownIcon as ChevronDown,
+  PlusIcon as Plus,
+  MagnifyingGlassIcon as Search,
+} from '@phosphor-icons/react/ssr'
 import { toast } from 'sonner'
 import { DateField } from '@/components/date-field'
 import { RowRemoveButton } from '@/components/row-actions'

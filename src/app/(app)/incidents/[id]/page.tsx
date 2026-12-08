@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeftIcon as ArrowLeft } from '@phosphor-icons/react/ssr'
 import { roomOrAreaLabel } from '@/domain/location-areas'
 import { can } from '@/domain/access'
 import { db } from '@/db/client'
@@ -9,8 +9,8 @@ import { formatVND } from '@/domain/money'
 import { AttachmentPhotos, FileUpload } from '@/modules/platform/ui'
 import { orNotFound } from '@/lib/or-not-found'
 import { listFiles, getAccessContext } from '@/modules/platform'
-import { getIncident, listIncidents, listIncidentLinks } from '@/modules/leasing'
-import { IncidentLinks, IncidentThread } from '@/modules/leasing/ui'
+import { getIncident, listIncidentPayments, listIncidents, listIncidentLinks } from '@/modules/leasing'
+import { IncidentLinks, IncidentThread, paymentsText } from '@/modules/leasing/ui'
 import { formatDateVN } from '@/domain/dates'
 import { listFacilities, roomCodesByIds } from '@/modules/facilities'
 import { userNamesByIds } from '@/modules/users'
@@ -33,10 +33,11 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
   const inc = await orNotFound(getIncident(db, ctx, id))
   const photos = await listFiles(db, ctx, 'incident_photo', id)
   const roomCode = inc.roomId ? (await roomCodesByIds(db, ctx, [inc.roomId])).get(inc.roomId) : undefined
-  const [facilities, all, links] = await Promise.all([
+  const [facilities, all, links, payments] = await Promise.all([
     listFacilities(db, ctx),
     listIncidents(db, ctx, {}),
     listIncidentLinks(db, ctx, id),
+    listIncidentPayments(db, ctx, id),
   ])
   const roomCodes = await roomCodesByIds(
     db,
@@ -128,6 +129,14 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
             {inc.cost != null ? formatVND(inc.cost) : '—'}
           </dd>
         </div>
+        {payments.length > 0 && (
+          <div className="sm:col-span-2">
+            <dt className="text-xs font-medium text-muted-foreground">Đã trả</dt>
+            <dd className="mt-0.5 whitespace-pre-line font-medium tabular-nums text-foreground">
+              {paymentsText(payments)}
+            </dd>
+          </div>
+        )}
         <div className="sm:col-span-2">
           <dt className="text-xs font-medium text-muted-foreground">Mô tả</dt>
           <dd className="mt-0.5 whitespace-pre-wrap text-foreground">{inc.description || '—'}</dd>

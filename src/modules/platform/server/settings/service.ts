@@ -1,3 +1,4 @@
+import { eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { appSettings } from '@/db'
 import type { DB } from '@/db/client'
@@ -79,5 +80,20 @@ export async function updateSettings(db: DB, ctx: AccessContext, partial: Partia
     const after = await getSettings(tx)
     await recordAudit(tx, ctx, { action: 'update', entity: 'settings', summary: 'Sửa cài đặt chung', before, after })
     return after
+  })
+}
+
+/** Cài đặt riêng của module khác: module đó tự kiểm dữ liệu, ở đây chỉ đọc ghi theo khoá. */
+export async function readAppSetting(db: Pick<DB, 'select'>, key: string): Promise<unknown> {
+  const [row] = await db.select().from(appSettings).where(eq(appSettings.key, key))
+  return row?.value
+}
+
+export async function writeAppSetting(db: DB, ctx: AccessContext, key: string, value: unknown, summary: string) {
+  assertCan(ctx, 'settings')
+  await db.transaction(async (tx) => {
+    const before = await readAppSetting(tx, key)
+    await tx.insert(appSettings).values({ key, value }).onConflictDoUpdate({ target: appSettings.key, set: { value } })
+    await recordAudit(tx, ctx, { action: 'update', entity: 'settings', summary, before, after: value })
   })
 }

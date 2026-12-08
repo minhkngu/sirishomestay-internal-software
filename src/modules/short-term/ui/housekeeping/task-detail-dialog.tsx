@@ -3,7 +3,7 @@
 import { DetailDeleteButton } from '@/components/row-actions'
 import { useState } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, ExternalLink } from 'lucide-react'
+import { WarningIcon as AlertTriangle, ArrowSquareOutIcon as ExternalLink } from '@phosphor-icons/react/ssr'
 import { FormDialog } from '@/components/form-dialog'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'

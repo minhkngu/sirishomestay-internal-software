@@ -4,7 +4,7 @@ import { RowDeleteButton, RowEditButton, RowMoreMenu } from '@/components/row-ac
 import { useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
-import { Archive, Building2, Copy } from 'lucide-react'
+import { ArchiveIcon as Archive, BuildingsIcon as Building2, CopyIcon as Copy } from '@phosphor-icons/react/ssr'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { FormDialog } from '@/components/form-dialog'
 import { OptionSelect } from '@/components/option-select'

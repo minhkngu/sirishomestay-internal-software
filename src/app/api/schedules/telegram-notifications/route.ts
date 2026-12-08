@@ -46,7 +46,7 @@ export const POST = handleSchedule(async () => {
         await markScheduledRuleResult(db, rule.id, true)
         continue
       }
-      const res = await sendTelegramGroupMessage(row.chatId, digest.text, { messageThreadId: row.threadId })
+      const res = await sendTelegramGroupMessage(db, row.chatId, digest.text, { messageThreadId: row.threadId })
       await markScheduledRuleResult(db, rule.id, res.ok, res.ok ? undefined : res.error)
     } catch (e) {
       await markScheduledRuleResult(db, rule.id, false, e instanceof Error ? e.message : 'Lỗi tổng hợp')

@@ -1,4 +1,4 @@
-import { MapPin } from 'lucide-react'
+import { MapPinIcon as MapPin } from '@phosphor-icons/react/ssr'
 import { roomOrAreaLabel } from '@/domain/location-areas'
 import { facilityColor } from '@/lib/facility-color'
 import { cn } from '@/lib/utils'

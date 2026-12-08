@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useTransition, type ReactNode } from 'react'
-import { FileDown } from 'lucide-react'
+import { FileArrowDownIcon as FileDown } from '@phosphor-icons/react/ssr'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { openAppFile } from '@/lib/open-file'

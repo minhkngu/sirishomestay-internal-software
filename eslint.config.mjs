@@ -27,6 +27,7 @@ export const MODULE_TIERS = Object.freeze({
   dashboard: 5,
   cashbook: 5,
   purchasing: 5,
+  payments: 6,
 })
 
 const moduleNames = Object.keys(MODULE_TIERS)

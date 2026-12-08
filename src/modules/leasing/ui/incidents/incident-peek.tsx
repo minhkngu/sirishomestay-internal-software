@@ -9,6 +9,8 @@ import { INCIDENT_PRIORITY_LABELS, INCIDENT_STATUS_LABELS } from '@/domain/incid
 import type { IncidentStatus } from '@/domain/statuses'
 import { formatVND } from '@/domain/money'
 import { getIncidentPeekAction } from '../../server/incidents/actions'
+import type { IncidentPayment } from '../../server/incidents/service'
+import { paymentsText } from './incident-payments'
 
 type Peek = {
   id: string
@@ -24,10 +26,29 @@ type Peek = {
   assetLabel: string | null
   assigneeName: string | null
   photos: { id: string; name: string }[]
+  links: { id: string; title: string }[]
+  contacts: { name: string; phone: string }[]
+  payments: IncidentPayment[]
 }
 
-/** Tiêu đề sự cố cũ; bấm vào hiện ô nhỏ bên cạnh với đủ thông tin để tham khảo, không rời trang đang làm. */
-export function IncidentPeek({ id, title, className }: { id: string; title: string; className?: string }) {
+/** Tiêu đề sự cố; bấm vào hiện ô nhỏ bên cạnh với đủ thông tin để tham khảo, không rời trang đang làm. */
+export function IncidentPeek({
+  id,
+  title,
+  className,
+  openOnHover,
+  side = 'right',
+  newTab,
+}: {
+  id: string
+  title: string
+  className?: string
+  /** Rê chuột là hiện, không cần bấm. */
+  openOnHover?: boolean
+  side?: 'right' | 'bottom'
+  /** Mở trang chi tiết ở tab mới, khi đang nhập dở một form. */
+  newTab?: boolean
+}) {
   const [data, setData] = useState<Peek | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -46,18 +67,34 @@ export function IncidentPeek({ id, title, className }: { id: string; title: stri
         ['Toà', data.facilityName ?? '—'],
         ['Vị trí', roomOrAreaLabel(data.roomCode, data.locationArea)],
         ['Tài sản', data.assetLabel ?? '—'],
-        ['Người xử lý', data.assigneeName ?? 'Chưa giao'],
+        [
+          'Người xử lý',
+          [data.assigneeName, ...data.contacts.map((c) => (c.phone ? `${c.name} (${c.phone})` : c.name))]
+            .filter(Boolean)
+            .join(', ') || 'Chưa giao',
+        ],
         ['Báo ngày', formatDateVN(data.createdAt.slice(0, 10))],
         ['Chi phí', data.cost != null ? `${formatVND(data.cost)} đ` : '—'],
+        ...(data.payments.length ? [['Đã trả', paymentsText(data.payments)] as [string, string]] : []),
+        ...(data.links.length ? [['Sự cố cũ', data.links.map((l) => l.title).join(', ')] as [string, string]] : []),
       ]
     : []
 
   return (
     <Popover onOpenChange={(open) => open && void load()}>
-      <PopoverTrigger render={<button type="button" className={className ?? 'text-left text-sm underline'} />}>
+      <PopoverTrigger
+        openOnHover={openOnHover}
+        delay={150}
+        render={<button type="button" className={className ?? 'text-left text-sm underline'} />}
+      >
         {title}
       </PopoverTrigger>
-      <PopoverContent side="right" align="start" sideOffset={10} className="w-80 gap-3 p-3.5">
+      <PopoverContent
+        side={side}
+        align="start"
+        sideOffset={10}
+        className="max-h-(--available-height) w-80 gap-3 overflow-y-auto p-3.5"
+      >
         {!data && !error && <p className="text-sm text-muted-foreground">Đang tải…</p>}
         {error && <p className="text-sm text-destructive">{error}</p>}
         {data && (
@@ -67,7 +104,7 @@ export function IncidentPeek({ id, title, className }: { id: string; title: stri
               {rows.map(([k, v]) => (
                 <div key={k} className="contents">
                   <dt className="text-muted-foreground">{k}</dt>
-                  <dd className="break-words font-medium">{v}</dd>
+                  <dd className="break-words font-medium whitespace-pre-line">{v}</dd>
                 </div>
               ))}
             </dl>
@@ -87,7 +124,11 @@ export function IncidentPeek({ id, title, className }: { id: string; title: stri
                 ))}
               </p>
             )}
-            <Link href={`/incidents/${data.id}`} className="text-[13px] font-medium text-primary underline">
+            <Link
+              href={`/incidents/${data.id}`}
+              target={newTab ? '_blank' : undefined}
+              className="text-[13px] font-medium text-primary underline"
+            >
               Mở trang chi tiết
             </Link>
           </>

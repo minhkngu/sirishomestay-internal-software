@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { ArrowUpRight, Receipt } from 'lucide-react'
+import { ArrowUpRightIcon as ArrowUpRight, ReceiptIcon as Receipt } from '@phosphor-icons/react/ssr'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { formatDateVN } from '@/domain/dates'
 import { formatVND } from '@/domain/money'

@@ -3,7 +3,7 @@
 import {} from '@/components/list/toolbar-style'
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { PackagePlus, Search } from 'lucide-react'
+import { PackageIcon as PackagePlus, MagnifyingGlassIcon as Search } from '@phosphor-icons/react/ssr'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useTableFilter } from '@/components/list/table-filter'

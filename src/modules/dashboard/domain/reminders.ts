@@ -29,6 +29,8 @@ export type ReminderKind =
 export type ReminderItem = {
   label: string
   sub: string
+  /** Bản rút gọn của `sub` để hiện trên màn hình; lọc vẫn theo `sub`. */
+  brief?: string
   href: string
   severity: Severity
   facilityId?: string
@@ -286,18 +288,24 @@ export function buildReminders(s: Snapshot, ctx: AccessContext, today: string, s
     (s.maintenance ?? [])
       .filter((m) => ok('maintenance', m.facilityId))
       .sort((a, b) => a.nextDueOn.localeCompare(b.nextDueOn))
-      .map((m) => ({
-        label: m.name,
-        sub: `${m.roomCode ? `Phòng ${m.roomCode} · ` : 'Cả toà '}${facilityName(m.facilityId)} · ${
+      .map((m) => {
+        const place = facilityName(m.facilityId)
+        const due =
           m.status === 'overdue'
             ? `quá hạn ${-daysBetween(today, m.nextDueOn)} ngày`
             : `hạn ${formatDateVN(m.nextDueOn)}`
-        }`,
-        href: `/maintenance?open=${m.jobId}`,
-        severity: m.status === 'overdue' ? ('danger' as const) : ('warning' as const),
-        facilityId: m.facilityId,
-        roomId: m.roomId ?? null,
-      })),
+        const rooms = m.roomCode?.split(', ').length ?? 0
+        return {
+          label: m.name,
+          sub: `${m.roomCode ? `Phòng ${m.roomCode} · ` : 'Cả toà '}${place} · ${due}`,
+          // Danh sách phòng dài đẩy mất hạn: trên màn Nhắc việc chỉ ghi số phòng.
+          brief: rooms > 3 ? `${rooms} phòng · ${place} · ${due}` : undefined,
+          href: `/maintenance?open=${m.jobId}`,
+          severity: m.status === 'overdue' ? ('danger' as const) : ('warning' as const),
+          facilityId: m.facilityId,
+          roomId: m.roomId ?? null,
+        }
+      }),
   )
   if (can(ctx, 'short_term_cash')) {
     add(

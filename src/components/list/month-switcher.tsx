@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { CaretLeftIcon as ChevronLeft, CaretRightIcon as ChevronRight } from '@phosphor-icons/react/ssr'
 import { buttonVariants } from '@/components/ui/button'
 import { addMonths, todayVN } from '@/domain/dates'
 

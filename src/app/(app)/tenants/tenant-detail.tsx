@@ -1,6 +1,11 @@
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowLeft, ArrowRight, FileText, Home } from 'lucide-react'
+import {
+  ArrowLeftIcon as ArrowLeft,
+  ArrowRightIcon as ArrowRight,
+  FileTextIcon as FileText,
+  HouseIcon as Home,
+} from '@phosphor-icons/react/ssr'
 import { PopupLink } from '@/components/popup-link'
 import { db } from '@/db/client'
 import { canDelete, facilityKey, ForbiddenError } from '@/domain/access'

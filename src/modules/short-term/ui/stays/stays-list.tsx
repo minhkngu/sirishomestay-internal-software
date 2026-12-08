@@ -83,10 +83,12 @@ export function StaysList({
           placeholder="Tìm theo tên khách, SĐT, liên hệ, ghi chú..."
           className="h-9 w-full text-[13px] sm:w-80"
         />
-        {controls}
-        {facilities.length > 0 && <FacilityFilter rooms={rooms} facilities={facilities} />}
-        {rooms.length > 0 && <RoomFilter rooms={rooms} facilities={facilities} />}
-        <span className="ml-auto text-sm text-muted-foreground tabular-nums">{filtered.length} hồ sơ</span>
+        <div data-filters className="contents">
+          {controls}
+          {facilities.length > 0 && <FacilityFilter rooms={rooms} facilities={facilities} />}
+          {rooms.length > 0 && <RoomFilter rooms={rooms} facilities={facilities} />}
+          <span className="ml-auto text-sm text-muted-foreground tabular-nums">{filtered.length} hồ sơ</span>
+        </div>
       </div>
 
       {paged.length === 0 ? (

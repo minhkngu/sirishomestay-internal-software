@@ -3,6 +3,9 @@ export const USE_PERMISSIONS = [
   'hr_schedule',
   'hr_attendance',
   'hr_payroll',
+  'payments',
+  'payments_approve',
+  'payments_pay',
   'tenants',
   'contracts',
   'meters',
@@ -43,6 +46,7 @@ export const VIEW_PERMISSIONS = [
   'hr_schedule_view',
   'hr_attendance_view',
   'hr_payroll_view',
+  'payments_view',
   'tenants_view',
   'contracts_view',
   'meters_view',
@@ -80,6 +84,7 @@ export const VIEW_PERMISSION_OF: Partial<Record<UsePermission, ViewPermission>> 
   hr_schedule: 'hr_schedule_view',
   hr_attendance: 'hr_attendance_view',
   hr_payroll: 'hr_payroll_view',
+  payments: 'payments_view',
   tenants: 'tenants_view',
   contracts: 'contracts_view',
   meters: 'meters_view',
@@ -97,7 +102,7 @@ export const VIEW_PERMISSION_OF: Partial<Record<UsePermission, ViewPermission>> 
   settings: 'settings_view',
 }
 export const PERMISSION_GROUPS: {
-  section: 'long_term' | 'assets_incidents' | 'short_term' | 'hr' | 'system'
+  section: 'long_term' | 'assets_incidents' | 'short_term' | 'hr' | 'finance' | 'system'
   label: string
   items: UsePermission[]
 }[] = [
@@ -113,6 +118,7 @@ export const PERMISSION_GROUPS: {
   },
   { section: 'short_term', label: 'Khách ngắn hạn', items: ['short_term_guests', 'housekeeping', 'short_term_cash'] },
   { section: 'hr', label: 'Nhân sự', items: ['hr', 'hr_schedule', 'hr_attendance', 'hr_payroll'] },
+  { section: 'finance', label: 'Tài chính, kế toán', items: ['payments', 'payments_approve', 'payments_pay'] },
   { section: 'system', label: 'Hệ thống', items: ['users', 'templates', 'import', 'settings', 'audit'] },
 ]
 export const PERMISSION_LABELS: Record<Permission, string> = {
@@ -120,6 +126,10 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   hr_schedule: 'Lịch làm việc',
   hr_attendance: 'Chấm công',
   hr_payroll: 'Bảng lương',
+  payments: 'Yêu cầu thanh toán',
+  payments_view: 'Xem yêu cầu thanh toán',
+  payments_approve: 'Duyệt chi',
+  payments_pay: 'Chi tiền',
   hr_schedule_view: 'Xem lịch làm việc',
   hr_attendance_view: 'Xem chấm công',
   hr_payroll_view: 'Xem bảng lương',

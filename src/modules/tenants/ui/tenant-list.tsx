@@ -80,14 +80,15 @@ export function TenantList({
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2">
-        {controls}
-        <FacilityFilter rooms={rooms} facilities={facilities} />
-        <RoomFilter rooms={rooms} facilities={facilities} />
-        <div className="min-w-64 flex-1">
-          <TenantSearch />
-        </div>
-      </div>
+      <TenantSearch
+        leading={
+          <>
+            {controls}
+            <FacilityFilter rooms={rooms} facilities={facilities} />
+            <RoomFilter rooms={rooms} facilities={facilities} />
+          </>
+        }
+      />
       <TenantTable
         tenants={pageRows}
         facilityNames={names}

@@ -13,7 +13,12 @@ import { ASSET_GROUP_LABELS } from '@/domain/asset-labels'
 import { formatDateVN } from '@/domain/dates'
 import { formatVND } from '@/domain/money'
 import { ContactChip } from '@/modules/contacts/ui'
-import { deletePurchaseAction, getPurchaseDetailAction, revertPurchaseReceiveAction } from '../server/purchases/actions'
+import {
+  deletePurchaseAction,
+  deletePurchaseSpendAction,
+  getPurchaseDetailAction,
+  revertPurchaseReceiveAction,
+} from '../server/purchases/actions'
 import type { PurchaseDetailData } from '../server/purchases/service'
 import { AllocateDialog } from './allocate-dialog'
 import {
@@ -57,6 +62,7 @@ export function PurchaseDetailDialog({
   const [deletingItem, setDeletingItem] = useState(false)
   const [editingItem, setEditingItem] = useState(false)
   const [reverting, setReverting] = useState(false)
+  const [removingSpend, setRemovingSpend] = useState<string | null>(null)
   const [pending, start] = useTransition()
 
   const [tick, setTick] = useState(0)
@@ -114,6 +120,9 @@ export function PurchaseDetailDialog({
     ['Đơn giá', `${formatVND(unitPrice)} đ`],
     ['Tổng chi phí', `${formatVND(item.expectedPrice)} đ`, true],
   ]
+  if (s.spent > 0)
+    rows.push(['Đã trả', `${formatVND(s.spent)} đ`], ['Còn phải trả', `${formatVND(s.remaining)} đ`, true])
+  const payments = events.filter((e) => e.type === 'deposit' || e.type === 'payment')
 
   return (
     <>
@@ -278,6 +287,19 @@ export function PurchaseDetailDialog({
                 </div>
               )}
 
+              {payments.length > 0 && (
+                <div className="space-y-3">
+                  <p className="text-[13px] font-medium">Khoản đã trả</p>
+                  <PurchaseTimeline
+                    events={payments}
+                    canEdit={false}
+                    canDelete={canDelete}
+                    onEdit={() => {}}
+                    onDelete={(e) => setRemovingSpend(e.cashTransactionId)}
+                  />
+                </div>
+              )}
+
               <div className="space-y-3">
                 <p className="text-[13px] font-medium">Lịch sử lô hàng</p>
                 <PurchaseTimeline
@@ -369,6 +391,24 @@ export function PurchaseDetailDialog({
         }}
       />
 
+      <ConfirmDialog
+        open={!!removingSpend}
+        onOpenChange={(o) => !o && setRemovingSpend(null)}
+        title="Xoá khoản đã trả này?"
+        description="Số còn phải trả của lô tăng lại. Dòng tương ứng ở Quỹ tiền mặt cũng bị xoá."
+        confirmLabel="Xoá"
+        destructive
+        onConfirm={() => {
+          const txId = removingSpend
+          if (pending || !txId) return
+          start(async () => {
+            const r = await deletePurchaseSpendAction(txId)
+            if (!r.ok) return void toast.error(r.error)
+            toast.success('Đã xoá khoản chi')
+            done()
+          })
+        }}
+      />
       <ConfirmDialog
         open={deletingItem}
         onOpenChange={setDeletingItem}

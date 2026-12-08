@@ -11,6 +11,7 @@ import {
   type TelegramNotificationEventType,
   type TelegramRealtimeEventType,
 } from '@/lib/telegram/notifications'
+import { splitDestinationTitle, topicTitle } from '@/lib/telegram/destination'
 import { recordAudit } from './audit'
 
 export type TelegramGroupRow = typeof telegramGroups.$inferSelect
@@ -37,11 +38,13 @@ function currentBotScope(): string {
   return (getBotConfig()?.botUsername || 'sirispms_bot').toLowerCase()
 }
 
-export async function sendTelegramGroupMessage(
+type SendOptions = { messageThreadId?: number | null; replyMarkup?: unknown; protectContent?: boolean }
+
+async function callSendMessage(
   chatId: string,
   text: string,
-  opts?: { messageThreadId?: number | null; replyMarkup?: unknown; protectContent?: boolean },
-): Promise<{ ok: true } | { ok: false; error: string }> {
+  opts?: SendOptions,
+): Promise<{ ok: true; chatId: string; messageId?: number } | { ok: false; error: string; migrateToChatId?: string }> {
   const cfg = getBotConfig()
   if (!cfg) return { ok: false, error: 'Chưa cấu hình TELEGRAM_BOT_TOKEN' }
   try {
@@ -57,13 +60,105 @@ export async function sendTelegramGroupMessage(
         ...(opts?.replyMarkup ? { reply_markup: opts.replyMarkup } : {}),
       }),
     })
-    const data = (await res.json().catch(() => ({}))) as { ok?: boolean; description?: string }
-    if (!res.ok || !data.ok) {
-      return { ok: false, error: data.description || `HTTP ${res.status}` }
+    const data = (await res.json().catch(() => ({}))) as {
+      ok?: boolean
+      description?: string
+      parameters?: { migrate_to_chat_id?: number }
+      result?: { message_id?: number }
     }
-    return { ok: true }
+    if (!res.ok || !data.ok) {
+      const migrated = data.parameters?.migrate_to_chat_id
+      return {
+        ok: false,
+        error: data.description || `HTTP ${res.status}`,
+        ...(migrated ? { migrateToChatId: String(migrated) } : {}),
+      }
+    }
+    return { ok: true, chatId, messageId: data.result?.message_id }
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : 'Lỗi kết nối Telegram' }
+  }
+}
+
+/**
+ * Nhóm thường được nâng cấp thành siêu nhóm thì đổi Chat ID, ID cũ không gửi được nữa.
+ * Nếu siêu nhóm đã được kết nối sẵn: chuyển quy tắc sang đó và bỏ dòng cũ; chưa thì đổi ID của dòng cũ.
+ */
+export async function migrateTelegramChat(db: DB, oldChatId: string, newChatId: string): Promise<void> {
+  const botScope = currentBotScope()
+  await db.transaction(async (tx) => {
+    const rows = await tx
+      .select()
+      .from(telegramGroups)
+      .where(
+        and(
+          eq(telegramGroups.botUsername, botScope),
+          or(eq(telegramGroups.chatId, oldChatId), eq(telegramGroups.chatId, newChatId)),
+        ),
+      )
+    for (const old of rows.filter((row) => row.chatId === oldChatId)) {
+      const target = rows.find((row) => row.chatId === newChatId && row.messageThreadId === old.messageThreadId)
+      if (target) {
+        await tx
+          .update(telegramNotificationRules)
+          .set({ groupId: target.id, lastError: null, updatedAt: new Date() })
+          .where(eq(telegramNotificationRules.groupId, old.id))
+        await tx.delete(telegramGroups).where(eq(telegramGroups.id, old.id))
+      } else {
+        await tx
+          .update(telegramGroups)
+          .set({ chatId: newChatId, chatType: 'supergroup', updatedAt: new Date() })
+          .where(eq(telegramGroups.id, old.id))
+      }
+    }
+  })
+}
+
+/** Gửi tin vào nhóm; nhóm vừa được nâng cấp thì cập nhật Chat ID đã lưu rồi gửi lại một lần. */
+export async function sendTelegramGroupMessage(
+  db: DB,
+  chatId: string,
+  text: string,
+  opts?: SendOptions,
+): Promise<{ ok: true; chatId: string; messageId?: number } | { ok: false; error: string }> {
+  const first = await callSendMessage(chatId, text, opts)
+  if (first.ok || !first.migrateToChatId) return first
+  await migrateTelegramChat(db, chatId, first.migrateToChatId)
+  return callSendMessage(first.migrateToChatId, text, opts)
+}
+
+/** Sửa nội dung tin đã gửi và bỏ nút bấm. Lỗi (tin quá cũ, đã xoá) chỉ ghi log. */
+export async function editTelegramMessage(chatId: string, messageId: number, text: string): Promise<void> {
+  const cfg = getBotConfig()
+  if (!cfg) return
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${cfg.botToken}/editMessageText`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ chat_id: chatId, message_id: messageId, text, parse_mode: 'HTML' }),
+    })
+    if (!res.ok) console.error('editTelegramMessage failed:', res.status, await res.text())
+  } catch (e) {
+    console.error('editTelegramMessage failed:', e)
+  }
+}
+
+/** Telegram báo đổi tên nhóm hoặc topic: cập nhật tên đã lưu của các nơi nhận trong nhóm đó. */
+export async function renameTelegramDestinations(
+  db: DB,
+  chatId: string,
+  change: { chatName?: string; topic?: { threadId: number; name: string } },
+): Promise<void> {
+  const rows = await db
+    .select()
+    .from(telegramGroups)
+    .where(and(eq(telegramGroups.botUsername, currentBotScope()), eq(telegramGroups.chatId, chatId)))
+  for (const row of rows) {
+    const { chat, topic } = splitDestinationTitle(row)
+    const topicName = change.topic?.threadId === row.messageThreadId ? change.topic.name : topic
+    const title = topicTitle(change.chatName ?? chat, topicName)
+    if (title === row.title) continue
+    await db.update(telegramGroups).set({ title, updatedAt: new Date() }).where(eq(telegramGroups.id, row.id))
   }
 }
 
@@ -97,7 +192,13 @@ export async function upsertTelegramGroupFromWebhook(
   if (existing[0]) {
     const [updated] = await db
       .update(telegramGroups)
-      .set({ title: input.title, chatType: input.chatType, isActive: true, updatedAt: now })
+      .set({
+        // Tên topic lấy lúc /connect là tên khi mới tạo; đã lưu tên rồi thì giữ.
+        title: input.messageThreadId && splitDestinationTitle(existing[0]).topic ? existing[0].title : input.title,
+        chatType: input.chatType,
+        isActive: true,
+        updatedAt: now,
+      })
       .where(eq(telegramGroups.id, existing[0].id))
       .returning()
     return updated
@@ -219,6 +320,7 @@ export async function sendTestGroupMessage(db: DB, ctx: AccessContext, groupId: 
     .where(and(eq(telegramGroups.id, groupId), eq(telegramGroups.botUsername, currentBotScope())))
   if (!group) throw new ValidationError('Không tìm thấy nhóm')
   const res = await sendTelegramGroupMessage(
+    db,
     group.chatId,
     `✅ <b>Kết nối Siris thành công</b>\nNhóm: ${group.title}\nNgười thử: ${ctx.fullName || ctx.email}`,
     { messageThreadId: group.messageThreadId },
@@ -351,6 +453,21 @@ export async function deleteNotificationRule(db: DB, ctx: AccessContext, id: str
   if (!removed) throw new ValidationError('Không tìm thấy quy tắc')
 }
 
+/** Nơi nhận đang bật của bot hiện tại, để module khác gửi thẳng vào đó. */
+export async function findTelegramGroup(db: Pick<DB, 'select'>, id: string): Promise<TelegramGroupRow | null> {
+  const [row] = await db
+    .select()
+    .from(telegramGroups)
+    .where(
+      and(
+        eq(telegramGroups.id, id),
+        eq(telegramGroups.isActive, true),
+        eq(telegramGroups.botUsername, currentBotScope()),
+      ),
+    )
+  return row ?? null
+}
+
 export async function dispatchTelegramEvent(
   db: DB,
   payload: {
@@ -361,10 +478,11 @@ export async function dispatchTelegramEvent(
     replyMarkup?: unknown
     protectContent?: boolean
   },
-): Promise<{ matched: number; sent: number; errors: string[] }> {
+): Promise<{ matched: number; sent: number; errors: string[]; messages: { chatId: string; messageId: number }[] }> {
   let matched = 0
   let sent = 0
   const errors: string[] = []
+  const messages: { chatId: string; messageId: number }[] = []
   try {
     const rows = await db
       .select({
@@ -391,13 +509,15 @@ export async function dispatchTelegramEvent(
         row.rule.messageTemplate?.trim() && payload.variables
           ? renderTelegramTemplate(row.rule.messageTemplate, payload.variables)
           : payload.text
-      const res = await sendTelegramGroupMessage(row.chatId, finalText, {
+      const res = await sendTelegramGroupMessage(db, row.chatId, finalText, {
         messageThreadId: row.threadId,
         replyMarkup: payload.replyMarkup,
         protectContent: payload.protectContent ?? true,
       })
-      if (res.ok) sent += 1
-      else errors.push(res.error)
+      if (res.ok) {
+        sent += 1
+        if (res.messageId) messages.push({ chatId: res.chatId, messageId: res.messageId })
+      } else errors.push(res.error)
       await db
         .update(telegramNotificationRules)
         .set({
@@ -411,7 +531,7 @@ export async function dispatchTelegramEvent(
     console.error('dispatchTelegramEvent failed:', e)
     errors.push(e instanceof Error ? e.message : 'Lỗi gửi thông báo Telegram')
   }
-  return { matched, sent, errors }
+  return { matched, sent, errors, messages }
 }
 
 export async function listEnabledEventTypes(db: Pick<DB, 'select'>): Promise<string[]> {

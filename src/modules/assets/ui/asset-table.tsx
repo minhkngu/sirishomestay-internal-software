@@ -4,7 +4,7 @@ import { toolbarSelect } from '@/components/list/toolbar-style'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useMemo, useState } from 'react'
-import { PackagePlus, Search } from 'lucide-react'
+import { PackageIcon as PackagePlus, MagnifyingGlassIcon as Search } from '@phosphor-icons/react/ssr'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useTableFilter } from '@/components/list/table-filter'
@@ -259,49 +259,51 @@ export function AssetTable({
             className="h-8 pl-9 text-[13px]"
           />
         </div>
-        {controls}
-        <LocationFilters
-          facilities={facilities}
-          facilityId={facilityId}
-          location={location}
-          onFacilityChange={onFacilityChange}
-          onLocationChange={onLocationChange}
-        />
-        <Select
-          value={group || 'all'}
-          onValueChange={(value) => setGroup(value && value !== 'all' ? (value as AssetGroup) : '')}
-          items={[
-            { value: 'all', label: 'Kiểu quản lý' },
-            { value: 'asset', label: ASSET_GROUP_LABELS.asset },
-            { value: 'stock', label: ASSET_GROUP_LABELS.stock },
-          ]}
-        >
-          <SelectTrigger aria-label="Lọc kiểu quản lý" className={toolbarSelect}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent align="start">
-            <SelectItem value="all">Kiểu quản lý</SelectItem>
-            <SelectItem value="asset">{ASSET_GROUP_LABELS.asset}</SelectItem>
-            <SelectItem value="stock">{ASSET_GROUP_LABELS.stock}</SelectItem>
-          </SelectContent>
-        </Select>
-        <Select
-          value={state || 'all'}
-          onValueChange={(value) => setState(value && value !== 'all' ? value : '')}
-          items={[{ value: 'all', label: 'Tình trạng' }, ...ASSET_STATE_OPTIONS.map((s) => ({ value: s, label: s }))]}
-        >
-          <SelectTrigger aria-label="Lọc tình trạng" className={toolbarSelect}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent align="start">
-            <SelectItem value="all">Tình trạng</SelectItem>
-            {ASSET_STATE_OPTIONS.map((s) => (
-              <SelectItem key={s} value={s}>
-                {s}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <div data-filters className="contents">
+          {controls}
+          <LocationFilters
+            facilities={facilities}
+            facilityId={facilityId}
+            location={location}
+            onFacilityChange={onFacilityChange}
+            onLocationChange={onLocationChange}
+          />
+          <Select
+            value={group || 'all'}
+            onValueChange={(value) => setGroup(value && value !== 'all' ? (value as AssetGroup) : '')}
+            items={[
+              { value: 'all', label: 'Kiểu quản lý' },
+              { value: 'asset', label: ASSET_GROUP_LABELS.asset },
+              { value: 'stock', label: ASSET_GROUP_LABELS.stock },
+            ]}
+          >
+            <SelectTrigger aria-label="Lọc kiểu quản lý" className={toolbarSelect}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent align="start">
+              <SelectItem value="all">Kiểu quản lý</SelectItem>
+              <SelectItem value="asset">{ASSET_GROUP_LABELS.asset}</SelectItem>
+              <SelectItem value="stock">{ASSET_GROUP_LABELS.stock}</SelectItem>
+            </SelectContent>
+          </Select>
+          <Select
+            value={state || 'all'}
+            onValueChange={(value) => setState(value && value !== 'all' ? value : '')}
+            items={[{ value: 'all', label: 'Tình trạng' }, ...ASSET_STATE_OPTIONS.map((s) => ({ value: s, label: s }))]}
+          >
+            <SelectTrigger aria-label="Lọc tình trạng" className={toolbarSelect}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent align="start">
+              <SelectItem value="all">Tình trạng</SelectItem>
+              {ASSET_STATE_OPTIONS.map((s) => (
+                <SelectItem key={s} value={s}>
+                  {s}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
       </div>
 
       <div className="space-y-3">

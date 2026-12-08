@@ -90,6 +90,7 @@ describe('MODULE_TIERS', () => {
       dashboard: 5,
       cashbook: 5,
       purchasing: 5,
+      payments: 6,
     })
   })
 

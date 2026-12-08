@@ -3,7 +3,13 @@
 import { useTableFilter } from '@/components/list/table-filter'
 import { RowEditButton } from '@/components/row-actions'
 import { useState } from 'react'
-import { AlertTriangle, CalendarCheck2, CheckCircle2, Clock, XCircle } from 'lucide-react'
+import {
+  WarningIcon as AlertTriangle,
+  CalendarCheckIcon as CalendarCheck2,
+  CheckCircleIcon as CheckCircle2,
+  ClockIcon as Clock,
+  XCircleIcon as XCircle,
+} from '@phosphor-icons/react/ssr'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'

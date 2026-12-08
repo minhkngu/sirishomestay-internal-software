@@ -1,6 +1,6 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { CaretLeftIcon as ChevronLeft, CaretRightIcon as ChevronRight } from '@phosphor-icons/react/ssr'
 import { Button } from '@/components/ui/button'
 import { formatDateVN } from '@/domain/dates'
 import { cn } from '@/lib/utils'

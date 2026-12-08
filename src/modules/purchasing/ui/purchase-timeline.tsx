@@ -7,6 +7,9 @@ import type { PurchaseEventItem } from '../server/purchases/service'
 
 const MONEY: ReadonlySet<string> = new Set(['deposit', 'payment'])
 
+const sourceText = (e: PurchaseEventItem) =>
+  e.advance ? `${e.advance.name} ứng, ${e.advance.reimbursed ? 'đã hoàn' : 'chưa hoàn'}` : 'từ Quỹ tiền mặt'
+
 /** Dòng thời gian mua hàng: mới nhất ở trên. Chấm xanh là bước hàng, chấm xám đậm là khoản chi. */
 export function PurchaseTimeline({
   events,
@@ -46,7 +49,7 @@ export function PurchaseTimeline({
                 )}
               </div>
               <p className="pl-14 text-[13px] text-muted-foreground">
-                {[e.actorName, money ? 'từ Quỹ tiền mặt' : null, e.note].filter(Boolean).join(' · ')}
+                {[e.actorName, money && e.cashTransactionId ? sourceText(e) : null, e.note].filter(Boolean).join(' · ')}
               </p>
             </div>
           </li>

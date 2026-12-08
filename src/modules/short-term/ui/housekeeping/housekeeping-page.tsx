@@ -2,7 +2,13 @@
 
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { AlertTriangle, CalendarPlus, ChevronLeft, ChevronRight, Plus } from 'lucide-react'
+import {
+  WarningIcon as AlertTriangle,
+  CalendarPlusIcon as CalendarPlus,
+  CaretLeftIcon as ChevronLeft,
+  CaretRightIcon as ChevronRight,
+  PlusIcon as Plus,
+} from '@phosphor-icons/react/ssr'
 import { FacilityFilter } from '@/components/list/facility-filter'
 import { RoomFilter } from '@/components/list/room-filter'
 import { matchesPlace, useFacilitySelection, useRoomSelection } from '@/components/list/use-list-params'
@@ -124,7 +130,7 @@ export function HousekeepingPage({
           </p>
         </div>
         {canClean && (
-          <div className="flex flex-wrap gap-2">
+          <div data-actions className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={() => setAutoOpen(true)}>
               <CalendarPlus className="mr-1.5 size-4" /> Tạo lịch tự động
             </Button>
@@ -170,32 +176,34 @@ export function HousekeepingPage({
             <TabsTrigger value="calendar">Lịch dọn (Theo tháng)</TabsTrigger>
             <TabsTrigger value="tomorrow">Lịch dọn ngày mai</TabsTrigger>
           </TabsList>
-          <FacilityFilter rooms={rooms} facilities={facilityOptions} />
-          <RoomFilter rooms={rooms} facilities={facilityOptions} />
+          <div data-filters className="contents">
+            <FacilityFilter rooms={rooms} facilities={facilityOptions} />
+            <RoomFilter rooms={rooms} facilities={facilityOptions} />
+            {tab === 'calendar' && (
+              <Select
+                value={status}
+                items={[
+                  { value: 'all', label: 'Tất cả trạng thái' },
+                  ...HOUSEKEEPING_STATUSES.map((s) => ({ value: s, label: HOUSEKEEPING_STATUS_LABELS[s] })),
+                ]}
+                onValueChange={(v) => setStatus((v ?? 'all') as 'all' | HousekeepingStatus)}
+              >
+                <SelectTrigger className="h-9 w-48">
+                  <SelectValue placeholder="Trạng thái" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Tất cả trạng thái</SelectItem>
+                  {HOUSEKEEPING_STATUSES.map((s) => (
+                    <SelectItem key={s} value={s}>
+                      {HOUSEKEEPING_STATUS_LABELS[s]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          </div>
           {tab === 'calendar' && (
-            <Select
-              value={status}
-              items={[
-                { value: 'all', label: 'Tất cả trạng thái' },
-                ...HOUSEKEEPING_STATUSES.map((s) => ({ value: s, label: HOUSEKEEPING_STATUS_LABELS[s] })),
-              ]}
-              onValueChange={(v) => setStatus((v ?? 'all') as 'all' | HousekeepingStatus)}
-            >
-              <SelectTrigger className="h-9 w-48">
-                <SelectValue placeholder="Trạng thái" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Tất cả trạng thái</SelectItem>
-                {HOUSEKEEPING_STATUSES.map((s) => (
-                  <SelectItem key={s} value={s}>
-                    {HOUSEKEEPING_STATUS_LABELS[s]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
-          {tab === 'calendar' && (
-            <div className="ml-auto flex items-center gap-1.5">
+            <div className="ml-auto flex items-center gap-1.5 max-md:w-full max-md:justify-between">
               <Button
                 type="button"
                 variant="outline"

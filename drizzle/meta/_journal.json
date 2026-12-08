@@ -554,6 +554,27 @@
       "when": 1796653969920,
       "tag": "0078_mysterious_sleeper",
       "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1796707330450,
+      "tag": "0079_bent_freak",
+      "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1796710802275,
+      "tag": "0080_yellow_fantastic_four",
+      "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1796725698597,
+      "tag": "0081_big_devos",
+      "breakpoints": true
     }
   ]
 }

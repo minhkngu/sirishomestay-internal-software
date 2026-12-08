@@ -1,7 +1,11 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { LayoutGrid, List, Search } from 'lucide-react'
+import {
+  SquaresFourIcon as LayoutGrid,
+  ListIcon as List,
+  MagnifyingGlassIcon as Search,
+} from '@phosphor-icons/react/ssr'
 import { EmptyState } from '@/components/list/empty-state'
 import { FacilityFilter } from '@/components/list/facility-filter'
 import { RoomFilter } from '@/components/list/room-filter'
@@ -87,13 +91,8 @@ export function RoomGrid({ rooms, facilities }: { rooms: GridRoom[]; facilities:
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <FacilityFilter rooms={rooms} facilities={facilities} />
-          <RoomFilter
-            rooms={rooms.map((r) => ({ id: r.id, code: r.code, facilityId: r.facilityId }))}
-            facilities={facilities}
-          />
-          <div className="relative min-w-52 flex-1 sm:w-60 sm:flex-initial">
+        <div className="flex flex-wrap items-center gap-2 max-md:contents">
+          <div className="relative min-w-52 flex-1 max-md:order-1 max-md:min-w-0 sm:w-60 sm:flex-initial">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
             <input
               value={query}
@@ -102,26 +101,33 @@ export function RoomGrid({ rooms, facilities }: { rooms: GridRoom[]; facilities:
               className="h-9 w-full rounded-lg border border-input bg-card pl-9 pr-3 text-[13px] text-foreground outline-none transition-[border-color,background-color] placeholder:text-muted-foreground/80 focus:border-ring focus:ring-2 focus:ring-ring/20"
             />
           </div>
-          <Select
-            value={statusFilter}
-            onValueChange={(value) => setStatusFilter(value ?? 'all')}
-            items={STATUS_OPTIONS}
-          >
-            <SelectTrigger aria-label="Trạng thái phòng" className="min-w-36">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent align="start">
-              {STATUS_OPTIONS.map((o) => (
-                <SelectItem key={o.value} value={o.value}>
-                  {o.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <div data-filters className="contents max-md:order-3">
+            <FacilityFilter rooms={rooms} facilities={facilities} />
+            <RoomFilter
+              rooms={rooms.map((r) => ({ id: r.id, code: r.code, facilityId: r.facilityId }))}
+              facilities={facilities}
+            />
+            <Select
+              value={statusFilter}
+              onValueChange={(value) => setStatusFilter(value ?? 'all')}
+              items={STATUS_OPTIONS}
+            >
+              <SelectTrigger aria-label="Trạng thái phòng" className="min-w-36">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent align="start">
+                {STATUS_OPTIONS.map((o) => (
+                  <SelectItem key={o.value} value={o.value}>
+                    {o.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
         </div>
 
         <div
-          className="inline-flex h-9 items-center rounded-lg border border-input bg-muted/60 p-0.5 text-xs"
+          className="inline-flex h-9 items-center rounded-lg border border-input bg-muted/60 p-0.5 text-xs max-md:order-2 max-md:h-11 max-md:rounded-xl"
           role="group"
           aria-label="Chế độ xem phòng"
         >
@@ -135,7 +141,7 @@ export function RoomGrid({ rooms, facilities }: { rooms: GridRoom[]; facilities:
             )}
           >
             <LayoutGrid className="size-3.5" />
-            <span>Sơ đồ</span>
+            <span className="max-md:sr-only">Sơ đồ</span>
           </button>
           <button
             type="button"
@@ -147,7 +153,7 @@ export function RoomGrid({ rooms, facilities }: { rooms: GridRoom[]; facilities:
             )}
           >
             <List className="size-3.5" />
-            <span>Quản lý nhanh</span>
+            <span className="max-md:sr-only">Quản lý nhanh</span>
           </button>
         </div>
       </div>

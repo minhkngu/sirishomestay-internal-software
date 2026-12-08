@@ -4,7 +4,7 @@ import { RowDeleteButton, RowEditButton, RowPrimaryButton } from '@/components/r
 import { IncidentContacts } from './incident-contacts'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
-import { Link2 } from 'lucide-react'
+import { LinkSimpleIcon as Link2 } from '@phosphor-icons/react/ssr'
 import { TelegramShareButton } from '@/components/telegram/telegram-share-button'
 import { IconTipGroup } from '@/components/ui/tooltip'
 import { INCIDENT_PRIORITY_LABELS, INCIDENT_STATUS_LABELS } from '@/domain/incident-labels'

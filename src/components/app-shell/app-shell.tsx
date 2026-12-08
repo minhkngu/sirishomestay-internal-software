@@ -40,7 +40,8 @@ export function AppShell({ children, hrefs, userName, logoutAction }: Props) {
 
   return (
     <div className="flex min-h-screen flex-col">
-      <div className={cn(isTelegram && 'hidden md:block')}>
+      {/* contents: để thanh trên dính theo cả trang, không bị giới hạn trong khung bọc. */}
+      <div className={isTelegram ? 'hidden md:contents' : 'contents'}>
         <Topbar items={items} userName={userName} onMenu={() => setOpen(true)}>
           <div className="flex items-center gap-2 text-[13px]">
             <div className="flex size-6 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
@@ -75,7 +76,7 @@ export function AppShell({ children, hrefs, userName, logoutAction }: Props) {
         )}
         <main
           className={cn(
-            'min-w-0 flex-1 p-4 pb-[calc(5.25rem+var(--tg-safe-bottom,0px))] md:px-8 md:py-6',
+            'min-w-0 flex-1 p-4 pb-[calc(6.5rem+var(--tg-safe-bottom,0px)+env(safe-area-inset-bottom))] md:px-8 md:py-6',
             isTelegram && 'pt-[calc(0.75rem+var(--tg-safe-top,0px))] md:pt-6',
           )}
         >

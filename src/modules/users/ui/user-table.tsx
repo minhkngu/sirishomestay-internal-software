@@ -70,36 +70,38 @@ export function UserTable({
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap gap-2">
-        {controls}
         <Input
           aria-label="Tìm theo tên hoặc email"
           placeholder="Tìm tên hoặc email"
-          className="w-64"
+          className="w-64 max-md:w-full"
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
-        <OptionSelect
-          ariaLabel="Lọc theo vai trò"
-          className={toolbarSelect}
-          value={role}
-          onValueChange={setRole}
-          options={[
-            { value: '', label: 'Mọi vai trò' },
-            { value: '__none', label: 'Không vai trò' },
-            ...roleNames.map((n) => ({ value: n, label: n })),
-          ]}
-        />
-        <OptionSelect
-          ariaLabel="Lọc theo trạng thái"
-          className={toolbarSelect}
-          value={status}
-          onValueChange={setStatus}
-          options={[
-            { value: '', label: 'Mọi trạng thái' },
-            { value: 'active', label: 'Đang hoạt động' },
-            { value: 'locked', label: 'Đã khoá' },
-          ]}
-        />
+        <div data-filters className="contents">
+          {controls}
+          <OptionSelect
+            ariaLabel="Lọc theo vai trò"
+            className={toolbarSelect}
+            value={role}
+            onValueChange={setRole}
+            options={[
+              { value: '', label: 'Mọi vai trò' },
+              { value: '__none', label: 'Không vai trò' },
+              ...roleNames.map((n) => ({ value: n, label: n })),
+            ]}
+          />
+          <OptionSelect
+            ariaLabel="Lọc theo trạng thái"
+            className={toolbarSelect}
+            value={status}
+            onValueChange={setStatus}
+            options={[
+              { value: '', label: 'Mọi trạng thái' },
+              { value: 'active', label: 'Đang hoạt động' },
+              { value: 'locked', label: 'Đã khoá' },
+            ]}
+          />
+        </div>
       </div>
       <div className="overflow-x-auto rounded-2xl border border-border/80 bg-card">
         <table data-cards className="w-full text-[13px]">

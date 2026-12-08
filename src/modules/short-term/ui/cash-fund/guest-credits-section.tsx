@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, type ReactNode } from 'react'
-import { ChevronRight, Plus } from 'lucide-react'
+import { CaretRightIcon as ChevronRight, PlusIcon as Plus } from '@phosphor-icons/react/ssr'
 import { EmptyState } from '@/components/list/empty-state'
 import { matchesPlace } from '@/components/list/use-list-params'
 import { RowDeleteButton, RowMoreMenu, RowPrimaryButton, type RowMenuItem } from '@/components/row-actions'
@@ -199,7 +199,7 @@ export function GuestCreditsSection({
                     </td>
                     <td className="px-4 py-3 text-right font-semibold whitespace-nowrap tabular-nums">
                       {c.remainingAmount > 0 ? (
-                        <span className="text-emerald-700 dark:text-emerald-400">{formatVND(c.remainingAmount)}đ</span>
+                        <span className="text-emerald-700">{formatVND(c.remainingAmount)}đ</span>
                       ) : (
                         <span className="text-muted-foreground">0đ</span>
                       )}

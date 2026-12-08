@@ -9,6 +9,8 @@ import {
   userFacilities,
   userPermissions,
   userProfiles,
+  hrEmployees,
+  shortTermCashTransactions,
 } from '@/db'
 import type { DB } from '@/db/client'
 import { assertCan, can, facilityScope, type AccessContext, assertCanView, canView } from '@/domain/access'
@@ -181,6 +183,43 @@ export async function listIncidentLinks(db: DB, ctx: AccessContext, id: string) 
 }
 
 /** Thông tin đủ để xem nhanh một sự cố trong ô nhỏ bên cạnh (không cần mở trang chi tiết). */
+export type IncidentPayment = { id: string; occurredOn: string; amount: number; paidBy: string }
+
+/** Khoản đã trả cho sự cố, ghi ở Quỹ tiền mặt: chi thẳng từ quỹ hoặc nhân viên ứng trước. */
+export async function listIncidentPayments(db: DB, ctx: AccessContext, id: string): Promise<IncidentPayment[]> {
+  await load(db, ctx, id, true)
+  const rows = await db
+    .select({
+      id: shortTermCashTransactions.id,
+      kind: shortTermCashTransactions.kind,
+      occurredOn: shortTermCashTransactions.occurredOn,
+      amount: shortTermCashTransactions.amount,
+      reimbursedAt: shortTermCashTransactions.reimbursedAt,
+      payrollId: shortTermCashTransactions.payrollDisbursementId,
+      userName: userProfiles.fullName,
+      employeeName: hrEmployees.fullName,
+    })
+    .from(shortTermCashTransactions)
+    .leftJoin(userProfiles, eq(userProfiles.id, shortTermCashTransactions.advancedByUserId))
+    .leftJoin(hrEmployees, eq(hrEmployees.id, shortTermCashTransactions.advancedByEmployeeId))
+    .where(
+      and(
+        eq(shortTermCashTransactions.incidentId, id),
+        inArray(shortTermCashTransactions.kind, ['cash_out', 'staff_advance']),
+      ),
+    )
+    .orderBy(shortTermCashTransactions.occurredOn, shortTermCashTransactions.createdAt)
+  return rows.map((r) => ({
+    id: r.id,
+    occurredOn: r.occurredOn,
+    amount: r.amount,
+    paidBy:
+      r.kind === 'cash_out'
+        ? 'Từ Quỹ tiền mặt'
+        : `${r.userName ?? r.employeeName ?? 'Nhân viên'} ứng, ${r.reimbursedAt || r.payrollId ? 'đã hoàn' : 'chưa hoàn'}`,
+  }))
+}
+
 export async function getIncidentPeek(db: DB, ctx: AccessContext, id: string) {
   const inc = await load(db, ctx, id, true)
   const [[fac], [room], [asset], [assignee], photos] = await Promise.all([
@@ -209,6 +248,9 @@ export async function getIncidentPeek(db: DB, ctx: AccessContext, id: string) {
     status: inc.status,
     priority: inc.priority,
     cost: inc.cost,
+    /** Đã tính phí cho khách thì chi phí không sửa được nữa. */
+    costLocked: !!inc.chargedOneOffId,
+    payments: await listIncidentPayments(db, ctx, id),
     createdAt: inc.createdAt.toISOString(),
     facilityName: fac?.name ?? null,
     roomCode: room?.code ?? null,
@@ -397,8 +439,8 @@ export async function updateIncident(db: DB, ctx: AccessContext, id: string, inp
   const data = parse(updateSchema, input)
   return db.transaction(async (tx) => {
     const before = await load(tx as unknown as DB, ctx, id)
-    if (before.status === 'done' && data.cost !== undefined)
-      throw new ValidationError('Sự cố đã xong, không sửa chi phí')
+    if (before.chargedOneOffId && data.cost !== undefined)
+      throw new ValidationError('Sự cố đã tính phí cho khách, không sửa chi phí')
     const { relatedIds, contactIds, facilityId: wantFacility, ...fields } = data
     // Đổi vị trí: tính lại toà từ tài sản/phòng như lúc báo mới
     let patch: Partial<typeof incidents.$inferInsert> = { ...fields }

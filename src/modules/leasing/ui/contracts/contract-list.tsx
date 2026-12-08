@@ -3,7 +3,7 @@
 import { CardLabels } from '@/components/table-cards'
 import {} from '@/components/list/toolbar-style'
 import { useMemo, useState } from 'react'
-import { Search } from 'lucide-react'
+import { MagnifyingGlassIcon as Search } from '@phosphor-icons/react/ssr'
 import { PopupLink } from '@/components/popup-link'
 import { TelegramShareButton } from '@/components/telegram/telegram-share-button'
 import { FacilityFilter } from '@/components/list/facility-filter'
@@ -182,9 +182,11 @@ export function ContractList({
             className="h-8 w-full rounded-lg border border-input bg-card pl-9 pr-3 text-[13px] text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-ring focus:ring-2 focus:ring-ring/20"
           />
         </label>
-        {controls}
-        <FacilityFilter rooms={rooms} facilities={facilities} align="right" />
-        <RoomFilter rooms={rooms} facilities={facilities} align="right" />
+        <div data-filters className="contents">
+          {controls}
+          <FacilityFilter rooms={rooms} facilities={facilities} align="right" />
+          <RoomFilter rooms={rooms} facilities={facilities} align="right" />
+        </div>
       </div>
 
       <div className="space-y-2.5 md:hidden">

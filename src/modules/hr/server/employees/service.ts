@@ -1,4 +1,4 @@
-import { asc, eq } from 'drizzle-orm'
+import { asc, eq, inArray, or } from 'drizzle-orm'
 import { hrEmployees, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
 import { assertCan, assertCanView, maskId, NotFoundError, type AccessContext } from '@/domain/access'
@@ -147,4 +147,35 @@ export async function deleteEmployee(db: DB, ctx: AccessContext, id: string): Pr
       before: { id, fullName: before.fullName, group: before.group, startDate: before.startDate },
     })
   })
+}
+
+export type EmployeeBankInfo = Pick<
+  EmployeeDetail,
+  'id' | 'userProfileId' | 'fullName' | 'bankName' | 'bankAccount' | 'bankAccountName'
+>
+
+/**
+ * Tài khoản nhận tiền của nhân viên theo mã hồ sơ hoặc tài khoản đăng nhập.
+ * Không kiểm quyền: nơi gọi tự quyết ai được thấy (phiếu thanh toán hoàn ứng).
+ */
+export async function listEmployeeBankInfo(
+  db: DB,
+  by: { employeeIds: string[]; userIds: string[] },
+): Promise<EmployeeBankInfo[]> {
+  const wanted = [
+    by.employeeIds.length ? inArray(hrEmployees.id, by.employeeIds) : undefined,
+    by.userIds.length ? inArray(hrEmployees.userProfileId, by.userIds) : undefined,
+  ].filter((value) => value !== undefined)
+  if (!wanted.length) return []
+  return db
+    .select({
+      id: hrEmployees.id,
+      userProfileId: hrEmployees.userProfileId,
+      fullName: hrEmployees.fullName,
+      bankName: hrEmployees.bankName,
+      bankAccount: hrEmployees.bankAccount,
+      bankAccountName: hrEmployees.bankAccountName,
+    })
+    .from(hrEmployees)
+    .where(or(...wanted))
 }

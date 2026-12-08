@@ -2,7 +2,7 @@
 
 import { RowRemoveButton } from '@/components/row-actions'
 import { useState } from 'react'
-import { Filter, Plus } from 'lucide-react'
+import { FunnelIcon as Filter, PlusIcon as Plus } from '@phosphor-icons/react/ssr'
 import { DateField } from '@/components/date-field'
 import { OptionSelect } from '@/components/option-select'
 import { toolbarSelect } from './toolbar-style'

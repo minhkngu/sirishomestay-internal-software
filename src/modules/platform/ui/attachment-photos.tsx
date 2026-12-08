@@ -1,6 +1,6 @@
 'use client'
 
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { CaretLeftIcon as ChevronLeft, CaretRightIcon as ChevronRight } from '@phosphor-icons/react/ssr'
 import Image from 'next/image'
 import { usePathname } from 'next/navigation'
 import { useEffect, useState, useTransition } from 'react'

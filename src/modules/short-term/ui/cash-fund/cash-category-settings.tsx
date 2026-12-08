@@ -2,7 +2,7 @@
 
 import { CardLabels } from '@/components/table-cards'
 import { useState } from 'react'
-import { Plus } from 'lucide-react'
+import { PlusIcon as Plus } from '@phosphor-icons/react/ssr'
 import { FormDialog } from '@/components/form-dialog'
 import { RowEditButton } from '@/components/row-actions'
 import { useTableFilter } from '@/components/list/table-filter'

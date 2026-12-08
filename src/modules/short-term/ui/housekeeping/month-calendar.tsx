@@ -15,7 +15,13 @@ import {
 } from '@dnd-kit/core'
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { AlertTriangle, CheckCircle2, Plus, StickyNote, XCircle } from 'lucide-react'
+import {
+  WarningIcon as AlertTriangle,
+  CheckCircleIcon as CheckCircle2,
+  PlusIcon as Plus,
+  NoteIcon as StickyNote,
+  XCircleIcon as XCircle,
+} from '@phosphor-icons/react/ssr'
 import { formatDateVN, todayVN } from '@/domain/dates'
 import { cn } from '@/lib/utils'
 import {

@@ -2,12 +2,15 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { Menu } from 'lucide-react'
+import { ListIcon as Menu } from '@phosphor-icons/react/ssr'
 import { useTelegram } from '@/components/telegram/telegram-provider'
 import { cn } from '@/lib/utils'
 import type { NavItem } from './nav'
 
 const PRIORITY_HREFS = ['/', '/rooms', '/meters', '/incidents', '/invoices', '/contracts', '/facilities']
+
+const tab =
+  'flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-2xl px-1 text-xs font-semibold transition-[color,background-color,transform] ease-base active:scale-[0.98]'
 
 /** Thanh điều hướng đáy màn hình cho điện thoại và Telegram Mini App. */
 export function MobileBottomNav({ items, onMore }: { items: NavItem[]; onMore: () => void }) {
@@ -31,7 +34,7 @@ export function MobileBottomNav({ items, onMore }: { items: NavItem[]; onMore: (
   return (
     <nav
       aria-label="Điều hướng nhanh"
-      className="fixed inset-x-0 bottom-0 z-30 border-t border-border/80 bg-card/95 pb-[calc(var(--tg-safe-bottom,0px)+env(safe-area-inset-bottom))] backdrop-blur-md md:hidden"
+      className="fixed inset-x-3 bottom-[calc(0.75rem+var(--tg-safe-bottom,0px)+env(safe-area-inset-bottom))] z-30 mx-auto max-w-md rounded-3xl border border-border bg-card/80 p-2 shadow-lg backdrop-blur-xl md:hidden"
     >
       <div className="grid grid-cols-5">
         {primary.map((item) => {
@@ -44,14 +47,9 @@ export function MobileBottomNav({ items, onMore }: { items: NavItem[]; onMore: (
               prefetch={true}
               onClick={hapticSelect}
               aria-current={active ? 'page' : undefined}
-              className={cn(
-                'flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-xs font-medium transition-colors active:scale-95',
-                active ? 'text-primary font-semibold' : 'text-muted-foreground',
-              )}
+              className={cn(tab, active ? 'bg-primary/12 text-primary' : 'text-muted-foreground')}
             >
-              <span className={cn('flex h-7 w-14 items-center justify-center rounded-full', active && 'bg-primary/12')}>
-                <Icon className="size-5" />
-              </span>
+              <Icon className="size-6" weight={active ? 'fill' : 'regular'} />
               <span className="max-w-full truncate">{item.label}</span>
             </Link>
           )
@@ -62,11 +60,9 @@ export function MobileBottomNav({ items, onMore }: { items: NavItem[]; onMore: (
             hapticSelect()
             onMore()
           }}
-          className="flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-xs font-medium text-muted-foreground transition-colors active:scale-95"
+          className={cn(tab, 'text-muted-foreground')}
         >
-          <span className="flex h-7 w-14 items-center justify-center">
-            <Menu className="size-5" />
-          </span>
+          <Menu className="size-6" />
           <span>Thêm</span>
         </button>
       </div>

@@ -2,7 +2,7 @@
 import { CardLabels } from '@/components/table-cards'
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { Calculator } from 'lucide-react'
+import { CalculatorIcon as Calculator } from '@phosphor-icons/react/ssr'
 import { FormDialog } from '@/components/form-dialog'
 import { useTableFilter } from '@/components/list/table-filter'
 import { YearMonthAccordion } from '@/components/list/year-month-accordion'

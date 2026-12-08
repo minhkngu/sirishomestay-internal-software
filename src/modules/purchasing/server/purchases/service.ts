@@ -32,7 +32,12 @@ import {
   type ContactChipData,
 } from '@/modules/contacts'
 import { recordAudit } from '@/modules/platform'
-import { deleteAssetPurchaseCash, recordAssetPurchaseCash, updateAssetPurchaseCash } from '@/modules/short-term'
+import {
+  deleteAssetPurchaseCash,
+  listPurchaseAdvances,
+  recordAssetPurchaseCash,
+  updateAssetPurchaseCash,
+} from '@/modules/short-term'
 import { userNamesByIds } from '@/modules/users'
 import {
   PURCHASE_EVENT_LABELS,
@@ -94,6 +99,8 @@ export type PurchaseEventItem = {
   cashTransactionId: string | null
   actorName: string
   note: string
+  /** Nhân viên đã trả trước khoản này; null nếu không phải khoản ứng. */
+  advance: { name: string; reimbursed: boolean } | null
 }
 
 export type PurchaseDetailData = {
@@ -323,7 +330,10 @@ export async function updatePurchase(db: DB, ctx: AccessContext, purchaseId: str
   })
 }
 
-/** Chi tiền cho lô mua hàng: một dòng chi trong Quỹ tiền mặt cùng một dòng lịch sử, trong một giao dịch. */
+/**
+ * Chi tiền cho lô mua hàng: một dòng ở Quỹ tiền mặt (trừ quỹ, hoặc khoản nhân viên ứng) cùng một dòng lịch sử,
+ * trong một giao dịch.
+ */
 export async function spendOnPurchase(db: DB, ctx: AccessContext, input: unknown) {
   const data = parseInput(spendSchema, input)
   return db.transaction(async (tx) => {
@@ -336,6 +346,8 @@ export async function spendOnPurchase(db: DB, ctx: AccessContext, input: unknown
       occurredOn: data.occurredOn,
       note: data.note,
       assetLabel: labelOf(purchase),
+      advancedByUserId: data.advancedByUserId,
+      advancedByEmployeeId: data.advancedByEmployeeId,
     })
     await addEvent(tx, {
       purchaseId: purchase.id,
@@ -710,20 +722,38 @@ export async function listPurchases(db: DB, ctx: AccessContext, filter: unknown 
   return f.status ? items.filter((i) => i.status === f.status) : items
 }
 
+/** Số còn phải trả của một lô. Không lọc theo người xem: dùng để chặn chi lặp từ phiếu thanh toán. */
+export async function getPurchaseOwed(db: DB, purchaseId: string) {
+  const [purchase] = await db
+    .select({ expectedPrice: purchases.expectedPrice })
+    .from(purchases)
+    .where(eq(purchases.id, purchaseId))
+  if (!purchase) return null
+  const events = await db.select().from(purchaseEvents).where(eq(purchaseEvents.purchaseId, purchaseId))
+  const pays = events.flatMap((e) =>
+    (e.type === 'deposit' || e.type === 'payment') && e.amount != null
+      ? [{ purchaseKind: e.type, amount: e.amount }]
+      : [],
+  )
+  return { expectedPrice: purchase.expectedPrice, remaining: summarizePurchase(purchase.expectedPrice, pays).remaining }
+}
+
 export async function getPurchaseDetail(db: DB, ctx: AccessContext, purchaseId: string): Promise<PurchaseDetailData> {
   const p = await loadPurchase(db, ctx, purchaseId, true)
   const item = (await listPurchases(db, ctx, p.facilityId ? { facilityId: p.facilityId } : {})).find(
     (i) => i.id === purchaseId,
   )
   if (!item) throw new NotFoundError()
-  const [evs, batchAssets] = await Promise.all([
+  const [evs, batchAssets, advances] = await Promise.all([
     db
       .select()
       .from(purchaseEvents)
       .where(eq(purchaseEvents.purchaseId, purchaseId))
       .orderBy(desc(purchaseEvents.occurredOn), desc(purchaseEvents.createdAt)),
     listAssetsByPurchase(db, ctx, purchaseId),
+    listPurchaseAdvances(db, ctx, purchaseId),
   ])
+  const advanceOf = new Map(advances.map((a) => [a.cashTransactionId, { name: a.name, reimbursed: a.reimbursed }]))
   const names = await userNamesByIds(db, ctx, [...new Set(evs.map((e) => e.actorId))])
   return {
     item,
@@ -743,6 +773,7 @@ export async function getPurchaseDetail(db: DB, ctx: AccessContext, purchaseId: 
       cashTransactionId: e.cashTransactionId,
       actorName: names.get(e.actorId) ?? '—',
       note: e.note,
+      advance: (e.cashTransactionId && advanceOf.get(e.cashTransactionId)) || null,
     })),
   }
 }

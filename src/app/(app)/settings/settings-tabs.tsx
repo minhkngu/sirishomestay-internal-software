@@ -19,6 +19,8 @@ import { updateSettingsAction } from '@/modules/platform/actions'
 import type { Settings, TelegramGroupRow, TelegramNotificationRuleRow } from '@/modules/platform'
 import { TelegramNotificationsSettings } from '@/modules/platform/ui'
 import type { Holiday } from '@/modules/hr-attendance'
+import type { ApprovalSettingsPage } from '@/modules/payments'
+import { ApprovalSettingsForm } from '@/modules/payments/ui'
 import { HrSettings } from './hr-settings'
 import { ShiftTemplateSettings, type ShiftTemplateSetting } from '@/modules/hr-schedule/ui'
 
@@ -60,6 +62,7 @@ type Props = {
   telegramGroups: TelegramGroupRow[]
   telegramRules: TelegramNotificationRuleRow[]
   telegramBotUsername: string | null
+  approval: ApprovalSettingsPage
 }
 
 function GeneralTab({ s }: { s: Settings }) {
@@ -230,6 +233,7 @@ export function SettingsTabs({
   telegramGroups,
   telegramRules,
   telegramBotUsername,
+  approval,
 }: Props) {
   const wide = useWideScreen()
   const tab = cn(
@@ -247,6 +251,7 @@ export function SettingsTabs({
     'bank',
     'hr',
     'telegram',
+    'approval',
   ])
   const tabParam = searchParams.get('tab')
   const [activeTab, setActiveTab] = useState(tabParam && validTabs.has(tabParam) ? tabParam : 'general')
@@ -298,6 +303,9 @@ export function SettingsTabs({
           <TabsTrigger value="telegram" className={tab}>
             Thông báo Telegram
           </TabsTrigger>
+          <TabsTrigger value="approval" className={tab}>
+            Duyệt chi
+          </TabsTrigger>
         </TabsList>
       </div>
       <div className="min-w-0 flex-1">
@@ -308,6 +316,9 @@ export function SettingsTabs({
             facilities={facilities}
             botUsername={telegramBotUsername}
           />
+        </TabsContent>
+        <TabsContent value="approval">
+          <ApprovalSettingsForm data={approval} />
         </TabsContent>
         <TabsContent value="hr">
           <div className="space-y-4">

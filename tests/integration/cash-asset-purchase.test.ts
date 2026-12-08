@@ -14,6 +14,7 @@ import {
   deleteCashTransaction,
   listCashFundOverview,
   listCashLinkHistory,
+  reimburseStaffAdvances,
   updateCashTransaction,
 } from '@/modules/short-term/server/cash-fund/service'
 import { createTestDb } from '../helpers/db'
@@ -51,6 +52,9 @@ describe('chi mua hàng từ quỹ tiền mặt', () => {
       note: '',
       assetLabel: 'Máy lạnh',
     })
+
+  const categoryOf = async (linkType: 'incident' | 'purchase') =>
+    (await db.select().from(shortTermCashCategories).where(eq(shortTermCashCategories.linkType, linkType)))[0]
 
   it('người chỉ có quyền Tài sản chi được và số dư quỹ giảm đúng', async () => {
     const buyer = ctxOf(['assets'], [fa])
@@ -100,6 +104,45 @@ describe('chi mua hàng từ quỹ tiền mặt', () => {
     expect(after - before).toBe(5_000_000)
   })
 
+  it('nhân viên ứng mua hàng: không trừ quỹ, hoàn rồi thì không sửa hay xoá được', async () => {
+    const buyer = ctxOf(['assets', 'assets_delete'], [fa])
+    const cash = ctxOf(['short_term_cash'], [fa])
+    const before = (await listCashFundOverview(db, cash)).summary.currentBalance
+    const row = await recordAssetPurchaseCash(db, buyer, {
+      purchaseId,
+      facilityId: fa,
+      purchaseKind: 'payment',
+      amount: 400_000,
+      occurredOn: '2026-11-20',
+      assetLabel: 'Máy lạnh',
+      advancedByUserId: USER,
+    })
+    expect(row).toMatchObject({ kind: 'staff_advance', advancedByUserId: USER, purchaseId })
+    expect((await listCashFundOverview(db, cash)).summary.currentBalance).toBe(before)
+    await reimburseStaffAdvances(db, cash, {
+      ids: [row.id],
+      reimbursedOn: '2026-11-21',
+      reimbursementMethod: 'external',
+    })
+    await expect(deleteAssetPurchaseCash(db, buyer, row.id)).rejects.toThrow('đã hoàn')
+  })
+
+  it('khoản nhân viên ứng gắn được sự cố', async () => {
+    const repair = await categoryOf('incident')
+    const incidentId = crypto.randomUUID()
+    const row = await createCashTransaction(db, ctxOf(['short_term_cash'], [fa]), {
+      kind: 'staff_advance',
+      amount: 300_000,
+      occurredOn: '2026-11-20',
+      facilityId: fa,
+      categoryId: repair.id,
+      incidentId,
+      advancedByUserId: USER,
+      note: '',
+    })
+    expect(row.incidentId).toBe(incidentId)
+  })
+
   it('sửa số tiền và loại ở màn mua hàng', async () => {
     const buyer = ctxOf(['assets'], [fa])
     const row = await spend(buyer)
@@ -112,9 +155,6 @@ describe('chi mua hàng từ quỹ tiền mặt', () => {
     expect(upd.amount).toBe(7_000_000)
     expect(upd.purchaseKind).toBe('payment')
   })
-
-  const categoryOf = async (linkType: 'incident' | 'purchase') =>
-    (await db.select().from(shortTermCashCategories).where(eq(shortTermCashCategories.linkType, linkType)))[0]
 
   it('chi Sửa chữa gắn được sự cố; nội dung khác thì bỏ qua sự cố', async () => {
     const cash = ctxOf(['short_term_cash'], [fa])

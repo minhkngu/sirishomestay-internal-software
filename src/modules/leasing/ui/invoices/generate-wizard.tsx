@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
-import { AlertTriangle } from 'lucide-react'
+import { WarningIcon as AlertTriangle } from '@phosphor-icons/react/ssr'
 import { toast } from 'sonner'
 import { MonthField } from '@/components/month-field'
 import { Button } from '@/components/ui/button'
