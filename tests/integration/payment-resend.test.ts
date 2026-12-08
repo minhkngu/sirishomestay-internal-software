@@ -77,6 +77,7 @@ describe('gửi duyệt lại qua Telegram', () => {
     await db
       .insert(userProfiles)
       .values({ id: userId, email: 'an@test.invalid', fullName: 'An', isAdmin: true, telegramUserId: '555' })
+    const [facility] = await db.insert(facilities).values({ code: 'TD', name: 'Thảo Điền' }).returning()
     const [group] = await db
       .insert(telegramGroups)
       .values({ botUsername: 'siris_test_bot', chatId: '-100', title: 'Kế toán' })
@@ -99,7 +100,15 @@ describe('gửi duyệt lại qua Telegram', () => {
       return Response.json({ ok: true, result: { message_id: sent.length } })
     })
     const { id } = await createRequest(db, admin, {
-      lines: [{ type: 'manual_repair', title: 'Sửa cổng', amount: 100000, payee: { name: 'Anh Năm' } }],
+      lines: [
+        {
+          type: 'manual_repair',
+          facilityId: facility.id,
+          title: 'Sửa cổng',
+          amount: 100000,
+          payee: { name: 'Anh Năm' },
+        },
+      ],
     })
     await db.update(paymentRequests).set({ status: 'paid' })
 
