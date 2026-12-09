@@ -26,6 +26,7 @@ import { getApprovalSettings } from '../settings/service'
 import { buildDraft, type RequestDraft } from './draft'
 import { requestInput, returnInput, versionInput } from './schemas'
 import { assertStillOwed } from './sources'
+import { undoPaidRequest } from './undo'
 
 type Row = typeof paymentRequests.$inferSelect
 export type PaymentRequestRow = Omit<Row, 'status' | 'data'> & {
@@ -103,17 +104,21 @@ export async function createRequest(db: DB, ctx: AccessContext, input: unknown):
   })
 }
 
-/** Sửa phiếu đang chờ duyệt hoặc cần xem lại; lưu xong là gửi duyệt lại. */
+/** Sửa phiếu đang chờ duyệt, cần xem lại hoặc đã duyệt (chỉ quản trị viên); lưu xong là gửi duyệt lại. */
 export async function updateRequest(db: DB, ctx: AccessContext, input: unknown): Promise<{ id: string }> {
   const version = parseInput(versionInput, input)
   const data = parseInput(requestInput, input)
   return db.transaction(async (trx) => {
     const tx = trx as unknown as DB
     const before = await lockRequest(tx, ctx, version.id)
-    if (!canEditRequest(ctx, before)) throw new ForbiddenError('Phiếu này không sửa được nữa')
+    if (!canEditRequest(ctx, before))
+      throw new ForbiddenError(
+        before.status === 'approved' ? 'Phiếu đã duyệt, chỉ quản trị viên sửa được' : 'Phiếu này không sửa được nữa',
+      )
     assertRevision(before, version.revision)
     await tx.delete(paymentRequestSources).where(eq(paymentRequestSources.requestId, before.id))
     const draft = await buildDraft(tx, ctx, data, before.data.lines)
+    const wasApproved = before.status === 'approved'
     const [after] = await tx
       .update(paymentRequests)
       .set({
@@ -128,13 +133,16 @@ export async function updateRequest(db: DB, ctx: AccessContext, input: unknown):
       .where(eq(paymentRequests.id, before.id))
       .returning()
     await holdSources(tx, before.id, draft.sourceKeys)
-    await addRequestEvent(tx, ctx, before.id, 'updated', draft.adjusted.join('\n'))
+    const note = [wasApproved ? 'Sửa phiếu đã duyệt, phải duyệt lại' : '', ...draft.adjusted].filter(Boolean)
+    await addRequestEvent(tx, ctx, before.id, 'updated', note.join('\n'))
     await recordAudit(tx, ctx, {
       action: 'update',
       entity: 'payment_request',
       entityId: before.id,
       facilityId: after.facilityId ?? undefined,
-      summary: `Sửa và gửi lại yêu cầu thanh toán ${after.code}`,
+      summary: wasApproved
+        ? `Sửa yêu cầu thanh toán đã duyệt ${after.code}, gửi duyệt lại`
+        : `Sửa và gửi lại yêu cầu thanh toán ${after.code}`,
       before: forAudit(before),
       after: forAudit(after),
     })
@@ -205,12 +213,22 @@ export async function deleteRequest(
   ctx: AccessContext,
   storage: StorageAdapter,
   id: string,
+  /** Chỉ dùng khi xoá phiếu đã chi: true là hoàn các khoản đã ghi, false là giữ nguyên chúng. */
+  refund = true,
 ): Promise<PaymentRequestRow> {
   const removed = await db.transaction(async (trx) => {
     const tx = trx as unknown as DB
     const row = await lockRequest(tx, ctx, id)
     if (!canDeleteRequest(ctx, row))
-      throw new ForbiddenError(row.status === 'paid' ? 'Phiếu đã chi, không xoá được' : 'Chỉ người gửi xoá được phiếu')
+      throw new ForbiddenError(
+        row.status === 'paid'
+          ? 'Phiếu đã chi, chỉ quản trị viên xoá được'
+          : row.status === 'approved'
+            ? 'Phiếu đã duyệt, chỉ quản trị viên xoá được'
+            : 'Chỉ người gửi xoá được phiếu',
+      )
+    if (row.status === 'paid')
+      await undoPaidRequest(tx, ctx, { id: row.id, code: row.code, lines: row.data.lines }, refund)
     await tx.delete(paymentRequests).where(eq(paymentRequests.id, row.id))
     await recordAudit(tx, ctx, {
       action: 'delete',

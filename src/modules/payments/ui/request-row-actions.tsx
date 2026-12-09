@@ -10,7 +10,7 @@ import { useRequestAction } from './request-dialogs'
 export const hasRowActions = ({ allowed, resend }: PaymentRequestItem) =>
   !!resend || allowed.approve || allowed.reject || allowed.pay || allowed.edit || allowed.remove
 
-/** Việc cần quyết (Duyệt, Đã chi, Từ chối) hiện thành nút; gửi lại, Sửa, Xoá nằm trong ⋯. */
+/** Việc cần quyết (Duyệt, Từ chối khi chờ duyệt, Đã chi) hiện thành nút; gửi lại, Sửa, Xoá nằm trong ⋯ (chỉ còn một mục thì hiện thành nút). */
 export function RequestRowActions({
   request,
   onPay,
@@ -28,6 +28,8 @@ export function RequestRowActions({
   const { allowed, resend, code, id, revision } = request
   // Phiếu bị từ chối thì việc chính là sửa rồi gửi lại.
   const resubmit = request.status === 'returned' && allowed.edit
+  // Từ chối là việc của người duyệt nên hiện thành nút khi chờ duyệt; ở Chờ chi (chỉ quản trị viên) thì nằm trong ⋯.
+  const rejectInMenu = allowed.reject && request.status !== 'pending'
   const items: RowMenuItem[] = []
   if (resend)
     items.push({
@@ -36,7 +38,9 @@ export function RequestRowActions({
       disabled: pending || !!resend.availableAt,
       onSelect: () => run(() => resendPaymentRequestAction(id), 'Đã gửi duyệt lại', undefined, true),
     })
-  if (allowed.edit && !resubmit) items.push({ key: 'edit', label: 'Sửa', onSelect: onEdit })
+  if (allowed.edit && !resubmit)
+    items.push({ key: 'edit', label: request.status === 'approved' ? 'Sửa, duyệt lại' : 'Sửa', onSelect: onEdit })
+  if (rejectInMenu) items.push({ key: 'reject', label: 'Từ chối', onSelect: onReturn })
   if (allowed.remove) items.push({ key: 'delete', label: 'Xoá', disabled: pending, onSelect: onDelete })
   return (
     <RowActions className="justify-start">
@@ -50,12 +54,24 @@ export function RequestRowActions({
       )}
       {allowed.pay && <RowPrimaryButton onClick={onPay}>Đã chi</RowPrimaryButton>}
       {resubmit && <RowPrimaryButton onClick={onEdit}>Sửa, gửi lại</RowPrimaryButton>}
-      {allowed.reject && (
+      {allowed.reject && !rejectInMenu && (
         <Button type="button" size="sm" variant="outline" onClick={onReturn}>
           Từ chối
         </Button>
       )}
-      {items.length > 0 && <RowMoreMenu label={`Thao tác khác ${code}`} items={items} />}
+      {items.length === 1 && (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={items[0].disabled}
+          className={items[0].key === 'delete' ? 'text-destructive hover:text-destructive' : undefined}
+          onClick={items[0].onSelect}
+        >
+          {items[0].label}
+        </Button>
+      )}
+      {items.length > 1 && <RowMoreMenu label={`Thao tác khác ${code}`} items={items} />}
     </RowActions>
   )
 }

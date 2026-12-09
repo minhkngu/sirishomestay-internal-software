@@ -50,9 +50,9 @@ Lập phiếu → Chờ duyệt → Chờ chi → Đã chi
                  Chờ duyệt
 ```
 
-- "Từ chối" đưa phiếu về **Cần xem lại** kèm lý do bắt buộc. Người duyệt từ chối khi chờ duyệt; người chi cũng từ chối được khi chờ chi.
-- Chỉ sửa phiếu khi ở Cần xem lại hoặc Chờ duyệt. Đã duyệt thì khoá.
-- Người gửi xoá được phiếu của mình khi chưa Đã chi, kể cả đã được duyệt. Đã chi thì không sửa, không xoá; điều chỉnh ở màn nghiệp vụ gốc.
+- "Từ chối" đưa phiếu về **Cần xem lại** kèm lý do bắt buộc. Người duyệt từ chối khi chờ duyệt. Chờ chi thì người chi chỉ còn Đã chi; quản trị viên vẫn từ chối được.
+- Chỉ sửa phiếu khi ở Cần xem lại hoặc Chờ duyệt (người lập, người có quyền Yêu cầu thanh toán ở cơ sở). Đã duyệt (Chờ chi) thì người gửi và người chi không sửa, không xoá, không từ chối, chỉ còn Đã chi. Quản trị viên có quyền cao nhất: từ chối, xoá, và sửa được: lưu xong phiếu về Chờ duyệt, mất lần duyệt cũ, có tin duyệt mới và tin cũ đổi thành "đã sửa".
+- Người gửi xoá được phiếu của mình khi còn Chờ duyệt hoặc Cần xem lại. Phiếu đã duyệt chỉ quản trị viên xoá được. Đã chi thì không sửa; chỉ quản trị viên xoá được và việc xoá hoàn tác các khoản đã ghi: gỡ khoản chi ở Thu chi, đặt cọc hoặc thanh toán của lô mua hàng (khớp theo mã phiếu ở đầu ghi chú, số tiền), huỷ trạng thái đã hoàn của khoản ứng, và xoá dòng chi ở sổ Tiền mặt tài chính (số dư tăng lại), khi quản trị chọn **Hoàn** ở popup hỏi khoản tiền đã chi xử lý thế nào. Chọn **Giữ nguyên** thì chỉ xoá phiếu: mọi khoản đã ghi còn nguyên, dòng chi ở sổ Tiền mặt được đánh dấu "Phiếu đã xoá, tiền không hoàn về". Popup luôn hỏi, không chọn sẵn. Khoản đã bị xoá tay ở màn gốc thì bỏ qua; khoản không gỡ được (vd. đã vào kỳ lương) thì từ chối cả việc xoá.
 - Xoá phiếu: hỏi xác nhận; xoá cả tệp đính kèm; khoản gốc lập phiếu mới được; nhật ký thao tác vẫn ghi ai xoá, loại, số tiền.
 - Mỗi bước ghi lịch sử: ai, lúc nào, lý do.
 - Một khoản gốc chỉ nằm trong một phiếu đang mở. Sự cố, lần bảo trì đã chi thì không lập lại được; lô mua hàng trả tiếp được.
@@ -65,10 +65,10 @@ Lập phiếu → Chờ duyệt → Chờ chi → Đã chi
 | Yêu cầu thanh toán — xem | Xem phiếu; số tài khoản bị che, chừa 4 số cuối |
 | Yêu cầu thanh toán — sửa | Lập, sửa đợt gồm sửa chữa, mua hàng, hoàn ứng |
 | Duyệt chi | Duyệt, từ chối |
-| Chi tiền | Đánh dấu đã chi, từ chối khi chờ chi |
+| Chi tiền | Đánh dấu đã chi |
 
 - Một đợt gồm nhiều cơ sở thì phải có quyền ở **mọi** cơ sở đó. Quản trị viên có tất cả.
-- Xoá phiếu không cần quyền riêng: người gửi xoá phiếu của mình; quản trị viên xoá được mọi phiếu chưa chi.
+- Xoá phiếu không cần quyền riêng: người gửi xoá phiếu của mình khi chưa duyệt; quản trị viên xoá được mọi phiếu, kể cả đã chi (xem trên).
 - Không ai tự duyệt phiếu mình lập, trừ quản trị viên.
 - **Người chi cần cả quyền của màn được ghi vào** (Thu chi, Tài sản, Quỹ tiền mặt). Phiếu không đi vòng qua quyền sẵn có.
 
@@ -77,7 +77,7 @@ Lập phiếu → Chờ duyệt → Chờ chi → Đã chi
 | Mục | Chọn từ | Điền sẵn | Khi bấm Đã chi |
 |---|---|---|---|
 | Sửa chữa | Sự cố, lần bảo trì, hoặc nhập tay | Chi phí; người xử lý từ Liên hệ | Thêm khoản chi "Sửa chữa" vào Thu chi |
-| Mua hàng | Lô mua hàng còn phải trả; chọn đặt cọc hay thanh toán | Số còn lại; nhà cung cấp | Ghi thanh toán của lô (từ quỹ hoặc ngoài quỹ) |
+| Mua hàng | Lô mua hàng còn phải trả; chọn đặt cọc hay thanh toán | Số còn lại; nhà cung cấp | Ghi thanh toán của lô; chi tiền mặt thì trừ sổ tiền mặt của tài chính |
 | Hoàn ứng | Khoản nhân viên ứng chưa hoàn | Số tiền; người ứng và tài khoản trong hồ sơ | Đánh dấu hoàn ở Quỹ tiền mặt |
 | Hoàn ứng nhập tay | Nhân viên tự trả ngoài quỹ, kèm hoá đơn | Hồ sơ của người lập khi họ tự đề nghị | Thêm khoản chi "Khác" vào Thu chi |
 
@@ -139,7 +139,7 @@ Ghi ngay lúc nhân viên trả, để lô hàng và sự cố tự cập nhật
 ## Gửi duyệt lại (bổ sung 08/12/2026)
 
 - Phiếu đang chờ duyệt có nút "Gửi duyệt lại" ở danh sách và trang chi tiết, cho người sửa được phiếu.
-- Mỗi lần gửi cách nhau 12 tiếng, tính cả lần lập hoặc sửa phiếu nếu tin đã tới Telegram. Chưa gửi tới đâu thì gửi được ngay.
+- Mỗi lần gửi cách nhau 12 tiếng, tính cả lần lập phiếu và lần chỉnh giá nếu tin đã tới Telegram. Vừa sửa phiếu (hoặc vừa bị từ chối) thì tính lại từ đầu: gửi duyệt lại được ngay. Chưa gửi tới đâu thì gửi được ngay.
 - Gửi lại thành công: tin cũ mất nút, lịch sử phiếu ghi "Gửi duyệt lại".
 
 ## Cài đặt duyệt chi (bổ sung 08/12/2026)
@@ -153,6 +153,6 @@ Mục **Cài đặt → Duyệt chi** gom những gì trước đây nằm rải
   - **Mẫu tin:** sửa tự do, chèn biến, xem trước. Chỉ dùng thẻ `<b>`, `<i>`, `<u>`. Không bao giờ gửi số tài khoản.
 - **Mặc định:** chờ duyệt vào nhóm; đã duyệt vào nhóm, nhắn người gửi và người chi; bị từ chối nhắn người gửi (không được thì nhắc tên trong nhóm); đã chi vào nhóm và nhắn người gửi.
 - **Nhắn riêng** chỉ tới người đã liên kết Telegram. Người duyệt được nhận tin riêng có sẵn nút Duyệt, Từ chối; các tin đang mở được sửa thành kết quả khi phiếu đổi trạng thái.
-- **Gửi duyệt lại:** số giờ giữa hai lần chỉnh được (1 đến 168, mặc định 12). Phiếu bị từ chối rồi sửa để gửi lại thì không phải chờ.
-- **Thao tác ở danh sách:** đầu mỗi dòng là nút Duyệt hoặc Đã chi cùng Từ chối (phiếu cần xem lại: Sửa, gửi lại); gửi duyệt lại, Sửa, Xoá nằm trong ⋯. Trang chi tiết vẫn giữ đủ nút.
+- **Gửi duyệt lại:** số giờ giữa hai lần chỉnh được (1 đến 168, mặc định 12). Vừa sửa phiếu (kể cả phiếu bị từ chối) thì gửi duyệt lại được ngay, không phải chờ.
+- **Thao tác ở danh sách:** đầu mỗi dòng là nút Duyệt cùng Từ chối, hoặc chỉ Đã chi khi chờ chi (phiếu cần xem lại: Sửa, gửi lại); gửi duyệt lại, Sửa, Xoá (và Từ chối của quản trị viên khi chờ chi) nằm trong ⋯. Trang chi tiết vẫn giữ đủ nút.
 - Lưu trong `app_settings` (khoá `paymentApproval`), không cần migration.

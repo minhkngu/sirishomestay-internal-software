@@ -1,4 +1,5 @@
 import { can, canView, type AccessContext } from '@/domain/access'
+import { formatDateVN } from '@/domain/dates'
 import { formatVND } from '@/domain/money'
 
 export const LINE_GROUPS = ['repair', 'purchase', 'reimbursement'] as const
@@ -58,6 +59,8 @@ export type RequestLine = {
   amount: number
   /** Chỉ dùng cho khoản mua hàng. */
   purchaseKind: 'deposit' | 'payment' | null
+  /** Ngày của khoản gốc (yyyy-mm-dd): báo sự cố, làm bảo trì, ứng tiền, nhận hàng. Không có thì null; phiếu cũ chưa ghi. */
+  date?: string | null
   payee: Payee
   /** Không có hoặc null: giá chưa điều chỉnh. */
   adjustment?: Adjustment | null
@@ -87,6 +90,25 @@ export const totalBeforeAdjustment = (lines: RequestLine[]) =>
 
 export const adjustmentText = (title: string, from: number, to: number, reason: string) =>
   `${title}: ${formatVND(from)} → ${formatVND(to)} ₫. Lý do: ${reason}`
+
+/** Tiêu đề khoản gốc đã có sẵn ngày ở cuối, vd. "Bảo trì: Điều hoà (12/12/2026)". */
+const TRAILING_DATE = / \(\d{2}\/\d{2}\/\d{4}\)$/
+
+/**
+ * Từng khoản của phiếu cho tin Telegram: nội dung, ngày, số tiền (kèm giá cũ nếu đã điều chỉnh).
+ * Chỉ liệt kê `limit` khoản đầu; số tài khoản không bao giờ đưa vào đây.
+ */
+export function noticeLines(lines: RequestLine[], limit: number): string {
+  const shown = lines.slice(0, limit).flatMap((line, index) => {
+    const title = line.date ? line.title.replace(TRAILING_DATE, '') : line.title
+    const facts = [line.date ? `📅 ${formatDateVN(line.date)}` : '', `💰 ${formatVND(line.amount)} ₫`]
+    const rows = [`${index + 1}. ${title}`, facts.filter(Boolean).join(' · ')]
+    if (line.adjustment) rows.push(`✏️ Giá cũ ${formatVND(line.adjustment.from)} ₫: ${line.adjustment.reason}`)
+    return rows
+  })
+  if (lines.length > limit) shown.push(`… và ${lines.length - limit} khoản nữa`)
+  return shown.join('\n')
+}
 
 export type RequestData = { lines: RequestLine[] }
 
@@ -139,8 +161,8 @@ export const EXPENSE_METHODS = [
   { value: 'cash', label: 'Tiền mặt' },
 ]
 export const SOURCE_METHODS = [
-  { value: 'external', label: 'Chuyển khoản / ngoài quỹ' },
-  { value: 'cash_fund', label: 'Từ quỹ tiền mặt' },
+  { value: 'external', label: 'Chuyển khoản' },
+  { value: 'cash', label: 'Tiền mặt' },
 ]
 
 /** Phải có quyền ở mọi cơ sở có trong đợt. */
@@ -170,17 +192,29 @@ export function canPay(ctx: AccessContext, r: RequestRule): boolean {
   return r.status === 'approved' && inFacility(ctx, r) && can(ctx, 'payments_pay')
 }
 
-/** Người duyệt từ chối khi chờ duyệt; người chi từ chối khi chờ chi. */
-export const canReturn = (ctx: AccessContext, r: RequestRule) => canApprove(ctx, r) || canPay(ctx, r)
+/**
+ * Người duyệt từ chối khi chờ duyệt. Đã duyệt thì người chi chỉ còn chi tiền;
+ * riêng quản trị viên vẫn từ chối được.
+ */
+export const canReturn = (ctx: AccessContext, r: RequestRule) =>
+  canApprove(ctx, r) || (ctx.isAdmin && r.status === 'approved')
 
+/**
+ * Sửa khi chờ duyệt hoặc cần xem lại. Đã duyệt thì chỉ quản trị viên sửa được,
+ * lưu xong phiếu về chờ duyệt (mất lần duyệt cũ).
+ */
 export function canEditRequest(ctx: AccessContext, r: RequestRule): boolean {
+  if (r.status === 'approved') return ctx.isAdmin
   if (!isOpenForEdit(r)) return false
   if (ctx.isAdmin || r.createdBy === ctx.userId) return true
   return inFacility(ctx, r) && can(ctx, 'payments')
 }
 
+/** Đã chi hoặc đã duyệt chỉ quản trị viên xoá được (xoá phiếu đã chi thì hoàn tác các khoản đã ghi); còn lại người gửi hoặc quản trị viên. */
 export function canDeleteRequest(ctx: AccessContext, r: RequestRule): boolean {
-  return r.status !== 'paid' && (ctx.isAdmin || r.createdBy === ctx.userId)
+  if (r.status === 'paid') return ctx.isAdmin
+  if (r.status === 'approved') return ctx.isAdmin
+  return ctx.isAdmin || r.createdBy === ctx.userId
 }
 
 /** Người sửa được phiếu thì nhắc duyệt được. */
@@ -197,15 +231,12 @@ export function resendAvailableAt(
   hours: number,
   now = new Date(),
 ): Date | null {
-  // Bị từ chối thì tính lại từ đầu, và lần sửa để gửi lại không bắt chờ.
+  // Bị từ chối hoặc vừa sửa thì tính lại từ đầu: sửa xong được gửi duyệt lại ngay.
   const ordered = [...events].sort((x, y) => x.createdAt.getTime() - y.createdAt.getTime())
-  const returned = ordered.map((e) => e.action).lastIndexOf('returned')
-  const since = ordered.slice(returned + 1)
-  const resubmit = returned < 0 ? -1 : since.findIndex((e) => e.action === 'updated')
-  const sends = since.filter(
-    (e, i) =>
-      i !== resubmit && (e.action === 'resent' || (delivered && ['created', 'updated', 'adjusted'].includes(e.action))),
-  )
+  const restart = ordered.map((e) => e.action).findLastIndex((a) => a === 'returned' || a === 'updated')
+  const sends = ordered
+    .slice(restart + 1)
+    .filter((e) => e.action === 'resent' || (delivered && ['created', 'adjusted'].includes(e.action)))
   if (!sends.length) return null
   const at = new Date(Math.max(...sends.map((e) => e.createdAt.getTime())) + hours * 3_600_000)
   return at > now ? at : null

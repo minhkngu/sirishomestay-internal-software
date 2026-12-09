@@ -47,6 +47,8 @@ const PICK_PLACEHOLDERS: Record<LineGroup, string> = {
 export type EditingRequest = {
   id: string
   revision: number
+  /** Phiếu đã duyệt: lưu xong phải duyệt lại. */
+  status?: string
   note: string
   data: RequestData
 }
@@ -326,6 +328,11 @@ export function RequestForm({
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}
+        </p>
+      )}
+      {editing?.status === 'approved' && (
+        <p className="rounded-lg bg-muted/60 px-3 py-2 text-[13px] text-muted-foreground">
+          Phiếu đã được duyệt. Lưu thay đổi sẽ huỷ lần duyệt cũ và gửi duyệt lại.
         </p>
       )}
       <div className="flex items-center justify-between gap-3 border-t border-border/60 pt-3">

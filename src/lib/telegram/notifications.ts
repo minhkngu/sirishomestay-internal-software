@@ -62,14 +62,18 @@ const INCIDENT_VARS: TelegramTemplateVar[] = [
 ]
 
 const PAYMENT_REQUEST_TEMPLATE =
-  '💳 <b>{{tieu_de_tin}}</b>\n📌 {{ma}} · <b>{{noi_dung}}</b>\n🏷 {{loai}} · {{co_so}}\n{{cac_khoan}}\n💰 Tổng: <b>{{so_tien}}</b>\n👥 Người nhận: {{nguoi_nhan}}\n👤 Người gửi: {{nguoi_gui}}\n📝 {{ghi_chu}}'
+  '💳 <b>{{tieu_de_tin}}</b>\n📌 {{ma}} · <b>{{noi_dung}}</b>\n🏷 {{loai}} · {{co_so}}\n\n{{cac_khoan}}\n\n💰 Tổng: <b>{{so_tien}}</b>\n👥 Người nhận: {{nguoi_nhan}}\n👤 Người gửi: {{nguoi_gui}}\n📝 {{ghi_chu}}'
 
 const PAYMENT_REQUEST_VARS: TelegramTemplateVar[] = [
   { key: 'tieu_de_tin', label: 'Dòng đầu theo từng lúc', sample: 'CHỜ DUYỆT CHI' },
   { key: 'ma', label: 'Mã phiếu', sample: 'YC-0001' },
   { key: 'noi_dung', label: 'Nội dung', sample: 'Sửa chữa: Rò nước điều hoà' },
   { key: 'loai', label: 'Loại khoản', sample: 'Sửa chữa, Mua hàng' },
-  { key: 'cac_khoan', label: 'Danh sách khoản', sample: '• Sự cố: Rò nước: 850.000 ₫' },
+  {
+    key: 'cac_khoan',
+    label: 'Từng khoản: nội dung, ngày, số tiền',
+    sample: '1. Sự cố: Rò nước\n📅 08/12/2026 · 💰 850.000 ₫\n2. Bảo trì: Điều hoà\n📅 05/12/2026 · 💰 1.200.000 ₫',
+  },
   { key: 'nguoi_nhan', label: 'Người nhận tiền', sample: 'Anh Năm' },
   { key: 'co_so', label: 'Cơ sở', sample: 'Thảo Điền' },
   { key: 'so_tien', label: 'Số tiền', sample: '850.000 ₫' },

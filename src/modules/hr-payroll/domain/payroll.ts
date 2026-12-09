@@ -214,7 +214,9 @@ export function calculateMonthlyPayroll(input: PayrollInput): PayrollDraft {
       const termForDay = (day: string) =>
         termsFor(versions, employee.id, day) ?? (day < employee.startDate ? versions[0] : undefined)
       const standardDays = days.filter((day) => scheduled(termForDay(day), day))
-      if (activeDays.length && standardDays.length === 0) missing.push('Thiếu lịch chuẩn hoặc mẫu số công chuẩn bằng 0')
+      // Chưa có mức lương nào thì chưa tính: không báo thiếu lịch hay thiếu lương từng ngày.
+      if (versions.length && activeDays.length && standardDays.length === 0)
+        missing.push('Thiếu lịch chuẩn hoặc mẫu số công chuẩn bằng 0')
       // Mức đang áp dụng ở ngày làm cuối tháng quyết định cách tính của cả tháng.
       const lastTerm = activeDays.length ? termForDay(activeDays[activeDays.length - 1]) : undefined
       const daysOff = lastTerm?.monthlyDaysOff ?? null
@@ -247,7 +249,7 @@ export function calculateMonthlyPayroll(input: PayrollInput): PayrollDraft {
         const term = termForDay(day),
           schedule = scheduled(term, day)
         if (!term) {
-          missing.push(`Thiếu mức lương ngày ${day}`)
+          if (versions.length) missing.push(`Thiếu mức lương ngày ${day}`)
           continue
         }
         if (!standardDays.length) continue

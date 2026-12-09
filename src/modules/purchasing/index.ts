@@ -4,6 +4,7 @@ export {
   setPurchaseContacts,
   spendOnPurchase,
   recordPurchasePayment,
+  removePurchasePayment,
   updatePurchaseSpend,
   deletePurchaseSpend,
   receivePurchase,

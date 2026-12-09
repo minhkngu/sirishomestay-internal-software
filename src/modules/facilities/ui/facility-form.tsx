@@ -212,3 +212,100 @@ export function FacilityCommonLocations({ id, initial }: { id: string; initial: 
     </section>
   )
 }
+
+/** Vị trí chấm công của cơ sở: toạ độ và bán kính. Bỏ trống toạ độ thì cơ sở không dùng để chấm công. */
+export function FacilityCheckinPlace({
+  id,
+  latitude,
+  longitude,
+  radiusM,
+}: {
+  id: string
+  latitude: string | null
+  longitude: string | null
+  radiusM: number | null
+}) {
+  const router = useRouter()
+  const [lat, setLat] = useState(latitude ?? '')
+  const [lng, setLng] = useState(longitude ?? '')
+  const [radius, setRadius] = useState(radiusM === null ? '' : String(radiusM))
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [locating, setLocating] = useState(false)
+  const [pending, start] = useTransition()
+
+  const locate = () => {
+    if (!navigator.geolocation) {
+      toast.error('Trình duyệt không hỗ trợ lấy vị trí')
+      return
+    }
+    setLocating(true)
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setLat(pos.coords.latitude.toFixed(6))
+        setLng(pos.coords.longitude.toFixed(6))
+        setLocating(false)
+        toast.success(`Đã lấy vị trí hiện tại (sai số ${Math.round(pos.coords.accuracy)} m)`)
+      },
+      () => {
+        setLocating(false)
+        toast.error('Không lấy được vị trí, hãy cho phép truy cập vị trí')
+      },
+      { enableHighAccuracy: true, timeout: 15000 },
+    )
+  }
+  const save = () =>
+    start(async () => {
+      setErrors({})
+      const empty = lat.trim() === '' && lng.trim() === ''
+      const result = await updateFacilityAction(id, {
+        latitude: empty ? null : Number(lat),
+        longitude: empty ? null : Number(lng),
+        checkinRadiusM: radius.trim() === '' ? null : Number(radius),
+      })
+      if (!result.ok) {
+        setErrors(result.fieldErrors ?? { form: result.error })
+        return
+      }
+      toast.success('Đã lưu vị trí chấm công')
+      router.refresh()
+    })
+  const field = (key: string, label: string, value: string, set: (v: string) => void, hint?: string) => (
+    <div className="space-y-1.5">
+      <Label htmlFor={`geo-${key}`} className="text-[13px] font-medium">
+        {label}
+      </Label>
+      <Input
+        id={`geo-${key}`}
+        inputMode="decimal"
+        value={value}
+        onChange={(e) => set(e.target.value)}
+        placeholder={hint}
+      />
+      {errors[key] && <p className="text-xs text-destructive">{errors[key]}</p>}
+    </div>
+  )
+  return (
+    <section className="space-y-3 rounded-lg border bg-card p-4">
+      <div>
+        <h2 className="font-semibold">Vị trí chấm công</h2>
+        <p className="text-sm text-muted-foreground">
+          Nhân viên chỉ bấm Vào ca, Ra ca được khi đứng trong bán kính này. Đứng tại cơ sở rồi bấm Lấy vị trí hiện tại.
+        </p>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-3">
+        {field('latitude', 'Vĩ độ', lat, setLat, '10.776889')}
+        {field('longitude', 'Kinh độ', lng, setLng, '106.700806')}
+        {field('checkinRadiusM', 'Bán kính (m)', radius, setRadius, 'Mặc định theo Cài đặt')}
+      </div>
+      {errors.form && <p className="text-sm text-destructive">{errors.form}</p>}
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button type="button" variant="outline" disabled={locating} onClick={locate}>
+          Lấy vị trí hiện tại
+        </Button>
+        <Button type="button" disabled={pending} onClick={save}>
+          Lưu vị trí
+        </Button>
+      </div>
+    </section>
+  )
+}

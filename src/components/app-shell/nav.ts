@@ -71,6 +71,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: '/rooms', label: 'Phòng', icon: DoorOpen, section: 'general' },
   // Ai cũng thấy: nhân viên gửi đề nghị ứng lương, hoàn ứng; danh sách tự lọc theo quyền.
   { href: '/payments', label: 'Thanh toán', icon: CreditCard, section: 'general' },
+  { href: '/finance-cash', label: 'Tiền mặt', icon: Banknote, section: 'general', requires: 'payments_pay' },
 
   { href: '/tenants', label: 'Khách thuê', icon: Users, section: 'long_term', requires: 'tenants' },
   { href: '/contracts', label: 'Hợp đồng', icon: FileText, section: 'long_term', requires: 'contracts' },

@@ -5,6 +5,7 @@ import { db } from '@/db/client'
 import { ForbiddenError } from '@/domain/errors'
 import { toActionResult } from '@/lib/action-result'
 import { runAfterSafe } from '@/lib/telegram/run-after'
+import { getFinanceCashBalance, getFinanceCashOfRequest } from '@/modules/cashbook'
 import { getAccessContext, getStorage } from '@/modules/platform'
 import { adjustRequestLine } from './adjust'
 import { notifyAdjusted, notifyDeleted, notifyRequest } from './notify'
@@ -17,7 +18,8 @@ import { versionInput } from './schemas'
 
 /** Chi tiền ghi vào nhiều màn nên làm mới cả các màn đó. */
 function revalidatePayments() {
-  for (const path of ['/payments', '/cashbook', '/short-term-cash', '/purchasing']) revalidatePath(path)
+  for (const path of ['/payments', '/cashbook', '/short-term-cash', '/purchasing', '/finance-cash'])
+    revalidatePath(path)
   revalidatePath('/payments/[id]', 'page')
 }
 
@@ -91,13 +93,26 @@ export async function resendPaymentRequestAction(id: string) {
   })
 }
 
-export async function deletePaymentRequestAction(id: string) {
+/** `refund` chỉ có nghĩa khi xoá phiếu đã chi: true hoàn các khoản đã ghi, false giữ nguyên chúng. */
+export async function deletePaymentRequestAction(id: string, refund = true) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
-    const removed = await deleteRequest(db, ctx, getStorage(), id)
+    const removed = await deleteRequest(db, ctx, getStorage(), id, refund)
     runAfterSafe(() => notifyDeleted(removed, ctx))
     revalidatePayments()
   })
+}
+
+/** Chỉ đọc: số dư sổ tiền mặt của tài chính, hiện trong hộp thoại chi phiếu. */
+export async function getCashBalanceAction() {
+  const ctx = await getAccessContext()
+  return toActionResult(() => getFinanceCashBalance(db, ctx))
+}
+
+/** Chỉ đọc: tiền mặt phiếu đã trừ khỏi sổ, hỏi khi quản trị xoá phiếu đã chi. */
+export async function getPaidCashAction(id: string) {
+  const ctx = await getAccessContext()
+  return toActionResult(() => getFinanceCashOfRequest(db, ctx, idOf({ id })))
 }
 
 /** Chỉ đọc: dữ liệu cho form sửa phiếu mở từ danh sách. */

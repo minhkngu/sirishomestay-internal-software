@@ -6,7 +6,7 @@ import { can, canViewTenantIdentity } from '@/domain/access'
 import { getAccessContext } from '@/modules/platform'
 import { getFacility, listAmenities } from '@/modules/facilities'
 import { listRoomsWithStatus } from '@/modules/leasing'
-import { RoomPanels, RoomMap } from '@/modules/facilities/ui'
+import { RoomPanels, RoomMap, FacilityCheckinPlace } from '@/modules/facilities/ui'
 
 export default async function FacilityPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
@@ -65,6 +65,14 @@ export default async function FacilityPage({ params }: { params: Promise<{ id: s
           facilityId={id}
           facilities={[{ id, name: facility.name }]}
           amenities={amenities.map((a) => ({ id: a.id, name: a.name }))}
+        />
+      )}
+      {can(ctx, 'settings') && (
+        <FacilityCheckinPlace
+          id={id}
+          latitude={facility.latitude}
+          longitude={facility.longitude}
+          radiusM={facility.checkinRadiusM}
         />
       )}
       <RoomMap

@@ -25,7 +25,7 @@ import {
 import type { PaymentRequestDetail } from '../server/requests/service'
 import type { RequestFormData } from '../server/requests/sources'
 import { AdjustDialog } from './adjust-dialog'
-import { PayDialog, ReturnDialog, useRequestAction } from './request-dialogs'
+import { DeletePaidDialog, PayDialog, ReturnDialog, useRequestAction } from './request-dialogs'
 import { RequestForm } from './request-form'
 import { ResendButton } from './resend-button'
 import { RequestStatusChip } from './status'
@@ -63,7 +63,7 @@ export function RequestDetail({
 }) {
   const router = useRouter()
   const inModal = useInRouteModal()
-  const [dialog, setDialog] = useState<'return' | 'pay' | 'edit' | null>(null)
+  const [dialog, setDialog] = useState<'return' | 'pay' | 'edit' | 'deletePaid' | null>(null)
   const [adjusting, setAdjusting] = useState<number | null>(null)
   const { lines } = request.data
   const { pending, run } = useRequestAction()
@@ -104,7 +104,11 @@ export function RequestDetail({
               {allowed.resend && <ResendButton id={request.id} availableAt={request.resendAt} />}
               {allowed.edit && formData && (
                 <Button variant="outline" onClick={() => open('edit')}>
-                  {request.status === 'returned' ? 'Sửa và gửi lại' : 'Sửa'}
+                  {request.status === 'returned'
+                    ? 'Sửa và gửi lại'
+                    : request.status === 'approved'
+                      ? 'Sửa, duyệt lại'
+                      : 'Sửa'}
                 </Button>
               )}
               {allowed.remove && (
@@ -112,17 +116,19 @@ export function RequestDetail({
                   variant="destructive"
                   disabled={pending}
                   onClick={() =>
-                    ask({
-                      title: 'Xoá phiếu này?',
-                      description: `${request.code}, ${formatVND(request.amount)} ₫. Chứng từ đính kèm cũng bị xoá.`,
-                      onConfirm: () =>
-                        run(
-                          () => deletePaymentRequestAction(request.id),
-                          'Đã xoá phiếu',
-                          () => (inModal ? router.back() : router.push('/payments')),
-                          true,
-                        ),
-                    })
+                    request.status === 'paid'
+                      ? setDialog('deletePaid')
+                      : ask({
+                          title: 'Xoá phiếu này?',
+                          description: `${request.code}, ${formatVND(request.amount)} ₫. Chứng từ đính kèm cũng bị xoá.`,
+                          onConfirm: () =>
+                            run(
+                              () => deletePaymentRequestAction(request.id),
+                              'Đã xoá phiếu',
+                              () => (inModal ? router.back() : router.push('/payments')),
+                              true,
+                            ),
+                        })
                   }
                 >
                   Xoá
@@ -261,6 +267,11 @@ export function RequestDetail({
 
       <ReturnDialog target={dialog === 'return' ? version : null} onClose={() => setDialog(null)} />
       <PayDialog target={dialog === 'pay' ? request : null} onClose={() => setDialog(null)} />
+      <DeletePaidDialog
+        target={dialog === 'deletePaid' ? request : null}
+        onClose={() => setDialog(null)}
+        onDone={() => (inModal ? router.back() : router.push('/payments'))}
+      />
 
       {formData && (
         <FormDialog title="Sửa phiếu" open={dialog === 'edit'} onOpenChange={(o) => !o && setDialog(null)}>

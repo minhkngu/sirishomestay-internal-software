@@ -18,7 +18,8 @@ import { Msg, useRun } from '@/components/use-run'
 import { updateSettingsAction } from '@/modules/platform/actions'
 import type { Settings, TelegramGroupRow, TelegramNotificationRuleRow } from '@/modules/platform'
 import { TelegramNotificationsSettings } from '@/modules/platform/ui'
-import type { Holiday } from '@/modules/hr-attendance'
+import type { CheckinSettings, Holiday } from '@/modules/hr-attendance'
+import { CheckinSettingsForm } from '@/modules/hr-attendance/ui'
 import type { ApprovalSettingsPage } from '@/modules/payments'
 import { ApprovalSettingsForm } from '@/modules/payments/ui'
 import { HrSettings } from './hr-settings'
@@ -58,6 +59,7 @@ type Props = {
     active: boolean
   }[]
   canEditHrSettings: boolean
+  checkinSettings: CheckinSettings
   shiftTemplates: ShiftTemplateSetting[]
   telegramGroups: TelegramGroupRow[]
   telegramRules: TelegramNotificationRuleRow[]
@@ -229,6 +231,7 @@ export function SettingsTabs({
   holidays,
   violationRules,
   canEditHrSettings,
+  checkinSettings,
   shiftTemplates,
   telegramGroups,
   telegramRules,
@@ -323,6 +326,7 @@ export function SettingsTabs({
         <TabsContent value="hr">
           <div className="space-y-4">
             <ShiftTemplateSettings templates={shiftTemplates} canEdit={canEditHrSettings} />
+            <CheckinSettingsForm settings={checkinSettings} canEdit={canEditHrSettings} />
             <HrSettings holidays={holidays} rules={violationRules} canEdit={canEditHrSettings} />
           </div>
         </TabsContent>

@@ -251,6 +251,28 @@ describe('lương tháng và lễ', () => {
   })
 })
 
+describe('buồng phòng chưa có mức lương', () => {
+  it('chưa có mức lương nào thì không tính và không báo thiếu từng ngày', () => {
+    const input: PayrollInput = {
+      ...initial,
+      employees: [{ ...employee, group: 'housekeeping' }],
+      terms: [],
+    }
+    const result = calculateMonthlyPayroll(input)
+    expect(result.employees[0].missing).toEqual([])
+    expect(result.missing).toEqual([])
+    expect(result.employees[0].payable).toBe(0)
+  })
+  it('đã có mức lương nhưng thiếu ở một số ngày thì vẫn báo thiếu', () => {
+    const input: PayrollInput = {
+      ...initial,
+      employees: [{ ...employee, group: 'housekeeping' }],
+      terms: [{ ...terms('2026-12-20', '0'), monthlySalary: '9000000', weeklySchedule: null }],
+    }
+    const missing = calculateMonthlyPayroll(input).employees[0].missing
+    expect(missing).toContain('Thiếu mức lương ngày 2026-12-10')
+  })
+})
 describe('thay lịch chuẩn', () => {
   it('đổi lịch trong tháng, cùng mức lương và làm đủ vẫn giữ nguyên lương tháng', () => {
     const sixDays = Object.fromEntries(

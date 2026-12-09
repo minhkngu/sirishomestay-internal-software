@@ -15,7 +15,7 @@ import {
   sendTelegramGroupMessage,
 } from '@/modules/platform'
 import { NOTICE_HEADINGS, type NoticeEvent } from '../../domain/approval-settings'
-import { canApprove, canPay, facilityIdsOf, groupLabels } from '../../domain/payment-request'
+import { canApprove, canPay, facilityIdsOf, groupLabels, noticeLines } from '../../domain/payment-request'
 import { getApprovalSettings } from '../settings/service'
 import type { PaymentRequestRow } from './service'
 
@@ -47,19 +47,13 @@ async function variablesOf(db: DB, row: PaymentRequestRow, heading: string) {
     .select({ name: userProfiles.fullName })
     .from(userProfiles)
     .where(eq(userProfiles.id, row.createdBy))
-  const { lines } = row.data
-  const listed = lines.slice(0, LISTED).map((l) => {
-    const old = l.adjustment ? ` (giá cũ ${formatVND(l.adjustment.from)} ₫: ${l.adjustment.reason})` : ''
-    return `• ${l.title}: ${formatVND(l.amount)} ₫${old}`
-  })
-  if (lines.length > LISTED) listed.push(`• … và ${lines.length - LISTED} khoản nữa`)
   return {
     tieu_de_tin: heading,
     ma: row.code,
     noi_dung: row.title,
-    loai: groupLabels(lines),
+    loai: groupLabels(row.data.lines),
     co_so: places.map((p) => p.name).join(', ') || 'Không theo cơ sở',
-    cac_khoan: listed.join('\n'),
+    cac_khoan: noticeLines(row.data.lines, LISTED),
     nguoi_nhan: row.payee,
     so_tien: `${formatVND(row.amount)} ₫`,
     nguoi_gui: creator?.name ?? '',

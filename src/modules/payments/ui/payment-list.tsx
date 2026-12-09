@@ -16,7 +16,7 @@ import { formatVND } from '@/domain/money'
 import type { PaymentRequestItem } from '../server/requests/service'
 import { groupLabels, REQUEST_STATUSES, REQUEST_STATUS_LABELS, type RequestStatus } from '../domain/payment-request'
 import { deletePaymentRequestAction } from '../actions'
-import { EditDialog, PayDialog, ReturnDialog, useRequestAction } from './request-dialogs'
+import { DeletePaidDialog, EditDialog, PayDialog, ReturnDialog, useRequestAction } from './request-dialogs'
 import { RequestPeek } from './request-peek'
 import { hasRowActions, RequestRowActions } from './request-row-actions'
 import { RequestStatusChip } from './status'
@@ -41,18 +41,20 @@ export function PaymentList({
   ])
   // Cột thao tác chỉ có khi trong danh sách có phiếu làm gì được.
   const hasActions = filtered.some(hasRowActions)
-  const [dialog, setDialog] = useState<{ kind: 'pay' | 'return' | 'edit'; id: string } | null>(null)
-  const targetOf = (kind: 'pay' | 'return' | 'edit') =>
+  const [dialog, setDialog] = useState<{ kind: 'pay' | 'return' | 'edit' | 'deletePaid'; id: string } | null>(null)
+  const targetOf = (kind: 'pay' | 'return' | 'edit' | 'deletePaid') =>
     (dialog?.kind === kind && rows.find((r) => r.id === dialog.id)) || null
   const close = () => setDialog(null)
   const { run } = useRequestAction()
   const { ask, dialog: confirmDialog } = useConfirm()
   const remove = (r: PaymentRequestItem) =>
-    ask({
-      title: 'Xoá phiếu này?',
-      description: `${r.code}, ${formatVND(r.amount)} ₫. Chứng từ đính kèm cũng bị xoá.`,
-      onConfirm: () => run(() => deletePaymentRequestAction(r.id), 'Đã xoá phiếu', undefined, true),
-    })
+    r.status === 'paid'
+      ? setDialog({ kind: 'deletePaid', id: r.id })
+      : ask({
+          title: 'Xoá phiếu này?',
+          description: `${r.code}, ${formatVND(r.amount)} ₫. Chứng từ đính kèm cũng bị xoá.`,
+          onConfirm: () => run(() => deletePaymentRequestAction(r.id), 'Đã xoá phiếu', undefined, true),
+        })
   const sum = (s: RequestStatus) => rows.filter((r) => r.status === s).reduce((total, r) => total + r.amount, 0)
   return (
     <div className="space-y-4">
@@ -144,6 +146,7 @@ export function PaymentList({
       <PayDialog target={targetOf('pay')} onClose={close} />
       <ReturnDialog target={targetOf('return')} onClose={close} />
       <EditDialog target={targetOf('edit')} onClose={close} />
+      <DeletePaidDialog target={targetOf('deletePaid')} onClose={close} />
       {confirmDialog}
     </div>
   )

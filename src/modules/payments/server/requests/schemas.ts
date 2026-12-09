@@ -52,6 +52,6 @@ export const adjustInput = versionInput.extend({
 export const payInput = versionInput.extend({
   paidOn: z.iso.date('Chọn ngày chi'),
   expenseMethod: z.enum(['transfer', 'cash']).optional(),
-  sourceMethod: z.enum(['external', 'cash_fund']).optional(),
+  sourceMethod: z.enum(['external', 'cash']).optional(),
   note: text(500),
 })

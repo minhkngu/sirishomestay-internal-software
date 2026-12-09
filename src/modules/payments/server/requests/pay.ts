@@ -4,9 +4,9 @@ import type { DB } from '@/db/client'
 import type { AccessContext } from '@/domain/access'
 import { ForbiddenError, ValidationError } from '@/domain/errors'
 import { parseInput } from '@/lib/zod-errors'
-import { addExpense } from '@/modules/cashbook'
+import { addExpense, spendFinanceCash } from '@/modules/cashbook'
 import { recordAudit } from '@/modules/platform'
-import { recordPurchasePayment, spendOnPurchase } from '@/modules/purchasing'
+import { recordPurchasePayment } from '@/modules/purchasing'
 import { reimburseStaffAdvances } from '@/modules/short-term'
 import { canPay, writesExpense, type RequestLine } from '../../domain/payment-request'
 import { payInput } from './schemas'
@@ -15,8 +15,32 @@ import { assertStillOwed } from './sources'
 
 type Payment = ReturnType<typeof payInput.parse>
 
+/** Khoản chi bằng tiền mặt tự trừ vào sổ tiền mặt của tài chính (không đủ số dư thì từ chối cả đợt). */
+async function spendCash(
+  tx: DB,
+  ctx: AccessContext,
+  request: { id: string; code: string },
+  line: RequestLine,
+  payment: Payment,
+) {
+  await spendFinanceCash(tx, ctx, {
+    amount: line.amount,
+    occurredOn: payment.paidOn,
+    requestId: request.id,
+    requestCode: request.code,
+    note: `${line.title} · ${line.payee.name}`.slice(0, 500),
+  })
+}
+
 /** Ghi một khoản vào màn nghiệp vụ sở hữu; quyền và luật của màn đó vẫn áp dụng. */
-async function writeLine(tx: DB, ctx: AccessContext, line: RequestLine, note: string, payment: Payment) {
+async function writeLine(
+  tx: DB,
+  ctx: AccessContext,
+  request: { id: string; code: string },
+  line: RequestLine,
+  note: string,
+  payment: Payment,
+) {
   const { paidOn, expenseMethod, sourceMethod } = payment
   const { amount } = line
 
@@ -32,6 +56,7 @@ async function writeLine(tx: DB, ctx: AccessContext, line: RequestLine, note: st
       payee: line.payee.name,
       note: `${note} · ${line.title}`,
     })
+    if (expenseMethod === 'cash') await spendCash(tx, ctx, request, line, payment)
     return
   }
 
@@ -43,16 +68,19 @@ async function writeLine(tx: DB, ctx: AccessContext, line: RequestLine, note: st
       occurredOn: paidOn,
       note,
     }
-    await (sourceMethod === 'cash_fund' ? spendOnPurchase : recordPurchasePayment)(tx, ctx, input)
+    await recordPurchasePayment(tx, ctx, input)
+    if (sourceMethod === 'cash') await spendCash(tx, ctx, request, line, payment)
     return
   }
 
   await reimburseStaffAdvances(tx, ctx, {
     ids: [line.sourceId],
     reimbursedOn: paidOn,
-    reimbursementMethod: sourceMethod,
+    // Tiền mặt trả hoàn ứng đi từ sổ tiền mặt của tài chính, không phải quỹ tiền mặt ngắn hạn.
+    reimbursementMethod: 'external',
     reimbursementNote: note.slice(0, 500),
   })
+  if (sourceMethod === 'cash') await spendCash(tx, ctx, request, line, payment)
 }
 
 /** Đánh dấu đã chi: ghi từng khoản vào màn gốc và đổi trạng thái trong cùng một transaction. */
@@ -75,7 +103,7 @@ export async function payRequest(db: DB, ctx: AccessContext, input: unknown): Pr
     const note = [row.code, data.note].filter(Boolean).join(' · ')
     for (const line of lines) {
       try {
-        await writeLine(tx, ctx, line, note, data)
+        await writeLine(tx, ctx, { id: row.id, code: row.code }, line, note, data)
       } catch (error) {
         // Một khoản lỗi thì cả đợt không được ghi; nói rõ khoản nào.
         if (error instanceof ValidationError) throw new ValidationError(`${line.title}: ${error.message}`)

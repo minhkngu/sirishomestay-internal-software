@@ -37,6 +37,7 @@ import { getRequestFormData } from '@/modules/payments/server/requests/sources'
 import { createJob, logJobDone } from '@/modules/maintenance/server/jobs/service'
 import type { StorageAdapter } from '@/modules/platform'
 import { createPurchase, getPurchaseDetail, spendOnPurchase } from '@/modules/purchasing'
+import { addFinanceCashEntry, getFinanceCash } from '@/modules/cashbook/server/finance-cash/service'
 import { createTestDb } from '../helpers/db'
 
 const storage = { delete: async () => {} } as unknown as StorageAdapter
@@ -118,12 +119,42 @@ describe('yêu cầu thanh toán', () => {
     await expect(approveRequest(db, approver, { id, revision: 1 })).rejects.toThrow(ValidationError)
   })
 
-  it('không tự duyệt phiếu mình gửi; đã duyệt thì không sửa được', async () => {
+  it('không tự duyệt phiếu mình gửi', async () => {
     const both = await user('Dũng', ['payments', 'payments_approve'])
     const { id } = await createRequest(db, both, repair())
     await expect(approveRequest(db, both, { id, revision: 1 })).rejects.toThrow(ForbiddenError)
+  })
+
+  it('phiếu đã duyệt: người chi chỉ còn chi tiền; quản trị viên sửa, xoá, từ chối được', async () => {
+    const boss = await admin()
+    const { id } = await createRequest(db, sender, repair())
     await approveRequest(db, approver, { id, revision: 1 })
-    await expect(updateRequest(db, both, { ...repair(), id, revision: 1 })).rejects.toThrow(ForbiddenError)
+    for (const who of [sender, approver, payer]) {
+      await expect(updateRequest(db, who, { ...repair(), id, revision: 1 })).rejects.toThrow(ForbiddenError)
+      await expect(deleteRequest(db, who, storage, id)).rejects.toThrow('chỉ quản trị viên')
+    }
+    for (const who of [payer, approver])
+      await expect(returnRequest(db, who, { id, revision: 1, reason: 'Sai số tiền' })).rejects.toThrow()
+    const [mine] = await listRequests(db, sender)
+    expect(mine.allowed).toMatchObject({ edit: false, remove: false, reject: false })
+    const [seen] = await listRequests(db, payer)
+    expect(seen.allowed).toMatchObject({ pay: true, edit: false, remove: false, reject: false })
+    expect((await listRequests(db, boss))[0].allowed).toMatchObject({ edit: true, remove: true, reject: true })
+
+    // Quản trị viên sửa: phiếu về chờ duyệt, mất lần duyệt cũ.
+    await updateRequest(db, boss, { lines: [line({ amount: 900000 })], id, revision: 1 })
+    expect(await statusOf(id)).toMatchObject({ status: 'pending', revision: 2, amount: 900000, approvedBy: null })
+    const events = await db.select().from(paymentRequestEvents)
+    expect(events.find((e) => e.action === 'updated')?.note).toContain('Sửa phiếu đã duyệt')
+    await expect(approveRequest(db, approver, { id, revision: 1 })).rejects.toThrow(ValidationError)
+    await expect(payRequest(db, payer, paying(id))).rejects.toThrow()
+
+    // Duyệt lại, quản trị viên từ chối được rồi xoá.
+    await approveRequest(db, approver, { id, revision: 2 })
+    await returnRequest(db, boss, { id, revision: 2, reason: 'Xem lại giá' })
+    expect(await statusOf(id)).toMatchObject({ status: 'returned', returnReason: 'Xem lại giá' })
+    await deleteRequest(db, boss, storage, id)
+    expect(await statusOf(id)).toBeUndefined()
   })
 
   it('người chi thiếu quyền Thu chi thì phiếu giữ nguyên Chờ chi', async () => {
@@ -135,10 +166,9 @@ describe('yêu cầu thanh toán', () => {
     expect(await db.select().from(expenses)).toHaveLength(0)
   })
 
-  it('người gửi xoá được phiếu chưa chi; người khác và phiếu đã chi thì không', async () => {
+  it('xoá phiếu: người gửi xoá được khi chưa duyệt, người khác thì không; đã chi chỉ quản trị viên', async () => {
     const first = await createRequest(db, sender, repair())
     await expect(deleteRequest(db, approver, storage, first.id)).rejects.toThrow(ForbiddenError)
-    await approveRequest(db, approver, { id: first.id, revision: 1 })
     await deleteRequest(db, sender, storage, first.id)
     expect(await statusOf(first.id)).toBeUndefined()
 
@@ -146,6 +176,54 @@ describe('yêu cầu thanh toán', () => {
     await approveRequest(db, approver, { id: second.id, revision: 1 })
     await payRequest(db, payer, paying(second.id))
     await expect(deleteRequest(db, sender, storage, second.id)).rejects.toThrow(ForbiddenError)
+    await expect(deleteRequest(db, payer, storage, second.id)).rejects.toThrow('chỉ quản trị viên')
+    await deleteRequest(db, await admin(), storage, second.id)
+    expect(await statusOf(second.id)).toBeUndefined()
+    expect(await db.select().from(expenses)).toHaveLength(0)
+  })
+
+  const paidWithCash = async (boss: AccessContext) => {
+    await addFinanceCashEntry(db, payer, { kind: 'topup', amount: 2_000_000, occurredOn: '2026-11-19', note: '' })
+    const { incidentLine, purchaseLine, advanceLine, cash, purchaseId } = await threeSources(boss)
+    const { id } = await createRequest(db, boss, { lines: [incidentLine, purchaseLine, advanceLine] })
+    await approveRequest(db, approver, { id, revision: 1 })
+    await payRequest(db, payer, { ...paying(id), expenseMethod: 'cash', sourceMethod: 'cash' })
+    return { id, cash, purchaseId }
+  }
+
+  it('xoá phiếu đã chi, chọn hoàn: gỡ Thu chi, thanh toán lô mua hàng, hoàn ứng và hoàn tiền mặt về sổ', async () => {
+    const boss = await admin()
+    const { id, cash, purchaseId } = await paidWithCash(boss)
+    expect((await getFinanceCash(db, boss)).balance).toBe(2_000_000 - 300_000 - 400_000 - 200_000)
+
+    await deleteRequest(db, boss, storage, id, true)
+
+    expect(await statusOf(id)).toBeUndefined()
+    expect(await db.select().from(expenses)).toHaveLength(0)
+    expect((await db.select().from(purchaseEvents)).filter((e) => e.type === 'deposit')).toHaveLength(0)
+    const [row] = await db.select().from(shortTermCashTransactions).where(eq(shortTermCashTransactions.id, cash.id))
+    expect(row.reimbursedAt).toBeNull()
+    expect((await getFinanceCash(db, boss)).balance).toBe(2_000_000)
+    // Lô mua hàng và khoản ứng lại lập phiếu được.
+    await createRequest(db, boss, {
+      lines: [{ type: 'purchase', sourceId: purchaseId, amount: 400_000, purchaseKind: 'deposit', payee }],
+    })
+  })
+
+  it('xoá phiếu đã chi, chọn giữ nguyên: chỉ xoá phiếu, mọi khoản đã ghi còn nguyên; dòng sổ đánh dấu phiếu đã xoá', async () => {
+    const boss = await admin()
+    const { id, cash } = await paidWithCash(boss)
+
+    await deleteRequest(db, boss, storage, id, false)
+
+    const book = await getFinanceCash(db, boss)
+    expect(book.balance).toBe(2_000_000 - 900_000)
+    expect(book.rows.filter((r) => r.kind === 'payment')).toHaveLength(3)
+    expect(book.rows.filter((r) => r.kind === 'payment').every((r) => r.note.startsWith('Phiếu đã xoá'))).toBe(true)
+    expect(await db.select().from(expenses)).toHaveLength(1)
+    expect((await db.select().from(purchaseEvents)).filter((e) => e.type === 'deposit')).toHaveLength(1)
+    const [advance] = await db.select().from(shortTermCashTransactions).where(eq(shortTermCashTransactions.id, cash.id))
+    expect(advance.reimbursedAt).not.toBeNull()
   })
 
   it('mỗi khoản phải có người nhận; đợt phải có ít nhất một khoản', async () => {
@@ -248,6 +326,36 @@ describe('yêu cầu thanh toán', () => {
     const advanceLine = { type: 'advance', sourceId: cash.id }
     return { incidentLine, purchaseLine, advanceLine, cash, purchaseId }
   }
+
+  it('chi bằng tiền mặt trừ sổ tiền mặt tài chính; chuyển khoản thì không', async () => {
+    const boss = await admin()
+    await addFinanceCashEntry(db, payer, { kind: 'topup', amount: 1_000_000, occurredOn: '2026-11-19', note: '' })
+    const approvedRepair = async () => {
+      const { id } = await createRequest(db, sender, repair())
+      await approveRequest(db, approver, { id, revision: 1 })
+      return id
+    }
+    await payRequest(db, payer, paying(await approvedRepair()))
+    expect((await getFinanceCash(db, payer)).balance).toBe(1_000_000)
+    const cashId = await approvedRepair()
+    await payRequest(db, payer, { ...paying(cashId), expenseMethod: 'cash' })
+    const book = await getFinanceCash(db, boss)
+    expect(book.balance).toBe(150_000)
+    expect(book.rows[0]).toMatchObject({ kind: 'payment', amount: 850_000, requestId: cashId, requestCode: 'YC-0002' })
+    expect(await db.select().from(expenses)).toHaveLength(2)
+  })
+
+  it('chi tiền mặt khi sổ không đủ thì từ chối cả phiếu, không ghi Thu chi', async () => {
+    await addFinanceCashEntry(db, payer, { kind: 'topup', amount: 500_000, occurredOn: '2026-11-19', note: '' })
+    const { id } = await createRequest(db, sender, repair())
+    await approveRequest(db, approver, { id, revision: 1 })
+    await expect(payRequest(db, payer, { ...paying(id), expenseMethod: 'cash' })).rejects.toThrow(
+      /Sổ tiền mặt không đủ: còn 500.000/,
+    )
+    expect((await statusOf(id)).status).toBe('approved')
+    expect(await db.select().from(expenses)).toHaveLength(0)
+    expect((await getFinanceCash(db, payer)).balance).toBe(500_000)
+  })
 
   it('mỗi loại một phiếu: chi ghi đúng từng nơi', async () => {
     const boss = await admin()

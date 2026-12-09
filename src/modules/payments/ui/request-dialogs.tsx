@@ -13,7 +13,14 @@ import { Textarea } from '@/components/ui/textarea'
 import { formatDateVN, todayVN } from '@/domain/dates'
 import { formatVND } from '@/domain/money'
 import type { ActionResult } from '@/lib/action-result'
-import { getPaymentFormDataAction, payPaymentRequestAction, returnPaymentRequestAction } from '../actions'
+import {
+  deletePaymentRequestAction,
+  getCashBalanceAction,
+  getPaidCashAction,
+  getPaymentFormDataAction,
+  payPaymentRequestAction,
+  returnPaymentRequestAction,
+} from '../actions'
 import { EXPENSE_METHODS, SOURCE_METHODS, writesExpense, type RequestData } from '../domain/payment-request'
 import type { RequestFormData } from '../server/requests/sources'
 import { RequestForm, type EditingRequest } from './request-form'
@@ -98,6 +105,21 @@ function PayForm({ target, onClose }: { target: Payable; onClose: () => void }) 
   const needsExpense = target.data.lines.some((l) => writesExpense(l.type))
   const needsSource = target.data.lines.some((l) => !writesExpense(l.type))
   const { id, revision } = target
+  // Số dư sổ tiền mặt của tài chính: chỉ tải khi có khoản chi bằng tiền mặt.
+  const [balance, setBalance] = useState<number | null>(null)
+  const cashNeeded = target.data.lines
+    .filter((l) => (writesExpense(l.type) ? expenseMethod === 'cash' : sourceMethod === 'cash'))
+    .reduce((sum, l) => sum + l.amount, 0)
+  const usesCash = cashNeeded > 0
+  useEffect(() => {
+    if (!usesCash || balance !== null) return
+    let live = true
+    void getCashBalanceAction().then((r) => live && r.ok && setBalance(r.data))
+    return () => {
+      live = false
+    }
+  }, [usesCash, balance])
+  const short = balance !== null && cashNeeded > balance
   return (
     <div className="space-y-4">
       <p className="text-sm">
@@ -128,6 +150,23 @@ function PayForm({ target, onClose }: { target: Payable; onClose: () => void }) 
           />
         </div>
       )}
+      {usesCash && balance !== null && (
+        <div
+          role={short ? 'alert' : 'status'}
+          className={`rounded-lg border px-3 py-2 text-sm ${
+            short ? 'border-destructive/25 bg-destructive/5 text-destructive' : 'border-border bg-muted/40'
+          }`}
+        >
+          <p>
+            Tổng quỹ tiền mặt: <span className="font-semibold tabular-nums">{formatVND(balance)} ₫</span>
+          </p>
+          <p className={short ? '' : 'text-muted-foreground'}>
+            {short
+              ? `Thiếu ${formatVND(cashNeeded - balance)} ₫ để chi ${formatVND(cashNeeded)} ₫ tiền mặt. Hãy nạp thêm ở tab Tiền mặt.`
+              : `Sau khi chi còn ${formatVND(balance - cashNeeded)} ₫.`}
+          </p>
+        </div>
+      )}
       <div className="space-y-1.5">
         <Label htmlFor="pay-note">Ghi chú</Label>
         <Textarea id="pay-note" value={note} onChange={(e) => setNote(e.target.value)} />
@@ -138,7 +177,7 @@ function PayForm({ target, onClose }: { target: Payable; onClose: () => void }) 
       <ErrorText>{error}</ErrorText>
       <div className="flex justify-end">
         <Button
-          disabled={pending}
+          disabled={pending || short}
           onClick={() =>
             run(
               () =>
@@ -166,6 +205,92 @@ export function PayDialog({ target, onClose }: { target: Payable | null; onClose
   return (
     <FormDialog title="Xác nhận đã chi" size="sm" open={!!target} onOpenChange={(o) => !o && onClose()}>
       {target && <PayForm target={target} onClose={onClose} />}
+    </FormDialog>
+  )
+}
+
+type Deletable = { id: string; code: string; amount: number }
+
+function DeletePaidForm({ target, onClose, onDone }: { target: Deletable; onClose: () => void; onDone?: () => void }) {
+  const { pending, error, run } = useRequestAction()
+  const [cash, setCash] = useState(0)
+  const [refund, setRefund] = useState<boolean | null>(null)
+  useEffect(() => {
+    let live = true
+    void getPaidCashAction(target.id).then((r) => live && setCash(r.ok ? r.data : 0))
+    return () => {
+      live = false
+    }
+  }, [target.id])
+  const choice = (value: boolean, title: string, detail: string) => (
+    <button
+      type="button"
+      aria-pressed={refund === value}
+      onClick={() => setRefund(value)}
+      className={`w-full rounded-xl border px-3 py-2 text-left text-sm transition-colors ${
+        refund === value ? 'border-primary bg-primary/10' : 'border-border bg-card hover:bg-muted/60'
+      }`}
+    >
+      <span className="block font-medium">{title}</span>
+      <span className="block text-muted-foreground">{detail}</span>
+    </button>
+  )
+  const cashNote = (text: string) => (cash > 0 ? ` ${text.replace('{cash}', `${formatVND(cash)} ₫`)}` : '')
+  return (
+    <div className="space-y-4">
+      <p className="text-sm">
+        {target.code}, {formatVND(target.amount)} ₫ đã chi. Chứng từ đính kèm cũng bị xoá. Khoản tiền đã chi xử lý thế
+        nào?
+      </p>
+      <div className="space-y-2">
+        {choice(
+          true,
+          'Hoàn',
+          `Gỡ các khoản phiếu đã ghi vào Thu chi, lô mua hàng và hoàn ứng.${cashNote('Cộng lại {cash} vào sổ Tiền mặt.')}`,
+        )}
+        {choice(
+          false,
+          'Giữ nguyên',
+          `Chỉ xoá phiếu, các khoản đã ghi vẫn còn.${cashNote('Dòng chi {cash} trong sổ Tiền mặt được giữ, đánh dấu phiếu đã xoá.')}`,
+        )}
+      </div>
+      <ErrorText>{error}</ErrorText>
+      <div className="flex justify-end">
+        <Button
+          variant="destructive"
+          disabled={pending || refund === null}
+          onClick={() =>
+            run(
+              () => deletePaymentRequestAction(target.id, refund ?? true),
+              'Đã xoá phiếu',
+              () => {
+                onClose()
+                onDone?.()
+              },
+              true,
+            )
+          }
+        >
+          Xoá phiếu
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+/** Quản trị xoá phiếu đã chi: hỏi khoản tiền đã chi xử lý thế nào (hoàn hay giữ nguyên) rồi mới xoá. */
+export function DeletePaidDialog({
+  target,
+  onClose,
+  onDone,
+}: {
+  target: Deletable | null
+  onClose: () => void
+  onDone?: () => void
+}) {
+  return (
+    <FormDialog title="Xoá phiếu đã chi" size="sm" open={!!target} onOpenChange={(o) => !o && onClose()}>
+      {target && <DeletePaidForm target={target} onClose={onClose} onDone={onDone} />}
     </FormDialog>
   )
 }

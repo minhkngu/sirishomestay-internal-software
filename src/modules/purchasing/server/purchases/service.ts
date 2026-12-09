@@ -388,6 +388,42 @@ export async function recordPurchasePayment(db: DB, ctx: AccessContext, input: u
   })
 }
 
+/**
+ * Gỡ khoản đặt cọc hoặc thanh toán ngoài quỹ do phiếu thanh toán ghi (ghi chú bắt đầu bằng mã phiếu).
+ * Không còn khoản khớp (đã xoá tay) thì bỏ qua. Trả về true nếu đã gỡ.
+ */
+export async function removePurchasePayment(
+  tx: DB,
+  ctx: AccessContext,
+  input: { purchaseId: string; purchaseKind: 'deposit' | 'payment'; amount: number; code: string },
+): Promise<boolean> {
+  const purchase = await loadPurchase(tx, ctx, input.purchaseId)
+  const [exact] = await tx
+    .select()
+    .from(purchaseEvents)
+    .where(
+      and(
+        eq(purchaseEvents.purchaseId, input.purchaseId),
+        eq(purchaseEvents.type, input.purchaseKind),
+        eq(purchaseEvents.amount, input.amount),
+        isNull(purchaseEvents.cashTransactionId),
+        or(like(purchaseEvents.note, `${input.code} · %`), eq(purchaseEvents.note, input.code)),
+      ),
+    )
+    .limit(1)
+  if (!exact) return false
+  await tx.delete(purchaseEvents).where(eq(purchaseEvents.id, exact.id))
+  await recordAudit(tx, ctx, {
+    action: 'update',
+    entity: 'purchase',
+    entityId: purchase.id,
+    facilityId: purchase.facilityId ?? undefined,
+    summary: `Gỡ ${input.purchaseKind === 'deposit' ? 'đặt cọc' : 'thanh toán'} ${input.amount} đ của ${purchase.code} do xoá phiếu thanh toán ${input.code}`,
+    before: exact,
+  })
+  return true
+}
+
 async function eventOfCash(tx: Pick<DB, 'select'>, txId: string) {
   const [ev] = await tx.select().from(purchaseEvents).where(eq(purchaseEvents.cashTransactionId, txId))
   if (!ev) throw new NotFoundError()

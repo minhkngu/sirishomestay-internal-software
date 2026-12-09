@@ -72,9 +72,18 @@ export async function updateFacility(db: DB, ctx: AccessContext, id: string, inp
     if (!before) throw new NotFoundError()
     if (data.code && (await codeTaken(tx, data.code, id)))
       throw new ValidationError('Mã cơ sở đã tồn tại', { code: 'Mã cơ sở đã tồn tại' })
+    const { latitude, longitude, ...rest } = data
     const [after] = await tx
       .update(facilities)
-      .set({ ...data, updatedAt: new Date() })
+      .set({
+        ...rest,
+        // Cột toạ độ là numeric nên nhận chuỗi; undefined giữ nguyên, null xoá vị trí.
+        ...(latitude !== undefined && {
+          latitude: latitude === null ? null : latitude.toFixed(6),
+          longitude: longitude == null ? null : longitude.toFixed(6),
+        }),
+        updatedAt: new Date(),
+      })
       .where(eq(facilities.id, id))
       .returning()
     await recordAudit(tx, ctx, {

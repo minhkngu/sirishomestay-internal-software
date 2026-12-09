@@ -116,6 +116,7 @@ describe('gửi duyệt lại qua Telegram', () => {
     expect(sent.map((m) => m.chat)).toEqual(['-100', '555'])
     expect(sent[0].text).toContain('ĐÃ CHI')
     expect(sent[0].text).toContain('Chi bởi: An')
+    expect(sent[0].text).toContain('1. Sửa cổng\n💰 100.000 ₫')
 
     sent.length = 0
     const { settings } = await getApprovalSettingsPage(db, admin)

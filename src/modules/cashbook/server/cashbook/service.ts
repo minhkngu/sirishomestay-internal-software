@@ -330,6 +330,39 @@ export async function deleteExpense(db: DB, ctx: AccessContext, id: string): Pro
     })
   })
 }
+/**
+ * Gỡ các khoản chi phiếu thanh toán đã ghi vào Thu chi (nhận ra bằng mã phiếu ở đầu ghi chú, cơ sở và số tiền).
+ * Khoản đã bị xoá hay sửa tay thì bỏ qua. Trả về số khoản đã gỡ.
+ */
+export async function removeRequestExpenses(
+  tx: DB,
+  ctx: AccessContext,
+  input: { code: string; lines: { facilityId: string | null; amount: number }[] },
+): Promise<number> {
+  const rows = await tx
+    .select()
+    .from(expenses)
+    .where(sql`${expenses.note} like ${input.code + ' · %'}`)
+  const taken = new Set<string>()
+  for (const line of input.lines) {
+    const row = rows.find((r) => !taken.has(r.id) && r.amount === line.amount && r.facilityId === line.facilityId)
+    if (!row) continue
+    taken.add(row.id)
+    assertCan(ctx, 'cashbook', row.facilityId)
+    assertCanDelete(ctx, 'cashbook', row.facilityId)
+    await tx.delete(expenses).where(eq(expenses.id, row.id))
+    await recordAudit(tx, ctx, {
+      action: 'delete',
+      entity: 'expense',
+      entityId: row.id,
+      facilityId: row.facilityId,
+      summary: `Xoá khoản chi do xoá phiếu thanh toán ${input.code}`,
+      before: row,
+    })
+  }
+  return taken.size
+}
+
 async function assertRoomInFacility(db: Pick<DB, 'select'>, roomId: string | null, facilityId: string) {
   if (!roomId) return
   const [room] = await db.select({ facilityId: rooms.facilityId }).from(rooms).where(eq(rooms.id, roomId))

@@ -1,6 +1,6 @@
 import type { DB } from '@/db/client'
 import { assertCan, can, type AccessContext } from '@/domain/access'
-import { formatDateVN } from '@/domain/dates'
+import { formatDateVN, todayVN } from '@/domain/dates'
 import { ForbiddenError, ValidationError } from '@/domain/errors'
 import { getMyEmployee } from '@/modules/hr'
 import { getIncident } from '@/modules/leasing'
@@ -79,7 +79,15 @@ async function buildLine(
   input: LineInput,
   lookups: ReturnType<typeof lookupsFor>,
 ): Promise<Built> {
-  const base = { sourceId: null, roomId: null, purchaseKind: null, key: null, price: null, payee: input.payee }
+  const base = {
+    sourceId: null,
+    roomId: null,
+    purchaseKind: null,
+    key: null,
+    price: null,
+    date: null,
+    payee: input.payee,
+  }
   const amount = () => {
     if (!input.amount) throw fail('Mỗi khoản cần có số tiền')
     return input.amount
@@ -102,6 +110,7 @@ async function buildLine(
       ...keyed('incident'),
       facilityId: incident.facilityId,
       roomId: incident.roomId,
+      date: todayVN(incident.createdAt),
       title: `Sự cố: ${incident.title}`,
       amount: amount(),
       price: incident.cost,
@@ -116,6 +125,7 @@ async function buildLine(
       ...base,
       ...keyed('maintenance'),
       facilityId: log.facilityId,
+      date: log.doneOn,
       title: `Bảo trì: ${log.jobName} (${formatDateVN(log.doneOn)})`,
       amount: amount(),
       price: log.cost,
@@ -132,6 +142,7 @@ async function buildLine(
       ...keyed('purchase'),
       facilityId: item.facilityId,
       purchaseKind: input.purchaseKind,
+      date: item.receivedOn,
       title: `Mua hàng ${item.code} · ${item.name} (${part})`,
       amount: amount(),
       price: item.summary.remaining,
@@ -148,6 +159,7 @@ async function buildLine(
       ...base,
       ...keyed('advance'),
       facilityId: advance.facilityId,
+      date: advance.occurredOn,
       title: `Hoàn ứng: ${advance.note || 'Khoản ứng'} (${formatDateVN(advance.occurredOn)})`,
       amount: advance.amount,
       // Người nhận luôn là người đã ứng; số tài khoản nhập tay chỉ dùng khi hồ sơ chưa có.
