@@ -35,7 +35,9 @@ describe('telegram notifications helpers', () => {
   })
 
   it('formatCustomScheduledMessage & formatScheduleSummary hoạt động đúng', () => {
-    expect(formatCustomScheduledMessage({ date: '2026-12-10', scheduleTime: '09:00', messageTemplate: '   ' })).toBeNull()
+    expect(
+      formatCustomScheduledMessage({ date: '2026-12-10', scheduleTime: '09:00', messageTemplate: '   ' }),
+    ).toBeNull()
     const msg = formatCustomScheduledMessage({
       date: '2026-12-10',
       scheduleTime: '09:30',

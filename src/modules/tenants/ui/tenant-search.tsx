@@ -18,8 +18,8 @@ const KIND_OPTIONS = [
   { value: 'company', label: 'Công ty' },
 ]
 
-/** `leading`: các bộ lọc đứng trước ô tìm trên máy tính; trên điện thoại chung một hàng vuốt với hai ô chọn. */
-export function TenantSearch({ leading }: { leading?: React.ReactNode }) {
+/** Thanh tìm kiếm & bộ lọc khách thuê. */
+export function TenantSearch({ leading, trailing }: { leading?: React.ReactNode; trailing?: React.ReactNode }) {
   const urlQ = useListParam('q') ?? ''
   const [q, setQ] = useState(urlQ)
   const [prevUrlQ, setPrevUrlQ] = useState(urlQ)
@@ -45,7 +45,7 @@ export function TenantSearch({ leading }: { leading?: React.ReactNode }) {
 
   return (
     <div className="flex w-full flex-wrap items-center gap-2">
-      <div className="relative min-w-52 flex-1 max-md:basis-full md:order-1">
+      <div className="relative min-w-52 flex-1 max-md:basis-full">
         <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
         <input
           value={q}
@@ -61,7 +61,7 @@ export function TenantSearch({ leading }: { leading?: React.ReactNode }) {
           onValueChange={(value) => setListParams({ stay: !value || value === 'all' ? null : value })}
           items={STAY_OPTIONS}
         >
-          <SelectTrigger aria-label="Trạng thái ở" className="min-w-36 md:order-1">
+          <SelectTrigger aria-label="Trạng thái ở" className="min-w-36">
             <SelectValue />
           </SelectTrigger>
           <SelectContent align="start">
@@ -77,7 +77,7 @@ export function TenantSearch({ leading }: { leading?: React.ReactNode }) {
           onValueChange={(value) => setListParams({ kind: !value || value === 'all' ? null : value })}
           items={KIND_OPTIONS}
         >
-          <SelectTrigger aria-label="Loại khách" className="min-w-36 md:order-1">
+          <SelectTrigger aria-label="Loại khách" className="min-w-36">
             <SelectValue />
           </SelectTrigger>
           <SelectContent align="start">
@@ -88,6 +88,7 @@ export function TenantSearch({ leading }: { leading?: React.ReactNode }) {
             ))}
           </SelectContent>
         </Select>
+        {trailing}
       </div>
     </div>
   )

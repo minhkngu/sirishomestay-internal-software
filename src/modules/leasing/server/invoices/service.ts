@@ -478,9 +478,7 @@ async function previewCore(
   return rawItems.map((item) => {
     if (!item.period) return item
     const lines =
-      scope === 'rent_only'
-        ? item.lines.filter((l) => l.type === 'rent')
-        : item.lines.filter((l) => l.type !== 'rent')
+      scope === 'rent_only' ? item.lines.filter((l) => l.type === 'rent') : item.lines.filter((l) => l.type !== 'rent')
     if (lines.length === 0) {
       return { ...item, lines: [] as InvoiceLineInput[], warnings: [] as string[], period: null }
     }

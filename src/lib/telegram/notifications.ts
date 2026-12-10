@@ -34,10 +34,7 @@ export type TelegramRealtimeEventType =
   | 'manual_share_tenant'
 
 export type TelegramScheduledEventType =
-  | 'housekeeping_today'
-  | 'housekeeping_tomorrow'
-  | 'finance_daily_summary'
-  | 'custom_scheduled'
+  'housekeeping_today' | 'housekeeping_tomorrow' | 'finance_daily_summary' | 'custom_scheduled'
 
 export type TelegramTemplateVar = {
   key: string
@@ -315,7 +312,8 @@ export const TELEGRAM_NOTIFICATION_EVENTS: TelegramEventMeta[] = [
   {
     code: 'custom_scheduled',
     label: 'Thông báo tuỳ chỉnh theo giờ',
-    description: 'Gửi nội dung thông báo bất kỳ tới nhóm hoặc topic Telegram vào giờ hẹn (hàng ngày, theo thứ hoặc một lần)',
+    description:
+      'Gửi nội dung thông báo bất kỳ tới nhóm hoặc topic Telegram vào giờ hẹn (hàng ngày, theo thứ hoặc một lần)',
     mode: 'scheduled',
     defaultScheduleTime: '09:00',
     category: 'general',

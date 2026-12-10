@@ -36,9 +36,7 @@ export async function getTelegramShareSettings(db: Pick<DB, 'select'>): Promise<
   return {
     enabled: typeof raw.enabled === 'boolean' ? raw.enabled : true,
     template:
-      typeof raw.template === 'string' && raw.template.trim()
-        ? raw.template.trim()
-        : DEFAULT_TELEGRAM_SHARE_TEMPLATE,
+      typeof raw.template === 'string' && raw.template.trim() ? raw.template.trim() : DEFAULT_TELEGRAM_SHARE_TEMPLATE,
     allowedGroupIds: Array.isArray(raw.allowedGroupIds)
       ? raw.allowedGroupIds.filter((x): x is string => typeof x === 'string')
       : [],
@@ -114,11 +112,7 @@ export function requiredViewPermissionsForPath(path?: string): UsePermission[] {
   return []
 }
 
-async function filterUsersWithViewAccess<T extends { id: string }>(
-  db: DB,
-  users: T[],
-  path?: string,
-): Promise<T[]> {
+async function filterUsersWithViewAccess<T extends { id: string }>(db: DB, users: T[], path?: string): Promise<T[]> {
   const required = requiredViewPermissionsForPath(path)
   if (!required.length || !users.length) return users
   const contexts = await Promise.all(users.map((u) => loadAccessContext(db, u.id)))
@@ -128,8 +122,7 @@ async function filterUsersWithViewAccess<T extends { id: string }>(
   })
 }
 
-const escapeHtml = (text: string) =>
-  text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+const escapeHtml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
 export type ShareGroupOption = {
   id: string
@@ -149,11 +142,7 @@ export type ShareDestinations = {
 }
 
 /** Danh sách nhóm Telegram đã duyệt và người trong tổ chức có quyền xem tối thiểu mục đang chia sẻ. */
-export async function listShareDestinations(
-  db: DB,
-  _ctx: AccessContext,
-  path?: string,
-): Promise<ShareDestinations> {
+export async function listShareDestinations(db: DB, _ctx: AccessContext, path?: string): Promise<ShareDestinations> {
   const [shareSettings, groups, rawUsers] = await Promise.all([
     getTelegramShareSettings(db),
     db

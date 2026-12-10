@@ -24,10 +24,7 @@ export default async function FinanceCashPage() {
   const fileEntries = await Promise.all(
     requestIds.map(async (id) => {
       const files = await listFiles(db, ctx, 'payment_request', id).catch(() => [])
-      return [
-        id,
-        files.map((f) => ({ id: f.id, name: f.name, contentType: f.contentType })),
-      ] as const
+      return [id, files.map((f) => ({ id: f.id, name: f.name, contentType: f.contentType }))] as const
     }),
   )
   const attachmentsByRequestId = Object.fromEntries(fileEntries)

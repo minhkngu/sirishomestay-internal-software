@@ -158,7 +158,7 @@ export function ContactList({
                   </span>
                   <span className="text-right text-sm tabular-nums max-lg:hidden">{c.linkCount}</span>
                 </button>
-                <span className="flex shrink-0 justify-end gap-0.5 pr-2 lg:w-[5.5rem] lg:pr-3">
+                <span className="relative z-10 flex shrink-0 justify-end gap-0.5 pr-2 lg:min-w-28 lg:w-auto lg:pr-3">
                   <RowEditButton label={`Sửa ${c.name}`} onClick={() => setEditingId(c.id)} />
                   {canDelete && <RowDeleteButton label={`Xoá ${c.name}`} onClick={() => setDeleting(c)} />}
                 </span>

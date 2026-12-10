@@ -35,14 +35,7 @@ import type { Icon } from '@phosphor-icons/react'
 import type { UsePermission } from '@/domain/access'
 
 export type NavSection =
-  | 'general'
-  | 'finance'
-  | 'long_term'
-  | 'assets_incidents'
-  | 'short_term'
-  | 'hr'
-  | 'self'
-  | 'system'
+  'general' | 'finance' | 'long_term' | 'assets_incidents' | 'short_term' | 'hr' | 'self' | 'system'
 
 export const NAV_SECTION_ORDER: NavSection[] = [
   'general',

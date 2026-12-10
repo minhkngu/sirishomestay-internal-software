@@ -179,13 +179,13 @@ export function ContractList({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Tìm mã hợp đồng, khách thuê, phòng…"
-            className="h-8 w-full rounded-lg border border-input bg-card pl-9 pr-3 text-[13px] text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-ring focus:ring-2 focus:ring-ring/20"
+            className="h-9 w-full rounded-lg border border-input bg-card pl-9 pr-3 text-[13px] text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-ring focus:ring-2 focus:ring-ring/20"
           />
         </label>
         <div data-filters className="contents">
-          {controls}
           <FacilityFilter rooms={rooms} facilities={facilities} align="right" />
           <RoomFilter rooms={rooms} facilities={facilities} align="right" />
+          {controls}
         </div>
       </div>
 
@@ -267,7 +267,7 @@ export function ContractList({
           <caption className="sr-only">{`${pager.total} hợp đồng trong phạm vi đang chọn`}</caption>
           <thead>
             <tr className="border-b border-border/70 text-left text-xs font-normal text-muted-foreground">
-              <th className="w-28 px-2.5 py-2.5">
+              <th className="w-px whitespace-nowrap px-2.5 py-2.5">
                 <span className="sr-only">Thao tác</span>
               </th>
               <th className="px-2.5 py-2.5 font-normal whitespace-nowrap">Mã HĐ</th>

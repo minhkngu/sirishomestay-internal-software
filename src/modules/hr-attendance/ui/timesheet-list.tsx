@@ -76,7 +76,7 @@ export function TimesheetList({
             {showTimes && <th className="px-3 py-2.5 font-medium">Giờ vào – ra</th>}
             <th className="px-3 py-2.5 font-medium">Trạng thái</th>
             {showTimes && <th className="px-3 py-2.5 text-right font-medium">Giờ tính lương</th>}
-            <th className="w-20 px-3 py-2.5" aria-label="Thao tác" />
+            <th className="w-px whitespace-nowrap px-3 py-2.5" aria-label="Thao tác" />
           </tr>
         </thead>
         <tbody>

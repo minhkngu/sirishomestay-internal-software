@@ -10,7 +10,7 @@ import { EmptyState } from '@/components/list/empty-state'
 import { PageHeader } from '@/components/list/page-header'
 import { SummaryStrip } from '@/components/list/summary-strip'
 import { OptionSelect } from '@/components/option-select'
-import { RowDeleteButton, RowEditButton, RowHistoryButton, RowShareButton } from '@/components/row-actions'
+import { RowDeleteButton, RowEditButton, RowExtrasMenu } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { MoneyInput } from '@/components/ui/money-input'
@@ -315,8 +315,7 @@ export function FinanceCashView({
                         {canManage && !isActivePayment && r.kind !== 'payment' && (
                           <RowDeleteButton label="Xoá dòng" onClick={() => remove(r)} />
                         )}
-                        <RowHistoryButton />
-                        <RowShareButton />
+                        <RowExtrasMenu mode="inline" />
                       </div>
                     </TableCell>
                   </TableRow>

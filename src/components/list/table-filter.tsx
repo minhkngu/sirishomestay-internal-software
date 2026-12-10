@@ -41,9 +41,12 @@ export function useTableFilter<T>(rows: T[], fields: FilterField<T>[], { compact
         render={
           compact ? (
             <Button
-              variant="ghost"
-              size="sm"
-              className={valid.length > 0 ? 'bg-primary/10 text-primary hover:bg-primary/15' : undefined}
+              variant="outline"
+              className={
+                valid.length > 0
+                  ? 'h-9 border-primary/40 bg-primary/10 text-[13px] font-normal text-primary hover:bg-primary/15'
+                  : 'h-9 bg-card text-[13px] font-normal text-foreground hover:border-ring/50'
+              }
             />
           ) : (
             <Button variant="outline" />

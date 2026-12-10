@@ -143,7 +143,6 @@ export function IncidentList({
           onChange={(e) => setQ(e.target.value)}
         />
         <div data-filters className="contents">
-          {controls}
           <FacilityFilter rooms={rooms} facilities={facilities} />
           <RoomFilter rooms={rooms} facilities={facilities} />
           <OptionSelect
@@ -181,6 +180,7 @@ export function IncidentList({
               { value: 'asset', label: 'Liên quan tài sản' },
             ]}
           />
+          {controls}
         </div>
       </div>
       {asRows ? (

@@ -36,7 +36,16 @@ describe('sinh hoá đơn hàng loạt theo hình thức và tách tiền thuê 
       endDate: '2027-10-31',
       monthlyRent: 6_000_000,
       depositAmount: 0,
-      fees: [{ feeTypeId: null, name: 'Phí quản lý', unit: 'phòng', unitPrice: 300_000, quantity: 1, quantitySource: 'room' }],
+      fees: [
+        {
+          feeTypeId: null,
+          name: 'Phí quản lý',
+          unit: 'phòng',
+          unitPrice: 300_000,
+          quantity: 1,
+          quantitySource: 'room',
+        },
+      ],
       billingCycleMonths: 1,
     })
 

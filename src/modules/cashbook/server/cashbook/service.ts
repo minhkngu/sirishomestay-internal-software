@@ -337,7 +337,12 @@ export async function deleteExpense(db: DB, ctx: AccessContext, id: string): Pro
 export async function removeRequestExpenses(
   tx: DB,
   ctx: AccessContext,
-  input: { requestId?: string; code: string; lines: { facilityId: string | null; amount: number }[]; skipPermission?: boolean },
+  input: {
+    requestId?: string
+    code: string
+    lines: { facilityId: string | null; amount: number }[]
+    skipPermission?: boolean
+  },
 ): Promise<number> {
   const cond = input.requestId
     ? or(
@@ -449,8 +454,5 @@ export async function listExpenseDetails(db: DB, ctx: AccessContext, month?: str
 
 /** Đổi phương thức chi của các khoản chi gắn với một phiếu thanh toán (chạy trong transaction của payments). */
 export async function updateRequestExpensesMethod(tx: DB, requestId: string, method: 'cash' | 'transfer') {
-  await tx
-    .update(expenses)
-    .set({ method, updatedAt: new Date() })
-    .where(eq(expenses.paymentRequestId, requestId))
+  await tx.update(expenses).set({ method, updatedAt: new Date() }).where(eq(expenses.paymentRequestId, requestId))
 }

@@ -78,7 +78,6 @@ export function UserTable({
           onChange={(e) => setQ(e.target.value)}
         />
         <div data-filters className="contents">
-          {controls}
           <OptionSelect
             ariaLabel="Lọc theo vai trò"
             className={toolbarSelect}
@@ -101,6 +100,7 @@ export function UserTable({
               { value: 'locked', label: 'Đã khoá' },
             ]}
           />
+          {controls}
         </div>
       </div>
       <div className="overflow-x-auto rounded-2xl border border-border/80 bg-card">

@@ -124,7 +124,7 @@ export function TomorrowTab({
       ) : (
         <>
           {/* Desktop table */}
-          <div className="hidden overflow-hidden rounded-2xl border border-border/70 bg-card lg:block">
+          <div className="hidden overflow-x-auto rounded-2xl border border-border/70 bg-card lg:block">
             <table className="w-full text-sm">
               <thead className="border-b border-border/70 bg-muted/30 text-left text-[13px] font-medium lowercase text-muted-foreground">
                 <tr>

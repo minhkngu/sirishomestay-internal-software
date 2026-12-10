@@ -3,13 +3,15 @@ import { expect, test, type Page } from '@playwright/test'
 test.skip(!process.env.E2E_BASE_URL, 'Cần E2E_BASE_URL trỏ tới môi trường thử có dữ liệu mẫu')
 
 // Kiểm giao diện thật của nút thao tác trên dòng (xem docs/front-end-design.md, mục "Nút thao tác trên dòng"):
-// Sửa và Xoá là biểu tượng 32×32, nằm nửa phải của dòng, thứ tự [việc chính] → [⋯] → Sửa → Xoá.
+// Sửa và Xoá là biểu tượng 32×32, nằm nửa phải của dòng, thứ tự [việc chính] → [RowMoreMenu ⋯] → Sửa → Xoá → [RowExtrasMenu ⋯].
 
 const PAGES = [
   '/tenants',
   '/contracts',
   '/invoices',
+  '/payments',
   '/cashbook',
+  '/finance-cash',
   '/users',
   '/facilities',
   '/assets',
@@ -31,10 +33,12 @@ async function audit(page: Page) {
     const isEdit = (b: HTMLElement) =>
       ['Sửa', 'Đổi tên', 'Soạn lại', 'Sửa ghi chú', 'Xem'].includes(b.title) && !!b.querySelector('svg')
     const isDel = (b: HTMLElement) => b.title === 'Xoá' || /không xoá|Còn khoản/.test(b.title || '')
-    const isMore = (b: HTMLElement) => b.title === 'Thao tác khác'
+    const isRowExtras = (b: HTMLElement) =>
+      b.hasAttribute('data-row-extras') && b.getAttribute('data-row-extras') !== 'more'
+    const isMore = (b: HTMLElement) => b.title === 'Thao tác khác' && !isRowExtras(b)
     const issues: string[] = []
     const rows = new Map<Element, HTMLElement[]>()
-    for (const b of vis.filter((x) => isEdit(x) || isDel(x) || isMore(x))) {
+    for (const b of vis.filter((x) => isEdit(x) || isDel(x) || isMore(x) || isRowExtras(x))) {
       const r = rowOf(b)
       if (!r) continue
       rows.set(r, [...(rows.get(r) ?? []), b])
@@ -45,7 +49,7 @@ async function audit(page: Page) {
       if (box.left < rb.left + rb.width * 0.5) issues.push(`nằm nửa trái: ${b.getAttribute('aria-label')}`)
     }
     for (const list of rows.values()) {
-      const rank = (b: HTMLElement) => (isMore(b) ? 0 : isEdit(b) ? 1 : 2)
+      const rank = (b: HTMLElement) => (isMore(b) ? 0 : isEdit(b) ? 1 : isDel(b) ? 2 : 3)
       const ranks = list.map(rank)
       if (ranks.join() !== [...ranks].sort().join())
         issues.push(`sai thứ tự: ${list.map((b) => b.getAttribute('aria-label')).join(' | ')}`)

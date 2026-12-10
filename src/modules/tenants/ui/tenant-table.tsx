@@ -165,7 +165,7 @@ export function TenantTable({
                   />
                 )}
               </th>
-              <th className="w-24 bg-card px-3 py-2.5">
+              <th className="w-px whitespace-nowrap bg-card px-3 py-2.5">
                 <span className="sr-only">Thao tác</span>
               </th>
               <th className="px-3 py-2.5 text-[13px] font-medium text-muted-foreground">Tên</th>

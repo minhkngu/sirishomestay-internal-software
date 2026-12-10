@@ -43,7 +43,9 @@ export async function addPayment(
     const paidSum = paidRows.reduce((n, p) => n + p.amount, 0)
     const owed = total - paidSum
     if (Math.abs(data.amount) > Math.abs(owed))
-      throw new ValidationError('Số tiền thu vượt quá dư nợ hoá đơn; hãy dùng thu tiền theo hợp đồng để đưa phần dư vào ví')
+      throw new ValidationError(
+        'Số tiền thu vượt quá dư nợ hoá đơn; hãy dùng thu tiền theo hợp đồng để đưa phần dư vào ví',
+      )
     const [row] = await tx
       .insert(payments)
       .values({ ...data, invoiceId: id, receivedBy: ctx.userId })

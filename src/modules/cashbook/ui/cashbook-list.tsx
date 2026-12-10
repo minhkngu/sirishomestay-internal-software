@@ -19,7 +19,7 @@ import {
   usePager,
   useRoomSelection,
 } from '@/components/list/use-list-params'
-import { RowDeleteButton, RowEditButton, RowHistoryButton, RowShareButton } from '@/components/row-actions'
+import { RowDeleteButton, RowEditButton, RowExtrasMenu } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { summarize, type LedgerRow } from '@/domain/cashbook'
@@ -138,8 +138,7 @@ export function CashbookList({
   const actions = (r: LedgerRow) =>
     r.source === 'wallet' || r.source === 'expense' ? (
       <div className="flex justify-start gap-1">
-        <RowHistoryButton />
-        <RowShareButton />
+        <RowExtrasMenu mode="inline" />
       </div>
     ) : (
       <div className="flex justify-start gap-1">
@@ -154,8 +153,7 @@ export function CashbookList({
             onClick={() => setRemoving(r)}
           />
         )}
-        <RowHistoryButton />
-        <RowShareButton />
+        <RowExtrasMenu mode="inline" />
       </div>
     )
   const amountCell = (r: LedgerRow) => (
@@ -171,8 +169,9 @@ export function CashbookList({
   )
   const showFacility = facilities.length > 1
   const where = (r: LedgerRow) =>
-    [r.roomCode ? `Phòng ${r.roomCode}` : null, showFacility ? names[r.facilityId] : null].filter(Boolean).join(' · ') ||
-    '—'
+    [r.roomCode ? `Phòng ${r.roomCode}` : null, showFacility ? names[r.facilityId] : null]
+      .filter(Boolean)
+      .join(' · ') || '—'
 
   return (
     <>
@@ -220,10 +219,9 @@ export function CashbookList({
             onChange={(e) => setQ(e.target.value)}
             placeholder="Tìm theo tên, phòng…"
             aria-label="Tìm kiếm"
-            className="h-8 w-full text-[13px] sm:w-64"
+            className="h-9 w-full text-[13px] sm:w-64"
           />
           <div data-filters className="flex flex-wrap items-center gap-2">
-            {controls}
             <FacilityFilter rooms={rooms} facilities={facilities} align="right" />
             <RoomFilter rooms={rooms} facilities={facilities} align="right" />
             <MonthField
@@ -239,6 +237,7 @@ export function CashbookList({
               placeholder="Tất cả tháng"
               className="w-40"
             />
+            {controls}
           </div>
         </div>
       </div>
@@ -272,7 +271,10 @@ export function CashbookList({
                   <span className="font-medium">{r.label}</span>
                 </td>
                 {showFacility && (
-                  <td className="max-w-[160px] truncate p-3 whitespace-nowrap text-muted-foreground" title={names[r.facilityId]}>
+                  <td
+                    className="max-w-[160px] truncate p-3 whitespace-nowrap text-muted-foreground"
+                    title={names[r.facilityId]}
+                  >
                     {names[r.facilityId] || '—'}
                   </td>
                 )}

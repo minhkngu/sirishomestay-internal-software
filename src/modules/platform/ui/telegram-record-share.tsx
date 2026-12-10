@@ -2,13 +2,14 @@
 
 import {
   CheckIcon as Check,
+  ClockCounterClockwiseIcon as History,
   LinkSimpleIcon as LinkIcon,
   MagnifyingGlassIcon as Search,
   PaperPlaneTiltIcon as PaperPlane,
   UsersThreeIcon as UsersGroup,
 } from '@phosphor-icons/react/ssr'
 import { usePathname } from 'next/navigation'
-import { useEffect, useMemo, useState, useTransition } from 'react'
+import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { FormDialog } from '@/components/form-dialog'
 import { Button } from '@/components/ui/button'
@@ -24,62 +25,87 @@ type ShareDraft = {
   href?: string
 }
 
-const PAPER_PLANE_SVG =
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor" class="size-4" aria-hidden="true"><path d="M231.4,44.34s0,.1,0,.15l-58.2,191.94a15.88,15.88,0,0,1-14,11.51q-.69.06-1.38.06a15.86,15.86,0,0,1-14.42-9.15L107,164.15a4,4,0,0,1,.77-4.58l57.92-57.92a8,8,0,0,0-11.31-11.31L96.43,148.26a4,4,0,0,1-4.58.77L17.08,112.64a16,16,0,0,1,2.49-29.8l191.94-58.2.15,0A16,16,0,0,1,231.4,44.34Z"/></svg>'
+const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i
 
-function createAutoShareButton(): HTMLButtonElement {
+const MORE_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor" class="size-4" aria-hidden="true"><path d="M140,128a12,12,0,1,1-12-12A12,12,0,0,1,140,128Zm56-12a12,12,0,1,0,12,12A12,12,0,0,0,196,116ZM60,116a12,12,0,1,0,12,12A12,12,0,0,0,60,116Z"/></svg>'
+
+function hasRowRecordId(el: HTMLElement | null): boolean {
+  if (!el) return false
+  const direct = el.getAttribute('data-record-id')?.trim()
+  if (direct && UUID_RE.test(direct)) return true
+  for (const a of el.querySelectorAll<HTMLAnchorElement>('a[href]')) {
+    if (UUID_RE.test(a.getAttribute('href') ?? '')) return true
+  }
+  return false
+}
+
+function createAutoExtrasButton(): HTMLButtonElement {
   const btn = document.createElement('button')
   btn.type = 'button'
-  btn.setAttribute('data-row-share', 'auto')
-  btn.setAttribute('aria-label', 'Chia sẻ qua Telegram')
-  btn.title = 'Chia sẻ qua Telegram'
+  btn.setAttribute('data-row-extras', 'auto')
+  btn.setAttribute('aria-label', 'Thao tác khác')
+  btn.title = 'Thao tác khác'
   btn.className =
-    'inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-primary'
-  btn.innerHTML = PAPER_PLANE_SVG
+    'relative z-10 inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground'
+  btn.innerHTML = MORE_SVG
   btn.addEventListener('click', (e) => {
     e.stopPropagation()
-    const el = btn.closest('tr, li') as HTMLElement | null
-    if (el) window.dispatchEvent(new CustomEvent('siris:telegram-share', { detail: { el } }))
+    const el = (btn.closest('tr, li, [data-record-id]') as HTMLElement | null) ?? btn.parentElement ?? btn
+    window.dispatchEvent(
+      new CustomEvent('siris:row-extras-menu', {
+        detail: { el, rect: btn.getBoundingClientRect() },
+      }),
+    )
   })
   return btn
 }
 
+function isElementHidden(el: HTMLElement): boolean {
+  if (el.classList.contains('opacity-0') || el.classList.contains('lg:opacity-0')) return true
+  return window.getComputedStyle(el).display === 'none'
+}
+
 function findActionContainer(row: HTMLTableRowElement): HTMLElement | null {
   const cells = Array.from(row.children).filter((c): c is HTMLTableCellElement => c.tagName === 'TD')
-  const candidates = [cells[cells.length - 1], cells[0]].filter((c): c is HTMLTableCellElement => !!c)
+  const candidates = Array.from(
+    new Set([cells[cells.length - 1], cells[0], cells[1]].filter((c): c is HTMLTableCellElement => !!c)),
+  )
   for (const td of candidates) {
     if (td.hasAttribute('data-share-cell')) continue
-    const hasBtn = !!td.querySelector('button')
+    if (window.getComputedStyle(td).display === 'none') continue
+    const hasBtn = !!td.querySelector('button:not([role="checkbox"])')
     if (!hasBtn) continue
-    if (cleanCellText(td) && !td.querySelector('.flex')) continue
-    const flex = td.querySelector<HTMLElement>('.flex')
-    return flex ?? td
+    if (cleanCellText(td) && !td.querySelector('.flex, .inline-flex')) continue
+    const flex = Array.from(td.querySelectorAll<HTMLElement>('.flex, .inline-flex')).find((f) => !isElementHidden(f))
+    if (flex) return flex
+    if (!td.querySelector('.flex, .inline-flex')) return td
   }
   return null
 }
 
-function injectRowShareButtons(root: Element) {
+function injectRowExtrasButtons(root: Element) {
   for (const table of root.querySelectorAll('table')) {
     if (table.closest('[role="dialog"]')) continue
     const rows = Array.from(table.querySelectorAll<HTMLTableRowElement>(':scope > tbody > tr'))
     let addedFallbackCell = false
 
     for (const tr of rows) {
-      if (tr.querySelector('[data-row-share]')) continue
+      if (tr.querySelector('[data-row-extras], [data-row-share]')) continue
       const cells = Array.from(tr.children).filter((c) => c.tagName === 'TD')
       if (cells.length === 1 && Number(cells[0].getAttribute('colspan') || '1') > 1) continue
       if (!cleanCellText(tr)) continue
 
       const actionContainer = findActionContainer(tr)
       if (actionContainer) {
-        actionContainer.appendChild(createAutoShareButton())
+        actionContainer.appendChild(createAutoExtrasButton())
         continue
       }
 
       const td = document.createElement('td')
       td.setAttribute('data-share-cell', '')
       td.className = 'w-px px-1.5 py-1 text-right align-middle whitespace-nowrap'
-      td.appendChild(createAutoShareButton())
+      td.appendChild(createAutoExtrasButton())
       tr.appendChild(td)
       addedFallbackCell = true
     }
@@ -89,7 +115,7 @@ function injectRowShareButtons(root: Element) {
         if (!htr.querySelector('[data-share-head]')) {
           const th = document.createElement('th')
           th.setAttribute('data-share-head', '')
-          th.setAttribute('aria-label', 'Chia sẻ')
+          th.setAttribute('aria-label', 'Thao tác khác')
           th.className = 'w-px p-0'
           htr.appendChild(th)
         }
@@ -98,14 +124,15 @@ function injectRowShareButtons(root: Element) {
   }
 
   for (const li of root.querySelectorAll<HTMLLIElement>('ul.divide-y > li')) {
-    if (li.closest('[role="dialog"]') || li.querySelector('[data-row-share]')) continue
+    if (li.closest('[role="dialog"]') || li.querySelector('[data-row-extras], [data-row-share]')) continue
+    if (window.getComputedStyle(li).display === 'none') continue
     if (!cleanCellText(li)) continue
-    const flexes = Array.from(li.querySelectorAll<HTMLElement>('.flex')).reverse()
-    const flex = flexes.find((f) => f.querySelector('button') && !cleanCellText(f))
+    const flexes = Array.from(li.querySelectorAll<HTMLElement>('.flex, .inline-flex')).reverse()
+    const flex = flexes.find((f) => !isElementHidden(f) && f.querySelector('button') && !cleanCellText(f))
     if (flex) {
-      flex.appendChild(createAutoShareButton())
+      flex.appendChild(createAutoExtrasButton())
     } else {
-      const btn = createAutoShareButton()
+      const btn = createAutoExtrasButton()
       btn.classList.add('ml-2')
       li.appendChild(btn)
     }
@@ -126,13 +153,24 @@ function extractRowRecord(el: HTMLElement): ShareDraft {
   return { path: window.location.pathname, title, href }
 }
 
+type RowExtrasMenuState = {
+  path: string
+  el: HTMLElement
+  top: number
+  left: number
+  canHistory: boolean
+  canShare: boolean
+}
+
 /**
- * Luôn gắn nút chia sẻ nhanh qua Telegram vào từng dòng dữ liệu trên mọi màn hình.
- * Bấm vào mở popup chọn nhóm Telegram đã duyệt hoặc người trong tổ chức để gửi nhanh.
+ * Luôn gắn menu thao tác phụ (`⋯`: Lịch sử chỉnh sửa, Chia sẻ qua Telegram) vào từng dòng dữ liệu.
+ * Bấm vào chia sẻ sẽ mở popup chọn nhóm Telegram đã duyệt hoặc người trong tổ chức để gửi nhanh.
  */
 export function TelegramRecordShare({ enabled = true }: { enabled?: boolean }) {
   const pathname = usePathname()
   const [draft, setDraft] = useState<ShareDraft | null>(null)
+  const [extrasMenu, setExtrasMenu] = useState<RowExtrasMenuState | null>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
   const [destinations, setDestinations] = useState<{ path: string; data: ShareDestinations } | null>(null)
   const [loadingDest, setLoadingDest] = useState(false)
   const [groupIds, setGroupIds] = useState<string[]>([])
@@ -143,16 +181,29 @@ export function TelegramRecordShare({ enabled = true }: { enabled?: boolean }) {
   const [pending, start] = useTransition()
 
   const activeDraft = draft?.path === pathname ? draft : null
+  const activeMenu = extrasMenu?.path === pathname ? extrasMenu : null
+
+  const isExcludedPath = pathname === '/'
 
   useEffect(() => {
-    document.documentElement.dataset.telegramShare = enabled ? 'on' : 'off'
-    if (!enabled) return
+    const shareActive = enabled && !isExcludedPath
+    const extrasActive = !isExcludedPath
+    document.documentElement.dataset.telegramShare = shareActive ? 'on' : 'off'
+    document.documentElement.dataset.rowExtras = extrasActive ? 'on' : 'off'
     const main = document.querySelector('main')
+    if (!extrasActive) {
+      if (main) {
+        main
+          .querySelectorAll('[data-row-extras="auto"], [data-share-cell], [data-share-head]')
+          .forEach((n) => n.remove())
+      }
+      return
+    }
     if (!main) return
     let raf = 0
     const run = () => {
       raf = 0
-      injectRowShareButtons(main)
+      injectRowExtrasButtons(main)
     }
     run()
     const observer = new MutationObserver(() => {
@@ -163,7 +214,43 @@ export function TelegramRecordShare({ enabled = true }: { enabled?: boolean }) {
       observer.disconnect()
       if (raf) cancelAnimationFrame(raf)
     }
-  }, [enabled, pathname])
+  }, [enabled, isExcludedPath, pathname])
+
+  useEffect(() => {
+    const onMenu = (e: Event) => {
+      const detail = (e as CustomEvent<{ el?: HTMLElement; rect?: DOMRect }>).detail
+      if (!detail?.el || !detail.rect || isExcludedPath) return
+      const canHistory = document.documentElement.dataset.rowHistory !== 'off' && hasRowRecordId(detail.el)
+      const canShare = enabled
+      if (!canHistory && !canShare) return
+      const left = Math.min(Math.max(8, detail.rect.right - 208), window.innerWidth - 216)
+      const top = Math.min(detail.rect.bottom + 6, window.innerHeight - 110)
+      setExtrasMenu({ path: pathname, el: detail.el, top, left, canHistory, canShare })
+    }
+    window.addEventListener('siris:row-extras-menu', onMenu)
+    return () => window.removeEventListener('siris:row-extras-menu', onMenu)
+  }, [enabled, isExcludedPath, pathname])
+
+  useEffect(() => {
+    if (!activeMenu) return
+    const onPointerDown = (e: PointerEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setExtrasMenu(null)
+      }
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setExtrasMenu(null)
+    }
+    const onScroll = () => setExtrasMenu(null)
+    window.addEventListener('pointerdown', onPointerDown)
+    window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('scroll', onScroll, true)
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown)
+      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('scroll', onScroll, true)
+    }
+  }, [activeMenu])
 
   const openShare = (el: HTMLElement) => {
     const extracted = extractRowRecord(el)
@@ -198,8 +285,7 @@ export function TelegramRecordShare({ enabled = true }: { enabled?: boolean }) {
   }
 
   const q = query.trim().toLowerCase()
-  const activeDest =
-    destinations?.path === (activeDraft?.href || pathname) ? destinations.data : null
+  const activeDest = destinations?.path === (activeDraft?.href || pathname) ? destinations.data : null
   const filteredGroups = useMemo(
     () => (activeDest?.groups ?? []).filter((g) => !q || g.title.toLowerCase().includes(q)),
     [activeDest, q],
@@ -240,6 +326,45 @@ export function TelegramRecordShare({ enabled = true }: { enabled?: boolean }) {
 
   return (
     <>
+      {activeMenu && (
+        <div
+          ref={menuRef}
+          role="menu"
+          style={{ top: activeMenu.top, left: activeMenu.left }}
+          className="fixed z-50 w-52 rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-md"
+        >
+          {activeMenu.canHistory && (
+            <button
+              type="button"
+              role="menuitem"
+              className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] hover:bg-accent hover:text-accent-foreground"
+              onClick={() => {
+                const el = activeMenu.el
+                setExtrasMenu(null)
+                window.dispatchEvent(new CustomEvent('siris:record-history', { detail: { el } }))
+              }}
+            >
+              <History className="size-4 text-muted-foreground" />
+              Lịch sử chỉnh sửa
+            </button>
+          )}
+          {activeMenu.canShare && (
+            <button
+              type="button"
+              role="menuitem"
+              className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] hover:bg-accent hover:text-accent-foreground"
+              onClick={() => {
+                const el = activeMenu.el
+                setExtrasMenu(null)
+                openShare(el)
+              }}
+            >
+              <PaperPlane className="size-4 text-muted-foreground" />
+              Chia sẻ qua Telegram
+            </button>
+          )}
+        </div>
+      )}
       <FormDialog
         open={!!activeDraft}
         onOpenChange={(o) => !o && setDraft(null)}

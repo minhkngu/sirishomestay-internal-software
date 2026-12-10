@@ -13,11 +13,7 @@ import { undoPaidRequest } from './undo'
  * Đổi phương thức chi của phiếu đã chi bằng tiền mặt sang chuyển khoản:
  * hoàn tiền lại vào Quỹ kế toán và cập nhật phương thức ở khoản chi đồng bộ.
  */
-export async function changePaidRequestMethodToTransfer(
-  db: DB,
-  ctx: AccessContext,
-  requestId: string,
-): Promise<void> {
+export async function changePaidRequestMethodToTransfer(db: DB, ctx: AccessContext, requestId: string): Promise<void> {
   await db.transaction(async (trx) => {
     const tx = trx as unknown as DB
     const row = await lockRequest(tx, ctx, requestId)

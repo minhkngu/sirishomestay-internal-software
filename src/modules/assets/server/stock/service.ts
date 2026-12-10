@@ -396,12 +396,7 @@ export async function revertStockFromPurchaseInTransaction(
   const [lastReceive] = await tx
     .select({ toKind: stockMoves.toKind, toId: stockMoves.toId })
     .from(stockMoves)
-    .where(
-      and(
-        eq(stockMoves.itemId, input.stockItemId),
-        eq(stockMoves.reason, `Nhập kho từ lô ${input.purchaseCode}`),
-      ),
-    )
+    .where(and(eq(stockMoves.itemId, input.stockItemId), eq(stockMoves.reason, `Nhập kho từ lô ${input.purchaseCode}`)))
     .orderBy(desc(stockMoves.movedAt))
     .limit(1)
   const fromKind = (lastReceive?.toKind as Location['kind'] | undefined) ?? 'warehouse'

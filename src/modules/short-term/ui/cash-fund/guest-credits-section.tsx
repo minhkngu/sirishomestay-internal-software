@@ -168,7 +168,7 @@ export function GuestCreditsSection({
       {visibleCredits.length === 0 ? (
         <EmptyState title="Chưa có khoản tiền dư nào phù hợp" />
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-border/70 bg-card">
+        <div className="overflow-x-auto rounded-2xl border border-border/70 bg-card">
           <div className="hidden lg:block">
             <table className="w-full text-sm">
               <thead className="border-b border-border/70 bg-muted/30 text-left text-[13px] text-muted-foreground">

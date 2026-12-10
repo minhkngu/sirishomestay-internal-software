@@ -267,7 +267,6 @@ export function InvoiceList({
           />
         </div>
         <div data-filters className="flex min-w-0 flex-wrap items-center gap-2.5 xl:justify-end">
-          {controls}
           <FacilityFilter rooms={rooms} facilities={facilities} align="left" />
           <RoomFilter rooms={rooms} facilities={facilities} align="left" />
           <Select
@@ -294,6 +293,7 @@ export function InvoiceList({
             placeholder="Tất cả kỳ"
             className="w-36"
           />
+          {controls}
         </div>
       </div>
 

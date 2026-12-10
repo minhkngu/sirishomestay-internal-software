@@ -42,9 +42,12 @@ test('mọi trang gắn với toà, phòng đều có bộ lọc toà và phòng
     await page.goto(url)
     await page.waitForLoadState('networkidle')
     if (tab) await page.getByRole('tab', { name: new RegExp(tab) }).click()
-    // Quỹ tiền mặt chỉ hiện bộ lọc phòng sau khi chọn toà.
-    if (url === '/short-term-cash') await pickToa(page, 'Bình Thạnh')
-    const f = await hasFilters(page)
+    // RoomFilter chỉ hiện sau khi chọn toà.
+    let f = await hasFilters(page)
+    if (f.toa && !f.phong && (await page.locator('summary', { hasText: /Tất cả toà|Toà \(\d+\)/ }).count()) > 0) {
+      await pickToa(page, 'Bình Thạnh')
+      f = await hasFilters(page)
+    }
     if (!f.toa || !f.phong)
       missing.push(`${url}${tab ? ` [${tab}]` : ''}: ${!f.toa ? 'thiếu toà ' : ''}${!f.phong ? 'thiếu phòng' : ''}`)
   }
@@ -131,10 +134,8 @@ for (const c of CASES) {
         .first()
         .click()
     } else {
-      // Chưa chọn toà thì bộ lọc phòng bị khoá; riêng Quỹ tiền mặt thì chưa hiện.
-      if (c.url === '/short-term-cash')
-        await expect(page.locator('summary', { hasText: /phòng|Chọn toà trước/ })).toHaveCount(0)
-      else await expect(page.locator('summary', { hasText: 'Chọn toà trước' }).first()).toBeVisible()
+      // Chưa chọn toà thì RoomFilter chưa hiện; chọn toà xong mới hiện.
+      await expect(page.locator('summary', { hasText: /phòng|Chọn toà trước/ })).toHaveCount(0)
       await pickToa(page, toaName)
       await page
         .locator('summary', { hasText: /Tất cả phòng|Phòng \(\d+\)/ })

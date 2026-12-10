@@ -256,11 +256,10 @@ export function AssetTable({
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Tìm mã, tên, loại…"
-            className="h-8 pl-9 text-[13px]"
+            className="h-9 pl-9 text-[13px]"
           />
         </div>
         <div data-filters className="contents">
-          {controls}
           <LocationFilters
             facilities={facilities}
             facilityId={facilityId}
@@ -303,6 +302,7 @@ export function AssetTable({
               ))}
             </SelectContent>
           </Select>
+          {controls}
         </div>
       </div>
 

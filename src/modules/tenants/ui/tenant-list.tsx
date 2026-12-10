@@ -83,11 +83,11 @@ export function TenantList({
       <TenantSearch
         leading={
           <>
-            {controls}
             <FacilityFilter rooms={rooms} facilities={facilities} />
             <RoomFilter rooms={rooms} facilities={facilities} />
           </>
         }
+        trailing={controls}
       />
       <TenantTable
         tenants={pageRows}

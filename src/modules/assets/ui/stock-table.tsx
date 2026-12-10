@@ -100,10 +100,9 @@ export function StockTable({
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Tìm vật tư, vị trí…"
-            className="h-8 pl-9 text-[13px]"
+            className="h-9 pl-9 text-[13px]"
           />
         </div>
-        {controls}
         <LocationFilters
           facilities={facilities}
           facilityId={facilityId}
@@ -111,6 +110,7 @@ export function StockTable({
           onFacilityChange={onFacilityChange}
           onLocationChange={onLocationChange}
         />
+        {controls}
         <div className="flex gap-2 sm:ml-auto">
           <Button variant="outline" size="sm" onClick={() => setAddOpen(true)}>
             Nhập vật tư có sẵn
@@ -122,14 +122,14 @@ export function StockTable({
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-2xl border border-border/70 bg-card">
+      <div className="overflow-x-auto rounded-2xl border border-border/70 bg-card">
         <table className="w-full text-sm">
           <thead className="hidden lg:table-header-group">
             <tr className="border-b border-border/60 text-left text-[13px] font-medium text-muted-foreground">
               <th className="px-3 py-2.5">Vật tư</th>
               <th className="px-3 py-2.5">Vị trí</th>
               <th className="px-3 py-2.5 text-right">Số lượng</th>
-              <th className="w-24 px-3 py-2.5" />
+              <th className="w-px whitespace-nowrap px-3 py-2.5" />
             </tr>
           </thead>
           <tbody>

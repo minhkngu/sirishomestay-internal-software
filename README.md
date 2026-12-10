@@ -42,17 +42,25 @@ Công nghệ: Next.js 16 (App Router), React 19, TypeScript, Tailwind v4 + shadc
 
 **Hợp đồng:** sửa người ở ngay trong popup sửa hợp đồng, không tạo phụ lục; sổ cọc trong popup sửa chỉ xem; phụ lục có nút Xem trước (popup PDF); ngày thanh lý không bị ràng buộc với ngày bắt đầu; form tạo và popup sửa dùng chung khối phí; phí theo đồng hồ chọn đồng hồ của phòng và điền chỉ số ban đầu, sửa được; biên bản bàn giao không còn chỉ số đồng hồ. Loại phí: bỏ "Nhập tay"; xoá được trừ khi đang dùng trong hợp đồng còn hiệu lực (hoặc gắn đồng hồ), đơn vị tính sửa tên, xoá được ở Cài đặt, phí đã lưu trữ xoá được.
 
-**Thu chi** (`/cashbook`): sổ chung các khoản thực thu, thực chi (thu tiền thuê, thu và hoàn cọc, chi sửa chữa, điện nước, lương, khác) với dải tổng quan Thu, Chi, Chênh lệch, Cọc đang giữ; lọc theo tháng, cơ sở. Mọi khoản đều sửa, xoá được và có nhật ký; sửa thu tiền thuê không vượt phần còn nợ. Khoản thu hoá đơn có dòng cọc hiện thành hai dòng riêng: Thu cọc và Thu tiền thuê. Khoản chờ thu không hiện; trừ cọc, mất cọc, dùng ví và gộp vào thanh lý không tính vào thu chi.
+**Tài chính (`Đề nghị chi`, `Giao dịch khách dài hạn`, `Quỹ kế toán`, `Quỹ tiền mặt`):**
+- **Đề nghị chi** (`/payments`): luồng duyệt và chi mọi khoản chi (tạm ứng, hoàn ứng, mua hàng, sửa chữa, chi khác); sửa/huỷ chi tại [Quỹ kế toán](/finance-cash).
+- **Giao dịch khách dài hạn** (`/cashbook`): sổ các khoản thực thu, hoàn cọc từ khách thuê dài hạn (thu tiền thuê, thu và hoàn cọc) với dải tổng quan Thu, Chi, Chênh lệch, Cọc đang giữ; lọc theo tháng, cơ sở. Mọi khoản đều sửa, xoá được và có nhật ký; sửa thu tiền thuê không vượt phần còn nợ. Khoản thu hoá đơn có dòng cọc hiện thành hai dòng riêng: Thu cọc và Thu tiền thuê. Khoản chờ thu không hiện; trừ cọc, mất cọc, dùng ví và gộp vào thanh lý không tính vào đây.
+- **Quỹ kế toán** (`/finance-cash`): quản lý quỹ tiền mặt kế toán dùng để chi đề nghị chi (nạp/rút quỹ, đổi phương thức thanh toán hoặc xoá khoản chi để hoàn quỹ và đưa phiếu về Chờ chi).
+- **Quỹ tiền mặt** (`/short-term-cash`): quỹ tiền mặt vận hành (hộp tiền, nhân viên ứng tiền, tiền dư của khách ngắn hạn).
 
-**Khách ngắn hạn, dọn phòng, quỹ tiền mặt:** lượt ở có popup xem, sửa, xoá; quỹ tiền mặt gồm hộp tiền, nhân viên ứng tiền, tiền dư của khách; khoản chi gắn sự cố hoặc món hàng chọn trong popup kèm lịch sử các lần chi; lịch dọn phòng theo ngày.
+**Khách ngắn hạn, dọn phòng:** lượt ở có popup xem, sửa, xoá; lịch dọn phòng theo ngày (`/housekeeping`).
+
+**Nhân sự & Của tôi:** hồ sơ nhân viên (`/hr`), lịch & chấm công (`/hr/timesheet`), ngày nghỉ, tăng ca, bảng lương (`/hr/payroll`), thực chi lương, ứng lương, vi phạm; khu vực **Của tôi** (`/my-schedule`, `/my-payroll`, `/my-leaves`, `/my-overtime`, `/my-advances`, `/my-violations`) hỗ trợ chấm công theo vị trí GPS (cả trên web và Telegram Mini App).
+
+**Telegram & Lịch sử chỉnh sửa:** thông báo tự động và hẹn giờ tuỳ chỉnh qua Telegram (`/settings`), chia sẻ nhanh từng dòng qua Telegram (lọc theo nhóm đã duyệt và thành viên có quyền xem) và xem **Lịch sử chỉnh sửa** từng dòng ngay trong menu `⋯` (trừ trang Nhắc việc `/`).
 
 **Liên hệ, Mua hàng, Bảo trì định kỳ:** danh bạ thợ, nhà cung cấp, đối tác gắn vào sự cố, đơn mua và việc định kỳ (mỗi việc có người liên hệ riêng). Mua hàng, bảo trì, liên hệ sửa, xoá ngay trên dòng. Việc bảo trì định kỳ tính hạn theo chu kỳ và hiện ở Nhắc việc.
 
 **Người dùng và quyền:** chỉ quản trị viên được sửa hồ sơ, đặt mật khẩu, nhóm quyền của người khác; quyền xem tách riêng quyền sửa.
 
-**Sửa, xoá đủ ở mọi danh sách:** tài sản, kho, biên bản bàn giao, tiền dư khách, khoản thu tiền mặt (đủ lựa chọn như lúc tạo), huỷ hợp đồng cọc, gỡ phụ lục. Nút thao tác trên dòng đồng bộ: nút chính (Xem/Sửa) rồi ⋯, Xoá luôn nằm cuối, dùng chung `src/components/row-actions.tsx` (quy ước ở `docs/front-end-design.md`, có test kiểm).
+**Sửa, xoá đủ ở mọi danh sách:** tài sản, kho, biên bản bàn giao, tiền dư khách, khoản thu tiền mặt (đủ lựa chọn như lúc tạo), huỷ hợp đồng cọc, gỡ phụ lục. Nút thao tác trên dòng đồng bộ qua `src/components/row-actions.tsx`: việc chính, `RowMoreMenu` (`⋯`), Sửa, Xoá, `RowExtrasMenu` (`⋯` cho Lịch sử & Chia sẻ Telegram).
 
-**Bộ lọc toà, phòng:** mọi danh sách, tab liên quan tới phòng đều có cả lọc Toà và lọc Phòng (tham số URL `toa`, `phong`; component `src/components/list/room-filter.tsx`). Phải chọn toà trước rồi mới chọn được phòng; bỏ chọn toà thì phòng của toà đó cũng bỏ theo. Thanh lọc không tràn ngang ở màn hình điện thoại.
+**Bộ lọc toà, phòng & thanh công cụ:** mọi danh sách, tab liên quan tới phòng đều có lọc Toà và lọc Phòng (tham số URL `toa`, `phong`; component `src/components/list/room-filter.tsx`). Thứ tự thanh lọc thống nhất toàn web: **Tìm kiếm → Toà / Phòng → Bộ lọc nhanh → Bộ lọc nâng cao (`Bộ lọc`)**. Phải chọn toà trước rồi mới chọn được phòng; bỏ chọn toà thì phòng của toà đó cũng bỏ theo.
 
 ## Yêu cầu
 
@@ -106,18 +114,24 @@ src/
 
 | Tầng | Module | Phụ trách |
 |---|---|---|
-| 1 | `platform` | phiên đăng nhập, nhật ký, tệp và lưu trữ, cài đặt chung |
+| 1 | `platform` | phiên đăng nhập, nhật ký, tệp và lưu trữ, cài đặt chung, Telegram (bot, thông báo, chia sẻ nhanh) |
+| 1 | `hr-core` | khoá điều phối dùng chung cho dữ liệu và kỳ lương |
 | 2 | `users` | người dùng, nhóm quyền, cơ sở được cấp |
 | 2 | `tenants` | khách thuê, giấy tờ tuỳ thân |
 | 2 | `facilities` | cơ sở, phòng, tiện ích, loại phí và giá |
 | 2 | `contacts` | danh bạ liên hệ (thợ, nhà cung cấp, đối tác) |
 | 2 | `documents` | mẫu giấy tờ, mẫu hoá đơn, xem sẵn mẫu, dựng PDF/Word/PNG |
+| 2 | `hr` | hồ sơ nhân viên và liên kết tài khoản |
 | 3 | `assets` | tài sản, kho, chuyển tài sản |
 | 3 | `meters` | đồng hồ (mỗi phòng có sẵn điện, nước), loại đồng hồ, chỉ số và lịch sử chỉ số |
+| 3 | `hr-schedule` | phân ca, lịch làm việc và lịch cá nhân |
 | 4 | `leasing` | cọc, hợp đồng, phụ lục, bàn giao, sổ cọc, phí phát sinh, hoá đơn (hàng loạt, hoá đơn lẻ, hoá đơn đầu), thu tiền, sự cố |
 | 4 | `maintenance` | việc bảo trì, vệ sinh định kỳ |
-| 4 | `short-term` | khách ngắn hạn, lịch dọn phòng, quỹ tiền mặt |
-| 5 | `import`, `dashboard`, `cashbook`, `purchasing` | nhập Excel; nhắc việc; Thu chi (sổ thực thu, thực chi); mua hàng |
+| 4 | `tasks` | công việc quản lý giao cho nhân viên |
+| 4 | `short-term` | khách ngắn hạn, lịch dọn phòng, quỹ tiền mặt ngắn hạn |
+| 4 | `hr-attendance` | điều khoản, lịch chuẩn, ngày lễ và chấm công (kể cả GPS) |
+| 5 | `import`, `dashboard`, `cashbook`, `purchasing`, `hr-payroll` | nhập Excel; nhắc việc; giao dịch khách dài hạn & quỹ kế toán; mua hàng; bảng lương, thực chi, ứng lương, vi phạm |
+| 6 | `payments` | đề nghị chi: lập phiếu, duyệt, chi qua quỹ kế toán |
 
 Quy tắc (ESLint và `tests/unit/architecture` kiểm, CI chặn PR vi phạm):
 - Module chỉ import module ở tầng thấp hơn, và chỉ qua `index.ts` / `actions.ts` / `ui.ts`.

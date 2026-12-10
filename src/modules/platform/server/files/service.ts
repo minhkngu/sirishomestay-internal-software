@@ -162,7 +162,9 @@ function matchesMagicBytes(raw: ArrayBuffer, contentType: string): boolean {
     )
   }
   if (contentType === 'application/pdf') {
-    return buf.length >= 5 && buf[0] === 0x25 && buf[1] === 0x50 && buf[2] === 0x44 && buf[3] === 0x46 && buf[4] === 0x2d
+    return (
+      buf.length >= 5 && buf[0] === 0x25 && buf[1] === 0x50 && buf[2] === 0x44 && buf[3] === 0x46 && buf[4] === 0x2d
+    )
   }
   if (contentType === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') {
     return buf.length >= 4 && buf[0] === 0x50 && buf[1] === 0x4b && buf[2] === 0x03 && buf[3] === 0x04

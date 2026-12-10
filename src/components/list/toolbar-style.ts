@@ -1,5 +1,4 @@
-/** Thanh công cụ kiểu Lark Base: điều khiển phẳng, cao 32px, chỉ hiện nền khi rê chuột. */
-export const toolbarSelect =
-  'h-8 w-auto min-w-32 border-transparent bg-transparent text-[13px] hover:border-transparent hover:bg-muted/70'
-/** Ô tìm kiếm trong thanh công cụ: cao 32px, giữ viền để nhận ra chỗ gõ. */
-export const toolbarSearch = 'h-8 text-[13px]'
+/** Thanh công cụ bộ lọc thống nhất: cao 36px (h-9), viền gọn đồng bộ với ô tìm kiếm và nút Toà/Phòng. */
+export const toolbarSelect = 'h-9 w-auto min-w-32 border-input bg-card text-[13px] hover:border-ring/50'
+/** Ô tìm kiếm trong thanh công cụ: cao 36px (h-9). */
+export const toolbarSearch = 'h-9 text-[13px]'

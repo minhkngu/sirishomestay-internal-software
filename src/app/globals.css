@@ -851,3 +851,17 @@ p {
 html[data-telegram-share='off'] [data-row-share] {
   display: none !important;
 }
+
+html[data-row-history='off'] [data-row-history] {
+  display: none !important;
+}
+
+html[data-row-extras='off'] [data-row-extras='standalone'],
+html[data-row-extras='off'] [data-row-extras='inline'],
+html[data-row-extras='off'] [data-row-extras='auto'] {
+  display: none !important;
+}
+
+[data-row-actions]:has([data-row-extras='more']) [data-row-extras='standalone'] {
+  display: none !important;
+}

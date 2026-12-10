@@ -112,16 +112,18 @@ async function Meters({
 
   const addMeterRooms = uniqueRooms(readingRows).map((room) => ({ id: room.value, code: room.label }))
   const occupiedRows = readingRows.some((r) => r.occupied) ? readingRows.filter((r) => r.occupied) : readingRows
-  const progressCells = occupiedRows.flatMap((r) => [
-    r.electric,
-    r.water,
-    ...(r.feeMeters ?? []).map((f) => f.cell),
-  ]).filter((c): c is NonNullable<typeof c> => Boolean(c))
+  const progressCells = occupiedRows
+    .flatMap((r) => [r.electric, r.water, ...(r.feeMeters ?? []).map((f) => f.cell)])
+    .filter((c): c is NonNullable<typeof c> => Boolean(c))
   const totalMeters = progressCells.length
   const recordedMeters = progressCells.filter((c) => c.current !== null).length
   const progressPct = totalMeters > 0 ? Math.round((recordedMeters / totalMeters) * 100) : 0
-  const electricCells = readingRows.map((r) => r.electric).filter((c): c is NonNullable<typeof c> => c !== null && c.current !== null)
-  const waterCells = readingRows.map((r) => r.water).filter((c): c is NonNullable<typeof c> => c !== null && c.current !== null)
+  const electricCells = readingRows
+    .map((r) => r.electric)
+    .filter((c): c is NonNullable<typeof c> => c !== null && c.current !== null)
+  const waterCells = readingRows
+    .map((r) => r.water)
+    .filter((c): c is NonNullable<typeof c> => c !== null && c.current !== null)
   const electricUsage = electricCells.reduce((s, c) => s + (c.usage ?? 0), 0)
   const waterUsage = waterCells.reduce((s, c) => s + (c.usage ?? 0), 0)
   const allRecordedCells = readingRows

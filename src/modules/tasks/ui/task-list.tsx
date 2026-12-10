@@ -28,7 +28,7 @@ import { TaskFormDialog } from './task-form-dialog'
 const GRID =
   'flex flex-wrap items-center gap-x-3 gap-y-1.5 lg:grid lg:grid-cols-[minmax(0,2.5fr)_1fr_1fr_1fr_6.5rem_6rem_6.5rem]'
 
-const ACTIONS_W = 'shrink-0 max-lg:pr-2 lg:w-[5.5rem] lg:pl-3'
+const ACTIONS_W = 'relative z-10 shrink-0 max-lg:pr-2 lg:w-32 lg:pl-3'
 
 type Tab = 'mine' | 'assigned' | 'all'
 

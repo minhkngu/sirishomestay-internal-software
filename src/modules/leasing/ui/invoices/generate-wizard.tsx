@@ -164,7 +164,11 @@ export function GenerateWizard({
               </div>
               <div className="p-2.5">
                 <div className="text-xs text-muted-foreground">Cảnh báo</div>
-                <div className={warningCount > 0 ? 'font-semibold tabular-nums text-amber-700' : 'font-semibold tabular-nums'}>
+                <div
+                  className={
+                    warningCount > 0 ? 'font-semibold tabular-nums text-amber-700' : 'font-semibold tabular-nums'
+                  }
+                >
                   {warningCount}
                 </div>
               </div>
@@ -185,9 +189,7 @@ export function GenerateWizard({
                       </span>
                     )}
                   </span>
-                  <span className="font-medium tabular-nums text-foreground">
-                    {formatVND(rentSum + svcSum)} đ
-                  </span>
+                  <span className="font-medium tabular-nums text-foreground">{formatVND(rentSum + svcSum)} đ</span>
                 </div>
                 {r.warnings.map((w) => (
                   <p key={w} className="flex items-center gap-1.5 text-amber-700">

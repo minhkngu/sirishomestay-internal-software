@@ -6,7 +6,7 @@ import { CheckIcon as Check, CaretDownIcon as ChevronDown, WalletIcon as Wallet 
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { OptionSelect } from '@/components/option-select'
-import { RowDeleteButton, RowEditButton, RowHistoryButton, RowShareButton } from '@/components/row-actions'
+import { RowDeleteButton, RowEditButton, RowExtrasMenu } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -399,8 +399,7 @@ export function PurchaseList({
                         )}
                         {canEdit && <RowEditButton label={`Sửa ${i.name}`} onClick={() => setEditing(i)} />}
                         {canDelete && <RowDeleteButton label={`Xoá ${i.name}`} onClick={() => setDeleting(i)} />}
-                        <RowHistoryButton />
-                        <RowShareButton />
+                        <RowExtrasMenu mode="inline" />
                       </span>
                     </li>
                   )

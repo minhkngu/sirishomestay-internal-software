@@ -309,7 +309,8 @@ export function CashFundPage({
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-foreground">Quỹ tiền mặt</h1>
           <p className="text-sm text-muted-foreground max-md:hidden">
-            Quỹ tiền mặt vận hành dùng chung cho cả dài hạn &amp; ngắn hạn — thu/chi theo toà, tiền trong hộp, nhân viên ứng và tiền dư khách.
+            Quỹ tiền mặt vận hành dùng chung cho cả dài hạn &amp; ngắn hạn — thu/chi theo toà, tiền trong hộp, nhân viên
+            ứng và tiền dư khách.
           </p>
         </div>
         <div data-actions className="flex flex-wrap gap-2">
@@ -637,7 +638,7 @@ export function CashFundPage({
           {visibleBox.length === 0 ? (
             <EmptyState title="Không có khoản nào đang trong hộp hoặc chưa thối tiền" />
           ) : (
-            <div className="overflow-hidden rounded-2xl border border-border/70 bg-card">
+            <div className="overflow-x-auto rounded-2xl border border-border/70 bg-card">
               <div className="hidden lg:block">
                 <table className="w-full text-sm">
                   <thead className="border-b border-border/70 bg-muted/30 text-left text-[13px] text-muted-foreground">

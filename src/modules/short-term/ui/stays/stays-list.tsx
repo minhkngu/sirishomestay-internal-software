@@ -84,9 +84,9 @@ export function StaysList({
           className="h-9 w-full text-[13px] sm:w-80"
         />
         <div data-filters className="contents">
-          {controls}
           {facilities.length > 0 && <FacilityFilter rooms={rooms} facilities={facilities} />}
           {rooms.length > 0 && <RoomFilter rooms={rooms} facilities={facilities} />}
+          {controls}
           <span className="ml-auto text-sm text-muted-foreground tabular-nums">{filtered.length} hồ sơ</span>
         </div>
       </div>
@@ -94,7 +94,7 @@ export function StaysList({
       {paged.length === 0 ? (
         <EmptyState title={active ? 'Không có kết quả phù hợp bộ lọc' : 'Chưa có hồ sơ khách ngắn hạn nào'} />
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-border/70 bg-card">
+        <div className="overflow-x-auto rounded-2xl border border-border/70 bg-card">
           <div className="hidden lg:block">
             <table className="w-full text-sm">
               <thead className="border-b border-border/70 bg-muted/30 text-left text-[13px] text-muted-foreground">

@@ -73,11 +73,10 @@ export function ModelList({ models, categories }: { models: AssetModelItem[]; ca
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Tìm tên, hãng, model, loại…"
-            className="h-8 pl-9 text-[13px]"
+            className="h-9 pl-9 text-[13px]"
           />
         </div>
         <div data-filters className="contents">
-          {controls}
           <OptionSelect
             ariaLabel="Lọc loại tài sản"
             className={toolbarSelect}
@@ -88,6 +87,7 @@ export function ModelList({ models, categories }: { models: AssetModelItem[]; ca
               ...activeCategories.map((c) => ({ value: c.id, label: c.name })),
             ]}
           />
+          {controls}
         </div>
         <Button data-fab size="sm" className="ml-auto" onClick={() => setAdding(true)}>
           <Plus className="size-4" />
@@ -95,7 +95,7 @@ export function ModelList({ models, categories }: { models: AssetModelItem[]; ca
         </Button>
       </div>
 
-      <div className="overflow-hidden rounded-2xl border border-border/70 bg-card">
+      <div className="overflow-x-auto rounded-2xl border border-border/70 bg-card">
         <table data-cards className="w-full text-sm">
           <thead className="hidden lg:table-header-group">
             <tr className="border-b border-border/60 text-left text-[13px] font-medium text-muted-foreground">
@@ -104,12 +104,16 @@ export function ModelList({ models, categories }: { models: AssetModelItem[]; ca
               <th className="px-3 py-2.5">Loại / Nhóm</th>
               <th className="px-3 py-2.5">Đơn vị</th>
               <th className="px-3 py-2.5 text-right">Giá tham khảo</th>
-              <th className="w-24 px-3 py-2.5" />
+              <th className="w-px whitespace-nowrap px-3 py-2.5" />
             </tr>
           </thead>
           <tbody>
             {shown.map((m) => (
-              <tr key={m.id} data-record-id={m.id} className="border-b border-border/50 last:border-0 hover:bg-muted/25">
+              <tr
+                key={m.id}
+                data-record-id={m.id}
+                className="border-b border-border/50 last:border-0 hover:bg-muted/25"
+              >
                 <td className="px-3 py-2.5">
                   <div className="font-medium text-foreground">{m.name}</div>
                   {!m.isActive && <span className="text-xs text-muted-foreground">Đã ẩn</span>}
@@ -123,7 +127,7 @@ export function ModelList({ models, categories }: { models: AssetModelItem[]; ca
                 </td>
                 <td className="px-3 py-2.5 text-muted-foreground">{m.unit}</td>
                 <td className="px-3 py-2.5 text-right font-medium tabular-nums">{formatVND(m.defaultPrice)}</td>
-                <td className="px-3 py-2.5 text-right">
+                <td className="px-3 py-2.5 text-right whitespace-nowrap">
                   <span className="inline-flex justify-end gap-1">
                     <RowEditButton label={`Sửa ${m.name}`} onClick={() => setEditing(m)} />
                     <RowDeleteButton label={`Xoá ${m.name}`} onClick={() => setDeleting(m)} />

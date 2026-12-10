@@ -968,7 +968,9 @@ export function TelegramNotificationsSettings({ groups, rules, facilities, botUs
                   <button
                     key={v.key}
                     type="button"
-                    onClick={() => setRuleMessageTemplate((prev) => `${prev}${prev && !prev.endsWith(' ') ? ' ' : ''}{{${v.key}}}`)}
+                    onClick={() =>
+                      setRuleMessageTemplate((prev) => `${prev}${prev && !prev.endsWith(' ') ? ' ' : ''}{{${v.key}}}`)
+                    }
                     className="rounded-md border border-border bg-muted/40 px-2 py-0.5 text-xs hover:bg-muted"
                     title={v.label}
                   >

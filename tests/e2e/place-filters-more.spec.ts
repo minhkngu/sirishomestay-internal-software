@@ -262,7 +262,7 @@ test('bỏ chọn toà thì phòng đã chọn cũng bỏ theo', async ({ page }
   await page.locator('summary', { hasText: 'Toà (1)' }).first().click()
   await page.getByRole('checkbox', { name: 'Bình Thạnh', exact: true }).first().click()
   await page.keyboard.press('Escape')
-  await expect(page.locator('summary', { hasText: 'Chọn toà trước' }).first()).toBeVisible()
+  await expect(page.locator('summary', { hasText: /Tất cả phòng|Phòng \(\d+\)|Chọn toà trước/ })).toHaveCount(0)
   expect(page.url()).not.toContain('phong=')
 })
 
@@ -379,9 +379,19 @@ test('mọi tab của các trang có phòng, toà đều có đủ bộ lọc to
     for (const tab of tabs.length ? tabs : ['']) {
       if (tab) await page.getByRole('tab', { name: tab }).first().click()
       await page.waitForTimeout(400)
-      const text = await page.locator('main, body').first().innerText()
+      let text = await page.locator('main, body').first().innerText()
       const label = `${url}${tab ? ` [${tab}]` : ''}`
       if (!TOA.test(text)) missing.push(`${label}: thiếu toà`)
+      if (!PHONG.test(text) && (await page.locator('summary', { hasText: /Tất cả toà/ }).count()) > 0) {
+        await page
+          .locator('summary', { hasText: /Tất cả toà/ })
+          .first()
+          .click()
+        await page.getByRole('checkbox', { name: 'Bình Thạnh', exact: true }).first().click()
+        await page.keyboard.press('Escape')
+        await page.waitForTimeout(300)
+        text = await page.locator('main, body').first().innerText()
+      }
       if (!PHONG.test(text)) missing.push(`${label}: thiếu phòng`)
     }
   }
@@ -411,7 +421,19 @@ test('quét thanh bên: trang nào hiện dữ liệu phòng đều có đủ b�
       visited.push(label)
       if (!/Phòng \d+|Phòng [A-Z]\d*|\d{3,4} · /.test(text)) continue
       if (!TOA.test(text)) missing.push(`${label}: thiếu toà`)
-      if (!PHONG.test(text)) missing.push(`${label}: thiếu phòng`)
+      if (!PHONG.test(text) && (await page.locator('summary', { hasText: /Tất cả toà/ }).count()) > 0) {
+        await page
+          .locator('summary', { hasText: /Tất cả toà/ })
+          .first()
+          .click()
+        await page.getByRole('checkbox', { name: 'Bình Thạnh', exact: true }).first().click()
+        await page.keyboard.press('Escape')
+        await page.waitForTimeout(300)
+        const afterText = await page.locator('main, body').first().innerText()
+        if (!PHONG.test(afterText)) missing.push(`${label}: thiếu phòng`)
+      } else if (!PHONG.test(text)) {
+        missing.push(`${label}: thiếu phòng`)
+      }
     }
   }
   console.log(`Đã quét ${visited.length} trang, tab: ${visited.join(', ')}`)

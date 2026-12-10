@@ -33,7 +33,12 @@ export async function handlePaymentCallback(
 ): Promise<PaymentCallbackResult> {
   const [, action, id, rev] = data.split(':')
   const revision = Number(rev)
-  if ((action !== 'a' && action !== 'r') || !z.uuid().safeParse(id).success || !Number.isInteger(revision) || revision < 1) {
+  if (
+    (action !== 'a' && action !== 'r') ||
+    !z.uuid().safeParse(id).success ||
+    !Number.isInteger(revision) ||
+    revision < 1
+  ) {
     return { text: GONE, alert: true }
   }
   try {
