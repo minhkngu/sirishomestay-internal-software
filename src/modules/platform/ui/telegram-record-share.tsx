@@ -201,16 +201,30 @@ export function TelegramRecordShare({ enabled = true }: { enabled?: boolean }) {
     }
     if (!main) return
     let raf = 0
+    let disposed = false
     const run = () => {
       raf = 0
-      injectRowExtrasButtons(main)
+      if (!disposed) injectRowExtrasButtons(main)
     }
-    run()
     const observer = new MutationObserver(() => {
       if (!raf) raf = requestAnimationFrame(run)
     })
-    observer.observe(main, { childList: true, subtree: true })
+    // Chờ trang tải xong và React hydrate hoàn toàn (kể cả next dev) trước khi gắn nút vào DOM.
+    let timer = 0
+    const start = () => {
+      timer = window.setTimeout(() => {
+        if (disposed) return
+        run()
+        observer.observe(main, { childList: true, subtree: true })
+      }, 800)
+    }
+    const onLoad = () => start()
+    if (document.readyState === 'complete') start()
+    else window.addEventListener('load', onLoad, { once: true })
     return () => {
+      disposed = true
+      window.removeEventListener('load', onLoad)
+      window.clearTimeout(timer)
       observer.disconnect()
       if (raf) cancelAnimationFrame(raf)
     }
