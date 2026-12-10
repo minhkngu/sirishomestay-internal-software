@@ -1,8 +1,8 @@
 import { eq } from 'drizzle-orm'
 import { userProfiles } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, type AccessContext } from '@/domain/access'
-import { ValidationError } from '@/domain/errors'
+import { type AccessContext } from '@/domain/access'
+import { ForbiddenError, ValidationError } from '@/domain/errors'
 import { recordAudit } from './audit'
 
 export type TelegramProfileMatch = {
@@ -92,9 +92,11 @@ export async function linkTelegramAccount(
   })
 }
 
-/** Gỡ liên kết Telegram của một nhân viên (chỉ nhóm quyền `settings`). */
+/** Gỡ liên kết Telegram của một nhân viên (chỉ quản trị viên). */
 export async function unlinkTelegramAccount(db: DB, ctx: AccessContext, targetUserId: string): Promise<void> {
-  assertCan(ctx, 'settings')
+  if (!ctx.isAdmin) {
+    throw new ForbiddenError('Chỉ quản trị viên mới gỡ được liên kết Telegram')
+  }
   await db.transaction(async (tx) => {
     const [before] = await tx.select().from(userProfiles).where(eq(userProfiles.id, targetUserId))
     if (!before) throw new ValidationError('Không tìm thấy người dùng')

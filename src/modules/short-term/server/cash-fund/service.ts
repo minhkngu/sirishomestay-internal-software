@@ -607,7 +607,11 @@ export async function collectBoxCash(
   assertUuid(id)
   const data = parseWithValidation(collectBoxCashSchema, input)
   return db.transaction(async (tx) => {
-    const [before] = await tx.select().from(shortTermCashTransactions).where(eq(shortTermCashTransactions.id, id))
+    const [before] = await tx
+      .select()
+      .from(shortTermCashTransactions)
+      .where(eq(shortTermCashTransactions.id, id))
+      .for('update')
     if (!before) throw new NotFoundError()
     assertCan(ctx, 'short_term_cash', before.facilityId ?? undefined)
     if (before.kind !== 'cash_in' || before.fundStatus !== 'in_box') {
@@ -660,7 +664,11 @@ export async function returnCashChange(
   assertUuid(id)
   const data = parseWithValidation(returnCashChangeSchema, input)
   return db.transaction(async (tx) => {
-    const [before] = await tx.select().from(shortTermCashTransactions).where(eq(shortTermCashTransactions.id, id))
+    const [before] = await tx
+      .select()
+      .from(shortTermCashTransactions)
+      .where(eq(shortTermCashTransactions.id, id))
+      .for('update')
     if (!before) throw new NotFoundError()
     assertCan(ctx, 'short_term_cash', before.facilityId ?? undefined)
     if (before.kind !== 'cash_in' || before.changeDueAmount <= 0) {
@@ -794,7 +802,11 @@ export async function undoReturnCashChange(
   assertCan(ctx, 'short_term_cash')
   assertUuid(id)
   return db.transaction(async (tx) => {
-    const [before] = await tx.select().from(shortTermCashTransactions).where(eq(shortTermCashTransactions.id, id))
+    const [before] = await tx
+      .select()
+      .from(shortTermCashTransactions)
+      .where(eq(shortTermCashTransactions.id, id))
+      .for('update')
     if (!before) throw new NotFoundError()
     assertCan(ctx, 'short_term_cash', before.facilityId ?? undefined)
     if (before.kind !== 'cash_in' || !before.changeReturnedAt) {

@@ -17,13 +17,18 @@ export const expenses = pgTable(
     method: text('method').notNull(), // cash | transfer | other
     payee: text('payee').notNull().default(''),
     note: text('note').notNull().default(''),
+    paymentRequestId: uuid('payment_request_id'),
     createdBy: uuid('created_by').notNull(),
     isDemo: boolean('is_demo').notNull().default(false),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index('expenses_facility_idx').on(t.facilityId), index('expenses_date_idx').on(t.date)],
-)
+  (t) => [
+    index('expenses_facility_idx').on(t.facilityId),
+    index('expenses_date_idx').on(t.date),
+    index('expenses_payment_request_idx').on(t.paymentRequestId),
+  ],
+).enableRLS()
 
 /**
  * Sổ tiền mặt của bộ phận tài chính, dùng để chi phiếu thanh toán (tách với quỹ tiền mặt ngắn hạn).
@@ -49,4 +54,4 @@ export const financeCashEntries = pgTable(
     index('finance_cash_entries_occurred_idx').on(t.occurredOn, t.createdAt),
     index('finance_cash_entries_request_idx').on(t.requestId),
   ],
-)
+).enableRLS()

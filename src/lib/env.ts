@@ -26,6 +26,8 @@ export type ServerEnv = {
   telegramBotToken?: string
   telegramBotUsername?: string
   telegramWebhookSecret?: string
+  cronSecret?: string
+  appUrl?: string
   storageDriver: 'supabase' | 'r2' | 'memory'
   r2?: { accountId: string; accessKeyId: string; secretAccessKey: string; bucket: string }
   demoPassword?: string
@@ -41,6 +43,8 @@ const serverSchema = z.object({
   TELEGRAM_BOT_TOKEN: optional,
   TELEGRAM_BOT_USERNAME: optional,
   TELEGRAM_WEBHOOK_SECRET: optional,
+  CRON_SECRET: optional,
+  NEXT_PUBLIC_APP_URL: optional,
   DEMO_PASSWORD: optional,
   R2_ACCOUNT_ID: optional,
   R2_ACCESS_KEY_ID: optional,
@@ -62,8 +66,17 @@ export function getServerEnv(): ServerEnv {
       throw new Error('Thiếu cấu hình R2 (R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET)')
     storageDriver = 'r2'
     r2 = { accountId: a, accessKeyId: k, secretAccessKey: s, bucket: b }
-  } else if (e.STORAGE_DRIVER === 'memory' || !e.NEXT_PUBLIC_SUPABASE_URL || !e.SUPABASE_SERVICE_ROLE_KEY) {
+  } else if (e.STORAGE_DRIVER === 'memory') {
+    if (process.env.NODE_ENV === 'production' && !process.env.VITEST) {
+      throw new Error('Không cho phép dùng STORAGE_DRIVER=memory trên môi trường production')
+    }
     storageDriver = 'memory'
+  } else if (!e.NEXT_PUBLIC_SUPABASE_URL || !e.SUPABASE_SERVICE_ROLE_KEY) {
+    if (process.env.VITEST) {
+      storageDriver = 'memory'
+    } else {
+      throw new Error('Thiếu cấu hình Supabase Storage (NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)')
+    }
   } else {
     storageDriver = 'supabase'
   }
@@ -72,6 +85,8 @@ export function getServerEnv(): ServerEnv {
     telegramBotToken: e.TELEGRAM_BOT_TOKEN,
     telegramBotUsername: e.TELEGRAM_BOT_USERNAME,
     telegramWebhookSecret: e.TELEGRAM_WEBHOOK_SECRET,
+    cronSecret: e.CRON_SECRET,
+    appUrl: e.NEXT_PUBLIC_APP_URL,
     storageDriver,
     r2,
     demoPassword: e.DEMO_PASSWORD,

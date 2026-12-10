@@ -8,6 +8,7 @@ import {
   getAccessContext,
   getSettings,
   getTelegramBotUsername,
+  getTelegramShareSettings,
   listNotificationRules,
   listTelegramGroups,
 } from '@/modules/platform'
@@ -51,6 +52,7 @@ async function Settings({ ctx }: { ctx: Awaited<ReturnType<typeof getAccessConte
     shiftTemplates,
     telegramGroups,
     telegramRules,
+    telegramShareSettings,
     approval,
     checkinSettings,
   ] = await Promise.all([
@@ -69,6 +71,7 @@ async function Settings({ ctx }: { ctx: Awaited<ReturnType<typeof getAccessConte
     listShiftTemplatesForSettings(db, ctx),
     listTelegramGroups(db, ctx),
     listNotificationRules(db, ctx),
+    getTelegramShareSettings(db),
     getApprovalSettingsPage(db, ctx),
     getCheckinSettings(db),
   ])
@@ -106,6 +109,7 @@ async function Settings({ ctx }: { ctx: Awaited<ReturnType<typeof getAccessConte
         checkinSettings={checkinSettings}
         telegramGroups={telegramGroups}
         telegramRules={telegramRules}
+        telegramShareSettings={telegramShareSettings}
         approval={approval}
         telegramBotUsername={getTelegramBotUsername()}
       />

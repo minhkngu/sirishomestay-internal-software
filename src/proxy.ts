@@ -29,7 +29,10 @@ export async function proxy(request: NextRequest) {
   const userId = await readUserId(supabase)
   const isLogin = request.nextUrl.pathname.startsWith('/login')
   const isPublicAuth =
-    isLogin || request.nextUrl.pathname === '/api/auth/telegram' || request.nextUrl.pathname === '/api/telegram/webhook'
+    isLogin ||
+    request.nextUrl.pathname === '/api/auth/telegram' ||
+    request.nextUrl.pathname === '/api/telegram/webhook' ||
+    request.nextUrl.pathname === '/api/schedules/telegram-notifications'
   if (!userId && !isPublicAuth) {
     const redirect = NextResponse.redirect(new URL('/login', request.url))
     response.cookies.getAll().forEach((cookie) => redirect.cookies.set(cookie))

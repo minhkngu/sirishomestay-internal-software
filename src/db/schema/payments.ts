@@ -59,9 +59,7 @@ export const paymentRequestSources = pgTable(
   'payment_request_sources',
   {
     sourceKey: text('source_key').primaryKey(),
-    requestId: uuid('request_id')
-      .notNull()
-      .references(() => paymentRequests.id, { onDelete: 'cascade' }),
+    requestId: uuid('request_id').references(() => paymentRequests.id, { onDelete: 'set null' }),
   },
   (t) => [index('payment_request_sources_request_idx').on(t.requestId)],
 ).enableRLS()

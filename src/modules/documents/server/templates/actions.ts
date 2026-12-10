@@ -9,8 +9,8 @@ import { db } from '@/db/client'
 import { toActionResult } from '@/lib/action-result'
 import { renderTemplate, type TemplateStyle } from '../../domain/doc-template'
 import { sampleDataFor, type DocType } from '@/domain/template-fields'
-import { assertCan } from '@/domain/access'
-import { ValidationError } from '@/domain/errors'
+import { assertCan, canView } from '@/domain/access'
+import { ForbiddenError, ValidationError } from '@/domain/errors'
 import { getAccessContext, getStorage } from '@/modules/platform'
 import { restoreDefaultTemplates } from './defaults'
 import {
@@ -124,6 +124,9 @@ export async function previewTemplateByIdAction(templateId: string) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
     if (!ctx) throw new ValidationError('Cần đăng nhập')
+    if (!canView(ctx, 'templates') && !canView(ctx, 'contracts') && !canView(ctx, 'invoices')) {
+      throw new ForbiddenError('Không có quyền xem mẫu giấy tờ')
+    }
     const [t] = await db.select().from(docTemplates).where(eq(docTemplates.id, templateId))
     if (!t?.body) throw new ValidationError('Mẫu này chưa có nội dung để xem')
     const { doc } = renderTemplate(t.body, sampleDataFor(t.docType as DocType))

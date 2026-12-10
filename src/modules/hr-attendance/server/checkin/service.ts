@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, ne } from 'drizzle-orm'
-import { facilities, hrAttendance, hrEmployees, hrShiftTemplates, hrShifts } from '@/db'
+import { facilities, hrAttendance, hrEmployees, hrPayrollVersions, hrShiftTemplates, hrShifts } from '@/db'
 import type { DB } from '@/db/client'
 import { ForbiddenError, NotFoundError, type AccessContext } from '@/domain/access'
 import { todayVN } from '@/domain/dates'
@@ -192,6 +192,16 @@ async function inClockTransaction<T>(
  * Bấm Vào ca: ghi giờ vào và vị trí vào bảng công. Có ca đã xếp trong khung thì chấm theo ca đó; chưa có thì
  * nhân viên phải chọn một mẫu ca (hệ thống tạo ca từ mẫu). Ca đã chốt chỉ quản trị viên sửa được.
  */
+async function assertPayrollOpen(tx: Pick<DB, 'select'>, day: string) {
+  const month = day.slice(0, 7)
+  const [finalized] = await tx
+    .select({ id: hrPayrollVersions.id })
+    .from(hrPayrollVersions)
+    .where(and(eq(hrPayrollVersions.month, month), eq(hrPayrollVersions.status, 'finalized')))
+    .limit(1)
+  if (finalized) throw new ValidationError(`Bảng lương tháng ${month} đã chốt, không thể chấm công`)
+}
+
 export async function clockIn(db: DB, ctx: AccessContext, input: unknown, now: Date = new Date()) {
   return inClockTransaction(db, ctx, now, async (tx, employee, state, settings) => {
     if (state.kind === 'working') throw new ValidationError('Bạn đã vào ca, hãy bấm Ra ca')
@@ -202,6 +212,33 @@ export async function clockIn(db: DB, ctx: AccessContext, input: unknown, now: D
     if (!shift && templateId) {
       const choice = (await listChoices(tx, now, settings)).find((c) => c.id === templateId)
       if (!choice) throw new ValidationError('Ca này chưa tới giờ chấm công hoặc không còn được dùng')
+      const choiceDay = todayVN(choice.startsAt)
+      await assertPayrollOpen(tx, choiceDay)
+      const [leave] = await tx
+        .select({ id: hrAttendance.id })
+        .from(hrAttendance)
+        .where(
+          and(
+            eq(hrAttendance.employeeId, employee.id),
+            eq(hrAttendance.day, choiceDay),
+            inArray(hrAttendance.kind, ['paid_leave', 'unpaid_leave']),
+          ),
+        )
+        .limit(1)
+      if (leave) throw new ValidationError('Ngày này đã ghi nghỉ phép, không thể tự chọn ca chấm công')
+      const [overlap] = await tx
+        .select({ id: hrShifts.id })
+        .from(hrShifts)
+        .where(
+          and(
+            eq(hrShifts.employeeId, employee.id),
+            isNull(hrShifts.deletedAt),
+            lt(hrShifts.startsAt, choice.endsAt),
+            gt(hrShifts.endsAt, choice.startsAt),
+          ),
+        )
+        .limit(1)
+      if (overlap) throw new ValidationError('Ca này bị chồng lấn với ca đã xếp trong ngày')
       const [created] = await tx
         .insert(hrShifts)
         .values({
@@ -224,6 +261,7 @@ export async function clockIn(db: DB, ctx: AccessContext, input: unknown, now: D
     if (!shift) throw new ValidationError('Hãy chọn ca bạn đang làm rồi bấm Vào ca')
     const day = todayVN(shift.startsAt)
     assertWorking(employee, day)
+    await assertPayrollOpen(tx, day)
     const [existing] = await tx.select().from(hrAttendance).where(eq(hrAttendance.shiftId, shift.id)).for('update')
     const values = {
       actualStart: now,
@@ -270,6 +308,7 @@ export async function clockOut(db: DB, ctx: AccessContext, input: unknown, now: 
       : await findOpenUnscheduled(tx, employee.id, now)
     if (!found) throw new NotFoundError()
     const [before] = await tx.select().from(hrAttendance).where(eq(hrAttendance.id, found.id)).for('update')
+    await assertPayrollOpen(tx, before.day)
     const [clash] = await tx
       .select({ id: hrAttendance.id })
       .from(hrAttendance)

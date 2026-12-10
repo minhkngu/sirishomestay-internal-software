@@ -17,11 +17,14 @@ export async function undoPaidRequest(
   ctx: AccessContext,
   request: { id: string; code: string; lines: RequestLine[] },
   refund: boolean,
+  options?: { skipExpensePermission?: boolean },
 ) {
   if (refund) {
     await removeRequestExpenses(tx, ctx, {
+      requestId: request.id,
       code: request.code,
       lines: request.lines.filter((l) => writesExpense(l.type)),
+      skipPermission: options?.skipExpensePermission,
     })
     for (const line of request.lines) {
       if (line.type === 'purchase' && line.sourceId && line.purchaseKind)

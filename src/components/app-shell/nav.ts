@@ -34,10 +34,19 @@ import {
 import type { Icon } from '@phosphor-icons/react'
 import type { UsePermission } from '@/domain/access'
 
-export type NavSection = 'general' | 'long_term' | 'assets_incidents' | 'short_term' | 'hr' | 'self' | 'system'
+export type NavSection =
+  | 'general'
+  | 'finance'
+  | 'long_term'
+  | 'assets_incidents'
+  | 'short_term'
+  | 'hr'
+  | 'self'
+  | 'system'
 
 export const NAV_SECTION_ORDER: NavSection[] = [
   'general',
+  'finance',
   'long_term',
   'assets_incidents',
   'short_term',
@@ -48,6 +57,7 @@ export const NAV_SECTION_ORDER: NavSection[] = [
 
 export const NAV_SECTION_LABELS: Record<NavSection, string | null> = {
   general: null,
+  finance: 'Tài chính',
   long_term: 'Khách dài hạn',
   assets_incidents: 'Vận hành & tài sản',
   short_term: 'Khách ngắn hạn',
@@ -69,15 +79,18 @@ export const NAV_ITEMS: NavItem[] = [
   { href: '/tasks', label: 'Công việc', icon: ListChecks, section: 'general' },
   { href: '/facilities', label: 'Cơ sở', icon: Building2, section: 'general' },
   { href: '/rooms', label: 'Phòng', icon: DoorOpen, section: 'general' },
-  // Ai cũng thấy: nhân viên gửi đề nghị ứng lương, hoàn ứng; danh sách tự lọc theo quyền.
-  { href: '/payments', label: 'Thanh toán', icon: CreditCard, section: 'general' },
-  { href: '/finance-cash', label: 'Tiền mặt', icon: Banknote, section: 'general', requires: 'payments_pay' },
+
+  // Nhóm Tài chính: tách 4 tab riêng.
+  // Ai cũng thấy Đề nghị chi: nhân viên gửi đề nghị ứng lương, hoàn ứng; danh sách tự lọc theo quyền.
+  { href: '/payments', label: 'Đề nghị chi', icon: CreditCard, section: 'finance' },
+  { href: '/cashbook', label: 'Giao dịch khách dài hạn', icon: Wallet, section: 'finance', requires: 'cashbook' },
+  { href: '/finance-cash', label: 'Quỹ kế toán', icon: Banknote, section: 'finance', requires: 'payments_pay' },
+  { href: '/short-term-cash', label: 'Quỹ tiền mặt', icon: Banknote, section: 'finance', requires: 'short_term_cash' },
 
   { href: '/tenants', label: 'Khách thuê', icon: Users, section: 'long_term', requires: 'tenants' },
   { href: '/contracts', label: 'Hợp đồng', icon: FileText, section: 'long_term', requires: 'contracts' },
   { href: '/meters', label: 'Chỉ số', icon: Gauge, section: 'long_term', requires: 'meters' },
   { href: '/invoices', label: 'Hoá đơn', icon: Receipt, section: 'long_term', requires: 'invoices' },
-  { href: '/cashbook', label: 'Thu chi', icon: Wallet, section: 'long_term', requires: 'cashbook' },
   { href: '/incidents', label: 'Sự cố', icon: AlertTriangle, section: 'assets_incidents', requires: 'incidents' },
   {
     href: '/maintenance',
@@ -104,13 +117,6 @@ export const NAV_ITEMS: NavItem[] = [
     icon: CalendarCheck,
     section: 'short_term',
     requires: ['housekeeping', 'short_term_guests'],
-  },
-  {
-    href: '/short-term-cash',
-    label: 'Quỹ tiền mặt',
-    icon: Banknote,
-    section: 'short_term',
-    requires: 'short_term_cash',
   },
 
   { href: '/hr', label: 'Nhân viên', icon: IdCard, section: 'hr', requires: 'hr' },

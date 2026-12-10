@@ -15,6 +15,7 @@ import {
   toggleNotificationRule,
   upsertTelegramGroup,
 } from '../telegram-notifications'
+import { listShareDestinations, saveTelegramShareSettings, shareRecordToTelegram } from './share'
 
 export async function saveTelegramGroupAction(input: {
   id?: string
@@ -56,6 +57,8 @@ export async function saveTelegramRuleAction(input: {
   facilityIds?: string[]
   enabled?: boolean
   scheduleTime?: string | null
+  scheduleDate?: string | null
+  scheduleDays?: number[] | null
   messageTemplate?: string | null
 }) {
   const ctx = await getAccessContext()
@@ -81,5 +84,25 @@ export async function deleteTelegramRuleAction(id: string) {
     await deleteNotificationRule(db, ctx, id)
     revalidatePath('/settings')
     return {}
+  })
+}
+
+export async function listTelegramShareDestinationsAction(path?: string) {
+  const ctx = await getAccessContext()
+  return toActionResult(() => listShareDestinations(db, ctx, path))
+}
+
+export async function shareRecordToTelegramAction(input: unknown) {
+  const ctx = await getAccessContext()
+  return toActionResult(() => shareRecordToTelegram(db, ctx, input))
+}
+
+export async function saveTelegramShareSettingsAction(input: unknown) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    const saved = await saveTelegramShareSettings(db, ctx, input)
+    revalidatePath('/settings')
+    revalidatePath('/', 'layout')
+    return saved
   })
 }

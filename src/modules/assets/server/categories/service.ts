@@ -2,7 +2,7 @@ import { and, asc, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { assetCategories, assetModels, assets, purchases, stockItems } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, canView, type AccessContext } from '@/domain/access'
+import { assertGlobalSettings, canView, type AccessContext } from '@/domain/access'
 import type { AssetGroup } from '@/domain/asset-labels'
 import { ForbiddenError, NotFoundError, ValidationError } from '@/domain/errors'
 import { parseInput } from '@/lib/zod-errors'
@@ -42,7 +42,7 @@ export async function listAssetCategories(
 }
 
 export async function createAssetCategory(db: DB, ctx: AccessContext, input: unknown): Promise<AssetCategory> {
-  assertCan(ctx, 'settings')
+  assertGlobalSettings(ctx)
   const data = parseInput(categoryInput, input)
   return db.transaction(async (tx) => {
     const [dup] = await tx
@@ -101,7 +101,7 @@ export async function updateAssetCategory(
   id: string,
   input: unknown,
 ): Promise<AssetCategory> {
-  assertCan(ctx, 'settings')
+  assertGlobalSettings(ctx)
   const data = parseInput(categoryPatch, input)
   return db.transaction(async (tx) => {
     const [before] = await tx.select().from(assetCategories).where(eq(assetCategories.id, id))
@@ -142,7 +142,7 @@ export async function updateAssetCategory(
 }
 
 export async function deleteAssetCategory(db: DB, ctx: AccessContext, id: string): Promise<void> {
-  assertCan(ctx, 'settings')
+  assertGlobalSettings(ctx)
   await db.transaction(async (tx) => {
     const [before] = await tx.select().from(assetCategories).where(eq(assetCategories.id, id))
     if (!before) throw new NotFoundError()

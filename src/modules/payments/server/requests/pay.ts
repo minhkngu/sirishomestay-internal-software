@@ -55,6 +55,7 @@ async function writeLine(
       method: expenseMethod,
       payee: line.payee.name,
       note: `${note} · ${line.title}`,
+      paymentRequestId: request.id,
     })
     if (expenseMethod === 'cash') await spendCash(tx, ctx, request, line, payment)
     return

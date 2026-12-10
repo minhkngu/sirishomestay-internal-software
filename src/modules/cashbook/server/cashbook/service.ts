@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, notInArray, sql, type SQL } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, notInArray, or, sql, type SQL } from 'drizzle-orm'
 import { depositEntries, expenses, invoiceLines, invoices, leases, payments, rooms, tenants } from '@/db'
 import type { DB } from '@/db/client'
 import { assertCan, assertCanDelete, can, type AccessContext } from '@/domain/access'
@@ -337,19 +337,24 @@ export async function deleteExpense(db: DB, ctx: AccessContext, id: string): Pro
 export async function removeRequestExpenses(
   tx: DB,
   ctx: AccessContext,
-  input: { code: string; lines: { facilityId: string | null; amount: number }[] },
+  input: { requestId?: string; code: string; lines: { facilityId: string | null; amount: number }[]; skipPermission?: boolean },
 ): Promise<number> {
-  const rows = await tx
-    .select()
-    .from(expenses)
-    .where(sql`${expenses.note} like ${input.code + ' · %'}`)
+  const cond = input.requestId
+    ? or(
+        eq(expenses.paymentRequestId, input.requestId),
+        and(isNull(expenses.paymentRequestId), sql`${expenses.note} like ${input.code + ' · %'}`),
+      )
+    : sql`${expenses.note} like ${input.code + ' · %'}`
+  const rows = await tx.select().from(expenses).where(cond)
   const taken = new Set<string>()
   for (const line of input.lines) {
     const row = rows.find((r) => !taken.has(r.id) && r.amount === line.amount && r.facilityId === line.facilityId)
     if (!row) continue
     taken.add(row.id)
-    assertCan(ctx, 'cashbook', row.facilityId)
-    assertCanDelete(ctx, 'cashbook', row.facilityId)
+    if (!input.skipPermission) {
+      assertCan(ctx, 'cashbook', row.facilityId)
+      assertCanDelete(ctx, 'cashbook', row.facilityId)
+    }
     await tx.delete(expenses).where(eq(expenses.id, row.id))
     await recordAudit(tx, ctx, {
       action: 'delete',
@@ -440,4 +445,12 @@ export async function listExpenseDetails(db: DB, ctx: AccessContext, month?: str
     payee: r.payee,
     note: r.note,
   }))
+}
+
+/** Đổi phương thức chi của các khoản chi gắn với một phiếu thanh toán (chạy trong transaction của payments). */
+export async function updateRequestExpensesMethod(tx: DB, requestId: string, method: 'cash' | 'transfer') {
+  await tx
+    .update(expenses)
+    .set({ method, updatedAt: new Date() })
+    .where(eq(expenses.paymentRequestId, requestId))
 }

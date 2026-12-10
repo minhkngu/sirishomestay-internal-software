@@ -74,6 +74,23 @@ describe('POST /api/telegram/webhook', () => {
     })
   })
 
+  it('trả 503 (fail-closed) khi thiếu TELEGRAM_WEBHOOK_SECRET', async () => {
+    mockGetServerEnv.mockReturnValue({
+      telegramBotToken: 'bot-token',
+      telegramBotUsername: 'siris_test_bot',
+      telegramWebhookSecret: undefined,
+      storageDriver: 'memory',
+    })
+    const { POST } = await import('@/app/api/telegram/webhook/route')
+    const req = new Request('https://siris.example.com/api/telegram/webhook', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({}),
+    })
+    const res = await POST(req)
+    expect(res.status).toBe(503)
+  })
+
   it('trả 401 khi sai secret token', async () => {
     const { POST } = await import('@/app/api/telegram/webhook/route')
     const req = new Request('https://siris.example.com/api/telegram/webhook', {

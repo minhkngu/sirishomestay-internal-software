@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { NAV_ITEMS } from '../../src/components/app-shell/nav'
+import { NAV_ROUTES as NAV_ITEMS } from '../../src/components/app-shell/nav-routes'
 
 for (const { href, label } of NAV_ITEMS) {
   test(`mở ${label} và trang chi tiết không gặp lỗi`, async ({ page }) => {

@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { DateField } from '@/components/date-field'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { OptionSelect } from '@/components/option-select'
 import { VN_BANKS } from '@/domain/banks'
 import { listEmployeeAccountsAction } from '../actions'
 import type { EmployeeDetail } from '../index'
@@ -84,31 +84,32 @@ export function EmployeeFields({
       ))}
       <div className="space-y-1">
         <Label htmlFor="hr-group">Nhóm công việc</Label>
-        <select
+        <OptionSelect
           id="hr-group"
-          className="w-full rounded-md border p-2"
+          ariaLabel="Nhóm công việc"
           value={form.group}
-          onChange={(event) => set('group', event.target.value)}
-        >
-          <option value="housekeeping">Buồng phòng</option>
-          <option value="customer_service">Chăm sóc khách hàng</option>
-        </select>
+          onValueChange={(value) => set('group', value)}
+          options={[
+            { value: 'housekeeping', label: 'Buồng phòng' },
+            { value: 'customer_service', label: 'Chăm sóc khách hàng' },
+          ]}
+        />
       </div>
       <div className="space-y-1">
         <Label htmlFor="hr-user">Tài khoản đăng nhập</Label>
-        <select
+        <OptionSelect
           id="hr-user"
-          className="w-full rounded-md border p-2"
+          ariaLabel="Tài khoản đăng nhập"
           value={form.userProfileId}
-          onChange={(event) => set('userProfileId', event.target.value)}
-        >
-          <option value="">Chưa liên kết</option>
-          {accounts.map((account) => (
-            <option key={account.id} value={account.id}>
-              {account.fullName} — {account.email}
-            </option>
-          ))}
-        </select>
+          onValueChange={(value) => set('userProfileId', value)}
+          options={[
+            { value: '', label: 'Chưa liên kết' },
+            ...accounts.map((account) => ({
+              value: account.id,
+              label: `${account.fullName} — ${account.email}`,
+            })),
+          ]}
+        />
       </div>
       {grouped && (
         <div className="border-t border-border/70 pt-4 sm:col-span-2">
@@ -118,18 +119,13 @@ export function EmployeeFields({
       )}
       <div className="space-y-1">
         <Label htmlFor="hr-bankName">Ngân hàng</Label>
-        <Select value={form.bankName} onValueChange={(value) => set('bankName', String(value ?? ''))} items={bankItems}>
-          <SelectTrigger id="hr-bankName" aria-label="Ngân hàng" className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {bankItems.map((bank) => (
-              <SelectItem key={bank.value || '__empty__'} value={bank.value}>
-                {bank.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <OptionSelect
+          id="hr-bankName"
+          ariaLabel="Ngân hàng"
+          value={form.bankName}
+          onValueChange={(value) => set('bankName', value)}
+          options={bankItems}
+        />
       </div>
       {(
         [

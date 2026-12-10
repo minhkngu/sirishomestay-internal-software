@@ -13,6 +13,7 @@ import {
 import type { DB } from '@/db/client'
 import { addDays } from '@/domain/dates'
 import {
+  formatCustomScheduledMessage,
   formatFinanceDailySummaryMessage,
   formatHousekeepingDigestMessage,
   type TelegramScheduledEventType,
@@ -32,8 +33,16 @@ export async function buildScheduledTelegramDigest(
     today: string
     skipIfEmpty?: boolean
     customTemplate?: string | null
+    scheduleTime?: string | null
   },
 ): Promise<{ text: string } | null> {
+  if (opts.eventType === 'custom_scheduled') {
+    return formatCustomScheduledMessage({
+      date: opts.today,
+      scheduleTime: opts.scheduleTime,
+      messageTemplate: opts.customTemplate,
+    })
+  }
   if (opts.eventType === 'housekeeping_today' || opts.eventType === 'housekeeping_tomorrow') {
     const targetDate = opts.eventType === 'housekeeping_tomorrow' ? addDays(opts.today, 1) : opts.today
     const conds = [eq(housekeepingTasks.scheduledDate, targetDate)]

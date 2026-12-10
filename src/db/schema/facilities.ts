@@ -35,7 +35,7 @@ export const facilities = pgTable(
       sql`${t.checkinRadiusM} is null or ${t.checkinRadiusM} between 20 and 2000`,
     ),
   ],
-)
+).enableRLS()
 
 export const rooms = pgTable(
   'rooms',
@@ -58,4 +58,4 @@ export const rooms = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [unique('rooms_facility_code_unique').on(t.facilityId, t.code)],
-)
+).enableRLS()

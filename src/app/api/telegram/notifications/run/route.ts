@@ -44,6 +44,7 @@ export async function POST(req: Request) {
           today: todayVN(),
           skipIfEmpty: false,
           customTemplate: rule.messageTemplate,
+          scheduleTime: rule.scheduleTime,
         })
       )?.text ?? 'Không có dữ liệu hôm nay.')
     : renderSamplePreview(rule.eventType as TelegramNotificationEventType, rule.messageTemplate)

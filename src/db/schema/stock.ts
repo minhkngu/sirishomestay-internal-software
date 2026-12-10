@@ -20,7 +20,7 @@ export const stockItems = pgTable('stock_items', {
   modelId: uuid('model_id').references(() => assetModels.id, { onDelete: 'set null' }),
   isActive: boolean('is_active').notNull().default(true),
   ...timestamps(),
-})
+}).enableRLS()
 export const stockLevels = pgTable(
   'stock_levels',
   {
@@ -37,7 +37,7 @@ export const stockLevels = pgTable(
     uniqueIndex('stock_levels_location_unique').on(t.itemId, t.locationKind, t.locationId),
     check('stock_levels_nonnegative', sql`${t.quantity} >= 0`),
   ],
-)
+).enableRLS()
 export const stockMoves = pgTable(
   'stock_moves',
   {
@@ -56,4 +56,4 @@ export const stockMoves = pgTable(
     ...timestamps(),
   },
   (t) => [check('stock_moves_positive', sql`${t.quantity} > 0`)],
-)
+).enableRLS()

@@ -6,6 +6,7 @@ import { useConfirm } from '@/components/use-confirm'
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { FormDialog } from '@/components/form-dialog'
+import { OptionSelect } from '@/components/option-select'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -227,15 +228,16 @@ export function AttendanceList({
           <div className="space-y-3">
             <div className="space-y-1.5">
               <Label htmlFor="attendance-employee">Nhân viên</Label>
-              <select
+              <OptionSelect
                 id="attendance-employee"
+                ariaLabel="Nhân viên"
                 disabled={!!editing}
                 value={employeeId}
-                onChange={(e) => {
-                  setEmployee(e.target.value)
+                onValueChange={(next) => {
+                  setEmployee(next)
                   setShift('')
                   setKind(
-                    employees.find((employee) => employee.id === e.target.value)?.group === 'housekeeping'
+                    employees.find((employee) => employee.id === next)?.group === 'housekeeping'
                       ? 'unpaid_leave'
                       : 'shift',
                   )
@@ -245,14 +247,8 @@ export function AttendanceList({
                   setBreakStart('')
                   setBreakEnd('')
                 }}
-                className="w-full rounded border p-2"
-              >
-                {employees.map((e) => (
-                  <option value={e.id} key={e.id}>
-                    {e.fullName}
-                  </option>
-                ))}
-              </select>
+                options={employees.map((e) => ({ value: e.id, label: e.fullName }))}
+              />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="attendance-day">Ngày</Label>
@@ -264,13 +260,14 @@ export function AttendanceList({
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="attendance-kind">Loại công</Label>
-              <select
+              <OptionSelect
                 id="attendance-kind"
+                ariaLabel="Loại công"
                 disabled={!!editing}
                 value={kind}
-                onChange={(e) => {
-                  setKind(e.target.value)
-                  if (e.target.value === 'paid_leave' || e.target.value === 'unpaid_leave') {
+                onValueChange={(next) => {
+                  setKind(next)
+                  if (next === 'paid_leave' || next === 'unpaid_leave') {
                     setStart('')
                     setEnd('')
                     setBreakStart('')
@@ -278,15 +275,17 @@ export function AttendanceList({
                     if (isHousekeeping) setShift('')
                   }
                 }}
-                className="w-full rounded border p-2"
-              >
-                {(!isHousekeeping || kind === 'shift') && <option value="shift">Công theo ca</option>}
-                <option value="unpaid_leave">Nghỉ không lương</option>
-                <option value="paid_leave">Nghỉ có lương</option>
-                <option value="overtime">Tăng ca</option>
-                {(!isHousekeeping || kind === 'holiday_work') && <option value="holiday_work">Đi làm lễ</option>}
-                <option value="variance">Lệch giờ</option>
-              </select>
+                options={[
+                  ...(!isHousekeeping || kind === 'shift' ? [{ value: 'shift', label: 'Công theo ca' }] : []),
+                  { value: 'unpaid_leave', label: 'Nghỉ không lương' },
+                  { value: 'paid_leave', label: 'Nghỉ có lương' },
+                  { value: 'overtime', label: 'Tăng ca' },
+                  ...(!isHousekeeping || kind === 'holiday_work'
+                    ? [{ value: 'holiday_work', label: 'Đi làm lễ' }]
+                    : []),
+                  { value: 'variance', label: 'Lệch giờ' },
+                ]}
+              />
             </div>
             {kind === 'paid_leave' && !isHousekeeping && (
               <div className="space-y-1.5">
@@ -297,13 +296,14 @@ export function AttendanceList({
             {(!isHousekeeping || !!editing?.shiftId) && (
               <div className="space-y-1.5">
                 <Label htmlFor="attendance-shift">Ca dự kiến</Label>
-                <select
+                <OptionSelect
                   id="attendance-shift"
+                  ariaLabel="Ca dự kiến"
                   disabled={!!editing}
                   value={shiftId}
-                  onChange={(e) => {
-                    setShift(e.target.value)
-                    const shift = shifts.find((s) => s.id === e.target.value)
+                  onValueChange={(next) => {
+                    setShift(next)
+                    const shift = shifts.find((s) => s.id === next)
                     if (shift)
                       setDay(
                         new Intl.DateTimeFormat('en-CA', {
@@ -314,21 +314,19 @@ export function AttendanceList({
                         }).format(new Date(shift.startsAt)),
                       )
                   }}
-                  className="w-full rounded border p-2"
-                >
-                  <option value="">Không chọn ca</option>
-                  {editing?.shiftId && !shifts.some((s) => s.id === editing.shiftId) && (
-                    <option value={editing.shiftId}>Ca đã xóa</option>
-                  )}
-                  {shifts
-                    .filter((s) => s.employeeId === employeeId)
-                    .map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {new Date(s.startsAt).toLocaleString('vi-VN', { timeZone: VN_TIME_ZONE })} –{' '}
-                        {new Date(s.endsAt).toLocaleString('vi-VN', { timeZone: VN_TIME_ZONE })}
-                      </option>
-                    ))}
-                </select>
+                  options={[
+                    { value: '', label: 'Không chọn ca' },
+                    ...(editing?.shiftId && !shifts.some((s) => s.id === editing.shiftId)
+                      ? [{ value: editing.shiftId, label: 'Ca đã xóa' }]
+                      : []),
+                    ...shifts
+                      .filter((s) => s.employeeId === employeeId)
+                      .map((s) => ({
+                        value: s.id,
+                        label: `${new Date(s.startsAt).toLocaleString('vi-VN', { timeZone: VN_TIME_ZONE })} – ${new Date(s.endsAt).toLocaleString('vi-VN', { timeZone: VN_TIME_ZONE })}`,
+                      })),
+                  ]}
+                />
               </div>
             )}
             {!isLeave && (

@@ -6,7 +6,7 @@ import { CheckIcon as Check, CaretDownIcon as ChevronDown, WalletIcon as Wallet 
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { OptionSelect } from '@/components/option-select'
-import { RowDeleteButton, RowEditButton } from '@/components/row-actions'
+import { RowDeleteButton, RowEditButton, RowHistoryButton, RowShareButton } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -197,15 +197,15 @@ export function PurchaseList({
       <div className="overflow-hidden rounded-2xl border border-border/70 bg-card">
         <div className="overflow-x-auto">
           {/* Một lưới chung: tiêu đề và mọi dòng dùng lại cùng bộ cột (subgrid) nên luôn thẳng hàng. */}
-          <div className="lg:grid lg:w-max lg:min-w-full lg:grid-cols-[auto_4.5rem_minmax(7.5rem,1fr)_minmax(4.5rem,auto)_minmax(5.5rem,auto)_3.75rem_minmax(6.25rem,auto)_5.25rem_auto] lg:gap-x-3 min-[90rem]:gap-x-6 min-[90rem]:grid-cols-[auto_4.5rem_minmax(7.5rem,1fr)_minmax(4.5rem,auto)_minmax(5.5rem,auto)_3.75rem_4.25rem_minmax(5.75rem,auto)_minmax(6.25rem,auto)_5.25rem_auto]">
+          <div className="lg:grid lg:w-max lg:min-w-full lg:grid-cols-[auto_4.5rem_minmax(7.5rem,1fr)_minmax(4.5rem,auto)_minmax(5.5rem,auto)_4.5rem_5.5rem_minmax(5.75rem,auto)_minmax(6.25rem,auto)_5.25rem_auto] lg:gap-x-4 min-[90rem]:gap-x-6">
             <div className="col-span-full hidden grid-cols-subgrid border-b border-border/70 px-3 min-[90rem]:px-4 py-2.5 text-[13px] text-muted-foreground lg:grid">
               <span>Mã lô</span>
               <span>Danh mục</span>
               <span>Nhà cung cấp</span>
               <span>Vị trí</span>
               <span className="text-right">Số lượng</span>
-              <span className="hidden text-right min-[90rem]:block">SL còn lại</span>
-              <span className="hidden text-right min-[90rem]:block">Đơn giá</span>
+              <span className="text-right">Chưa phân bổ</span>
+              <span className="text-right">Đơn giá</span>
               <span className="text-right">Tổng chi phí</span>
               <span>Trạng thái</span>
               <span className="lg:order-first">Thao tác</span>
@@ -238,6 +238,7 @@ export function PurchaseList({
                   return (
                     <li
                       key={i.id}
+                      data-record-id={i.id}
                       className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 px-4 py-2.5 hover:bg-muted/30 lg:col-span-full lg:grid-cols-subgrid lg:gap-x-3 lg:px-3 min-[90rem]:gap-x-6 min-[90rem]:px-4"
                     >
                       <button
@@ -301,26 +302,29 @@ export function PurchaseList({
                       </div>
                       <div className="hidden whitespace-nowrap text-right text-sm tabular-nums text-foreground lg:block">
                         {i.quantity} <span className="text-xs text-muted-foreground">{i.unit}</span>
-                        {remainingQty > 0 && (
-                          <p className="text-xs font-medium text-amber-700 min-[90rem]:hidden">còn {remainingQty}</p>
-                        )}
                       </div>
                       <div
                         className={cn(
-                          'hidden whitespace-nowrap text-right text-sm tabular-nums min-[90rem]:block',
+                          'hidden whitespace-nowrap text-right text-sm tabular-nums lg:block',
                           remainingQty > 0 ? 'font-medium text-amber-700' : 'text-muted-foreground',
                         )}
                       >
-                        {remainingQty} <span className="text-xs font-normal text-muted-foreground">{i.unit}</span>
+                        {remainingQty > 0 ? (
+                          <>
+                            {remainingQty} <span className="text-xs font-normal text-muted-foreground">{i.unit}</span>
+                          </>
+                        ) : (
+                          '—'
+                        )}
                       </div>
-                      <div className="hidden whitespace-nowrap text-right text-sm tabular-nums text-muted-foreground min-[90rem]:block">
+                      <div className="hidden whitespace-nowrap text-right text-sm tabular-nums text-muted-foreground lg:block">
                         {formatVND(unitPrice)} đ
                       </div>
                       <div className="col-span-2 min-w-0 text-right lg:col-span-1 lg:whitespace-nowrap">
                         <p className="text-sm font-medium tabular-nums text-foreground">
                           {formatVND(i.expectedPrice)} đ
                         </p>
-                        <p className="text-xs tabular-nums text-muted-foreground min-[90rem]:hidden">
+                        <p className="text-xs tabular-nums text-muted-foreground lg:hidden">
                           {i.quantity} {i.unit} × {formatVND(unitPrice)} đ
                         </p>
                       </div>
@@ -379,21 +383,24 @@ export function PurchaseList({
                           </span>
                         )}
                       </div>
-                      <span className="flex shrink-0 items-center justify-end gap-0.5 lg:order-first lg:justify-start">
+                      <span className="flex shrink-0 items-center justify-end gap-1 lg:order-first lg:justify-start">
                         {canEdit && (
                           <Button
                             type="button"
-                            size="icon-xs"
+                            size="icon-sm"
                             variant="ghost"
                             aria-label={`Ghi thanh toán ${i.name}`}
                             title="Ghi thanh toán"
+                            className="text-muted-foreground hover:text-foreground"
                             onClick={() => setPaying(i)}
                           >
-                            <Wallet className="size-3.5" />
+                            <Wallet className="size-4" />
                           </Button>
                         )}
                         {canEdit && <RowEditButton label={`Sửa ${i.name}`} onClick={() => setEditing(i)} />}
                         {canDelete && <RowDeleteButton label={`Xoá ${i.name}`} onClick={() => setDeleting(i)} />}
+                        <RowHistoryButton />
+                        <RowShareButton />
                       </span>
                     </li>
                   )

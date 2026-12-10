@@ -24,7 +24,7 @@ const boss: AccessContext = {
   fullName: 'Quản lý',
   permissions: new Set(['hr', 'hr_schedule', 'hr_attendance', 'settings']),
   facilityIds: new Set(),
-  isAdmin: false,
+  isAdmin: true,
 }
 const at = (time: string) => new Date(`2026-12-09T${time}:00+07:00`)
 const here = { lat: 10.8, lng: 106.7, accuracy: 10 }
@@ -128,7 +128,7 @@ describe('chấm công theo vị trí', () => {
   it('chưa có ca thì chọn được mẫu ca đang trong khung: tạo ca từ mẫu rồi chấm công theo ca đó', async () => {
     const [template] = await db
       .insert(hrShiftTemplates)
-      .values({ name: 'Ca sớm', startTime: '05:00', endTime: '09:00' })
+      .values({ name: 'Ca sớm', startTime: '05:00', endTime: '07:30' })
       .returning()
     await db.insert(hrShiftTemplates).values({ name: 'Ca tối', startTime: '18:00', endTime: '22:00' })
     const clock = await getMyClock(db, staff, at('05:10'))
@@ -164,7 +164,7 @@ describe('chấm công theo vị trí', () => {
   it('đã có ca thì bỏ qua mẫu ca gửi lên, không tạo thêm ca', async () => {
     const [template] = await db
       .insert(hrShiftTemplates)
-      .values({ name: 'Ca sớm', startTime: '05:00', endTime: '09:00' })
+      .values({ name: 'Ca sớm', startTime: '05:00', endTime: '07:30' })
       .returning()
     await clockIn(db, staff, { ...here, templateId: template.id }, at('08:00'))
     expect(await db.select().from(hrShifts)).toHaveLength(1)

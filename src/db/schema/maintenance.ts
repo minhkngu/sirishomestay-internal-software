@@ -34,7 +34,7 @@ export const maintenanceJobs = pgTable(
     index('maintenance_jobs_asset_idx').on(t.assetId),
     index('maintenance_jobs_due_idx').on(t.isActive, t.nextDueOn),
   ],
-)
+).enableRLS()
 
 /** Một lần làm việc định kỳ. Người làm bên ngoài nằm ở contact_links (maintenance_log); ảnh xác minh ở files (maintenance_log_photo). */
 export const maintenanceLogs = pgTable(
@@ -54,4 +54,4 @@ export const maintenanceLogs = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('maintenance_logs_job_idx').on(t.jobId, t.doneOn)],
-)
+).enableRLS()

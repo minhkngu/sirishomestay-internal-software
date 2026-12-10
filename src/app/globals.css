@@ -847,3 +847,7 @@ p {
     border-radius: var(--radius-xl);
   }
 }
+
+html[data-telegram-share='off'] [data-row-share] {
+  display: none !important;
+}

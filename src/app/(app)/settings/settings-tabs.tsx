@@ -16,8 +16,8 @@ import type { CashCategoryRow } from '@/modules/short-term'
 import { CashCategorySettings } from '@/modules/short-term/ui'
 import { Msg, useRun } from '@/components/use-run'
 import { updateSettingsAction } from '@/modules/platform/actions'
-import type { Settings, TelegramGroupRow, TelegramNotificationRuleRow } from '@/modules/platform'
-import { TelegramNotificationsSettings } from '@/modules/platform/ui'
+import type { Settings, TelegramGroupRow, TelegramNotificationRuleRow, TelegramShareSettings } from '@/modules/platform'
+import { TelegramNotificationsSettings, TelegramShareSettingsCard } from '@/modules/platform/ui'
 import type { CheckinSettings, Holiday } from '@/modules/hr-attendance'
 import { CheckinSettingsForm } from '@/modules/hr-attendance/ui'
 import type { ApprovalSettingsPage } from '@/modules/payments'
@@ -63,6 +63,7 @@ type Props = {
   shiftTemplates: ShiftTemplateSetting[]
   telegramGroups: TelegramGroupRow[]
   telegramRules: TelegramNotificationRuleRow[]
+  telegramShareSettings: TelegramShareSettings
   telegramBotUsername: string | null
   approval: ApprovalSettingsPage
 }
@@ -235,6 +236,7 @@ export function SettingsTabs({
   shiftTemplates,
   telegramGroups,
   telegramRules,
+  telegramShareSettings,
   telegramBotUsername,
   approval,
 }: Props) {
@@ -313,12 +315,15 @@ export function SettingsTabs({
       </div>
       <div className="min-w-0 flex-1">
         <TabsContent value="telegram">
-          <TelegramNotificationsSettings
-            groups={telegramGroups}
-            rules={telegramRules}
-            facilities={facilities}
-            botUsername={telegramBotUsername}
-          />
+          <div className="space-y-6">
+            <TelegramShareSettingsCard initial={telegramShareSettings} groups={telegramGroups} />
+            <TelegramNotificationsSettings
+              groups={telegramGroups}
+              rules={telegramRules}
+              facilities={facilities}
+              botUsername={telegramBotUsername}
+            />
+          </div>
         </TabsContent>
         <TabsContent value="approval">
           <ApprovalSettingsForm data={approval} />

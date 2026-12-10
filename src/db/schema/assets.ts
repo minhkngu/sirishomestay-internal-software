@@ -61,7 +61,7 @@ export const assets = pgTable('assets', {
   isDemo: boolean('is_demo').notNull().default(false),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-})
+}).enableRLS()
 
 export const assetMoves = pgTable('asset_moves', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -76,4 +76,4 @@ export const assetMoves = pgTable('asset_moves', {
   movedBy: uuid('moved_by'),
   reason: text('reason').notNull().default(''),
   isDemo: boolean('is_demo').notNull().default(false),
-})
+}).enableRLS()

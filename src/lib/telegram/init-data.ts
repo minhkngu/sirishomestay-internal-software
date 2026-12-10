@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import type { VerifyInitDataResult } from './types'
 
-const DEFAULT_MAX_AGE_SEC = 86_400
+const DEFAULT_MAX_AGE_SEC = 3_600
 const MAX_FUTURE_SKEW_SEC = 60
 const SHA256_HEX_RE = /^[0-9a-f]{64}$/i
 

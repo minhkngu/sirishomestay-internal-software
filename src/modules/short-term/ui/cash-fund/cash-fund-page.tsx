@@ -307,9 +307,9 @@ export function CashFundPage({
       {confirmDialog}
       <div className="flex flex-wrap items-center justify-between gap-3 pb-1">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-foreground">Quỹ tiền mặt ngắn hạn</h1>
+          <h1 className="text-xl font-semibold tracking-tight text-foreground">Quỹ tiền mặt</h1>
           <p className="text-sm text-muted-foreground max-md:hidden">
-            Quỹ chung mảng ngắn hạn — ghi nhận thu/chi theo toà, tiền trong hộp, nhân viên ứng và tiền dư khách.
+            Quỹ tiền mặt vận hành dùng chung cho cả dài hạn &amp; ngắn hạn — thu/chi theo toà, tiền trong hộp, nhân viên ứng và tiền dư khách.
           </p>
         </div>
         <div data-actions className="flex flex-wrap gap-2">

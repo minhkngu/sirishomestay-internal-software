@@ -3,4 +3,7 @@ export { FileUpload, uploadOne } from './ui/file-upload'
 export { AttachmentPhotos } from './ui/attachment-photos'
 
 export { AuditTable } from './ui/audit-table'
+export { RecordAuditHistory } from './ui/record-audit-history'
 export { TelegramNotificationsSettings } from './ui/telegram-notifications-settings'
+export { TelegramRecordShare } from './ui/telegram-record-share'
+export { TelegramShareSettingsCard } from './ui/telegram-share-settings'

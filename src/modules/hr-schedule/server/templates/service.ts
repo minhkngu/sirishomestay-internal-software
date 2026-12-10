@@ -2,7 +2,7 @@ import { asc, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { hrShiftTemplates } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, assertCanView, NotFoundError, type AccessContext } from '@/domain/access'
+import { assertCanView, assertGlobalSettings, NotFoundError, type AccessContext } from '@/domain/access'
 import { parseInput } from '@/lib/zod-errors'
 import { recordAudit } from '@/modules/platform'
 
@@ -48,7 +48,7 @@ export async function listShiftTemplatesForEmployees(db: DB, ctx: AccessContext)
     .orderBy(asc(hrShiftTemplates.name), asc(hrShiftTemplates.id))
 }
 export async function saveShiftTemplate(db: DB, ctx: AccessContext, input: unknown): Promise<ShiftTemplate> {
-  assertCan(ctx, 'settings')
+  assertGlobalSettings(ctx)
   const { id, ...data } = parseInput(templateSchema, input)
   return db.transaction(async (tx) => {
     const [before] = id ? await tx.select().from(hrShiftTemplates).where(eq(hrShiftTemplates.id, id)).for('update') : []

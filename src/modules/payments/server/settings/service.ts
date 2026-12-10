@@ -2,7 +2,7 @@ import { asc, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { facilities, userFacilities, userPermissions, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, ForbiddenError, type AccessContext } from '@/domain/access'
+import { assertCan, assertGlobalSettings, ForbiddenError, type AccessContext } from '@/domain/access'
 import { ValidationError } from '@/domain/errors'
 import { destinationLabel } from '@/lib/telegram/destination'
 import { listNotificationRules, listTelegramGroups, readAppSetting, writeAppSetting } from '@/modules/platform'
@@ -73,7 +73,7 @@ const saveInput = z.object({
 })
 
 export async function saveApprovalSettings(db: DB, ctx: AccessContext, rawInput: unknown): Promise<void> {
-  assertCan(ctx, 'settings')
+  assertGlobalSettings(ctx)
   const parsed = saveInput.safeParse(rawInput)
   if (!parsed.success) throw new ValidationError(parsed.error.issues[0].message)
   const { settings, people } = parsed.data

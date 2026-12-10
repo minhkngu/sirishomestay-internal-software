@@ -15,7 +15,10 @@ function cellValue(v: ExcelJS.CellValue): unknown {
 }
 
 /** Đọc .xlsx: dòng đầu là tiêu đề; bỏ dòng trống; mỗi dòng mang `__row` = số dòng trong Excel. */
-export async function parseWorkbook(buf: ArrayBuffer): Promise<{ sheets: ParsedSheet[] }> {
+export async function parseWorkbook(
+  buf: ArrayBuffer,
+  options?: { maxRows?: number },
+): Promise<{ sheets: ParsedSheet[] }> {
   const wb = new ExcelJS.Workbook()
   await wb.xlsx.load(buf)
   const sheets: ParsedSheet[] = []
@@ -27,8 +30,9 @@ export async function parseWorkbook(buf: ArrayBuffer): Promise<{ sheets: ParsedS
       if (text) headers[col - 1] = text
     })
     const rows: Record<string, unknown>[] = []
-    for (let r = 2; r <= ws.rowCount; r++) {
-      const row = ws.getRow(r)
+    let exceeded = false
+    ws.eachRow({ includeEmpty: false }, (row, r) => {
+      if (r < 2 || exceeded) return
       const rec: Record<string, unknown> = { __row: r }
       let any = false
       headers.forEach((h, i) => {
@@ -37,11 +41,21 @@ export async function parseWorkbook(buf: ArrayBuffer): Promise<{ sheets: ParsedS
         if (v !== null && !(typeof v === 'string' && v.trim() === '')) any = true
         rec[h] = v
       })
-      if (any) rows.push(rec)
-    }
+      if (any) {
+        rows.push(rec)
+        if (options?.maxRows && rows.length > options.maxRows) {
+          exceeded = true
+        }
+      }
+    })
     sheets.push({ name: ws.name, headers: headers.filter(Boolean), rows })
   }
   return { sheets }
+}
+
+const FORMULA_PREFIX_RE = /^[=+\-@]/
+function sanitizeExcelRow(row: string[]): string[] {
+  return row.map((v) => (FORMULA_PREFIX_RE.test(v) ? `'${v}` : v))
 }
 
 /** File mẫu cho nút "Tải file mẫu": dòng 1 là tiêu đề các cột, dòng 2 là ví dụ. */
@@ -55,8 +69,8 @@ export async function buildTemplateWorkbook(
   const wb = new ExcelJS.Workbook()
   const ws = wb.addWorksheet(sheetName.slice(0, 30))
   ws.addRow(headers)
-  if (example.length) ws.addRow(example)
-  for (const row of extraRows) ws.addRow(row)
+  if (example.length) ws.addRow(sanitizeExcelRow(example))
+  for (const row of extraRows) ws.addRow(sanitizeExcelRow(row))
   ws.getRow(1).font = { bold: true }
   headers.forEach((_, i) => {
     ws.getColumn(i + 1).width = 22

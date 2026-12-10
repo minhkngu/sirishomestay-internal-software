@@ -9,6 +9,8 @@ import { FormDialog } from '@/components/form-dialog'
 import { EmptyState } from '@/components/list/empty-state'
 import { PageHeader } from '@/components/list/page-header'
 import { SummaryStrip } from '@/components/list/summary-strip'
+import { OptionSelect } from '@/components/option-select'
+import { RowDeleteButton, RowEditButton, RowHistoryButton, RowShareButton } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { MoneyInput } from '@/components/ui/money-input'
@@ -17,9 +19,18 @@ import { Textarea } from '@/components/ui/textarea'
 import { useConfirm } from '@/components/use-confirm'
 import { formatDateVN, todayVN } from '@/domain/dates'
 import { formatVND } from '@/domain/money'
+import type { ActionResult } from '@/lib/action-result'
+import { AttachmentPhotos, FileUpload } from '@/modules/platform/ui'
 import { FINANCE_CASH_KIND_LABELS, FINANCE_CASH_ORPHAN_NOTE, type FinanceCashKind } from '../domain/finance-cash'
 import { addFinanceCashEntryAction, deleteFinanceCashEntryAction } from '../server/finance-cash/actions'
 import type { FinanceCashRow } from '../server/finance-cash/service'
+
+export type FinanceCashAttachment = { id: string; name: string; contentType: string }
+
+const METHOD_OPTIONS = [
+  { value: 'cash', label: 'Tiền mặt (trừ Quỹ kế toán)' },
+  { value: 'transfer', label: 'Chuyển khoản (hoàn lại Quỹ kế toán)' },
+] as const
 
 function EntryForm({ kind, onClose }: { kind: 'topup' | 'withdraw'; onClose: () => void }) {
   const router = useRouter()
@@ -72,22 +83,128 @@ const KIND_TONE: Record<FinanceCashKind, string> = {
   payment: 'text-foreground',
 }
 
-/** Tab Tiền mặt của tài chính: số dư, nạp, rút và các khoản chi phiếu thanh toán bằng tiền mặt. */
+function EditPaymentForm({
+  row,
+  attachments,
+  onChangeMethodToTransfer,
+  onClose,
+}: {
+  row: FinanceCashRow
+  attachments: FinanceCashAttachment[]
+  onChangeMethodToTransfer?: (requestId: string) => Promise<ActionResult<unknown>>
+  onClose: () => void
+}) {
+  const router = useRouter()
+  const [pending, start] = useTransition()
+  const [method, setMethod] = useState<'cash' | 'transfer'>('cash')
+  const [error, setError] = useState('')
+  const images = attachments.filter((a) => a.contentType.startsWith('image/'))
+  const documents = attachments.filter((a) => !a.contentType.startsWith('image/'))
+
+  const save = () => {
+    if (method === 'cash') {
+      toast.success('Đã cập nhật chứng từ')
+      onClose()
+      router.refresh()
+      return
+    }
+    if (!row.requestId || !onChangeMethodToTransfer) return
+    start(async () => {
+      setError('')
+      const r = await onChangeMethodToTransfer(row.requestId!)
+      if (!r.ok) return setError(r.error)
+      toast.success('Đã đổi sang chuyển khoản và hoàn tiền về Quỹ kế toán')
+      onClose()
+      router.refresh()
+    })
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="space-y-1.5">
+        <Label htmlFor="fc-edit-method">Phương thức chi</Label>
+        <OptionSelect
+          id="fc-edit-method"
+          ariaLabel="Phương thức chi"
+          value={method}
+          onValueChange={(v) => setMethod(v === 'transfer' ? 'transfer' : 'cash')}
+          options={[...METHOD_OPTIONS]}
+        />
+        {method === 'transfer' && (
+          <p className="text-xs text-muted-foreground">
+            Đổi sang chuyển khoản sẽ hoàn {formatVND(row.amount)} ₫ lại Quỹ kế toán.
+          </p>
+        )}
+      </div>
+
+      {row.requestId && (
+        <div className="space-y-2">
+          <Label>Hình ảnh &amp; chứng từ</Label>
+          {images.length > 0 && <AttachmentPhotos photos={images} onDeleted={() => router.refresh()} />}
+          {documents.map((d) => (
+            <a
+              key={d.id}
+              href={`/api/files/${d.id}`}
+              target="_blank"
+              rel="noreferrer"
+              className="block text-[13px] font-medium text-primary underline-offset-2 hover:underline"
+            >
+              {d.name || 'Tệp đính kèm'}
+            </a>
+          ))}
+          {attachments.length === 0 && <p className="text-xs text-muted-foreground">Chưa có chứng từ đính kèm.</p>}
+          <FileUpload
+            ownerType="payment_request"
+            ownerId={row.requestId}
+            accept="image/*,application/pdf"
+            multiple
+            variant="outline"
+            size="sm"
+            label="Thêm ảnh / chứng từ"
+          />
+        </div>
+      )}
+
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="outline" onClick={onClose}>
+          Đóng
+        </Button>
+        <Button type="button" disabled={pending} onClick={save}>
+          {method === 'transfer' ? 'Lưu & đổi sang chuyển khoản' : 'Xong'}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+/** Tab Quỹ kế toán: số dư, nạp, rút và các khoản chi phiếu thanh toán bằng tiền mặt. */
 export function FinanceCashView({
   balance,
   totalIn,
   totalOut,
   rows,
   canManage,
+  attachmentsByRequestId = {},
+  onChangeMethodToTransfer,
+  onReopenRequest,
 }: {
   balance: number
   totalIn: number
   totalOut: number
   rows: FinanceCashRow[]
   canManage: boolean
+  attachmentsByRequestId?: Record<string, FinanceCashAttachment[]>
+  onChangeMethodToTransfer?: (requestId: string) => Promise<ActionResult<unknown>>
+  onReopenRequest?: (requestId: string) => Promise<ActionResult<unknown>>
 }) {
   const router = useRouter()
   const [dialog, setDialog] = useState<'topup' | 'withdraw' | null>(null)
+  const [editing, setEditing] = useState<FinanceCashRow | null>(null)
   const { ask, dialog: confirmDialog } = useConfirm()
   const remove = (row: FinanceCashRow) =>
     ask({
@@ -100,10 +217,23 @@ export function FinanceCashView({
         router.refresh()
       },
     })
+  const reopen = (row: FinanceCashRow) => {
+    if (!row.requestId || !onReopenRequest) return
+    ask({
+      title: 'Xoá khoản chi này?',
+      description: `Hoàn ${formatVND(row.amount)} ₫ về Quỹ kế toán và đưa phiếu ${row.requestCode ?? ''} về trạng thái Chờ chi bên Đề nghị chi.`,
+      onConfirm: async () => {
+        const r = await onReopenRequest(row.requestId!)
+        if (!r.ok) return toast.error(r.error)
+        toast.success('Đã hoàn tiền về quỹ và mở lại phiếu bên Đề nghị chi')
+        router.refresh()
+      },
+    })
+  }
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Tiền mặt"
+        title="Quỹ kế toán"
         action={
           canManage ? (
             <>
@@ -132,43 +262,66 @@ export function FinanceCashView({
                 <TableHead>Ngày</TableHead>
                 <TableHead>Loại</TableHead>
                 <TableHead>Nội dung</TableHead>
+                <TableHead>Chứng từ</TableHead>
                 <TableHead className="text-right">Số tiền</TableHead>
                 <TableHead className="text-right">Số dư sau</TableHead>
-                {canManage && <TableHead aria-label="Thao tác" />}
+                <TableHead aria-label="Thao tác" />
               </TableRow>
             </TableHeader>
             <TableBody className="tabular-nums">
-              {rows.map((r) => (
-                <TableRow key={r.id}>
-                  <TableCell>{formatDateVN(r.occurredOn)}</TableCell>
-                  <TableCell>{FINANCE_CASH_KIND_LABELS[r.kind]}</TableCell>
-                  <TableCell className="max-w-[320px] whitespace-normal text-muted-foreground">
-                    {r.requestId && !r.note.startsWith(FINANCE_CASH_ORPHAN_NOTE) && (
-                      <Link
-                        href={`/payments/${r.requestId}`}
-                        className="mr-2 font-medium text-primary underline-offset-2 hover:underline"
-                      >
-                        {r.requestCode}
-                      </Link>
-                    )}
-                    {r.note}
-                  </TableCell>
-                  <TableCell className={`text-right font-medium ${KIND_TONE[r.kind]}`}>
-                    {r.kind === 'topup' ? '+' : '−'}
-                    {formatVND(r.amount)}
-                  </TableCell>
-                  <TableCell className="text-right">{formatVND(r.balanceAfter)}</TableCell>
-                  {canManage && (
-                    <TableCell className="text-right">
-                      {r.kind !== 'payment' && (
-                        <Button variant="ghost" size="sm" onClick={() => remove(r)}>
-                          Xoá
-                        </Button>
+              {rows.map((r) => {
+                const isActivePayment =
+                  r.kind === 'payment' && !!r.requestId && !r.note.startsWith(FINANCE_CASH_ORPHAN_NOTE)
+                const files = isActivePayment && r.requestId ? (attachmentsByRequestId[r.requestId] ?? []) : []
+                const images = files.filter((f) => f.contentType.startsWith('image/'))
+                const docCount = files.length - images.length
+                return (
+                  <TableRow key={r.id} data-record-id={r.id}>
+                    <TableCell>{formatDateVN(r.occurredOn)}</TableCell>
+                    <TableCell>{FINANCE_CASH_KIND_LABELS[r.kind]}</TableCell>
+                    <TableCell className="max-w-[320px] whitespace-normal text-muted-foreground">
+                      {isActivePayment && (
+                        <Link
+                          href={`/payments/${r.requestId}`}
+                          className="mr-2 font-medium text-primary underline-offset-2 hover:underline"
+                        >
+                          {r.requestCode}
+                        </Link>
+                      )}
+                      {r.note}
+                    </TableCell>
+                    <TableCell>
+                      {images.length > 0 ? (
+                        <AttachmentPhotos photos={images} readOnly compact />
+                      ) : docCount > 0 ? (
+                        <span className="text-xs text-muted-foreground">{docCount} tệp</span>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
                       )}
                     </TableCell>
-                  )}
-                </TableRow>
-              ))}
+                    <TableCell className={`text-right font-medium ${KIND_TONE[r.kind]}`}>
+                      {r.kind === 'topup' ? '+' : '−'}
+                      {formatVND(r.amount)}
+                    </TableCell>
+                    <TableCell className="text-right">{formatVND(r.balanceAfter)}</TableCell>
+                    <TableCell className="text-right">
+                      <div className="flex justify-end gap-1">
+                        {canManage && isActivePayment && (
+                          <>
+                            <RowEditButton label="Sửa phương thức và hình ảnh" onClick={() => setEditing(r)} />
+                            <RowDeleteButton label="Xoá khoản chi" onClick={() => reopen(r)} />
+                          </>
+                        )}
+                        {canManage && !isActivePayment && r.kind !== 'payment' && (
+                          <RowDeleteButton label="Xoá dòng" onClick={() => remove(r)} />
+                        )}
+                        <RowHistoryButton />
+                        <RowShareButton />
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                )
+              })}
             </TableBody>
           </Table>
         </div>
@@ -185,6 +338,22 @@ export function FinanceCashView({
         onOpenChange={(o) => !o && setDialog(null)}
       >
         {dialog && <EntryForm kind={dialog} onClose={() => setDialog(null)} />}
+      </FormDialog>
+      <FormDialog
+        title={`Sửa khoản chi ${editing?.requestCode ?? ''}`}
+        description="Chỉ sửa phương thức chi và hình ảnh chứng từ."
+        size="sm"
+        open={!!editing}
+        onOpenChange={(o) => !o && setEditing(null)}
+      >
+        {editing && (
+          <EditPaymentForm
+            row={editing}
+            attachments={editing.requestId ? (attachmentsByRequestId[editing.requestId] ?? []) : []}
+            onChangeMethodToTransfer={onChangeMethodToTransfer}
+            onClose={() => setEditing(null)}
+          />
+        )}
       </FormDialog>
       {confirmDialog}
     </div>

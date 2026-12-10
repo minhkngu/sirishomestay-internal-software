@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { DeleteButton } from '@/components/delete-button'
 import { FormDialog } from '@/components/form-dialog'
+import { OptionSelect } from '@/components/option-select'
 import { Button } from '@/components/ui/button'
 import { formatDateVN } from '@/domain/dates'
 import type { EmployeeOption } from '@/modules/hr'
@@ -14,8 +15,6 @@ import { deleteAttendanceAction, saveMonthlyTimesheetAction } from '../actions'
 import { dayVN, timeVN } from '../domain/timesheet'
 import type { AttendanceRecord } from '../index'
 import { buildDayEntry, type Times } from './day-entry'
-
-const SELECT = 'h-9 w-full rounded-lg border border-input bg-card px-2 text-sm disabled:opacity-60'
 
 /** Bấm vào ca trên lịch: popup nhỏ sửa ca và công, con trỏ đặt sẵn ở ô giờ vào để điền luôn. */
 export function AttendanceQuickDialog({
@@ -115,46 +114,41 @@ export function AttendanceQuickDialog({
         }}
       >
         {canEditShift && (
-          <label className="block space-y-1">
+          <div className="space-y-1">
             <span className="block">Nhân viên</span>
-            <select
-              aria-label="Nhân viên"
-              className={SELECT}
+            <OptionSelect
+              ariaLabel="Nhân viên"
               value={employeeId}
               disabled={!!attendance || moving}
-              onChange={(e) => setEmployeeId(e.target.value)}
-            >
-              {!options.some((item) => item.id === shift.employeeId) && (
-                <option value={shift.employeeId}>{shift.employeeName}</option>
-              )}
-              {options.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.fullName}
-                </option>
-              ))}
-            </select>
+              onValueChange={setEmployeeId}
+              options={[
+                ...(!options.some((item) => item.id === shift.employeeId)
+                  ? [{ value: shift.employeeId, label: shift.employeeName }]
+                  : []),
+                ...options.map((item) => ({ value: item.id, label: item.fullName })),
+              ]}
+            />
             {attendance && (
               <span className="block text-xs text-muted-foreground">Ca đã chấm công nên không đổi được người.</span>
             )}
-          </label>
+          </div>
         )}
         {canEditShift && (
-          <label className="block space-y-1">
+          <div className="space-y-1">
             <span className="block">Mẫu ca</span>
-            <select
-              aria-label="Mẫu ca"
-              className={SELECT}
+            <OptionSelect
+              ariaLabel="Mẫu ca"
               value={templateId}
-              onChange={(e) => chooseTemplate(e.target.value)}
-            >
-              <option value="">{shiftTemplates.length ? 'Tự nhập' : 'Chưa có mẫu ca'}</option>
-              {shiftTemplates.map((template) => (
-                <option key={template.id} value={template.id}>
-                  {template.name} · {template.startTime}–{template.endTime}
-                </option>
-              ))}
-            </select>
-          </label>
+              onValueChange={chooseTemplate}
+              options={[
+                { value: '', label: shiftTemplates.length ? 'Tự nhập' : 'Chưa có mẫu ca' },
+                ...shiftTemplates.map((template) => ({
+                  value: template.id,
+                  label: `${template.name} · ${template.startTime}–${template.endTime}`,
+                })),
+              ]}
+            />
+          </div>
         )}
         {canEditShift && shiftTemplates.length === 0 && (
           <p className="text-xs text-muted-foreground">

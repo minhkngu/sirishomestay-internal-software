@@ -1,7 +1,7 @@
 import { and, asc, eq, isNull, ne, or } from 'drizzle-orm'
 import { appSettings, telegramGroups, telegramNotificationRules } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, type AccessContext } from '@/domain/access'
+import { assertGlobalSettings, type AccessContext } from '@/domain/access'
 import { ValidationError } from '@/domain/errors'
 import { getServerEnv } from '@/lib/env'
 import {
@@ -34,7 +34,7 @@ export function getTelegramBotUsername(): string | null {
   return getBotConfig()?.botUsername ?? null
 }
 
-function currentBotScope(): string {
+export function currentBotScope(): string {
   return (getBotConfig()?.botUsername || 'sirispms_bot').toLowerCase()
 }
 
@@ -163,7 +163,7 @@ export async function renameTelegramDestinations(
 }
 
 export async function listTelegramGroups(db: Pick<DB, 'select'>, ctx: AccessContext): Promise<TelegramGroupRow[]> {
-  assertCan(ctx, 'settings')
+  assertGlobalSettings(ctx)
   return db
     .select()
     .from(telegramGroups)
@@ -222,7 +222,7 @@ export async function upsertTelegramGroup(
   ctx: AccessContext,
   input: { id?: string; chatId: string; messageThreadId?: number | null; title: string; chatType?: string },
 ): Promise<TelegramGroupRow> {
-  assertCan(ctx, 'settings')
+  assertGlobalSettings(ctx)
   const title = input.title.trim()
   const chatId = input.chatId.trim()
   if (!title) throw new ValidationError('Vui lòng nhập tên nhóm')
@@ -295,7 +295,7 @@ export async function upsertTelegramGroup(
 }
 
 export async function deleteTelegramGroup(db: DB, ctx: AccessContext, id: string): Promise<void> {
-  assertCan(ctx, 'settings')
+  assertGlobalSettings(ctx)
   const botScope = currentBotScope()
   await db.transaction(async (tx) => {
     const [removed] = await tx
@@ -313,7 +313,7 @@ export async function deleteTelegramGroup(db: DB, ctx: AccessContext, id: string
 }
 
 export async function sendTestGroupMessage(db: DB, ctx: AccessContext, groupId: string): Promise<void> {
-  assertCan(ctx, 'settings')
+  assertGlobalSettings(ctx)
   const [group] = await db
     .select()
     .from(telegramGroups)
@@ -332,7 +332,7 @@ export async function listNotificationRules(
   db: Pick<DB, 'select'>,
   ctx: AccessContext,
 ): Promise<TelegramNotificationRuleRow[]> {
-  assertCan(ctx, 'settings')
+  assertGlobalSettings(ctx)
   const rows = await db
     .select({
       rule: telegramNotificationRules,
@@ -353,6 +353,13 @@ export async function listNotificationRules(
   }))
 }
 
+function isValidIsoDate(s: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false
+  const [y, m, d] = s.split('-').map(Number)
+  const dt = new Date(Date.UTC(y, m - 1, d))
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d
+}
+
 export async function saveNotificationRule(
   db: DB,
   ctx: AccessContext,
@@ -364,18 +371,32 @@ export async function saveNotificationRule(
     facilityIds?: string[]
     enabled?: boolean
     scheduleTime?: string | null
+    scheduleDate?: string | null
+    scheduleDays?: number[] | null
     messageTemplate?: string | null
   },
 ) {
-  assertCan(ctx, 'settings')
+  assertGlobalSettings(ctx)
   const meta = TELEGRAM_EVENT_META[input.eventType]
   if (!meta) throw new ValidationError('Loại thông báo không hợp lệ')
   const name = input.name.trim() || meta.label
-  const scheduleTime = isScheduledEventType(input.eventType)
-    ? input.scheduleTime?.trim() || meta.defaultScheduleTime || '08:00'
-    : null
-  if (scheduleTime && !/^\d{2}:\d{2}$/.test(scheduleTime)) {
+  const scheduled = isScheduledEventType(input.eventType)
+  const scheduleTime = scheduled ? input.scheduleTime?.trim() || meta.defaultScheduleTime || '08:00' : null
+  if (scheduleTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(scheduleTime)) {
     throw new ValidationError('Giờ gửi phải có dạng HH:MM (ví dụ 08:00)')
+  }
+  const rawDate = scheduled && input.eventType === 'custom_scheduled' ? input.scheduleDate?.trim() || null : null
+  if (rawDate && !isValidIsoDate(rawDate)) {
+    throw new ValidationError('Ngày gửi không hợp lệ')
+  }
+  let scheduleDays: number[] | null = null
+  if (scheduled && input.eventType === 'custom_scheduled' && !rawDate && input.scheduleDays?.length) {
+    const clean = [...new Set(input.scheduleDays)]
+    if (clean.some((d) => !Number.isInteger(d) || d < 0 || d > 6)) {
+      throw new ValidationError('Thứ trong tuần không hợp lệ')
+    }
+    clean.sort((a, b) => a - b)
+    if (clean.length > 0 && clean.length < 7) scheduleDays = clean
   }
   const [group] = await db
     .select({ id: telegramGroups.id })
@@ -386,13 +407,21 @@ export async function saveNotificationRule(
   return db.transaction(async (tx) => {
     const now = new Date()
     const messageTemplate = input.messageTemplate !== undefined ? input.messageTemplate?.trim() || null : undefined
+    if (input.eventType === 'custom_scheduled' && messageTemplate === null) {
+      throw new ValidationError('Nhập nội dung thông báo cần gửi')
+    }
+    if (!input.id && input.eventType === 'custom_scheduled' && !messageTemplate) {
+      throw new ValidationError('Nhập nội dung thông báo cần gửi')
+    }
     const values = {
       name,
       eventType: input.eventType,
       groupId: input.groupId,
-      facilityIds: input.facilityIds ?? [],
+      facilityIds: input.eventType === 'custom_scheduled' ? [] : (input.facilityIds ?? []),
       enabled: input.enabled ?? true,
       scheduleTime,
+      scheduleDate: rawDate,
+      scheduleDays,
       ...(messageTemplate !== undefined ? { messageTemplate } : {}),
       updatedAt: now,
     }
@@ -409,12 +438,22 @@ export async function saveNotificationRule(
         })
     }
     if (input.id) {
+      const [before] = await tx
+        .select()
+        .from(telegramNotificationRules)
+        .where(eq(telegramNotificationRules.id, input.id))
+      if (!before) throw new ValidationError('Không tìm thấy quy tắc')
+      if (input.eventType === 'custom_scheduled' && messageTemplate === undefined && !before.messageTemplate?.trim()) {
+        throw new ValidationError('Nhập nội dung thông báo cần gửi')
+      }
       const [updated] = await tx
         .update(telegramNotificationRules)
-        .set(values)
+        .set({
+          ...values,
+          ...(rawDate && rawDate !== before.scheduleDate ? { lastSentDate: null } : {}),
+        })
         .where(eq(telegramNotificationRules.id, input.id))
         .returning()
-      if (!updated) throw new ValidationError('Không tìm thấy quy tắc')
       await syncHousekeepingReminderHour()
       await recordAudit(tx, ctx, {
         action: 'update',
@@ -437,7 +476,7 @@ export async function saveNotificationRule(
 }
 
 export async function toggleNotificationRule(db: DB, ctx: AccessContext, id: string, enabled: boolean) {
-  assertCan(ctx, 'settings')
+  assertGlobalSettings(ctx)
   const [updated] = await db
     .update(telegramNotificationRules)
     .set({ enabled, updatedAt: new Date() })
@@ -448,7 +487,7 @@ export async function toggleNotificationRule(db: DB, ctx: AccessContext, id: str
 }
 
 export async function deleteNotificationRule(db: DB, ctx: AccessContext, id: string): Promise<void> {
-  assertCan(ctx, 'settings')
+  assertGlobalSettings(ctx)
   const [removed] = await db.delete(telegramNotificationRules).where(eq(telegramNotificationRules.id, id)).returning()
   if (!removed) throw new ValidationError('Không tìm thấy quy tắc')
 }
@@ -581,11 +620,19 @@ export async function claimScheduledRule(db: DB, ruleId: string, todayVN: string
   return claimed.length > 0
 }
 
-export async function markScheduledRuleResult(db: DB, ruleId: string, ok: boolean, error?: string): Promise<void> {
+export async function markScheduledRuleResult(
+  db: DB,
+  ruleId: string,
+  ok: boolean,
+  error?: string,
+  opts?: { disableOnSuccess?: boolean },
+): Promise<void> {
   await db
     .update(telegramNotificationRules)
     .set({
-      ...(ok ? { lastSentAt: new Date(), lastError: null } : { lastError: error ?? 'Gửi thất bại' }),
+      ...(ok
+        ? { lastSentAt: new Date(), lastError: null, ...(opts?.disableOnSuccess ? { enabled: false } : {}) }
+        : { lastError: error ?? 'Gửi thất bại' }),
       updatedAt: new Date(),
     })
     .where(eq(telegramNotificationRules.id, ruleId))

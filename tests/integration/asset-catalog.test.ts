@@ -29,7 +29,7 @@ function ctxOf(perms: Permission[], facilityIds: string[] = [], isAdmin = false)
 describe('asset-catalog', () => {
   let db: DB
   let fa: string
-  const settingsCtx = () => ctxOf(['settings'])
+  const settingsCtx = () => ctxOf(['settings'], [], true)
   const assetCtx = () => ctxOf(['assets'], [fa])
   const assetDelCtx = () => ctxOf(['assets', 'assets_delete'], [fa])
   const assetViewCtx = () => ctxOf(['assets_view'], [fa])

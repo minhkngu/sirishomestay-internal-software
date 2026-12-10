@@ -75,6 +75,7 @@ export type TaskItem = {
 }
 
 async function loadTask(db: Pick<DB, 'select'>, id: string): Promise<Task> {
+  if (!z.uuid().safeParse(id).success) throw new NotFoundError()
   const [row] = await db.select().from(tasks).where(eq(tasks.id, id))
   if (!row) throw new NotFoundError()
   return row
@@ -165,10 +166,18 @@ async function assertAssignee(db: Pick<DB, 'select'>, id: string) {
   if (!u) throw new ValidationError('Người thực hiện không hợp lệ', { assigneeId: 'Người thực hiện không hợp lệ' })
 }
 
+async function assertTaskFacility(db: Pick<DB, 'select'>, ctx: AccessContext, facilityId: string | null) {
+  if (!facilityId) return
+  if (!ctx.isAdmin && !ctx.facilityIds.has(facilityId)) throw new NotFoundError()
+  const [f] = await db.select({ id: facilities.id }).from(facilities).where(eq(facilities.id, facilityId))
+  if (!f) throw new NotFoundError()
+}
+
 export async function createTask(db: DB, ctx: AccessContext, input: unknown): Promise<{ id: string }> {
   if (!canAssignTasks(ctx)) throw new ForbiddenError()
   const data = parse(taskSchema, input)
   await assertAssignee(db, data.assigneeId)
+  await assertTaskFacility(db, ctx, data.facilityId)
   const [row] = await db
     .insert(tasks)
     .values({ ...data, assignerId: ctx.userId })
@@ -189,6 +198,7 @@ export async function updateTask(db: DB, ctx: AccessContext, id: string, input: 
   if (!canManage(ctx, before)) throw new ForbiddenError()
   const data = parse(taskSchema, input)
   if (data.assigneeId !== before.assigneeId) await assertAssignee(db, data.assigneeId)
+  if (data.facilityId !== before.facilityId) await assertTaskFacility(db, ctx, data.facilityId)
   const [after] = await db
     .update(tasks)
     .set({ ...data, updatedAt: new Date() })

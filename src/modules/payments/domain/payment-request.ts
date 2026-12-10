@@ -146,6 +146,8 @@ export const REQUEST_EVENT_LABELS: Record<string, string> = {
   approved: 'Duyệt',
   returned: 'Từ chối, yêu cầu xem lại',
   paid: 'Đã chi',
+  method_changed: 'Đổi phương thức chi',
+  reopened: 'Mở lại để chi lại',
 }
 
 export type RequestRule = {
@@ -190,6 +192,11 @@ export function canApprove(ctx: AccessContext, r: RequestRule): boolean {
 
 export function canPay(ctx: AccessContext, r: RequestRule): boolean {
   return r.status === 'approved' && inFacility(ctx, r) && can(ctx, 'payments_pay')
+}
+
+/** Người có quyền Chi tiền (ở cơ sở của phiếu) được sửa phương thức/chứng từ hoặc hoàn phiếu đã chi ở Quỹ kế toán. */
+export function canManagePaidPayout(ctx: AccessContext, r: RequestRule): boolean {
+  return r.status === 'paid' && inFacility(ctx, r) && can(ctx, 'payments_pay')
 }
 
 /**

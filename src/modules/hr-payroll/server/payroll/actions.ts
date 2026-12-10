@@ -1,6 +1,7 @@
 'use server'
 import '@/modules/registrations'
 import { revalidatePath } from 'next/cache'
+import { z } from 'zod'
 import { db } from '@/db/client'
 import { assertCan } from '@/domain/access'
 import { ValidationError } from '@/domain/errors'
@@ -28,7 +29,24 @@ export async function saveDisbursementAction(input: unknown) {
   })
 }
 
-export async function notifyPayrollDisbursementAction(input: {
+const notifyDisbursementSchema = z.object({
+  month: z.string().regex(/^\d{4}-\d{2}$/, 'Tháng không hợp lệ'),
+  employeeCount: z.number().int().positive('Không có dữ liệu bảng lương để báo'),
+  totalPayable: z.number().finite().nonnegative(),
+  sections: z.array(
+    z.object({
+      label: z.string().trim().min(1),
+      count: z.number().int().nonnegative(),
+      payable: z.number().finite().nonnegative(),
+      members: z
+        .array(z.object({ fullName: z.string().trim().min(1), payable: z.number().finite().nonnegative() }))
+        .optional(),
+    }),
+  ),
+  note: z.string().max(1000).optional(),
+})
+
+export async function notifyPayrollDisbursementAction(rawInput: {
   month: string
   employeeCount: number
   totalPayable: number
@@ -43,9 +61,11 @@ export async function notifyPayrollDisbursementAction(input: {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
     assertCan(ctx, 'hr_payroll')
-    if (!input.month || input.employeeCount <= 0) {
-      throw new ValidationError('Không có dữ liệu bảng lương để báo')
+    const parsed = notifyDisbursementSchema.safeParse(rawInput)
+    if (!parsed.success) {
+      throw new ValidationError(parsed.error.issues[0].message)
     }
+    const input = parsed.data
     const msg = formatPayrollDisbursementAlertMessage({
       month: input.month,
       employeeCount: input.employeeCount,

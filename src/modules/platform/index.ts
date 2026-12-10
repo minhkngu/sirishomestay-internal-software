@@ -1,6 +1,13 @@
 // Cổng phía server của module platform: chỉ những gì nơi ngoài module đang dùng.
 export { getAccessContext, loadAccessContext } from './server/session'
-export { recordAudit, recordAuditBatch, listAuditLogs, listAuditUsers } from './server/audit'
+export {
+  recordAudit,
+  recordAuditBatch,
+  listAuditLogs,
+  listAuditUsers,
+  listEntityAuditLogs,
+  type RecordAuditHistoryItem,
+} from './server/audit'
 export { fileAccessPermission, registerOwnerResolver, registerExportOwnerResolver } from './server/files/owners'
 export {
   countPendingContractFiles,
@@ -29,6 +36,13 @@ export {
   type TelegramProfileMatch,
   type LinkTelegramResult,
 } from './server/telegram'
+export {
+  getTelegramShareSettings,
+  listShareDestinations,
+  saveTelegramShareSettings,
+  shareRecordToTelegram,
+  type TelegramShareSettings,
+} from './server/telegram/share'
 export {
   claimScheduledRule,
   deleteNotificationRule,

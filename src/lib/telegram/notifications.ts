@@ -19,6 +19,7 @@ export type TelegramNotificationEventType =
   | 'housekeeping_today'
   | 'housekeeping_tomorrow'
   | 'finance_daily_summary'
+  | 'custom_scheduled'
 
 export type TelegramRealtimeEventType =
   | 'incident_created'
@@ -32,7 +33,11 @@ export type TelegramRealtimeEventType =
   | 'manual_share_lease'
   | 'manual_share_tenant'
 
-export type TelegramScheduledEventType = 'housekeeping_today' | 'housekeeping_tomorrow' | 'finance_daily_summary'
+export type TelegramScheduledEventType =
+  | 'housekeeping_today'
+  | 'housekeeping_tomorrow'
+  | 'finance_daily_summary'
+  | 'custom_scheduled'
 
 export type TelegramTemplateVar = {
   key: string
@@ -46,7 +51,7 @@ export type TelegramEventMeta = {
   description: string
   mode: 'realtime' | 'manual' | 'scheduled'
   defaultScheduleTime?: string
-  category: 'incidents' | 'finance' | 'housekeeping'
+  category: 'incidents' | 'finance' | 'housekeeping' | 'general'
   defaultTemplate: string
   variables: TelegramTemplateVar[]
 }
@@ -307,6 +312,20 @@ export const TELEGRAM_NOTIFICATION_EVENTS: TelegramEventMeta[] = [
       { key: 'cong_no_qua_han', label: 'Công nợ quá hạn', sample: '5.000.000 ₫' },
     ],
   },
+  {
+    code: 'custom_scheduled',
+    label: 'Thông báo tuỳ chỉnh theo giờ',
+    description: 'Gửi nội dung thông báo bất kỳ tới nhóm hoặc topic Telegram vào giờ hẹn (hàng ngày, theo thứ hoặc một lần)',
+    mode: 'scheduled',
+    defaultScheduleTime: '09:00',
+    category: 'general',
+    defaultTemplate: '📢 <b>THÔNG BÁO</b> ({{ngay}})\n\nNhập nội dung thông báo...',
+    variables: [
+      { key: 'ngay', label: 'Ngày gửi (dd/mm/yyyy)', sample: '10/12/2026' },
+      { key: 'thu', label: 'Thứ trong tuần', sample: 'Thứ Năm' },
+      { key: 'gio', label: 'Giờ hẹn gửi', sample: '09:00' },
+    ],
+  },
 ]
 
 export const TELEGRAM_EVENT_META = Object.fromEntries(TELEGRAM_NOTIFICATION_EVENTS.map((e) => [e.code, e])) as Record<
@@ -319,15 +338,44 @@ export function isScheduledEventType(eventType: string): eventType is TelegramSc
   return meta?.mode === 'scheduled'
 }
 
+const SCHEDULE_TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/
+const WEEKDAY_NAMES = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'] as const
+const WEEKDAY_SHORT = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'] as const
+const WEEKDAY_DISPLAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const
+
 export function isRuleDueNow(
   scheduleTime: string | null | undefined,
   lastSentDate: string | null | undefined,
   nowVNDate: string,
   nowVNTime: string,
+  opts?: { scheduleDate?: string | null; scheduleDays?: number[] | null },
 ): boolean {
-  if (!scheduleTime || !/^\d{2}:\d{2}$/.test(scheduleTime)) return false
+  if (!scheduleTime || !SCHEDULE_TIME_RE.test(scheduleTime)) return false
   if (lastSentDate === nowVNDate) return false
+  if (opts?.scheduleDate) {
+    if (nowVNDate !== opts.scheduleDate) return false
+  } else if (opts?.scheduleDays && opts.scheduleDays.length > 0) {
+    const weekday = new Date(`${nowVNDate}T12:00:00Z`).getUTCDay()
+    if (!opts.scheduleDays.includes(weekday)) return false
+  }
   return nowVNTime >= scheduleTime
+}
+
+export function formatScheduleSummary(input: {
+  scheduleTime?: string | null
+  scheduleDate?: string | null
+  scheduleDays?: number[] | null
+}): string {
+  const time = input.scheduleTime?.trim() || '09:00'
+  if (input.scheduleDate) {
+    return `${time} ngày ${formatDateVN(input.scheduleDate)} (1 lần)`
+  }
+  if (input.scheduleDays && input.scheduleDays.length > 0 && input.scheduleDays.length < 7) {
+    const daySet = new Set(input.scheduleDays)
+    const labels = WEEKDAY_DISPLAY_ORDER.filter((d) => daySet.has(d)).map((d) => WEEKDAY_SHORT[d])
+    return `${time} · ${labels.join(', ')}`
+  }
+  return `${time} hàng ngày`
 }
 
 function escapeHtml(text: string): string {
@@ -724,4 +772,20 @@ export function formatPayrollDisbursementAlertMessage(input: {
     },
     replyMarkup: url ? { inline_keyboard: [[{ text: 'Mở Siris', url }]] } : undefined,
   }
+}
+
+export function formatCustomScheduledMessage(input: {
+  date: string
+  scheduleTime?: string | null
+  messageTemplate?: string | null
+}): { text: string } | null {
+  const tpl = input.messageTemplate?.trim()
+  if (!tpl) return null
+  const weekday = new Date(`${input.date}T12:00:00Z`).getUTCDay()
+  const text = renderTelegramTemplate(tpl, {
+    ngay: formatDateVN(input.date),
+    thu: WEEKDAY_NAMES[weekday] ?? '',
+    gio: input.scheduleTime?.trim() || '09:00',
+  })
+  return text ? { text } : null
 }

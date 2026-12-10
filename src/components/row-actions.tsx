@@ -4,7 +4,9 @@ import type { ReactNode } from 'react'
 import Link from 'next/link'
 import {
   CheckCircleIcon as CircleCheck,
+  ClockCounterClockwiseIcon as History,
   DotsThreeIcon as MoreHorizontal,
+  PaperPlaneTiltIcon as PaperPlane,
   PencilSimpleIcon as Pencil,
   TrashIcon as Trash2,
   ArrowUUpLeftIcon as Undo2,
@@ -19,8 +21,63 @@ import { cn } from '@/lib/utils'
  * nút chữ cho việc chính (Thối tiền, Ghi đã làm…) đứng trước, rồi biểu tượng Sửa, rồi biểu tượng Xoá, canh sát phải.
  * Dùng `RowActions` + `RowEditButton` + `RowDeleteButton`; đừng tự dựng nút Sửa, Xoá riêng cho dòng.
  */
-export function RowActions({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn('flex items-center justify-end gap-1', className)}>{children}</div>
+export function RowHistoryButton({ label = 'Lịch sử chỉnh sửa' }: { label?: string }) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-sm"
+      data-row-history=""
+      aria-label={label}
+      title={label}
+      className="text-muted-foreground hover:text-foreground"
+      onClick={(e) => {
+        e.stopPropagation()
+        const el = e.currentTarget.closest('tr, li') as HTMLElement | null
+        if (el) window.dispatchEvent(new CustomEvent('siris:record-history', { detail: { el } }))
+      }}
+    >
+      <History className="size-4" />
+    </Button>
+  )
+}
+
+export function RowShareButton({ label = 'Chia sẻ qua Telegram' }: { label?: string }) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-sm"
+      data-row-share=""
+      aria-label={label}
+      title={label}
+      className="text-muted-foreground hover:text-primary"
+      onClick={(e) => {
+        e.stopPropagation()
+        const el = e.currentTarget.closest('tr, li') as HTMLElement | null
+        if (el) window.dispatchEvent(new CustomEvent('siris:telegram-share', { detail: { el } }))
+      }}
+    >
+      <PaperPlane className="size-4" />
+    </Button>
+  )
+}
+
+export function RowActions({
+  children,
+  className,
+  share = true,
+}: {
+  children: ReactNode
+  className?: string
+  share?: boolean
+}) {
+  return (
+    <div className={cn('flex items-center justify-end gap-1', className)}>
+      {children}
+      {share && <RowShareButton />}
+    </div>
+  )
 }
 
 export function RowEditButton({

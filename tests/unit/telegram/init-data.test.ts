@@ -65,8 +65,8 @@ describe('verifyTelegramInitData', () => {
     })
   })
 
-  it('trả về expired khi auth_date quá 24 giờ hoặc vượt tương lai quá 60 giây', () => {
-    const tooOld = signInitData({ auth_date: String(nowSec - 86401), user: validUser })
+  it('trả về expired khi auth_date quá 1 giờ hoặc vượt tương lai quá 60 giây', () => {
+    const tooOld = signInitData({ auth_date: String(nowSec - 3601), user: validUser })
     expect(verifyTelegramInitData(tooOld, BOT_TOKEN, { nowSec })).toEqual({ ok: false, reason: 'expired' })
 
     const tooFuture = signInitData({ auth_date: String(nowSec + 61), user: validUser })

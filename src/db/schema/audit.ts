@@ -11,4 +11,4 @@ export const auditLogs = pgTable('audit_logs', {
   before: jsonb('before'),
   after: jsonb('after'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-})
+}).enableRLS()

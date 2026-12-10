@@ -33,7 +33,7 @@ export const shortTermStays = pgTable(
     index('short_term_stays_facility_status_idx').on(t.facilityId, t.status),
     index('short_term_stays_room_status_idx').on(t.roomId, t.status),
   ],
-)
+).enableRLS()
 
 export const shortTermGuests = pgTable(
   'short_term_guests',
@@ -56,7 +56,7 @@ export const shortTermGuests = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('short_term_guests_stay_idx').on(t.stayId)],
-)
+).enableRLS()
 
 export const housekeepingTasks = pgTable(
   'housekeeping_tasks',
@@ -87,7 +87,7 @@ export const housekeepingTasks = pgTable(
     index('housekeeping_tasks_facility_date_idx').on(t.facilityId, t.scheduledDate),
     index('housekeeping_tasks_stay_date_idx').on(t.stayId, t.scheduledDate),
   ],
-)
+).enableRLS()
 
 export const shortTermCashCategories = pgTable(
   'short_term_cash_categories',
@@ -106,7 +106,7 @@ export const shortTermCashCategories = pgTable(
     check('short_term_cash_categories_direction_check', sql`${t.direction} in ('in','out')`),
     index('short_term_cash_categories_dir_sort_idx').on(t.direction, t.sortOrder),
   ],
-)
+).enableRLS()
 
 export const shortTermCashTransactions = pgTable(
   'short_term_cash_transactions',
@@ -188,7 +188,7 @@ export const shortTermCashTransactions = pgTable(
     index('short_term_cash_tx_kind_reimbursed_idx').on(t.kind, t.reimbursedAt),
     index('short_term_cash_tx_payroll_disbursement_idx').on(t.payrollDisbursementId),
   ],
-)
+).enableRLS()
 
 export const shortTermGuestCredits = pgTable(
   'short_term_guest_credits',
@@ -217,7 +217,7 @@ export const shortTermGuestCredits = pgTable(
     check('short_term_guest_credits_source_check', sql`${t.source} in ('bank_transfer','cash_change')`),
     index('short_term_guest_credits_facility_occurred_idx').on(t.facilityId, t.occurredOn),
   ],
-)
+).enableRLS()
 
 export const shortTermGuestCreditUsages = pgTable(
   'short_term_guest_credit_usages',
@@ -244,4 +244,4 @@ export const shortTermGuestCreditUsages = pgTable(
     check('short_term_guest_credit_usages_kind_check', sql`${t.kind} in ('apply','refund_transfer','refund_cash')`),
     index('short_term_guest_credit_usages_credit_idx').on(t.creditId),
   ],
-)
+).enableRLS()

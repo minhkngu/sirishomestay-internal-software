@@ -9,7 +9,7 @@ import {
   hrPayrollVersions,
 } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, assertCanView, NotFoundError, type AccessContext } from '@/domain/access'
+import { assertCan, assertCanView, assertGlobalSettings, NotFoundError, type AccessContext } from '@/domain/access'
 import { ValidationError } from '@/domain/errors'
 import { parseInput } from '@/lib/zod-errors'
 import { recordAudit, registerOwnerResolver, deleteFile, listFiles, type StorageAdapter } from '@/modules/platform'
@@ -56,7 +56,7 @@ export async function listViolationRules(db: DB, ctx: AccessContext) {
   return db.select().from(hrViolationRules).orderBy(asc(hrViolationRules.name))
 }
 export async function saveViolationRule(db: DB, ctx: AccessContext, input: unknown) {
-  assertCan(ctx, 'settings')
+  assertGlobalSettings(ctx)
   const { id, ...data } = parseInput(ruleSchema, input)
   return db.transaction(async (tx) => {
     await lockPayroll(tx)
@@ -374,7 +374,7 @@ export async function deleteSalaryAdvance(db: DB, ctx: AccessContext, storage: S
 
 /** Quy chuẩn đã có vi phạm dùng thì chỉ ngừng sử dụng, để khoản đã ghi còn nguồn. */
 export async function deleteViolationRule(db: DB, ctx: AccessContext, id: string) {
-  assertCan(ctx, 'settings')
+  assertGlobalSettings(ctx)
   return db.transaction(async (tx) => {
     await lockPayroll(tx)
     const [before] = await tx.select().from(hrViolationRules).where(eq(hrViolationRules.id, id))

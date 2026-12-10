@@ -1,8 +1,9 @@
 import { eq, sql } from 'drizzle-orm'
 import { financeCashEntries } from '@/db'
 import type { DB } from '@/db/client'
+import { z } from 'zod'
 import { assertCan, assertCanView, type AccessContext } from '@/domain/access'
-import { NotFoundError, ValidationError } from '@/domain/errors'
+import { ForbiddenError, NotFoundError, ValidationError } from '@/domain/errors'
 import { formatVND } from '@/domain/money'
 import { parseInput } from '@/lib/zod-errors'
 import { recordAudit } from '@/modules/platform'
@@ -111,11 +112,14 @@ export async function addFinanceCashEntry(db: DB, ctx: AccessContext, input: unk
 /** Xoá dòng nhập tay nhầm; dòng chi phiếu không xoá được, và số dư không được âm sau khi xoá. */
 export async function deleteFinanceCashEntry(db: DB, ctx: AccessContext, id: string) {
   assertCan(ctx, PERMISSION)
+  if (!z.uuid().safeParse(id).success) throw new ValidationError('Mã dòng sổ tiền mặt không hợp lệ')
   await db.transaction(async (trx) => {
     const tx = trx as unknown as DB
     await lockBook(tx)
     const [row] = await tx.select().from(financeCashEntries).where(eq(financeCashEntries.id, id))
     if (!row) throw new NotFoundError()
+    if (!ctx.isAdmin && row.createdBy !== ctx.userId)
+      throw new ForbiddenError('Chỉ quản trị viên hoặc người tạo mới xoá được dòng này')
     if (row.kind === 'payment') throw new ValidationError('Dòng chi phiếu thanh toán không xoá được')
     if (row.kind === 'topup' && (await currentBalance(tx)) - row.amount < 0)
       throw new ValidationError('Xoá dòng nạp này làm số dư âm vì tiền đã được chi')

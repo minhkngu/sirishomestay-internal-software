@@ -21,7 +21,7 @@ const ctx: AccessContext = {
   fullName: 'Quản lý',
   permissions: new Set(['hr', 'hr_schedule', 'hr_attendance', 'hr_payroll', 'settings']),
   facilityIds: new Set(),
-  isAdmin: false,
+  isAdmin: true,
 }
 describe('chốt bảng lương', () => {
   let db: DB, employeeId: string

@@ -69,7 +69,8 @@ const intervalOf = (j: Pick<MaintenanceJob, 'intervalValue' | 'intervalUnit'>): 
 })
 
 async function loadJob(tx: Pick<DB, 'select'>, ctx: AccessContext, id: string, view = false): Promise<MaintenanceJob> {
-  const [job] = await tx.select().from(maintenanceJobs).where(eq(maintenanceJobs.id, id))
+  const q = tx.select().from(maintenanceJobs).where(eq(maintenanceJobs.id, id))
+  const [job] = await (!view ? q.for('update') : q)
   if (!job) throw new NotFoundError()
   ;(view ? assertCanView : assertCan)(ctx, 'maintenance', job.facilityId)
   return job
@@ -117,6 +118,10 @@ async function checkAsset(tx: Pick<DB, 'select'>, facilityId: string, assetId: s
 }
 
 async function recomputeDue(tx: Pick<DB, 'select' | 'update'>, job: MaintenanceJob): Promise<string> {
+  const existingRooms = job.roomIds.length
+    ? await tx.select({ id: rooms.id }).from(rooms).where(inArray(rooms.id, job.roomIds))
+    : []
+  const activeRoomIds = existingRooms.map((r) => r.id)
   const logs = await tx
     .select({ doneOn: maintenanceLogs.doneOn, roomIds: maintenanceLogs.roomIds })
     .from(maintenanceLogs)
@@ -124,7 +129,7 @@ async function recomputeDue(tx: Pick<DB, 'select' | 'update'>, job: MaintenanceJ
     .orderBy(asc(maintenanceLogs.doneOn), asc(maintenanceLogs.createdAt))
   const due = nextDueOn(
     { interval: intervalOf(job), scheduleMode: job.scheduleMode, anchorDate: job.anchorDate },
-    cycleState(job.roomIds, logs).completedOn,
+    cycleState(activeRoomIds, logs).completedOn,
   )
   await tx.update(maintenanceJobs).set({ nextDueOn: due, updatedAt: new Date() }).where(eq(maintenanceJobs.id, job.id))
   return due
@@ -210,24 +215,32 @@ export async function setJobActive(db: DB, ctx: AccessContext, id: string, activ
 }
 
 export async function deleteJob(db: DB, ctx: AccessContext, id: string): Promise<void> {
-  const job = await loadJob(db, ctx, id)
-  assertCanDelete(ctx, 'maintenance', job.facilityId)
-  const logs = await db.select({ id: maintenanceLogs.id }).from(maintenanceLogs).where(eq(maintenanceLogs.jobId, id))
   const storage = getStorage()
-  for (const l of logs) {
-    for (const f of await listFiles(db, ctx, 'maintenance_log_photo', l.id)) await deleteFile(db, ctx, storage, f.id)
-    await setContactLinks(db, ctx, { entityType: 'maintenance_log', entityId: l.id, contactIds: [] })
-  }
-  await setContactLinks(db, ctx, { entityType: 'maintenance_job', entityId: id, contactIds: [] })
-  await db.delete(maintenanceJobs).where(eq(maintenanceJobs.id, id))
-  await recordAudit(db, ctx, {
-    action: 'delete',
-    entity: 'maintenance_job',
-    entityId: id,
-    facilityId: job.facilityId,
-    summary: `Xoá việc định kỳ: ${job.name}`,
-    before: job,
+  const { fileIds } = await db.transaction(async (tx0) => {
+    const tx = tx0 as unknown as DB
+    const job = await loadJob(tx, ctx, id)
+    assertCanDelete(ctx, 'maintenance', job.facilityId)
+    const logs = await tx.select({ id: maintenanceLogs.id }).from(maintenanceLogs).where(eq(maintenanceLogs.jobId, id))
+    const idsToDelete: string[] = []
+    for (const l of logs) {
+      for (const f of await listFiles(tx, ctx, 'maintenance_log_photo', l.id)) idsToDelete.push(f.id)
+      await setContactLinks(tx, ctx, { entityType: 'maintenance_log', entityId: l.id, contactIds: [] })
+    }
+    await setContactLinks(tx, ctx, { entityType: 'maintenance_job', entityId: id, contactIds: [] })
+    await tx.delete(maintenanceJobs).where(eq(maintenanceJobs.id, id))
+    await recordAudit(tx, ctx, {
+      action: 'delete',
+      entity: 'maintenance_job',
+      entityId: id,
+      facilityId: job.facilityId,
+      summary: `Xoá việc định kỳ: ${job.name}`,
+      before: job,
+    })
+    return { fileIds: idsToDelete }
   })
+  for (const fileId of fileIds) {
+    await deleteFile(db, ctx, storage, fileId).catch(() => {})
+  }
 }
 
 export async function listJobs(db: DB, ctx: AccessContext, filter: unknown = {}): Promise<JobItem[]> {

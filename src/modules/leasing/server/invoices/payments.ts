@@ -32,12 +32,18 @@ export async function addPayment(
   const data = parse(paymentSchema, input)
   return db.transaction(async (tx0) => {
     const tx = tx0 as unknown as DB
+    await tx.select({ id: invoices.id }).from(invoices).where(eq(invoices.id, id)).for('update')
     const inv = await getInvoice(tx, ctx, id)
     if (inv.status !== 'approved') throw new ValidationError('Chỉ ghi thu cho hoá đơn đã duyệt')
     const lines = await tx.select().from(invoiceLines).where(eq(invoiceLines.invoiceId, id))
     const total = lines.reduce((n, l) => n + l.amount, 0)
     if ((total >= 0 && data.amount < 0) || (total < 0 && data.amount > 0))
       throw new ValidationError('Số tiền không phù hợp với hoá đơn')
+    const paidRows = await tx.select({ amount: payments.amount }).from(payments).where(eq(payments.invoiceId, id))
+    const paidSum = paidRows.reduce((n, p) => n + p.amount, 0)
+    const owed = total - paidSum
+    if (Math.abs(data.amount) > Math.abs(owed))
+      throw new ValidationError('Số tiền thu vượt quá dư nợ hoá đơn; hãy dùng thu tiền theo hợp đồng để đưa phần dư vào ví')
     const [row] = await tx
       .insert(payments)
       .values({ ...data, invoiceId: id, receivedBy: ctx.userId })

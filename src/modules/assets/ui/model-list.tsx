@@ -109,7 +109,7 @@ export function ModelList({ models, categories }: { models: AssetModelItem[]; ca
           </thead>
           <tbody>
             {shown.map((m) => (
-              <tr key={m.id} className="border-b border-border/50 last:border-0 hover:bg-muted/25">
+              <tr key={m.id} data-record-id={m.id} className="border-b border-border/50 last:border-0 hover:bg-muted/25">
                 <td className="px-3 py-2.5">
                   <div className="font-medium text-foreground">{m.name}</div>
                   {!m.isActive && <span className="text-xs text-muted-foreground">Đã ẩn</span>}

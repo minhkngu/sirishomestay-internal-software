@@ -83,7 +83,13 @@ import { PAYMENT_METHOD_DISPLAY_LABELS } from '@/domain/payment-labels'
 
 type InvoiceRow = typeof invoices.$inferSelect
 
-const batchSchema = z.object({ facilityId: z.uuid(), period: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/) })
+export type BatchInvoiceScope = 'all' | 'rent_only' | 'services_only'
+
+const batchSchema = z.object({
+  facilityId: z.uuid(),
+  period: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+  scope: z.enum(['all', 'rent_only', 'services_only']).default('all'),
+})
 const periodSchema = z
   .object({
     start: z.iso.date(),
@@ -348,13 +354,23 @@ async function calculate(
     deposit,
   )
 }
-export async function previewBatch(db: DB, ctx: AccessContext, input: { facilityId: string; period: string }) {
-  const { facilityId, period } = parse(batchSchema, input)
+export async function previewBatch(
+  db: DB,
+  ctx: AccessContext,
+  input: { facilityId: string; period: string; scope?: BatchInvoiceScope },
+) {
+  const { facilityId, period, scope } = parse(batchSchema, input)
   assertCan(ctx, 'invoices', facilityId)
-  return previewCore(db, facilityId, period)
+  return previewCore(db, facilityId, period, undefined, scope)
 }
 /** Tính hoá đơn cho các hợp đồng đang hiệu lực của cơ sở, hoặc chỉ một hợp đồng khi có `onlyLeaseId`; dùng chung cho sinh hàng loạt và hoá đơn lẻ. */
-async function previewCore(db: DB, facilityId: string, period: string, onlyLeaseId?: string) {
+async function previewCore(
+  db: DB,
+  facilityId: string,
+  period: string,
+  onlyLeaseId?: string,
+  scope: BatchInvoiceScope = 'all',
+) {
   const rows = await db
     .select({ id: leases.id })
     .from(leases)
@@ -392,7 +408,7 @@ async function previewCore(db: DB, facilityId: string, period: string, onlyLease
       rows.map((r) => r.id),
     ),
   ])
-  return [...data.values()].map(({ lease, addenda: addendaRows }) => {
+  const rawItems = [...data.values()].map(({ lease, addenda: addendaRows }) => {
     const mine = ends.filter((e) => e.leaseId === lease.id)
     const last = mine.reduce<string | null>((max, e) => (!max || e.end > max ? e.end : max), null)
     const monthStart = `${period}-01`,
@@ -458,6 +474,22 @@ async function previewCore(db: DB, facilityId: string, period: string, onlyLease
       period: next,
     }
   })
+  if (scope === 'all') return rawItems
+  return rawItems.map((item) => {
+    if (!item.period) return item
+    const lines =
+      scope === 'rent_only'
+        ? item.lines.filter((l) => l.type === 'rent')
+        : item.lines.filter((l) => l.type !== 'rent')
+    if (lines.length === 0) {
+      return { ...item, lines: [] as InvoiceLineInput[], warnings: [] as string[], period: null }
+    }
+    return {
+      ...item,
+      lines,
+      warnings: scope === 'rent_only' ? [] : item.warnings,
+    }
+  })
 }
 /**
  * Mã tiếp theo `<mã cơ sở>-HD-<YYYYMM>-<số thứ tự>`; hoá đơn thanh lý dùng `TL` thay `HD` và đếm số thứ tự riêng.
@@ -476,7 +508,11 @@ export async function nextInvoiceCode(
     .where(like(invoices.code, `${prefix}%`))
   return `${prefix}${String(codes.reduce((max, x) => Math.max(max, Number(x.code.slice(prefix.length)) || 0), 0) + 1).padStart(4, '0')}`
 }
-export async function createDrafts(db: DB, ctx: AccessContext, input: { facilityId: string; period: string }) {
+export async function createDrafts(
+  db: DB,
+  ctx: AccessContext,
+  input: { facilityId: string; period: string; scope?: BatchInvoiceScope },
+) {
   const data = parse(batchSchema, input)
   assertCan(ctx, 'invoices', data.facilityId)
   return createDraftsCore(db, ctx, data)
@@ -484,7 +520,7 @@ export async function createDrafts(db: DB, ctx: AccessContext, input: { facility
 async function createDraftsCore(
   db: DB,
   ctx: AccessContext,
-  data: { facilityId: string; period: string },
+  data: { facilityId: string; period: string; scope?: BatchInvoiceScope },
   onlyLeaseId?: string,
 ) {
   return db.transaction(async (tx0) => {
@@ -493,7 +529,7 @@ async function createDraftsCore(
     const [facility] = await tx.select().from(facilities).where(eq(facilities.id, data.facilityId))
     if (!facility) throw new NotFoundError()
     const settings = await getSettings(tx)
-    const preview = await previewCore(tx, data.facilityId, data.period, onlyLeaseId)
+    const preview = await previewCore(tx, data.facilityId, data.period, onlyLeaseId, data.scope ?? 'all')
     // Hạn tính ngay khi tạo nếu quy tắc là "ngày X của tháng hoá đơn"; hai quy tắc cũ tính lúc duyệt
     const dueAtCreate = (rule: DueRule | null): string | null => {
       const r = rule ?? settings.dueRule
@@ -1300,6 +1336,16 @@ export async function unapproveInvoice(db: DB, ctx: AccessContext, id: string): 
         throw new ValidationError('Hoá đơn thanh lý chuyển phòng hoặc đã gạch ví không bỏ duyệt được')
       // Khoản "Gộp vào thanh lý" do lần duyệt này ghi ở các hoá đơn cũ: xoá để nợ cũ mở lại, duyệt lại sẽ tính lại
       await tx.delete(payments).where(and(eq(payments.method, 'carry'), like(payments.note, `%${before.code}`)))
+      // Xoá các bút toán phạt/khấu trừ cọc đã chốt khi duyệt thanh lý trước đó để tránh lệch sổ cọc khi duyệt lại
+      await tx
+        .delete(depositEntries)
+        .where(
+          and(
+            eq(depositEntries.leaseId, before.leaseId),
+            inArray(depositEntries.type, ['forfeit', 'deduct']),
+            like(depositEntries.note, `%${before.code}%`),
+          ),
+        )
     }
     if ((await tx.select({ id: payments.id }).from(payments).where(eq(payments.invoiceId, id)).limit(1)).length)
       throw new ValidationError('Gỡ các khoản đã thu trước khi bỏ duyệt')
@@ -1411,6 +1457,7 @@ export async function updateLines(db: DB, ctx: AccessContext, id: string, input:
   const data = parse(linesSchema, input)
   return db.transaction(async (tx0) => {
     const tx = tx0 as unknown as DB
+    await tx.select({ id: invoices.id }).from(invoices).where(eq(invoices.id, id)).for('update')
     const inv = await getInvoice(tx, ctx, id)
     // Hoá đơn thanh lý đã duyệt đã gạch ví, cọc và gộp nợ: khoá dòng, muốn sửa thì bỏ duyệt trước.
     if (inv.kind === 'termination' && inv.status !== 'draft')
@@ -1667,13 +1714,17 @@ export async function updateLines(db: DB, ctx: AccessContext, id: string, input:
           l.type === 'one_off' && typeof meta?.feeTypeId === 'string' && typeof meta?.leaseFeeId !== 'string'
         const saved = addedFee ? old.find((previous) => previous.id === l.id) : undefined
         const coefficient = addedFee && typeof meta?.coefficient === 'number' ? meta.coefficient : 1
+        const lineAmount = Math.round(l.quantity * (saved?.unitPrice ?? l.unitPrice) * coefficient)
+        if (!Number.isSafeInteger(lineAmount) || Math.abs(lineAmount) > MAX_INT4) {
+          throw new ValidationError('Số tiền dòng hoá đơn vượt quá giới hạn cho phép')
+        }
         return {
           invoiceId: id,
           type: l.type,
           description: saved?.description ?? l.description,
           quantity: l.quantity,
           unitPrice: saved?.unitPrice ?? l.unitPrice,
-          amount: Math.round(l.quantity * (saved?.unitPrice ?? l.unitPrice) * coefficient),
+          amount: lineAmount,
           meta: l.meta ?? null,
         }
       })
@@ -1750,6 +1801,9 @@ export async function updateLines(db: DB, ctx: AccessContext, id: string, input:
     }
     await tx.delete(invoiceLines).where(eq(invoiceLines.invoiceId, id))
     const rows = next.length ? await tx.insert(invoiceLines).values(next).returning() : []
+    if (inv.status === 'approved' && inv.kind === 'monthly') {
+      await syncDepositWithInvoice(tx, ctx, id)
+    }
     // Kỳ hoá đơn theo dòng tiền phòng, để hoá đơn kế tiếp nối đúng từ ngày cuối đã chỉnh
     const rentPeriod = inv.kind === 'monthly' ? rentPeriodOf(rows) : null
     const periodChanged = rentPeriod && (rentPeriod.start !== inv.periodStart || rentPeriod.end !== inv.periodEnd)

@@ -23,7 +23,7 @@ export const oneOffCharges = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('one_off_charges_lease_idx').on(t.leaseId)],
-)
+).enableRLS()
 
 export const pendingAdjustments = pgTable(
   'pending_adjustments',
@@ -41,4 +41,4 @@ export const pendingAdjustments = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('pending_adjustments_lease_idx').on(t.leaseId)],
-)
+).enableRLS()

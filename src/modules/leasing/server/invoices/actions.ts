@@ -13,6 +13,7 @@ import { dispatchTelegramEvent, getAccessContext, getStorage, getTelegramBotUser
 import { getLease } from '../contracts/lease-queries'
 import {
   saveInvoiceFeeQuantities,
+  type BatchInvoiceScope,
   approveInvoice,
   createDraftForLease,
   createDrafts,
@@ -48,11 +49,19 @@ const refresh = () => {
   revalidatePath('/contracts', 'layout')
   revalidatePath('/cashbook')
 }
-export async function previewBatchAction(input: { facilityId: string; period: string }) {
+export async function previewBatchAction(input: {
+  facilityId: string
+  period: string
+  scope?: BatchInvoiceScope
+}) {
   const ctx = await getAccessContext()
   return toActionResult(() => previewBatch(db, ctx, input))
 }
-export async function createDraftsAction(input: { facilityId: string; period: string }) {
+export async function createDraftsAction(input: {
+  facilityId: string
+  period: string
+  scope?: BatchInvoiceScope
+}) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
     const rows = await createDrafts(db, ctx, input)

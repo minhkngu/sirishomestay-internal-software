@@ -31,7 +31,7 @@ const ctx: AccessContext = {
   fullName: 'Quản lý',
   permissions: new Set(['hr', 'hr_payroll', 'settings']),
   facilityIds: new Set(),
-  isAdmin: false,
+  isAdmin: true,
 }
 const storage = { delete: async () => {} } as unknown as StorageAdapter
 

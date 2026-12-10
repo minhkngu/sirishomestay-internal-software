@@ -183,8 +183,76 @@ export function InvoiceList({
       router.refresh()
     })
 
+  const totalStats = useMemo(() => {
+    const positive = conditionRows.filter((i) => i.total > 0)
+    const totalBilled = positive.reduce((s, i) => s + i.total, 0)
+    const totalPaid = positive.reduce((s, i) => s + Math.max(0, Math.min(i.paid, i.total)), 0)
+    const totalReceivable = positive.reduce((s, i) => s + Math.max(0, i.total - i.paid), 0)
+    const unpaidCount = positive.filter((i) => i.total > i.paid).length
+    const overdueRows = conditionRows.filter((i) => i.state === 'overdue')
+    const overdueTotal = overdueRows.reduce((s, i) => s + Math.max(0, i.total - i.paid), 0)
+    const draftCount = conditionRows.filter((i) => i.state === 'draft').length
+    const refundTotal = conditionRows.filter((i) => i.total < 0).reduce((s, i) => s + Math.abs(i.total), 0)
+    const pct = totalBilled > 0 ? Math.round((totalPaid / totalBilled) * 100) : 0
+    return {
+      count: positive.length,
+      totalBilled,
+      totalPaid,
+      totalReceivable,
+      unpaidCount,
+      overdueCount: overdueRows.length,
+      overdueTotal,
+      draftCount,
+      refundTotal,
+      pct,
+    }
+  }, [conditionRows])
+
   return (
     <>
+      <div
+        data-stats
+        className="grid grid-cols-2 divide-y divide-border/70 rounded-2xl border border-border/80 bg-card lg:grid-cols-4 lg:divide-x lg:divide-y-0"
+      >
+        <div className="p-4">
+          <div className="text-[13px] text-muted-foreground">Tổng phát sinh</div>
+          <div className="mt-1 text-2xl font-semibold tracking-tight tabular-nums text-foreground">
+            {formatVND(totalStats.totalBilled)}
+            <span className="ml-1 text-sm font-normal text-muted-foreground">đ</span>
+          </div>
+          <div className="mt-0.5 text-xs text-muted-foreground">
+            {totalStats.count} hoá đơn
+            {totalStats.refundTotal > 0 ? ` · Hoàn ${formatVND(totalStats.refundTotal)} đ` : ''}
+          </div>
+        </div>
+        <div className="p-4">
+          <div className="text-[13px] text-muted-foreground">Đã thu</div>
+          <div className="mt-1 text-2xl font-semibold tracking-tight tabular-nums text-foreground">
+            {formatVND(totalStats.totalPaid)}
+            <span className="ml-1 text-sm font-normal text-muted-foreground">đ</span>
+          </div>
+          <div className="mt-0.5 text-xs text-muted-foreground">Tỷ lệ thu {totalStats.pct}%</div>
+        </div>
+        <div className="p-4">
+          <div className="text-[13px] text-muted-foreground">Còn phải thu</div>
+          <div className="mt-1 text-2xl font-semibold tracking-tight tabular-nums text-foreground">
+            {formatVND(totalStats.totalReceivable)}
+            <span className="ml-1 text-sm font-normal text-muted-foreground">đ</span>
+          </div>
+          <div className="mt-0.5 text-xs text-muted-foreground">{totalStats.unpaidCount} hoá đơn chưa thu đủ</div>
+        </div>
+        <div className="p-4">
+          <div className="text-[13px] text-muted-foreground">Quá hạn</div>
+          <div className="mt-1 text-2xl font-semibold tracking-tight tabular-nums text-destructive">
+            {formatVND(totalStats.overdueTotal)}
+            <span className="ml-1 text-sm font-normal text-muted-foreground">đ</span>
+          </div>
+          <div className="mt-0.5 text-xs text-muted-foreground">
+            {totalStats.overdueCount} quá hạn · {totalStats.draftCount} nháp
+          </div>
+        </div>
+      </div>
+
       <div className="flex flex-col gap-3 xl:flex-row xl:items-start xl:justify-between">
         {/* Các chip trạng thái giữ một hàng; thiếu chỗ thì các menu lọc bên phải tự xuống dòng */}
         <div className="shrink-0">
@@ -292,10 +360,19 @@ export function InvoiceList({
               </th>
               <th className="px-1.5 py-2.5 text-[13px] font-medium text-muted-foreground whitespace-nowrap">Kỳ</th>
               <th className="px-1.5 py-2.5 text-right text-[13px] font-medium text-muted-foreground whitespace-nowrap">
+                Tiền thuê
+              </th>
+              <th className="px-1.5 py-2.5 text-right text-[13px] font-medium text-muted-foreground whitespace-nowrap">
+                Dịch vụ
+              </th>
+              <th className="px-1.5 py-2.5 text-right text-[13px] font-medium text-muted-foreground whitespace-nowrap">
                 Tổng
               </th>
               <th className="px-1.5 py-2.5 text-right text-[13px] font-medium text-muted-foreground whitespace-nowrap">
                 Đã thu
+              </th>
+              <th className="px-1.5 py-2.5 text-right text-[13px] font-medium text-muted-foreground whitespace-nowrap">
+                Còn nợ
               </th>
               <th className="px-1.5 py-2.5 text-[13px] font-medium text-muted-foreground whitespace-nowrap">Hạn</th>
             </tr>
@@ -365,20 +442,40 @@ export function InvoiceList({
                 <td className="px-1.5 py-2.5 text-muted-foreground whitespace-nowrap">
                   {formatDateVN(i.periodStart)} – {formatDateVN(i.periodEnd)}
                 </td>
+                <td className="px-1.5 py-2.5 text-right text-muted-foreground tabular-nums whitespace-nowrap">
+                  {formatVND(i.rentTotal)} đ
+                </td>
+                <td className="px-1.5 py-2.5 text-right text-muted-foreground tabular-nums whitespace-nowrap">
+                  {formatVND(i.serviceTotal)} đ
+                </td>
                 <td className="px-1.5 py-2.5 text-right font-semibold text-foreground tabular-nums whitespace-nowrap">
                   {formatVND(i.total)} đ
                 </td>
                 <td className="px-1.5 py-2.5 text-right text-muted-foreground tabular-nums whitespace-nowrap">
                   {formatVND(i.paid)} đ
                 </td>
+                <td className="px-1.5 py-2.5 text-right font-medium tabular-nums whitespace-nowrap">
+                  {i.total > 0 ? (
+                    <span className={i.total > i.paid ? 'text-destructive' : 'text-muted-foreground'}>
+                      {formatVND(Math.max(0, i.total - i.paid))} đ
+                    </span>
+                  ) : (
+                    <span className="text-muted-foreground">—</span>
+                  )}
+                </td>
                 <td className="px-1.5 py-2.5 text-muted-foreground whitespace-nowrap">
-                  {i.dueDate ? formatDateVN(i.dueDate) : '—'}
+                  <span>{i.dueDate ? formatDateVN(i.dueDate) : '—'}</span>
+                  {i.state === 'overdue' && (
+                    <span className="ml-1.5 rounded-full bg-destructive/10 px-1.5 py-0.5 text-[11px] font-medium text-destructive">
+                      Quá hạn
+                    </span>
+                  )}
                 </td>
               </tr>
             ))}
             {rows.length === 0 && (
               <tr>
-                <td colSpan={facilities.length > 1 ? 10 : 9} className="p-8 text-center text-xs text-muted-foreground">
+                <td colSpan={facilities.length > 1 ? 13 : 12} className="p-8 text-center text-xs text-muted-foreground">
                   Không có hoá đơn nào
                 </td>
               </tr>

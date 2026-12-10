@@ -164,7 +164,7 @@ export async function previewAttendanceImportAction(formData: FormData) {
     if (!file.name.toLowerCase().endsWith('.xlsx')) throw new ValidationError('Chỉ nhận file .xlsx')
     let sheet
     try {
-      sheet = (await parseWorkbook(await file.arrayBuffer())).sheets[0]
+      sheet = (await parseWorkbook(await file.arrayBuffer(), { maxRows: MAX_ATTENDANCE_IMPORT_ROWS })).sheets[0]
     } catch {
       throw new ValidationError('Không đọc được file Excel')
     }

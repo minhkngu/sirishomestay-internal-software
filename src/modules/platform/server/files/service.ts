@@ -130,6 +130,46 @@ async function loadFile(
   return { row: { ...f, facilityId }, permission }
 }
 
+function matchesMagicBytes(raw: ArrayBuffer, contentType: string): boolean {
+  const buf = new Uint8Array(raw)
+  if (contentType === 'image/jpeg') {
+    return buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff
+  }
+  if (contentType === 'image/png') {
+    return (
+      buf.length >= 8 &&
+      buf[0] === 0x89 &&
+      buf[1] === 0x50 &&
+      buf[2] === 0x4e &&
+      buf[3] === 0x47 &&
+      buf[4] === 0x0d &&
+      buf[5] === 0x0a &&
+      buf[6] === 0x1a &&
+      buf[7] === 0x0a
+    )
+  }
+  if (contentType === 'image/webp') {
+    return (
+      buf.length >= 12 &&
+      buf[0] === 0x52 &&
+      buf[1] === 0x49 &&
+      buf[2] === 0x46 &&
+      buf[3] === 0x46 &&
+      buf[8] === 0x57 &&
+      buf[9] === 0x45 &&
+      buf[10] === 0x42 &&
+      buf[11] === 0x50
+    )
+  }
+  if (contentType === 'application/pdf') {
+    return buf.length >= 5 && buf[0] === 0x25 && buf[1] === 0x50 && buf[2] === 0x44 && buf[3] === 0x46 && buf[4] === 0x2d
+  }
+  if (contentType === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') {
+    return buf.length >= 4 && buf[0] === 0x50 && buf[1] === 0x4b && buf[2] === 0x03 && buf[3] === 0x04
+  }
+  return false
+}
+
 export async function confirmUpload(
   db: DB,
   ctx: AccessContext,
@@ -139,13 +179,37 @@ export async function confirmUpload(
   return db.transaction(async (tx) => {
     const { row: f } = await loadFile(tx, ctx, fileId)
     if (f.confirmedAt) return f
-    if (f.ownerType === 'lease_photo') {
-      if (!storage) throw new ValidationError('Không thể kiểm tra ảnh')
+    const spec = ALLOWED_TYPES[f.ownerType as OwnerType]
+    if (f.ownerType === 'lease_photo' && !storage) throw new ValidationError('Không thể kiểm tra ảnh')
+    if (storage) {
       const main = await storage.read(f.storageKey)
-      if (main.byteLength > ALLOWED_TYPES.lease_photo.maxBytes) throw new ValidationError('Ảnh vượt quá 2 MiB')
-      const thumb = f.thumbKey ? await storage.read(f.thumbKey) : null
-      if (!thumb || thumb.byteLength > ALLOWED_TYPES.lease_photo.maxBytes)
-        throw new ValidationError('Ảnh vượt quá 2 MiB')
+      if (main.byteLength > spec.maxBytes) {
+        await storage.delete(f.storageKey).catch(() => {})
+        if (f.thumbKey) await storage.delete(f.thumbKey).catch(() => {})
+        throw new ValidationError('Tệp vượt quá dung lượng cho phép')
+      }
+      if (!matchesMagicBytes(main, f.contentType)) {
+        await storage.delete(f.storageKey).catch(() => {})
+        if (f.thumbKey) await storage.delete(f.thumbKey).catch(() => {})
+        throw new ValidationError('Nội dung tệp không khớp định dạng đã khai báo')
+      }
+      if (f.thumbKey) {
+        const thumb = await storage.read(f.thumbKey)
+        if (thumb.byteLength > spec.maxBytes) {
+          await storage.delete(f.storageKey).catch(() => {})
+          await storage.delete(f.thumbKey).catch(() => {})
+          throw new ValidationError('Ảnh thu nhỏ vượt quá dung lượng cho phép')
+        }
+        if (
+          !matchesMagicBytes(thumb, 'image/webp') &&
+          !matchesMagicBytes(thumb, 'image/jpeg') &&
+          !matchesMagicBytes(thumb, 'image/png')
+        ) {
+          await storage.delete(f.storageKey).catch(() => {})
+          await storage.delete(f.thumbKey).catch(() => {})
+          throw new ValidationError('Ảnh thu nhỏ không đúng định dạng ảnh')
+        }
+      }
     }
     const [after] = await tx
       .update(files)
@@ -292,10 +356,16 @@ export async function getDownloadInfo(
 ): Promise<{ url: string; fileName: string; contentType: string }> {
   const { row: f } = await loadFile(db, ctx, fileId, true)
   if (!f.confirmedAt) throw new NotFoundError()
+  const canServeInline =
+    thumb ||
+    f.contentType === 'image/png' ||
+    f.contentType === 'image/jpeg' ||
+    f.contentType === 'image/webp' ||
+    (inline && f.contentType === 'application/pdf')
   const url = await storage.createDownloadUrl(
     thumb && f.thumbKey ? f.thumbKey : f.storageKey,
     300,
-    f.ownerType === 'export' && !thumb && !(inline && f.contentType === 'application/pdf') ? f.name : undefined,
+    canServeInline ? undefined : f.name || f.id,
   )
   return { url, fileName: f.name || f.id, contentType: f.contentType }
 }

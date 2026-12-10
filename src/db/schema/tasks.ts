@@ -20,7 +20,7 @@ export const tasks = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('tasks_assignee_idx').on(t.assigneeId), index('tasks_assigner_idx').on(t.assignerId)],
-)
+).enableRLS()
 
 /** Trao đổi trong một công việc. `kind` = 'status' là dòng hệ thống ghi lúc đổi trạng thái. */
 export const taskComments = pgTable(
@@ -40,4 +40,4 @@ export const taskComments = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('task_comments_task_idx').on(t.taskId)],
-)
+).enableRLS()

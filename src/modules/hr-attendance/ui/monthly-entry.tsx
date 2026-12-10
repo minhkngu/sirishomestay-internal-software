@@ -208,20 +208,19 @@ export function MonthlyEntry({
                       </th>
                       {canEditSchedule && shiftTemplates.length > 0 && (
                         <td className="min-w-36 p-1">
-                          <select
-                            aria-label={`Mẫu ca ${day}`}
-                            className="h-9 w-full rounded-lg border border-input bg-card px-2 text-sm"
+                          <OptionSelect
+                            ariaLabel={`Mẫu ca ${day}`}
                             value={selectedTemplates[day] ?? info.shift?.templateId ?? ''}
                             disabled={unavailable}
-                            onChange={(event) => chooseTemplate(day, event.target.value)}
-                          >
-                            <option value="">Tự nhập</option>
-                            {shiftTemplates.map((template) => (
-                              <option key={template.id} value={template.id}>
-                                {template.name} · {template.startTime}–{template.endTime}
-                              </option>
-                            ))}
-                          </select>
+                            onValueChange={(next) => chooseTemplate(day, next)}
+                            options={[
+                              { value: '', label: 'Tự nhập' },
+                              ...shiftTemplates.map((template) => ({
+                                value: template.id,
+                                label: `${template.name} · ${template.startTime}–${template.endTime}`,
+                              })),
+                            ]}
+                          />
                         </td>
                       )}
                       {(['start', 'end', ...(records ? ['actualStart', 'actualEnd'] : [])] as (keyof Times)[]).map(

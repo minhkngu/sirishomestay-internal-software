@@ -47,7 +47,7 @@ export const userProfiles = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('user_profiles_role_id_idx').on(t.roleId)],
-)
+).enableRLS()
 
 export const userFacilities = pgTable(
   'user_facilities',
@@ -60,7 +60,7 @@ export const userFacilities = pgTable(
       .references(() => facilities.id, { onDelete: 'cascade' }),
   },
   (t) => [primaryKey({ columns: [t.userId, t.facilityId] })],
-)
+).enableRLS()
 
 export const userPermissions = pgTable(
   'user_permissions',
@@ -74,4 +74,4 @@ export const userPermissions = pgTable(
     primaryKey({ columns: [t.userId, t.permission] }),
     check('user_permissions_permission_check', sql`${t.permission} = any (${allowedPermissions})`),
   ],
-)
+).enableRLS()

@@ -1,4 +1,5 @@
 import { and, eq } from 'drizzle-orm'
+import { z } from 'zod'
 import { paymentRequests, paymentTelegramPrompts } from '@/db'
 import type { DB } from '@/db/client'
 import type { AccessContext } from '@/domain/access'
@@ -32,6 +33,9 @@ export async function handlePaymentCallback(
 ): Promise<PaymentCallbackResult> {
   const [, action, id, rev] = data.split(':')
   const revision = Number(rev)
+  if ((action !== 'a' && action !== 'r') || !z.uuid().safeParse(id).success || !Number.isInteger(revision) || revision < 1) {
+    return { text: GONE, alert: true }
+  }
   try {
     if (action === 'a') {
       await approveRequest(db, ctx, { id, revision })

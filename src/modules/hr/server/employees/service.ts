@@ -1,7 +1,7 @@
 import { asc, eq, inArray, or } from 'drizzle-orm'
 import { hrEmployees, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, assertCanView, maskId, NotFoundError, type AccessContext } from '@/domain/access'
+import { assertCan, assertCanView, can, maskId, NotFoundError, type AccessContext } from '@/domain/access'
 import { addDays } from '@/domain/dates'
 import { isForeignKeyViolation } from '@/lib/db-errors'
 import { parseInput } from '@/lib/zod-errors'
@@ -45,6 +45,9 @@ export async function getEmployee(db: DB, ctx: AccessContext, employeeId: string
   assertCanView(ctx, 'hr')
   const [row] = await db.select().from(hrEmployees).where(eq(hrEmployees.id, employeeId))
   if (!row) throw new NotFoundError()
+  if (!can(ctx, 'hr') && !can(ctx, 'hr_payroll')) {
+    return { ...row, bankAccount: maskId(row.bankAccount) }
+  }
   return row
 }
 export async function getMyEmployeeId(db: DB, ctx: AccessContext): Promise<string | null> {

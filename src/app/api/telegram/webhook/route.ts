@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from 'node:crypto'
 import '@/modules/registrations'
 import { NextResponse } from 'next/server'
 import { db } from '@/db/client'
@@ -94,10 +95,27 @@ async function resolveBotUsername(botToken: string, configured?: string): Promis
 }
 
 function getPublicOrigin(req: Request): string {
-  const proto = req.headers.get('x-forwarded-proto')?.split(',')[0]?.trim()
-  const host = req.headers.get('x-forwarded-host')?.split(',')[0]?.trim() || req.headers.get('host')?.trim()
-  if (proto && host) return `${proto}://${host}`
+  const env = getServerEnv()
+  const configured = env.appUrl?.trim()
+  if (configured) {
+    try {
+      return new URL(configured).origin
+    } catch {
+      // Bỏ qua nếu cấu hình URL không hợp lệ.
+    }
+  }
+  const vercelUrl = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim()
+  if (vercelUrl) {
+    return vercelUrl.startsWith('http') ? vercelUrl : `https://${vercelUrl}`
+  }
   return new URL(req.url).origin
+}
+
+function safeSecretEqual(a: string | null | undefined, b: string): boolean {
+  if (!a) return false
+  const digestA = createHash('sha256').update(a).digest()
+  const digestB = createHash('sha256').update(b).digest()
+  return timingSafeEqual(digestA, digestB)
 }
 
 async function callTelegram(botToken: string, method: string, payload: Record<string, unknown>) {
@@ -678,11 +696,12 @@ async function handleCallbackQuery(
 
 export async function POST(req: Request) {
   const env = getServerEnv()
-  if (env.telegramWebhookSecret) {
-    const secret = req.headers.get('x-telegram-bot-api-secret-token')
-    if (secret !== env.telegramWebhookSecret) {
-      return NextResponse.json({ ok: false }, { status: 401 })
-    }
+  if (!env.telegramWebhookSecret) {
+    return NextResponse.json({ ok: false, error: 'Webhook chưa cấu hình secret' }, { status: 503 })
+  }
+  const secret = req.headers.get('x-telegram-bot-api-secret-token')
+  if (!safeSecretEqual(secret, env.telegramWebhookSecret)) {
+    return NextResponse.json({ ok: false }, { status: 401 })
   }
 
   let update: TelegramUpdate

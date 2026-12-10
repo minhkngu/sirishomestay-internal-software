@@ -12,5 +12,7 @@ export {
   getPaymentFormDataAction,
   getCashBalanceAction,
   getPaidCashAction,
+  changePaidRequestMethodToTransferAction,
+  reopenPaidRequestAction,
 } from './server/requests/actions'
 export { saveApprovalSettingsAction } from './server/settings/actions'

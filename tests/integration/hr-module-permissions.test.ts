@@ -24,7 +24,7 @@ const context = (...permissions: Permission[]): AccessContext => ({
   fullName: 'Kiểm thử',
   permissions: new Set(permissions),
   facilityIds: new Set(),
-  isAdmin: false,
+  isAdmin: permissions.includes('settings'),
 })
 describe('quyền độc lập giữa các module nhân sự', () => {
   let db: DB, employeeId: string

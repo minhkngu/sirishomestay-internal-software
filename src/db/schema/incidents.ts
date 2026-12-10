@@ -29,7 +29,7 @@ export const incidents = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('incidents_facility_idx').on(t.facilityId), index('incidents_asset_idx').on(t.assetId)],
-)
+).enableRLS()
 
 /** Sự cố cũ gắn vào một sự cố để tham khảo (không ràng buộc nghiệp vụ). Xoá sự cố nào thì liên kết theo sự cố đó mất. */
 export const incidentLinks = pgTable(
@@ -47,7 +47,7 @@ export const incidentLinks = pgTable(
     primaryKey({ columns: [t.incidentId, t.relatedIncidentId] }),
     index('incident_links_related_idx').on(t.relatedIncidentId),
   ],
-)
+).enableRLS()
 
 /**
  * Trò chuyện (thread) trong một sự cố: nhân viên trao đổi, cập nhật tiến độ ngay trên sự cố.
@@ -81,7 +81,7 @@ export const incidentComments = pgTable(
     editedAt: timestamp('edited_at', { withTimezone: true }),
   },
   (t) => [index('incident_comments_incident_idx').on(t.incidentId, t.createdAt)],
-)
+).enableRLS()
 
 /** Lần cuối mỗi người mở thread của một sự cố; tin sau mốc này (của người khác) là tin chưa đọc. */
 export const incidentThreadReads = pgTable(
@@ -94,4 +94,4 @@ export const incidentThreadReads = pgTable(
     readAt: timestamp('read_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.incidentId, t.userId] })],
-)
+).enableRLS()

@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, sql } from 'drizzle-orm'
+import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { assetCategories, assetModels, facilities, rooms, stockItems, stockLevels, stockMoves } from '@/db'
 import type { DB } from '@/db/client'
@@ -19,6 +19,21 @@ const itemInput = z.object({
   initialQuantity: z.number().int().min(0).default(0),
   location: z.object({ kind: z.enum(['warehouse', 'common', 'room']), id: z.string().uuid() }).optional(),
 })
+async function assertLocationInFacility(tx: Pick<DB, 'select'>, facilityId: string, loc: Location) {
+  if (!['room', 'common', 'warehouse'].includes(loc.kind)) throw new ValidationError('Vị trí không hợp lệ')
+  const [found] =
+    loc.kind === 'room'
+      ? await tx
+          .select({ id: rooms.id })
+          .from(rooms)
+          .where(and(eq(rooms.id, loc.id), eq(rooms.facilityId, facilityId)))
+      : await tx
+          .select({ id: facilities.id })
+          .from(facilities)
+          .where(and(eq(facilities.id, loc.id), eq(facilities.id, facilityId)))
+  if (!found) throw new NotFoundError()
+}
+
 export async function createStockItem(db: DB, ctx: AccessContext, input: unknown) {
   const parsed = itemInput.safeParse(input)
   if (!parsed.success) throw new ValidationError('Thông tin vật tư chưa hợp lệ')
@@ -74,6 +89,7 @@ export async function createStockItem(db: DB, ctx: AccessContext, input: unknown
     })
     if (data.initialQuantity > 0) {
       const loc = data.location ?? { kind: 'warehouse' as const, id: data.facilityId }
+      await assertLocationInFacility(tx, data.facilityId, loc)
       await tx
         .insert(stockLevels)
         .values({ itemId: item.id, locationKind: loc.kind, locationId: loc.id, quantity: data.initialQuantity })
@@ -213,18 +229,7 @@ async function change(
     assertCan(ctx, 'assets', item.facilityId)
     for (const loc of [from, to]) {
       if (!loc) continue
-      if (!['room', 'common', 'warehouse'].includes(loc.kind)) throw new ValidationError('Vị trí không hợp lệ')
-      const [found] =
-        loc.kind === 'room'
-          ? await tx
-              .select({ id: rooms.id })
-              .from(rooms)
-              .where(and(eq(rooms.id, loc.id), eq(rooms.facilityId, item.facilityId)))
-          : await tx
-              .select({ id: facilities.id })
-              .from(facilities)
-              .where(and(eq(facilities.id, loc.id), eq(facilities.id, item.facilityId)))
-      if (!found) throw new NotFoundError()
+      await assertLocationInFacility(tx, item.facilityId, loc)
     }
     if (from) {
       const rows = await tx
@@ -343,6 +348,7 @@ export async function receiveStockFromPurchaseInTransaction(
   }
 
   const loc = input.location ?? { kind: 'warehouse' as const, id: input.facilityId }
+  await assertLocationInFacility(tx, input.facilityId, loc)
   await tx
     .insert(stockLevels)
     .values({ itemId: item.id, locationKind: loc.kind, locationId: loc.id, quantity: input.quantity })
@@ -386,14 +392,29 @@ export async function revertStockFromPurchaseInTransaction(
   },
 ): Promise<void> {
   assertCan(ctx, 'assets', input.facilityId)
+  // Tìm vị trí đã nhập thực tế của lô mua (thay vì mặc định warehouse).
+  const [lastReceive] = await tx
+    .select({ toKind: stockMoves.toKind, toId: stockMoves.toId })
+    .from(stockMoves)
+    .where(
+      and(
+        eq(stockMoves.itemId, input.stockItemId),
+        eq(stockMoves.reason, `Nhập kho từ lô ${input.purchaseCode}`),
+      ),
+    )
+    .orderBy(desc(stockMoves.movedAt))
+    .limit(1)
+  const fromKind = (lastReceive?.toKind as Location['kind'] | undefined) ?? 'warehouse'
+  const fromId = lastReceive?.toId ?? input.facilityId
+
   const [updated] = await tx
     .update(stockLevels)
     .set({ quantity: sql`${stockLevels.quantity} - ${input.quantity}`, updatedAt: new Date() })
     .where(
       and(
         eq(stockLevels.itemId, input.stockItemId),
-        eq(stockLevels.locationKind, 'warehouse'),
-        eq(stockLevels.locationId, input.facilityId),
+        eq(stockLevels.locationKind, fromKind),
+        eq(stockLevels.locationId, fromId),
         gte(stockLevels.quantity, input.quantity),
       ),
     )
@@ -404,8 +425,8 @@ export async function revertStockFromPurchaseInTransaction(
     .insert(stockMoves)
     .values({
       itemId: input.stockItemId,
-      fromKind: 'warehouse',
-      fromId: input.facilityId,
+      fromKind,
+      fromId,
       quantity: input.quantity,
       reason: `Hoàn tác nhập kho từ lô ${input.purchaseCode}`,
       movedBy: ctx.userId,

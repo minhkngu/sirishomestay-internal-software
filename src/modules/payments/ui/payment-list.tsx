@@ -18,7 +18,7 @@ import { groupLabels, REQUEST_STATUSES, REQUEST_STATUS_LABELS, type RequestStatu
 import { deletePaymentRequestAction } from '../actions'
 import { DeletePaidDialog, EditDialog, PayDialog, ReturnDialog, useRequestAction } from './request-dialogs'
 import { RequestPeek } from './request-peek'
-import { hasRowActions, RequestRowActions } from './request-row-actions'
+import { RequestRowActions } from './request-row-actions'
 import { RequestStatusChip } from './status'
 
 export function PaymentList({
@@ -39,8 +39,8 @@ export function PaymentList({
     { id: 'date', label: 'Ngày gửi', type: 'date', value: (r) => todayVN(r.createdAt) },
     { id: 'amount', label: 'Số tiền', type: 'number', value: (r) => r.amount },
   ])
-  // Cột thao tác chỉ có khi trong danh sách có phiếu làm gì được.
-  const hasActions = filtered.some(hasRowActions)
+  // Mọi dòng đều có nút chia sẻ nhanh qua Telegram nên luôn hiện cột thao tác.
+  const hasActions = true
   const [dialog, setDialog] = useState<{ kind: 'pay' | 'return' | 'edit' | 'deletePaid'; id: string } | null>(null)
   const targetOf = (kind: 'pay' | 'return' | 'edit' | 'deletePaid') =>
     (dialog?.kind === kind && rows.find((r) => r.id === dialog.id)) || null
@@ -59,7 +59,7 @@ export function PaymentList({
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Thanh toán"
+        title="Đề nghị chi"
         action={
           canCreate ? (
             <Button nativeButton={false} render={<Link href="/payments/new" />}>

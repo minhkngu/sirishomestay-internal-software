@@ -10,6 +10,7 @@ import { getAccessContext, getStorage } from '@/modules/platform'
 import { adjustRequestLine } from './adjust'
 import { notifyAdjusted, notifyDeleted, notifyRequest } from './notify'
 import { payRequest } from './pay'
+import { changePaidRequestMethodToTransfer, reopenPaidRequest } from './payout-edit'
 import { getRequestLineDetails } from './line-details'
 import { resendRequest } from './resend'
 import { approveRequest, createRequest, deleteRequest, getRequest, returnRequest, updateRequest } from './service'
@@ -129,4 +130,22 @@ export async function getPaymentFormDataAction(id: string) {
 export async function getPaymentLineDetailsAction(id: string) {
   const ctx = await getAccessContext()
   return toActionResult(() => getRequestLineDetails(db, ctx, idOf({ id })))
+}
+
+/** Đổi phương thức chi từ Tiền mặt sang Chuyển khoản tại Quỹ kế toán. */
+export async function changePaidRequestMethodToTransferAction(id: string) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    await changePaidRequestMethodToTransfer(db, ctx, idOf({ id }))
+    revalidatePayments()
+  })
+}
+
+/** Xoá dòng chi ở Quỹ kế toán: hoàn tiền về quỹ và đưa phiếu về Chờ chi để chi lại. */
+export async function reopenPaidRequestAction(id: string) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    await reopenPaidRequest(db, ctx, idOf({ id }))
+    revalidatePayments()
+  })
 }

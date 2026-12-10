@@ -16,6 +16,7 @@ import {
   LightningIcon as Zap,
 } from '@phosphor-icons/react/ssr'
 import { ConfirmDialog } from '@/components/confirm-dialog'
+import { DateField } from '@/components/date-field'
 import { FormDialog } from '@/components/form-dialog'
 import { RowActions, RowDeleteButton, RowEditButton, RowMoreMenu } from '@/components/row-actions'
 import { TimeField } from '@/components/time-field'
@@ -24,10 +25,11 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
-import { VN_TIME_ZONE } from '@/domain/dates'
+import { todayVN, VN_TIME_ZONE } from '@/domain/dates'
 import {
   TELEGRAM_EVENT_META,
   TELEGRAM_NOTIFICATION_EVENTS,
+  formatScheduleSummary,
   isScheduledEventType,
   renderSamplePreview,
   type TelegramNotificationEventType,
@@ -125,6 +127,10 @@ export function TelegramNotificationsSettings({ groups, rules, facilities, botUs
   const [ruleEventType, setRuleEventType] = useState<TelegramNotificationEventType>('incident_created')
   const [ruleGroupId, setRuleGroupId] = useState('')
   const [ruleScheduleTime, setRuleScheduleTime] = useState('07:30')
+  const [ruleScheduleMode, setRuleScheduleMode] = useState<'daily' | 'weekly' | 'once'>('daily')
+  const [ruleScheduleDate, setRuleScheduleDate] = useState(() => todayVN())
+  const [ruleScheduleDays, setRuleScheduleDays] = useState<number[]>([1, 2, 3, 4, 5])
+  const [ruleMessageTemplate, setRuleMessageTemplate] = useState('')
   const [ruleFacilityIds, setRuleFacilityIds] = useState<string[]>([])
   const [deletingRule, setDeletingRule] = useState<TelegramNotificationRuleRow | null>(null)
 
@@ -214,13 +220,18 @@ export function TelegramNotificationsSettings({ groups, rules, facilities, botUs
     })
   }
 
-  function openNewRule() {
-    const firstEvent = TELEGRAM_NOTIFICATION_EVENTS[0]
+  function openNewRule(presetEventType?: TelegramNotificationEventType) {
+    const firstEvent =
+      (presetEventType ? TELEGRAM_EVENT_META[presetEventType] : undefined) ?? TELEGRAM_NOTIFICATION_EVENTS[0]
     setEditingRule(null)
-    setRuleName(firstEvent.label)
+    setRuleName(firstEvent.code === 'custom_scheduled' ? '' : firstEvent.label)
     setRuleEventType(firstEvent.code)
     setRuleGroupId(destinations[0]?.id ?? '')
     setRuleScheduleTime(firstEvent.defaultScheduleTime ?? '08:00')
+    setRuleScheduleMode('daily')
+    setRuleScheduleDate(todayVN())
+    setRuleScheduleDays([1, 2, 3, 4, 5])
+    setRuleMessageTemplate('')
     setRuleFacilityIds([])
     setRuleModalOpen(true)
   }
@@ -235,6 +246,20 @@ export function TelegramNotificationsSettings({ groups, rules, facilities, botUs
         TELEGRAM_EVENT_META[r.eventType as TelegramNotificationEventType]?.defaultScheduleTime ??
         '08:00',
     )
+    if (r.scheduleDate) {
+      setRuleScheduleMode('once')
+      setRuleScheduleDate(r.scheduleDate)
+      setRuleScheduleDays([1, 2, 3, 4, 5])
+    } else if (r.scheduleDays && r.scheduleDays.length > 0 && r.scheduleDays.length < 7) {
+      setRuleScheduleMode('weekly')
+      setRuleScheduleDate(todayVN())
+      setRuleScheduleDays(r.scheduleDays)
+    } else {
+      setRuleScheduleMode('daily')
+      setRuleScheduleDate(todayVN())
+      setRuleScheduleDays([1, 2, 3, 4, 5])
+    }
+    setRuleMessageTemplate(r.messageTemplate ?? '')
     setRuleFacilityIds(r.facilityIds ?? [])
     setRuleModalOpen(true)
   }
@@ -244,11 +269,15 @@ export function TelegramNotificationsSettings({ groups, rules, facilities, botUs
     const nextMeta = TELEGRAM_EVENT_META[nextType]
     setRuleEventType(nextType)
     if (!ruleName.trim() || ruleName === prevMeta?.label) {
-      setRuleName(nextMeta.label)
+      setRuleName(nextType === 'custom_scheduled' ? '' : nextMeta.label)
     }
     if (nextMeta.defaultScheduleTime) {
       setRuleScheduleTime(nextMeta.defaultScheduleTime)
     }
+  }
+
+  function toggleScheduleDay(day: number) {
+    setRuleScheduleDays((prev) => (prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day]))
   }
 
   function toggleFacility(facId: string) {
@@ -260,15 +289,27 @@ export function TelegramNotificationsSettings({ groups, rules, facilities, botUs
       toast.error('Vui lòng chọn nhóm hoặc topic nhận thông báo')
       return
     }
+    const isCustom = ruleEventType === 'custom_scheduled'
+    if (isCustom && !ruleMessageTemplate.trim()) {
+      toast.error('Vui lòng nhập nội dung thông báo cần gửi')
+      return
+    }
+    if (isCustom && ruleScheduleMode === 'weekly' && ruleScheduleDays.length === 0) {
+      toast.error('Chọn ít nhất một thứ trong tuần')
+      return
+    }
     start(async () => {
       const res = await saveTelegramRuleAction({
         id: editingRule?.id,
         name: ruleName,
         eventType: ruleEventType,
         groupId: ruleGroupId,
-        facilityIds: ruleFacilityIds,
+        facilityIds: isCustom ? [] : ruleFacilityIds,
         enabled: editingRule?.enabled ?? true,
         scheduleTime: isScheduledEventType(ruleEventType) ? ruleScheduleTime : null,
+        scheduleDate: isCustom && ruleScheduleMode === 'once' ? ruleScheduleDate : null,
+        scheduleDays: isCustom && ruleScheduleMode === 'weekly' ? ruleScheduleDays : null,
+        ...(isCustom ? { messageTemplate: ruleMessageTemplate } : {}),
       })
       if (!res.ok) {
         toast.error(res.error)
@@ -574,10 +615,22 @@ export function TelegramNotificationsSettings({ groups, rules, facilities, botUs
               ngày). Gói Vercel Hobby chạy lịch mỗi 15 phút quanh giờ hẹn.
             </p>
           </div>
-          <Button type="button" size="sm" onClick={openNewRule} disabled={groups.length === 0}>
-            <Plus className="mr-1.5 size-4" />
-            Thêm quy tắc
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => openNewRule('custom_scheduled')}
+              disabled={groups.length === 0}
+            >
+              <Clock className="mr-1.5 size-4" />
+              Hẹn giờ gửi tin
+            </Button>
+            <Button type="button" size="sm" onClick={() => openNewRule()} disabled={groups.length === 0}>
+              <Plus className="mr-1.5 size-4" />
+              Thêm quy tắc
+            </Button>
+          </div>
         </div>
 
         {autoRules.length === 0 ? (
@@ -611,7 +664,11 @@ export function TelegramNotificationsSettings({ groups, rules, facilities, botUs
                       {scheduled ? (
                         <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-700">
                           <Clock className="size-3" />
-                          {r.scheduleTime || meta?.defaultScheduleTime} hàng ngày
+                          {formatScheduleSummary({
+                            scheduleTime: r.scheduleTime || meta?.defaultScheduleTime,
+                            scheduleDate: r.scheduleDate,
+                            scheduleDays: r.scheduleDays,
+                          })}
                         </span>
                       ) : meta?.mode === 'manual' ? (
                         <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/10 px-2 py-0.5 text-xs font-medium text-sky-700">
@@ -816,41 +873,138 @@ export function TelegramNotificationsSettings({ groups, rules, facilities, botUs
           </div>
 
           {isScheduledEventType(ruleEventType) && (
-            <div className="space-y-1.5">
-              <Label htmlFor="tg-rule-time">Giờ gửi hàng ngày (giờ VN)</Label>
-              <TimeField
-                id="tg-rule-time"
-                ariaLabel="Giờ gửi hàng ngày"
-                className="w-44"
-                value={ruleScheduleTime}
-                onValueChange={(next) =>
-                  setRuleScheduleTime(next || TELEGRAM_EVENT_META[ruleEventType]?.defaultScheduleTime || '08:00')
-                }
-              />
-              {ruleEventType === 'housekeeping_tomorrow' && (
-                <p className="text-xs text-muted-foreground">
-                  Giờ này cũng được dùng làm mốc hiện nhắc Lịch dọn ngày mai trên Dashboard.
-                </p>
+            <div className="space-y-3">
+              {ruleEventType === 'custom_scheduled' && (
+                <div className="space-y-2">
+                  <Label>Tần suất gửi</Label>
+                  <div className="flex flex-wrap gap-2">
+                    {(
+                      [
+                        ['daily', 'Hàng ngày'],
+                        ['weekly', 'Theo thứ trong tuần'],
+                        ['once', 'Một lần theo ngày'],
+                      ] as const
+                    ).map(([mode, label]) => (
+                      <Button
+                        key={mode}
+                        type="button"
+                        size="sm"
+                        variant={ruleScheduleMode === mode ? 'default' : 'outline'}
+                        onClick={() => setRuleScheduleMode(mode)}
+                      >
+                        {label}
+                      </Button>
+                    ))}
+                  </div>
+                  {ruleScheduleMode === 'weekly' && (
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {(
+                        [
+                          [1, 'T2'],
+                          [2, 'T3'],
+                          [3, 'T4'],
+                          [4, 'T5'],
+                          [5, 'T6'],
+                          [6, 'T7'],
+                          [0, 'CN'],
+                        ] as const
+                      ).map(([day, label]) => {
+                        const active = ruleScheduleDays.includes(day)
+                        return (
+                          <Button
+                            key={day}
+                            type="button"
+                            size="sm"
+                            variant={active ? 'default' : 'outline'}
+                            className="h-8 px-2.5"
+                            onClick={() => toggleScheduleDay(day)}
+                          >
+                            {label}
+                          </Button>
+                        )
+                      })}
+                    </div>
+                  )}
+                  {ruleScheduleMode === 'once' && (
+                    <div className="space-y-1.5 pt-1">
+                      <Label htmlFor="tg-rule-date">Ngày gửi</Label>
+                      <DateField
+                        id="tg-rule-date"
+                        ariaLabel="Ngày gửi"
+                        className="w-44"
+                        value={ruleScheduleDate}
+                        onValueChange={(next) => setRuleScheduleDate(next)}
+                      />
+                    </div>
+                  )}
+                </div>
               )}
+
+              <div className="space-y-1.5">
+                <Label htmlFor="tg-rule-time">Giờ gửi (giờ VN)</Label>
+                <TimeField
+                  id="tg-rule-time"
+                  ariaLabel="Giờ gửi"
+                  className="w-44"
+                  value={ruleScheduleTime}
+                  onValueChange={(next) =>
+                    setRuleScheduleTime(next || TELEGRAM_EVENT_META[ruleEventType]?.defaultScheduleTime || '08:00')
+                  }
+                />
+                {ruleEventType === 'housekeeping_tomorrow' && (
+                  <p className="text-xs text-muted-foreground">
+                    Giờ này cũng được dùng làm mốc hiện nhắc Lịch dọn ngày mai trên Dashboard.
+                  </p>
+                )}
+              </div>
             </div>
           )}
 
-          <fieldset className="space-y-2">
-            <legend className="text-sm font-medium">Phạm vi cơ sở</legend>
-            <p className="text-xs text-muted-foreground">Không chọn cơ sở nào = áp dụng cho tất cả cơ sở.</p>
-            <div className="grid gap-1.5 sm:grid-cols-2">
-              {facilities.map((f) => (
-                <label key={f.id} className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={ruleFacilityIds.includes(f.id)}
-                    onChange={() => toggleFacility(f.id)}
-                  />
-                  {f.name}
-                </label>
-              ))}
+          {ruleEventType === 'custom_scheduled' ? (
+            <div className="space-y-2">
+              <Label htmlFor="tg-rule-message">Nội dung thông báo</Label>
+              <div className="flex flex-wrap gap-1.5">
+                {TELEGRAM_EVENT_META.custom_scheduled.variables.map((v) => (
+                  <button
+                    key={v.key}
+                    type="button"
+                    onClick={() => setRuleMessageTemplate((prev) => `${prev}${prev && !prev.endsWith(' ') ? ' ' : ''}{{${v.key}}}`)}
+                    className="rounded-md border border-border bg-muted/40 px-2 py-0.5 text-xs hover:bg-muted"
+                    title={v.label}
+                  >
+                    + {`{{${v.key}}}`}
+                  </button>
+                ))}
+              </div>
+              <Textarea
+                id="tg-rule-message"
+                rows={5}
+                value={ruleMessageTemplate}
+                onChange={(e) => setRuleMessageTemplate(e.target.value)}
+                placeholder="Ví dụ: 📢 Nhắc lịch họp giao ban lúc {{gio}} ngày {{ngay}}"
+              />
+              <p className="text-xs text-muted-foreground">
+                Hỗ trợ thẻ Telegram HTML cơ bản: &lt;b&gt;đậm&lt;/b&gt;, &lt;i&gt;nghiêng&lt;/i&gt;.
+              </p>
             </div>
-          </fieldset>
+          ) : (
+            <fieldset className="space-y-2">
+              <legend className="text-sm font-medium">Phạm vi cơ sở</legend>
+              <p className="text-xs text-muted-foreground">Không chọn cơ sở nào = áp dụng cho tất cả cơ sở.</p>
+              <div className="grid gap-1.5 sm:grid-cols-2">
+                {facilities.map((f) => (
+                  <label key={f.id} className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={ruleFacilityIds.includes(f.id)}
+                      onChange={() => toggleFacility(f.id)}
+                    />
+                    {f.name}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
 
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={() => setRuleModalOpen(false)}>

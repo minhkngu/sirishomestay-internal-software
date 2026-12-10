@@ -153,12 +153,13 @@ export function TenantTable({
         <table data-cards className="w-full text-[13px]">
           <thead className="border-b border-border/70 text-left">
             <tr>
-              <th className="w-10 p-3">
+              <th className="w-10 p-3 text-center align-middle">
                 {pageIds.length > 0 && (
                   <input
                     ref={headerCheckboxRef}
                     type="checkbox"
                     aria-label="Chọn tất cả khách"
+                    className="mx-auto block size-4 cursor-pointer accent-primary"
                     checked={allSelected}
                     onChange={toggleAll}
                   />
@@ -185,11 +186,12 @@ export function TenantTable({
               const isChecked = selectedIds.includes(t.id)
               return (
                 <tr key={t.id} className={cn('transition-colors hover:bg-muted/30', isChecked && 'bg-primary/5')}>
-                  <td className="p-3">
+                  <td className="w-10 p-3 text-center align-middle">
                     {mayDelete(t) && (
                       <input
                         type="checkbox"
                         aria-label={`Chọn khách ${name}`}
+                        className="mx-auto block size-4 cursor-pointer accent-primary"
                         checked={isChecked}
                         onChange={() => toggle(t.id)}
                       />

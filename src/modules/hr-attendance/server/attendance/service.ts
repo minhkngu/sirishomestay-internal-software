@@ -1,7 +1,7 @@
 import { and, asc, eq, gt, gte, inArray, isNull, lt, ne, or } from 'drizzle-orm'
 import { hrAdjustments, hrAttendance, hrEmployees, hrEmploymentTerms, hrHolidays, hrShifts } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, assertCanView, canView, ForbiddenError, NotFoundError, type AccessContext } from '@/domain/access'
+import { assertCan, assertCanView, assertGlobalSettings, canView, ForbiddenError, NotFoundError, type AccessContext } from '@/domain/access'
 import { addDays, addMonths, VN_TIME_ZONE } from '@/domain/dates'
 import { ValidationError } from '@/domain/errors'
 import { parseInput } from '@/lib/zod-errors'
@@ -237,7 +237,7 @@ export async function listHolidays(db: DB, ctx: AccessContext): Promise<Holiday[
   return db.select().from(hrHolidays).orderBy(asc(hrHolidays.day))
 }
 export async function saveHoliday(db: DB, ctx: AccessContext, input: unknown): Promise<Holiday> {
-  assertCan(ctx, 'settings')
+  assertGlobalSettings(ctx)
   const { previousDay, ...data } = parseInput(holidaySchema, input)
   return db.transaction(async (tx) => {
     await lockPayroll(tx)
@@ -657,7 +657,7 @@ export async function generateHousekeepingShifts(db: DB, ctx: AccessContext, inp
 }
 
 export async function deleteHoliday(db: DB, ctx: AccessContext, day: string): Promise<void> {
-  assertCan(ctx, 'settings')
+  assertGlobalSettings(ctx)
   await db.transaction(async (tx) => {
     await lockPayroll(tx)
     const [before] = await tx.select().from(hrHolidays).where(eq(hrHolidays.day, day))

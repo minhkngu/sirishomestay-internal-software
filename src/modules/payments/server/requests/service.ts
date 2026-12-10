@@ -227,8 +227,12 @@ export async function deleteRequest(
             ? 'Phiếu đã duyệt, chỉ quản trị viên xoá được'
             : 'Chỉ người gửi xoá được phiếu',
       )
-    if (row.status === 'paid')
+    if (row.status === 'paid') {
       await undoPaidRequest(tx, ctx, { id: row.id, code: row.code, lines: row.data.lines }, refund)
+    }
+    if (row.status !== 'paid' || refund) {
+      await tx.delete(paymentRequestSources).where(eq(paymentRequestSources.requestId, row.id))
+    }
     await tx.delete(paymentRequests).where(eq(paymentRequests.id, row.id))
     await recordAudit(tx, ctx, {
       action: 'delete',

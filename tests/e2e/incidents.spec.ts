@@ -25,6 +25,7 @@ test('xem ảnh thu nhỏ, phóng to và xoá ảnh sự cố', async ({ page })
   })
   await page
     .locator('input[type=file]')
+    .first()
     .setInputFiles({ name, mimeType: 'image/png', buffer: Buffer.from(png, 'base64') })
   const thumbnail = page.getByRole('img', { name, exact: true })
   await expect(thumbnail).toHaveJSProperty('naturalWidth', 300)

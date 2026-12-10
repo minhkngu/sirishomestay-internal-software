@@ -24,7 +24,9 @@ describe('hồ sơ nhân sự', () => {
   it('giới hạn quyền và che số tài khoản trong danh sách và nhật ký', async () => {
     const saved = await saveEmployee(db, context(['hr']), input)
     const viewer = context(['hr_view'])
-    expect((await getEmployee(db, viewer, saved.id)).bankAccount).toBe('001234')
+    expect((await getEmployee(db, viewer, saved.id)).bankAccount).toContain('1234')
+    expect((await getEmployee(db, viewer, saved.id)).bankAccount).not.toBe('001234')
+    expect((await getEmployee(db, context(['hr']), saved.id)).bankAccount).toBe('001234')
     const listed = await listEmployees(db, viewer)
     expect(listed[0].bankAccountMasked).toContain('1234')
     expect(JSON.stringify(listed)).not.toContain('001234')

@@ -219,7 +219,6 @@ export async function notifyRequest(db: DB, id: string, actor: AccessContext): P
       await tellReturned(db, row, actor)
       break
     case 'paid':
-      await closeMessages(row, `💸 Đã chi bởi ${by}`)
       await forget()
       await deliver(db, row, 'paid', `Chi bởi: ${actor.fullName}`)
       break
