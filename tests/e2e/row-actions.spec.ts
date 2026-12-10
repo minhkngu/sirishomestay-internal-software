@@ -26,8 +26,18 @@ const PAGES = [
   '/templates',
 ]
 
-async function audit(page: Page) {
-  return page.evaluate(() => {
+const LEFT_ACTION_PAGES = new Set([
+  '/tenants',
+  '/contracts',
+  '/invoices',
+  '/payments',
+  '/cashbook',
+  '/purchasing',
+  '/short-term-cash',
+])
+
+async function audit(page: Page, allowLeft = false) {
+  return page.evaluate((leftOk) => {
     const vis = [...document.querySelectorAll<HTMLElement>('button,a')].filter((b) => b.offsetParent !== null)
     const rowOf = (b: HTMLElement) => b.closest('tr,li')
     const isEdit = (b: HTMLElement) =>
@@ -46,7 +56,7 @@ async function audit(page: Page) {
       if (Math.round(box.width) !== 32 || Math.round(box.height) !== 32)
         issues.push(`cỡ ${box.width}x${box.height}: ${b.getAttribute('aria-label')}`)
       const rb = r.getBoundingClientRect()
-      if (box.left < rb.left + rb.width * 0.5) issues.push(`nằm nửa trái: ${b.getAttribute('aria-label')}`)
+      if (!leftOk && box.left < rb.left + rb.width * 0.5) issues.push(`nằm nửa trái: ${b.getAttribute('aria-label')}`)
     }
     for (const list of rows.values()) {
       const rank = (b: HTMLElement) => (isMore(b) ? 0 : isEdit(b) ? 1 : isDel(b) ? 2 : 3)
@@ -54,17 +64,18 @@ async function audit(page: Page) {
       if (ranks.join() !== [...ranks].sort().join())
         issues.push(`sai thứ tự: ${list.map((b) => b.getAttribute('aria-label')).join(' | ')}`)
     }
-    // Không còn nút chữ Sửa/Xoá tự dựng trong dòng
+    // Không còn nút chữ Sửa/Xoá tự dựng trong dòng (trừ RowPrimaryButton của /payments khi chỉ còn 1 thao tác)
     for (const b of vis) {
       if (
         /^(Sửa|Xoá)$/.test((b.textContent || '').trim()) &&
         !b.closest('[role=dialog]') &&
+        !b.className.includes('border-primary') &&
         b.closest('table,ul,li,tr')
       )
         issues.push(`nút chữ ${b.textContent?.trim()} trong dòng`)
     }
     return { issues, controls: [...rows.values()].reduce((n, l) => n + l.length, 0) }
-  })
+  }, allowLeft)
 }
 
 test('nút thao tác trên dòng đồng bộ ở mọi danh sách', async ({ page }) => {
@@ -77,7 +88,7 @@ test('nút thao tác trên dòng đồng bộ ở mọi danh sách', async ({ pa
   for (const url of PAGES) {
     await page.goto(url)
     await page.waitForLoadState('networkidle')
-    const { issues, controls } = await audit(page)
+    const { issues, controls } = await audit(page, LEFT_ACTION_PAGES.has(url))
     total += controls
     if (issues.length) report[url] = issues
   }

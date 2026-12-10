@@ -1,6 +1,6 @@
 'use client'
 
-import { RowActions, RowMoreMenu, RowPrimaryButton, type RowMenuItem } from '@/components/row-actions'
+import { RowActions, RowDeleteButton, RowMoreMenu, RowPrimaryButton, type RowMenuItem } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
 import { formatTimeVN } from '@/domain/dates'
 import { approvePaymentRequestAction, resendPaymentRequestAction } from '../actions'
@@ -59,15 +59,11 @@ export function RequestRowActions({
           Từ chối
         </Button>
       )}
-      {items.length === 1 && (
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          disabled={items[0].disabled}
-          className={items[0].key === 'delete' ? 'text-destructive hover:text-destructive' : undefined}
-          onClick={items[0].onSelect}
-        >
+      {items.length === 1 && items[0].key === 'delete' && (
+        <RowDeleteButton label={`Xoá ${code}`} disabled={items[0].disabled} onClick={items[0].onSelect} />
+      )}
+      {items.length === 1 && items[0].key !== 'delete' && (
+        <Button type="button" size="sm" variant="outline" disabled={items[0].disabled} onClick={items[0].onSelect}>
           {items[0].label}
         </Button>
       )}

@@ -10,7 +10,7 @@ import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useTableFilter } from '@/components/list/table-filter'
 import { Pager } from '@/components/list/pager'
 import { usePager } from '@/components/list/use-list-params'
-import { RowDeleteButton, RowEditButton } from '@/components/row-actions'
+import { RowActions, RowDeleteButton, RowEditButton } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -420,7 +420,7 @@ export function AssetTable({
                   </td>
                   <td className="col-span-3 col-start-1 flex items-center justify-end gap-0.5 whitespace-nowrap lg:col-auto lg:table-cell lg:px-2 lg:py-3 lg:text-right">
                     {row.asset ? (
-                      <>
+                      <RowActions>
                         <Button
                           type="button"
                           size="icon-xs"
@@ -435,10 +435,10 @@ export function AssetTable({
                         {deletableIds.includes(row.asset.id) && (
                           <RowDeleteButton label={`Xoá ${row.code}`} onClick={() => setDeleting(row.asset!)} />
                         )}
-                      </>
+                      </RowActions>
                     ) : (
                       row.stock && (
-                        <>
+                        <RowActions>
                           <Button
                             type="button"
                             size="icon-xs"
@@ -453,7 +453,7 @@ export function AssetTable({
                           {deletableStockIds.includes(row.stock.itemId) && (
                             <RowDeleteButton label={`Xoá ${row.name}`} onClick={() => setDeletingStock(row.stock!)} />
                           )}
-                        </>
+                        </RowActions>
                       )
                     )}
                   </td>
