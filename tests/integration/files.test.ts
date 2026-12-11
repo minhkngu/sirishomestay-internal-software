@@ -236,6 +236,27 @@ describe('files', () => {
     await deleteFile(db, b, storage, fileId)
   })
 
+  it('ảnh đính kèm xem tại chỗ, ảnh xuất ra thì tải về', async () => {
+    const { fileId } = await requestUpload(db, staffA, storage, { ...doc, ownerId: tenantA, contentType: 'image/png' })
+    await confirmUpload(db, staffA, fileId)
+    expect(await getDownloadUrl(db, staffA, storage, fileId, false)).not.toContain('download=')
+    const exportId = crypto.randomUUID()
+    await db.insert(files).values({
+      id: exportId,
+      ownerType: 'export',
+      ownerId: tenantA,
+      facilityId: fa,
+      storageKey: `export/${exportId}.png`,
+      contentType: 'image/png',
+      name: 'hoa-don.png',
+      meta: { docType: 'invoice_monthly' },
+      confirmedAt: new Date(),
+    })
+    const admin = { ...staffA, isAdmin: true }
+    expect(await getDownloadUrl(db, admin, storage, exportId, false)).toContain('download=hoa-don.png')
+    expect(await getDownloadUrl(db, admin, storage, exportId, false, true)).not.toContain('download=')
+  })
+
   it('chủ sở hữu không tồn tại → NotFoundError', async () => {
     await expect(
       requestUpload(db, staffA, storage, { ...doc, ownerId: crypto.randomUUID(), contentType: 'image/webp' }),

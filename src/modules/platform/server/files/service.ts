@@ -358,12 +358,10 @@ export async function getDownloadInfo(
 ): Promise<{ url: string; fileName: string; contentType: string }> {
   const { row: f } = await loadFile(db, ctx, fileId, true)
   if (!f.confirmedAt) throw new NotFoundError()
+  const isImage = f.contentType === 'image/png' || f.contentType === 'image/jpeg' || f.contentType === 'image/webp'
+  // Tệp xuất ra (ảnh hoá đơn…) phải tải về máy; chỉ xem tại chỗ khi nơi gọi yêu cầu.
   const canServeInline =
-    thumb ||
-    f.contentType === 'image/png' ||
-    f.contentType === 'image/jpeg' ||
-    f.contentType === 'image/webp' ||
-    (inline && f.contentType === 'application/pdf')
+    thumb || (inline && (isImage || f.contentType === 'application/pdf')) || (isImage && f.ownerType !== 'export')
   const url = await storage.createDownloadUrl(
     thumb && f.thumbKey ? f.thumbKey : f.storageKey,
     300,
