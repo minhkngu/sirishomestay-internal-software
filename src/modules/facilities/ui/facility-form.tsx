@@ -213,8 +213,15 @@ export function FacilityCommonLocations({ id, initial }: { id: string; initial: 
   )
 }
 
-/** Vị trí chấm công của cơ sở: toạ độ và bán kính. Bỏ trống toạ độ thì cơ sở không dùng để chấm công. */
-export function FacilityCheckinPlace({
+export type FacilityCheckinRow = {
+  id: string
+  name: string
+  latitude?: string | null
+  longitude?: string | null
+  checkinRadiusM?: number | null
+}
+
+function useFacilityCheckinEditor({
   id,
   latitude,
   longitude,
@@ -253,6 +260,7 @@ export function FacilityCheckinPlace({
       { enableHighAccuracy: true, timeout: 15000 },
     )
   }
+
   const save = () =>
     start(async () => {
       setErrors({})
@@ -269,13 +277,31 @@ export function FacilityCheckinPlace({
       toast.success('Đã lưu vị trí chấm công')
       router.refresh()
     })
+
+  return { lat, setLat, lng, setLng, radius, setRadius, errors, locating, pending, locate, save }
+}
+
+/** Vị trí chấm công của cơ sở: toạ độ và bán kính. Bỏ trống toạ độ thì cơ sở không dùng để chấm công. */
+export function FacilityCheckinPlace({
+  id,
+  latitude,
+  longitude,
+  radiusM,
+}: {
+  id: string
+  latitude: string | null
+  longitude: string | null
+  radiusM: number | null
+}) {
+  const { lat, setLat, lng, setLng, radius, setRadius, errors, locating, pending, locate, save } =
+    useFacilityCheckinEditor({ id, latitude, longitude, radiusM })
   const field = (key: string, label: string, value: string, set: (v: string) => void, hint?: string) => (
     <div className="space-y-1.5">
-      <Label htmlFor={`geo-${key}`} className="text-[13px] font-medium">
+      <Label htmlFor={`geo-${id}-${key}`} className="text-[13px] font-medium">
         {label}
       </Label>
       <Input
-        id={`geo-${key}`}
+        id={`geo-${id}-${key}`}
         inputMode="decimal"
         value={value}
         onChange={(e) => set(e.target.value)}
@@ -307,5 +333,120 @@ export function FacilityCheckinPlace({
         </Button>
       </div>
     </section>
+  )
+}
+
+function FacilityCheckinRowItem({ f, canEdit }: { f: FacilityCheckinRow; canEdit: boolean }) {
+  const { lat, setLat, lng, setLng, radius, setRadius, errors, locating, pending, locate, save } =
+    useFacilityCheckinEditor({
+      id: f.id,
+      latitude: f.latitude ?? null,
+      longitude: f.longitude ?? null,
+      radiusM: f.checkinRadiusM ?? null,
+    })
+  const hasPlace = Boolean(f.latitude && f.longitude)
+
+  return (
+    <div className="space-y-2.5 p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span className="text-sm font-medium text-foreground">{f.name}</span>
+          <span
+            className={
+              hasPlace
+                ? 'rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700'
+                : 'rounded-full border border-border/80 bg-muted/60 px-2 py-0.5 text-[11px] font-medium text-muted-foreground'
+            }
+          >
+            {hasPlace ? 'Đã đặt vị trí' : 'Chưa đặt vị trí'}
+          </span>
+        </div>
+        {canEdit && (
+          <div className="flex items-center gap-1.5">
+            <Button type="button" size="sm" variant="outline" disabled={locating || pending} onClick={locate}>
+              Lấy vị trí hiện tại
+            </Button>
+            <Button type="button" size="sm" disabled={pending} onClick={save}>
+              Lưu vị trí
+            </Button>
+          </div>
+        )}
+      </div>
+      <div className="grid gap-2.5 sm:grid-cols-3">
+        <div className="space-y-1">
+          <Label htmlFor={`set-lat-${f.id}`} className="text-xs text-muted-foreground">
+            Vĩ độ
+          </Label>
+          <Input
+            id={`set-lat-${f.id}`}
+            inputMode="decimal"
+            disabled={!canEdit}
+            value={lat}
+            onChange={(e) => setLat(e.target.value)}
+            placeholder="10.776889"
+          />
+          {errors.latitude && <p className="text-xs text-destructive">{errors.latitude}</p>}
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor={`set-lng-${f.id}`} className="text-xs text-muted-foreground">
+            Kinh độ
+          </Label>
+          <Input
+            id={`set-lng-${f.id}`}
+            inputMode="decimal"
+            disabled={!canEdit}
+            value={lng}
+            onChange={(e) => setLng(e.target.value)}
+            placeholder="106.700806"
+          />
+          {errors.longitude && <p className="text-xs text-destructive">{errors.longitude}</p>}
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor={`set-rad-${f.id}`} className="text-xs text-muted-foreground">
+            Bán kính (m)
+          </Label>
+          <Input
+            id={`set-rad-${f.id}`}
+            inputMode="numeric"
+            disabled={!canEdit}
+            value={radius}
+            onChange={(e) => setRadius(e.target.value)}
+            placeholder="Theo mặc định"
+          />
+          {errors.checkinRadiusM && <p className="text-xs text-destructive">{errors.checkinRadiusM}</p>}
+        </div>
+      </div>
+      {errors.form && <p className="text-xs text-destructive">{errors.form}</p>}
+    </div>
+  )
+}
+
+/** Danh sách vị trí chấm công của các cơ sở, dùng trong Cài đặt → Nhân sự. */
+export function FacilityCheckinLocations({
+  facilities,
+  canEdit,
+}: {
+  facilities: FacilityCheckinRow[]
+  canEdit: boolean
+}) {
+  return (
+    <div className="space-y-2.5">
+      <div>
+        <h3 className="text-sm font-medium text-foreground">Vị trí chấm công từng cơ sở</h3>
+        <p className="text-xs text-muted-foreground">
+          Đứng tại cơ sở rồi bấm Lấy vị trí hiện tại hoặc nhập toạ độ; bỏ trống toạ độ nếu cơ sở không chấm công theo vị
+          trí.
+        </p>
+      </div>
+      {facilities.length === 0 ? (
+        <p className="text-xs text-muted-foreground">Chưa có cơ sở nào.</p>
+      ) : (
+        <div className="divide-y divide-border/60 rounded-xl border border-border/70 bg-background/40">
+          {facilities.map((f) => (
+            <FacilityCheckinRowItem key={f.id} f={f} canEdit={canEdit} />
+          ))}
+        </div>
+      )}
+    </div>
   )
 }

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useState, useTransition, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -20,7 +20,15 @@ const FIELDS: { key: keyof CheckinSettings; label: string; hint: string }[] = [
 ]
 
 /** Cài đặt → Nhân sự: khung giờ và bán kính chấm công theo vị trí. */
-export function CheckinSettingsForm({ settings, canEdit }: { settings: CheckinSettings; canEdit: boolean }) {
+export function CheckinSettingsForm({
+  settings,
+  canEdit,
+  children,
+}: {
+  settings: CheckinSettings
+  canEdit: boolean
+  children?: ReactNode
+}) {
   const router = useRouter()
   const [values, setValues] = useState<Record<keyof CheckinSettings, string>>({
     earlyMinutes: String(settings.earlyMinutes),
@@ -78,6 +86,7 @@ export function CheckinSettingsForm({ settings, canEdit }: { settings: CheckinSe
           </Button>
         </div>
       )}
+      {children && <div className="mt-4 border-t border-border/60 pt-4">{children}</div>}
     </section>
   )
 }

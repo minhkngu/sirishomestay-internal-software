@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { cn } from '@/lib/utils'
 import { CategorySettings, type AssetCategoryRow } from '@/modules/assets/ui'
-import { AmenitySettings, FeeSettings, type AmenityRow } from '@/modules/facilities/ui'
+import { AmenitySettings, FacilityCheckinLocations, FeeSettings, type AmenityRow } from '@/modules/facilities/ui'
 import { MeterTypeSettings, type MeterTypeRow } from '@/modules/meters/ui'
 import type { CashCategoryRow } from '@/modules/short-term'
 import { CashCategorySettings } from '@/modules/short-term/ui'
@@ -25,7 +25,13 @@ import { ApprovalSettingsForm } from '@/modules/payments/ui'
 import { HrSettings } from './hr-settings'
 import { ShiftTemplateSettings, type ShiftTemplateSetting } from '@/modules/hr-schedule/ui'
 
-type Fac = { id: string; name: string }
+type Fac = {
+  id: string
+  name: string
+  latitude?: string | null
+  longitude?: string | null
+  checkinRadiusM?: number | null
+}
 type Unit = { id: string; name: string }
 type FeeT = {
   id: string
@@ -350,7 +356,9 @@ export function SettingsTabs({
         <TabsContent value="hr">
           <div className="space-y-4">
             <ShiftTemplateSettings templates={shiftTemplates} canEdit={canEditHrSettings} />
-            <CheckinSettingsForm settings={checkinSettings} canEdit={canEditHrSettings} />
+            <CheckinSettingsForm settings={checkinSettings} canEdit={canEditHrSettings}>
+              <FacilityCheckinLocations facilities={facilities} canEdit={canEditHrSettings} />
+            </CheckinSettingsForm>
             <HrSettings holidays={holidays} rules={violationRules} canEdit={canEditHrSettings} />
           </div>
         </TabsContent>

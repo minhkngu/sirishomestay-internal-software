@@ -4,6 +4,8 @@ export {
   FacilityBankAccount,
   FacilityCommonLocations,
   FacilityCheckinPlace,
+  FacilityCheckinLocations,
+  type FacilityCheckinRow,
 } from './ui/facility-form'
 export { FacilityList } from './ui/facility-list'
 export { FacilityLifecycle } from './ui/facility-lifecycle'
