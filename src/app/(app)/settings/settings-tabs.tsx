@@ -256,9 +256,9 @@ export function SettingsTabs({
     'bank',
     'hr',
     'telegram',
-    'approval',
   ])
-  const tabParam = searchParams.get('tab')
+  const rawTab = searchParams.get('tab')
+  const tabParam = rawTab === 'approval' ? 'telegram' : rawTab
   const [activeTab, setActiveTab] = useState(tabParam && validTabs.has(tabParam) ? tabParam : 'general')
 
   const handleTabChange = (nextTab: string) => {
@@ -306,27 +306,46 @@ export function SettingsTabs({
             Nhân sự
           </TabsTrigger>
           <TabsTrigger value="telegram" className={tab}>
-            Thông báo Telegram
-          </TabsTrigger>
-          <TabsTrigger value="approval" className={tab}>
-            Duyệt chi
+            Telegram &amp; Duyệt chi
           </TabsTrigger>
         </TabsList>
       </div>
       <div className="min-w-0 flex-1">
         <TabsContent value="telegram">
-          <div className="space-y-6">
-            <TelegramShareSettingsCard initial={telegramShareSettings} groups={telegramGroups} />
-            <TelegramNotificationsSettings
-              groups={telegramGroups}
-              rules={telegramRules}
-              facilities={facilities}
-              botUsername={telegramBotUsername}
-            />
-          </div>
-        </TabsContent>
-        <TabsContent value="approval">
-          <ApprovalSettingsForm data={approval} />
+          <Tabs defaultValue={rawTab === 'approval' ? 'approval' : 'groups'} className="max-w-4xl space-y-4">
+            <div className="overflow-x-auto">
+              <TabsList className="w-full sm:w-fit">
+                <TabsTrigger value="groups">Nhóm &amp; nút gửi</TabsTrigger>
+                <TabsTrigger value="rules">Thông báo &amp; lịch gửi</TabsTrigger>
+                <TabsTrigger value="share">Chia sẻ nhanh</TabsTrigger>
+                <TabsTrigger value="approval">Duyệt chi</TabsTrigger>
+              </TabsList>
+            </div>
+            <TabsContent value="groups">
+              <TelegramNotificationsSettings
+                section="groups"
+                groups={telegramGroups}
+                rules={telegramRules}
+                facilities={facilities}
+                botUsername={telegramBotUsername}
+              />
+            </TabsContent>
+            <TabsContent value="rules">
+              <TelegramNotificationsSettings
+                section="rules"
+                groups={telegramGroups}
+                rules={telegramRules}
+                facilities={facilities}
+                botUsername={telegramBotUsername}
+              />
+            </TabsContent>
+            <TabsContent value="share">
+              <TelegramShareSettingsCard initial={telegramShareSettings} groups={telegramGroups} />
+            </TabsContent>
+            <TabsContent value="approval">
+              <ApprovalSettingsForm data={approval} />
+            </TabsContent>
+          </Tabs>
         </TabsContent>
         <TabsContent value="hr">
           <div className="space-y-4">

@@ -156,7 +156,7 @@ export function ApprovalSettingsForm({ data }: { data: ApprovalSettingsPage }) {
   }
 
   return (
-    <div className="max-w-3xl space-y-4">
+    <div className="max-w-4xl space-y-4">
       <Section title="Người duyệt và người chi">
         <Table>
           <TableHeader>
@@ -244,7 +244,7 @@ export function ApprovalSettingsForm({ data }: { data: ApprovalSettingsPage }) {
             <p className="text-xs text-muted-foreground">
               {groupValue === 'rule'
                 ? 'Quy tắc có mẫu riêng thì nhóm nhận theo mẫu đó, trừ khi bạn sửa mẫu ở dưới.'
-                : 'Thêm nhóm, topic ở mục Thông báo Telegram.'}
+                : 'Thêm nhóm, topic ở tab Nhóm & nút gửi.'}
             </p>
           </div>
 
@@ -351,10 +351,14 @@ export function ApprovalSettingsForm({ data }: { data: ApprovalSettingsPage }) {
         </div>
       </Section>
 
-      <Msg error={error} ok={ok} />
-      <Button disabled={pending} onClick={save}>
-        Lưu
-      </Button>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <Msg error={error} ok={ok} />
+        </div>
+        <Button disabled={pending} onClick={save}>
+          Lưu cấu hình duyệt chi
+        </Button>
+      </div>
     </div>
   )
 }

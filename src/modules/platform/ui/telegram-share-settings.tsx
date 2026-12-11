@@ -60,7 +60,7 @@ export function TelegramShareSettingsCard({
   }
 
   return (
-    <section className="space-y-4 rounded-2xl border border-border/70 bg-card p-5">
+    <section className="space-y-3 rounded-2xl border border-border/80 bg-card p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-base font-semibold text-foreground">Chia sẻ nhanh từng dòng qua Telegram</h2>
