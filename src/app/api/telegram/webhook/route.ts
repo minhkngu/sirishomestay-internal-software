@@ -32,6 +32,7 @@ import {
   listLeases,
   listRoomsWithStatus,
 } from '@/modules/leasing'
+import { CORRECTION_CALLBACK_PREFIX, handleCorrectionCallback, handleCorrectionReply } from '@/modules/hr-attendance'
 import { handlePaymentCallback, handlePaymentReply, PAYMENT_CALLBACK_PREFIX } from '@/modules/payments'
 import {
   findUserByTelegramId,
@@ -133,7 +134,7 @@ async function callTelegram(botToken: string, method: string, payload: Record<st
 async function sendReasonPrompt(
   botToken: string,
   cb: NonNullable<TelegramUpdate['callback_query']>,
-  code: string,
+  subject: string,
 ): Promise<number | null> {
   const message = cb.message
   if (!message?.chat?.id || !cb.from?.id) return null
@@ -145,7 +146,7 @@ async function sendReasonPrompt(
       ...(message.is_topic_message && message.message_thread_id
         ? { message_thread_id: message.message_thread_id }
         : {}),
-      text: `<a href="tg://user?id=${cb.from.id}">Bạn</a> đang từ chối phiếu ${code}. Trả lời tin này bằng lý do.`,
+      text: `<a href="tg://user?id=${cb.from.id}">Bạn</a> đang từ chối ${subject}. Trả lời tin này bằng lý do.`,
       parse_mode: 'HTML',
       reply_markup: { force_reply: true, selective: true, input_field_placeholder: 'Lý do từ chối' },
     }),
@@ -414,7 +415,19 @@ async function handleCallbackQuery(
 
   if (data.startsWith(PAYMENT_CALLBACK_PREFIX)) {
     const result = await handlePaymentCallback(db, ctx, data, String(chatId), (code) =>
-      sendReasonPrompt(botToken, cb, code),
+      sendReasonPrompt(botToken, cb, `phiếu ${code}`),
+    )
+    await callTelegram(botToken, 'answerCallbackQuery', {
+      callback_query_id: cb.id,
+      text: result.text,
+      show_alert: result.alert,
+    })
+    return
+  }
+
+  if (data.startsWith(CORRECTION_CALLBACK_PREFIX)) {
+    const result = await handleCorrectionCallback(db, ctx, data, String(chatId), (subject) =>
+      sendReasonPrompt(botToken, cb, subject),
     )
     await callTelegram(botToken, 'answerCallbackQuery', {
       callback_query_id: cb.id,
@@ -747,7 +760,10 @@ export async function POST(req: Request) {
     if (repliedTo && text && update.message.from?.id) {
       const profile = await findUserByTelegramId(db, String(update.message.from.id))
       const ctx = profile && profile.isActive ? await loadAccessContext(db, profile.id) : null
-      const answer = ctx ? await handlePaymentReply(db, ctx, String(chat.id), repliedTo, text) : null
+      const answer = ctx
+        ? ((await handlePaymentReply(db, ctx, String(chat.id), repliedTo, text)) ??
+          (await handleCorrectionReply(db, ctx, String(chat.id), repliedTo, text)))
+        : null
       if (answer) {
         await callTelegram(botToken, 'sendMessage', {
           chat_id: chat.id,

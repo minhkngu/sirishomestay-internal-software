@@ -16,6 +16,7 @@ export const OWNER_TYPES = [
   'signed_addendum',
   'advance_receipt',
   'payment_request',
+  'attendance_request',
   'template',
   'export',
 ] as const
@@ -43,6 +44,8 @@ export function fileAccessPermission(ownerType: OwnerType, meta?: { docType?: st
       return 'hr_payroll'
     case 'payment_request':
       return 'payments'
+    case 'attendance_request':
+      return 'hr_attendance'
     case 'export':
       return meta?.docType?.startsWith('invoice') || meta?.docType === 'receipt' ? 'invoices' : 'contracts'
   }
@@ -103,7 +106,7 @@ const DOCX = ['application/vnd.openxmlformats-officedocument.wordprocessingml.do
 const PDF = ['application/pdf']
 
 /** Loại tệp không thuộc cơ sở nào: chỉ kiểm nhóm quyền. */
-export const FACILITYLESS_OWNERS: OwnerType[] = ['template', 'advance_receipt', 'payment_request']
+export const FACILITYLESS_OWNERS: OwnerType[] = ['template', 'advance_receipt', 'payment_request', 'attendance_request']
 
 export const IMAGE_OWNERS: OwnerType[] = [
   'tenant_document',
@@ -113,6 +116,7 @@ export const IMAGE_OWNERS: OwnerType[] = [
   'incident_photo',
   'maintenance_log_photo',
   'advance_receipt',
+  'attendance_request',
 ]
 
 export const ALLOWED_TYPES: Record<OwnerType, { types: string[]; message: string; maxBytes: number }> = {
@@ -126,6 +130,7 @@ export const ALLOWED_TYPES: Record<OwnerType, { types: string[]; message: string
   signed_addendum: { types: [...PDF, ...IMAGE], message: 'Chỉ nhận PDF hoặc ảnh', maxBytes: MAX_DOCUMENT_BYTES },
   advance_receipt: { types: IMAGE, message: 'Chỉ nhận ảnh (WebP, JPEG hoặc PNG)', maxBytes: MAX_IMAGE_BYTES },
   payment_request: { types: [...PDF, ...IMAGE], message: 'Chỉ nhận PDF hoặc ảnh', maxBytes: MAX_DOCUMENT_BYTES },
+  attendance_request: { types: IMAGE, message: 'Chỉ nhận ảnh (WebP, JPEG hoặc PNG)', maxBytes: MAX_IMAGE_BYTES },
   template: { types: DOCX, message: 'Chỉ nhận file Word (.docx)', maxBytes: MAX_DOCUMENT_BYTES },
   export: { types: [...DOCX, ...PDF, 'image/png'], message: 'Định dạng xuất không hợp lệ', maxBytes: MAX_EXPORT_BYTES },
 }

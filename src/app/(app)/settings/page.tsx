@@ -1,6 +1,6 @@
 import { db } from '@/db/client'
 import { can } from '@/domain/access'
-import { getCheckinSettings, listHolidays } from '@/modules/hr-attendance'
+import { getCheckinSettings, listCorrectionApprovers, listHolidays } from '@/modules/hr-attendance'
 import { listViolationRules } from '@/modules/hr-payroll'
 import { listShiftTemplatesForSettings } from '@/modules/hr-schedule'
 import {
@@ -75,10 +75,15 @@ async function Settings({ ctx }: { ctx: Awaited<ReturnType<typeof getAccessConte
     getApprovalSettingsPage(db, ctx),
     getCheckinSettings(db),
   ])
+  const correctionApprovers = (await listCorrectionApprovers(db)).map(({ telegramId, ...a }) => ({
+    ...a,
+    telegramLinked: !!telegramId,
+  }))
   return (
     <div className="space-y-4">
       <h1 className="text-xl font-semibold">Cài đặt</h1>
       <SettingsTabs
+        correctionApprovers={correctionApprovers}
         meterTypes={meterTypes.map((t) => ({ id: t.id, name: t.name, unit: t.unit, isSystem: t.isSystem }))}
         amenities={amenities.map((a) => ({ id: a.id, name: a.name, isActive: a.isActive }))}
         assetCategories={assetCategories.map((c) => ({

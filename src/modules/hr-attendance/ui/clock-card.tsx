@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { formatTimeVN, todayVN, VN_TIME_ZONE } from '@/domain/dates'
 import { clockInAction, clockOutAction } from '../server/checkin/actions'
 import type { ClockView } from '../domain/checkin'
+import { ShiftChoices } from './shift-choices'
 
 type Point = { lat: number; lng: number; accuracy: number }
 
@@ -52,21 +53,26 @@ const hourMinute = (at: string) =>
 const timeOf = (at: string, ref: string) =>
   todayVN(new Date(at)) === todayVN(new Date(ref)) ? hourMinute(at) : formatTimeVN(at)
 const range = (shift: { startsAt: string; endsAt: string }) =>
-  `${hourMinute(shift.startsAt)} – ${timeOf(shift.endsAt, shift.startsAt)}`
+  `${hourMinute(shift.startsAt)} – ${hourMinute(shift.endsAt)}${
+    todayVN(new Date(shift.startsAt)) === todayVN(new Date(shift.endsAt)) ? '' : ' hôm sau'
+  }`
 
 /** Thẻ Vào ca, Ra ca ở đầu Lịch & chấm công của tôi. */
 export function ClockCard({ clock }: { clock: ClockView }) {
   const router = useRouter()
   const [pending, start] = useTransition()
   const [error, setError] = useState<ClockError | null>(null)
-  const [templateId, setTemplateId] = useState<string | null>(null)
+  const [picked, setPicked] = useState<string | null>(null)
+  const options = clock.options ?? []
+  const openOptions = options.filter((o) => o.availability === 'open')
+  const current = openOptions.find((o) => o.id === picked) ?? openOptions.find((o) => o.id === clock.selected)
 
   const punch = (kind: 'in' | 'out') =>
     start(async () => {
       try {
         const point = await currentPoint()
         const result = await (kind === 'in'
-          ? clockInAction(templateId ? { ...point, templateId } : point)
+          ? clockInAction(!current ? point : { ...point, [current.assigned ? 'shiftId' : 'templateId']: current.id })
           : clockOutAction(point))
         if (!result.ok) return setError({ title: result.error })
         setError(null)
@@ -91,24 +97,53 @@ export function ClockCard({ clock }: { clock: ClockView }) {
     </div>
   )
   return (
-    <section aria-label="Chấm công" className="space-y-3 rounded-2xl border border-border/70 bg-card p-4">
-      {clock.kind === 'ready' && shift && (
+    <section aria-label="Chấm công" className="max-w-xl space-y-3 rounded-2xl border border-border/70 bg-card p-4">
+      {(clock.kind === 'ready' || clock.kind === 'no_shift') && (
         <>
           <div>
-            <h2 className="font-semibold">Ca {range(shift)}</h2>
+            <h2 className="font-semibold">{openOptions.length ? 'Chọn ca bạn đang làm' : 'Chưa có ca để chấm công'}</h2>
             <p className="text-sm text-muted-foreground">
-              Bấm Vào ca khi đã đến cơ sở. Giờ vào lấy theo thời điểm bấm.
+              {openOptions.length
+                ? 'Giờ vào lấy theo thời điểm bấm. Sau khi vào ca, chỉ quản trị viên mới sửa được ca.'
+                : 'Hiện chưa có ca nào trong khung giờ chấm công. Hãy báo quản trị viên xếp ca.'}
             </p>
           </div>
+          {!!options.length && (
+            <ShiftChoices
+              items={options.map((o) => ({
+                value: o.id,
+                name: o.name,
+                start: hourMinute(o.startsAt),
+                end: hourMinute(o.endsAt),
+                assigned: o.assigned,
+                blocked:
+                  o.availability === 'early'
+                    ? `Mở lúc ${timeOf(o.opensAt, o.startsAt)}`
+                    : o.availability === 'late'
+                      ? 'Hết giờ chấm'
+                      : undefined,
+              }))}
+              value={current?.id ?? null}
+              onChange={setPicked}
+              disabled={pending}
+            />
+          )}
+          {current && !current.assigned && options.some((o) => o.assigned) && (
+            <p className="text-sm text-muted-foreground">
+              Bạn đang chọn khác ca được phân. Nếu hai ca trùng giờ, ca được phân sẽ được thay bằng ca này.
+            </p>
+          )}
           {alert}
-          <Button
-            className="h-12 w-full text-base sm:w-auto sm:min-w-40 sm:px-8"
-            aria-busy={pending}
-            disabled={pending}
-            onClick={() => punch('in')}
-          >
-            Vào ca
-          </Button>
+          {!!options.length && (
+            <Button
+              className="h-12 w-full text-base"
+              aria-busy={pending}
+              disabled={pending || !current}
+              onClick={() => punch('in')}
+            >
+              Vào ca
+            </Button>
+          )}
         </>
       )}
       {clock.kind === 'working' && clock.since && (
@@ -138,57 +173,6 @@ export function ClockCard({ clock }: { clock: ClockView }) {
             Vào {timeOf(clock.start, shift.startsAt)}, ra {timeOf(clock.end, shift.startsAt)}.
           </p>
         </div>
-      )}
-      {clock.kind === 'no_shift' && (
-        <>
-          <div>
-            <h2 className="font-semibold">
-              {clock.options?.length ? 'Chọn ca bạn đang làm' : 'Chưa có ca để chấm công'}
-            </h2>
-            <p className="text-sm text-muted-foreground">
-              {clock.options?.length
-                ? 'Sau khi vào ca, chỉ quản trị viên mới sửa được ca.'
-                : 'Hiện chưa có ca nào trong khung giờ chấm công. Hãy báo quản trị viên xếp ca.'}
-            </p>
-          </div>
-          {!!clock.options?.length && (
-            <div role="group" aria-label="Chọn ca" className="grid grid-cols-2 gap-2">
-              {clock.options.map((option) => {
-                const selected = templateId === option.id
-                return (
-                  <button
-                    key={option.id}
-                    type="button"
-                    aria-pressed={selected}
-                    disabled={pending}
-                    onClick={() => setTemplateId(option.id)}
-                    className={`rounded-xl border px-3 py-2 text-left text-sm transition-colors ${
-                      selected
-                        ? 'border-primary bg-primary/10 text-foreground'
-                        : 'border-border bg-card text-muted-foreground hover:bg-muted/60'
-                    }`}
-                  >
-                    <span className="block font-medium text-foreground">{option.name}</span>
-                    <span className="block tabular-nums">
-                      {hourMinute(option.startsAt)} – {hourMinute(option.endsAt)}
-                    </span>
-                  </button>
-                )
-              })}
-            </div>
-          )}
-          {alert}
-          {!!clock.options?.length && (
-            <Button
-              className="h-12 w-full text-base sm:w-auto sm:min-w-40 sm:px-8"
-              aria-busy={pending}
-              disabled={pending || !templateId}
-              onClick={() => punch('in')}
-            >
-              Vào ca
-            </Button>
-          )}
-        </>
       )}
     </section>
   )

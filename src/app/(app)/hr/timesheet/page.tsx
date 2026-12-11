@@ -3,8 +3,13 @@ import { db } from '@/db/client'
 import { can, canView } from '@/domain/access'
 import { todayVN } from '@/domain/dates'
 import { listEmployeeOptions } from '@/modules/hr'
-import { listAttendanceMonth, listScheduleLeaves, listWorkWeekdays } from '@/modules/hr-attendance'
-import { TimesheetBoard } from '@/modules/hr-attendance/ui'
+import {
+  listAttendanceMonth,
+  listPendingCorrections,
+  listScheduleLeaves,
+  listWorkWeekdays,
+} from '@/modules/hr-attendance'
+import { CorrectionInbox, TimesheetBoard } from '@/modules/hr-attendance/ui'
 import { listAttendanceMonthShifts, listMonthShifts, listShiftTemplateOptions } from '@/modules/hr-schedule'
 import { getAccessContext } from '@/modules/platform'
 
@@ -24,20 +29,24 @@ export default async function TimesheetPage({ searchParams }: { searchParams: Pr
     listWorkWeekdays(db, ctx, month),
     canView(ctx, 'hr_schedule') ? listShiftTemplateOptions(db, ctx) : [],
   ])
+  const corrections = await listPendingCorrections(db, ctx)
   return (
-    <TimesheetBoard
-      key={month}
-      month={month}
-      today={today}
-      employees={employees}
-      shifts={shifts}
-      records={records}
-      leaves={leaves.map(({ employeeId, day }) => ({ employeeId, day }))}
-      workWeekdays={workWeekdays}
-      shiftTemplates={shiftTemplates}
-      canEditSchedule={can(ctx, 'hr_schedule')}
-      canEditAttendance={can(ctx, 'hr_attendance')}
-      canAddEmployees={can(ctx, 'hr')}
-    />
+    <div className="space-y-4">
+      <CorrectionInbox items={corrections} />
+      <TimesheetBoard
+        key={month}
+        month={month}
+        today={today}
+        employees={employees}
+        shifts={shifts}
+        records={records}
+        leaves={leaves.map(({ employeeId, day }) => ({ employeeId, day }))}
+        workWeekdays={workWeekdays}
+        shiftTemplates={shiftTemplates}
+        canEditSchedule={can(ctx, 'hr_schedule')}
+        canEditAttendance={can(ctx, 'hr_attendance')}
+        canAddEmployees={can(ctx, 'hr')}
+      />
+    </div>
   )
 }

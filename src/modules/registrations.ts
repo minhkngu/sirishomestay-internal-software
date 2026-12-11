@@ -13,6 +13,7 @@ import '@/modules/maintenance/server/jobs/service'
 import '@/modules/hr-payroll/server/adjustments/service'
 import '@/modules/hr-payroll/server/payroll/reminders'
 import '@/modules/hr-attendance/server/attendance/reminders'
+import '@/modules/hr-attendance/server/corrections/service'
 import '@/modules/purchasing/server/purchases/reminders'
 import '@/modules/payments/server/requests/service'
 

@@ -141,7 +141,11 @@ describe('chấm công theo vị trí', () => {
       .returning()
     await db.insert(hrShiftTemplates).values({ name: 'Ca tối', startTime: '18:00', endTime: '22:00' })
     const clock = await getMyClock(db, staff, at('05:10'))
-    expect(clock.choices.map((c) => c.name)).toEqual(['Ca sớm'])
+    expect(clock.choices.map((c) => [c.name, c.assigned, c.availability])).toEqual([
+      ['Ca được phân', true, 'early'],
+      ['Ca sớm', false, 'open'],
+      ['Ca tối', false, 'early'],
+    ])
     await clockIn(db, staff, { ...here, templateId: template.id }, at('05:10'))
     const [shift] = await db.select().from(hrShifts).where(eq(hrShifts.templateId, template.id))
     expect(shift).toMatchObject({ employeeId, note: SELF_PICKED_NOTE })
@@ -170,12 +174,32 @@ describe('chấm công theo vị trí', () => {
     expect(await db.select().from(hrAttendance)).toHaveLength(0)
   })
 
-  it('đã có ca thì bỏ qua mẫu ca gửi lên, không tạo thêm ca', async () => {
+  it('đã được phân ca: ca đó đứng đầu có nhãn đã phân, kèm các mẫu ca khác', async () => {
+    await db.insert(hrShiftTemplates).values({ name: 'Ca trưa', startTime: '09:00', endTime: '18:00' })
+    const clock = await getMyClock(db, staff, at('08:00'))
+    expect(clock.choices.map((c) => [c.name, c.assigned])).toEqual([
+      ['Ca được phân', true],
+      ['Ca trưa', false],
+    ])
+  })
+
+  it('chọn ca khác trùng giờ: ca được phân bị thay bằng ca tự chọn', async () => {
+    const [template] = await db
+      .insert(hrShiftTemplates)
+      .values({ name: 'Ca trưa', startTime: '09:00', endTime: '18:00' })
+      .returning()
+    await clockIn(db, staff, { ...here, templateId: template.id }, at('08:00'))
+    const shifts = await db.select().from(hrShifts)
+    expect(shifts.filter((s) => !s.deletedAt)).toMatchObject([{ templateId: template.id, note: SELF_PICKED_NOTE }])
+    expect(shifts.filter((s) => s.deletedAt)).toHaveLength(1)
+  })
+
+  it('chọn ca khác không trùng giờ: ca được phân giữ nguyên', async () => {
     const [template] = await db
       .insert(hrShiftTemplates)
       .values({ name: 'Ca sớm', startTime: '05:00', endTime: '07:30' })
       .returning()
-    await clockIn(db, staff, { ...here, templateId: template.id }, at('08:00'))
-    expect(await db.select().from(hrShifts)).toHaveLength(1)
+    await clockIn(db, staff, { ...here, templateId: template.id }, at('07:00'))
+    expect((await db.select().from(hrShifts)).filter((s) => !s.deletedAt)).toHaveLength(2)
   })
 })

@@ -40,6 +40,8 @@ export const CHECKIN_SOURCE = 'checkin'
 export const checkinPointSchema = z.object({
   /** Ca chọn từ mẫu ca khi chưa được xếp ca; bỏ trống thì chấm công không theo ca. */
   templateId: z.string().uuid().optional(),
+  /** Chọn một ca đã được phân (khi có nhiều ca trong khung). */
+  shiftId: z.string().uuid().optional(),
   lat: z.number().min(-90).max(90),
   lng: z.number().min(-180).max(180),
   accuracy: z.number().min(0).max(100000),
@@ -109,6 +111,22 @@ export const inClockWindow = (shift: ClockShift, now: Date, s: Pick<CheckinSetti
   now.getTime() >= shift.startsAt.getTime() - s.earlyMinutes * 60000 &&
   now.getTime() <= shift.endsAt.getTime() + s.lateMinutes * 60000
 
+const recordOfShift = (records: ClockRecord[], shift: ClockShift) => records.find((r) => r.shiftId === shift.id)
+
+/** Ca đã xếp trong khung mà chưa chấm. */
+export function openShifts(
+  shifts: ClockShift[],
+  records: ClockRecord[],
+  now: Date,
+  settings: Pick<CheckinSettings, 'earlyMinutes' | 'lateMinutes'>,
+): ClockShift[] {
+  return shifts.filter((shift) => {
+    if (!inClockWindow(shift, now, settings)) return false
+    const r = recordOfShift(records, shift)
+    return !r || (r.kind === 'shift' && !r.actualStart && !r.actualEnd)
+  })
+}
+
 /**
  * Chọn việc nhân viên làm được lúc này: đang trong ca (đã vào, chưa ra) trước, rồi đang làm không theo ca,
  * rồi ca chưa chấm gần giờ hiện tại nhất, rồi ca vừa chấm xong. Ca đã có đủ giờ thì không chấm lại;
@@ -122,19 +140,16 @@ export function resolveClockState(
   openUnscheduled: OpenUnscheduled | null = null,
 ): ClockState {
   const candidates = shifts.filter((shift) => inClockWindow(shift, now, settings))
-  const recordOf = (shift: ClockShift) => records.find((r) => r.shiftId === shift.id)
+  const recordOf = (shift: ClockShift) => recordOfShift(records, shift)
   const working = candidates.find((shift) => {
     const r = recordOf(shift)
     return r?.kind === 'shift' && r.actualStart && !r.actualEnd
   })
   if (working) return { kind: 'working', shift: working, since: recordOf(working)!.actualStart! }
   if (openUnscheduled) return { kind: 'working', shift: null, since: openUnscheduled.actualStart }
-  const open = candidates
-    .filter((shift) => {
-      const r = recordOf(shift)
-      return !r || (r.kind === 'shift' && !r.actualStart && !r.actualEnd)
-    })
-    .sort((a, b) => Math.abs(a.startsAt.getTime() - now.getTime()) - Math.abs(b.startsAt.getTime() - now.getTime()))[0]
+  const open = openShifts(shifts, records, now, settings).sort(
+    (a, b) => Math.abs(a.startsAt.getTime() - now.getTime()) - Math.abs(b.startsAt.getTime() - now.getTime()),
+  )[0]
   if (open) return { kind: 'ready', shift: open }
   const done = candidates
     .filter((shift) => {
@@ -150,6 +165,29 @@ export function resolveClockState(
 }
 
 export type ShiftTemplateRow = { id: string; name: string; startTime: string; endTime: string }
+/** `open`: chấm được lúc này; `early`: chưa tới giờ; `late`: đã quá giờ. */
+export type ClockAvailability = 'open' | 'early' | 'late'
+/** Một lựa chọn lúc vào ca: ca đã được phân (`id` là ca) hoặc mẫu ca (`id` là mẫu). */
+export type ClockChoice = {
+  id: string
+  name: string
+  startsAt: Date
+  endsAt: Date
+  assigned: boolean
+  availability: ClockAvailability
+  /** Giờ sớm nhất bấm được Vào ca. */
+  opensAt: Date
+}
+
+export function clockAvailability(
+  shift: { startsAt: Date; endsAt: Date },
+  now: Date,
+  s: Pick<CheckinSettings, 'earlyMinutes' | 'lateMinutes'>,
+): Pick<ClockChoice, 'availability' | 'opensAt'> {
+  const opensAt = new Date(shift.startsAt.getTime() - s.earlyMinutes * 60000)
+  const closesAt = shift.endsAt.getTime() + s.lateMinutes * 60000
+  return { opensAt, availability: now < opensAt ? 'early' : now.getTime() > closesAt ? 'late' : 'open' }
+}
 /** Mẫu ca đã dựng thành giờ cụ thể của một ngày. */
 export type TemplateChoice = ShiftTemplateRow & { startsAt: Date; endsAt: Date }
 
@@ -188,25 +226,35 @@ export function selectableTemplates(
 /** Dạng gửi xuống giao diện: thời gian là chuỗi ISO. */
 export type ClockView = {
   kind: 'no_profile' | ClockState['kind']
-  /** Mẫu ca chọn được khi chưa có ca (chỉ có ở trạng thái `no_shift`). */
-  options?: { id: string; name: string; startsAt: string; endsAt: string }[]
+  /** Ca chọn được lúc vào ca (trạng thái `ready` và `no_shift`). */
+  options?: {
+    id: string
+    name: string
+    startsAt: string
+    endsAt: string
+    assigned: boolean
+    availability: ClockAvailability
+    opensAt: string
+  }[]
+  /** Ca được chọn sẵn: ca đã phân gần giờ hiện tại nhất. */
+  selected?: string
   shift?: { startsAt: string; endsAt: string; note: string }
   since?: string
   start?: string
   end?: string
 }
 
-export function toClockView(state: ClockState | { kind: 'no_profile' }, choices: TemplateChoice[] = []): ClockView {
-  if (state.kind === 'no_shift')
-    return {
-      kind: 'no_shift',
-      options: choices.map((c) => ({
-        id: c.id,
-        name: c.name,
-        startsAt: c.startsAt.toISOString(),
-        endsAt: c.endsAt.toISOString(),
-      })),
-    }
+export function toClockView(state: ClockState | { kind: 'no_profile' }, choices: ClockChoice[] = []): ClockView {
+  const options = choices.map((c) => ({
+    id: c.id,
+    name: c.name,
+    startsAt: c.startsAt.toISOString(),
+    endsAt: c.endsAt.toISOString(),
+    assigned: c.assigned,
+    availability: c.availability,
+    opensAt: c.opensAt.toISOString(),
+  }))
+  if (state.kind === 'no_shift') return { kind: 'no_shift', options }
   if (state.kind === 'no_profile') return { kind: state.kind }
   if (state.kind === 'working' && !state.shift) return { kind: 'working', since: state.since.toISOString() }
   const shift = {
@@ -217,5 +265,5 @@ export function toClockView(state: ClockState | { kind: 'no_profile' }, choices:
   if (state.kind === 'working') return { kind: 'working', shift, since: state.since.toISOString() }
   if (state.kind === 'done')
     return { kind: 'done', shift, start: state.start.toISOString(), end: state.end.toISOString() }
-  return { kind: 'ready', shift }
+  return { kind: 'ready', shift, options, selected: state.shift!.id }
 }

@@ -13,6 +13,7 @@ export type TelegramNotificationEventType =
   | 'short_term_cash'
   | 'payroll_disbursed'
   | 'payment_request'
+  | 'attendance_request'
   | 'manual_share_incident'
   | 'manual_share_lease'
   | 'manual_share_tenant'
@@ -29,6 +30,7 @@ export type TelegramRealtimeEventType =
   | 'short_term_cash'
   | 'payroll_disbursed'
   | 'payment_request'
+  | 'attendance_request'
   | 'manual_share_incident'
   | 'manual_share_lease'
   | 'manual_share_tenant'
@@ -171,6 +173,23 @@ export const TELEGRAM_NOTIFICATION_EVENTS: TelegramEventMeta[] = [
     category: 'finance',
     defaultTemplate: PAYMENT_REQUEST_TEMPLATE,
     variables: PAYMENT_REQUEST_VARS,
+  },
+  {
+    code: 'attendance_request',
+    label: 'Yêu cầu sửa chấm công',
+    description: 'Nhân viên xin sửa hoặc bổ sung chấm công, kèm ảnh và nút Duyệt, Từ chối',
+    mode: 'realtime',
+    category: 'general',
+    defaultTemplate:
+      '🕒 <b>YÊU CẦU SỬA CHẤM CÔNG</b>\n👤 {{nhan_vien}} · {{loai}}\n❌ Đang ghi: {{ngay_gio_sai}}\n✅ Đề nghị: <b>{{ngay_gio_dung}}</b>\n🗓 Ca: {{ca}}\n📝 {{ly_do}}',
+    variables: [
+      { key: 'nhan_vien', label: 'Nhân viên', sample: 'Nguyễn Thị Lan' },
+      { key: 'loai', label: 'Loại', sample: 'Sai ngày, giờ' },
+      { key: 'ngay_gio_sai', label: 'Ngày giờ đang ghi', sample: '08/12/2026 · 08:15 – --:--' },
+      { key: 'ngay_gio_dung', label: 'Ngày giờ đúng', sample: '08/12/2026 · 08:00 – 16:00' },
+      { key: 'ca', label: 'Ca', sample: 'Sáng 08:00–16:00' },
+      { key: 'ly_do', label: 'Lý do', sample: 'Quên bấm Ra ca' },
+    ],
   },
   {
     code: 'payroll_disbursed',

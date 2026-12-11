@@ -49,6 +49,8 @@ export {
   deleteTelegramGroup,
   dispatchTelegramEvent,
   editTelegramMessage,
+  sendTelegramPhotos,
+  type TelegramPhoto,
   findTelegramGroup,
   getTelegramBotUsername,
   listActiveScheduledRules,

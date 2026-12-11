@@ -128,6 +128,58 @@ export async function sendTelegramGroupMessage(
 }
 
 /** Sửa nội dung tin đã gửi và bỏ nút bấm. Lỗi (tin quá cũ, đã xoá) chỉ ghi log. */
+export type TelegramPhoto = { data: ArrayBuffer; contentType: string; name: string }
+
+/** Gửi 1–10 ảnh (một ảnh hoặc một album). Telegram không nhận dạng ảnh nào thì gửi từng ảnh thành tệp. */
+export async function sendTelegramPhotos(
+  chatId: string,
+  photos: TelegramPhoto[],
+  opts?: { messageThreadId?: number | null; caption?: string },
+): Promise<boolean> {
+  const cfg = getBotConfig()
+  if (!cfg || !photos.length) return false
+  const blob = (p: TelegramPhoto) => new Blob([p.data], { type: p.contentType })
+  const post = async (method: string, fill: (form: FormData) => void) => {
+    const form = new FormData()
+    form.set('chat_id', chatId)
+    form.set('protect_content', 'true')
+    if (opts?.messageThreadId) form.set('message_thread_id', String(opts.messageThreadId))
+    fill(form)
+    const res = await fetch(`https://api.telegram.org/bot${cfg.botToken}/${method}`, { method: 'POST', body: form })
+    if (!res.ok) console.error(`${method} failed:`, res.status, await res.text())
+    return res.ok
+  }
+  const captionOf = (index: number) => (index === 0 && opts?.caption ? opts.caption : undefined)
+  try {
+    const sent =
+      photos.length === 1
+        ? await post('sendPhoto', (form) => {
+            form.set('photo', blob(photos[0]), photos[0].name)
+            if (opts?.caption) form.set('caption', opts.caption)
+          })
+        : await post('sendMediaGroup', (form) => {
+            form.set(
+              'media',
+              JSON.stringify(photos.map((_, i) => ({ type: 'photo', media: `attach://p${i}`, caption: captionOf(i) }))),
+            )
+            photos.forEach((p, i) => form.set(`p${i}`, blob(p), p.name))
+          })
+    if (sent) return true
+    let any = false
+    for (const [i, photo] of photos.entries())
+      any =
+        (await post('sendDocument', (form) => {
+          form.set('document', blob(photo), photo.name)
+          const caption = captionOf(i)
+          if (caption) form.set('caption', caption)
+        })) || any
+    return any
+  } catch (e) {
+    console.error('sendTelegramPhotos failed:', e)
+    return false
+  }
+}
+
 export async function editTelegramMessage(chatId: string, messageId: number, text: string): Promise<void> {
   const cfg = getBotConfig()
   if (!cfg) return
@@ -516,6 +568,9 @@ export async function dispatchTelegramEvent(
     variables?: Record<string, string | null | undefined>
     replyMarkup?: unknown
     protectContent?: boolean
+    /** Ảnh gửi ngay trước tin, ở cùng nhóm và topic. */
+    photos?: TelegramPhoto[]
+    photoCaption?: string
   },
 ): Promise<{ matched: number; sent: number; errors: string[]; messages: { chatId: string; messageId: number }[] }> {
   let matched = 0
@@ -548,6 +603,11 @@ export async function dispatchTelegramEvent(
         row.rule.messageTemplate?.trim() && payload.variables
           ? renderTelegramTemplate(row.rule.messageTemplate, payload.variables)
           : payload.text
+      if (payload.photos?.length)
+        await sendTelegramPhotos(row.chatId, payload.photos, {
+          messageThreadId: row.threadId,
+          caption: payload.photoCaption,
+        })
       const res = await sendTelegramGroupMessage(db, row.chatId, finalText, {
         messageThreadId: row.threadId,
         replyMarkup: payload.replyMarkup,

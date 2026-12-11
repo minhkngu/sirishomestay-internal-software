@@ -50,6 +50,11 @@ vi.mock('@/modules/leasing', () => ({
   getRoomDetail: (...args: unknown[]) => mockGetRoomDetail(...args),
   getIncident: (...args: unknown[]) => mockGetIncident(...args),
 }))
+vi.mock('@/modules/hr-attendance', () => ({
+  CORRECTION_CALLBACK_PREFIX: 'ac:',
+  handleCorrectionCallback: vi.fn(),
+  handleCorrectionReply: vi.fn(async () => null),
+}))
 vi.mock('@/modules/payments', () => ({
   PAYMENT_CALLBACK_PREFIX: 'pr:',
   handlePaymentCallback: vi.fn(),

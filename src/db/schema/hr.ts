@@ -8,6 +8,7 @@ import {
   jsonb,
   numeric,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -180,6 +181,66 @@ export const hrAttendance = pgTable(
       sql`${t.actualStart} is null or ${t.actualEnd} is null or ${t.actualEnd} > ${t.actualStart}`,
     ),
   ],
+).enableRLS()
+
+/** Nhân viên xin sửa hoặc bổ sung chấm công; duyệt xong mới ghi vào bảng công. */
+export const hrAttendanceRequests = pgTable(
+  'hr_attendance_requests',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    employeeId: uuid('employee_id')
+      .notNull()
+      .references(() => hrEmployees.id, { onDelete: 'cascade' }),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => userProfiles.id),
+    /** `wrong`: bản ghi sai giờ hoặc sai ngày; `missing`: chưa có bản ghi. */
+    kind: text('kind').$type<'wrong' | 'missing'>().notNull(),
+    /** Ngày đang ghi sai; thiếu chấm công thì bằng ngày đúng. */
+    wrongDay: date('wrong_day').notNull(),
+    attendanceId: uuid('attendance_id'),
+    /** Giờ đang ghi lúc gửi yêu cầu, để người duyệt so. */
+    oldStart: timestamp('old_start', { withTimezone: true }),
+    oldEnd: timestamp('old_end', { withTimezone: true }),
+    day: date('day').notNull(),
+    /** Ca đã xếp của ngày đúng; không có thì dùng mẫu ca. */
+    shiftId: uuid('shift_id'),
+    templateId: uuid('template_id'),
+    shiftLabel: text('shift_label').notNull().default(''),
+    actualStart: timestamp('actual_start', { withTimezone: true }).notNull(),
+    actualEnd: timestamp('actual_end', { withTimezone: true }).notNull(),
+    reason: text('reason').notNull(),
+    /** `draft`: đang tải ảnh, chưa gửi duyệt. */
+    status: text('status').$type<'draft' | 'pending' | 'approved' | 'rejected'>().notNull().default('draft'),
+    decidedBy: uuid('decided_by'),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    rejectReason: text('reject_reason').notNull().default(''),
+    telegramMessages: jsonb('telegram_messages').$type<{ chatId: string; messageId: number }[]>().notNull().default([]),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('hr_attendance_requests_status_idx').on(t.status, t.createdAt),
+    index('hr_attendance_requests_employee_idx').on(t.employeeId, t.day),
+    check('hr_attendance_requests_kind_check', sql`${t.kind} in ('wrong','missing')`),
+    check('hr_attendance_requests_status_check', sql`${t.status} in ('draft','pending','approved','rejected')`),
+    check('hr_attendance_requests_time_check', sql`${t.actualEnd} > ${t.actualStart}`),
+  ],
+).enableRLS()
+
+/** Tin bot hỏi lý do từ chối yêu cầu sửa chấm công. */
+export const hrAttendanceRequestPrompts = pgTable(
+  'hr_attendance_request_prompts',
+  {
+    chatId: text('chat_id').notNull(),
+    messageId: integer('message_id').notNull(),
+    requestId: uuid('request_id')
+      .notNull()
+      .references(() => hrAttendanceRequests.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.chatId, t.messageId] })],
 ).enableRLS()
 
 /** Một dòng điều phối chung: mọi thay đổi đầu vào và thao tác chốt lấy khóa này trước. */

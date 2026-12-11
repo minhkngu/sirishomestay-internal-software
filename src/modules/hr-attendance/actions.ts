@@ -17,3 +17,11 @@ export {
   saveCheckinLocationsAction,
   saveCheckinSettingsAction,
 } from './server/checkin/actions'
+export {
+  approveCorrectionAction,
+  cancelCorrectionAction,
+  createCorrectionAction,
+  getCorrectionDayAction,
+  rejectCorrectionAction,
+  submitCorrectionAction,
+} from './server/corrections/actions'
