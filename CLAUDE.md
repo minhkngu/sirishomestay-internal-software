@@ -18,7 +18,7 @@ Web nội bộ cho nhân viên Siris quản lý cơ sở, phòng, khách thuê, 
 - Lint: `npm run lint` (kèm `eslint-plugin-boundaries` kiểm tra quy tắc import ở mục Architecture)
 - Typecheck: `npm run typecheck`
 - Test: `npm test`
-- E2E: `E2E_BASE_URL=<môi trường thử có NEXT_PUBLIC_DEMO_MODE=1> npm run test:e2e`; kiểm tra trước bằng `node scripts/e2e-preflight.mjs`. Ca ghi cô lập cần `E2E_ISOLATED=1` và `E2E_DATABASE_URL` trỏ PostgreSQL demo cục bộ.
+- E2E: `E2E_BASE_URL=<môi trường thử có dữ liệu mẫu> DEMO_PASSWORD=<mật khẩu tài khoản mẫu> npm run test:e2e`; kiểm tra trước bằng `node scripts/e2e-preflight.mjs`. Ca ghi cô lập cần `E2E_ISOLATED=1` và `E2E_DATABASE_URL` trỏ PostgreSQL demo cục bộ.
 - Dọn tệp chờ xóa: `npm run files:retry-deletions -- <id-quan-tri>` (xem `docs/van-hanh-xoa-tep.md`)
 - Migration: sửa `src/db/schema/`, rồi `npm run db:generate` (không sửa tay file trong `drizzle/`)
 - Định dạng: npm run format (CI chạy format:check)

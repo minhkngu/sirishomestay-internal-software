@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test'
-import { loginAdmin } from './helpers'
+import { signIn } from './helpers'
 
 test('thêm việc định kỳ và ghi đã làm', async ({ page }) => {
-  await loginAdmin(page)
+  await signIn(page)
   await page.goto('/maintenance')
   await page.getByRole('button', { name: 'Thêm việc định kỳ' }).click()
   await page.getByLabel('Tên việc').fill('Vệ sinh máy lạnh')

@@ -1,5 +1,6 @@
 import { readUserId } from '@/lib/supabase/auth-user'
 import { publicEnv } from '@/lib/env'
+import { SESSION_ONLY_COOKIE, sessionCookieOptions } from '@/lib/supabase/session-cookie'
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 
@@ -10,6 +11,7 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next({ request })
   }
   let response = NextResponse.next({ request })
+  const sessionOnly = request.cookies.has(SESSION_ONLY_COOKIE)
   const supabase = createServerClient(publicEnv.supabaseUrl, publicEnv.supabaseKey, {
     cookies: {
       getAll: () => request.cookies.getAll(),
@@ -21,7 +23,9 @@ export async function proxy(request: NextRequest) {
         previous.headers.forEach((value, key) => {
           if (!key.startsWith('x-middleware-') && key !== 'set-cookie') response.headers.set(key, value)
         })
-        list.forEach(({ name, value, options }) => response.cookies.set(name, value, options))
+        list.forEach(({ name, value, options }) =>
+          response.cookies.set(name, value, sessionCookieOptions(options, sessionOnly)),
+        )
         Object.entries(headers).forEach(([key, value]) => response.headers.set(key, value))
       },
     },

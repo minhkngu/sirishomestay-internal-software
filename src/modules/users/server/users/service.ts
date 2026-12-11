@@ -1,4 +1,4 @@
-import { and, asc, eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { roles, userProfiles, userFacilities, userPermissions } from '@/db'
 import type { DB } from '@/db/client'
 import { ForbiddenError, PERMISSION_LABELS, type AccessContext, type Permission } from '@/domain/access'
@@ -189,24 +189,6 @@ export async function createUserProfile(
       },
     })
   })
-}
-
-export type DemoAccount = { email: string; fullName: string; permissions: Permission[]; facilityIds: string[] }
-
-/** Tài khoản mẫu (is_demo) đang hoạt động — dùng cho nút "đăng nhập nhanh" ở demo mode. */
-export async function listDemoAccounts(db: Pick<DB, 'select'>): Promise<DemoAccount[]> {
-  const users = await db
-    .select()
-    .from(userProfiles)
-    .where(and(eq(userProfiles.isDemo, true), eq(userProfiles.isActive, true)))
-    .orderBy(asc(userProfiles.fullName))
-  const [uf, up] = await Promise.all([db.select().from(userFacilities), db.select().from(userPermissions)])
-  return users.map((u) => ({
-    email: u.email,
-    fullName: u.fullName,
-    facilityIds: uf.filter((x) => x.userId === u.id).map((x) => x.facilityId),
-    permissions: up.filter((x) => x.userId === u.id).map((x) => x.permission as Permission),
-  }))
 }
 
 /** Bật, tắt một quyền của người dùng, giữ nguyên các quyền và cơ sở khác. Admin vốn có mọi quyền. */

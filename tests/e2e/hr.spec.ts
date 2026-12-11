@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { pickDate } from './helpers'
+import { pickDate, pickTime, signIn } from './helpers'
 import postgres from 'postgres'
 
 /** Điền thời gian ca: ngày chọn bằng lịch của app, giờ nhập dạng 24 giờ. */
@@ -9,7 +9,7 @@ async function fillShift(page: Page, start: [string, string], end: [string, stri
     ['kết thúc', end],
   ] as const) {
     await pickDate(page, `Ngày ${label} ca`, day)
-    await page.getByLabel(`Giờ ${label} ca`).fill(time)
+    await pickTime(page, `Giờ ${label} ca`, time)
   }
 }
 
@@ -70,22 +70,21 @@ test.describe('lịch nhân sự', () => {
     await sql.end()
   })
   test('thêm, sửa, chuyển và xóa ca; lịch cá nhân tự cập nhật', async ({ page, browser }) => {
-    await page.goto('/login')
-    await page
-      .getByRole('button', { name: /^Admin/ })
-      .first()
-      .click()
+    await signIn(page)
     await page.waitForURL('**/')
     await page.goto('/hr/schedule?month=2032-01')
     await expect(page).toHaveURL(/\/hr\/timesheet\?month=2032-01$/)
     await expect(page.getByText('Tháng 1/2032')).toBeVisible()
     const menu = page.getByRole('navigation', { name: 'Menu chính' })
     await expect(menu.getByRole('link', { name: 'Nhân viên', exact: true })).toBeVisible()
-    await expect(menu.getByRole('link', { name: 'Lịch & chấm công' })).toHaveAttribute('aria-current', 'page')
-    await expect(menu.getByRole('link', { name: 'Bảng lương' })).toBeVisible()
-    await expect(menu.getByRole('link', { name: 'Ứng lương' })).toBeVisible()
-    await expect(menu.getByRole('link', { name: 'Vi phạm' })).toBeVisible()
-    await expect(menu.getByRole('link', { name: 'Tăng ca' })).toBeVisible()
+    await expect(menu.getByRole('link', { name: 'Lịch & chấm công', exact: true })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+    await expect(menu.getByRole('link', { name: 'Bảng lương', exact: true })).toBeVisible()
+    await expect(menu.getByRole('link', { name: 'Ứng lương', exact: true })).toBeVisible()
+    await expect(menu.getByRole('link', { name: 'Vi phạm', exact: true })).toBeVisible()
+    await expect(menu.getByRole('link', { name: 'Tăng ca', exact: true })).toBeVisible()
     await expect(menu.getByRole('link', { name: 'Ngày nghỉ', exact: true })).toBeVisible()
     await expect(menu.getByRole('link', { name: 'Nhân viên', exact: true })).not.toHaveAttribute('aria-current', 'page')
     const dialog = page.locator('[data-slot="dialog-content"]') // popover lịch cũng có vai trò dialog
@@ -101,7 +100,7 @@ test.describe('lịch nhân sự', () => {
     await expect(page.getByText(/22:00/).first()).toBeVisible()
     await page.goto('/hr/timesheet?month=2032-01')
     await cell(nameA).click()
-    await dialog.getByLabel('Kết thúc ca').fill('07:00')
+    await pickTime(page, 'Kết thúc ca', '07:00')
     await dialog.getByRole('button', { name: 'Lưu' }).click()
     await expect(dialog).toBeHidden()
     await expect(cell(nameA)).toHaveAccessibleName(/22:00–07:00/)
@@ -109,7 +108,8 @@ test.describe('lịch nhân sự', () => {
     await expect(page.getByText(/07:00/).first()).toBeVisible()
     await page.goto('/hr/timesheet?month=2032-01')
     await cell(nameA).click()
-    await dialog.getByLabel('Nhân viên').selectOption({ label: nameB })
+    await dialog.getByLabel('Nhân viên').click()
+    await page.getByRole('option', { name: nameB }).click()
     await dialog.getByRole('button', { name: 'Lưu' }).click()
     await expect(cell(nameB)).toBeVisible()
     await expect(cell(nameA)).toHaveCount(0)
@@ -117,18 +117,18 @@ test.describe('lịch nhân sự', () => {
     await expect(page.getByText(/07:00/)).toHaveCount(0)
     const staffContext = await browser.newContext({ baseURL: process.env.E2E_BASE_URL })
     const staffPage = await staffContext.newPage()
-    await staffPage.goto('/login')
-    await staffPage.getByRole('button', { name: /^Lan/ }).click()
+    await signIn(staffPage, 'lan')
     await staffPage.goto('/my-schedule?month=2032-01')
     await expect(staffPage.getByText(/07:00/).first()).toBeVisible()
-    expect((await staffPage.goto('/hr/timesheet'))?.status()).toBe(404)
+    // Trang có khung chờ nên mã trạng thái luôn là 200: kiểm nội dung trang
+    await staffPage.goto('/hr/timesheet')
+    await expect(staffPage.getByText('Không tìm thấy trang này')).toBeVisible()
     await staffContext.close()
     const viewerContext = await browser.newContext({ baseURL: process.env.E2E_BASE_URL })
     const viewerPage = await viewerContext.newPage()
-    await viewerPage.goto('/login')
-    await viewerPage.getByRole('button', { name: /^Minh/ }).click()
+    await signIn(viewerPage, 'minh')
     await viewerPage.goto('/hr/timesheet?month=2032-01')
-    await expect(viewerPage.getByRole('rowheader', { name: nameB })).toBeVisible()
+    await expect(viewerPage.getByRole('button', { name: new RegExp(`^Ca ${nameB} ngày 05/01/2032`) })).toBeVisible()
     await expect(viewerPage.getByRole('button', { name: 'Thêm ca làm việc' })).toHaveCount(0)
     await viewerContext.close()
     await page.goto('/hr/timesheet?month=2032-01')
@@ -157,11 +157,7 @@ test.describe('lịch nhân sự', () => {
     payrollFixture = true
     await sql`insert into hr_employment_terms (id, employee_id, effective_date, hourly_rate) values (${termId}, ${a}, '2032-01-01', 40000)`
     await sql`insert into hr_holidays (day, name, multiplier) values ('2032-01-06', 'Ngày lễ kiểm thử', 3)`
-    await page.goto('/login')
-    await page
-      .getByRole('button', { name: /^Admin/ })
-      .first()
-      .click()
+    await signIn(page)
     await page.waitForURL('**/')
     await page.goto('/hr/timesheet?month=2032-01')
     const dialog = page.locator('[data-slot="dialog-content"]') // popover lịch cũng có vai trò dialog
@@ -173,8 +169,8 @@ test.describe('lịch nhân sự', () => {
     await expect(dialog).toBeHidden()
     const shiftCard = page.getByRole('button', { name: new RegExp(`^Ca ${nameA} ngày 05/01/2032`) })
     await shiftCard.click()
-    await dialog.getByLabel('Giờ vào').fill('22:15')
-    await dialog.getByLabel('Giờ ra').fill('05:40')
+    await pickTime(page, 'Giờ vào', '22:15')
+    await pickTime(page, 'Giờ ra', '05:40')
     await dialog.getByRole('button', { name: 'Lưu' }).click()
     await expect(dialog).toBeHidden()
     await expect(shiftCard).toHaveAccessibleName(/công /)
@@ -195,15 +191,16 @@ test.describe('lịch nhân sự', () => {
     await expect(page.getByText('620.000').first()).toBeVisible()
     const staffContext = await browser.newContext({ baseURL: process.env.E2E_BASE_URL })
     const staffPage = await staffContext.newPage()
-    await staffPage.goto('/login')
-    await staffPage.getByRole('button', { name: /^Lan/ }).click()
+    await signIn(staffPage, 'lan')
     await staffPage.waitForURL('**/')
     await staffPage.goto(`/my-payroll?month=2032-01&employeeId=${a}`)
     await expect(staffPage.getByText(/620\.000/)).toHaveCount(0)
     await staffPage.goto(`/my-schedule?month=2032-01&employeeId=${a}`)
     await expect(staffPage.getByText(/Chấm công \d{2}:\d{2}/)).toHaveCount(0)
-    expect((await staffPage.goto('/hr/payroll?month=2032-01'))?.status()).toBe(404)
-    expect((await staffPage.goto('/hr/timesheet?month=2032-01'))?.status()).toBe(404)
+    await staffPage.goto('/hr/payroll?month=2032-01')
+    await expect(staffPage.getByText('Không tìm thấy trang này')).toBeVisible()
+    await staffPage.goto('/hr/timesheet?month=2032-01')
+    await expect(staffPage.getByText('Không tìm thấy trang này')).toBeVisible()
     await staffContext.close()
   })
 })

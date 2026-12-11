@@ -5,6 +5,7 @@ import { getServerEnv } from '@/lib/env'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { readUserId } from '@/lib/supabase/auth-user'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { SESSION_ONLY_COOKIE } from '@/lib/supabase/session-cookie'
 import { resolveTelegramStartParam } from '@/lib/telegram/deep-link'
 import { verifyTelegramInitData } from '@/lib/telegram/init-data'
 import { findUserByTelegramId, linkTelegramAccount, loadAccessContext, syncTelegramUsername } from '@/modules/platform'
@@ -76,7 +77,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ status: 'error', error: 'Không tạo được phiên đăng nhập' }, { status: 500 })
   }
 
-  const supabase = await createSupabaseServerClient()
+  // Đăng nhập qua Telegram luôn ghi nhớ.
+  const supabase = await createSupabaseServerClient({ sessionOnly: false })
   const { error: otpError } = await supabase.auth.verifyOtp({
     token_hash: tokenHash,
     type: 'magiclink',
@@ -85,8 +87,10 @@ export async function POST(req: Request) {
     return NextResponse.json({ status: 'error', error: 'Không xác nhận được phiên đăng nhập' }, { status: 500 })
   }
 
-  return NextResponse.json({
+  const response = NextResponse.json({
     status: 'authenticated',
     redirectTo: resolveTelegramStartParam(verified.startParam),
   })
+  response.cookies.delete(SESSION_ONLY_COOKIE)
+  return response
 }

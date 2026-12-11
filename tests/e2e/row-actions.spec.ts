@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { signIn } from './helpers'
 
 test.skip(!process.env.E2E_BASE_URL, 'Cần E2E_BASE_URL trỏ tới môi trường thử có dữ liệu mẫu')
 
@@ -80,8 +81,7 @@ async function audit(page: Page, allowLeft = false) {
 
 test('nút thao tác trên dòng đồng bộ ở mọi danh sách', async ({ page }) => {
   test.setTimeout(300_000)
-  await page.goto('/login')
-  await page.getByRole('button', { name: /^Admin/ }).click()
+  await signIn(page)
   await expect(page.getByRole('heading', { name: 'Nhắc việc' })).toBeVisible()
   const report: Record<string, string[]> = {}
   let total = 0
@@ -97,8 +97,7 @@ test('nút thao tác trên dòng đồng bộ ở mọi danh sách', async ({ pa
 })
 
 test('Cài đặt: dòng phí có ⋯, Sửa, Xoá đúng thứ tự', async ({ page }) => {
-  await page.goto('/login')
-  await page.getByRole('button', { name: /^Admin/ }).click()
+  await signIn(page)
   await expect(page.getByRole('heading', { name: 'Nhắc việc' })).toBeVisible()
   await page.goto('/settings')
   await page.getByText('Phí dịch vụ', { exact: true }).first().click()

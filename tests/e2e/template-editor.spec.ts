@@ -1,15 +1,10 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect } from '@playwright/test'
+import { signIn } from './helpers'
 
 test.skip(!process.env.E2E_BASE_URL, 'Cần E2E_BASE_URL trỏ tới môi trường thử có dữ liệu mẫu')
 
-async function login(page: Page, name: RegExp) {
-  await page.goto('/login')
-  await page.getByRole('button', { name }).click()
-  await expect(page.getByRole('heading', { name: 'Nhắc việc' })).toBeVisible()
-}
-
 test('soạn mẫu hợp đồng thuê: gõ chữ, chèn chip, kéo thả chip, chọn kiểu, xem trước PDF, lưu', async ({ page }) => {
-  await login(page, /^Admin/)
+  await signIn(page)
   await page.goto('/templates')
   await page.waitForLoadState('networkidle')
   await page.getByRole('tab', { name: /Hợp đồng và biên bản/ }).click()
@@ -54,7 +49,7 @@ test('soạn mẫu hợp đồng thuê: gõ chữ, chèn chip, kéo thả chip, 
 })
 
 test('thả chỗ điền của danh sách người ở ra ngoài hàng lặp bị từ chối và không mất nội dung', async ({ page }) => {
-  await login(page, /^Admin/)
+  await signIn(page)
   await page.goto('/templates')
   await page.waitForLoadState('networkidle')
   await page.getByRole('tab', { name: /Hợp đồng và biên bản/ }).click()

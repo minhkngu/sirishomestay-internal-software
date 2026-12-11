@@ -1,8 +1,8 @@
 import { test, expect } from '@playwright/test'
+import { signIn } from './helpers'
 
 test('ô tiền tự thêm dấu phẩy khi gõ và dán', async ({ page }) => {
-  await page.goto('/login')
-  await page.getByRole('button', { name: /^Admin/ }).click()
+  await signIn(page)
   await expect(page.getByRole('heading', { name: 'Nhắc việc' })).toBeVisible()
   await page.goto('/contracts/new')
 
@@ -33,8 +33,7 @@ test('ô tiền tự thêm dấu phẩy khi gõ và dán', async ({ page }) => {
 })
 
 test('đơn giá dòng hoá đơn nhập được số âm', async ({ page }) => {
-  await page.goto('/login')
-  await page.getByRole('button', { name: /^Admin/ }).click()
+  await signIn(page)
   await expect(page.getByRole('heading', { name: 'Nhắc việc' })).toBeVisible()
   await page.goto('/invoices?view=draft')
   const link = page.locator('main a[href^="/invoices/"]').filter({ hasText: /HD/ }).first()

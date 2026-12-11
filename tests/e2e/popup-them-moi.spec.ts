@@ -1,21 +1,17 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect } from '@playwright/test'
+import { signIn } from './helpers'
 
 test.skip(!process.env.E2E_BASE_URL, 'Cần E2E_BASE_URL trỏ tới môi trường thử có dữ liệu mẫu')
 
-async function login(page: Page) {
-  await page.goto('/login')
-  await page.getByRole('button', { name: /^Admin/ }).click()
-  await expect(page.getByRole('heading', { name: 'Nhắc việc' })).toBeVisible()
-}
-
 test.describe('thao tác thêm mới hiện popup, không tải trang mới', () => {
   test.beforeEach(async ({ page }) => {
-    await login(page)
+    await signIn(page)
   })
 
   test('tạo hợp đồng thuê từ trang khách hiện popup, F5 ra trang đầy đủ, Esc quay lại', async ({ page }) => {
     await page.goto('/tenants')
-    await page.locator('a[href^="/tenants/"]:not([href="/tenants/new"])').first().click()
+    // Danh sách dựng sẵn cả bản ẩn của giao diện khác cỡ màn hình
+    await page.locator('a[href^="/tenants/"]:not([href="/tenants/new"])').filter({ visible: true }).first().click()
     await expect(page).toHaveURL(/\/tenants\/[0-9a-f-]{36}$/)
     const tenantUrl = page.url()
     await page.getByRole('link', { name: '+ Tạo hợp đồng thuê' }).first().click()

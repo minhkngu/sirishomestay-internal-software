@@ -1,18 +1,9 @@
 import { Suspense } from 'react'
-import { db } from '@/db/client'
-import { publicEnv } from '@/lib/env'
-import { listDemoAccounts } from '@/modules/users'
-import { PERMISSION_LABELS } from '@/domain/access'
 import { BuildingsIcon as Building2 } from '@phosphor-icons/react/ssr'
 import { LoginForm } from './login-form'
-import { DemoQuickLogin } from './demo-quick-login'
 import { TelegramAutoLogin } from './telegram-auto-login'
 
-export const dynamic = 'force-dynamic'
-
-export default async function LoginPage() {
-  const demo = publicEnv.demoMode
-  const accounts = demo ? await listDemoAccounts(db) : []
+export default function LoginPage() {
   return (
     <main className="flex min-h-screen w-full flex-col items-center justify-center bg-background px-4 py-12">
       <div className="mx-auto flex w-full max-w-lg flex-col gap-6">
@@ -28,16 +19,6 @@ export default async function LoginPage() {
         <Suspense fallback={<LoginForm />}>
           <TelegramAutoLogin />
         </Suspense>
-
-        {demo && accounts.length > 0 && (
-          <DemoQuickLogin
-            accounts={accounts.map((a) => ({
-              email: a.email,
-              name: a.fullName,
-              summary: a.permissions.map((p) => PERMISSION_LABELS[p]).join(', '),
-            }))}
-          />
-        )}
       </div>
     </main>
   )

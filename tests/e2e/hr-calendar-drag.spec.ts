@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import postgres from 'postgres'
+import { signIn } from './helpers'
 
 test.describe('kéo thả và đổi nhân viên trên lịch nhân sự', () => {
   test.skip(
@@ -44,17 +45,14 @@ test.describe('kéo thả và đổi nhân viên trên lịch nhân sự', () =>
     page.on('console', (message) => {
       if (message.type() === 'error' && /hydrated|hydration/i.test(message.text())) hydrationErrors.push(message.text())
     })
-    await page.goto('/login')
-    await page
-      .getByRole('button', { name: /^Admin/ })
-      .first()
-      .click()
+    await signIn(page)
     await expect(page).toHaveURL(/\/$/)
     await page.goto(`/hr/timesheet?month=${month}&group=customer_service`)
     await expect(page, 'Trang lịch phải mở cho quản trị viên').toHaveURL(/\/hr\/timesheet/)
     await expect(page.getByText(nameA).first(), 'Phải thấy nhân viên thử trên lịch').toBeVisible()
     await page.getByLabel(`Ca ${nameA} ngày 05/04/2044`).click()
-    await page.getByRole('dialog').getByLabel('Nhân viên').selectOption({ label: nameB })
+    await page.getByRole('dialog').getByLabel('Nhân viên').click()
+    await page.getByRole('option', { name: nameB }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Lưu' }).click()
     const source = page.getByLabel(`Ca ${nameB} ngày 05/04/2044`)
     await expect(source).toBeVisible()

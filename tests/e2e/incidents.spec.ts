@@ -1,14 +1,9 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect } from '@playwright/test'
+import { signIn } from './helpers'
 
 test.skip(!process.env.E2E_BASE_URL, 'Cần E2E_BASE_URL trỏ tới môi trường thử có dữ liệu mẫu')
-async function login(page: Page, name: RegExp) {
-  await page.goto('/login')
-  await page.getByRole('button', { name }).click()
-  await expect(page.getByRole('heading', { name: 'Nhắc việc' })).toBeVisible()
-}
-
 test('xem ảnh thu nhỏ, phóng to và xoá ảnh sự cố', async ({ page }) => {
-  await login(page, /^Admin/)
+  await signIn(page)
   await page.goto('/incidents/new')
   const title = `Ảnh sự cố thử ${Date.now()}`
   await page.getByLabel('Tiêu đề').fill(title)
@@ -31,7 +26,7 @@ test('xem ảnh thu nhỏ, phóng to và xoá ảnh sự cố', async ({ page })
   await expect(thumbnail).toHaveJSProperty('naturalWidth', 300)
   await page.getByRole('button', { name: `Phóng to ${name}`, exact: true }).click()
   const preview = page.getByRole('dialog', { name })
-  await expect(preview.getByRole('img')).toHaveJSProperty('naturalWidth', 400)
+  await expect(preview.getByRole('img', { name, exact: true })).toHaveJSProperty('naturalWidth', 400)
   await preview.getByRole('button', { name: 'Đóng', exact: true }).click()
 
   const detailUrl = page.url()
@@ -67,7 +62,7 @@ test('xem ảnh thu nhỏ, phóng to và xoá ảnh sự cố', async ({ page })
 })
 
 test('báo sự cố từ trang phòng, chuyển sang Xong', async ({ page }) => {
-  await login(page, /^Admin/)
+  await signIn(page)
   await page.goto('/facilities')
   await page
     .getByRole('link', { name: /Bình Thạnh/ })

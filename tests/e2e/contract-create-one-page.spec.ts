@@ -10,21 +10,20 @@ import {
   pickTerm,
   selectOptionLabels,
   selectMonth,
+  signIn,
 } from './helpers'
 
 test.skip(!process.env.E2E_BASE_URL, 'Cần E2E_BASE_URL trỏ tới môi trường thử có dữ liệu mẫu')
 
 async function openForm(page: Page) {
-  await page.goto('/login')
-  await page.getByRole('button', { name: /^Admin/ }).click()
+  await signIn(page)
   await expect(page.getByRole('heading', { name: 'Nhắc việc' })).toBeVisible()
   await page.goto('/contracts/new')
 }
 
 /** Đăng nhập, tạo `count` phòng tạm mã duy nhất ở Thảo Điền rồi mở form hợp đồng; không phụ thuộc phòng trống có sẵn trong dữ liệu mẫu. */
 async function openFormWithRooms(page: Page, count = 1): Promise<string[]> {
-  await page.goto('/login')
-  await page.getByRole('button', { name: /^Admin/ }).click()
+  await signIn(page)
   await expect(page.getByRole('heading', { name: 'Nhắc việc' })).toBeVisible()
   await page.goto('/facilities')
   await page
@@ -223,7 +222,7 @@ test('tạo hợp đồng với tiền thực nhận, ghi chú và tài sản m�
   await fillMeterReadings(page)
   await page.getByRole('button', { name: 'Tạo hợp đồng thuê' }).click()
   await expect(page).toHaveURL(/\/contracts\/[a-f0-9-]+$/, { timeout: 60_000 })
-  await expect(page.getByText('Ghi chú kiểm thử')).toBeVisible()
+  await expect(page.getByRole('complementary').getByText('Ghi chú kiểm thử')).toBeVisible()
   if (selectedTemplateName) {
     // mẫu đã chọn được lưu: mở popup sửa hợp đồng thì đúng mẫu đó đang được chọn
     await page.getByRole('button', { name: 'Sửa', exact: true }).first().click()
@@ -233,8 +232,18 @@ test('tạo hợp đồng với tiền thực nhận, ghi chú và tài sản m�
     await page.keyboard.press('Escape')
   }
   await expect(page.getByText(/· Nháp/).first()).toBeVisible()
-  await expect(page.getByText(/3\.000\.000/).first()).toBeVisible()
-  await expect(page.getByText(/6\.000\.000/).first()).toBeVisible()
+  await expect(
+    page
+      .getByText(/3\.000\.000/)
+      .filter({ visible: true })
+      .first(),
+  ).toBeVisible()
+  await expect(
+    page
+      .getByText(/6\.000\.000/)
+      .filter({ visible: true })
+      .first(),
+  ).toBeVisible()
   await page.getByRole('link', { name: 'Biên bản check-in' }).first().click()
   const asset = page.getByRole('listitem').filter({ hasText: assetName })
   await expect(asset.getByText('Tình trạng đang ghi: Trầy nhẹ')).toBeVisible()

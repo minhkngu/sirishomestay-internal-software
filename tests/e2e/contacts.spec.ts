@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test'
-import { loginAdmin } from './helpers'
+import { signIn } from './helpers'
 
 test('thêm liên hệ bằng popup và thấy trong danh sách', async ({ page }) => {
-  await loginAdmin(page)
+  await signIn(page)
   await page.goto('/contacts')
   await page.getByRole('button', { name: 'Thêm liên hệ' }).click()
   await page.getByLabel('Tên', { exact: true }).fill('Anh Tư thợ điện')

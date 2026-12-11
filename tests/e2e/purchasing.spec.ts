@@ -1,10 +1,10 @@
 import { expect, test } from '@playwright/test'
-import { loginAdmin } from './helpers'
+import { signIn } from './helpers'
 
 test.skip(!process.env.E2E_BASE_URL, 'Cần môi trường demo cô lập')
 
 test('thêm lô mua hàng và ghi đặt cọc ngoài quỹ', async ({ page }) => {
-  await loginAdmin(page)
+  await signIn(page)
   await page.goto('/purchasing')
   await page.waitForLoadState('networkidle')
   await page.getByRole('button', { name: 'Thêm lô mua hàng' }).click()

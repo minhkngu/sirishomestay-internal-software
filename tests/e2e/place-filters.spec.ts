@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { signIn } from './helpers'
 
 test.skip(!process.env.E2E_BASE_URL, 'Cần E2E_BASE_URL trỏ tới môi trường thử có dữ liệu mẫu')
 
@@ -34,8 +35,7 @@ async function hasFilters(page: Page) {
 
 test('mọi trang gắn với toà, phòng đều có bộ lọc toà và phòng', async ({ page }) => {
   test.setTimeout(300_000)
-  await page.goto('/login')
-  await page.getByRole('button', { name: /^Admin/ }).click()
+  await signIn(page)
   await expect(page.getByRole('heading', { name: 'Nhắc việc' })).toBeVisible()
   const missing: string[] = []
   for (const { url, tab } of PAGES) {
@@ -111,8 +111,7 @@ async function rowTexts(page: Page, sel: string): Promise<string[]> {
 for (const c of CASES) {
   test(`chọn phòng thì lọc thật: ${c.url}${c.tab ? ` [${c.tab}]` : ''}`, async ({ page }) => {
     test.setTimeout(90_000)
-    await page.goto('/login')
-    await page.getByRole('button', { name: /^Admin/ }).click()
+    await signIn(page)
     await expect(page.getByRole('heading', { name: 'Nhắc việc' })).toBeVisible()
     await page.goto(c.url)
     await page.waitForLoadState('networkidle')
@@ -165,8 +164,7 @@ for (const c of CASES) {
 test('điện thoại: thanh lọc toà, phòng không tràn ngang', async ({ page }) => {
   test.setTimeout(240_000)
   await page.setViewportSize({ width: 375, height: 812 })
-  await page.goto('/login')
-  await page.getByRole('button', { name: /^Admin/ }).click()
+  await signIn(page)
   await expect(page.getByRole('heading', { name: 'Nhắc việc' })).toBeVisible()
   const overflow: string[] = []
   for (const url of [

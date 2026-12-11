@@ -16,9 +16,6 @@ export const publicEnv = {
       process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
     )
   },
-  get demoMode(): boolean {
-    return process.env.NEXT_PUBLIC_DEMO_MODE === '1'
-  },
 }
 
 export type ServerEnv = {
@@ -30,7 +27,6 @@ export type ServerEnv = {
   appUrl?: string
   storageDriver: 'supabase' | 'r2' | 'memory'
   r2?: { accountId: string; accessKeyId: string; secretAccessKey: string; bucket: string }
-  demoPassword?: string
 }
 
 const blank = (v: unknown) => (v === '' ? undefined : v)
@@ -45,7 +41,6 @@ const serverSchema = z.object({
   TELEGRAM_WEBHOOK_SECRET: optional,
   CRON_SECRET: optional,
   NEXT_PUBLIC_APP_URL: optional,
-  DEMO_PASSWORD: optional,
   R2_ACCOUNT_ID: optional,
   R2_ACCESS_KEY_ID: optional,
   R2_SECRET_ACCESS_KEY: optional,
@@ -89,7 +84,6 @@ export function getServerEnv(): ServerEnv {
     appUrl: e.NEXT_PUBLIC_APP_URL,
     storageDriver,
     r2,
-    demoPassword: e.DEMO_PASSWORD,
   }
   return cached
 }

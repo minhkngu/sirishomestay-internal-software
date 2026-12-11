@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import postgres from 'postgres'
+import { signIn } from './helpers'
 
 test.skip(!process.env.E2E_BASE_URL, 'Cần môi trường thử có dữ liệu mẫu')
 test.skip(process.env.E2E_ISOLATED !== '1' || !process.env.E2E_DATABASE_URL, 'Cần PostgreSQL demo cô lập')
@@ -58,8 +59,7 @@ test.describe('sửa phí và chỉ số đầu trong popup hợp đồng', () =
   })
 
   test('hiện đủ phí như form tạo và sửa được chỉ số đầu', async ({ page }) => {
-    await page.goto('/login')
-    await page.getByRole('button', { name: /^Admin/ }).click()
+    await signIn(page)
     await expect(page.getByRole('heading', { name: 'Nhắc việc' })).toBeVisible()
     let modal = await openModal(page)
     await expect(modal.getByText('Điện · kWh')).toBeVisible()
@@ -89,8 +89,7 @@ test.describe('sửa phí và chỉ số đầu trong popup hợp đồng', () =
   })
 
   test('người chỉ có quyền hợp đồng thấy số nhưng không thấy ô sửa đồng hồ, chỉ số', async ({ page }) => {
-    await page.goto('/login')
-    await page.getByRole('button', { name: /^Lan/ }).click()
+    await signIn(page, 'lan')
     await expect(page.getByRole('heading', { name: 'Nhắc việc' })).toBeVisible()
     const modal = await openModal(page)
     await expect(modal.getByLabel('Đơn giá Điện')).toHaveValue('3,500')

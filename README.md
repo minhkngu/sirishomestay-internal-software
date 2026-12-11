@@ -88,7 +88,7 @@ Công nghệ: Next.js 16 (App Router), React 19, TypeScript, Tailwind v4 + shadc
    npm run dev
    ```
 
-   Mở http://localhost:3000 và đăng nhập. Đặt `NEXT_PUBLIC_DEMO_MODE=1` và `DEMO_PASSWORD` để thấy khối "Đăng nhập nhanh bằng tài khoản mẫu" (Admin, Lan, Minh, Hùng, Vy).
+   Mở http://localhost:3000 và đăng nhập bằng email. `npm run db:seed` tạo các tài khoản mẫu `admin@`, `lan@`, `minh@`, `hung@`, `vy@siris.demo` với mật khẩu là giá trị `DEMO_PASSWORD`.
 
 ## Cấu trúc mã nguồn
 
@@ -181,7 +181,7 @@ Bố cục: `tests/unit` (quy tắc thuần ở `src/domain` và `src/modules/<m
 | Chuyển phòng, ví khách | `domain/transfer-line` | `room-change`, `wallet`, `addenda`, `customer-lifecycle` (vòng đời khách từ cọc đến thanh lý) | `addenda` |
 | Mẫu hoá đơn theo loại | `invoice-template` | `invoice-html-templates`, `invoice-template-preview`, `invoice-templates` | `invoice-templates` |
 
-End-to-end chạy trên một môi trường thử có `NEXT_PUBLIC_DEMO_MODE=1` và dữ liệu mẫu (bản preview Vercel, hoặc `NEXT_PUBLIC_DEMO_MODE=1 npm run dev` sau `npm run db:seed`). Test tạo thêm dữ liệu ở môi trường đó:
+End-to-end chạy trên một môi trường thử có dữ liệu mẫu (bản preview Vercel, hoặc `npm run dev` sau `npm run db:seed`). Test đăng nhập bằng tài khoản mẫu nên cần biến `DEMO_PASSWORD` trong shell, và tạo thêm dữ liệu ở môi trường đó:
 
 ```bash
 node scripts/e2e-preflight.mjs
