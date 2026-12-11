@@ -7,6 +7,7 @@ const { recordResult } = require('./guards/verify.cjs');
 const { recordOther } = require('./guards/repeat-nudge.cjs');
 const { tick } = require('./guards/turn-budget.cjs');
 const { findWeakening } = require('./guards/test-weakening.cjs');
+const { checkReadableDoc } = require('./guards/readable-docs.cjs');
 
 const SHELLS = ['Bash', 'PowerShell'];
 const EDITORS = ['Edit', 'Write', 'NotebookEdit'];
@@ -36,6 +37,7 @@ runSafely((input) => {
           + 'if it is intentional, say so in your report.');
       }
     }
+    if (config.guards.readableDocs) add(checkReadableDoc((input.tool_input || {}).file_path, dir));
   }
 
   saveState(key, state);

@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<!--
+  Managed by ai-rules. Do not edit; overwritten on sync.
+  ai-rules-readable-docs page template. Copy to <name>.html beside <name>.md, delete this comment,
+  replace every block marked REPLACE, delete the blocks you do not use.
+  Short above all: summary + at most 5 sections, one visual each, about 400 words in total.
+  One file, no network. Diagrams are inline <svg> with the .d-* classes (see diagrams.md).
+-->
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="source-md" content="NAME.md"><!-- REPLACE -->
+<meta name="doc-group" content="GROUP"><!-- REPLACE: same text as the group in the hub -->
+<title>TITLE</title><!-- REPLACE -->
+<style>
+  :root {
+    --bg: #f6f5f1; --paper: #ffffff; --ink: #1d1f23; --muted: #5d6470; --line: #e3e1da;
+    --accent: #2457c5; --accent-soft: #e8eefb;
+    --ok: #1f7a4d; --ok-soft: #e3f3ea; --warn: #9a5b00; --warn-soft: #fbf0dc; --bad: #b3261e; --bad-soft: #fbe6e4;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #15171b; --paper: #1d2026; --ink: #e9eaee; --muted: #9aa2ae; --line: #2e323a;
+      --accent: #7aa2ff; --accent-soft: #1f2a44;
+      --ok: #5cc98f; --ok-soft: #163225; --warn: #f0b75a; --warn-soft: #3a2c14; --bad: #ff8a80; --bad-soft: #3d1d1b;
+    }
+  }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 28px 18px 56px; }
+  .kicker { color: var(--accent); font-weight: 600; font-size: 13px; }
+  h1 { font-size: clamp(26px, 4.5vw, 34px); line-height: 1.15; margin: 4px 0 8px; }
+  .lede { font-size: 18px; color: var(--muted); margin: 0 0 12px; max-width: 68ch; }
+  .meta, nav.rel { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); }
+  nav.rel { margin: 14px 0 22px; padding: 10px 12px; background: var(--paper); border: 1px solid var(--line); border-radius: 10px; }
+  nav.rel a { color: var(--accent); text-decoration: none; }
+  nav.rel a.here { color: var(--ink); font-weight: 600; pointer-events: none; }
+  nav.rel .sep { color: var(--line); }
+  .pill { display: inline-block; padding: 1px 10px; border-radius: 999px; background: var(--paper); border: 1px solid var(--line); white-space: nowrap; }
+  .pill.ok { background: var(--ok-soft); color: var(--ok); border-color: transparent; }
+  .pill.warn { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
+  .pill.bad { background: var(--bad-soft); color: var(--bad); border-color: transparent; }
+  section { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 20px 22px; margin-bottom: 16px; }
+  h2 { font-size: 20px; line-height: 1.3; margin: 0 0 12px; }
+  p { margin: 0 0 10px; max-width: 72ch; }
+  ul { margin: 0 0 10px; padding-left: 20px; }
+  code { font-family: Consolas, monospace; font-size: .9em; background: var(--bg); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+  .tldr { background: var(--accent-soft); border: none; }
+  .tldr ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+  .tldr li { padding-left: 24px; position: relative; font-size: 17px; }
+  .tldr li::before { content: "→"; position: absolute; left: 0; color: var(--accent); font-weight: 700; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+  .stat { background: var(--bg); border-radius: 10px; padding: 12px 14px; }
+  .stat .v { font-size: 26px; font-weight: 700; line-height: 1.1; }
+  .stat .l { font-size: 13px; color: var(--muted); }
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 13px; color: var(--muted); font-weight: 600; }
+  tr:last-child td { border-bottom: none; }
+  .callout { border-radius: 10px; padding: 12px 14px; margin: 10px 0 0; background: var(--accent-soft); }
+  .callout.ok { background: var(--ok-soft); } .callout.warn { background: var(--warn-soft); } .callout.bad { background: var(--bad-soft); }
+  .callout b:first-child { display: block; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+  .card { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  .card h3 { margin: 0 0 4px; font-size: 16px; }
+  ol.steps { list-style: none; counter-reset: s; padding: 0; margin: 0; display: grid; gap: 10px; }
+  ol.steps li { counter-increment: s; position: relative; padding: 2px 0 2px 42px; min-height: 30px; }
+  ol.steps li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--paper); font-weight: 700; font-size: 14px; }
+  .bars { display: grid; gap: 8px; }
+  .bar { display: grid; grid-template-columns: minmax(0, 14em) 1fr; gap: 10px; align-items: center; font-size: 14px; }
+  .bar .track { background: var(--bg); border-radius: 6px; height: 24px; }
+  .bar .fill { background: var(--accent); height: 100%; border-radius: 6px; color: var(--paper); font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: flex-end; padding-right: 8px; white-space: nowrap; }
+  figure { margin: 0; }
+  figcaption { font-size: 13px; color: var(--muted); margin-top: 6px; }
+  svg.diagram { width: 100%; height: auto; display: block; }
+  .d-box { fill: var(--paper); stroke: var(--line); stroke-width: 1.5; }
+  .d-box-accent { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5; }
+  .d-box-ok { fill: var(--ok-soft); stroke: var(--ok); stroke-width: 1.5; }
+  .d-box-warn { fill: var(--warn-soft); stroke: var(--warn); stroke-width: 1.5; }
+  .d-box-bad { fill: var(--bad-soft); stroke: var(--bad); stroke-width: 1.5; }
+  .d-line { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+  .d-line-dash { stroke: var(--muted); stroke-width: 1.5; fill: none; stroke-dasharray: 5 4; }
+  .d-text { fill: var(--ink); font-size: 14px; font-family: inherit; }
+  .d-label { fill: var(--muted); font-size: 12px; font-family: inherit; }
+  .d-head { fill: var(--muted); }
+  footer { font-size: 13px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 12px; margin-top: 24px; }
+  footer a { color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="kicker">KIND</div><!-- REPLACE: Spec / Plan / Báo cáo / Ghi chú thử nghiệm ... -->
+    <h1>TITLE</h1><!-- REPLACE -->
+    <p class="lede">ONE SENTENCE: what this is and why it matters.</p><!-- REPLACE -->
+    <div class="meta"><span class="pill">DATE</span><span class="pill ok">STATUS</span></div><!-- REPLACE -->
+  </header>
+
+  <!-- Nav bar: hub first, then every page of the same group; the current page gets class="here". -->
+  <nav class="rel">
+    <a href="HUB/index.html">← Tất cả tài liệu</a><!-- REPLACE: relative path to docs/index.html -->
+    <span class="sep">|</span><span>GROUP:</span>
+    <a class="here" href="NAME.html">Spec</a><!-- REPLACE -->
+    <a href="OTHER.html">Plan</a><!-- REPLACE -->
+  </nav>
+
+  <section class="tldr">
+    <ul><li>POINT</li></ul><!-- REPLACE: 3 to 5 bullets -->
+  </section>
+
+  <!-- Up to 5 sections. Each: a heading that states the point, one visual, at most 2 sentences. -->
+  <section>
+    <h2>POINT AS A SENTENCE</h2><!-- REPLACE -->
+    <figure>
+      <svg class="diagram" viewBox="0 0 640 110" role="img" aria-label="DESCRIBE">
+        <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="d-head"/></marker></defs>
+        <rect class="d-box-accent" x="10" y="25" width="160" height="60" rx="10"/><text class="d-text" x="90" y="60" text-anchor="middle">STEP A</text>
+        <rect class="d-box" x="240" y="25" width="160" height="60" rx="10"/><text class="d-text" x="320" y="60" text-anchor="middle">STEP B</text>
+        <rect class="d-box-ok" x="470" y="25" width="160" height="60" rx="10"/><text class="d-text" x="550" y="60" text-anchor="middle">RESULT</text>
+        <path class="d-line" d="M170,55 L238,55" marker-end="url(#arrow)"/><path class="d-line" d="M400,55 L468,55" marker-end="url(#arrow)"/>
+      </svg>
+      <figcaption>WHAT TO NOTICE.</figcaption>
+    </figure>
+  </section>
+
+  <!-- Other visuals to pick from (delete what you do not use):
+  <div class="stats"><div class="stat"><div class="v">42</div><div class="l">LABEL</div></div></div>
+  <div class="scroll"><table><thead><tr><th>…</th></tr></thead><tbody><tr><td>…</td></tr></tbody></table></div>
+  <ol class="steps"><li>STEP</li></ol>
+  <div class="cards"><div class="card"><h3>NAME</h3><p>TEXT</p></div></div>
+  <div class="callout warn"><b>TITLE</b>TEXT</div>
+  <div class="bars"><div class="bar"><span>LABEL</span><div class="track"><div class="fill" style="width:60%">VALUE</div></div></div></div>
+  -->
+
+  <footer>Chi tiết đầy đủ: <a href="NAME.md">NAME.md</a>. Cập nhật: DATE.</footer><!-- REPLACE -->
+</div>
+</body>
+</html>

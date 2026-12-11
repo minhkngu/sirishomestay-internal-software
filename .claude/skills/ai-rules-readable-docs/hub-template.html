@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<!--
+  Managed by ai-rules. Do not edit; overwritten on sync.
+  ai-rules-readable-docs hub template. Copy to docs/index.html at the project root, delete this comment,
+  fill the REPLACE blocks. One <section class="group"> per goal, newest first; one <li> per page.
+  Each href is the page's path relative to docs/ (the hook looks for exactly that href).
+-->
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="readable-docs-hub" content="1">
+<title>Tài liệu: PROJECT</title><!-- REPLACE -->
+<style>
+  :root { --bg: #f6f5f1; --paper: #fff; --ink: #1d1f23; --muted: #5d6470; --line: #e3e1da; --accent: #2457c5; --accent-soft: #e8eefb;
+    --ok: #1f7a4d; --ok-soft: #e3f3ea; --warn: #9a5b00; --warn-soft: #fbf0dc; --bad: #b3261e; --bad-soft: #fbe6e4; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #15171b; --paper: #1d2026; --ink: #e9eaee; --muted: #9aa2ae; --line: #2e323a; --accent: #7aa2ff; --accent-soft: #1f2a44;
+    --ok: #5cc98f; --ok-soft: #163225; --warn: #f0b75a; --warn-soft: #3a2c14; --bad: #ff8a80; --bad-soft: #3d1d1b; } }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 28px 18px 56px; }
+  h1 { font-size: clamp(26px, 4.5vw, 34px); line-height: 1.15; margin: 0 0 6px; }
+  .lede { color: var(--muted); margin: 0 0 22px; }
+  .group { margin-bottom: 22px; }
+  .group h2 { font-size: 19px; margin: 0 0 4px; }
+  .group > p { color: var(--muted); margin: 0 0 10px; font-size: 15px; }
+  ul.docs { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  ul.docs a { display: block; background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; color: inherit; text-decoration: none; }
+  ul.docs a:hover { border-color: var(--accent); }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+  .t { font-weight: 600; color: var(--accent); }
+  .s { color: var(--muted); font-size: 15px; margin-top: 2px; }
+  .pill { display: inline-block; padding: 0 9px; border-radius: 999px; font-size: 12px; border: 1px solid var(--line); white-space: nowrap; color: var(--muted); }
+  .pill.ok { background: var(--ok-soft); color: var(--ok); border-color: transparent; }
+  .pill.warn { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
+  .pill.bad { background: var(--bad-soft); color: var(--bad); border-color: transparent; }
+  .date { margin-left: auto; font-size: 13px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Tài liệu: PROJECT</h1><!-- REPLACE -->
+  <p class="lede">Bản tóm tắt dễ đọc của mọi tài liệu, nhóm theo mục tiêu. Bản đầy đủ là file .md cùng tên.</p>
+
+  <section class="group">
+    <h2>GROUP NAME</h2><!-- REPLACE: the goal these documents serve -->
+    <p>ONE LINE: where this goal stands.</p><!-- REPLACE -->
+    <ul class="docs">
+      <li><a href="PATH/FROM/docs/NAME.html"><!-- REPLACE -->
+        <div class="row"><span class="t">TITLE</span><span class="pill">KIND</span><span class="pill ok">STATUS</span><span class="date">DATE</span></div>
+        <div class="s">ONE-LINE SUMMARY.</div>
+      </a></li>
+    </ul>
+  </section>
+</div>
+</body>
+</html>
