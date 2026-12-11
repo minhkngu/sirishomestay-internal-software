@@ -272,8 +272,8 @@ export function CorrectionRequests({ items }: { items: CorrectionItem[] }) {
   return (
     <section className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-semibold">Yêu cầu sửa chấm công</h2>
-        <Button type="button" variant="outline" onClick={() => setOpen(true)}>
+        {items.length > 0 && <h2 className="font-semibold">Yêu cầu sửa chấm công</h2>}
+        <Button type="button" size="sm" variant="outline" onClick={() => setOpen(true)}>
           Yêu cầu sửa, bổ sung
         </Button>
       </div>

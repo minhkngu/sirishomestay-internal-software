@@ -49,7 +49,7 @@ export function ShiftChoices({
   const current = sorted.find((item) => item.value === value)
   return (
     <Select value={current?.value ?? null} onValueChange={(next) => next && onChange(String(next))} disabled={disabled}>
-      <SelectTrigger aria-label="Ca làm" className="w-full justify-between data-[size=default]:h-12">
+      <SelectTrigger aria-label="Ca làm" className="w-full justify-between data-[size=default]:h-11">
         <SelectValue placeholder="Chọn ca">
           {current && (
             <span className="flex items-center gap-2 text-base font-semibold tabular-nums">

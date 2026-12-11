@@ -84,6 +84,14 @@ export function ClockCard({ clock }: { clock: ClockView }) {
     })
   if (clock.kind === 'no_profile') return null
   const { shift } = clock
+  const hint =
+    current && !current.assigned && options.some((o) => o.assigned)
+      ? 'Khác ca được phân: nếu trùng giờ, ca được phân sẽ bị thay.'
+      : openOptions.length
+        ? 'Vào ca rồi thì chỉ quản trị viên sửa được ca.'
+        : options.length
+          ? 'Chưa tới giờ chấm công của ca nào.'
+          : 'Chưa có ca để chấm công. Hãy báo quản trị viên xếp ca.'
   const alert = error && (
     <div
       role="alert"
@@ -97,73 +105,60 @@ export function ClockCard({ clock }: { clock: ClockView }) {
     </div>
   )
   return (
-    <section aria-label="Chấm công" className="max-w-xl space-y-3 rounded-2xl border border-border/70 bg-card p-4">
+    <section aria-label="Chấm công" className="max-w-md space-y-2 rounded-2xl border border-border/70 bg-card p-3">
       {(clock.kind === 'ready' || clock.kind === 'no_shift') && (
         <>
-          <div>
-            <h2 className="font-semibold">{openOptions.length ? 'Chọn ca bạn đang làm' : 'Chưa có ca để chấm công'}</h2>
-            <p className="text-sm text-muted-foreground">
-              {openOptions.length
-                ? 'Giờ vào lấy theo thời điểm bấm. Sau khi vào ca, chỉ quản trị viên mới sửa được ca.'
-                : 'Hiện chưa có ca nào trong khung giờ chấm công. Hãy báo quản trị viên xếp ca.'}
-            </p>
-          </div>
           {!!options.length && (
-            <ShiftChoices
-              items={options.map((o) => ({
-                value: o.id,
-                name: o.name,
-                start: hourMinute(o.startsAt),
-                end: hourMinute(o.endsAt),
-                assigned: o.assigned,
-                blocked:
-                  o.availability === 'early'
-                    ? `Mở lúc ${timeOf(o.opensAt, o.startsAt)}`
-                    : o.availability === 'late'
-                      ? 'Hết giờ chấm'
-                      : undefined,
-              }))}
-              value={current?.id ?? null}
-              onChange={setPicked}
-              disabled={pending}
-            />
+            <div className="flex gap-2">
+              <div className="min-w-0 flex-1">
+                <ShiftChoices
+                  items={options.map((o) => ({
+                    value: o.id,
+                    name: o.name,
+                    start: hourMinute(o.startsAt),
+                    end: hourMinute(o.endsAt),
+                    assigned: o.assigned,
+                    blocked:
+                      o.availability === 'early'
+                        ? `Mở lúc ${timeOf(o.opensAt, o.startsAt)}`
+                        : o.availability === 'late'
+                          ? 'Hết giờ chấm'
+                          : undefined,
+                  }))}
+                  value={current?.id ?? null}
+                  onChange={setPicked}
+                  disabled={pending}
+                />
+              </div>
+              <Button
+                className="h-11 shrink-0 px-5"
+                aria-busy={pending}
+                disabled={pending || !current}
+                onClick={() => punch('in')}
+              >
+                Vào ca
+              </Button>
+            </div>
           )}
-          {current && !current.assigned && options.some((o) => o.assigned) && (
-            <p className="text-sm text-muted-foreground">
-              Bạn đang chọn khác ca được phân. Nếu hai ca trùng giờ, ca được phân sẽ được thay bằng ca này.
-            </p>
-          )}
+          <p className="px-1 text-xs text-muted-foreground">{hint}</p>
           {alert}
-          {!!options.length && (
-            <Button
-              className="h-12 w-full text-base"
-              aria-busy={pending}
-              disabled={pending || !current}
-              onClick={() => punch('in')}
-            >
-              Vào ca
-            </Button>
-          )}
         </>
       )}
       {clock.kind === 'working' && clock.since && (
         <>
-          <div>
-            <h2 className="font-semibold">{shift ? `Đang trong ca ${range(shift)}` : 'Đang làm, chưa có ca'}</h2>
-            <p className="text-sm text-muted-foreground">
-              Đã vào ca lúc {timeOf(clock.since, shift ? shift.startsAt : clock.since)}.
-              {!shift && ' Quản trị viên sẽ xếp ca sau.'}
-            </p>
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0 px-1">
+              <h2 className="font-semibold">{shift ? `Đang trong ca ${range(shift)}` : 'Đang làm, chưa có ca'}</h2>
+              <p className="text-sm text-muted-foreground">
+                Đã vào ca lúc {timeOf(clock.since, shift ? shift.startsAt : clock.since)}.
+                {!shift && ' Quản trị viên sẽ xếp ca sau.'}
+              </p>
+            </div>
+            <Button className="h-11 shrink-0 px-5" aria-busy={pending} disabled={pending} onClick={() => punch('out')}>
+              Ra ca
+            </Button>
           </div>
           {alert}
-          <Button
-            className="h-12 w-full text-base sm:w-auto sm:min-w-40 sm:px-8"
-            aria-busy={pending}
-            disabled={pending}
-            onClick={() => punch('out')}
-          >
-            Ra ca
-          </Button>
         </>
       )}
       {clock.kind === 'done' && shift && clock.start && clock.end && (
