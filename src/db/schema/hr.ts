@@ -128,7 +128,14 @@ export const hrHolidays = pgTable(
 
 export type TimeInterval = { start: string; end: string }
 /** Vị trí lúc bấm Vào ca, Ra ca; trống với bản ghi nhập tay. */
-export type CheckinPlace = { lat: number; lng: number; accuracy: number; facilityId: string; distanceM: number }
+export type CheckinPlace = {
+  lat: number
+  lng: number
+  accuracy: number
+  facilityId: string
+  locationName?: string
+  distanceM: number
+}
 export const hrAttendance = pgTable(
   'hr_attendance',
   {

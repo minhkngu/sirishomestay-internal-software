@@ -1,12 +1,5 @@
 // Cổng component của module facilities.
-export {
-  NewFacilityButton,
-  FacilityBankAccount,
-  FacilityCommonLocations,
-  FacilityCheckinPlace,
-  FacilityCheckinLocations,
-  type FacilityCheckinRow,
-} from './ui/facility-form'
+export { NewFacilityButton, FacilityBankAccount, FacilityCommonLocations } from './ui/facility-form'
 export { FacilityList } from './ui/facility-list'
 export { FacilityLifecycle } from './ui/facility-lifecycle'
 export { RoomPanels } from './ui/room-panels'

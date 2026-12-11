@@ -94,13 +94,7 @@ async function Settings({ ctx }: { ctx: Awaited<ReturnType<typeof getAccessConte
         units={units}
         feeTypes={feeTypes}
         prices={prices}
-        facilities={facilities.map((f) => ({
-          id: f.id,
-          name: f.name,
-          latitude: f.latitude,
-          longitude: f.longitude,
-          checkinRadiusM: f.checkinRadiusM,
-        }))}
+        facilities={facilities.map((f) => ({ id: f.id, name: f.name }))}
         cashCategories={cashCategories}
         holidays={holidays}
         violationRules={violationRules}

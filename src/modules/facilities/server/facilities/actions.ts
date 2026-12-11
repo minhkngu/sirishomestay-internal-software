@@ -36,7 +36,6 @@ export async function updateFacilityAction(id: string, input: unknown) {
   return guard(async () => {
     await updateFacility(db, ctx, id, input as never)
     revalidatePath('/facilities')
-    revalidatePath('/settings')
     return {}
   })
 }

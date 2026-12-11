@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, ne } from 'drizzle-orm'
-import { facilities, hrAttendance, hrEmployees, hrPayrollVersions, hrShiftTemplates, hrShifts } from '@/db'
+import { hrAttendance, hrEmployees, hrPayrollVersions, hrShiftTemplates, hrShifts } from '@/db'
 import type { DB } from '@/db/client'
 import { ForbiddenError, NotFoundError, type AccessContext } from '@/domain/access'
 import { todayVN } from '@/domain/dates'
@@ -13,11 +13,14 @@ import {
   CHECKIN_SOURCE,
   MAX_UNSCHEDULED_HOURS,
   SELF_PICKED_NOTE,
+  checkinLocationsSchema,
   checkinPointSchema,
   checkinSettingsSchema,
+  checkinTimingSchema,
   checkPlace,
   resolveClockState,
   selectableTemplates,
+  type CheckinLocation,
   type CheckinSettings,
   type ClockShift,
   type ClockState,
@@ -35,28 +38,34 @@ export async function getCheckinSettings(db: Pick<DB, 'select'>): Promise<Checki
 }
 
 export async function saveCheckinSettings(db: DB, ctx: AccessContext, input: unknown): Promise<CheckinSettings> {
-  const data = parseInput(checkinSettingsSchema, input)
-  await writeAppSetting(db, ctx, SETTINGS_KEY, data, 'Sửa cài đặt chấm công theo vị trí')
-  return data
+  const existing = await getCheckinSettings(db)
+  const hasLocations = typeof input === 'object' && input !== null && 'locations' in input
+  const next = hasLocations
+    ? parseInput(checkinSettingsSchema, input)
+    : { ...parseInput(checkinTimingSchema, input), locations: existing.locations }
+  await writeAppSetting(db, ctx, SETTINGS_KEY, next, 'Sửa cài đặt chấm công theo vị trí')
+  return next
+}
+
+export async function saveCheckinLocations(
+  db: DB,
+  ctx: AccessContext,
+  input: unknown,
+): Promise<{ settings: CheckinSettings; locations: CheckinLocation[] }> {
+  const locations = parseInput(checkinLocationsSchema, input)
+  const existing = await getCheckinSettings(db)
+  const next: CheckinSettings = { ...existing, locations }
+  await writeAppSetting(db, ctx, SETTINGS_KEY, next, 'Cập nhật danh sách địa điểm chấm công')
+  return { settings: next, locations }
 }
 
 type Reader = Pick<DB, 'select'>
 
-/** Cơ sở có toạ độ mà người này được chấm công: quản trị viên mọi cơ sở, còn lại cơ sở được phân công. */
-async function listSites(db: Reader, ctx: AccessContext): Promise<SitePoint[]> {
-  const rows = await db
-    .select({
-      id: facilities.id,
-      name: facilities.name,
-      latitude: facilities.latitude,
-      longitude: facilities.longitude,
-      radius: facilities.checkinRadiusM,
-    })
-    .from(facilities)
-    .where(and(eq(facilities.isActive, true), isNotNull(facilities.latitude), isNotNull(facilities.longitude)))
-  return rows
-    .filter((f) => ctx.isAdmin || ctx.facilityIds.has(f.id))
-    .map((f) => ({ id: f.id, name: f.name, lat: Number(f.latitude), lng: Number(f.longitude), radiusM: f.radius }))
+/** Danh sách địa điểm chấm công trên bản đồ đang bật. */
+function listSites(settings: CheckinSettings): SitePoint[] {
+  return settings.locations
+    .filter((l) => l.active)
+    .map((l) => ({ id: l.id, name: l.name, lat: l.lat, lng: l.lng, radiusM: l.radiusM }))
 }
 
 /** Bản ghi chấm công không có ca, đã vào chưa ra, còn mới (chưa quá giờ làm tối đa). */
@@ -152,16 +161,17 @@ function assertWorking(employee: { startDate: string; endDate: string | null }, 
     throw new ValidationError('Ngày chấm công ngoài thời gian làm việc')
 }
 
-async function verifyPlace(db: Reader, ctx: AccessContext, point: unknown, settings: CheckinSettings) {
+function verifyPlace(point: unknown, settings: CheckinSettings) {
   const parsed = checkinPointSchema.safeParse(point)
   if (!parsed.success) throw new ValidationError('Không đọc được vị trí, hãy cho phép truy cập vị trí và thử lại')
-  const result: PlaceCheck = checkPlace(parsed.data, await listSites(db, ctx), settings.defaultRadiusM)
+  const result: PlaceCheck = checkPlace(parsed.data, listSites(settings), settings.defaultRadiusM)
   if (!result.ok) throw new ValidationError(result.error)
   return {
     lat: parsed.data.lat,
     lng: parsed.data.lng,
     accuracy: Math.round(parsed.data.accuracy),
     facilityId: result.facilityId,
+    locationName: result.facilityName,
     distanceM: result.distanceM,
   }
 }
@@ -206,7 +216,7 @@ export async function clockIn(db: DB, ctx: AccessContext, input: unknown, now: D
   return inClockTransaction(db, ctx, now, async (tx, employee, state, settings) => {
     if (state.kind === 'working') throw new ValidationError('Bạn đã vào ca, hãy bấm Ra ca')
     if (state.kind === 'done') throw new ValidationError('Ca này đã chấm công xong')
-    const place = await verifyPlace(tx, ctx, input, settings)
+    const place = verifyPlace(input, settings)
     let shift: { id: string; startsAt: Date; endsAt: Date } | null = state.kind === 'ready' ? state.shift : null
     const templateId = checkinPointSchema.safeParse(input).data?.templateId
     if (!shift && templateId) {
@@ -301,7 +311,7 @@ export async function clockIn(db: DB, ctx: AccessContext, input: unknown, now: D
 export async function clockOut(db: DB, ctx: AccessContext, input: unknown, now: Date = new Date()) {
   return inClockTransaction(db, ctx, now, async (tx, employee, state, settings) => {
     if (state.kind !== 'working') throw new ValidationError('Bạn chưa vào ca nên chưa ra ca được')
-    const place = await verifyPlace(tx, ctx, input, settings)
+    const place = verifyPlace(input, settings)
     if (now.getTime() <= state.since.getTime()) throw new ValidationError('Giờ ra phải sau giờ vào')
     const found = state.shift
       ? (await tx.select().from(hrAttendance).where(eq(hrAttendance.shiftId, state.shift.id)).for('update'))[0]

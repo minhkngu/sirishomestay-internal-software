@@ -1,17 +1,37 @@
 import { z } from 'zod'
 import { addDays, todayVN } from '@/domain/dates'
 
-/** Cài đặt chấm công theo vị trí (Cài đặt → Nhân sự). */
-export const checkinSettingsSchema = z.object({
+/** Địa điểm chấm công đặt trên bản đồ. */
+export const checkinLocationSchema = z.object({
+  id: z.string().trim().min(1),
+  name: z.string().trim().min(1, 'Nhập tên địa điểm').max(120, 'Tên tối đa 120 ký tự'),
+  lat: z.number().min(-90, 'Vĩ độ không hợp lệ').max(90, 'Vĩ độ không hợp lệ'),
+  lng: z.number().min(-180, 'Kinh độ không hợp lệ').max(180, 'Kinh độ không hợp lệ'),
+  radiusM: z.number().int().min(20, 'Từ 20 đến 2000 m').max(2000, 'Từ 20 đến 2000 m').nullable().default(null),
+  active: z.boolean().default(true),
+})
+export type CheckinLocation = z.infer<typeof checkinLocationSchema>
+export const checkinLocationsSchema = z.array(checkinLocationSchema)
+
+/** Khung giờ và bán kính mặc định cho chấm công theo vị trí (Cài đặt → Nhân sự). */
+export const checkinTimingSchema = z.object({
   /** Cho bấm Vào ca sớm nhất bao nhiêu phút trước giờ bắt đầu ca. */
   earlyMinutes: z.number().int().min(0, 'Từ 0 đến 720 phút').max(720, 'Từ 0 đến 720 phút'),
   /** Cho bấm Vào ca, Ra ca muộn nhất bao nhiêu phút sau giờ kết thúc ca. */
   lateMinutes: z.number().int().min(0, 'Từ 0 đến 720 phút').max(720, 'Từ 0 đến 720 phút'),
-  /** Bán kính mặc định (mét) cho cơ sở không đặt bán kính riêng. */
+  /** Bán kính mặc định (mét) cho địa điểm không đặt bán kính riêng. */
   defaultRadiusM: z.number().int().min(20, 'Từ 20 đến 2000 m').max(2000, 'Từ 20 đến 2000 m'),
 })
+export const checkinSettingsSchema = checkinTimingSchema.extend({
+  locations: checkinLocationsSchema.default([]),
+})
 export type CheckinSettings = z.infer<typeof checkinSettingsSchema>
-export const CHECKIN_DEFAULTS: CheckinSettings = { earlyMinutes: 120, lateMinutes: 240, defaultRadiusM: 100 }
+export const CHECKIN_DEFAULTS: CheckinSettings = {
+  earlyMinutes: 120,
+  lateMinutes: 240,
+  defaultRadiusM: 100,
+  locations: [],
+}
 /** GPS sai số hơn mức này (mét) thì không dùng để chấm công. */
 export const MAX_ACCURACY_M = 150
 /** Nguồn của bản ghi công do nhân viên tự bấm. */
@@ -41,10 +61,10 @@ export type SitePoint = { id: string; name: string; lat: number; lng: number; ra
 export type PlaceCheck =
   { ok: true; facilityId: string; facilityName: string; distanceM: number } | { ok: false; error: string }
 
-/** Vị trí phải đủ chính xác và nằm trong bán kính của một cơ sở. Không hợp lệ thì nêu cơ sở gần nhất. */
+/** Vị trí phải đủ chính xác và nằm trong bán kính của một địa điểm đang bật. Không hợp lệ thì nêu địa điểm gần nhất. */
 export function checkPlace(point: CheckinPoint, sites: SitePoint[], defaultRadiusM: number): PlaceCheck {
   if (sites.length === 0)
-    return { ok: false, error: 'Chưa có cơ sở nào được cài vị trí, nhờ quản trị viên cài vị trí cơ sở' }
+    return { ok: false, error: 'Chưa có địa điểm chấm công nào được bật, nhờ quản trị viên thêm địa điểm' }
   if (point.accuracy > MAX_ACCURACY_M)
     return {
       ok: false,

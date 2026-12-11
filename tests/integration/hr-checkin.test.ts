@@ -1,12 +1,18 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { eq } from 'drizzle-orm'
-import { facilities, hrAttendance, hrShiftTemplates, hrShifts, userProfiles } from '@/db'
+import { hrAttendance, hrShiftTemplates, hrShifts, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
 import type { AccessContext } from '@/domain/access'
 import { ValidationError } from '@/domain/errors'
 import { saveEmployee } from '@/modules/hr'
 import { saveShift } from '@/modules/hr-schedule'
-import { clockIn, clockOut, getMyClock, saveCheckinSettings } from '@/modules/hr-attendance/server/checkin/service'
+import {
+  clockIn,
+  clockOut,
+  getMyClock,
+  saveCheckinLocations,
+  saveCheckinSettings,
+} from '@/modules/hr-attendance/server/checkin/service'
 import { SELF_PICKED_NOTE } from '@/modules/hr-attendance/domain/checkin'
 import { createTestDb } from '../helpers/db'
 
@@ -30,18 +36,18 @@ const at = (time: string) => new Date(`2026-12-09T${time}:00+07:00`)
 const here = { lat: 10.8, lng: 106.7, accuracy: 10 }
 
 describe('chấm công theo vị trí', () => {
-  let db: DB, employeeId: string, facilityId: string
+  let db: DB, employeeId: string, locationId: string
   beforeEach(async () => {
     db = await createTestDb()
     await db.insert(userProfiles).values([
       { id: staff.userId, email: staff.email, fullName: staff.fullName },
       { id: boss.userId, email: boss.email, fullName: boss.fullName },
     ])
-    ;[{ id: facilityId }] = await db
-      .insert(facilities)
-      .values({ code: 'TD', name: 'Thảo Điền', latitude: '10.800000', longitude: '106.700000' })
-      .returning()
-    staff.facilityIds = new Set([facilityId])
+    locationId = crypto.randomUUID()
+    await saveCheckinLocations(db, boss, [
+      { id: locationId, name: 'Thảo Điền', lat: 10.8, lng: 106.7, radiusM: null, active: true },
+    ])
+    staff.facilityIds = new Set()
     employeeId = (
       await saveEmployee(db, boss, {
         fullName: 'Nhân viên',
@@ -65,8 +71,8 @@ describe('chấm công theo vị trí', () => {
     expect(row).toMatchObject({ kind: 'shift', day: '2026-12-09', source: 'checkin' })
     expect(row.actualStart?.toISOString()).toBe(at('07:58').toISOString())
     expect(row.actualEnd?.toISOString()).toBe(at('17:05').toISOString())
-    expect(row.checkinPlace).toMatchObject({ facilityId, distanceM: 0 })
-    expect(row.checkoutPlace).toMatchObject({ facilityId })
+    expect(row.checkinPlace).toMatchObject({ facilityId: locationId, locationName: 'Thảo Điền', distanceM: 0 })
+    expect(row.checkoutPlace).toMatchObject({ facilityId: locationId })
     expect((await getMyClock(db, staff, at('17:10'))).state.kind).toBe('done')
   })
 
@@ -101,29 +107,32 @@ describe('chấm công theo vị trí', () => {
     await clockOut(db, staff, here, at('07:00'))
     const [done] = await db.select().from(hrAttendance).where(eq(hrAttendance.employeeId, employeeId))
     expect(done.actualEnd?.toISOString()).toBe(at('07:00').toISOString())
-    expect(done.checkoutPlace).toMatchObject({ facilityId })
+    expect(done.checkoutPlace).toMatchObject({ facilityId: locationId })
   })
 
-  it('đổi khung giờ trong cài đặt thì khung mới được áp dụng', async () => {
+  it('đổi khung giờ trong cài đặt vẫn giữ nguyên danh sách địa điểm và áp dụng khung mới', async () => {
     await saveCheckinSettings(db, boss, { earlyMinutes: 30, lateMinutes: 60, defaultRadiusM: 100 })
     expect((await getMyClock(db, staff, at('06:30'))).state.kind).toBe('no_shift')
     expect((await getMyClock(db, staff, at('07:45'))).state.kind).toBe('ready')
     await clockIn(db, staff, here, at('07:45'))
   })
 
-  it('nhân viên chỉ chấm ở cơ sở được phân công', async () => {
-    staff.facilityIds = new Set()
-    await expect(clockIn(db, staff, here, at('08:00'))).rejects.toThrow(/Chưa có cơ sở nào được cài vị trí/)
+  it('tắt hoặc xoá hết địa điểm trên bản đồ thì không chấm công được', async () => {
+    await saveCheckinLocations(db, boss, [
+      { id: locationId, name: 'Thảo Điền', lat: 10.8, lng: 106.7, radiusM: null, active: false },
+    ])
+    await expect(clockIn(db, staff, here, at('08:00'))).rejects.toThrow(/Chưa có địa điểm chấm công nào/)
   })
 
   it('tài khoản chưa liên kết hồ sơ nhân sự không chấm công được', async () => {
     await expect(clockIn(db, boss, here, at('08:00'))).rejects.toThrow(/chưa liên kết/)
   })
 
-  it('cài đặt chấm công cần quyền Cài đặt', async () => {
+  it('cài đặt chấm công và danh sách địa điểm cần quyền Cài đặt', async () => {
     await expect(
       saveCheckinSettings(db, staff, { earlyMinutes: 1, lateMinutes: 1, defaultRadiusM: 50 }),
     ).rejects.toThrow()
+    await expect(saveCheckinLocations(db, staff, [])).rejects.toThrow()
   })
   it('chưa có ca thì chọn được mẫu ca đang trong khung: tạo ca từ mẫu rồi chấm công theo ca đó', async () => {
     const [template] = await db
