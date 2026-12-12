@@ -1,10 +1,12 @@
 'use client'
 
+import { CardLabels } from '@/components/table-cards'
 import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { PopupLink } from '@/components/popup-link'
+import { TelegramShareButton } from '@/components/telegram/telegram-share-button'
 import { StatusDot } from '@/components/list/status-dot'
 import { RowActions, RowDeleteButton, RowEditButton } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
@@ -84,20 +86,87 @@ export function TenantTable({
 
   return (
     <>
-      <div className="overflow-x-auto rounded-2xl border border-border/80 bg-card">
-        <table className="w-full text-[13px]">
+      <div className="space-y-2.5 md:hidden">
+        {tenants.map((t) => {
+          const name = displayName(t)
+          const phone = formatPhoneDisplay(t.phone)
+          return (
+            <div key={t.id} className="rounded-2xl border border-border/80 bg-card p-3.5 shadow-2xs space-y-2">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <PopupLink
+                    className="block truncate text-sm font-semibold text-primary hover:underline"
+                    href={`/tenants/${t.id}`}
+                  >
+                    {name}
+                  </PopupLink>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                    <span className="rounded-full border border-border/80 bg-muted/60 px-2 py-0.2 font-medium">
+                      {TENANT_KIND_SHORT_LABELS[t.kind]}
+                    </span>
+                    <RoomsCell
+                      rooms={roomsByTenant[t.id]}
+                      deposits={depositsByTenant[t.id]}
+                      facilityNames={facilityNames}
+                    />
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  <TelegramShareButton kind="tenant" id={t.id} fallbackQuery={`kh ${name}`} />
+                  <RowActions>
+                    <RowEditButton label={`Sửa khách ${name}`} disabled={pending} onClick={() => setEditing(t)} />
+                    {mayDelete(t) && (
+                      <RowDeleteButton
+                        label={`Xoá khách ${name}`}
+                        disabled={pending}
+                        onClick={() => setAskTarget({ ids: [t.id], label: `khách ${name}` })}
+                      />
+                    )}
+                  </RowActions>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/50 pt-2 text-xs">
+                {t.phone ? (
+                  <a href={`tel:${t.phone}`} className="font-medium text-primary hover:underline">
+                    {phone}
+                  </a>
+                ) : (
+                  <span className="text-muted-foreground">—</span>
+                )}
+                {t.visaExpiry ? (
+                  <VisaBadge expiry={t.visaExpiry} days={diffDays(today, t.visaExpiry)} warn={visaWarningDays} />
+                ) : (
+                  <span className="text-muted-foreground">{t.passportNumber ?? t.idNumber ?? t.taxCode ?? '—'}</span>
+                )}
+              </div>
+            </div>
+          )
+        })}
+        {tenants.length === 0 && (
+          <div className="rounded-2xl border border-border/80 bg-card p-8 text-center text-xs text-muted-foreground">
+            Không có khách nào
+          </div>
+        )}
+      </div>
+
+      <div className="hidden overflow-x-auto rounded-2xl border border-border/80 bg-card md:block">
+        <table data-cards className="w-full text-[13px]">
           <thead className="border-b border-border/70 text-left">
             <tr>
-              <th className="w-10 p-3">
+              <th className="w-10 p-3 text-center align-middle">
                 {pageIds.length > 0 && (
                   <input
                     ref={headerCheckboxRef}
                     type="checkbox"
                     aria-label="Chọn tất cả khách"
+                    className="mx-auto block size-4 cursor-pointer accent-primary"
                     checked={allSelected}
                     onChange={toggleAll}
                   />
                 )}
+              </th>
+              <th className="w-px whitespace-nowrap bg-card px-3 py-2.5">
+                <span className="sr-only">Thao tác</span>
               </th>
               <th className="px-3 py-2.5 text-[13px] font-medium text-muted-foreground">Tên</th>
               <th className="px-3 py-2.5 text-[13px] font-medium text-muted-foreground whitespace-nowrap">Loại</th>
@@ -109,7 +178,6 @@ export function TenantTable({
                 Phòng / Toà
               </th>
               <th className="px-3 py-2.5 text-[13px] font-medium text-muted-foreground whitespace-nowrap">Visa</th>
-              <th className="sticky right-0 w-24 bg-card px-3 py-2.5" />
             </tr>
           </thead>
           <tbody className="divide-y divide-border/50">
@@ -118,15 +186,28 @@ export function TenantTable({
               const isChecked = selectedIds.includes(t.id)
               return (
                 <tr key={t.id} className={cn('transition-colors hover:bg-muted/30', isChecked && 'bg-primary/5')}>
-                  <td className="p-3">
+                  <td className="w-10 p-3 text-center align-middle">
                     {mayDelete(t) && (
                       <input
                         type="checkbox"
                         aria-label={`Chọn khách ${name}`}
+                        className="mx-auto block size-4 cursor-pointer accent-primary"
                         checked={isChecked}
                         onChange={() => toggle(t.id)}
                       />
                     )}
+                  </td>
+                  <td className="p-3 whitespace-nowrap">
+                    <RowActions className="justify-start">
+                      <RowEditButton label={`Sửa khách ${name}`} disabled={pending} onClick={() => setEditing(t)} />
+                      {mayDelete(t) && (
+                        <RowDeleteButton
+                          label={`Xoá khách ${name}`}
+                          disabled={pending}
+                          onClick={() => setAskTarget({ ids: [t.id], label: `khách ${name}` })}
+                        />
+                      )}
+                    </RowActions>
                   </td>
                   <td className="p-3 whitespace-nowrap">
                     <PopupLink
@@ -137,7 +218,7 @@ export function TenantTable({
                     </PopupLink>
                   </td>
                   <td className="p-3 whitespace-nowrap">
-                    <span className="inline-flex rounded-full border border-border/80 bg-muted/60 px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground whitespace-nowrap shrink-0">
+                    <span className="inline-flex rounded-full border border-border/80 bg-muted/60 px-2.5 py-0.5 text-xs font-medium text-muted-foreground whitespace-nowrap shrink-0">
                       {TENANT_KIND_SHORT_LABELS[t.kind]}
                     </span>
                   </td>
@@ -159,18 +240,6 @@ export function TenantTable({
                       '—'
                     )}
                   </td>
-                  <td className="sticky right-0 bg-card p-3 whitespace-nowrap">
-                    <RowActions>
-                      <RowEditButton label={`Sửa khách ${name}`} disabled={pending} onClick={() => setEditing(t)} />
-                      {mayDelete(t) && (
-                        <RowDeleteButton
-                          label={`Xoá khách ${name}`}
-                          disabled={pending}
-                          onClick={() => setAskTarget({ ids: [t.id], label: `khách ${name}` })}
-                        />
-                      )}
-                    </RowActions>
-                  </td>
                 </tr>
               )
             })}
@@ -183,10 +252,11 @@ export function TenantTable({
             )}
           </tbody>
         </table>
+        <CardLabels />
       </div>
 
       {selectedIds.length > 0 && (
-        <div className="fixed bottom-4 left-1/2 z-30 flex max-w-[95vw] -translate-x-1/2 flex-wrap items-center gap-2 rounded-2xl border border-border bg-card px-4 py-2.5 text-xs shadow-lg">
+        <div className="fixed bottom-4 left-1/2 z-30 flex max-w-[95vw] -translate-x-1/2 flex-wrap items-center gap-2 rounded-2xl border border-border/80 bg-card/95 px-4 py-2.5 text-xs shadow-md backdrop-blur-sm">
           <span className="font-medium text-foreground whitespace-nowrap">Đã chọn {selectedIds.length} khách</span>
           <Button variant="ghost" size="xs" disabled={pending} onClick={() => setChecked([])}>
             Bỏ chọn
@@ -244,7 +314,7 @@ function RoomsCell({
       const [dep] = deposits
       return (
         <span className="inline-flex items-center gap-1">
-          <span className="rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-800">
+          <span className="rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-800">
             Cọc {dep.code}
           </span>
           {facilityNames[dep.facilityId] && (
@@ -286,7 +356,7 @@ function RoomsCell({
     >
       <span tabIndex={0} className="inline-flex cursor-default items-center gap-1.5">
         <span>{label(first)}</span>
-        <span className="rounded-full border border-border/80 bg-muted/60 px-1.5 py-0.5 text-[11px] font-medium text-foreground transition-colors hover:bg-primary/10 hover:text-primary">
+        <span className="rounded-full border border-border/80 bg-muted/60 px-1.5 py-0.5 text-xs font-medium text-foreground transition-colors hover:bg-primary/10 hover:text-primary">
           +{rooms.length - 1}
         </span>
       </span>
@@ -307,7 +377,7 @@ function VisaBadge({ expiry, days, warn }: { expiry: string; days: number; warn:
         <span className={cls}>
           {days < 0 ? `Đã hết hạn ${-days} ngày` : days === 0 ? 'Hết hạn hôm nay' : `Còn ${days} ngày`}
         </span>
-        <span className="text-[11px] text-muted-foreground tabular-nums">({formatDateVN(expiry)})</span>
+        <span className="text-xs text-muted-foreground tabular-nums">({formatDateVN(expiry)})</span>
       </span>
     </StatusDot>
   )

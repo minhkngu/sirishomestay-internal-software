@@ -31,8 +31,9 @@ export async function createDepositContract(
   const room = await loadRoom(db, ctx, input.roomId)
   await loadTenant(db, ctx, input.tenantId)
   if (!room.isActive) throw new ValidationError('Phòng đã ngừng sử dụng')
-  if (input.depositAmount < 0 || input.agreedRent < 0 || (input.agreedDeposit ?? 0) < 0)
-    throw new ValidationError('Số tiền không hợp lệ')
+  checkMoney(input.depositAmount)
+  checkMoney(input.agreedRent)
+  if (input.agreedDeposit !== undefined && input.agreedDeposit !== null) checkMoney(input.agreedDeposit)
   return db.transaction(async (tx) => {
     const [dup] = await tx
       .select()
@@ -92,7 +93,7 @@ export async function cancelDepositContract(
   outcome: 'forfeit' | 'refund',
 ): Promise<void> {
   await db.transaction(async (tx) => {
-    const [c] = await tx.select().from(depositContracts).where(eq(depositContracts.id, id))
+    const [c] = await tx.select().from(depositContracts).where(eq(depositContracts.id, id)).for('update')
     if (!c) throw new NotFoundError()
     const room = await loadRoom(tx, ctx, c.roomId)
     if (c.status !== 'pending') throw new ValidationError('Hợp đồng cọc không còn ở trạng thái chờ')

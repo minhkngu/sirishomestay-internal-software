@@ -47,10 +47,10 @@ export function IncidentRows({
   return (
     <IconTipGroup>
       {dialog}
-      <div className="overflow-hidden rounded-2xl border border-border/70 bg-card">
+      <div className="overflow-hidden rounded-2xl border border-border/80 bg-card">
         <div
           className={cn(
-            'hidden gap-3 border-b border-border/70 px-4 py-2.5 text-[13px] font-medium text-muted-foreground lg:grid',
+            'hidden gap-3 border-b border-border/70 bg-muted/35 px-4 py-2.5 text-[13px] font-medium text-muted-foreground lg:grid',
             COLUMNS,
           )}
         >
@@ -84,7 +84,12 @@ export function IncidentRows({
                       {i.title}
                     </button>
                     <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-                      <LocationChip facilityId={i.facilityId} facilityName={i.facilityName} roomCode={i.roomCode} />
+                      <LocationChip
+                        facilityId={i.facilityId}
+                        facilityName={i.facilityName}
+                        roomCode={i.roomCode}
+                        area={i.locationArea}
+                      />
                       <span className="truncate">
                         {[i.assetLabel, i.relatedCount > 0 ? `${i.relatedCount} sự cố cũ` : null]
                           .filter(Boolean)
@@ -99,7 +104,7 @@ export function IncidentRows({
                   </div>
                   <span
                     className={cn(
-                      'w-fit rounded-md border px-2 py-0.5 text-[11px] font-medium',
+                      'w-fit rounded-full border px-2.5 py-0.5 text-xs font-medium',
                       PRIORITY_CHIP[i.priority] ?? PRIORITY_CHIP.normal,
                     )}
                   >
@@ -107,7 +112,7 @@ export function IncidentRows({
                   </span>
                   <span
                     className={cn(
-                      'w-fit rounded-md border px-2 py-0.5 text-[11px] font-medium',
+                      'w-fit rounded-full border px-2.5 py-0.5 text-xs font-medium',
                       STATUS_CHIP[i.status] ?? STATUS_CHIP.new,
                     )}
                   >

@@ -7,8 +7,7 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans:
-    var(--font-sans), beVietnam, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --font-sans: var(--font-manrope), -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --font-heading: var(--font-sans);
   --color-sidebar-ring: var(--sidebar-ring);
@@ -40,34 +39,39 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
+  /* Bo góc theo thang mặc định của Tailwind. */
+  --radius-sm: 0.25rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.75rem;
+  --radius-2xl: 1rem;
+  --radius-3xl: 1.5rem;
+  --radius-4xl: 2rem;
+  /* Một đường cong chuyển động chung. */
+  --default-transition-duration: 300ms;
+  --default-transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-base: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 :root {
-  --background: #f8f9f8;
+  --background: #f6f8f7;
   --foreground: #111815;
   --card: #ffffff;
-  --card-foreground: #111a16;
+  --card-foreground: #111815;
   --popover: #ffffff;
-  --popover-foreground: #111a16;
+  --popover-foreground: #111815;
   --primary: #0f7652;
   --primary-strong: #0a5339;
   --primary-foreground: #ffffff;
-  --secondary: #e8f2ed;
-  --secondary-foreground: #111a16;
-  --muted: #ebf0ec;
-  --muted-foreground: #3b4a41;
-  --accent: #e1efe7;
-  --accent-foreground: #0a4f36;
+  --secondary: #eef1ef;
+  --secondary-foreground: #111815;
+  --muted: #f1f3f2;
+  --muted-foreground: #526058;
+  --accent: #ebf5f0;
+  --accent-foreground: #0a5339;
   --destructive: #dc2626;
-  --border: #e5e8e6;
-  --input: #d5dbd8;
+  --border: #e3e7e5;
+  --input: #d4dbd7;
   --ring: #0f7652;
   --chart-1: #0f7652;
   --chart-2: #0d9488;
@@ -76,12 +80,12 @@
   --chart-5: #64748b;
   --radius: 0.5rem;
   --sidebar: #ffffff;
-  --sidebar-foreground: #111a16;
+  --sidebar-foreground: #111815;
   --sidebar-primary: #0f7652;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #ebf2ee;
+  --sidebar-accent: #ebf5f0;
   --sidebar-accent-foreground: #0a5339;
-  --sidebar-border: #d8e2dc;
+  --sidebar-border: #e3e7e5;
   --sidebar-ring: #0f7652;
 }
 .dark {
@@ -138,26 +142,18 @@
     background: transparent;
   }
   ::-webkit-scrollbar-thumb {
-    background: rgba(15, 118, 82, 0.25);
+    background: rgba(17, 24, 21, 0.16);
     border-radius: 9999px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: rgba(15, 118, 82, 0.45);
+    background: rgba(17, 24, 21, 0.3);
   }
   * {
     scrollbar-width: thin;
-    scrollbar-color: rgba(15, 118, 82, 0.25) transparent;
+    scrollbar-color: rgba(17, 24, 21, 0.16) transparent;
   }
   body {
     @apply bg-background text-foreground font-sans;
-    font-family:
-      var(--font-sans),
-      beVietnam,
-      -apple-system,
-      BlinkMacSystemFont,
-      'Segoe UI',
-      Roboto,
-      sans-serif;
   }
   button,
   input,
@@ -198,6 +194,10 @@
   summary:focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
+  }
+  /* Popup trên điện thoại: bảng hoặc nhãn dài bên trong không được đẩy các ô tràn ra ngoài khung. */
+  :where([data-slot='dialog-content'], [data-slot='dialog-content'] .grid, [data-slot='dialog-content'] fieldset) > * {
+    min-width: 0;
   }
 }
 
@@ -391,4 +391,477 @@
   input[type='radio'][aria-invalid='true'] {
     border-color: var(--destructive);
   }
+}
+
+html[data-tg='1'],
+html[data-tg='1'] body {
+  height: auto;
+  min-height: 100%;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (max-width: 767px) {
+  html[data-tg='1'] input,
+  html[data-tg='1'] select,
+  html[data-tg='1'] textarea {
+    font-size: 16px;
+  }
+}
+
+/* table-cards: bảng có data-cards chuyển thành thẻ dưới lg, không phải kéo ngang (nhãn do TableCards gắn). */
+@media (max-width: 1023px) {
+  table[data-cards],
+  table[data-cards] tbody {
+    display: block;
+  }
+  table[data-cards] thead {
+    display: none;
+  }
+  table[data-cards] tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem 0.75rem;
+    padding: 0.75rem 0.875rem;
+    border-top: 1px solid var(--border);
+  }
+  table[data-cards] tbody tr:first-child {
+    border-top: 0;
+  }
+  table[data-cards] tbody td {
+    display: block;
+    min-width: 0;
+    width: auto;
+    padding: 0;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  table[data-cards] tbody td[data-label]:not([data-label=''])::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 0.125rem;
+    font-size: 0.75rem;
+    color: var(--muted-foreground);
+  }
+  /* Ô không có tiêu đề (thao tác, ô chọn) chiếm cả hàng. */
+  table[data-cards] tbody td[data-wide],
+  table[data-cards] tbody td[data-label=''] {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Màn hình cảm ứng: vùng chạm tối thiểu 40px cho nút (kể cả nút chỉ có biểu tượng). */
+@media (pointer: coarse) {
+  [data-slot='button'] {
+    min-height: 2.5rem;
+  }
+  [data-slot='button'][class*='size-6'],
+  [data-slot='button'][class*='size-7'],
+  [data-slot='button'][class*='size-8'] {
+    min-width: 2.5rem;
+  }
+  input[type='checkbox'] {
+    min-width: 1.25rem;
+    min-height: 1.25rem;
+  }
+}
+
+/* Người dùng chọn giảm chuyển động: tắt animation và transition. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Màu trạng thái dùng chung (xem docs/front-end-design.md, mục "Màu trạng thái"). Dùng qua StatusChip, không viết cứng rose/amber/emerald. */
+:root {
+  --status-ok-bg: #e6f4ee;
+  --status-ok-fg: #0a5339;
+  --status-ok-border: #b7dfcd;
+  --status-warn-bg: #fdf3dc;
+  --status-warn-fg: #8a5a00;
+  --status-warn-border: #f1d79a;
+  --status-danger-bg: #fbe9e6;
+  --status-danger-fg: #a12a1c;
+  --status-danger-border: #f1bdb5;
+  --status-muted-bg: #f1f3f2;
+  --status-muted-fg: #526058;
+  --status-muted-border: #dfe4e1;
+}
+.dark {
+  --status-ok-bg: #12382a;
+  --status-ok-fg: #7fe0b6;
+  --status-ok-border: #1d5a43;
+  --status-warn-bg: #3a2c0b;
+  --status-warn-fg: #f3c969;
+  --status-warn-border: #5c4513;
+  --status-danger-bg: #40191a;
+  --status-danger-fg: #ff9d92;
+  --status-danger-border: #6b2a2a;
+  --status-muted-bg: #1d2a23;
+  --status-muted-fg: #9db4a7;
+  --status-muted-border: #2c3e34;
+}
+
+/*
+ * Chế độ ban đêm: đảo bảng màu Tailwind (nền nhạt thành đậm, chữ đậm thành nhạt) để mọi lớp màu viết sẵn
+ * như bg-amber-50 text-amber-800 tự đọc được. Vì vậy KHÔNG thêm biến thể dark: cho các lớp màu này.
+ * Mức 400–600 (nền đặc, chấm màu) giữ nguyên, riêng xám đổi 400 và 600 cho chữ phụ.
+ */
+.dark {
+  color-scheme: dark;
+  --color-slate-50: oklch(12.9% 0.042 264.695);
+  --color-slate-100: oklch(20.8% 0.042 265.755);
+  --color-slate-200: oklch(27.9% 0.041 260.031);
+  --color-slate-300: oklch(37.2% 0.044 257.287);
+  --color-slate-400: oklch(44.6% 0.043 257.281);
+  --color-slate-600: oklch(70.4% 0.04 256.788);
+  --color-slate-700: oklch(86.9% 0.022 252.894);
+  --color-slate-800: oklch(92.9% 0.013 255.508);
+  --color-slate-900: oklch(96.8% 0.007 247.896);
+  --color-slate-950: oklch(98.4% 0.003 247.858);
+  --color-stone-50: oklch(14.7% 0.004 49.25);
+  --color-stone-100: oklch(21.6% 0.006 56.043);
+  --color-stone-200: oklch(26.8% 0.007 34.298);
+  --color-stone-300: oklch(37.4% 0.01 67.558);
+  --color-stone-400: oklch(44.4% 0.011 73.639);
+  --color-stone-600: oklch(70.9% 0.01 56.259);
+  --color-stone-700: oklch(86.9% 0.005 56.366);
+  --color-stone-800: oklch(92.3% 0.003 48.717);
+  --color-stone-900: oklch(97% 0.001 106.424);
+  --color-stone-950: oklch(98.5% 0.001 106.423);
+  --color-red-50: oklch(25.8% 0.092 26.042);
+  --color-red-100: oklch(39.6% 0.141 25.723);
+  --color-red-200: oklch(44.4% 0.177 26.899);
+  --color-red-300: oklch(50.5% 0.213 27.518);
+  --color-red-700: oklch(80.8% 0.114 19.571);
+  --color-red-800: oklch(88.5% 0.062 18.334);
+  --color-red-900: oklch(93.6% 0.032 17.717);
+  --color-red-950: oklch(97.1% 0.013 17.38);
+  --color-orange-50: oklch(26.6% 0.079 36.259);
+  --color-orange-100: oklch(40.8% 0.123 38.172);
+  --color-orange-200: oklch(47% 0.157 37.304);
+  --color-orange-300: oklch(55.3% 0.195 38.402);
+  --color-orange-700: oklch(83.7% 0.128 66.29);
+  --color-orange-800: oklch(90.1% 0.076 70.697);
+  --color-orange-900: oklch(95.4% 0.038 75.164);
+  --color-orange-950: oklch(98% 0.016 73.684);
+  --color-amber-50: oklch(27.9% 0.077 45.635);
+  --color-amber-100: oklch(41.4% 0.112 45.904);
+  --color-amber-200: oklch(47.3% 0.137 46.201);
+  --color-amber-300: oklch(55.5% 0.163 48.998);
+  --color-amber-700: oklch(87.9% 0.169 91.605);
+  --color-amber-800: oklch(92.4% 0.12 95.746);
+  --color-amber-900: oklch(96.2% 0.059 95.617);
+  --color-amber-950: oklch(98.7% 0.022 95.277);
+  --color-green-50: oklch(26.6% 0.065 152.934);
+  --color-green-100: oklch(39.3% 0.095 152.535);
+  --color-green-200: oklch(44.8% 0.119 151.328);
+  --color-green-300: oklch(52.7% 0.154 150.069);
+  --color-green-700: oklch(87.1% 0.15 154.449);
+  --color-green-800: oklch(92.5% 0.084 155.995);
+  --color-green-900: oklch(96.2% 0.044 156.743);
+  --color-green-950: oklch(98.2% 0.018 155.826);
+  --color-emerald-50: oklch(26.2% 0.051 172.552);
+  --color-emerald-100: oklch(37.8% 0.077 168.94);
+  --color-emerald-200: oklch(43.2% 0.095 166.913);
+  --color-emerald-300: oklch(50.8% 0.118 165.612);
+  --color-emerald-700: oklch(84.5% 0.143 164.978);
+  --color-emerald-800: oklch(90.5% 0.093 164.15);
+  --color-emerald-900: oklch(95% 0.052 163.051);
+  --color-emerald-950: oklch(97.9% 0.021 166.113);
+  --color-teal-50: oklch(27.7% 0.046 192.524);
+  --color-teal-100: oklch(38.6% 0.063 188.416);
+  --color-teal-200: oklch(43.7% 0.078 188.216);
+  --color-teal-300: oklch(51.1% 0.096 186.391);
+  --color-teal-700: oklch(85.5% 0.138 181.071);
+  --color-teal-800: oklch(91% 0.096 180.426);
+  --color-teal-900: oklch(95.3% 0.051 180.801);
+  --color-teal-950: oklch(98.4% 0.014 180.72);
+  --color-sky-50: oklch(29.3% 0.066 243.157);
+  --color-sky-100: oklch(39.1% 0.09 240.876);
+  --color-sky-200: oklch(44.3% 0.11 240.79);
+  --color-sky-300: oklch(50% 0.134 242.749);
+  --color-sky-700: oklch(82.8% 0.111 230.318);
+  --color-sky-800: oklch(90.1% 0.058 230.902);
+  --color-sky-900: oklch(95.1% 0.026 236.824);
+  --color-sky-950: oklch(97.7% 0.013 236.62);
+  --color-indigo-50: oklch(25.7% 0.09 281.288);
+  --color-indigo-100: oklch(35.9% 0.144 278.697);
+  --color-indigo-200: oklch(39.8% 0.195 277.366);
+  --color-indigo-300: oklch(45.7% 0.24 277.023);
+  --color-indigo-700: oklch(78.5% 0.115 274.713);
+  --color-indigo-800: oklch(87% 0.065 274.039);
+  --color-indigo-900: oklch(93% 0.034 272.788);
+  --color-indigo-950: oklch(96.2% 0.018 272.314);
+  --color-violet-50: oklch(28.3% 0.141 291.089);
+  --color-violet-100: oklch(38% 0.189 293.745);
+  --color-violet-200: oklch(43.2% 0.232 292.759);
+  --color-violet-300: oklch(49.1% 0.27 292.581);
+  --color-violet-700: oklch(81.1% 0.111 293.571);
+  --color-violet-800: oklch(89.4% 0.057 293.283);
+  --color-violet-900: oklch(94.3% 0.029 294.588);
+  --color-violet-950: oklch(96.9% 0.016 293.756);
+  --color-pink-50: oklch(28.4% 0.109 3.907);
+  --color-pink-100: oklch(40.8% 0.153 2.432);
+  --color-pink-200: oklch(45.9% 0.187 3.815);
+  --color-pink-300: oklch(52.5% 0.223 3.958);
+  --color-pink-700: oklch(82.3% 0.12 346.018);
+  --color-pink-800: oklch(89.9% 0.061 343.231);
+  --color-pink-900: oklch(94.8% 0.028 342.258);
+  --color-pink-950: oklch(97.1% 0.014 343.198);
+  --color-rose-50: oklch(27.1% 0.105 12.094);
+  --color-rose-100: oklch(41% 0.159 10.272);
+  --color-rose-200: oklch(45.5% 0.188 13.697);
+  --color-rose-300: oklch(51.4% 0.222 16.935);
+  --color-rose-700: oklch(81% 0.117 11.638);
+  --color-rose-800: oklch(89.2% 0.058 10.001);
+  --color-rose-900: oklch(94.1% 0.03 12.58);
+  --color-rose-950: oklch(96.9% 0.015 12.422);
+}
+
+/* Điện thoại (docs/front-end-design.md, mục "Điện thoại"): cảm giác như app. */
+@media (max-width: 767px) {
+  body {
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: none;
+  }
+  [data-slot='tabs-list'] {
+    scrollbar-width: none;
+  }
+  [data-slot='tabs-list']::-webkit-scrollbar {
+    display: none;
+  }
+  /* Dải tổng quan: hai cột gọn, số tiền dài không tràn khung. */
+  [data-stats] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  [data-stats] > * {
+    min-width: 0;
+    padding: 0.625rem 0.75rem;
+  }
+  [data-stats] :is([class*='text-2xl'], [class*='text-xl']) {
+    margin-top: 0.125rem;
+    font-size: 1.125rem;
+    line-height: 1.5rem;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* Phiếu lương trên điện thoại: tên khoản và số tiền cùng hàng, chi tiết xuống dòng dưới. */
+@media (max-width: 767px) {
+  table[data-payslip] {
+    display: block;
+    min-width: 0;
+  }
+  table[data-payslip] tbody {
+    display: block;
+  }
+  table[data-payslip] thead {
+    display: none;
+  }
+  table[data-payslip] tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 0.75rem;
+    padding: 0.5rem 0.75rem;
+    border-top: 1px solid var(--border);
+  }
+  table[data-payslip] td {
+    order: 2;
+    width: auto;
+    border: 0;
+    padding: 0;
+    text-align: left;
+    font-size: 0.8125rem;
+  }
+  table[data-payslip] td:empty {
+    display: none;
+  }
+  table[data-payslip] td:first-child {
+    order: 0;
+    flex: 1;
+    min-width: 0;
+    font-size: 0.875rem;
+  }
+  table[data-payslip] td:last-child {
+    order: 1;
+    font-size: 0.875rem;
+  }
+  /* Ép phần chi tiết xuống hàng mới. */
+  table[data-payslip] td:nth-child(2):not(:last-child) {
+    flex-basis: 100%;
+  }
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+p {
+  text-wrap: pretty;
+}
+
+/* Điện thoại: thang chữ, vùng chạm và phản hồi khi nhấn. */
+@media (max-width: 767px) {
+  main h1 {
+    font-size: 1.875rem;
+    line-height: 2.25rem;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+  .text-\[13px\] {
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+  }
+  input:not([type='checkbox'], [type='radio']),
+  select,
+  textarea {
+    font-size: 1rem;
+  }
+  input:not([type='checkbox'], [type='radio']),
+  select,
+  [data-slot='select-trigger'] {
+    min-height: 2.75rem;
+    border-radius: var(--radius-xl);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-in,
+  .animate-out {
+    --tw-enter-translate-x: 0 !important;
+    --tw-enter-translate-y: 0 !important;
+    --tw-exit-translate-x: 0 !important;
+    --tw-exit-translate-y: 0 !important;
+    --tw-enter-scale: 1 !important;
+    --tw-exit-scale: 1 !important;
+  }
+}
+
+/*
+ * Thanh nút trên điện thoại:
+ * - một thao tác chính (data-fab, hoặc data-actions chỉ có một nút) thành nút nổi góc phải dưới;
+ * - nhiều thao tác đầu trang chia đều một hàng;
+ * - bộ lọc (data-filters) nằm một hàng vuốt ngang, ô tìm kiếm ở hàng riêng.
+ */
+@media (max-width: 767px) {
+  main
+    :is(
+      [data-fab],
+      [data-actions] > :is(button, a):only-child,
+      [data-actions] > div:only-child > :is(button, a):only-child
+    ) {
+    position: fixed;
+    right: 1rem;
+    bottom: calc(6rem + var(--tg-safe-bottom, 0px) + env(safe-area-inset-bottom));
+    z-index: 20;
+    width: auto;
+    height: 3rem;
+    margin: 0;
+    padding-inline: 1.25rem;
+    border-color: transparent;
+    border-radius: 9999px;
+    background: var(--primary);
+    color: var(--primary-foreground);
+    font-size: 0.875rem;
+    font-weight: 600;
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+  }
+  main:has(
+    :is(
+      [data-fab],
+      [data-actions] > :is(button, a):only-child,
+      [data-actions] > div:only-child > :is(button, a):only-child
+    )
+  ) {
+    padding-bottom: calc(10.5rem + var(--tg-safe-bottom, 0px) + env(safe-area-inset-bottom));
+  }
+  [data-actions]:has(:is(button, a) ~ :is(button, a)) {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    width: 100%;
+    gap: 0.5rem;
+  }
+  [data-actions]:has(:is(button, a) ~ :is(button, a)) :is(button, a) > svg {
+    display: none;
+  }
+  [data-actions]:has(:is(button, a) ~ :is(button, a)) > div {
+    display: contents;
+  }
+  [data-actions]:has(:is(button, a) ~ :is(button, a)) :is(button, a) {
+    flex: 1 1 0;
+    min-width: 0;
+    height: auto;
+    min-height: 2.75rem;
+    padding: 0.25rem 0.5rem;
+    white-space: normal;
+    text-align: center;
+    font-size: 0.8125rem;
+    line-height: 1.125rem;
+  }
+
+  [data-filters] {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: flex-start;
+    width: calc(100% + 4px);
+    min-width: 0;
+    margin: -2px;
+    padding: 2px;
+    gap: 0.5rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  [data-filters] > * {
+    flex: 0 0 auto;
+    width: auto;
+    margin: 0;
+  }
+  [data-filters] > button,
+  [data-filters] > details > summary,
+  [data-filters] > div > details > summary,
+  [data-filters] > div > button {
+    height: 2.75rem;
+    max-width: 14rem;
+    border: 1px solid var(--input);
+    border-radius: 9999px;
+    background-color: var(--card);
+  }
+
+  main [data-slot='tabs-list']:not([data-variant='line']) {
+    width: 100%;
+    height: 2.75rem;
+    justify-content: flex-start;
+    border-radius: var(--radius-xl);
+  }
+}
+
+html[data-telegram-share='off'] [data-row-share] {
+  display: none !important;
+}
+
+html[data-row-history='off'] [data-row-history] {
+  display: none !important;
+}
+
+html[data-row-extras='off'] [data-row-extras='standalone'],
+html[data-row-extras='off'] [data-row-extras='inline'],
+html[data-row-extras='off'] [data-row-extras='auto'] {
+  display: none !important;
+}
+
+[data-row-actions]:has([data-row-extras='more']) [data-row-extras='standalone'] {
+  display: none !important;
 }

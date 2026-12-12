@@ -42,7 +42,7 @@ export async function NewIncident({ sp, showHeading = true }: { sp: NewIncidentS
     <div className="space-y-4">
       {showHeading && <h1 className="text-xl font-semibold">Báo sự cố</h1>}
       <IncidentForm
-        facilities={facilities.map((f) => ({ id: f.id, name: f.name }))}
+        facilities={facilities.map((f) => ({ id: f.id, name: f.name, commonLocations: f.commonLocations }))}
         rooms={rooms.map((r) => ({ id: r.id, code: r.code, facilityId: r.facilityId }))}
         assets={assets.map((a) => ({
           id: a.id,
@@ -63,7 +63,7 @@ export async function NewIncident({ sp, showHeading = true }: { sp: NewIncidentS
             status,
             place: [
               facilities.find((f) => f.id === i.facilityId)?.name,
-              room ? `Phòng ${room.code}` : undefined,
+              room ? `Phòng ${room.code}` : i.locationArea,
               formatDateVN(i.createdAt.toISOString().slice(0, 10)),
             ]
               .filter(Boolean)

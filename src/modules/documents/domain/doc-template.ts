@@ -21,6 +21,7 @@ type Scope = Record<string, unknown>[]
 /** Giá trị của chỗ điền: tìm trong phạm vi trong cùng (phần tử của vòng lặp) trước, rồi ra ngoài; thiếu thì ghi cảnh báo. */
 function lookup(key: string, scope: Scope, ctx: Ctx): string {
   for (const level of scope) {
+    if (!Object.hasOwn(level, key)) continue
     const v = level[key]
     if (v !== undefined && v !== null) {
       const text = String(v)

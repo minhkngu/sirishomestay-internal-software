@@ -17,7 +17,7 @@ import { resolveContactEntities, type ContactEntityInfo } from './resolvers'
 import { contactFilterSchema, contactInputSchema, setContactLinksSchema } from './schemas'
 
 export type Contact = typeof contacts.$inferSelect
-export type ContactChipData = { id: string; name: string; phone: string; group: string }
+export type ContactChipData = { id: string; name: string; phone: string; phone2?: string; note?: string; group: string }
 export type ContactListItem = Contact & { lastLinkOn: string | null; linkCount: number }
 export type ContactHistoryItem = {
   entityType: ContactLinkEntity
@@ -187,6 +187,8 @@ export async function listContactLinks(
       id: contacts.id,
       name: contacts.name,
       phone: contacts.phone,
+      phone2: contacts.phone2,
+      note: contacts.note,
       group: contacts.group,
     })
     .from(contactLinks)
@@ -195,7 +197,7 @@ export async function listContactLinks(
     .orderBy(asc(contacts.name))
   for (const r of rows) {
     const list = out.get(r.entityId) ?? []
-    list.push({ id: r.id, name: r.name, phone: r.phone, group: r.group })
+    list.push({ id: r.id, name: r.name, phone: r.phone, phone2: r.phone2, note: r.note, group: r.group })
     out.set(r.entityId, list)
   }
   return out

@@ -23,7 +23,7 @@ export default async function ContactsPage() {
   return (
     <div className="space-y-4">
       <PageHeader title="Liên hệ" />
-      <p className="-mt-2 text-sm text-muted-foreground">
+      <p className="-mt-2 text-sm text-muted-foreground max-md:hidden">
         Thợ, nhà cung cấp, đối tác. Bấm một người để xem họ đã xử lý việc gì.
       </p>
       <ContactList
@@ -34,6 +34,9 @@ export default async function ContactsPage() {
           phone2: c.phone2,
           group: c.group,
           note: c.note,
+          bankName: c.bankName,
+          bankAccount: c.bankAccount,
+          bankAccountName: c.bankAccountName,
           facilityId: c.facilityId,
           isActive: c.isActive,
           lastLinkOn: c.lastLinkOn,

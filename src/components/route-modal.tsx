@@ -1,9 +1,20 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import type { ReactNode } from 'react'
+import { Suspense, useEffect, type ReactNode } from 'react'
 import { FormDialog, type FormDialogSize } from '@/components/form-dialog'
 import { RouteModalContext } from '@/components/route-modal-context'
+import { useTelegram } from '@/components/telegram/telegram-provider'
+
+function RouteModalSkeleton() {
+  return (
+    <div className="space-y-3 py-2" aria-busy="true">
+      <div className="h-8 w-1/3 rounded-lg bg-muted" />
+      <div className="h-24 rounded-xl bg-muted/70" />
+      <div className="h-40 rounded-xl bg-muted/70" />
+    </div>
+  )
+}
 
 /** Popup của route chặn (`@modal/(.)<mục>/new`): luôn mở; đóng thì quay về trang trước (giữ nguyên URL và bộ lọc). */
 export function RouteModal({
@@ -20,6 +31,8 @@ export function RouteModal({
   children: ReactNode
 }) {
   const router = useRouter()
+  const { registerModalOpen } = useTelegram()
+  useEffect(() => registerModalOpen(), [registerModalOpen])
   return (
     <FormDialog
       open
@@ -33,7 +46,11 @@ export function RouteModal({
         }
       }}
     >
-      <RouteModalContext.Provider value>{children}</RouteModalContext.Provider>
+      <RouteModalContext.Provider value>
+        {/* Thân popup phải chờ ngay trong popup. Nếu để Suspense bên ngoài bắt, popup này bị ẩn nhưng vẫn mở,
+            coi mọi cú bấm là bấm ra ngoài và gọi router.back() thêm một lần. */}
+        <Suspense fallback={<RouteModalSkeleton />}>{children}</Suspense>
+      </RouteModalContext.Provider>
     </FormDialog>
   )
 }

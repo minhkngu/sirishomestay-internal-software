@@ -10,6 +10,7 @@ import { RowActions, RowDeleteButton, RowEditButton } from '@/components/row-act
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { useTableFilter } from '@/components/list/table-filter'
 import { Pager } from '@/components/list/pager'
 import { usePager } from '@/components/list/use-list-params'
 import { formatDateVN } from '@/domain/dates'
@@ -35,8 +36,21 @@ export function ReadingHistory({
   canDelete: boolean
 }) {
   const router = useRouter()
-  const { pageRows, pager } = usePager(allRows, 'meter-history', `${allRows.length}|${allRows[0]?.id ?? ''}`)
-  const rows = paged ? pageRows : allRows
+  const { filtered, controls, active, filterKey } = useTableFilter(allRows, [
+    { id: 'meter', label: 'Đồng hồ', value: (row) => row.meterName },
+    { id: 'room', label: 'Phòng', value: (row) => row.roomCode },
+    { id: 'date', label: 'Ngày chốt', type: 'date', value: (row) => row.readOn },
+    { id: 'opening', label: 'Số đầu', type: 'number', value: (row) => row.opening },
+    { id: 'closing', label: 'Số cuối', type: 'number', value: (row) => row.closing },
+    { id: 'usage', label: 'Tiêu thụ', type: 'number', value: (row) => row.usage },
+  ])
+  const { pageRows, pager } = usePager(
+    filtered,
+    'meter-history',
+    `${allRows.length}|${allRows[0]?.id ?? ''}|${filterKey}`,
+  )
+  const rows = paged ? pageRows : filtered.slice(0, 15)
+  const displayTotal = active ? filtered.length : total
   const [pending, start] = useTransition()
   const [editing, setEditing] = useState<ReadingHistoryRow | null>(null)
   const [value, setValue] = useState('')
@@ -141,17 +155,17 @@ export function ReadingHistory({
       <div className="text-foreground">
         {r.meterName}
         {r.kind === 'handover' && (
-          <span className="ml-1.5 rounded-full bg-muted px-2 py-0.5 text-[11px] font-normal text-muted-foreground">
+          <span className="ml-1.5 rounded-full bg-muted px-2 py-0.5 text-xs font-normal text-muted-foreground">
             chỉ số bàn giao
           </span>
         )}
         {r.kind === 'termination' && (
-          <span className="ml-1.5 rounded-full bg-muted px-2 py-0.5 text-[11px] font-normal text-muted-foreground">
+          <span className="ml-1.5 rounded-full bg-muted px-2 py-0.5 text-xs font-normal text-muted-foreground">
             chốt thanh lý
           </span>
         )}
       </div>
-      {r.meterCode && <div className="text-[11px] text-muted-foreground">{r.meterCode}</div>}
+      {r.meterCode && <div className="text-xs text-muted-foreground">{r.meterCode}</div>}
     </>
   )
   const roomCell = (r: ReadingHistoryRow) => `Phòng ${r.roomCode} · ${facilityName}`
@@ -174,204 +188,210 @@ export function ReadingHistory({
 
   if (rows.length === 0) {
     return (
-      <div className="rounded-2xl border border-dashed border-border/80 bg-card/60 p-8 text-center text-xs text-muted-foreground">
-        Chưa có lần chốt nào theo bộ lọc này.
+      <div className="space-y-3">
+        {controls}
+        <div className="rounded-2xl border border-dashed border-border/80 bg-card/60 p-8 text-center text-xs text-muted-foreground">
+          Chưa có lần chốt nào theo bộ lọc này.
+        </div>
       </div>
     )
   }
   return (
-    <div className="rounded-2xl border border-border/80 bg-card">
-      <div className="border-b border-border/70 px-4 py-3 text-xs text-muted-foreground">
-        {paged
-          ? `${total} lần chốt`
-          : total > rows.length
-            ? `${rows.length} lần chốt mới nhất (còn ${total - rows.length} lần nữa, chọn Năm hoặc Tất cả để xem)`
-            : `${rows.length} lần chốt`}{' '}
-        · số đầu là lần chốt liền trước của đồng hồ
-      </div>
-      <div className="hidden overflow-x-auto lg:block">
-        <table className="w-full text-[13px]">
-          <thead>
-            <tr className="text-xs text-muted-foreground">
-              <th className="w-10 px-4 py-2.5">
-                {canDelete && (
-                  <input
-                    type="checkbox"
-                    aria-label="Chọn tất cả"
-                    checked={allChosen}
-                    ref={(el) => {
-                      if (el) el.indeterminate = chosen.length > 0 && !allChosen
-                    }}
-                    onChange={toggleAll}
-                    disabled={selectable.length === 0}
-                  />
-                )}
-              </th>
-              <th className="px-4 py-2.5 text-left font-normal">Đồng hồ</th>
-              <th className="px-4 py-2.5 text-left font-normal">Phòng · Toà</th>
-              <th className="px-4 py-2.5 text-right font-normal">Số đầu</th>
-              <th className="px-4 py-2.5 text-right font-normal">Số cuối</th>
-              <th className="px-4 py-2.5 text-left font-normal">Ngày chốt</th>
-              <th className="w-40 px-4 py-2.5" aria-label="Thao tác" />
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.id} className="border-t border-border/60">
-                <td className="px-4 py-2.5">
+    <div className="space-y-3">
+      {controls}
+      <div className="rounded-2xl border border-border/80 bg-card">
+        <div className="border-b border-border/70 px-4 py-3 text-xs text-muted-foreground">
+          {paged
+            ? `${displayTotal} lần chốt`
+            : displayTotal > rows.length
+              ? `${rows.length} lần chốt mới nhất (còn ${displayTotal - rows.length} lần nữa, chọn Năm hoặc Tất cả để xem)`
+              : `${rows.length} lần chốt`}{' '}
+          · số đầu là lần chốt liền trước của đồng hồ
+        </div>
+        <div className="hidden overflow-x-auto lg:block">
+          <table className="w-full text-[13px]">
+            <thead>
+              <tr className="text-xs text-muted-foreground">
+                <th className="w-10 px-4 py-2.5">
                   {canDelete && (
                     <input
                       type="checkbox"
-                      aria-label={`Chọn ${r.meterName} phòng ${r.roomCode} tháng ${monthLabel(r.period)}`}
-
-                      checked={selected.has(r.id)}
-                      onChange={() => toggle(r.id)}
+                      aria-label="Chọn tất cả"
+                      checked={allChosen}
+                      ref={(el) => {
+                        if (el) el.indeterminate = chosen.length > 0 && !allChosen
+                      }}
+                      onChange={toggleAll}
+                      disabled={selectable.length === 0}
                     />
                   )}
-                </td>
-                <td className="px-4 py-2.5">{meterCell(r)}</td>
-                <td className="px-4 py-2.5 text-foreground">{roomCell(r)}</td>
-                <td className="px-4 py-2.5 text-right tabular-nums text-muted-foreground">{fmt(r.opening)}</td>
-                <td className="px-4 py-2.5 text-right font-medium tabular-nums text-foreground">{fmt(r.closing)}</td>
-                <td className="px-4 py-2.5 tabular-nums">{formatDateVN(r.readOn)}</td>
-                <td className="px-4 py-2.5">{actions(r)}</td>
+                </th>
+                <th className="px-4 py-2.5 text-left font-normal">Đồng hồ</th>
+                <th className="px-4 py-2.5 text-left font-normal">Phòng · Toà</th>
+                <th className="px-4 py-2.5 text-right font-normal">Số đầu</th>
+                <th className="px-4 py-2.5 text-right font-normal">Số cuối</th>
+                <th className="px-4 py-2.5 text-left font-normal">Ngày chốt</th>
+                <th className="w-40 px-4 py-2.5" aria-label="Thao tác" />
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <ul className="divide-y divide-border/60 lg:hidden">
-        {rows.map((r) => (
-          <li key={r.id} className="space-y-2 px-4 py-3">
-            <div className="flex items-start gap-2">
-              {canDelete && (
-                <input
-                  type="checkbox"
-                  aria-label={`Chọn ${r.meterName} phòng ${r.roomCode} tháng ${monthLabel(r.period)}`}
-                  className="mt-1"
-                  checked={selected.has(r.id)}
-                  onChange={() => toggle(r.id)}
-                />
-              )}
-              <div className="min-w-0 flex-1">
-                <div className="text-sm font-medium text-foreground">{r.meterName}</div>
-                <div className="mt-0.5 text-[11px] text-muted-foreground">
-                  {roomCell(r)} · chốt {formatDateVN(r.readOn)}
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.id} className="border-t border-border/60">
+                  <td className="px-4 py-2.5">
+                    {canDelete && (
+                      <input
+                        type="checkbox"
+                        aria-label={`Chọn ${r.meterName} phòng ${r.roomCode} tháng ${monthLabel(r.period)}`}
+
+                        checked={selected.has(r.id)}
+                        onChange={() => toggle(r.id)}
+                      />
+                    )}
+                  </td>
+                  <td className="px-4 py-2.5">{meterCell(r)}</td>
+                  <td className="px-4 py-2.5 text-foreground">{roomCell(r)}</td>
+                  <td className="px-4 py-2.5 text-right tabular-nums text-muted-foreground">{fmt(r.opening)}</td>
+                  <td className="px-4 py-2.5 text-right font-medium tabular-nums text-foreground">{fmt(r.closing)}</td>
+                  <td className="px-4 py-2.5 tabular-nums">{formatDateVN(r.readOn)}</td>
+                  <td className="px-4 py-2.5">{actions(r)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <ul className="divide-y divide-border/60 lg:hidden">
+          {rows.map((r) => (
+            <li key={r.id} className="space-y-2 px-4 py-3">
+              <div className="flex items-start gap-2">
+                {canDelete && (
+                  <input
+                    type="checkbox"
+                    aria-label={`Chọn ${r.meterName} phòng ${r.roomCode} tháng ${monthLabel(r.period)}`}
+                    className="mt-1"
+                    checked={selected.has(r.id)}
+                    onChange={() => toggle(r.id)}
+                  />
+                )}
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-medium text-foreground">{r.meterName}</div>
+                  <div className="mt-0.5 text-xs text-muted-foreground">
+                    {roomCell(r)} · chốt {formatDateVN(r.readOn)}
+                  </div>
                 </div>
               </div>
-            </div>
-            <div className="grid grid-cols-2 gap-2 text-xs tabular-nums">
-              <div>
-                <div className="text-muted-foreground">Số đầu</div>
-                <div className="mt-0.5 text-foreground">{fmt(r.opening)}</div>
+              <div className="grid grid-cols-2 gap-2 text-xs tabular-nums">
+                <div>
+                  <div className="text-muted-foreground">Số đầu</div>
+                  <div className="mt-0.5 text-foreground">{fmt(r.opening)}</div>
+                </div>
+                <div>
+                  <div className="text-muted-foreground">Số cuối</div>
+                  <div className="mt-0.5 font-medium text-foreground">{fmt(r.closing)}</div>
+                </div>
               </div>
-              <div>
-                <div className="text-muted-foreground">Số cuối</div>
-                <div className="mt-0.5 font-medium text-foreground">{fmt(r.closing)}</div>
-              </div>
-            </div>
-            {actions(r)}
-          </li>
-        ))}
-      </ul>
+              {actions(r)}
+            </li>
+          ))}
+        </ul>
 
-      {paged && (
-        <div className="px-4 pb-3">
-          <Pager {...pager} />
-        </div>
-      )}
+        {paged && (
+          <div className="px-4 pb-3">
+            <Pager {...pager} />
+          </div>
+        )}
 
-      {chosen.length > 0 && (
-        <div className="fixed inset-x-0 bottom-4 z-30 mx-auto flex w-fit max-w-[calc(100vw-2rem)] items-center gap-3 rounded-2xl border border-border/80 bg-card px-4 py-2.5 shadow-lg">
-          <span className="text-sm tabular-nums text-foreground">Đã chọn {chosen.length}</span>
-          <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>
-            Bỏ chọn
-          </Button>
-          <Button
+        {chosen.length > 0 && (
+          <div className="fixed inset-x-0 bottom-4 z-30 mx-auto flex w-fit max-w-[calc(100vw-2rem)] items-center gap-3 rounded-2xl border border-border/80 bg-card/95 px-4 py-2.5 shadow-md backdrop-blur-sm">
+            <span className="text-sm tabular-nums text-foreground">Đã chọn {chosen.length}</span>
+            <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>
+              Bỏ chọn
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={pending}
+              className="border-rose-200/80 text-rose-700 hover:bg-rose-50 hover:text-rose-800"
+              onClick={() => setBulkDeleting(true)}
+            >
+              Xoá đã chọn
+            </Button>
+          </div>
+        )}
+        <ConfirmDialog
+          open={bulkDeleting}
+          onOpenChange={setBulkDeleting}
+          title={`Xoá ${chosen.length} lần chốt chỉ số?`}
+          description="Các lần chốt đã chọn sẽ bị xoá, Không thể hoàn tác."
+          confirmLabel="Xoá"
+          destructive
+          onConfirm={removeMany}
+        />
+        {editing && (
+          <FormDialog
+            open
+            onOpenChange={(o) => {
+              if (!o) setEditing(null)
+            }}
+            title={`Sửa chỉ số ${editing.meterName} phòng ${editing.roomCode}`}
+            description={`Tháng ${monthLabel(editing.period)} · số đầu tự điền bằng số cuối tháng trước, sửa riêng ở đây không ảnh hưởng lần ghi khác`}
             size="sm"
-            variant="outline"
-            disabled={pending}
-            className="border-rose-200/80 text-rose-700 hover:bg-rose-50 hover:text-rose-800"
-            onClick={() => setBulkDeleting(true)}
           >
-            Xoá đã chọn
-          </Button>
-        </div>
-      )}
-      <ConfirmDialog
-        open={bulkDeleting}
-        onOpenChange={setBulkDeleting}
-        title={`Xoá ${chosen.length} lần chốt chỉ số?`}
-        description="Các lần chốt đã chọn sẽ bị xoá, Không thể hoàn tác."
-        confirmLabel="Xoá"
-        destructive
-        onConfirm={removeMany}
-      />
-      {editing && (
-        <FormDialog
-          open
-          onOpenChange={(o) => {
-            if (!o) setEditing(null)
-          }}
-          title={`Sửa chỉ số ${editing.meterName} phòng ${editing.roomCode}`}
-          description={`Tháng ${monthLabel(editing.period)} · số đầu tự điền bằng số cuối tháng trước, sửa riêng ở đây không ảnh hưởng lần ghi khác`}
-          size="sm"
-        >
-          <div className="space-y-3">
-            {editing.kind === 'monthly' && (
+            <div className="space-y-3">
+              {editing.kind === 'monthly' && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="history-open">Số đầu kỳ</Label>
+                  <Input
+                    id="history-open"
+                    inputMode="numeric"
+                    value={openValue}
+                    onChange={(e) => setOpenValue(e.target.value)}
+                    className="text-right tabular-nums"
+                  />
+                </div>
+              )}
               <div className="space-y-1.5">
-                <Label htmlFor="history-open">Số đầu kỳ</Label>
+                <Label htmlFor="history-value">{editing.kind !== 'monthly' ? 'Chỉ số ban đầu' : 'Số cuối kỳ'}</Label>
                 <Input
-                  id="history-open"
+                  id="history-value"
                   inputMode="numeric"
-                  value={openValue}
-                  onChange={(e) => setOpenValue(e.target.value)}
+                  value={value}
+                  onChange={(e) => setValue(e.target.value)}
                   className="text-right tabular-nums"
                 />
               </div>
-            )}
-            <div className="space-y-1.5">
-              <Label htmlFor="history-value">{editing.kind !== 'monthly' ? 'Chỉ số ban đầu' : 'Số cuối kỳ'}</Label>
-              <Input
-                id="history-value"
-                inputMode="numeric"
-                value={value}
-                onChange={(e) => setValue(e.target.value)}
-                className="text-right tabular-nums"
-              />
+              <DateField id="history-read-on" label="Ngày chốt" value={readOn} onValueChange={setReadOn} />
+              {(liveEditError || error) && (
+                <p role="alert" className="text-sm text-destructive">
+                  {liveEditError || error}
+                </p>
+              )}
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="ghost" onClick={() => setEditing(null)}>
+                  Huỷ
+                </Button>
+                <Button type="button" disabled={pending || !!liveEditError} onClick={save}>
+                  {pending ? 'Đang lưu…' : 'Lưu'}
+                </Button>
+              </div>
             </div>
-            <DateField id="history-read-on" label="Ngày chốt" value={readOn} onValueChange={setReadOn} />
-            {(liveEditError || error) && (
-              <p role="alert" className="text-sm text-destructive">
-                {liveEditError || error}
-              </p>
-            )}
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="ghost" onClick={() => setEditing(null)}>
-                Huỷ
-              </Button>
-              <Button type="button" disabled={pending || !!liveEditError} onClick={save}>
-                {pending ? 'Đang lưu…' : 'Lưu'}
-              </Button>
-            </div>
-          </div>
-        </FormDialog>
-      )}
-      <ConfirmDialog
-        open={!!deleting}
-        onOpenChange={(o) => {
-          if (!o) setDeleting(null)
-        }}
-        title="Xoá lần chốt chỉ số này?"
-        description={
-          deleting
-            ? `Chỉ số ${deleting.meterName} phòng ${deleting.roomCode} tháng ${monthLabel(deleting.period)} sẽ bị xoá. Không thể hoàn tác.`
-            : ''
-        }
-        confirmLabel="Xoá"
-        destructive
-        onConfirm={remove}
-      />
+          </FormDialog>
+        )}
+        <ConfirmDialog
+          open={!!deleting}
+          onOpenChange={(o) => {
+            if (!o) setDeleting(null)
+          }}
+          title="Xoá lần chốt chỉ số này?"
+          description={
+            deleting
+              ? `Chỉ số ${deleting.meterName} phòng ${deleting.roomCode} tháng ${monthLabel(deleting.period)} sẽ bị xoá. Không thể hoàn tác.`
+              : ''
+          }
+          confirmLabel="Xoá"
+          destructive
+          onConfirm={remove}
+        />
+      </div>
     </div>
   )
 }

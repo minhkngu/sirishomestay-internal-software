@@ -1,12 +1,12 @@
 import { test, expect } from '@playwright/test'
-import { NAV_ITEMS } from '../../src/components/app-shell/nav'
+import { NAV_ROUTES as NAV_ITEMS } from '../../src/components/app-shell/nav-routes'
+import { signIn } from './helpers'
 
 for (const { href, label } of NAV_ITEMS) {
   test(`mở ${label} và trang chi tiết không gặp lỗi`, async ({ page }) => {
     const errors: string[] = []
     page.on('pageerror', (error) => errors.push(error.message))
-    await page.goto('/login')
-    await page.getByRole('button', { name: /^Admin/ }).click()
+    await signIn(page)
     await expect(page.getByRole('heading', { name: 'Nhắc việc' })).toBeVisible()
     await page.goto(href)
     await page.waitForLoadState('networkidle')
@@ -29,8 +29,7 @@ for (const { href, label } of NAV_ITEMS) {
 }
 
 test('lọc hoá đơn theo toà được giữ sau khi tải lại', async ({ page }) => {
-  await page.goto('/login')
-  await page.getByRole('button', { name: /^Admin/ }).click()
+  await signIn(page)
   await expect(page.getByRole('heading', { name: 'Nhắc việc' })).toBeVisible()
   await page.goto('/invoices?view=all')
   await page.locator('summary').filter({ hasText: 'Tất cả toà' }).click()

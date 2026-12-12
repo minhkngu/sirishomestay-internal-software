@@ -105,13 +105,32 @@ async function Meters({
       (!/^\d{4}$/.test(year) || row.period.startsWith(year)) &&
       (!month || row.period.slice(5) === month),
   )
-  const shown = year === '' ? filtered.slice(0, 15) : filtered
 
   const periodOptions = periodChoices(today)
   if (!periodOptions.some((option) => option.value === period))
     periodOptions.unshift({ value: period, label: periodLabel(period) })
 
   const addMeterRooms = uniqueRooms(readingRows).map((room) => ({ id: room.value, code: room.label }))
+  const occupiedRows = readingRows.some((r) => r.occupied) ? readingRows.filter((r) => r.occupied) : readingRows
+  const progressCells = occupiedRows
+    .flatMap((r) => [r.electric, r.water, ...(r.feeMeters ?? []).map((f) => f.cell)])
+    .filter((c): c is NonNullable<typeof c> => Boolean(c))
+  const totalMeters = progressCells.length
+  const recordedMeters = progressCells.filter((c) => c.current !== null).length
+  const progressPct = totalMeters > 0 ? Math.round((recordedMeters / totalMeters) * 100) : 0
+  const electricCells = readingRows
+    .map((r) => r.electric)
+    .filter((c): c is NonNullable<typeof c> => c !== null && c.current !== null)
+  const waterCells = readingRows
+    .map((r) => r.water)
+    .filter((c): c is NonNullable<typeof c> => c !== null && c.current !== null)
+  const electricUsage = electricCells.reduce((s, c) => s + (c.usage ?? 0), 0)
+  const waterUsage = waterCells.reduce((s, c) => s + (c.usage ?? 0), 0)
+  const allRecordedCells = readingRows
+    .flatMap((r) => [r.electric, r.water, ...(r.feeMeters ?? []).map((f) => f.cell)])
+    .filter((c): c is NonNullable<typeof c> => c !== null && c.current !== null)
+  const abnormalCount = allRecordedCells.filter((c) => c.abnormal).length
+  const zeroUsageCount = allRecordedCells.filter((c) => c.usage === 0).length
 
   return (
     <div className="space-y-5">
@@ -137,7 +156,7 @@ async function Meters({
           ) : undefined
         }
       />
-      <p className="-mt-2 text-sm text-muted-foreground">
+      <p className="-mt-2 text-sm text-muted-foreground max-md:hidden">
         Các lần chốt gần đây; lọc theo năm, tháng hoặc xem tất cả. Bấm Chốt chỉ số để điền số cho đồng hồ chưa chốt.
       </p>
 
@@ -147,6 +166,53 @@ async function Meters({
         </div>
       ) : (
         <>
+          <div
+            data-stats
+            className="grid grid-cols-2 divide-y divide-border/70 rounded-2xl border border-border/80 bg-card lg:grid-cols-4 lg:divide-x lg:divide-y-0"
+          >
+            <div className="p-4">
+              <div className="text-[13px] text-muted-foreground">Tiến độ chốt ({periodLabel(period)})</div>
+              <div className="mt-1 text-2xl font-semibold tracking-tight tabular-nums text-foreground">
+                {progressPct}
+                <span className="ml-1 text-sm font-normal text-muted-foreground">%</span>
+              </div>
+              <div className="mt-0.5 text-xs text-muted-foreground">
+                {recordedMeters} / {totalMeters} đồng hồ
+              </div>
+            </div>
+            <div className="p-4">
+              <div className="text-[13px] text-muted-foreground">Tiêu thụ Điện ({periodLabel(period)})</div>
+              <div className="mt-1 text-2xl font-semibold tracking-tight tabular-nums text-foreground">
+                {electricUsage.toLocaleString('vi-VN')}
+                <span className="ml-1 text-sm font-normal text-muted-foreground">{unitByType['Điện'] ?? 'kWh'}</span>
+              </div>
+              <div className="mt-0.5 text-xs text-muted-foreground">{electricCells.length} đồng hồ đã chốt</div>
+            </div>
+            <div className="p-4">
+              <div className="text-[13px] text-muted-foreground">Tiêu thụ Nước ({periodLabel(period)})</div>
+              <div className="mt-1 text-2xl font-semibold tracking-tight tabular-nums text-foreground">
+                {waterUsage.toLocaleString('vi-VN')}
+                <span className="ml-1 text-sm font-normal text-muted-foreground">{unitByType['Nước'] ?? 'm³'}</span>
+              </div>
+              <div className="mt-0.5 text-xs text-muted-foreground">{waterCells.length} đồng hồ đã chốt</div>
+            </div>
+            <div className="p-4">
+              <div className="text-[13px] text-muted-foreground">Cần kiểm tra</div>
+              <div
+                className={
+                  abnormalCount + zeroUsageCount > 0
+                    ? 'mt-1 text-2xl font-semibold tracking-tight tabular-nums text-amber-700'
+                    : 'mt-1 text-2xl font-semibold tracking-tight tabular-nums text-foreground'
+                }
+              >
+                {abnormalCount + zeroUsageCount}
+              </div>
+              <div className="mt-0.5 text-xs text-muted-foreground">
+                {abnormalCount} bất thường · {zeroUsageCount} tiêu thụ 0
+              </div>
+            </div>
+          </div>
+
           <MeterFilters
             facilities={facs.map((facility) => ({ value: facility.id, label: facility.name }))}
             facilityId={facilityId ?? ''}
@@ -164,7 +230,7 @@ async function Meters({
           {historyRows ? (
             <ReadingHistory
               facilityName={facs.find((f) => f.id === facilityId)?.name ?? ''}
-              rows={shown}
+              rows={filtered}
               paged={year !== ''}
               total={filtered.length}
               canDelete={facilityId ? canDelete(ctx, 'meters', facilityId) : false}

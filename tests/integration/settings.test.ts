@@ -4,14 +4,14 @@ import { ForbiddenError, type AccessContext, type Permission } from '@/domain/ac
 import { createTestDb } from '../helpers/db'
 import type { DB } from '@/db/client'
 
-function ctxOf(perms: Permission[]): AccessContext {
+function ctxOf(perms: Permission[], isAdmin = perms.includes('settings')): AccessContext {
   return {
     userId: crypto.randomUUID(),
     email: 'a@x.com',
     fullName: 'A',
     permissions: new Set(perms),
     facilityIds: new Set(),
-    isAdmin: false,
+    isAdmin,
   }
 }
 

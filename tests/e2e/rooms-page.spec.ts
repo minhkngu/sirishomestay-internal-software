@@ -1,15 +1,11 @@
 import { test, expect, type Page } from '@playwright/test'
+import { signIn } from './helpers'
 
 test.skip(!process.env.E2E_BASE_URL, 'Cần E2E_BASE_URL trỏ tới môi trường thử có dữ liệu mẫu')
-async function login(page: Page, name: RegExp) {
-  await page.goto('/login')
-  await page.getByRole('button', { name }).click()
-  await expect(page.getByRole('heading', { name: 'Nhắc việc' })).toBeVisible()
-}
 const cell = (page: Page, text: RegExp | string) => page.locator('a[href^="/rooms/"]').filter({ hasText: text })
 
 test('Admin tạo nhanh phòng từ trang Phòng, ô mới màu xám và không có khung hover', async ({ page }) => {
-  await login(page, /^Admin/)
+  await signIn(page)
   await page.goto('/rooms')
   await page.getByRole('button', { name: 'Tạo nhanh nhiều phòng' }).click()
   await page.getByLabel('Cơ sở').click()
@@ -29,7 +25,7 @@ test('Admin tạo nhanh phòng từ trang Phòng, ô mới màu xám và không 
 })
 
 test('Admin rê chuột vào phòng đang có khách thấy giá thuê, đã cọc, hết hạn', async ({ page }) => {
-  await login(page, /^Admin/)
+  await signIn(page)
   await page.goto('/rooms')
   await expect(page.getByText(/phòng trống \/ \d+ phòng/)).toBeVisible()
   const occupied = cell(page, /Đang ở|Sắp trả/).first()
@@ -42,7 +38,7 @@ test('Admin rê chuột vào phòng đang có khách thấy giá thuê, đã c�
 })
 
 test('Hùng chỉ xem trạng thái: hover không lộ giá thuê hay tên khách', async ({ page }) => {
-  await login(page, /^Hùng/)
+  await signIn(page, 'hung')
   await page.goto('/rooms')
   const occupied = cell(page, /Đang ở|Sắp trả/).first()
   await expect(occupied).toBeVisible()

@@ -1,8 +1,15 @@
 'use client'
 
+import { useTableFilter } from '@/components/list/table-filter'
 import { RowEditButton } from '@/components/row-actions'
 import { useState } from 'react'
-import { AlertTriangle, CalendarCheck2, CheckCircle2, Clock, XCircle } from 'lucide-react'
+import {
+  WarningIcon as AlertTriangle,
+  CalendarCheckIcon as CalendarCheck2,
+  CheckCircleIcon as CheckCircle2,
+  ClockIcon as Clock,
+  XCircleIcon as XCircle,
+} from '@phosphor-icons/react/ssr'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -32,9 +39,16 @@ export function TomorrowTab({
 }) {
   const { error, run } = useRun()
 
-  const pendingCount = items.filter((i) => i.status === 'pending').length
-  const doneCount = items.filter((i) => i.status === 'done').length
-  const declinedCount = items.filter((i) => i.status === 'declined').length
+  const { filtered, controls, active } = useTableFilter(items, [
+    { id: 'facility', label: 'Cơ sở', value: (row) => row.facilityCode },
+    { id: 'room', label: 'Phòng', value: (row) => row.roomCode },
+    { id: 'guest', label: 'Khách', value: (row) => row.guestName },
+    { id: 'status', label: 'Trạng thái', value: (row) => HOUSEKEEPING_STATUS_LABELS[row.status] },
+    { id: 'note', label: 'Ghi chú', value: (row) => row.note },
+  ])
+  const pendingCount = filtered.filter((i) => i.status === 'pending').length
+  const doneCount = filtered.filter((i) => i.status === 'done').length
+  const declinedCount = filtered.filter((i) => i.status === 'declined').length
 
   function saveNote(item: HousekeepingTaskItem, next: string) {
     if (next === (item.note ?? '')) return
@@ -69,7 +83,7 @@ export function TomorrowTab({
           <div>
             <p className="text-sm font-semibold">Lịch dọn ngày mai · {formatDateVN(date)}</p>
             <p className="text-xs text-muted-foreground">
-              {items.length > 0 ? `${items.length} phòng trong lịch dọn` : 'Không có phòng cần dọn'}
+              {filtered.length > 0 ? `${filtered.length} phòng trong lịch dọn` : 'Không có phòng cần dọn'}
             </p>
           </div>
         </div>
@@ -94,12 +108,15 @@ export function TomorrowTab({
         )}
       </div>
 
+      {controls}
       <Msg error={error} ok={null} />
 
-      {items.length === 0 ? (
+      {filtered.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-2xl border border-border/70 bg-card px-6 py-12 text-center">
           <CalendarCheck2 className="mb-2 size-8 text-muted-foreground/50" />
-          <p className="text-sm font-medium text-foreground">Ngày mai chưa có phòng nào cần dọn</p>
+          <p className="text-sm font-medium text-foreground">
+            {active ? 'Không có kết quả phù hợp bộ lọc' : 'Ngày mai chưa có phòng nào cần dọn'}
+          </p>
           <p className="mt-1 text-xs text-muted-foreground">
             Tạo lịch dọn tự động hoặc thêm lịch dọn thủ công ở phía trên nếu cần.
           </p>
@@ -107,7 +124,7 @@ export function TomorrowTab({
       ) : (
         <>
           {/* Desktop table */}
-          <div className="hidden overflow-hidden rounded-2xl border border-border/70 bg-card lg:block">
+          <div className="hidden overflow-x-auto rounded-2xl border border-border/70 bg-card lg:block">
             <table className="w-full text-sm">
               <thead className="border-b border-border/70 bg-muted/30 text-left text-[13px] font-medium lowercase text-muted-foreground">
                 <tr>
@@ -119,7 +136,7 @@ export function TomorrowTab({
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/70">
-                {items.map((item) => (
+                {filtered.map((item) => (
                   <tr
                     key={item.id}
                     className={cn(
@@ -136,7 +153,7 @@ export function TomorrowTab({
                         {item.staleRoomChangeWarning && (
                           <span
                             title={`Khách đã đổi sang P.${item.staleRoomChangeWarning.newRoomCode}`}
-                            className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-[11px] font-medium text-rose-700"
+                            className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-xs font-medium text-rose-700"
                           >
                             <AlertTriangle className="size-3" />
                             Đổi sang P.{item.staleRoomChangeWarning.newRoomCode}
@@ -195,7 +212,7 @@ export function TomorrowTab({
 
           {/* Mobile cards */}
           <div className="divide-y divide-border/70 rounded-2xl border border-border/70 bg-card lg:hidden">
-            {items.map((item) => (
+            {filtered.map((item) => (
               <div key={item.id} className={cn('space-y-2.5 p-3.5', item.status === 'declined' && 'bg-muted/10')}>
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
@@ -205,7 +222,7 @@ export function TomorrowTab({
                       </Badge>
                       <span className="text-sm font-semibold">P.{item.roomCode}</span>
                       {item.staleRoomChangeWarning && (
-                        <span className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-[11px] font-medium text-rose-700">
+                        <span className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-xs font-medium text-rose-700">
                           <AlertTriangle className="size-3" />
                           Đổi P.{item.staleRoomChangeWarning.newRoomCode}
                         </span>

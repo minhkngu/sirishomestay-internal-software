@@ -10,11 +10,14 @@ vi.mock('@supabase/ssr', () => ({
   ) => ({
     auth: {
       getClaims: async () => {
-        options.cookies.setAll([{ name: 'session', value: 'fresh', options: { httpOnly: true, path: '/' } }], {
-          'Cache-Control': 'private, no-cache, no-store, must-revalidate, max-age=0',
-          Pragma: 'no-cache',
-          Expires: '0',
-        })
+        options.cookies.setAll(
+          [{ name: 'session', value: 'fresh', options: { httpOnly: true, path: '/', maxAge: 3600 } }],
+          {
+            'Cache-Control': 'private, no-cache, no-store, must-revalidate, max-age=0',
+            Pragma: 'no-cache',
+            Expires: '0',
+          },
+        )
         return { data: mock.userId ? { claims: { sub: mock.userId } } : null, error: null }
       },
     },
@@ -36,6 +39,13 @@ describe('proxy session responses', () => {
       expect(response.cookies.get('session')?.value).toBe('fresh')
       expect(response.headers.get('cache-control')).toContain('no-store')
       expect(response.headers.get('pragma')).toBe('no-cache')
+    })
+  }
+  for (const sessionOnly of [true, false]) {
+    it(`${sessionOnly ? 'không đặt hạn cookie khi bỏ chọn' : 'giữ hạn cookie khi chọn'} ghi nhớ đăng nhập`, async () => {
+      const headers: Record<string, string> = sessionOnly ? { cookie: 'siris-khong-ghi-nho=1' } : {}
+      const response = await proxy(new NextRequest('https://example.test/tenants', { headers }))
+      expect(response.cookies.get('session')?.maxAge).toBe(sessionOnly ? undefined : 3600)
     })
   }
 })

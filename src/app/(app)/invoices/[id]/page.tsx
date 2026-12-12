@@ -1,7 +1,12 @@
 import Link from 'next/link'
 import { PopupLink } from '@/components/popup-link'
 import { notFound } from 'next/navigation'
-import { ArrowLeft, Calendar, FileText, User } from 'lucide-react'
+import {
+  ArrowLeftIcon as ArrowLeft,
+  CalendarBlankIcon as Calendar,
+  FileTextIcon as FileText,
+  UserIcon as User,
+} from '@phosphor-icons/react/ssr'
 import { db } from '@/db/client'
 import { NotFoundError } from '@/domain/errors'
 import { formatDateVN, todayVN } from '@/domain/dates'
@@ -91,31 +96,31 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
               {/* Financial Highlights */}
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 md:flex md:items-center md:gap-2.5">
                 <div className="flex flex-col justify-between rounded-xl border border-border/70 bg-card p-3 min-w-[125px] text-left md:text-right">
-                  <div className="text-[11px] font-medium text-muted-foreground whitespace-nowrap">
+                  <div className="text-xs font-medium text-muted-foreground whitespace-nowrap">
                     {isRefund ? 'Hoàn trả cho khách' : 'Khách phải thanh toán'}
                   </div>
                   <div className="mt-1 text-sm font-bold text-foreground tabular-nums">
                     {formatVND(Math.abs(d.total))}
                   </div>
                 </div>
-                <div className="flex flex-col justify-between rounded-xl border border-emerald-200/70 bg-emerald-50/40 p-3 min-w-[125px] text-left md:text-right">
-                  <div className="text-[11px] font-medium text-emerald-800 whitespace-nowrap">
+                <div className="flex flex-col justify-between rounded-xl border border-border/70 bg-card p-3 min-w-[125px] text-left md:text-right">
+                  <div className="text-xs font-medium text-muted-foreground whitespace-nowrap">
                     {isRefund ? 'Đã hoàn cho khách' : 'Khách đã thanh toán'}
                   </div>
-                  <div className="mt-1 text-sm font-bold text-emerald-700 tabular-nums">
-                    {formatVND(Math.abs(d.paid))}
-                  </div>
+                  <div className="mt-1 text-sm font-bold text-primary tabular-nums">{formatVND(Math.abs(d.paid))}</div>
                 </div>
-                <div className="flex flex-col justify-between rounded-xl border border-amber-200/70 bg-amber-50/40 p-3 min-w-[125px] text-left md:text-right">
-                  <div className="text-[11px] font-medium text-amber-800 whitespace-nowrap">
+                <div className="flex flex-col justify-between rounded-xl border border-border/70 bg-card p-3 min-w-[125px] text-left md:text-right">
+                  <div className="text-xs font-medium text-muted-foreground whitespace-nowrap">
                     {isRefund ? 'Còn phải hoàn khách' : 'Khách còn phải trả'}
                   </div>
-                  <div className="mt-1 text-sm font-bold text-amber-700 tabular-nums">
+                  <div
+                    className={`mt-1 text-sm font-bold tabular-nums ${remaining !== 0 ? 'text-amber-700' : 'text-foreground'}`}
+                  >
                     {formatVND(Math.abs(remaining))}
                   </div>
                 </div>
                 <div className="flex flex-col justify-between rounded-xl border border-border/70 bg-card p-3 min-w-[125px] text-left md:text-right">
-                  <div className="text-[11px] font-medium text-muted-foreground whitespace-nowrap">Công nợ khách</div>
+                  <div className="text-xs font-medium text-muted-foreground whitespace-nowrap">Công nợ khách</div>
                   <div className="mt-1 text-sm font-bold text-foreground tabular-nums">
                     {formatVND(balance.balance)}
                   </div>

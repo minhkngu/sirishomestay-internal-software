@@ -1,19 +1,29 @@
 'use client'
 
-import { useState } from 'react'
+import { usePathname, useSearchParams } from 'next/navigation'
+import { useState, useSyncExternalStore } from 'react'
 import { BankAccountFields, emptyBankAccount } from '@/components/bank-account/bank-account-fields'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { cn } from '@/lib/utils'
+import { CategorySettings, type AssetCategoryRow } from '@/modules/assets/ui'
 import { AmenitySettings, FeeSettings, type AmenityRow } from '@/modules/facilities/ui'
 import { MeterTypeSettings, type MeterTypeRow } from '@/modules/meters/ui'
 import type { CashCategoryRow } from '@/modules/short-term'
 import { CashCategorySettings } from '@/modules/short-term/ui'
 import { Msg, useRun } from '@/components/use-run'
 import { updateSettingsAction } from '@/modules/platform/actions'
-import type { Settings } from '@/modules/platform'
+import type { Settings, TelegramGroupRow, TelegramNotificationRuleRow, TelegramShareSettings } from '@/modules/platform'
+import { TelegramNotificationsSettings, TelegramShareSettingsCard } from '@/modules/platform/ui'
+import type { CheckinSettings, Holiday } from '@/modules/hr-attendance'
+import { CheckinSettingsForm, CorrectionApprovers, type CorrectionApprover } from '@/modules/hr-attendance/ui'
+import type { ApprovalSettingsPage } from '@/modules/payments'
+import { ApprovalSettingsForm } from '@/modules/payments/ui'
+import { HrSettings } from './hr-settings'
+import { ShiftTemplateSettings, type ShiftTemplateSetting } from '@/modules/hr-schedule/ui'
 
 type Fac = { id: string; name: string }
 type Unit = { id: string; name: string }
@@ -35,8 +45,28 @@ type Props = {
   units: Unit[]
   feeTypes: FeeT[]
   amenities: AmenityRow[]
+  assetCategories: AssetCategoryRow[]
   meterTypes: MeterTypeRow[]
   cashCategories: CashCategoryRow[] | null
+  holidays: Holiday[]
+  violationRules: {
+    id: string
+    note: string
+    name: string
+    penaltyType: string
+    amount: string
+    unit: string
+    active: boolean
+  }[]
+  canEditHrSettings: boolean
+  checkinSettings: CheckinSettings
+  correctionApprovers: CorrectionApprover[]
+  shiftTemplates: ShiftTemplateSetting[]
+  telegramGroups: TelegramGroupRow[]
+  telegramRules: TelegramNotificationRuleRow[]
+  telegramShareSettings: TelegramShareSettings
+  telegramBotUsername: string | null
+  approval: ApprovalSettingsPage
 }
 
 function GeneralTab({ s }: { s: Settings }) {
@@ -49,7 +79,6 @@ function GeneralTab({ s }: { s: Settings }) {
   const [invoiceDay, setInvoiceDay] = useState(String(s.dueRule.kind === 'day_of_invoice_month' ? s.dueRule.day : 5))
   const [after, setAfter] = useState(String(s.dueRule.kind === 'days_after_approval' ? s.dueRule.days : 5))
   const [retention, setRetention] = useState(String(s.photoRetentionDays))
-  const [hkHour, setHkHour] = useState(String(s.housekeepingReminderHour))
   return (
     <div className="max-w-md space-y-4">
       <div className="space-y-1">
@@ -136,10 +165,6 @@ function GeneralTab({ s }: { s: Settings }) {
         <Label htmlFor="retention">Giữ ảnh bàn giao sau thanh lý (ngày)</Label>
         <Input id="retention" inputMode="numeric" value={retention} onChange={(e) => setRetention(e.target.value)} />
       </div>
-      <div className="space-y-1">
-        <Label htmlFor="hk-hour">Giờ nhắc Lịch dọn ngày mai (0–23 giờ VN)</Label>
-        <Input id="hk-hour" inputMode="numeric" value={hkHour} onChange={(e) => setHkHour(e.target.value)} />
-      </div>
       <Msg error={error} ok={ok} />
       <Button
         disabled={pending}
@@ -150,7 +175,6 @@ function GeneralTab({ s }: { s: Settings }) {
               contractWarningDays: Number(contract),
               proration,
               photoRetentionDays: Number(retention),
-              housekeepingReminderHour: Number(hkHour),
               dueRule:
                 ruleKind === 'day_of_invoice_month'
                   ? { kind: 'day_of_invoice_month', day: Number(invoiceDay) }
@@ -181,6 +205,20 @@ function BankAccountTab({ settings }: { settings: Settings }) {
   )
 }
 
+const WIDE = '(min-width: 1024px)'
+/** Màn rộng: mục cài đặt xếp dọc bên trái; màn hẹp: hàng tab ngang cuộn được. */
+function useWideScreen() {
+  return useSyncExternalStore(
+    (notify) => {
+      const query = window.matchMedia(WIDE)
+      query.addEventListener('change', notify)
+      return () => query.removeEventListener('change', notify)
+    },
+    () => window.matchMedia(WIDE).matches,
+    () => false,
+  )
+}
+
 export function SettingsTabs({
   settings,
   facilities,
@@ -189,39 +227,161 @@ export function SettingsTabs({
   prices,
   defaults,
   amenities,
+  assetCategories,
   meterTypes,
   cashCategories,
+  holidays,
+  violationRules,
+  canEditHrSettings,
+  checkinSettings,
+  correctionApprovers,
+  shiftTemplates,
+  telegramGroups,
+  telegramRules,
+  telegramShareSettings,
+  telegramBotUsername,
+  approval,
 }: Props) {
+  const wide = useWideScreen()
+  const tab = cn(
+    wide && 'h-9 flex-none justify-start px-3 text-sm data-active:border-transparent data-active:bg-primary/10',
+  )
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
+  const validTabs = new Set([
+    'general',
+    'fees',
+    'meter-types',
+    'amenities',
+    'asset-categories',
+    ...(cashCategories ? ['short-term-cash'] : []),
+    'bank',
+    'hr',
+    'telegram',
+  ])
+  const rawTab = searchParams.get('tab')
+  const tabParam = rawTab === 'approval' ? 'telegram' : rawTab
+  const [activeTab, setActiveTab] = useState(tabParam && validTabs.has(tabParam) ? tabParam : 'general')
+
+  const handleTabChange = (nextTab: string) => {
+    setActiveTab(nextTab)
+    const params = new URLSearchParams(window.location.search)
+    if (nextTab === 'general') params.delete('tab')
+    else params.set('tab', nextTab)
+    const qs = params.toString()
+    window.history.replaceState(null, '', qs ? `${pathname}?${qs}` : pathname)
+  }
+
   return (
-    <Tabs defaultValue="general">
-      <TabsList>
-        <TabsTrigger value="general">Chung</TabsTrigger>
-        <TabsTrigger value="fees">Phí dịch vụ</TabsTrigger>
-        <TabsTrigger value="meter-types">Loại đồng hồ</TabsTrigger>
-        <TabsTrigger value="amenities">Tiện ích</TabsTrigger>
-        {cashCategories && <TabsTrigger value="short-term-cash">Quỹ ngắn hạn</TabsTrigger>}
-        <TabsTrigger value="bank">Tài khoản nhận tiền</TabsTrigger>
-      </TabsList>
-      <TabsContent value="general">
-        <GeneralTab s={settings} />
-      </TabsContent>
-      <TabsContent value="meter-types">
-        <MeterTypeSettings types={meterTypes} />
-      </TabsContent>
-      <TabsContent value="amenities">
-        <AmenitySettings amenities={amenities} />
-      </TabsContent>
-      {cashCategories && (
-        <TabsContent value="short-term-cash">
-          <CashCategorySettings categories={cashCategories} />
+    <Tabs
+      value={activeTab}
+      onValueChange={handleTabChange}
+      orientation={wide ? 'vertical' : 'horizontal'}
+      className={cn(wide && 'gap-8')}
+    >
+      <div className={cn('max-w-full overflow-x-auto', wide && 'w-52 shrink-0 self-start overflow-visible')}>
+        <TabsList className={cn(wide && 'w-full items-stretch gap-0.5 border-0 bg-transparent p-0')}>
+          <TabsTrigger value="general" className={tab}>
+            Chung
+          </TabsTrigger>
+          <TabsTrigger value="fees" className={tab}>
+            Phí dịch vụ
+          </TabsTrigger>
+          <TabsTrigger value="meter-types" className={tab}>
+            Loại đồng hồ
+          </TabsTrigger>
+          <TabsTrigger value="amenities" className={tab}>
+            Tiện ích
+          </TabsTrigger>
+          <TabsTrigger value="asset-categories" className={tab}>
+            Loại tài sản
+          </TabsTrigger>
+          {cashCategories && (
+            <TabsTrigger value="short-term-cash" className={tab}>
+              Quỹ ngắn hạn
+            </TabsTrigger>
+          )}
+          <TabsTrigger value="bank" className={tab}>
+            Tài khoản nhận tiền
+          </TabsTrigger>
+          <TabsTrigger value="hr" className={tab}>
+            Nhân sự
+          </TabsTrigger>
+          <TabsTrigger value="telegram" className={tab}>
+            Telegram &amp; Duyệt chi
+          </TabsTrigger>
+        </TabsList>
+      </div>
+      <div className="min-w-0 flex-1">
+        <TabsContent value="telegram">
+          <Tabs defaultValue={rawTab === 'approval' ? 'approval' : 'groups'} className="max-w-4xl space-y-4">
+            <div className="overflow-x-auto">
+              <TabsList className="w-full sm:w-fit">
+                <TabsTrigger value="groups">Nhóm &amp; nút gửi</TabsTrigger>
+                <TabsTrigger value="rules">Thông báo &amp; lịch gửi</TabsTrigger>
+                <TabsTrigger value="share">Chia sẻ nhanh</TabsTrigger>
+                <TabsTrigger value="approval">Duyệt chi</TabsTrigger>
+              </TabsList>
+            </div>
+            <TabsContent value="groups">
+              <TelegramNotificationsSettings
+                section="groups"
+                groups={telegramGroups}
+                rules={telegramRules}
+                facilities={facilities}
+                botUsername={telegramBotUsername}
+              />
+            </TabsContent>
+            <TabsContent value="rules">
+              <TelegramNotificationsSettings
+                section="rules"
+                groups={telegramGroups}
+                rules={telegramRules}
+                facilities={facilities}
+                botUsername={telegramBotUsername}
+              />
+            </TabsContent>
+            <TabsContent value="share">
+              <TelegramShareSettingsCard initial={telegramShareSettings} groups={telegramGroups} />
+            </TabsContent>
+            <TabsContent value="approval">
+              <ApprovalSettingsForm data={approval} />
+            </TabsContent>
+          </Tabs>
         </TabsContent>
-      )}
-      <TabsContent value="bank">
-        <BankAccountTab settings={settings} />
-      </TabsContent>
-      <TabsContent value="fees">
-        <FeeSettings defaults={defaults} units={units} feeTypes={feeTypes} facilities={facilities} prices={prices} />
-      </TabsContent>
+        <TabsContent value="hr">
+          <div className="space-y-4">
+            <ShiftTemplateSettings templates={shiftTemplates} canEdit={canEditHrSettings} />
+            <CheckinSettingsForm settings={checkinSettings} canEdit={canEditHrSettings} />
+            <CorrectionApprovers approvers={correctionApprovers} />
+            <HrSettings holidays={holidays} rules={violationRules} canEdit={canEditHrSettings} />
+          </div>
+        </TabsContent>
+
+        <TabsContent value="general">
+          <GeneralTab s={settings} />
+        </TabsContent>
+        <TabsContent value="meter-types">
+          <MeterTypeSettings types={meterTypes} />
+        </TabsContent>
+        <TabsContent value="amenities">
+          <AmenitySettings amenities={amenities} />
+        </TabsContent>
+        <TabsContent value="asset-categories">
+          <CategorySettings categories={assetCategories} />
+        </TabsContent>
+        {cashCategories && (
+          <TabsContent value="short-term-cash">
+            <CashCategorySettings categories={cashCategories} />
+          </TabsContent>
+        )}
+        <TabsContent value="bank">
+          <BankAccountTab settings={settings} />
+        </TabsContent>
+        <TabsContent value="fees">
+          <FeeSettings defaults={defaults} units={units} feeTypes={feeTypes} facilities={facilities} prices={prices} />
+        </TabsContent>
+      </div>
     </Tabs>
   )
 }

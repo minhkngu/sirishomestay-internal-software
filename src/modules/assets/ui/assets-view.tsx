@@ -3,16 +3,14 @@
 import { useMemo, useState } from 'react'
 import { formatVND } from '@/domain/money'
 import { cn } from '@/lib/utils'
-import { AssetForm } from './asset-form'
-import { AssetTable, assetState, type AssetRow } from './asset-table'
 import { ASSET_CONDITION, ASSET_STATUS_LABELS } from '@/domain/asset-labels'
+import { AssetForm, type PendingPurchaseOption, type ReceivePurchaseFn } from './asset-form'
+import { AssetTable, assetState, type AssetRow } from './asset-table'
+import type { AssetCategoryRow } from './category-settings'
 import type { TreeFacility } from './location-types'
-import { StockTable, type StockRow } from './stock-table'
-
-const TABS = [
-  { id: 'assets', label: 'Tài sản' },
-  { id: 'stock', label: 'Vật tư' },
-] as const
+import type { AssetModelItem } from './model-list'
+import type { PurchaseHoverInfo } from './purchase-hover-badge'
+import type { StockRow } from './stock-table'
 
 function SummaryCell({
   label,
@@ -47,12 +45,22 @@ export function AssetsView({
   tree,
   assets,
   stock,
+  categories = [],
+  models = [],
+  purchaseMap = {},
+  pendingPurchases = [],
+  onReceivePurchase,
   deletableAssetIds = [],
   deletableStockIds = [],
 }: {
   tree: TreeFacility[]
   assets: AssetRow[]
   stock: StockRow[]
+  categories?: AssetCategoryRow[]
+  models?: AssetModelItem[]
+  purchaseMap?: Record<string, PurchaseHoverInfo>
+  pendingPurchases?: PendingPurchaseOption[]
+  onReceivePurchase?: ReceivePurchaseFn
   deletableAssetIds?: string[]
   deletableStockIds?: string[]
 }) {
@@ -67,6 +75,7 @@ export function AssetsView({
     }
     return assets.filter((a) => (!facilityId || a.facilityId === facilityId) && match(a.locationKind, a.locationId))
   }, [assets, facilityId, location])
+
   const shownStock = useMemo(() => {
     const match = (kind: string | null, id: string | null) => {
       if (!location) return true
@@ -83,22 +92,32 @@ export function AssetsView({
       assetState(a),
     ),
   ).length
-  const [tab, setTab] = useState<(typeof TABS)[number]['id']>('assets')
 
   return (
     <div className="space-y-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-xl font-semibold tracking-tight text-foreground">Tài sản</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Theo dõi tài sản và vật tư theo từng vị trí.</p>
+          <h1 className="text-xl font-semibold tracking-tight text-foreground">Tài sản &amp; Vật tư</h1>
+          <p className="mt-1 text-sm text-muted-foreground max-md:hidden">
+            Sắp xếp vị trí, phân bổ và theo dõi tài sản, hạ tầng, vật tư đang có tại các cơ sở.
+          </p>
         </div>
-        {tab === 'assets' && <AssetForm facilities={tree} />}
+        <div data-actions className="flex shrink-0 items-center gap-2">
+          <AssetForm
+            facilities={tree}
+            categories={categories}
+            models={models}
+            pendingPurchases={pendingPurchases}
+            onReceivePurchase={onReceivePurchase}
+          />
+        </div>
       </div>
 
       <div className="grid grid-cols-2 overflow-hidden rounded-2xl border border-border/70 bg-card lg:grid-cols-4">
         <SummaryCell
           label="Tài sản"
           value={String(shownAssets.length)}
+          suffix="chiếc"
           className="border-b border-border/60 lg:border-b-0 lg:border-r"
         />
         <SummaryCell
@@ -122,56 +141,24 @@ export function AssetsView({
         />
       </div>
 
-      <div className="flex gap-6 border-b border-border/70" role="tablist" aria-label="Tài sản và vật tư">
-        {TABS.map((t) => {
-          const active = tab === t.id
-          return (
-            <button
-              key={t.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => setTab(t.id)}
-              className={cn(
-                '-mb-px flex items-baseline gap-2 border-b-2 px-0.5 pb-2.5 text-sm transition-colors',
-                active
-                  ? 'border-primary font-medium text-foreground'
-                  : 'border-transparent text-muted-foreground hover:text-foreground',
-              )}
-            >
-              {t.label}
-            </button>
-          )
-        })}
-      </div>
-
-      {tab === 'assets' ? (
-        <AssetTable
-          assets={shownAssets}
-          facilities={tree}
-          facilityId={facilityId}
-          location={location}
-          onFacilityChange={(value) => {
-            setFacility(value)
-            setLocation('')
-          }}
-          onLocationChange={setLocation}
-          deletableIds={deletableAssetIds}
-        />
-      ) : (
-        <StockTable
-          facilities={tree}
-          rows={shownStock}
-          facilityId={facilityId}
-          location={location}
-          onFacilityChange={(value) => {
-            setFacility(value)
-            setLocation('')
-          }}
-          onLocationChange={setLocation}
-          deletableItemIds={deletableStockIds}
-        />
-      )}
+      <AssetTable
+        assets={shownAssets}
+        allAssets={assets}
+        stock={shownStock}
+        facilities={tree}
+        categories={categories}
+        models={models}
+        purchaseMap={purchaseMap}
+        facilityId={facilityId}
+        location={location}
+        onFacilityChange={(value) => {
+          setFacility(value)
+          setLocation('')
+        }}
+        onLocationChange={setLocation}
+        deletableIds={deletableAssetIds}
+        deletableStockIds={deletableStockIds}
+      />
     </div>
   )
 }

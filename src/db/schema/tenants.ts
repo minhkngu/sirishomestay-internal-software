@@ -55,4 +55,4 @@ export const tenants = pgTable(
       .on(t.taxCode)
       .where(sql`${t.kind} = 'company'`),
   ],
-)
+).enableRLS()

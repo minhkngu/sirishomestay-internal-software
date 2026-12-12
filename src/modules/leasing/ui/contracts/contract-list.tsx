@@ -1,9 +1,13 @@
 'use client'
 
+import { CardLabels } from '@/components/table-cards'
+import {} from '@/components/list/toolbar-style'
 import { useMemo, useState } from 'react'
-import { Search } from 'lucide-react'
+import { MagnifyingGlassIcon as Search } from '@phosphor-icons/react/ssr'
 import { PopupLink } from '@/components/popup-link'
+import { TelegramShareButton } from '@/components/telegram/telegram-share-button'
 import { FacilityFilter } from '@/components/list/facility-filter'
+import { useTableFilter } from '@/components/list/table-filter'
 import { Pager } from '@/components/list/pager'
 import { RoomFilter, type RoomFilterRoom } from '@/components/list/room-filter'
 import {
@@ -105,10 +109,16 @@ export function ContractList({
     ],
     [rows],
   )
+  const { filtered, controls, filterKey } = useTableFilter(all, [
+    { id: 'tenant', label: 'Khách thuê', value: (row) => (row.kind === 'lease' ? row.l.tenantName : row.c.tenantName) },
+    { id: 'room', label: 'Phòng', value: (row) => (row.kind === 'lease' ? row.l.roomCode : row.c.roomCode) },
+    { id: 'facility', label: 'Tòa', value: (row) => names[row.kind === 'lease' ? row.l.facilityId : row.c.facilityId] },
+    { id: 'code', label: 'Mã hợp đồng', value: (row) => (row.kind === 'lease' ? row.l.code : null) },
+  ])
   const { pageRows, pager } = usePager(
-    all,
+    filtered,
     'contracts',
-    `${view}|${selected.join(',')}|${selectedRooms.join(',')}|${query}`,
+    `${view}|${selected.join(',')}|${selectedRooms.join(',')}|${query}|${filterKey}`,
   )
   const shown = {
     leases: pageRows.flatMap((r) => (r.kind === 'lease' ? [r.l] : [])),
@@ -117,7 +127,9 @@ export function ContractList({
 
   return (
     <>
-      <p className="-mt-2 text-sm text-muted-foreground">Hợp đồng thuê và cọc giữ chỗ tại các cơ sở bạn phụ trách.</p>
+      <p className="-mt-2 text-sm text-muted-foreground max-md:hidden">
+        Hợp đồng thuê và cọc giữ chỗ tại các cơ sở bạn phụ trách.
+      </p>
 
       <div className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-border/80 bg-border/50 lg:grid-cols-4">
         <div className="bg-card">
@@ -170,22 +182,100 @@ export function ContractList({
             className="h-9 w-full rounded-lg border border-input bg-card pl-9 pr-3 text-[13px] text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-ring focus:ring-2 focus:ring-ring/20"
           />
         </label>
-        <FacilityFilter rooms={rooms} facilities={facilities} align="right" />
-        <RoomFilter rooms={rooms} facilities={facilities} align="right" />
+        <div data-filters className="contents">
+          <FacilityFilter rooms={rooms} facilities={facilities} align="right" />
+          <RoomFilter rooms={rooms} facilities={facilities} align="right" />
+          {controls}
+        </div>
       </div>
 
-      <div className="overflow-x-auto rounded-2xl border border-border/80 bg-card">
-        <table className="w-full text-[13px]">
+      <div className="space-y-2.5 md:hidden">
+        {shown.leases.map((l) => {
+          const { left } = termProgress(l.startDate, l.endDate, today)
+          return (
+            <div key={l.id} className="rounded-2xl border border-border/80 bg-card p-3.5 shadow-2xs space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <PopupLink className="text-sm font-semibold text-primary hover:underline" href={`/contracts/${l.id}`}>
+                  Phòng {l.roomCode} · {l.code}
+                </PopupLink>
+                <SignStateChip status={l.signStatus} />
+              </div>
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="truncate font-medium text-foreground">{l.tenantName}</span>
+                {facilities.length > 1 && names[l.facilityId] && (
+                  <span className="shrink-0 text-muted-foreground">{names[l.facilityId]}</span>
+                )}
+              </div>
+              <div className="flex items-center justify-between text-xs text-muted-foreground">
+                <span>
+                  {formatDateVN(l.startDate)} – {formatDateVN(l.endDate)}
+                </span>
+                <span className={l.status === 'active' && left <= 30 ? 'font-medium text-amber-700' : ''}>
+                  {termLabel(left, l.status !== 'active')}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2 border-t border-border/50 pt-2">
+                <span className="text-xs font-semibold tabular-nums text-foreground">{formatVND(l.monthlyRent)}</span>
+                <div className="flex items-center gap-1.5">
+                  <TelegramShareButton kind="lease" id={l.id} fallbackQuery={`hd ${l.code}`} />
+                  {renderActions({
+                    id: l.id,
+                    kind: 'lease',
+                    active: l.status === 'active',
+                    canDelete: deleteFacilityIds.includes(l.facilityId),
+                  })}
+                </div>
+              </div>
+            </div>
+          )
+        })}
+        {shown.deposits.map((c) => (
+          <div key={c.id} className="rounded-2xl border border-border/80 bg-card p-3.5 shadow-2xs space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <PopupLink className="text-sm font-semibold text-primary hover:underline" href={`/contracts/${c.id}`}>
+                Cọc {c.roomCode}
+              </PopupLink>
+              <SignStateChip status={c.signStatus} />
+            </div>
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="truncate font-medium text-foreground">{c.tenantName}</span>
+              {facilities.length > 1 && names[c.facilityId] && (
+                <span className="shrink-0 text-muted-foreground">{names[c.facilityId]}</span>
+              )}
+            </div>
+            <div className="text-xs text-muted-foreground">Vào ở {formatDateVN(c.expectedMoveIn)} (Giữ chỗ)</div>
+            <div className="flex items-center justify-between border-t border-border/50 pt-2">
+              <span className="text-xs font-semibold tabular-nums text-foreground">{formatVND(c.agreedRent)}</span>
+              {renderActions({
+                id: c.id,
+                kind: 'deposit',
+                active: false,
+                canDelete: deleteFacilityIds.includes(c.facilityId),
+              })}
+            </div>
+          </div>
+        ))}
+        {shown.leases.length + shown.deposits.length === 0 && (
+          <div className="rounded-2xl border border-border/80 bg-card p-8 text-center text-sm text-muted-foreground">
+            {query ? `Không có hợp đồng nào khớp “${query}”.` : 'Không có hợp đồng nào ở trạng thái này.'}
+          </div>
+        )}
+      </div>
+
+      <div className="hidden overflow-x-auto rounded-2xl border border-border/80 bg-card md:block">
+        <table data-cards className="w-full text-[13px]">
           <caption className="sr-only">{`${pager.total} hợp đồng trong phạm vi đang chọn`}</caption>
           <thead>
             <tr className="border-b border-border/70 text-left text-xs font-normal text-muted-foreground">
+              <th className="w-px whitespace-nowrap px-2.5 py-2.5">
+                <span className="sr-only">Thao tác</span>
+              </th>
               <th className="px-2.5 py-2.5 font-normal whitespace-nowrap">Mã HĐ</th>
               <th className="px-2.5 py-2.5 font-normal whitespace-nowrap">Khách thuê</th>
               <th className="px-2.5 py-2.5 font-normal whitespace-nowrap">Phòng / Toà</th>
               <th className="px-2.5 py-2.5 font-normal whitespace-nowrap">Thời hạn</th>
               <th className="px-2.5 py-2.5 text-right font-normal whitespace-nowrap">Giá thuê</th>
               <th className="px-2.5 py-2.5 font-normal whitespace-nowrap">Ký</th>
-              <th className="w-28 px-2.5 py-2.5" />
             </tr>
           </thead>
           <tbody className="divide-y divide-border/60">
@@ -193,6 +283,16 @@ export function ContractList({
               const { left } = termProgress(l.startDate, l.endDate, today)
               return (
                 <tr key={l.id} className="transition-colors hover:bg-muted/30">
+                  <td className="px-2.5 py-2.5 whitespace-nowrap">
+                    <div className="flex justify-start">
+                      {renderActions({
+                        id: l.id,
+                        kind: 'lease',
+                        active: l.status === 'active',
+                        canDelete: deleteFacilityIds.includes(l.facilityId),
+                      })}
+                    </div>
+                  </td>
                   <td className="px-2.5 py-2.5 whitespace-nowrap">
                     <PopupLink
                       className="font-medium text-foreground hover:text-primary hover:underline hover:underline-offset-2"
@@ -233,21 +333,21 @@ export function ContractList({
                   <td className="px-2.5 py-2.5 whitespace-nowrap">
                     <SignStateChip status={l.signStatus} />
                   </td>
-                  <td className="px-2.5 py-2.5 whitespace-nowrap">
-                    <div className="flex justify-end">
-                      {renderActions({
-                        id: l.id,
-                        kind: 'lease',
-                        active: l.status === 'active',
-                        canDelete: deleteFacilityIds.includes(l.facilityId),
-                      })}
-                    </div>
-                  </td>
                 </tr>
               )
             })}
             {shown.deposits.map((c) => (
               <tr key={c.id} className="transition-colors hover:bg-muted/30">
+                <td className="px-3 py-2.5 whitespace-nowrap xl:px-4 xl:py-3">
+                  <div className="flex justify-start">
+                    {renderActions({
+                      id: c.id,
+                      kind: 'deposit',
+                      active: false,
+                      canDelete: deleteFacilityIds.includes(c.facilityId),
+                    })}
+                  </div>
+                </td>
                 <td className="px-3 py-2.5 whitespace-nowrap xl:px-4 xl:py-3">
                   <PopupLink
                     className="font-medium text-foreground hover:text-primary hover:underline hover:underline-offset-2"
@@ -279,16 +379,6 @@ export function ContractList({
                 <td className="px-3 py-2.5 whitespace-nowrap xl:px-4 xl:py-3">
                   <SignStateChip status={c.signStatus} />
                 </td>
-                <td className="px-3 py-2.5 whitespace-nowrap xl:px-4 xl:py-3">
-                  <div className="flex justify-end">
-                    {renderActions({
-                      id: c.id,
-                      kind: 'deposit',
-                      active: false,
-                      canDelete: deleteFacilityIds.includes(c.facilityId),
-                    })}
-                  </div>
-                </td>
               </tr>
             ))}
             {shown.leases.length + shown.deposits.length === 0 && (
@@ -300,6 +390,7 @@ export function ContractList({
             )}
           </tbody>
         </table>
+        <CardLabels />
       </div>
       <Pager {...pager} />
     </>

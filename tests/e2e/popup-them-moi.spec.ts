@@ -1,32 +1,33 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect } from '@playwright/test'
+import { signIn } from './helpers'
 
 test.skip(!process.env.E2E_BASE_URL, 'Cần E2E_BASE_URL trỏ tới môi trường thử có dữ liệu mẫu')
 
-async function login(page: Page) {
-  await page.goto('/login')
-  await page.getByRole('button', { name: /^Admin/ }).click()
-  await expect(page.getByRole('heading', { name: 'Nhắc việc' })).toBeVisible()
-}
-
 test.describe('thao tác thêm mới hiện popup, không tải trang mới', () => {
   test.beforeEach(async ({ page }) => {
-    await login(page)
+    await signIn(page)
   })
 
   test('tạo hợp đồng thuê từ trang khách hiện popup, F5 ra trang đầy đủ, Esc quay lại', async ({ page }) => {
     await page.goto('/tenants')
-    await page.locator('a[href^="/tenants/"]:not([href="/tenants/new"])').first().click()
+    // Danh sách dựng sẵn cả bản ẩn của giao diện khác cỡ màn hình
+    await page.locator('a[href^="/tenants/"]:not([href="/tenants/new"])').filter({ visible: true }).first().click()
     await expect(page).toHaveURL(/\/tenants\/[0-9a-f-]{36}$/)
     const tenantUrl = page.url()
-    await page.getByRole('link', { name: '+ Tạo hợp đồng thuê' }).first().click()
-    await expect(page.getByRole('dialog')).toBeVisible()
-    await expect(page).toHaveURL(/\/contracts\/new\?tenant=/)
+    // Mở thẳng trang khách (từ danh sách thì khách mở trong popup) và chờ tải trước liên kết xong rồi mới bấm
+    const openTenantPageThenCreate = async () => {
+      await page.goto(tenantUrl)
+      await page.waitForLoadState('networkidle')
+      await page.getByRole('link', { name: '+ Tạo hợp đồng thuê' }).first().click()
+      await expect(page).toHaveURL(/\/contracts\/new\?tenant=/)
+      await expect(page.getByRole('dialog')).toBeVisible()
+    }
+    await openTenantPageThenCreate()
     await page.reload()
-    await expect(page.getByRole('dialog')).toHaveCount(0)
     await expect(page.getByRole('heading', { name: 'Tạo hợp đồng thuê' })).toBeVisible()
-    await page.goto(tenantUrl)
-    await page.getByRole('link', { name: '+ Tạo hợp đồng thuê' }).first().click()
-    await expect(page.getByRole('dialog')).toBeVisible()
+    await expect(page).toHaveURL(/\/contracts\/new\?tenant=/)
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await openTenantPageThenCreate()
     await page.keyboard.press('Escape')
     await expect(page.getByRole('dialog')).toHaveCount(0)
     await expect(page).toHaveURL(tenantUrl)
@@ -99,12 +100,12 @@ test.describe('thao tác thêm mới hiện popup, không tải trang mới', ()
     await page.getByRole('button', { name: 'Thêm loại phí' }).click()
     await expect(page.getByRole('dialog')).toBeVisible()
     const feeName = `Phí popup E2E ${Date.now()}`
-    await page.getByPlaceholder('Tên loại phí').fill(feeName)
-    await page.getByPlaceholder('Đơn giá mặc định').fill('18000')
+    await page.getByLabel('Tên loại phí').fill(feeName)
+    await page.getByLabel('Đơn giá mặc định').fill('18000')
     await page.getByLabel('Số lượng lấy từ').click()
     await page.getByRole('option', { name: 'Theo phòng' }).click()
     await page.getByRole('button', { name: 'Tạo loại phí' }).click()
     await expect(page.getByRole('dialog')).toHaveCount(0)
-    await expect(page.getByRole('article', { name: feeName })).toBeVisible()
+    await expect(page.getByRole('listitem', { name: feeName })).toBeVisible()
   })
 })

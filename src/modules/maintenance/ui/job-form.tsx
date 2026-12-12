@@ -13,6 +13,7 @@ import { todayVN } from '@/domain/dates'
 import { INTERVAL_UNIT_LABELS, SCHEDULE_MODE_LABELS, type IntervalUnit, type ScheduleMode } from '../domain/due-date'
 import { createJobAction, updateJobAction } from '../server/jobs/actions'
 import { ContactField, type ContactOption } from '@/modules/contacts/ui'
+import { RoomChecklist } from './room-checklist'
 import { Segmented } from './segmented'
 
 export type JobFormValue = {
@@ -20,6 +21,8 @@ export type JobFormValue = {
   name: string
   facilityId: string
   roomId: string | null
+  roomIds?: string[]
+  assetId?: string | null
   intervalValue: number
   intervalUnit: IntervalUnit
   scheduleMode: ScheduleMode
@@ -38,6 +41,7 @@ export function JobFormDialog({
   job,
   facilities,
   rooms,
+  assetOptions = [],
   initialFacilityId,
   initialRoomId,
   contactOptions = null,
@@ -47,6 +51,7 @@ export function JobFormDialog({
   job?: JobFormValue
   facilities: { id: string; name: string }[]
   rooms: { id: string; code: string; facilityId: string }[]
+  assetOptions?: { id: string; code: string; name: string; facilityId: string }[]
   initialFacilityId?: string
   initialRoomId?: string
   /** null: người dùng không có quyền Liên hệ, ẩn ô người liên hệ. */
@@ -57,7 +62,12 @@ export function JobFormDialog({
   const router = useRouter()
   const [name, setName] = useState(job?.name ?? '')
   const [facilityId, setFacilityId] = useState(job?.facilityId ?? initialFacilityId ?? facilities[0]?.id ?? '')
-  const [roomId, setRoomId] = useState(job?.roomId ?? initialRoomId ?? '')
+  const [roomIds, setRoomIds] = useState<string[]>(() => {
+    if (job?.roomIds?.length) return job.roomIds
+    const one = job ? job.roomId : initialRoomId
+    return one ? [one] : []
+  })
+  const [assetId, setAssetId] = useState(job?.assetId ?? '')
   const [value, setValue] = useState(String(job?.intervalValue ?? 3))
   const [unit, setUnit] = useState<IntervalUnit>(job?.intervalUnit ?? 'month')
   const [mode, setMode] = useState<ScheduleMode>(job?.scheduleMode ?? 'from_completion')
@@ -67,13 +77,16 @@ export function JobFormDialog({
   const [error, setError] = useState<string | null>(null)
   const [pending, start] = useTransition()
   const roomOptions = rooms.filter((r) => r.facilityId === facilityId)
+  const facAssets = assetOptions.filter((a) => a.facilityId === facilityId)
 
   const submit = () =>
     start(async () => {
       const input = {
         name,
         facilityId,
-        roomId: roomId || null,
+        roomId: null,
+        roomIds,
+        assetId: assetId || null,
         intervalValue: Number(value),
         intervalUnit: unit,
         scheduleMode: mode,
@@ -105,32 +118,42 @@ export function JobFormDialog({
             onChange={(e) => setName(e.target.value)}
           />
         </div>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="space-y-1.5">
+          <Label htmlFor="job-facility">Toà</Label>
+          <OptionSelect
+            id="job-facility"
+            value={facilityId}
+            onValueChange={(v) => {
+              setFacilityId(v)
+              setRoomIds([])
+              setAssetId('')
+            }}
+            options={facilities.map((f) => ({ value: f.id, label: f.name }))}
+          />
+        </div>
+        {roomOptions.length > 0 && (
+          <RoomChecklist
+            label="Phòng"
+            hint="Không tích phòng nào là việc chung của cả toà."
+            rooms={roomOptions}
+            value={roomIds}
+            onChange={setRoomIds}
+          />
+        )}
+        {facAssets.length > 0 && (
           <div className="space-y-1.5">
-            <Label htmlFor="job-facility">Toà</Label>
+            <Label htmlFor="job-asset">Thiết bị / Hạ tầng (tuỳ chọn)</Label>
             <OptionSelect
-              id="job-facility"
-              value={facilityId}
-              onValueChange={(v) => {
-                setFacilityId(v)
-                setRoomId('')
-              }}
-              options={facilities.map((f) => ({ value: f.id, label: f.name }))}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="job-room">Phòng</Label>
-            <OptionSelect
-              id="job-room"
-              value={roomId}
-              onValueChange={setRoomId}
+              id="job-asset"
+              value={assetId}
+              onValueChange={setAssetId}
               options={[
-                { value: '', label: 'Cả toà' },
-                ...roomOptions.map((r) => ({ value: r.id, label: `Phòng ${r.code}` })),
+                { value: '', label: 'Không gắn thiết bị cụ thể' },
+                ...facAssets.map((a) => ({ value: a.id, label: `${a.code} · ${a.name}` })),
               ]}
             />
           </div>
-        </div>
+        )}
         <div className="space-y-1.5">
           <Label htmlFor="job-interval">Chu kỳ</Label>
           <div className="grid grid-cols-[6rem_1fr] gap-2">
@@ -152,7 +175,7 @@ export function JobFormDialog({
           </div>
         </div>
         <div className="space-y-1.5">
-          <span className="text-[13px] font-medium">Cách tính hạn</span>
+          <span className="block text-[13px] font-medium">Cách tính hạn</span>
           <Segmented
             ariaLabel="Cách tính hạn"
             value={mode}
@@ -172,7 +195,7 @@ export function JobFormDialog({
         />
         {contactOptions && (
           <div className="space-y-1.5">
-            <span className="text-[13px] font-medium">Người liên hệ (thợ, nhà cung cấp)</span>
+            <span className="block text-[13px] font-medium">Người liên hệ (thợ, nhà cung cấp)</span>
             <ContactField
               options={contactOptions}
               value={contactIds}

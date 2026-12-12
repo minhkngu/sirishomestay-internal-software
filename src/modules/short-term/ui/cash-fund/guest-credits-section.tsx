@@ -1,13 +1,15 @@
 'use client'
 
-import { useState } from 'react'
-import { Plus } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { CaretRightIcon as ChevronRight, PlusIcon as Plus } from '@phosphor-icons/react/ssr'
 import { EmptyState } from '@/components/list/empty-state'
 import { matchesPlace } from '@/components/list/use-list-params'
-import { RowDeleteButton, RowEditButton, RowPrimaryButton } from '@/components/row-actions'
+import { RowDeleteButton, RowMoreMenu, RowPrimaryButton, type RowMenuItem } from '@/components/row-actions'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
+import { useConfirm } from '@/components/use-confirm'
 import { Msg, useRun } from '@/components/use-run'
 import { formatDateVN } from '@/domain/dates'
 import { formatVND } from '@/domain/money'
@@ -21,6 +23,7 @@ import { GuestCreditDialog } from './guest-credit-dialog'
 import { UseGuestCreditDialog } from './use-guest-credit-dialog'
 
 export function GuestCreditsSection({
+  placeFilters,
   credits,
   stays,
   facilities,
@@ -29,6 +32,8 @@ export function GuestCreditsSection({
   deleteFacilityIds,
   canDeleteGlobal,
 }: {
+  /** Bộ lọc toà, phòng dùng chung của trang. */
+  placeFilters: ReactNode
   credits: GuestCreditItem[]
   stays: ActiveStayForHousekeeping[]
   facilities: { id: string; code: string; name: string }[]
@@ -38,11 +43,12 @@ export function GuestCreditsSection({
   canDeleteGlobal: boolean
 }) {
   const { pending, error, ok, run } = useRun()
+  const { ask, dialog: confirmDialog } = useConfirm()
   const mayDelete = (facilityId: string | null) =>
     facilityId ? deleteFacilityIds.includes(facilityId) : canDeleteGlobal
   const inPlace = (place: { facilityId: string | null; roomId: string | null }) =>
     matchesPlace(selectedToa, selectedPhong, place)
-  const [creditFilter, setCreditFilter] = useState<'active' | 'used' | 'all'>('active')
+  const [showUsedUp, setShowUsedUp] = useState(false)
   const [creditSearch, setCreditSearch] = useState('')
   const [creditDialog, setCreditDialog] = useState<{ open: boolean; key: number }>({ open: false, key: 0 })
   const [editingCredit, setEditingCredit] = useState<GuestCreditItem | null>(null)
@@ -51,13 +57,11 @@ export function GuestCreditsSection({
     credit: GuestCreditItem | null
     key: number
   }>({ open: false, credit: null, key: 0 })
-  const creditTotals = computeGuestCreditTotals(credits)
   const creditQuery = creditSearch.trim().toLowerCase()
   const stayRoom = new Map(stays.map((st) => [st.id, st.roomId]))
   const visibleCredits = credits.filter((c) => {
     if (!inPlace({ facilityId: c.facilityId, roomId: c.stayId ? (stayRoom.get(c.stayId) ?? null) : null })) return false
-    if (creditFilter === 'active' && c.remainingAmount <= 0) return false
-    if (creditFilter === 'used' && c.remainingAmount > 0) return false
+    if (!showUsedUp && c.remainingAmount <= 0) return false
     if (
       creditQuery &&
       !c.guestName.toLowerCase().includes(creditQuery) &&
@@ -68,38 +72,77 @@ export function GuestCreditsSection({
     return true
   })
 
+  const creditTotals = computeGuestCreditTotals(visibleCredits)
+  function creditActions(c: GuestCreditItem) {
+    const items: RowMenuItem[] = [{ key: 'edit', label: 'Sửa', disabled: pending, onSelect: () => setEditingCredit(c) }]
+    if (c.usages.length === 0 && !c.sourceTransactionId && mayDelete(c.facilityId))
+      items.push({
+        key: 'delete',
+        label: 'Xoá',
+        disabled: pending,
+        onSelect: () => {
+          ask({
+            title: 'Xoá khoản tiền dư này?',
+            onConfirm: () => run(() => deleteGuestCreditAction(c.id), 'Đã xoá khoản tiền dư'),
+          })
+        },
+      })
+    return (
+      <div className="inline-flex items-center justify-end gap-1.5">
+        {c.remainingAmount > 0 && (
+          <RowPrimaryButton
+            onClick={() => setUseCreditTarget((prev) => ({ open: true, credit: c, key: prev.key + 1 }))}
+            disabled={pending}
+          >
+            Sử dụng
+          </RowPrimaryButton>
+        )}
+        <RowMoreMenu label={`Thao tác khác cho tiền dư của ${c.guestName}`} items={items} />
+      </div>
+    )
+  }
+
+  function usageHistory(c: GuestCreditItem) {
+    if (c.usages.length === 0) return <span className="text-xs text-muted-foreground">Chưa sử dụng</span>
+    return (
+      <details className="group text-xs">
+        <summary className="inline-flex cursor-pointer list-none items-center gap-1 text-primary [&::-webkit-details-marker]:hidden">
+          <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" />
+          {c.usages.length} lần dùng
+        </summary>
+        <div className="mt-1 space-y-1">
+          {c.usages.map((u) => (
+            <div key={u.id} className="flex items-center justify-between gap-2">
+              <span>
+                {formatDateVN(u.usedOn)} · Trừ <strong className="tabular-nums">{formatVND(u.amount)}đ</strong>
+                {u.note ? ` (${u.note})` : ''}
+              </span>
+              {mayDelete(c.facilityId) && (
+                <RowDeleteButton
+                  label="Xoá lần sử dụng"
+                  onClick={() => {
+                    ask({
+                      title: 'Xoá lần sử dụng tiền dư này?',
+                      onConfirm: () => run(() => deleteGuestCreditUsageAction(u.id), 'Đã xoá lịch sử sử dụng'),
+                    })
+                  }}
+                  disabled={pending}
+                />
+              )}
+            </div>
+          ))}
+        </div>
+      </details>
+    )
+  }
+
   return (
     <>
+      {confirmDialog}
       <Msg error={error} ok={ok} />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            size="sm"
-            className="h-9"
-            variant={creditFilter === 'active' ? 'default' : 'outline'}
-            onClick={() => setCreditFilter('active')}
-          >
-            Còn dư ({credits.filter((c) => c.remainingAmount > 0).length})
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            className="h-9"
-            variant={creditFilter === 'used' ? 'default' : 'outline'}
-            onClick={() => setCreditFilter('used')}
-          >
-            Đã dùng hết ({credits.filter((c) => c.remainingAmount === 0).length})
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            className="h-9"
-            variant={creditFilter === 'all' ? 'default' : 'outline'}
-            onClick={() => setCreditFilter('all')}
-          >
-            Tất cả ({credits.length})
-          </Button>
+          {placeFilters}
           <Input
             aria-label="Tìm khách có tiền dư"
             className="h-9 w-56"
@@ -107,6 +150,10 @@ export function GuestCreditsSection({
             value={creditSearch}
             onChange={(e) => setCreditSearch(e.target.value)}
           />
+          <label className="flex h-9 cursor-pointer items-center gap-2 text-[13px]">
+            <Checkbox checked={showUsedUp} onCheckedChange={(next) => setShowUsedUp(next === true)} />
+            Hiện cả khoản đã dùng hết
+          </label>
         </div>
         <div className="flex items-center gap-3">
           <span className="text-sm text-muted-foreground tabular-nums">
@@ -121,7 +168,7 @@ export function GuestCreditsSection({
       {visibleCredits.length === 0 ? (
         <EmptyState title="Chưa có khoản tiền dư nào phù hợp" />
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-border/70 bg-card">
+        <div className="overflow-x-auto rounded-2xl border border-border/70 bg-card">
           <div className="hidden lg:block">
             <table className="w-full text-sm">
               <thead className="border-b border-border/70 bg-muted/30 text-left text-[13px] text-muted-foreground">
@@ -131,7 +178,7 @@ export function GuestCreditsSection({
                   <th className="px-4 py-3 font-medium">Nguồn</th>
                   <th className="px-4 py-3 text-right font-medium">Ban đầu</th>
                   <th className="px-4 py-3 text-right font-medium">Còn lại</th>
-                  <th className="px-4 py-3 font-medium">Lịch sử sử dụng</th>
+                  <th className="px-4 py-3 font-medium">Lịch sử dùng</th>
                   <th className="px-4 py-3" />
                 </tr>
               </thead>
@@ -152,65 +199,13 @@ export function GuestCreditsSection({
                     </td>
                     <td className="px-4 py-3 text-right font-semibold whitespace-nowrap tabular-nums">
                       {c.remainingAmount > 0 ? (
-                        <span className="text-emerald-700 dark:text-emerald-400">{formatVND(c.remainingAmount)}đ</span>
+                        <span className="text-emerald-700">{formatVND(c.remainingAmount)}đ</span>
                       ) : (
                         <span className="text-muted-foreground">0đ</span>
                       )}
                     </td>
-                    <td className="px-4 py-3">
-                      {c.usages.length === 0 ? (
-                        <span className="text-xs text-muted-foreground">Chưa sử dụng</span>
-                      ) : (
-                        <div className="space-y-1">
-                          {c.usages.map((u) => (
-                            <div key={u.id} className="flex items-center justify-between gap-2 text-xs">
-                              <span>
-                                {formatDateVN(u.usedOn)} · Trừ{' '}
-                                <strong className="tabular-nums">{formatVND(u.amount)}đ</strong>
-                                {u.note ? ` (${u.note})` : ''}
-                              </span>
-                              {mayDelete(c.facilityId) && (
-                                <RowDeleteButton
-                                  label="Xoá lần sử dụng"
-                                  onClick={() => {
-                                    if (!window.confirm('Xoá lần sử dụng tiền dư này?')) return
-                                    run(() => deleteGuestCreditUsageAction(u.id), 'Đã xoá lịch sử sử dụng')
-                                  }}
-                                  disabled={pending}
-                                />
-                              )}
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-right whitespace-nowrap">
-                      <div className="inline-flex items-center gap-1">
-                        {c.remainingAmount > 0 && (
-                          <RowPrimaryButton
-                            onClick={() => setUseCreditTarget((prev) => ({ open: true, credit: c, key: prev.key + 1 }))}
-                            disabled={pending}
-                          >
-                            Sử dụng
-                          </RowPrimaryButton>
-                        )}
-                        <RowEditButton
-                          label="Sửa khoản tiền dư"
-                          onClick={() => setEditingCredit(c)}
-                          disabled={pending}
-                        />
-                        {c.usages.length === 0 && !c.sourceTransactionId && mayDelete(c.facilityId) && (
-                          <RowDeleteButton
-                            label="Xoá khoản tiền dư"
-                            onClick={() => {
-                              if (!window.confirm('Xoá khoản tiền dư này?')) return
-                              run(() => deleteGuestCreditAction(c.id), 'Đã xoá khoản tiền dư')
-                            }}
-                            disabled={pending}
-                          />
-                        )}
-                      </div>
-                    </td>
+                    <td className="px-4 py-3">{usageHistory(c)}</td>
+                    <td className="px-4 py-3 text-right whitespace-nowrap">{creditActions(c)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -232,18 +227,9 @@ export function GuestCreditsSection({
                     <div className="text-xs text-muted-foreground">Gốc: {formatVND(c.originalAmount)}đ</div>
                   </div>
                 </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs text-muted-foreground">
-                    {c.usages.length > 0 ? `${c.usages.length} lần sử dụng` : 'Chưa sử dụng'}
-                  </span>
-                  {c.remainingAmount > 0 && (
-                    <RowPrimaryButton
-                      onClick={() => setUseCreditTarget((prev) => ({ open: true, credit: c, key: prev.key + 1 }))}
-                      disabled={pending}
-                    >
-                      Sử dụng
-                    </RowPrimaryButton>
-                  )}
+                <div className="flex items-start justify-between gap-2">
+                  {usageHistory(c)}
+                  {creditActions(c)}
                 </div>
               </div>
             ))}
@@ -264,7 +250,7 @@ export function GuestCreditsSection({
         onOpenChange={(open) => setUseCreditTarget((prev) => ({ ...prev, open }))}
         credit={useCreditTarget.credit}
         stays={stays}
-      />{' '}
+      />
     </>
   )
 }

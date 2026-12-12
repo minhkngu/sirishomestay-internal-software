@@ -1,4 +1,5 @@
 import type { CashFundStatus, CashTransactionKind, ChangeReturnMethod, ReimbursementMethod } from './constants'
+import { staffRef } from './staff-ref'
 
 export type CashFundCalcRow = {
   kind: CashTransactionKind
@@ -7,6 +8,7 @@ export type CashFundCalcRow = {
   facilityCode: string | null
   facilityName: string | null
   advancedByUserId: string | null
+  advancedByEmployeeId?: string | null
   advancedByName: string | null
   reimbursedAt: Date | string | null
   reimbursementMethod: ReimbursementMethod | null
@@ -83,6 +85,23 @@ export function fundDeltaForTransaction(
   }
 }
 
+/**
+ * Sổ giao dịch gộp khoản nhân viên ứng tiền thối vào dòng thu đã sinh ra nó.
+ * Chỉ gộp khi cả hai cùng có trong danh sách (khác tháng hoặc bị lọc mất một bên thì để nguyên).
+ */
+export function mergeChangeAdvances<T extends { id: string; changeReturnAdvanceTxId: string | null }>(
+  rows: readonly T[],
+): { rows: T[]; merged: Map<string, T> } {
+  const byId = new Map(rows.map((row) => [row.id, row]))
+  const merged = new Map<string, T>()
+  for (const row of rows) {
+    const advance = row.changeReturnAdvanceTxId ? byId.get(row.changeReturnAdvanceTxId) : undefined
+    if (advance) merged.set(row.id, advance)
+  }
+  const hidden = new Set([...merged.values()].map((row) => row.id))
+  return { rows: rows.filter((row) => !hidden.has(row.id)), merged }
+}
+
 function collectedCashInAmount(tx: CashFundCalcRow): number {
   if (tx.kind !== 'cash_in' || tx.fundStatus === 'in_box') return 0
   const changeDeducted =
@@ -121,7 +140,7 @@ export function computeCashFundSummary(
     if (tx.kind === 'staff_advance' && tx.reimbursedAt == null) {
       pendingAdvanceTotal += tx.amount
       pendingAdvanceCount += 1
-      const uid = tx.advancedByUserId ?? 'unknown'
+      const uid = staffRef(tx.advancedByUserId, tx.advancedByEmployeeId) || 'unknown'
       const cur = staffMap.get(uid)
       if (cur) {
         cur.amount += tx.amount

@@ -13,7 +13,7 @@ import {
   oneOffCharges,
 } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, type AccessContext } from '@/domain/access'
+import { assertCan, assertGlobalSettings, type AccessContext } from '@/domain/access'
 import { NotFoundError, ValidationError } from '@/domain/errors'
 import { recordAudit } from '@/modules/platform'
 
@@ -54,7 +54,7 @@ export async function listFeeUnits(db: Pick<DB, 'select'>): Promise<FeeUnit[]> {
 }
 
 export async function createFeeUnit(db: DB, ctx: AccessContext, input: unknown): Promise<FeeUnit> {
-  assertCan(ctx, 'settings')
+  assertGlobalSettings(ctx)
   const data = parse(unitInput, input)
   return db.transaction(async (tx) => {
     const [dup] = await tx.select().from(feeUnits).where(eq(feeUnits.name, data.name))
@@ -73,7 +73,7 @@ export async function createFeeUnit(db: DB, ctx: AccessContext, input: unknown):
 
 /** Đổi tên đơn vị tính; loại phí dùng đơn vị này hiện tên mới, giá đã chụp trong hợp đồng giữ tên cũ. */
 export async function updateFeeUnit(db: DB, ctx: AccessContext, id: string, input: unknown): Promise<FeeUnit> {
-  assertCan(ctx, 'settings')
+  assertGlobalSettings(ctx)
   const data = parse(unitInput, input)
   return db.transaction(async (tx) => {
     const [before] = await tx.select().from(feeUnits).where(eq(feeUnits.id, id))
@@ -98,7 +98,7 @@ export async function updateFeeUnit(db: DB, ctx: AccessContext, id: string, inpu
 
 /** Xoá đơn vị tính chưa loại phí nào dùng. */
 export async function deleteFeeUnit(db: DB, ctx: AccessContext, id: string): Promise<void> {
-  assertCan(ctx, 'settings')
+  assertGlobalSettings(ctx)
   await db.transaction(async (tx) => {
     const [before] = await tx.select().from(feeUnits).where(eq(feeUnits.id, id))
     if (!before) throw new NotFoundError()
@@ -125,7 +125,7 @@ export async function listFeeTypes(
 }
 
 export async function createFeeType(db: DB, ctx: AccessContext, input: unknown): Promise<FeeType> {
-  assertCan(ctx, 'settings')
+  assertGlobalSettings(ctx)
   const data = parse(feeTypeInput, input)
   return db.transaction(async (tx) => {
     let unitId = data.unitId
@@ -167,7 +167,7 @@ export async function createFeeType(db: DB, ctx: AccessContext, input: unknown):
 }
 
 export async function updateFeeType(db: DB, ctx: AccessContext, id: string, input: unknown): Promise<FeeType> {
-  assertCan(ctx, 'settings')
+  assertGlobalSettings(ctx)
   const data = parse(feeTypeUpdateInput, input)
   return db.transaction(async (tx) => {
     const [before] = await tx.select().from(feeTypes).where(eq(feeTypes.id, id))
@@ -208,7 +208,7 @@ const bulkUpdateInput = z
 
 /** Sửa nhiều loại phí một lúc trong một giao dịch; chỉ đổi các trường được chọn, mỗi loại phí một dòng nhật ký. */
 export async function updateFeeTypesBulk(db: DB, ctx: AccessContext, input: unknown): Promise<{ updated: number }> {
-  assertCan(ctx, 'settings')
+  assertGlobalSettings(ctx)
   const data = parse(bulkUpdateInput, input)
   const ids = [...new Set(data.ids)]
   return db.transaction(async (tx) => {
@@ -282,7 +282,7 @@ export const deleteFeeTypesBulk = (db: DB, ctx: AccessContext, input: unknown) =
 
 /** Không xoá cứng: loại phí đã dùng trong hợp đồng/hoá đơn vẫn phải tra cứu được. */
 export async function archiveFeeType(db: DB, ctx: AccessContext, id: string): Promise<void> {
-  assertCan(ctx, 'settings')
+  assertGlobalSettings(ctx)
   await db.transaction(async (tx) => {
     const [before] = await tx.select().from(feeTypes).where(eq(feeTypes.id, id))
     if (!before) throw new NotFoundError()
@@ -303,7 +303,7 @@ export async function archiveFeeType(db: DB, ctx: AccessContext, id: string): Pr
  * Hợp đồng đã kết thúc giữ tên, đơn vị, giá đã chụp; chỉ bỏ liên kết tới loại phí.
  */
 export async function deleteFeeType(db: DB, ctx: AccessContext, id: string): Promise<void> {
-  assertCan(ctx, 'settings')
+  assertGlobalSettings(ctx)
   await db.transaction(async (tx) => {
     const [before] = await tx.select().from(feeTypes).where(eq(feeTypes.id, id))
     if (!before) throw new NotFoundError()
@@ -340,7 +340,7 @@ export async function deleteFeeType(db: DB, ctx: AccessContext, id: string): Pro
 
 /** Mở lại loại phí đã lưu trữ; phí mặc định và giá riêng vẫn còn nguyên trong DB. */
 export async function restoreFeeType(db: DB, ctx: AccessContext, id: string): Promise<void> {
-  assertCan(ctx, 'settings')
+  assertGlobalSettings(ctx)
   await db.transaction(async (tx) => {
     const [before] = await tx.select().from(feeTypes).where(eq(feeTypes.id, id))
     if (!before) throw new NotFoundError()

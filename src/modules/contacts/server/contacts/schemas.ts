@@ -14,6 +14,9 @@ export const contactInputSchema = z.object({
   phone2: z.string().trim().default(''),
   group: z.enum(CONTACT_GROUP_VALUES).default('other'),
   note: z.string().trim().default(''),
+  bankName: z.string().trim().max(100, 'Tên ngân hàng quá dài').default(''),
+  bankAccount: z.string().trim().max(40, 'Số tài khoản quá dài').default(''),
+  bankAccountName: z.string().trim().max(200, 'Tên chủ tài khoản quá dài').default(''),
   facilityId: z.string().uuid('Cơ sở không hợp lệ').nullable().optional().default(null),
 })
 

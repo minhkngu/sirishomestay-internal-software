@@ -1,0 +1,272 @@
+import { can, canView, type AccessContext } from '@/domain/access'
+import { formatDateVN } from '@/domain/dates'
+import { formatVND } from '@/domain/money'
+
+export const LINE_GROUPS = ['repair', 'purchase', 'reimbursement'] as const
+export type LineGroup = (typeof LINE_GROUPS)[number]
+export const LINE_GROUP_LABELS: Record<LineGroup, string> = {
+  repair: 'Sửa chữa',
+  purchase: 'Mua hàng',
+  reimbursement: 'Hoàn ứng',
+}
+
+export const LINE_TYPES = ['incident', 'maintenance', 'manual_repair', 'purchase', 'advance', 'manual_advance'] as const
+export type LineType = (typeof LINE_TYPES)[number]
+
+const GROUP_OF: Record<LineType, LineGroup> = {
+  incident: 'repair',
+  maintenance: 'repair',
+  manual_repair: 'repair',
+  purchase: 'purchase',
+  advance: 'reimbursement',
+  manual_advance: 'reimbursement',
+}
+export const groupOf = (type: LineType): LineGroup => GROUP_OF[type]
+
+/** Màn gốc của khoản, để mở lại từ phiếu; khoản nhập tay không có. */
+export function sourceHref(line: { type: LineType; sourceId: string | null }): string | null {
+  if (!line.sourceId) return null
+  if (line.type === 'incident') return `/incidents/${line.sourceId}`
+  if (line.type === 'maintenance') return '/maintenance'
+  if (line.type === 'purchase') return '/purchasing'
+  return '/short-term-cash'
+}
+
+export type Payee = {
+  name: string
+  phone: string
+  bankName: string
+  bankAccount: string
+  bankAccountName: string
+}
+
+/** Lần điều chỉnh giá gần nhất của một khoản. */
+export type Adjustment = {
+  /** Giá cũ, giữ nguyên qua các lần điều chỉnh sau. */
+  from: number
+  reason: string
+  byName: string
+  /** ISO. */
+  at: string
+}
+
+export type RequestLine = {
+  type: LineType
+  sourceId: string | null
+  facilityId: string | null
+  roomId: string | null
+  title: string
+  amount: number
+  /** Chỉ dùng cho khoản mua hàng. */
+  purchaseKind: 'deposit' | 'payment' | null
+  /** Ngày của khoản gốc (yyyy-mm-dd): báo sự cố, làm bảo trì, ứng tiền, nhận hàng. Không có thì null; phiếu cũ chưa ghi. */
+  date?: string | null
+  payee: Payee
+  /** Không có hoặc null: giá chưa điều chỉnh. */
+  adjustment?: Adjustment | null
+}
+
+type PreviousPrice = Pick<RequestLine, 'amount' | 'adjustment'> | null
+
+/** Khoản ứng lấy từ Quỹ tiền mặt được hoàn đúng số đã ứng nên không điều chỉnh. */
+export const canAdjustAmount = (type: LineType) => type !== 'advance'
+
+/** Giá của khoản gốc dùng để so; đặt cọc chỉ là một phần nên không so. */
+export const comparablePrice = (type: LineType, purchaseKind: string | null, price: number | null | undefined) =>
+  price && !(type === 'purchase' && purchaseKind === 'deposit') ? price : null
+
+/**
+ * Giá cũ cần hiện cạnh số tiền đang nhập; null là không phải điều chỉnh.
+ * Giữ nguyên số của lần gửi trước thì không tính là điều chỉnh mới.
+ */
+export function oldPriceOf(amount: number, sourcePrice: number | null, previous: PreviousPrice): number | null {
+  if (previous && amount === previous.amount) return previous.adjustment?.from ?? null
+  const from = previous?.adjustment?.from ?? sourcePrice ?? previous?.amount ?? null
+  return from === amount ? null : from
+}
+
+export const totalBeforeAdjustment = (lines: RequestLine[]) =>
+  lines.reduce((sum, l) => sum + (l.adjustment?.from ?? l.amount), 0)
+
+export const adjustmentText = (title: string, from: number, to: number, reason: string) =>
+  `${title}: ${formatVND(from)} → ${formatVND(to)} ₫. Lý do: ${reason}`
+
+/** Tiêu đề khoản gốc đã có sẵn ngày ở cuối, vd. "Bảo trì: Điều hoà (12/12/2026)". */
+const TRAILING_DATE = / \(\d{2}\/\d{2}\/\d{4}\)$/
+
+/**
+ * Từng khoản của phiếu cho tin Telegram: nội dung, ngày, số tiền (kèm giá cũ nếu đã điều chỉnh).
+ * Chỉ liệt kê `limit` khoản đầu; số tài khoản không bao giờ đưa vào đây.
+ */
+export function noticeLines(lines: RequestLine[], limit: number): string {
+  const shown = lines.slice(0, limit).flatMap((line, index) => {
+    const title = line.date ? line.title.replace(TRAILING_DATE, '') : line.title
+    const facts = [line.date ? `📅 ${formatDateVN(line.date)}` : '', `💰 ${formatVND(line.amount)} ₫`]
+    const rows = [`${index + 1}. ${title}`, facts.filter(Boolean).join(' · ')]
+    if (line.adjustment) rows.push(`✏️ Giá cũ ${formatVND(line.adjustment.from)} ₫: ${line.adjustment.reason}`)
+    return rows
+  })
+  if (lines.length > limit) shown.push(`… và ${lines.length - limit} khoản nữa`)
+  return shown.join('\n')
+}
+
+export type RequestData = { lines: RequestLine[] }
+
+export const facilityIdsOf = (data: RequestData) => [
+  ...new Set(data.lines.map((l) => l.facilityId).filter((id): id is string => !!id)),
+]
+
+export const groupLabels = (lines: RequestLine[]) =>
+  LINE_GROUPS.filter((g) => lines.some((l) => groupOf(l.type) === g))
+    .map((g) => LINE_GROUP_LABELS[g])
+    .join(', ')
+
+const payeeKey = (name: string) => name.trim().replace(/\s+/g, ' ').toLocaleLowerCase('vi')
+
+/** Một phiếu chỉ chi cho một người: so tên không kể hoa thường, khoảng trắng thừa. */
+export const samePayee = (a: string, b: string) => payeeKey(a) === payeeKey(b)
+
+export const bankText = (payee: Payee) =>
+  [payee.bankName, payee.bankAccount, payee.bankAccountName].filter(Boolean).join(' · ')
+
+export const REQUEST_STATUSES = ['pending', 'returned', 'approved', 'paid'] as const
+export type RequestStatus = (typeof REQUEST_STATUSES)[number]
+export const REQUEST_STATUS_LABELS: Record<RequestStatus, string> = {
+  pending: 'Chờ duyệt',
+  returned: 'Cần xem lại',
+  approved: 'Chờ chi',
+  paid: 'Đã chi',
+}
+
+export const REQUEST_EVENT_LABELS: Record<string, string> = {
+  created: 'Gửi duyệt',
+  updated: 'Sửa và gửi lại',
+  adjusted: 'Điều chỉnh giá',
+  resent: 'Gửi duyệt lại',
+  approved: 'Duyệt',
+  returned: 'Từ chối, yêu cầu xem lại',
+  paid: 'Đã chi',
+  method_changed: 'Đổi phương thức chi',
+  reopened: 'Mở lại để chi lại',
+}
+
+export type RequestRule = {
+  status: RequestStatus
+  createdBy: string
+  data: RequestData
+}
+
+/** Khoản ghi vào Thu chi chọn chuyển khoản/tiền mặt; mua hàng và khoản đã ứng chọn nguồn tiền. */
+export const writesExpense = (type: LineType) => type !== 'purchase' && type !== 'advance'
+export const EXPENSE_METHODS = [
+  { value: 'transfer', label: 'Chuyển khoản' },
+  { value: 'cash', label: 'Tiền mặt' },
+]
+export const SOURCE_METHODS = [
+  { value: 'external', label: 'Chuyển khoản' },
+  { value: 'cash', label: 'Tiền mặt' },
+]
+
+/** Phải có quyền ở mọi cơ sở có trong đợt. */
+const inFacility = (ctx: AccessContext, r: RequestRule) =>
+  ctx.isAdmin || facilityIdsOf(r.data).every((id) => ctx.facilityIds.has(id))
+/** Người duyệt chỉnh giá khi chờ duyệt; người chi chỉnh khi chờ chi. */
+export const canAdjustPrice = (ctx: AccessContext, r: RequestRule) => canApprove(ctx, r) || canPay(ctx, r)
+const isOpenForEdit = (r: RequestRule) => r.status === 'pending' || r.status === 'returned'
+
+export function canSeeRequest(ctx: AccessContext, r: RequestRule): boolean {
+  if (ctx.isAdmin || r.createdBy === ctx.userId) return true
+  if (!inFacility(ctx, r)) return false
+  return canView(ctx, 'payments') || can(ctx, 'payments_approve') || can(ctx, 'payments_pay')
+}
+
+/** Không ai tự duyệt phiếu mình lập, trừ quản trị viên. */
+export function canApprove(ctx: AccessContext, r: RequestRule): boolean {
+  return (
+    r.status === 'pending' &&
+    inFacility(ctx, r) &&
+    can(ctx, 'payments_approve') &&
+    (ctx.isAdmin || r.createdBy !== ctx.userId)
+  )
+}
+
+export function canPay(ctx: AccessContext, r: RequestRule): boolean {
+  return r.status === 'approved' && inFacility(ctx, r) && can(ctx, 'payments_pay')
+}
+
+/** Người có quyền Chi tiền (ở cơ sở của phiếu) được sửa phương thức/chứng từ hoặc hoàn phiếu đã chi ở Quỹ kế toán. */
+export function canManagePaidPayout(ctx: AccessContext, r: RequestRule): boolean {
+  return r.status === 'paid' && inFacility(ctx, r) && can(ctx, 'payments_pay')
+}
+
+/**
+ * Người duyệt từ chối khi chờ duyệt. Đã duyệt thì người chi chỉ còn chi tiền;
+ * riêng quản trị viên vẫn từ chối được.
+ */
+export const canReturn = (ctx: AccessContext, r: RequestRule) =>
+  canApprove(ctx, r) || (ctx.isAdmin && r.status === 'approved')
+
+/**
+ * Sửa khi chờ duyệt hoặc cần xem lại. Đã duyệt thì chỉ quản trị viên sửa được,
+ * lưu xong phiếu về chờ duyệt (mất lần duyệt cũ).
+ */
+export function canEditRequest(ctx: AccessContext, r: RequestRule): boolean {
+  if (r.status === 'approved') return ctx.isAdmin
+  if (!isOpenForEdit(r)) return false
+  if (ctx.isAdmin || r.createdBy === ctx.userId) return true
+  return inFacility(ctx, r) && can(ctx, 'payments')
+}
+
+/** Đã chi hoặc đã duyệt chỉ quản trị viên xoá được (xoá phiếu đã chi thì hoàn tác các khoản đã ghi); còn lại người gửi hoặc quản trị viên. */
+export function canDeleteRequest(ctx: AccessContext, r: RequestRule): boolean {
+  if (r.status === 'paid') return ctx.isAdmin
+  if (r.status === 'approved') return ctx.isAdmin
+  return ctx.isAdmin || r.createdBy === ctx.userId
+}
+
+/** Người sửa được phiếu thì nhắc duyệt được. */
+export const canResendRequest = (ctx: AccessContext, r: RequestRule) => r.status === 'pending' && canEditRequest(ctx, r)
+
+/**
+ * Lúc sớm nhất được gửi duyệt lại, null là gửi được ngay.
+ * `delivered`: tin của lần gửi đầu hoặc lần sửa đã tới Telegram; chưa tới đâu thì không bắt chờ.
+ */
+export function resendAvailableAt(
+  events: { action: string; createdAt: Date }[],
+  delivered: boolean,
+  /** Mỗi lần gửi tin duyệt phải cách lần trước chừng này giờ. */
+  hours: number,
+  now = new Date(),
+): Date | null {
+  // Bị từ chối hoặc vừa sửa thì tính lại từ đầu: sửa xong được gửi duyệt lại ngay.
+  const ordered = [...events].sort((x, y) => x.createdAt.getTime() - y.createdAt.getTime())
+  const restart = ordered.map((e) => e.action).findLastIndex((a) => a === 'returned' || a === 'updated')
+  const sends = ordered
+    .slice(restart + 1)
+    .filter((e) => e.action === 'resent' || (delivered && ['created', 'adjusted'].includes(e.action)))
+  if (!sends.length) return null
+  const at = new Date(Math.max(...sends.map((e) => e.createdAt.getTime())) + hours * 3_600_000)
+  return at > now ? at : null
+}
+
+/** Chứng từ: người lập, sửa đính kèm trước khi duyệt; người chi đính kèm từ lúc chờ chi. */
+export function canAttach(ctx: AccessContext, r: RequestRule): boolean {
+  if (canEditRequest(ctx, r)) return true
+  return (r.status === 'approved' || r.status === 'paid') && inFacility(ctx, r) && can(ctx, 'payments_pay')
+}
+
+/** Số tài khoản đầy đủ chỉ cho người lập, người sửa, người duyệt và người chi. */
+export function canSeeBank(ctx: AccessContext, r: RequestRule): boolean {
+  if (ctx.isAdmin || r.createdBy === ctx.userId || canEditRequest(ctx, r)) return true
+  return inFacility(ctx, r) && (can(ctx, 'payments_approve') || can(ctx, 'payments_pay'))
+}
+
+/** Che số tài khoản, chừa 4 số cuối. */
+export function maskBank(data: RequestData): RequestData {
+  return {
+    lines: data.lines.map((l) => ({
+      ...l,
+      payee: { ...l.payee, bankAccount: l.payee.bankAccount && `••••${l.payee.bankAccount.slice(-4)}` },
+    })),
+  }
+}

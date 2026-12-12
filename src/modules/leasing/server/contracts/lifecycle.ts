@@ -209,7 +209,6 @@ export async function deleteContract(
           paid.filter((p) => p.method !== 'carry').map((p) => p.id),
           { kind: paymentRemoval },
           'Xoá hợp đồng',
-          { allowNegative: true },
         )
         await tx.delete(payments).where(inArray(payments.invoiceId, invoiceIds))
         await tx.delete(invoices).where(inArray(invoices.id, invoiceIds))

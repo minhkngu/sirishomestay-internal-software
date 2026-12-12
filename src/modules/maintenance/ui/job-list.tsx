@@ -24,6 +24,7 @@ export function JobList({
   jobs,
   facilities,
   rooms,
+  assetOptions = [],
   staff,
   contactOptions,
   userId,
@@ -35,6 +36,7 @@ export function JobList({
   jobs: JobItem[]
   facilities: { id: string; name: string }[]
   rooms: { id: string; code: string; facilityId: string }[]
+  assetOptions?: { id: string; code: string; name: string; facilityId: string }[]
   staff: { id: string; name: string }[]
   contactOptions: ContactOption[] | null
   userId: string
@@ -61,7 +63,7 @@ export function JobList({
       (j) =>
         (tab === 'all' || (tab === 'due' ? j.isActive : !j.isActive)) &&
         (!facilityId || j.facilityId === facilityId) &&
-        (!roomId || j.roomId === roomId) &&
+        (!roomId || j.roomId === roomId || j.roomIds.includes(roomId)) &&
         (!text || fold(j.name).includes(text)),
     )
   }, [jobs, tab, q, facilityId, roomId])
@@ -72,13 +74,16 @@ export function JobList({
   const groups: [string, JobItem[]][] = [
     ['Quá hạn', shown.filter((j) => j.isActive && j.status === 'overdue')],
     ['Trong 7 ngày', shown.filter((j) => j.isActive && j.status === 'soon')],
-    ['Sau đó', shown.filter((j) => j.isActive && j.status === 'ok')],
+    ['Chưa tới', shown.filter((j) => j.isActive && j.status === 'ok')],
     ['Đã tắt', shown.filter((j) => !j.isActive)],
   ]
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 divide-x divide-y divide-border/70 overflow-hidden rounded-2xl border border-border/70 bg-card lg:grid-cols-4 lg:divide-y-0">
+      <div
+        data-stats
+        className="grid grid-cols-2 divide-x divide-y divide-border/70 overflow-hidden rounded-2xl border border-border/70 bg-card lg:grid-cols-4 lg:divide-y-0"
+      >
         {(
           [
             ['Quá hạn', String(overdue), overdue > 0 ? 'text-red-700' : ''],
@@ -102,7 +107,7 @@ export function JobList({
             <TabsTrigger value="off">Đã tắt</TabsTrigger>
           </TabsList>
         </Tabs>
-        <Button className="ml-auto" onClick={() => setAdding(true)}>
+        <Button data-fab className="ml-auto" onClick={() => setAdding(true)}>
           Thêm việc định kỳ
         </Button>
       </div>
@@ -114,27 +119,31 @@ export function JobList({
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
-        <OptionSelect
-          ariaLabel="Toà"
-          className="w-full sm:w-44"
-          value={facilityId}
-          onValueChange={(v) => {
-            setFacilityId(v)
-            setRoomId('')
-          }}
-          options={[{ value: '', label: 'Mọi toà' }, ...facilities.map((f) => ({ value: f.id, label: f.name }))]}
-        />
-        <OptionSelect
-          ariaLabel="Vị trí"
-          className="w-full sm:w-44"
-          value={roomId}
-          onValueChange={setRoomId}
-          disabled={!facilityId}
-          options={[
-            { value: '', label: facilityId ? 'Mọi vị trí' : 'Chọn toà trước' },
-            ...rooms.filter((r) => r.facilityId === facilityId).map((r) => ({ value: r.id, label: `Phòng ${r.code}` })),
-          ]}
-        />
+        <div data-filters className="contents">
+          <OptionSelect
+            ariaLabel="Toà"
+            className="w-full sm:w-44"
+            value={facilityId}
+            onValueChange={(v) => {
+              setFacilityId(v)
+              setRoomId('')
+            }}
+            options={[{ value: '', label: 'Mọi toà' }, ...facilities.map((f) => ({ value: f.id, label: f.name }))]}
+          />
+          <OptionSelect
+            ariaLabel="Vị trí"
+            className="w-full sm:w-44"
+            value={roomId}
+            onValueChange={setRoomId}
+            disabled={!facilityId}
+            options={[
+              { value: '', label: facilityId ? 'Mọi vị trí' : 'Chọn toà trước' },
+              ...rooms
+                .filter((r) => r.facilityId === facilityId)
+                .map((r) => ({ value: r.id, label: `Phòng ${r.code}` })),
+            ]}
+          />
+        </div>
       </div>
 
       <div className="overflow-hidden rounded-2xl border border-border/70 bg-card">
@@ -175,6 +184,7 @@ export function JobList({
           job={{ ...editing, contactIds: editing.contacts.map((c) => c.id) }}
           facilities={facilities}
           rooms={rooms}
+          assetOptions={assetOptions}
           contactOptions={contactOptions}
           open
           onOpenChange={(o) => !o && setEditing(null)}
@@ -200,6 +210,7 @@ export function JobList({
         <JobFormDialog
           facilities={facilities}
           rooms={rooms}
+          assetOptions={assetOptions}
           contactOptions={contactOptions}
           open
           onOpenChange={setAdding}
@@ -210,6 +221,7 @@ export function JobList({
           jobId={openId}
           facilities={facilities}
           rooms={rooms}
+          assetOptions={assetOptions}
           staff={staff}
           contactOptions={contactOptions}
           userId={userId}

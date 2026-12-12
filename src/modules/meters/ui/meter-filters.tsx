@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { Check, ChevronDown } from 'lucide-react'
+import { CheckIcon as Check, CaretDownIcon as ChevronDown } from '@phosphor-icons/react/ssr'
 import { MonthField } from '@/components/month-field'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -15,10 +15,25 @@ const MONTH_OPTIONS: Option[] = [
   ...Array.from({ length: 12 }, (_, i) => ({ value: String(i + 1).padStart(2, '0'), label: `Tháng ${i + 1}` })),
 ]
 
-function FilterField({ label, className, children }: { label: string; className?: string; children: React.ReactNode }) {
+function FilterField({
+  label,
+  className,
+  keepLabel,
+  children,
+}: {
+  label: string
+  className?: string
+  /** Giữ nhãn trên điện thoại khi giá trị không tự nói lên ý nghĩa (Từ tháng, Đến tháng). */
+  keepLabel?: boolean
+  children: React.ReactNode
+}) {
   return (
     <div className={cn('flex min-w-0 flex-col gap-1', className)}>
-      <span className="block text-[11px] font-medium leading-none text-muted-foreground">{label}</span>
+      <span
+        className={cn('block text-xs font-medium leading-none text-muted-foreground', !keepLabel && 'max-md:sr-only')}
+      >
+        {label}
+      </span>
       {children}
     </div>
   )
@@ -161,6 +176,7 @@ export function MeterFilters({
 
   return (
     <div
+      data-filters
       className={cn(
         'grid grid-cols-2 gap-2.5 transition-opacity sm:flex sm:flex-wrap sm:items-end',
         pending && 'opacity-70',
@@ -188,7 +204,7 @@ export function MeterFilters({
       </FilterField>
       {range && (
         <>
-          <FilterField label="Từ tháng" className="sm:w-40">
+          <FilterField label="Từ tháng" keepLabel className="sm:w-40">
             <MonthField
               ariaLabel="Từ tháng"
               value={range.from}
@@ -198,7 +214,7 @@ export function MeterFilters({
               className="w-full"
             />
           </FilterField>
-          <FilterField label="Đến tháng" className="sm:w-40">
+          <FilterField label="Đến tháng" keepLabel className="sm:w-40">
             <MonthField
               ariaLabel="Đến tháng"
               value={range.to}

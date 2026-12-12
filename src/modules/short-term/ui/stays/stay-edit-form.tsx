@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { ExternalLink } from 'lucide-react'
+import { ArrowSquareOutIcon as ExternalLink } from '@phosphor-icons/react/ssr'
 import { DateField } from '@/components/date-field'
 import { RowRemoveButton } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'

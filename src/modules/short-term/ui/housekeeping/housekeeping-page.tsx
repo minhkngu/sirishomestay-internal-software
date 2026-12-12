@@ -2,7 +2,13 @@
 
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { AlertTriangle, CalendarPlus, ChevronLeft, ChevronRight, Plus } from 'lucide-react'
+import {
+  WarningIcon as AlertTriangle,
+  CalendarPlusIcon as CalendarPlus,
+  CaretLeftIcon as ChevronLeft,
+  CaretRightIcon as ChevronRight,
+  PlusIcon as Plus,
+} from '@phosphor-icons/react/ssr'
 import { FacilityFilter } from '@/components/list/facility-filter'
 import { RoomFilter } from '@/components/list/room-filter'
 import { matchesPlace, useFacilitySelection, useRoomSelection } from '@/components/list/use-list-params'
@@ -119,12 +125,12 @@ export function HousekeepingPage({
       <div className="flex flex-wrap items-center justify-between gap-3 pb-1">
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-foreground">Lịch dọn phòng</h1>
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-muted-foreground max-md:hidden">
             Theo dõi lịch dọn định kỳ 4 ngày, kéo thả điều chỉnh ngày và nhắn báo khách trước 1 ngày.
           </p>
         </div>
         {canClean && (
-          <div className="flex flex-wrap gap-2">
+          <div data-actions className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={() => setAutoOpen(true)}>
               <CalendarPlus className="mr-1.5 size-4" /> Tạo lịch tự động
             </Button>
@@ -140,7 +146,10 @@ export function HousekeepingPage({
         )}
       </div>
 
-      <div className="grid grid-cols-2 divide-y divide-border/60 rounded-2xl border border-border/70 bg-card lg:grid-cols-4 lg:divide-x lg:divide-y-0">
+      <div
+        data-stats
+        className="grid grid-cols-2 divide-y divide-border/60 rounded-2xl border border-border/70 bg-card lg:grid-cols-4 lg:divide-x lg:divide-y-0"
+      >
         <div className="p-4">
           <p className="text-[13px] text-muted-foreground">Tổng lịch tháng {m}</p>
           <p className="mt-1 text-2xl font-semibold tabular-nums">{filteredTasks.length}</p>
@@ -161,20 +170,16 @@ export function HousekeepingPage({
 
       <Msg error={error} ok={null} />
 
-      <div className="flex flex-wrap items-center gap-2">
-        <FacilityFilter rooms={rooms} facilities={facilityOptions} />
-        <RoomFilter rooms={rooms} facilities={facilityOptions} />
-      </div>
-
       <Tabs value={tab} onValueChange={(v) => setTab(v as 'calendar' | 'tomorrow')}>
-        <TabsList>
-          <TabsTrigger value="calendar">Lịch dọn (Theo tháng)</TabsTrigger>
-          <TabsTrigger value="tomorrow">Lịch dọn ngày mai</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="calendar" className="space-y-4 pt-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <TabsList>
+            <TabsTrigger value="calendar">Lịch dọn (Theo tháng)</TabsTrigger>
+            <TabsTrigger value="tomorrow">Lịch dọn ngày mai</TabsTrigger>
+          </TabsList>
+          <div data-filters className="contents">
+            <FacilityFilter rooms={rooms} facilities={facilityOptions} />
+            <RoomFilter rooms={rooms} facilities={facilityOptions} />
+            {tab === 'calendar' && (
               <Select
                 value={status}
                 items={[
@@ -183,7 +188,7 @@ export function HousekeepingPage({
                 ]}
                 onValueChange={(v) => setStatus((v ?? 'all') as 'all' | HousekeepingStatus)}
               >
-                <SelectTrigger className="h-9 w-36">
+                <SelectTrigger className="h-9 w-48">
                   <SelectValue placeholder="Trạng thái" />
                 </SelectTrigger>
                 <SelectContent>
@@ -195,9 +200,10 @@ export function HousekeepingPage({
                   ))}
                 </SelectContent>
               </Select>
-            </div>
-
-            <div className="flex items-center gap-1.5">
+            )}
+          </div>
+          {tab === 'calendar' && (
+            <div className="ml-auto flex items-center gap-1.5 max-md:w-full max-md:justify-between">
               <Button
                 type="button"
                 variant="outline"
@@ -229,8 +235,10 @@ export function HousekeepingPage({
                 Hôm nay
               </Button>
             </div>
-          </div>
+          )}
+        </div>
 
+        <TabsContent value="calendar" className="space-y-4 pt-3">
           {staleCount > 0 && (
             <div className="flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
               <AlertTriangle className="size-4 shrink-0 text-amber-600" />
@@ -256,7 +264,7 @@ export function HousekeepingPage({
           />
         </TabsContent>
 
-        <TabsContent value="tomorrow" className="space-y-4 pt-2">
+        <TabsContent value="tomorrow" className="space-y-4 pt-3">
           <TomorrowTab date={tomorrowDate} items={filteredTomorrow} canClean={canClean} />
         </TabsContent>
       </Tabs>

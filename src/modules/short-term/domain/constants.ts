@@ -65,7 +65,7 @@ export const CASH_TRANSACTION_KIND_LABELS: Record<CashTransactionKind, string> =
   cash_out: 'Chi từ quỹ',
   staff_advance: 'NV ứng tiền',
   fund_topup: 'Nạp quỹ',
-  fund_withdraw: 'Rút / nộp quỹ',
+  fund_withdraw: 'Rút khỏi quỹ',
 }
 
 export const REIMBURSEMENT_METHODS = ['external', 'cash_fund'] as const

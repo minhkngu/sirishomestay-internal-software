@@ -4,7 +4,7 @@ import { facilities } from './facilities'
 
 // Danh sách SQL dùng chung cho hai ràng buộc quyền.
 const allowedPermissions = sql`array[
-  'tenants','contracts','meters','invoices','cashbook','assets','incidents','contacts','maintenance',
+  'hr','hr_view','hr_schedule','hr_schedule_view','hr_attendance','hr_attendance_view','hr_payroll','hr_payroll_view','payments','payments_view','payments_approve','payments_pay','tenants','contracts','meters','invoices','cashbook','assets','incidents','contacts','maintenance','tasks',
   'short_term_guests','housekeeping','short_term_cash','users','templates','import','settings',
   'audit','tenants_delete','contracts_delete','meters_delete','invoices_delete','cashbook_delete',
   'assets_delete','contacts_delete','maintenance_delete',
@@ -40,11 +40,14 @@ export const userProfiles = pgTable(
     isDemo: boolean('is_demo').notNull().default(false),
     isAdmin: boolean('is_admin').notNull().default(false),
     roleId: uuid('role_id').references(() => roles.id, { onDelete: 'set null' }),
+    telegramUserId: text('telegram_user_id').unique(),
+    telegramUsername: text('telegram_username'),
+    telegramLinkedAt: timestamp('telegram_linked_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('user_profiles_role_id_idx').on(t.roleId)],
-)
+).enableRLS()
 
 export const userFacilities = pgTable(
   'user_facilities',
@@ -57,7 +60,7 @@ export const userFacilities = pgTable(
       .references(() => facilities.id, { onDelete: 'cascade' }),
   },
   (t) => [primaryKey({ columns: [t.userId, t.facilityId] })],
-)
+).enableRLS()
 
 export const userPermissions = pgTable(
   'user_permissions',
@@ -71,4 +74,4 @@ export const userPermissions = pgTable(
     primaryKey({ columns: [t.userId, t.permission] }),
     check('user_permissions_permission_check', sql`${t.permission} = any (${allowedPermissions})`),
   ],
-)
+).enableRLS()

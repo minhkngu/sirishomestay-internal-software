@@ -86,6 +86,8 @@ export async function listInvoices(
       roomCode: rooms.code,
       tenantName: sql<string>`coalesce(${tenants.fullName}, ${tenants.companyName}, '')`,
       total: sql<number>`coalesce((select sum(${invoiceLines.amount}) from ${invoiceLines} where ${invoiceLines.invoiceId} = ${invoices.id}), 0)::float8`,
+      rentTotal: sql<number>`coalesce((select sum(${invoiceLines.amount}) from ${invoiceLines} where ${invoiceLines.invoiceId} = ${invoices.id} and ${invoiceLines.type} = 'rent'), 0)::float8`,
+      serviceTotal: sql<number>`coalesce((select sum(${invoiceLines.amount}) from ${invoiceLines} where ${invoiceLines.invoiceId} = ${invoices.id} and ${invoiceLines.type} <> 'rent'), 0)::float8`,
       paid: sql<number>`coalesce((select sum(${payments.amount}) from ${payments} where ${payments.invoiceId} = ${invoices.id}), 0)::float8`,
     })
     .from(invoices)
@@ -108,6 +110,8 @@ export async function listInvoices(
     roomCode: r.roomCode,
     tenantName: r.tenantName,
     total: r.total,
+    rentTotal: r.rentTotal,
+    serviceTotal: r.serviceTotal,
     paid: r.paid,
     state: invoiceStatus(r.total, r.paid, r.inv.status, r.inv.dueDate, today),
   }))

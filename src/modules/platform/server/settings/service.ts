@@ -1,7 +1,8 @@
+import { eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { appSettings } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, type AccessContext } from '@/domain/access'
+import { assertGlobalSettings, type AccessContext } from '@/domain/access'
 import { ValidationError } from '@/domain/errors'
 import { recordAudit } from '../audit'
 
@@ -61,7 +62,7 @@ export async function getSettings(db: Pick<DB, 'select'>): Promise<Settings> {
 }
 
 export async function updateSettings(db: DB, ctx: AccessContext, partial: Partial<Settings>): Promise<Settings> {
-  assertCan(ctx, 'settings')
+  assertGlobalSettings(ctx)
   const parsed = settingsPatch.safeParse(partial)
   if (!parsed.success) {
     const key = String(parsed.error.issues[0].path[0] ?? '_')
@@ -79,5 +80,20 @@ export async function updateSettings(db: DB, ctx: AccessContext, partial: Partia
     const after = await getSettings(tx)
     await recordAudit(tx, ctx, { action: 'update', entity: 'settings', summary: 'Sửa cài đặt chung', before, after })
     return after
+  })
+}
+
+/** Cài đặt riêng của module khác: module đó tự kiểm dữ liệu, ở đây chỉ đọc ghi theo khoá. */
+export async function readAppSetting(db: Pick<DB, 'select'>, key: string): Promise<unknown> {
+  const [row] = await db.select().from(appSettings).where(eq(appSettings.key, key))
+  return row?.value
+}
+
+export async function writeAppSetting(db: DB, ctx: AccessContext, key: string, value: unknown, summary: string) {
+  assertGlobalSettings(ctx)
+  await db.transaction(async (tx) => {
+    const before = await readAppSetting(tx, key)
+    await tx.insert(appSettings).values({ key, value }).onConflictDoUpdate({ target: appSettings.key, set: { value } })
+    await recordAudit(tx, ctx, { action: 'update', entity: 'settings', summary, before, after: value })
   })
 }

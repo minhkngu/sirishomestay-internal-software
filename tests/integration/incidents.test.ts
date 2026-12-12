@@ -1,7 +1,7 @@
 import '@/modules/registrations'
 import { eq } from 'drizzle-orm'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { assets, facilities, leases, oneOffCharges, rooms, tenants } from '@/db'
+import { assets, facilities, incidents, leases, oneOffCharges, rooms, tenants } from '@/db'
 import type { DB } from '@/db/client'
 import type { AccessContext, Permission } from '@/domain/access'
 import { ForbiddenError, NotFoundError } from '@/domain/errors'
@@ -72,17 +72,21 @@ describe('sự cố và sửa chữa', () => {
     )
   })
 
-  it('xong + do khách + có chi phí → phí phạt chưa tính trên hợp đồng; chuyển xong lần nữa không tạo trùng', async () => {
+  it('xong có chi phí không tự tạo phí phạt cho khách; vẫn bổ sung được chi phí', async () => {
     const ctx = context(['incidents'], facilityId)
-    const inc = await createIncident(db, ctx, { roomId, title: 'Hỏng khoá', cost: 350000, chargeToTenant: true })
+    const inc = await createIncident(db, ctx, { roomId, title: 'Hỏng khoá', cost: 350000 })
     await setIncidentStatus(db, ctx, inc.id, 'in_progress')
     const done = await setIncidentStatus(db, ctx, inc.id, 'done')
-    await setIncidentStatus(db, ctx, inc.id, 'done')
     const charges = await db.select().from(oneOffCharges).where(eq(oneOffCharges.leaseId, leaseId))
-    expect(charges).toHaveLength(1)
-    expect(charges[0]).toMatchObject({ kind: 'penalty', unitPrice: 350000, quantity: 1, invoiceId: null })
-    expect(done.chargedOneOffId).toBe(charges[0].id)
-    await expect(updateIncident(db, ctx, inc.id, { cost: 1 })).rejects.toThrow('Sự cố đã xong')
+    expect(charges).toHaveLength(0)
+    expect(done.chargedOneOffId).toBeNull()
+    await expect(updateIncident(db, ctx, inc.id, { cost: 400000 })).resolves.toMatchObject({ cost: 400000 })
+  })
+  it('đã tính phí cho khách thì không sửa chi phí', async () => {
+    const ctx = context(['incidents'], facilityId)
+    const inc = await createIncident(db, ctx, { roomId, title: 'Vỡ kính', cost: 200000 })
+    await db.update(incidents).set({ chargedOneOffId: crypto.randomUUID() }).where(eq(incidents.id, inc.id))
+    await expect(updateIncident(db, ctx, inc.id, { cost: 1 })).rejects.toThrow('đã tính phí cho khách')
   })
   it('lọc sự cố theo phòng', async () => {
     const ctx = context(['incidents'], facilityId)
@@ -102,7 +106,7 @@ describe('sự cố và sửa chữa', () => {
     const ctx = context(['incidents', 'assets'], facilityId)
     const inc = await createIncident(db, ctx, { assetId, title: 'Máy lạnh không mát' })
     expect(inc.roomId).toBe(roomId)
-    expect(await incidentsForAsset(db, assetId)).toEqual([expect.objectContaining({ id: inc.id })])
+    expect(await incidentsForAsset(db, ctx, assetId)).toEqual([expect.objectContaining({ id: inc.id })])
     expect(Object.keys(await assetHistory(db, ctx, assetId)).sort()).toEqual(['handovers', 'moves'])
   })
   it('cơ sở khác → NotFoundError; thiếu quyền incidents → ForbiddenError', async () => {
@@ -111,5 +115,15 @@ describe('sự cố và sửa chữa', () => {
     await expect(setIncidentStatus(db, context(['incidents'], other.id), inc.id, 'done')).rejects.toThrow(NotFoundError)
     await expect(listIncidents(db, context(['meters'], facilityId))).rejects.toThrow(ForbiddenError)
     expect(await listIncidents(db, context(['incidents'], other.id))).toHaveLength(0)
+  })
+
+  it('lưu vị trí khu chung, bỏ khi gắn phòng', async () => {
+    const ctx = context(['incidents'], facilityId)
+    const row = await createIncident(db, ctx, { facilityId, title: 'Đèn hỏng', locationArea: 'Tầng 3' })
+    expect(row.locationArea).toBe('Tầng 3')
+    expect((await getIncidentPeek(db, ctx, row.id)).locationArea).toBe('Tầng 3')
+    // Sửa trường khác không làm mất vị trí.
+    expect((await updateIncident(db, ctx, row.id, { title: 'Đèn hành lang hỏng' })).locationArea).toBe('Tầng 3')
+    expect((await updateIncident(db, ctx, row.id, { roomId })).locationArea).toBe('')
   })
 })

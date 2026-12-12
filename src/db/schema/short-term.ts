@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm'
 import { boolean, check, date, index, integer, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 import { facilities, rooms } from './facilities'
 import { userProfiles } from './users'
+import { hrEmployees, hrPayrollDisbursements } from './hr'
 
 export const shortTermStays = pgTable(
   'short_term_stays',
@@ -32,7 +33,7 @@ export const shortTermStays = pgTable(
     index('short_term_stays_facility_status_idx').on(t.facilityId, t.status),
     index('short_term_stays_room_status_idx').on(t.roomId, t.status),
   ],
-)
+).enableRLS()
 
 export const shortTermGuests = pgTable(
   'short_term_guests',
@@ -55,7 +56,7 @@ export const shortTermGuests = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('short_term_guests_stay_idx').on(t.stayId)],
-)
+).enableRLS()
 
 export const housekeepingTasks = pgTable(
   'housekeeping_tasks',
@@ -86,7 +87,7 @@ export const housekeepingTasks = pgTable(
     index('housekeeping_tasks_facility_date_idx').on(t.facilityId, t.scheduledDate),
     index('housekeeping_tasks_stay_date_idx').on(t.stayId, t.scheduledDate),
   ],
-)
+).enableRLS()
 
 export const shortTermCashCategories = pgTable(
   'short_term_cash_categories',
@@ -105,7 +106,7 @@ export const shortTermCashCategories = pgTable(
     check('short_term_cash_categories_direction_check', sql`${t.direction} in ('in','out')`),
     index('short_term_cash_categories_dir_sort_idx').on(t.direction, t.sortOrder),
   ],
-)
+).enableRLS()
 
 export const shortTermCashTransactions = pgTable(
   'short_term_cash_transactions',
@@ -119,12 +120,18 @@ export const shortTermCashTransactions = pgTable(
     stayId: uuid('stay_id').references(() => shortTermStays.id, { onDelete: 'set null' }),
     categoryId: uuid('category_id').references(() => shortTermCashCategories.id, { onDelete: 'restrict' }),
     note: text('note').notNull().default(''),
-    /** Khoản chi mua hàng: id tài sản (không khoá ngoại vì short-term không phụ thuộc tầng trên) và loại cọc / thanh toán. */
+    /** Khoản chi mua hàng: id tài sản cũ hoặc id lô mua hàng (không khoá ngoại vì short-term không phụ thuộc tầng trên). */
     assetId: uuid('asset_id'),
+    purchaseId: uuid('purchase_id'),
     /** Chi sửa chữa: id sự cố (không khoá ngoại vì short-term không phụ thuộc leasing cùng tầng). */
     incidentId: uuid('incident_id'),
     purchaseKind: text('purchase_kind').$type<'deposit' | 'payment'>(),
     advancedByUserId: uuid('advanced_by_user_id').references(() => userProfiles.id, { onDelete: 'set null' }),
+    /** Người ứng chưa có tài khoản: gắn thẳng hồ sơ nhân viên. */
+    advancedByEmployeeId: uuid('advanced_by_employee_id').references(() => hrEmployees.id, { onDelete: 'restrict' }),
+    payrollDisbursementId: uuid('payroll_disbursement_id').references(() => hrPayrollDisbursements.id, {
+      onDelete: 'restrict',
+    }),
     reimbursedAt: timestamp('reimbursed_at', { withTimezone: true }),
     reimbursedOn: date('reimbursed_on', { mode: 'string' }),
     reimbursedBy: uuid('reimbursed_by').references(() => userProfiles.id, { onDelete: 'set null' }),
@@ -142,6 +149,9 @@ export const shortTermCashTransactions = pgTable(
       'cash_fund' | 'staff_advance' | 'from_box' | 'guest_credit'
     >(),
     changeReturnStaffId: uuid('change_return_staff_id').references(() => userProfiles.id, { onDelete: 'set null' }),
+    changeReturnStaffEmployeeId: uuid('change_return_staff_employee_id').references(() => hrEmployees.id, {
+      onDelete: 'restrict',
+    }),
     changeReturnAdvanceTxId: uuid('change_return_advance_tx_id'),
     changeReturnCreditId: uuid('change_return_credit_id'),
     recordedBy: uuid('recorded_by')
@@ -155,7 +165,7 @@ export const shortTermCashTransactions = pgTable(
     check('short_term_cash_transactions_amount_check', sql`${t.amount} > 0`),
     check(
       'short_term_cash_tx_purchase_check',
-      sql`(${t.assetId} is null) = (${t.purchaseKind} is null) and (${t.purchaseKind} is null or ${t.kind} = 'cash_out')`,
+      sql`((${t.purchaseId} is not null or ${t.assetId} is not null) = (${t.purchaseKind} is not null)) and (${t.purchaseKind} is null or ${t.kind} in ('cash_out','staff_advance'))`,
     ),
     check(
       'short_term_cash_transactions_kind_check',
@@ -173,10 +183,12 @@ export const shortTermCashTransactions = pgTable(
     ),
     index('short_term_cash_tx_occurred_idx').on(t.occurredOn),
     index('short_term_cash_tx_asset_idx').on(t.assetId),
+    index('short_term_cash_tx_purchase_idx').on(t.purchaseId),
     index('short_term_cash_tx_facility_occurred_idx').on(t.facilityId, t.occurredOn),
     index('short_term_cash_tx_kind_reimbursed_idx').on(t.kind, t.reimbursedAt),
+    index('short_term_cash_tx_payroll_disbursement_idx').on(t.payrollDisbursementId),
   ],
-)
+).enableRLS()
 
 export const shortTermGuestCredits = pgTable(
   'short_term_guest_credits',
@@ -205,7 +217,7 @@ export const shortTermGuestCredits = pgTable(
     check('short_term_guest_credits_source_check', sql`${t.source} in ('bank_transfer','cash_change')`),
     index('short_term_guest_credits_facility_occurred_idx').on(t.facilityId, t.occurredOn),
   ],
-)
+).enableRLS()
 
 export const shortTermGuestCreditUsages = pgTable(
   'short_term_guest_credit_usages',
@@ -232,4 +244,4 @@ export const shortTermGuestCreditUsages = pgTable(
     check('short_term_guest_credit_usages_kind_check', sql`${t.kind} in ('apply','refund_transfer','refund_cash')`),
     index('short_term_guest_credit_usages_credit_idx').on(t.creditId),
   ],
-)
+).enableRLS()

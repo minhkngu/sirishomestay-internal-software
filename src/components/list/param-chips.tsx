@@ -16,7 +16,11 @@ export function ParamChips({
   const current = useListParam(param) ?? defaultValue
   const active = items.some((i) => i.value === current) ? current : defaultValue
   return (
-    <div role="group" aria-label="Bộ lọc trạng thái" className="flex flex-wrap items-center gap-1.5">
+    <div
+      role="group"
+      aria-label="Bộ lọc trạng thái"
+      className="flex flex-wrap items-center gap-1.5 max-md:max-w-full max-md:flex-nowrap max-md:overflow-x-auto max-md:[scrollbar-width:none]"
+    >
       {items.map((item) => {
         const on = item.value === active
         return (

@@ -1,0 +1,194 @@
+import { describe, expect, it } from 'vitest'
+import {
+  formatCustomScheduledMessage,
+  formatExpenseAlertMessage,
+  formatFinanceDailySummaryMessage,
+  formatHousekeepingDigestMessage,
+  formatIncidentAlertMessage,
+  formatInvoicePaymentAlertMessage,
+  formatPayrollDisbursementAlertMessage,
+  formatScheduleSummary,
+  formatShortTermCashAlertMessage,
+  isRuleDueNow,
+  isScheduledEventType,
+  renderSamplePreview,
+  renderTelegramTemplate,
+} from '@/lib/telegram/notifications'
+
+describe('telegram notifications helpers', () => {
+  it('isRuleDueNow kiểm tra đúng giờ hẹn và chống gửi trùng trong ngày', () => {
+    expect(isRuleDueNow('07:30', null, '2026-12-07', '07:29')).toBe(false)
+    expect(isRuleDueNow('07:30', null, '2026-12-07', '07:30')).toBe(true)
+    expect(isRuleDueNow('07:30', '2026-12-06', '2026-12-07', '08:00')).toBe(true)
+    expect(isRuleDueNow('07:30', '2026-12-07', '2026-12-07', '08:00')).toBe(false)
+    expect(isScheduledEventType('housekeeping_today')).toBe(true)
+    expect(isScheduledEventType('custom_scheduled')).toBe(true)
+    expect(isScheduledEventType('incident_created')).toBe(false)
+
+    // Theo thứ trong tuần (2026-12-07 là Thứ Hai = 1)
+    expect(isRuleDueNow('09:00', null, '2026-12-07', '09:05', { scheduleDays: [1, 3, 5] })).toBe(true)
+    expect(isRuleDueNow('09:00', null, '2026-12-08', '09:05', { scheduleDays: [1, 3, 5] })).toBe(false)
+
+    // Một lần theo ngày cụ thể
+    expect(isRuleDueNow('09:00', null, '2026-12-10', '09:00', { scheduleDate: '2026-12-10' })).toBe(true)
+    expect(isRuleDueNow('09:00', null, '2026-12-11', '09:00', { scheduleDate: '2026-12-10' })).toBe(false)
+  })
+
+  it('formatCustomScheduledMessage & formatScheduleSummary hoạt động đúng', () => {
+    expect(
+      formatCustomScheduledMessage({ date: '2026-12-10', scheduleTime: '09:00', messageTemplate: '   ' }),
+    ).toBeNull()
+    const msg = formatCustomScheduledMessage({
+      date: '2026-12-10',
+      scheduleTime: '09:30',
+      messageTemplate: '📢 Họp {{thu}} ({{ngay}}) lúc {{gio}}',
+    })
+    expect(msg?.text).toBe('📢 Họp Thứ Năm (10/12/2026) lúc 09:30')
+
+    expect(formatScheduleSummary({ scheduleTime: '09:00' })).toBe('09:00 hàng ngày')
+    expect(formatScheduleSummary({ scheduleTime: '09:00', scheduleDays: [5, 1, 3] })).toBe('09:00 · T2, T4, T6')
+    expect(formatScheduleSummary({ scheduleTime: '09:00', scheduleDate: '2026-12-15' })).toBe(
+      '09:00 ngày 15/12/2026 (1 lần)',
+    )
+  })
+
+  it('formatIncidentAlertMessage escape HTML và tạo deep-link đúng', () => {
+    const msg = formatIncidentAlertMessage({
+      mode: 'created',
+      id: 'inc-1',
+      title: 'Rò nước <bồn rửa>',
+      status: 'new',
+      priority: 'high',
+      facilityName: 'Thảo Điền',
+      roomCode: '302',
+      assigneeName: 'Kỹ thuật A',
+      actorName: 'Admin',
+      description: 'Cần xử lý gấp',
+      botUsername: 'sirispms_bot',
+    })
+    expect(msg.text).toContain('SỰ CỐ MỚI')
+    expect(msg.text).toContain('Rò nước &lt;bồn rửa&gt;')
+    expect(msg.text).toContain('P.302')
+    expect(JSON.stringify(msg.replyMarkup)).toContain('startapp=inc_inc-1')
+  })
+
+  it('format các thông báo tài chính và lịch dọn phòng gọn rõ', () => {
+    const pay = formatInvoicePaymentAlertMessage({
+      invoiceId: 'inv-1',
+      invoiceCode: 'HD-302',
+      roomCode: '302',
+      facilityName: 'Thảo Điền',
+      tenantName: 'Nguyễn Văn An',
+      amount: 5000000,
+      method: 'transfer',
+      paidOn: '2026-12-07',
+      remaining: 1200000,
+      botUsername: 'sirispms_bot',
+    })
+    expect(pay.text).toContain('5.000.000')
+    expect(pay.text).toContain('Chuyển khoản')
+    expect(pay.text).toContain('1.200.000')
+
+    const exp = formatExpenseAlertMessage({
+      facilityName: 'Thảo Điền',
+      category: 'Sửa chữa',
+      amount: 350000,
+      spentOn: '2026-12-07',
+      note: 'Thay van nước',
+    })
+    expect(exp.text).toContain('PHIẾU CHI DÀI HẠN')
+    expect(exp.text).toContain('350.000')
+
+    const cash = formatShortTermCashAlertMessage({
+      kindLabel: 'Thu hộp tiền mặt',
+      facilityName: 'Thảo Điền',
+      roomCode: '302',
+      categoryName: 'Tiền phòng ngắn hạn',
+      amount: 2000000,
+      currentBalance: 18650000,
+      occurredOn: '2026-12-07',
+    })
+    expect(cash.text).toContain('Thu hộp tiền mặt')
+    expect(cash.text).toContain('P.302')
+    expect(cash.text).toContain('18.650.000')
+    expect(cash.variables.phong).toBe('P.302')
+    expect(cash.variables.tong_quy_hien_tai).toContain('18.650.000')
+    expect(renderSamplePreview('short_term_cash')).toContain('P.302')
+    expect(renderSamplePreview('short_term_cash')).toContain('18.650.000')
+
+    const hk = formatHousekeepingDigestMessage({
+      dayLabel: 'hôm nay',
+      date: '2026-12-07',
+      tasks: [
+        {
+          roomCode: '201',
+          facilityName: 'Thảo Điền',
+          taskTypeLabel: 'Định kỳ',
+          assigneeName: 'Cô Lan',
+          statusLabel: 'Chờ dọn',
+        },
+      ],
+    })
+    expect(hk.text).toContain('P.201')
+    expect(hk.text).toContain('Cô Lan')
+
+    const summary = formatFinanceDailySummaryMessage({
+      date: '2026-12-07',
+      invoiceCollected: 12000000,
+      invoicePaymentCount: 3,
+      longTermExpense: 1500000,
+      longTermExpenseCount: 2,
+      shortTermIn: 3000000,
+      shortTermOut: 500000,
+      overdueDebt: 4000000,
+    })
+    expect(summary.text).toContain('12.000.000')
+    expect(summary.text).toContain('4.000.000')
+
+    const payrollMsg = formatPayrollDisbursementAlertMessage({
+      month: '2026-12',
+      employeeCount: 6,
+      totalPayable: 58500000,
+      sections: [{ label: 'Buồng phòng', count: 4, payable: 32000000 }],
+      note: 'Đã chi đợt 1',
+      actorName: 'Kế toán A',
+      botUsername: 'sirispms_bot',
+    })
+    expect(payrollMsg.text).toContain('12/2026')
+    expect(payrollMsg.text).toContain('58.500.000')
+    expect(payrollMsg.text).toContain('Buồng phòng')
+    expect(payrollMsg.text).toContain('Đã chi đợt 1')
+
+    const payrollDetailedMsg = formatPayrollDisbursementAlertMessage({
+      month: '2026-12',
+      employeeCount: 2,
+      totalPayable: 16500000,
+      sections: [
+        {
+          label: 'Buồng phòng',
+          count: 2,
+          payable: 16500000,
+          members: [
+            { fullName: 'Nguyễn Thị <Lan>', payable: 8500000 },
+            { fullName: 'Phạm Thị Mai', payable: 8000000 },
+          ],
+        },
+      ],
+      actorName: 'Kế toán A',
+    })
+    expect(payrollDetailedMsg.text).toContain('Danh sách chi tiết')
+    expect(payrollDetailedMsg.text).toContain('Nguyễn Thị &lt;Lan&gt;: 8.500.000')
+    expect(payrollDetailedMsg.text).toContain('Phạm Thị Mai: 8.000.000')
+    expect(payrollDetailedMsg.variables.chi_tiet_nhan_vien).toContain('Nguyễn Thị <Lan>: 8.500.000')
+
+    const custom = renderTelegramTemplate('Lương {{thang}}: <b>{{tong_chi}}</b> ({{nguoi_bao}})', {
+      thang: '12/2026',
+      tong_chi: '58.500.000 ₫',
+      nguoi_bao: '<Admin>',
+    })
+    expect(custom).toBe('Lương 12/2026: <b>58.500.000 ₫</b> (&lt;Admin&gt;)')
+    const samplePreview = renderSamplePreview('payroll_disbursed')
+    expect(samplePreview).toContain('64.500.000')
+    expect(samplePreview).toContain('Nguyễn Thị Lan')
+  })
+})

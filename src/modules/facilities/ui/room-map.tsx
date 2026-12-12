@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { LayoutGrid, List } from 'lucide-react'
+import { SquaresFourIcon as LayoutGrid, ListIcon as List } from '@phosphor-icons/react/ssr'
 import { ROOM_STATUS_LABELS, type RoomStatus } from '@/domain/room-status'
 import { cn } from '@/lib/utils'
 import { RoomCell, type CellRoom } from './room-cell'

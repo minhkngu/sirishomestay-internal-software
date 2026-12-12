@@ -1,18 +1,39 @@
-import { and, eq, gte, inArray, sql } from 'drizzle-orm'
+import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
-import { facilities, rooms, stockItems, stockLevels, stockMoves } from '@/db'
+import { assetCategories, assetModels, facilities, rooms, stockItems, stockLevels, stockMoves } from '@/db'
 import type { DB } from '@/db/client'
 import { assertCan, assertCanDelete, facilityScope, type AccessContext, assertCanView } from '@/domain/access'
 import { NotFoundError, ValidationError } from '@/domain/errors'
 import { recordAudit } from '@/modules/platform'
 import type { Location } from '../assets/service'
+import { ensureCategoryByName } from '../categories/service'
 
 const itemInput = z.object({
   facilityId: z.string().uuid(),
   name: z.string().trim().min(1),
   unit: z.string().trim().min(1),
-  category: z.string().trim(),
+  category: z.string().trim().default(''),
+  categoryId: z.string().uuid().nullable().optional(),
+  categoryName: z.string().trim().optional(),
+  modelId: z.string().uuid().nullable().optional(),
+  initialQuantity: z.number().int().min(0).default(0),
+  location: z.object({ kind: z.enum(['warehouse', 'common', 'room']), id: z.string().uuid() }).optional(),
 })
+async function assertLocationInFacility(tx: Pick<DB, 'select'>, facilityId: string, loc: Location) {
+  if (!['room', 'common', 'warehouse'].includes(loc.kind)) throw new ValidationError('Vị trí không hợp lệ')
+  const [found] =
+    loc.kind === 'room'
+      ? await tx
+          .select({ id: rooms.id })
+          .from(rooms)
+          .where(and(eq(rooms.id, loc.id), eq(rooms.facilityId, facilityId)))
+      : await tx
+          .select({ id: facilities.id })
+          .from(facilities)
+          .where(and(eq(facilities.id, loc.id), eq(facilities.id, facilityId)))
+  if (!found) throw new NotFoundError()
+}
+
 export async function createStockItem(db: DB, ctx: AccessContext, input: unknown) {
   const parsed = itemInput.safeParse(input)
   if (!parsed.success) throw new ValidationError('Thông tin vật tư chưa hợp lệ')
@@ -21,7 +42,43 @@ export async function createStockItem(db: DB, ctx: AccessContext, input: unknown
   return db.transaction(async (tx) => {
     const [f] = await tx.select().from(facilities).where(eq(facilities.id, data.facilityId))
     if (!f) throw new NotFoundError()
-    const [item] = await tx.insert(stockItems).values(data).returning()
+    let category = data.category
+    let categoryId = data.categoryId ?? null
+    let modelId = data.modelId ?? null
+    if (modelId) {
+      const [m] = await tx
+        .select({ id: assetModels.id, categoryId: assetModels.categoryId, catName: assetCategories.name })
+        .from(assetModels)
+        .innerJoin(assetCategories, eq(assetCategories.id, assetModels.categoryId))
+        .where(eq(assetModels.id, modelId))
+      if (m) {
+        categoryId = m.categoryId
+        if (!category) category = m.catName
+      } else {
+        modelId = null
+      }
+    } else if (!categoryId && data.categoryName) {
+      const cat = await ensureCategoryByName(tx, ctx, data.categoryName, 'stock')
+      categoryId = cat.id
+      if (!category) category = cat.name
+    } else if (categoryId && !category) {
+      const [cat] = await tx
+        .select({ name: assetCategories.name })
+        .from(assetCategories)
+        .where(eq(assetCategories.id, categoryId))
+      if (cat) category = cat.name
+    }
+    const [item] = await tx
+      .insert(stockItems)
+      .values({
+        facilityId: data.facilityId,
+        name: data.name,
+        unit: data.unit,
+        category,
+        categoryId,
+        modelId,
+      })
+      .returning()
     await recordAudit(tx, ctx, {
       action: 'create',
       entity: 'stock_item',
@@ -30,18 +87,68 @@ export async function createStockItem(db: DB, ctx: AccessContext, input: unknown
       summary: `Tạo vật tư ${item.name}`,
       after: item,
     })
+    if (data.initialQuantity > 0) {
+      const loc = data.location ?? { kind: 'warehouse' as const, id: data.facilityId }
+      await assertLocationInFacility(tx, data.facilityId, loc)
+      await tx
+        .insert(stockLevels)
+        .values({ itemId: item.id, locationKind: loc.kind, locationId: loc.id, quantity: data.initialQuantity })
+        .onConflictDoUpdate({
+          target: [stockLevels.itemId, stockLevels.locationKind, stockLevels.locationId],
+          set: { quantity: sql`${stockLevels.quantity} + ${data.initialQuantity}`, updatedAt: new Date() },
+        })
+      const [move] = await tx
+        .insert(stockMoves)
+        .values({
+          itemId: item.id,
+          toKind: loc.kind,
+          toId: loc.id,
+          quantity: data.initialQuantity,
+          reason: 'Khởi tạo tồn kho',
+          movedBy: ctx.userId,
+        })
+        .returning()
+      await recordAudit(tx, ctx, {
+        action: 'create',
+        entity: 'stock_move',
+        entityId: move.id,
+        facilityId: data.facilityId,
+        summary: `Nhập ban đầu ${item.name} (+${data.initialQuantity})`,
+        after: move,
+      })
+    }
     return item
   })
 }
 /** Sửa tên, đơn vị, loại của vật tư (không đổi cơ sở). */
 export async function updateStockItem(db: DB, ctx: AccessContext, id: string, input: unknown) {
-  const parsed = itemInput.omit({ facilityId: true }).safeParse(input)
+  const parsed = itemInput
+    .pick({ name: true, unit: true, category: true, categoryId: true, categoryName: true })
+    .safeParse(input)
   if (!parsed.success) throw new ValidationError('Thông tin vật tư chưa hợp lệ')
+  const data = parsed.data
   return db.transaction(async (tx) => {
     const [before] = await tx.select().from(stockItems).where(eq(stockItems.id, id))
     if (!before) throw new NotFoundError()
     assertCan(ctx, 'assets', before.facilityId)
-    const [after] = await tx.update(stockItems).set(parsed.data).where(eq(stockItems.id, id)).returning()
+    let category = data.category
+    let categoryId = data.categoryId ?? null
+    if (!categoryId && data.categoryName) {
+      const cat = await ensureCategoryByName(tx, ctx, data.categoryName, 'stock')
+      categoryId = cat.id
+      if (!category) category = cat.name
+    } else if (categoryId && !category) {
+      const [cat] = await tx
+        .select({ name: assetCategories.name })
+        .from(assetCategories)
+        .where(eq(assetCategories.id, categoryId))
+      if (cat) category = cat.name
+    }
+    const [after] = await tx
+      .update(stockItems)
+      .set({ name: data.name, unit: data.unit, category, categoryId, updatedAt: new Date() })
+      .where(eq(stockItems.id, id))
+      .returning()
     await recordAudit(tx, ctx, {
       action: 'update',
       entity: 'stock_item',
@@ -90,6 +197,8 @@ export async function listStock(db: DB, ctx: AccessContext, opts: { facilityId?:
   return db
     .select({
       itemId: stockItems.id,
+      modelId: stockItems.modelId,
+      categoryId: stockItems.categoryId,
       name: stockItems.name,
       unit: stockItems.unit,
       category: stockItems.category,
@@ -120,18 +229,7 @@ async function change(
     assertCan(ctx, 'assets', item.facilityId)
     for (const loc of [from, to]) {
       if (!loc) continue
-      if (!['room', 'common', 'warehouse'].includes(loc.kind)) throw new ValidationError('Vị trí không hợp lệ')
-      const [found] =
-        loc.kind === 'room'
-          ? await tx
-              .select({ id: rooms.id })
-              .from(rooms)
-              .where(and(eq(rooms.id, loc.id), eq(rooms.facilityId, item.facilityId)))
-          : await tx
-              .select({ id: facilities.id })
-              .from(facilities)
-              .where(and(eq(facilities.id, loc.id), eq(facilities.id, item.facilityId)))
-      if (!found) throw new NotFoundError()
+      await assertLocationInFacility(tx, item.facilityId, loc)
     }
     if (from) {
       const rows = await tx
@@ -198,3 +296,144 @@ export const consumeStock = (
   quantity: number,
   reason: string,
 ) => change(db, ctx, id, from, null, quantity, reason)
+
+/** Nhập kho vật tư/dụng cụ từ một lô mua hàng: tìm hoặc tạo stock_item theo mẫu rồi cộng số lượng vào kho cơ sở. */
+export async function receiveStockFromPurchaseInTransaction(
+  tx: DB,
+  ctx: AccessContext,
+  input: {
+    facilityId: string
+    modelId?: string | null
+    categoryId?: string | null
+    name: string
+    category?: string
+    unit?: string
+    quantity: number
+    purchaseCode: string
+    location?: { kind: 'warehouse' | 'common' | 'room'; id: string }
+  },
+): Promise<{ stockItemId: string }> {
+  assertCan(ctx, 'assets', input.facilityId)
+  if (!Number.isSafeInteger(input.quantity) || input.quantity <= 0) throw new ValidationError('Số lượng không hợp lệ')
+  const [fac] = await tx
+    .select({ id: facilities.id })
+    .from(facilities)
+    .where(eq(facilities.id, input.facilityId))
+    .for('update')
+  if (!fac) throw new NotFoundError()
+  await tx.execute(sql`select pg_advisory_xact_lock(71003)`)
+
+  let [item] = input.modelId
+    ? await tx
+        .select()
+        .from(stockItems)
+        .where(and(eq(stockItems.facilityId, input.facilityId), eq(stockItems.modelId, input.modelId)))
+    : await tx
+        .select()
+        .from(stockItems)
+        .where(and(eq(stockItems.facilityId, input.facilityId), eq(stockItems.name, input.name)))
+
+  if (!item) {
+    ;[item] = await tx
+      .insert(stockItems)
+      .values({
+        facilityId: input.facilityId,
+        name: input.name,
+        unit: input.unit?.trim() || 'cái',
+        category: input.category ?? '',
+        categoryId: input.categoryId ?? null,
+        modelId: input.modelId ?? null,
+      })
+      .returning()
+  }
+
+  const loc = input.location ?? { kind: 'warehouse' as const, id: input.facilityId }
+  await assertLocationInFacility(tx, input.facilityId, loc)
+  await tx
+    .insert(stockLevels)
+    .values({ itemId: item.id, locationKind: loc.kind, locationId: loc.id, quantity: input.quantity })
+    .onConflictDoUpdate({
+      target: [stockLevels.itemId, stockLevels.locationKind, stockLevels.locationId],
+      set: { quantity: sql`${stockLevels.quantity} + ${input.quantity}`, updatedAt: new Date() },
+    })
+
+  const [move] = await tx
+    .insert(stockMoves)
+    .values({
+      itemId: item.id,
+      toKind: loc.kind,
+      toId: loc.id,
+      quantity: input.quantity,
+      reason: `Nhập kho từ lô ${input.purchaseCode}`,
+      movedBy: ctx.userId,
+    })
+    .returning()
+
+  await recordAudit(tx, ctx, {
+    action: 'create',
+    entity: 'stock_move',
+    entityId: move.id,
+    facilityId: input.facilityId,
+    summary: `Nhập kho vật tư ${item.name} (+${input.quantity}) từ ${input.purchaseCode}`,
+    after: move,
+  })
+  return { stockItemId: item.id }
+}
+
+/** Hoàn tác nhập kho vật tư từ một lô mua hàng khi chuyển trạng thái lô về Đã đặt. */
+export async function revertStockFromPurchaseInTransaction(
+  tx: DB,
+  ctx: AccessContext,
+  input: {
+    stockItemId: string
+    facilityId: string
+    quantity: number
+    purchaseCode: string
+  },
+): Promise<void> {
+  assertCan(ctx, 'assets', input.facilityId)
+  // Tìm vị trí đã nhập thực tế của lô mua (thay vì mặc định warehouse).
+  const [lastReceive] = await tx
+    .select({ toKind: stockMoves.toKind, toId: stockMoves.toId })
+    .from(stockMoves)
+    .where(and(eq(stockMoves.itemId, input.stockItemId), eq(stockMoves.reason, `Nhập kho từ lô ${input.purchaseCode}`)))
+    .orderBy(desc(stockMoves.movedAt))
+    .limit(1)
+  const fromKind = (lastReceive?.toKind as Location['kind'] | undefined) ?? 'warehouse'
+  const fromId = lastReceive?.toId ?? input.facilityId
+
+  const [updated] = await tx
+    .update(stockLevels)
+    .set({ quantity: sql`${stockLevels.quantity} - ${input.quantity}`, updatedAt: new Date() })
+    .where(
+      and(
+        eq(stockLevels.itemId, input.stockItemId),
+        eq(stockLevels.locationKind, fromKind),
+        eq(stockLevels.locationId, fromId),
+        gte(stockLevels.quantity, input.quantity),
+      ),
+    )
+    .returning()
+  if (!updated) throw new ValidationError('Kho vật tư không đủ tồn để hoàn tác nhập kho')
+
+  const [move] = await tx
+    .insert(stockMoves)
+    .values({
+      itemId: input.stockItemId,
+      fromKind,
+      fromId,
+      quantity: input.quantity,
+      reason: `Hoàn tác nhập kho từ lô ${input.purchaseCode}`,
+      movedBy: ctx.userId,
+    })
+    .returning()
+
+  await recordAudit(tx, ctx, {
+    action: 'create',
+    entity: 'stock_move',
+    entityId: move.id,
+    facilityId: input.facilityId,
+    summary: `Hoàn tác nhập kho vật tư (-${input.quantity}) từ ${input.purchaseCode}`,
+    after: move,
+  })
+}

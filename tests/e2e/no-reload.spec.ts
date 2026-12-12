@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { signIn } from './helpers'
 
 // Đếm request tới server của trang (RSC / tài liệu), bỏ qua tài nguyên tĩnh.
 function trackServerRequests(page: Page) {
@@ -18,15 +19,9 @@ function trackServerRequests(page: Page) {
   }
 }
 
-async function login(page: Page) {
-  await page.goto('/login')
-  await page.getByRole('button', { name: /^Admin/ }).click()
-  await expect(page.getByRole('heading', { name: 'Nhắc việc' })).toBeVisible()
-}
-
 test.describe('không tải lại trang', () => {
   test.beforeEach(async ({ page }) => {
-    await login(page)
+    await signIn(page)
   })
 
   test('quay lại tab đã mở không gọi server', async ({ page }) => {
@@ -97,6 +92,7 @@ test.describe('không tải lại trang', () => {
     await page.getByRole('navigation').getByRole('link', { name: 'Khách thuê' }).click()
     await expect(page.getByText(new RegExp(`trên ${before + 1}$`))).toBeVisible()
     await page.getByPlaceholder('Tìm tên, SĐT, passport, CCCD…').fill(name.toLowerCase())
-    await expect(page.getByText(name)).toBeVisible()
+    // Chỉ xét dòng trong danh sách: trang chi tiết vừa rời có thể còn nằm ẩn trong DOM
+    await expect(page.getByRole('link', { name })).toBeVisible()
   })
 })

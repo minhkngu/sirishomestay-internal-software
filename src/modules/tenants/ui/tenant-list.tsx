@@ -2,6 +2,8 @@
 
 import { useMemo } from 'react'
 import { FacilityFilter } from '@/components/list/facility-filter'
+import { useTableFilter } from '@/components/list/table-filter'
+import { displayName } from '../domain/tenant-name'
 import { Pager } from '@/components/list/pager'
 import { RoomFilter, type RoomFilterRoom } from '@/components/list/room-filter'
 import { useFacilitySelection, useListParam, usePager, useRoomSelection } from '@/components/list/use-list-params'
@@ -40,7 +42,7 @@ export function TenantList({
   const selectedRooms = useRoomSelection(roomIds)
   const names = useMemo(() => Object.fromEntries(facilities.map((f) => [f.id, f.name])), [facilities])
 
-  const filtered = useMemo(
+  const scoped = useMemo(
     () =>
       tenants.filter((t) => {
         const activeRooms = roomsByTenant[t.id] ?? []
@@ -64,21 +66,29 @@ export function TenantList({
       }),
     [tenants, roomsByTenant, depositsByTenant, q, kind, stay, selected, selectedRooms],
   )
+  const { filtered, controls, filterKey } = useTableFilter(scoped, [
+    { id: 'name', label: 'Tên khách', value: (row) => displayName(row) },
+    { id: 'phone', label: 'Điện thoại', value: (row) => row.phone },
+    { id: 'nationality', label: 'Quốc tịch', value: (row) => row.nationality },
+    { id: 'visa', label: 'Hạn visa', type: 'date', value: (row) => row.visaExpiry },
+  ])
   const { pageRows, pager } = usePager(
     filtered,
     'tenants',
-    `${q}|${kind}|${stay}|${selected.join(',')}|${selectedRooms.join(',')}`,
+    `${q}|${kind}|${stay}|${selected.join(',')}|${selectedRooms.join(',')}|${filterKey}`,
   )
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2">
-        <FacilityFilter rooms={rooms} facilities={facilities} />
-        <RoomFilter rooms={rooms} facilities={facilities} />
-        <div className="min-w-64 flex-1">
-          <TenantSearch />
-        </div>
-      </div>
+      <TenantSearch
+        leading={
+          <>
+            <FacilityFilter rooms={rooms} facilities={facilities} />
+            <RoomFilter rooms={rooms} facilities={facilities} />
+          </>
+        }
+        trailing={controls}
+      />
       <TenantTable
         tenants={pageRows}
         facilityNames={names}

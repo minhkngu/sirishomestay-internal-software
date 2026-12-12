@@ -5,7 +5,6 @@ import {
   assertCanSetPassword,
   createUserProfile,
   deleteUserProfile,
-  listDemoAccounts,
   saveUserAccess,
 } from '@/modules/users/server/users/service'
 import { loadAccessContext } from '@/modules/platform'
@@ -174,16 +173,6 @@ describe('saveUserAccess', () => {
     await expect(deleteUserProfile(db, ctxOf(adminId, ['users']), staffId)).rejects.toThrow(ForbiddenError)
     await deleteUserProfile(db, admin, staffId)
     expect(await db.select().from(userProfiles).where(eq(userProfiles.id, staffId))).toHaveLength(0)
-  })
-
-  it('listDemoAccounts chỉ trả tài khoản mẫu đang hoạt động', async () => {
-    const demoId = crypto.randomUUID()
-    await db.insert(userProfiles).values({ id: demoId, email: 'demo@x.com', fullName: 'Demo', isDemo: true })
-    await db
-      .insert(userProfiles)
-      .values({ id: crypto.randomUUID(), email: 'locked@x.com', fullName: 'Khoá', isDemo: true, isActive: false })
-    const list = await listDemoAccounts(db)
-    expect(list.map((u) => u.email)).toEqual(['demo@x.com'])
   })
 })
 

@@ -5,7 +5,13 @@ import { DateField } from '@/components/date-field'
 import { useRouter } from 'next/navigation'
 import { useId, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
-import { Check, CheckCircle2, Layers, Plus } from 'lucide-react'
+import {
+  CheckIcon as Check,
+  CheckCircleIcon as CheckCircle2,
+  StackSimpleIcon as Layers,
+  PlusIcon as Plus,
+} from '@phosphor-icons/react/ssr'
+import { useTableFilter } from '@/components/list/table-filter'
 import { Button } from '@/components/ui/button'
 import { formatDateVN } from '@/domain/dates'
 import { formatVND } from '@/domain/money'
@@ -169,7 +175,7 @@ function LineTime({
   const to = typeof meta.to === 'string' ? meta.to : defaultTo
   if (!editable)
     return (
-      <p className="text-[11px] tabular-nums text-muted-foreground">
+      <p className="text-xs tabular-nums text-muted-foreground">
         {formatDateVN(from)} – {formatDateVN(to)}
       </p>
     )
@@ -185,7 +191,7 @@ function LineTime({
     onChange({ ...meta, from: nextFrom, to: nextTo, coefficient: next, coefficientOverride: false })
   }
   return (
-    <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
+    <div className="flex items-center gap-1 text-xs text-muted-foreground">
       <DateField
         id={`line-from-${uid}`}
         ariaLabel="Từ ngày"
@@ -244,6 +250,20 @@ export function InvoiceEditor(p: Props) {
     const quantity = closing - opening
     return { ...l, quantity, amount: Math.round(quantity * l.unitPrice) }
   })
+  const extraLines = lines.map((line, index) => ({ line, index })).filter(({ line }) => extraKind(line))
+  const {
+    filtered: visibleExtraLines,
+    controls: extraControls,
+    active: extraFilterActive,
+  } = useTableFilter(extraLines, [
+    { id: 'description', label: 'Mô tả', value: (row) => row.line.description },
+    { id: 'amount', label: 'Số tiền', type: 'number', value: (row) => row.line.unitPrice },
+    {
+      id: 'kind',
+      label: 'Loại',
+      value: (row) => (extraKind(row.line) === 'discount' ? 'Giảm giá' : 'Chi phí phát sinh'),
+    },
+  ])
   const taxLine = p.lines.find((l) => l.type === 'tax')
   const [taxRate, setTaxRate] = useState(typeof taxLine?.meta?.rate === 'number' ? String(taxLine.meta.rate) : '')
   const [due, setDue] = useState(p.dueDateIso ?? p.dueDefaultIso)
@@ -506,7 +526,7 @@ export function InvoiceEditor(p: Props) {
           <div className="flex items-center gap-2">
             <Layers className="size-4 text-primary" />
             <h2 className="text-sm font-semibold tracking-tight text-foreground">Các dòng</h2>
-            <span className="rounded-full border border-border/70 bg-muted/50 px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+            <span className="rounded-full border border-border/70 bg-muted/50 px-2 py-0.5 text-xs font-medium text-muted-foreground">
               {lines.filter((l) => !extraKind(l)).length} mục
             </span>
           </div>
@@ -626,7 +646,7 @@ export function InvoiceEditor(p: Props) {
                     })()}
                   </div>
                   <label className="space-y-1 lg:space-y-0">
-                    <span className="block text-[11px] text-muted-foreground lg:hidden">Số lượng</span>
+                    <span className="block text-xs text-muted-foreground lg:hidden">Số lượng</span>
                     {isMeterLine(l) ? (
                       <span className="hidden h-9 items-center justify-end text-muted-foreground/60 lg:flex">—</span>
                     ) : (
@@ -643,7 +663,7 @@ export function InvoiceEditor(p: Props) {
                     )}
                   </label>
                   <div className="space-y-1 lg:space-y-0">
-                    <span className="block text-[11px] text-muted-foreground lg:hidden">Đơn giá</span>
+                    <span className="block text-xs text-muted-foreground lg:hidden">Đơn giá</span>
                     {frozen ? (
                       <span className="flex h-9 items-center justify-end text-sm tabular-nums text-foreground">
                         {formatVND(l.unitPrice)}
@@ -664,7 +684,7 @@ export function InvoiceEditor(p: Props) {
                     )}
                   </div>
                   <div className="space-y-1 lg:space-y-0">
-                    <span className="block text-[11px] text-muted-foreground lg:hidden">Thành tiền</span>
+                    <span className="block text-xs text-muted-foreground lg:hidden">Thành tiền</span>
                     <span className="flex h-9 items-center justify-end text-sm font-semibold tabular-nums text-foreground">
                       {formatVND(lineAmount(l))}
                     </span>
@@ -734,9 +754,15 @@ export function InvoiceEditor(p: Props) {
       {/* Chi phí phát sinh và giảm giá: nhập tay, có mô tả */}
       <section className="space-y-4 rounded-2xl border border-border/80 bg-card p-5">
         <h2 className="text-sm font-semibold tracking-tight text-foreground">Chi phí phát sinh & giảm giá</h2>
+        {extraControls}
+        {extraFilterActive && (
+          <p className="text-xs text-muted-foreground">Các khoản đang ẩn vẫn được tính và lưu trong hóa đơn.</p>
+        )}
         <div className="grid gap-4 lg:grid-cols-2">
           {(['surcharge', 'discount'] as const).map((kind) => {
-            const rows = lines.map((l, i) => ({ l, i })).filter(({ l }) => extraKind(l) === kind)
+            const rows = visibleExtraLines
+              .filter(({ line }) => extraKind(line) === kind)
+              .map(({ line: l, index: i }) => ({ l, i }))
             const label = kind === 'surcharge' ? 'Chi phí phát sinh' : 'Giảm giá'
             return (
               <div key={kind} className="space-y-2">

@@ -64,7 +64,7 @@ export const depositContracts = pgTable(
       .on(t.roomId)
       .where(sql`${t.status} = 'pending'`),
   ],
-)
+).enableRLS()
 
 export const leases = pgTable(
   'leases',
@@ -104,7 +104,7 @@ export const leases = pgTable(
       .where(sql`${t.status} = 'active'`),
     check('leases_billing_cycle_range', sql`${t.billingCycleMonths} between 1 and 12`),
   ],
-)
+).enableRLS()
 
 export const leaseOccupants = pgTable(
   'lease_occupants',
@@ -117,7 +117,7 @@ export const leaseOccupants = pgTable(
       .references(() => tenants.id),
   },
   (t) => [primaryKey({ columns: [t.leaseId, t.tenantId] })],
-)
+).enableRLS()
 
 export const leaseFeeSnapshots = pgTable('lease_fee_snapshots', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -146,7 +146,7 @@ export const depositEntries = pgTable('deposit_entries', {
   isDemo: boolean('is_demo').notNull().default(false),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-})
+}).enableRLS()
 
 export const contractVersions = pgTable(
   'contract_versions',

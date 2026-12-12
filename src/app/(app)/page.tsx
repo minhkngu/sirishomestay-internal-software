@@ -1,5 +1,7 @@
 import { db } from '@/db/client'
-import { can } from '@/domain/access'
+import { PageHeader } from '@/components/page-header'
+import { canView } from '@/domain/access'
+import { formatDateVN, todayVN } from '@/domain/dates'
 import { DashboardTasks, StatStrip } from '@/modules/dashboard/ui'
 import { getDashboard } from '@/modules/dashboard'
 import { listFacilities, listRooms } from '@/modules/facilities'
@@ -15,15 +17,13 @@ export default async function HomePage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-1">
-        <h1 className="text-xl font-semibold tracking-tight text-foreground">Nhắc việc</h1>
-        <p className="text-[13px] text-muted-foreground">
-          {ctx.fullName ? `${ctx.fullName} — ` : ''}Tổng quan tình trạng vận hành và các đầu việc cần xử lý.
-        </p>
-      </div>
+      <PageHeader
+        title="Nhắc việc"
+        description={`Hôm nay ${formatDateVN(todayVN())}: ${reminders.reduce((n, r) => n + r.count, 0)} việc cần xử lý.`}
+      />
 
       {/* KPI Overview Strip */}
-      <StatStrip {...stats} showDebt={can(ctx, 'invoices')} />
+      <StatStrip {...stats} showDebt={canView(ctx, 'invoices')} />
 
       <DashboardTasks
         reminders={reminders}

@@ -1,15 +1,10 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect } from '@playwright/test'
+import { signIn } from './helpers'
 
 test.skip(!process.env.E2E_BASE_URL, 'Cần E2E_BASE_URL trỏ tới môi trường thử có dữ liệu mẫu')
 
-async function login(page: Page, name: RegExp) {
-  await page.goto('/login')
-  await page.getByRole('button', { name }).click()
-  await expect(page.getByRole('heading', { name: 'Nhắc việc' })).toBeVisible()
-}
-
-test('Admin đăng nhập nhanh và tìm khách không dấu', async ({ page }) => {
-  await login(page, /^Admin/)
+test('Admin đăng nhập và tìm khách không dấu', async ({ page }) => {
+  await signIn(page)
   await expect(page.getByText('Siris Residences').first()).toBeVisible()
   await page.goto('/tenants')
   await page.getByPlaceholder('Tìm tên, SĐT, passport, CCCD…').fill('nguyen van an')
@@ -19,7 +14,7 @@ test('Admin đăng nhập nhanh và tìm khách không dấu', async ({ page }) 
 })
 
 test('Hùng không thể mở trực tiếp trang khách thuê', async ({ page }) => {
-  await login(page, /^Hùng/)
+  await signIn(page, 'hung')
   await page.goto('/tenants')
   await expect(page.getByRole('heading', { name: 'Không tìm thấy' })).toBeVisible()
 })
@@ -35,22 +30,22 @@ test('Admin thêm quyền cho Vy và khôi phục sau khi kiểm tra', async ({ 
   })
   const admin = await adminContext.newPage()
   const vy = await vyContext.newPage()
-  await login(admin, /^Admin/)
+  await signIn(admin)
   await admin.goto('/users')
-  await admin.getByRole('link', { name: /Vy —/ }).click()
-  const billing = admin.getByRole('checkbox', { name: /Hoá đơn, thu chi/ })
+  await admin.getByRole('button', { name: /^Sửa Vy —/ }).click()
+  const billing = admin.getByRole('checkbox', { name: 'Hoá đơn: Sửa' })
   const wasChecked = await billing.isChecked()
   try {
     expect(wasChecked, 'Quyền hoá đơn của Vy phải tắt trước khi kiểm thử').toBe(false)
     await billing.check()
     await admin.getByRole('button', { name: 'Lưu', exact: true }).click()
     await expect(admin).toHaveURL(/\/users$/)
-    await login(vy, /^Vy/)
+    await signIn(vy, 'vy')
     await expect(vy.getByRole('link', { name: 'Hoá đơn', exact: true })).toBeVisible()
   } finally {
     await admin.goto('/users')
-    await admin.getByRole('link', { name: /Vy —/ }).click()
-    await admin.getByRole('checkbox', { name: /Hoá đơn, thu chi/ }).setChecked(wasChecked)
+    await admin.getByRole('button', { name: /^Sửa Vy —/ }).click()
+    await admin.getByRole('checkbox', { name: 'Hoá đơn: Sửa' }).setChecked(wasChecked)
     await admin.getByRole('button', { name: 'Lưu', exact: true }).click()
     await expect(admin).toHaveURL(/\/users$/)
     await adminContext.close()
@@ -59,7 +54,7 @@ test('Admin thêm quyền cho Vy và khôi phục sau khi kiểm tra', async ({ 
 })
 
 test('Admin tạo nhanh phòng 501–503', async ({ page }) => {
-  await login(page, /^Admin/)
+  await signIn(page)
   await page.goto('/facilities')
   await page
     .getByRole('link', { name: /Thảo Điền/ })
@@ -78,7 +73,7 @@ test('Admin tạo nhanh phòng 501–503', async ({ page }) => {
 })
 
 test('Khách nước ngoài báo trùng điện thoại rồi lưu số khác', async ({ page }) => {
-  await login(page, /^Admin/)
+  await signIn(page)
   await page.goto('/tenants/new')
   await page.getByLabel('Họ tên', { exact: true }).fill(`Khách thử ${Date.now()}`)
   await page.getByLabel('Quốc tịch').fill('Mỹ')

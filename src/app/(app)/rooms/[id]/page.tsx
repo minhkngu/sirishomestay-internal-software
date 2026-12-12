@@ -1,9 +1,10 @@
 import Link from 'next/link'
+import { SummaryStrip } from '@/components/list/summary-strip'
 import { PopupLink } from '@/components/popup-link'
 import { buttonVariants } from '@/components/ui/button'
 import { db } from '@/db/client'
 import { can, canViewTenantIdentity, canView } from '@/domain/access'
-import { ROOM_STATUS_LABELS } from '@/domain/room-status'
+import { ROOM_STATUS_LABELS, type RoomStatus } from '@/domain/room-status'
 import { formatDateVN } from '@/domain/dates'
 import { formatVND } from '@/domain/money'
 import { orNotFound } from '@/lib/or-not-found'
@@ -14,6 +15,15 @@ import { RoomEditForm, RoomLifecycle, RoomIncidentList } from '@/modules/facilit
 import { getRoomDetail, listIncidents, getPendingDepositContract, listLeases } from '@/modules/leasing'
 import { listAssets } from '@/modules/assets'
 import { userNamesByIds } from '@/modules/users'
+
+/** Màu chip trạng thái giống ô phòng ở sơ đồ phòng. */
+const STATUS_STYLES: Record<RoomStatus, string> = {
+  vacant: 'border-border bg-muted text-muted-foreground',
+  deposited: 'border-sky-200 bg-sky-50 text-sky-900',
+  occupied: 'border-emerald-300 bg-emerald-50 text-emerald-900',
+  ending_soon: 'border-amber-300 bg-amber-50 text-amber-900',
+  occupied_with_next: 'border-emerald-300 bg-emerald-50 text-emerald-900',
+}
 
 export default async function RoomPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
@@ -35,19 +45,27 @@ export default async function RoomPage({ params }: { params: Promise<{ id: strin
   const terms = detail.lease?.terms
   const assigneeIds = [...new Set((roomIncidents ?? []).map((i) => i.assigneeId).filter((x): x is string => !!x))]
   const people = await userNamesByIds(db, ctx, assigneeIds)
+  const ended = history.filter((l) => l.status === 'ended')
+  const stats = [
+    r.floor != null && r.floor !== '' ? { label: 'Tầng', value: String(r.floor) } : null,
+    r.roomType ? { label: 'Loại phòng', value: String(r.roomType) } : null,
+    r.areaM2 ? { label: 'Diện tích', value: String(r.areaM2), unit: 'm²' } : null,
+    r.capacity ? { label: 'Sức chứa', value: String(r.capacity), unit: 'người' } : null,
+    r.listPrice != null ? { label: 'Giá niêm yết', value: formatVND(r.listPrice), unit: '₫' } : null,
+  ].filter((item): item is NonNullable<typeof item> => item !== null)
   return (
-    <div className="max-w-5xl space-y-6">
+    <div className="max-w-6xl space-y-5">
       <div className="space-y-2">
         <Link
           href="/rooms"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
         >
           ← Danh sách phòng
         </Link>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">Phòng {r.code}</h1>
-            <span className="rounded-full border border-border/80 bg-muted/60 px-3 py-0.5 text-xs font-semibold text-foreground">
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-xl font-semibold tracking-tight text-foreground">Phòng {r.code}</h1>
+            <span className={`rounded-full border px-3 py-0.5 text-xs font-semibold ${STATUS_STYLES[detail.status]}`}>
               {ROOM_STATUS_LABELS[detail.status]}
             </span>
             {!r.isActive && (
@@ -64,221 +82,275 @@ export default async function RoomPage({ params }: { params: Promise<{ id: strin
         </div>
       </div>
 
-      <section className="rounded-2xl border border-border/80 bg-card p-4">
-        <dl className="flex flex-wrap gap-x-6 gap-y-2 text-xs">
-          {(
-            [
-              ['Tầng', r.floor],
-              ['Loại', r.roomType],
-              ['Diện tích', r.areaM2 ? `${r.areaM2} m²` : null],
-              ['Giường', r.beds],
-              ['Sức chứa', r.capacity ? `${r.capacity} người` : null],
-              ['Giá niêm yết', r.listPrice != null ? formatVND(r.listPrice) : null],
-            ] as [string, string | number | null][]
-          )
-            .filter(([, v]) => v != null && v !== '')
-            .map(([k, v]) => (
-              <div key={k} className="flex gap-1.5">
-                <dt className="text-muted-foreground">{k}</dt>
-                <dd className="font-medium text-foreground tabular-nums">{v}</dd>
-              </div>
-            ))}
-          {detail.amenities.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <dt className="text-muted-foreground">Tiện ích</dt>
-              {detail.amenities.map((a) => (
-                <dd key={a.id} className="rounded-full bg-muted px-2 py-0.5 font-medium text-foreground">
-                  {a.name}
-                </dd>
-              ))}
-            </div>
-          )}
-          {r.note && (
-            <div className="flex gap-1.5">
-              <dt className="text-muted-foreground">Ghi chú</dt>
-              <dd className="text-foreground">{r.note}</dd>
-            </div>
-          )}
-        </dl>
-        {can(ctx, 'settings') && (
-          <div className="mt-3">
-            <RoomEditForm
-              room={{
-                id: r.id,
-                code: r.code,
-                floor: r.floor,
-                roomType: r.roomType,
-                areaM2: r.areaM2,
-                beds: r.beds,
-                listPrice: r.listPrice,
-                capacity: r.capacity,
-              }}
-              amenities={allAmenities.map((a) => ({ id: a.id, name: a.name, isActive: a.isActive }))}
-              selectedIds={detail.amenities.map((a) => a.id)}
-            />
-            <div className="mt-3 border-t border-border/60 pt-3">
-              <RoomLifecycle id={r.id} code={r.code} isActive={r.isActive} />
-            </div>
-          </div>
-        )}
-      </section>
+      {stats.length > 0 && <SummaryStrip items={stats} />}
 
-      {showContracts && (
-        <section className="space-y-4 rounded-2xl border border-border/80 bg-card p-5">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-3">
-            <h2 className="text-sm font-semibold tracking-tight text-foreground">Hợp đồng phòng</h2>
-            <div className="flex flex-wrap items-center gap-2">
-              {!deposit && (
-                <Link
-                  href={`/contracts/new?kind=deposit&room=${id}`}
-                  className={buttonVariants({ variant: 'outline', size: 'sm' })}
-                >
-                  Tạo hợp đồng cọc
-                </Link>
-              )}
-              {!active && (
-                <Link
-                  href={deposit ? `/contracts/new?deposit=${deposit.id}` : `/contracts/new?room=${id}`}
-                  className={buttonVariants({ variant: 'default', size: 'sm' })}
-                >
-                  Tạo hợp đồng thuê
-                </Link>
-              )}
-            </div>
-          </div>
-
-          <div className="space-y-2 text-xs">
-            {active && terms && (
-              <div className="space-y-3 rounded-xl border border-border/60 bg-muted/30 p-3">
-                <div>
-                  <span className="font-semibold text-foreground">Đang ở: </span>
-                  <PopupLink
-                    className="font-semibold text-primary hover:underline underline-offset-2"
-                    href={`/contracts/${active.id}`}
-                  >
-                    {active.code}
-                  </PopupLink>
-                  {canViewTenantIdentity(ctx, r.facilityId) ? ` — ${active.tenantName}` : ''}
-                  <span className="text-muted-foreground">
-                    {' '}
-                    · {formatDateVN(active.startDate)} – {formatDateVN(terms.endDate)}
-                  </span>
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="min-w-0 space-y-5">
+          {showContracts && (
+            <section className="overflow-hidden rounded-2xl border border-border/80 bg-card">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 px-5 py-3">
+                <h2 className="text-sm font-semibold tracking-tight text-foreground">Hợp đồng phòng</h2>
+                <div className="flex flex-wrap items-center gap-2">
+                  {!deposit && (
+                    <Link
+                      href={`/contracts/new?kind=deposit&room=${id}`}
+                      className={buttonVariants({ variant: 'outline', size: 'sm' })}
+                    >
+                      Tạo hợp đồng cọc
+                    </Link>
+                  )}
+                  {!active && (
+                    <Link
+                      href={deposit ? `/contracts/new?deposit=${deposit.id}` : `/contracts/new?room=${id}`}
+                      className={buttonVariants({ variant: 'default', size: 'sm' })}
+                    >
+                      Tạo hợp đồng thuê
+                    </Link>
+                  )}
                 </div>
-                <dl className="grid grid-cols-2 gap-x-6 gap-y-1.5 sm:grid-cols-3">
-                  <div>
-                    <dt className="text-muted-foreground">Giá thuê</dt>
-                    <dd className="font-semibold tabular-nums">{formatVND(terms.monthlyRent)}/tháng</dd>
+              </div>
+
+              <div className="space-y-5 p-5 text-sm">
+                {active && terms ? (
+                  <div className="space-y-4">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-xs text-muted-foreground">Đang thuê</p>
+                        <p className="truncate text-lg font-semibold text-foreground">
+                          {canViewTenantIdentity(ctx, r.facilityId) && active.tenantName
+                            ? active.tenantName
+                            : active.code}
+                        </p>
+                        <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
+                          {formatDateVN(active.startDate)} – {formatDateVN(terms.endDate)}
+                        </p>
+                      </div>
+                      <PopupLink
+                        className={buttonVariants({ variant: 'outline', size: 'sm' })}
+                        href={`/contracts/${active.id}`}
+                      >
+                        Xem hợp đồng {active.code}
+                      </PopupLink>
+                    </div>
+                    <dl className="grid grid-cols-1 gap-px overflow-hidden rounded-xl border border-border/70 bg-border/60 sm:grid-cols-3">
+                      <div className="bg-card px-4 py-3">
+                        <dt className="text-[13px] text-muted-foreground">Giá thuê</dt>
+                        <dd className="mt-1 text-xl font-semibold tabular-nums">
+                          {formatVND(terms.monthlyRent)}
+                          <span className="ml-1 text-xs font-normal text-muted-foreground">₫/tháng</span>
+                        </dd>
+                      </div>
+                      <div className="bg-card px-4 py-3">
+                        <dt className="text-[13px] text-muted-foreground">Tiền cọc</dt>
+                        <dd className="mt-1 text-xl font-semibold tabular-nums">
+                          {formatVND(terms.depositAmount)}
+                          <span className="ml-1 text-xs font-normal text-muted-foreground">₫</span>
+                        </dd>
+                      </div>
+                      <div className="bg-card px-4 py-3">
+                        <dt className="text-[13px] text-muted-foreground">Chu kỳ thu</dt>
+                        <dd className="mt-1 text-xl font-semibold tabular-nums">
+                          {terms.billingCycleMonths}
+                          <span className="ml-1 text-xs font-normal text-muted-foreground">tháng</span>
+                        </dd>
+                      </div>
+                    </dl>
+                    <div>
+                      <h3 className="mb-2 text-[13px] font-medium text-muted-foreground">Phí dịch vụ</h3>
+                      {terms.fees.length === 0 ? (
+                        <p className="text-xs text-muted-foreground">Không có phí dịch vụ riêng.</p>
+                      ) : (
+                        <ul className="divide-y divide-border/50 rounded-xl border border-border/70">
+                          {terms.fees.map((f, i) => (
+                            <li
+                              key={i}
+                              className="flex flex-wrap items-center justify-between gap-x-4 gap-y-0.5 px-4 py-2"
+                            >
+                              <span className="font-medium text-foreground">{f.name}</span>
+                              <span className="text-xs tabular-nums text-muted-foreground">
+                                {formatVND(f.unitPrice)}/{f.unit}
+                                {f.billing === 'monthly_fixed' ? (
+                                  <>
+                                    {' '}
+                                    × {f.quantity} ={' '}
+                                    <strong className="text-sm text-foreground">
+                                      {formatVND(f.unitPrice * f.quantity)}/tháng
+                                    </strong>
+                                  </>
+                                ) : (
+                                  ' · tính theo lần phát sinh'
+                                )}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
                   </div>
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    {deposit ? 'Phòng đã có cọc, chưa có hợp đồng thuê.' : 'Phòng chưa có hợp đồng thuê.'}
+                  </p>
+                )}
+                {detail.lease && (
                   <div>
-                    <dt className="text-muted-foreground">Tiền cọc</dt>
-                    <dd className="font-semibold tabular-nums">{formatVND(terms.depositAmount)}</dd>
+                    <h3 className="mb-2 text-[13px] font-medium text-muted-foreground">Người ở</h3>
+                    {detail.lease.occupants.length === 0 ? (
+                      <p className="text-xs text-muted-foreground">Chưa có</p>
+                    ) : (
+                      <ul className="flex flex-wrap gap-1.5">
+                        {detail.lease.occupants.map((o) => (
+                          <li
+                            key={o.id}
+                            className="rounded-full bg-muted px-3 py-1 text-xs font-medium text-foreground"
+                          >
+                            {o.name}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </div>
+                )}
+                {deposit && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-200 bg-sky-50 px-4 py-2.5 text-sky-900">
+                    <span className="text-sm font-medium">
+                      Cọc chờ · vào ở dự kiến {formatDateVN(deposit.expectedMoveIn)}
+                    </span>
+                    <PopupLink
+                      className="text-xs font-semibold underline-offset-2 hover:underline"
+                      href={`/contracts/${deposit.id}`}
+                    >
+                      Xem hợp đồng cọc
+                    </PopupLink>
+                  </div>
+                )}
+                {ended.length > 0 && (
                   <div>
-                    <dt className="text-muted-foreground">Chu kỳ thu</dt>
-                    <dd className="font-semibold">{terms.billingCycleMonths} tháng</dd>
-                  </div>
-                </dl>
-                <div>
-                  <div className="mb-1 font-medium text-muted-foreground">Phí dịch vụ</div>
-                  {terms.fees.length === 0 ? (
-                    <p className="text-muted-foreground">Không có phí dịch vụ riêng.</p>
-                  ) : (
-                    <ul className="divide-y divide-border/50 rounded-lg border border-border/60 bg-card">
-                      {terms.fees.map((f, i) => (
-                        <li key={i} className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5">
-                          <span className="font-medium text-foreground">{f.name}</span>
+                    <h3 className="mb-2 text-[13px] font-medium text-muted-foreground">Lịch sử hợp đồng</h3>
+                    <ul className="divide-y divide-border/50 rounded-xl border border-border/70">
+                      {ended.map((l) => (
+                        <li key={l.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs">
+                          <PopupLink className="font-semibold text-primary hover:underline" href={`/contracts/${l.id}`}>
+                            {l.code}
+                          </PopupLink>
                           <span className="tabular-nums text-muted-foreground">
-                            {formatVND(f.unitPrice)}/{f.unit}
-                            {f.billing === 'monthly_fixed' ? (
-                              <>
-                                {' '}
-                                × {f.quantity} ={' '}
-                                <strong className="text-foreground">{formatVND(f.unitPrice * f.quantity)}/tháng</strong>
-                              </>
-                            ) : (
-                              ' · tính theo lần phát sinh'
-                            )}
+                            {formatDateVN(l.startDate)} – {formatDateVN(l.endDate)}
                           </span>
                         </li>
                       ))}
                     </ul>
-                  )}
+                  </div>
+                )}
+              </div>
+            </section>
+          )}
+          {roomIncidents && (
+            <section className="space-y-3">
+              <h2 className="text-sm font-semibold tracking-tight text-foreground">
+                Sự cố của phòng ({roomIncidents.filter((i) => i.status !== 'cancelled').length})
+              </h2>
+              <RoomIncidentList
+                items={roomIncidents
+                  .filter((i) => i.status !== 'cancelled')
+                  .map((i) => ({
+                    id: i.id,
+                    title: i.title,
+                    status: i.status,
+                    priority: i.priority,
+                    cost: i.cost,
+                    createdAt: i.createdAt.toISOString(),
+                    assigneeName: (i.assigneeId ? people.get(i.assigneeId) : undefined) ?? null,
+                  }))}
+              />
+            </section>
+          )}
+          <MaintenanceSection ctx={ctx} facilityId={r.facilityId} roomId={id} />
+        </div>
+
+        <aside className="min-w-0 space-y-5">
+          <section className="space-y-4 rounded-2xl border border-border/80 bg-card p-5">
+            <h2 className="text-sm font-semibold tracking-tight text-foreground">Thông tin phòng</h2>
+            <dl className="space-y-3 text-sm">
+              {r.beds != null && (
+                <div className="flex items-baseline justify-between gap-3">
+                  <dt className="text-muted-foreground">Giường</dt>
+                  <dd className="font-medium tabular-nums">{r.beds}</dd>
                 </div>
+              )}
+              <div>
+                <dt className="mb-1.5 text-muted-foreground">Tiện ích</dt>
+                <dd>
+                  {detail.amenities.length === 0 ? (
+                    <span className="text-xs text-muted-foreground">Chưa có</span>
+                  ) : (
+                    <ul className="flex flex-wrap gap-1.5">
+                      {detail.amenities.map((a) => (
+                        <li
+                          key={a.id}
+                          className="rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-foreground"
+                        >
+                          {a.name}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </dd>
+              </div>
+              {r.note && (
+                <div>
+                  <dt className="mb-1 text-muted-foreground">Ghi chú</dt>
+                  <dd className="whitespace-pre-wrap text-foreground">{r.note}</dd>
+                </div>
+              )}
+            </dl>
+            {can(ctx, 'settings') && (
+              <div className="space-y-3 border-t border-border/60 pt-4">
+                <RoomEditForm
+                  room={{
+                    id: r.id,
+                    code: r.code,
+                    floor: r.floor,
+                    roomType: r.roomType,
+                    areaM2: r.areaM2,
+                    beds: r.beds,
+                    listPrice: r.listPrice,
+                    capacity: r.capacity,
+                  }}
+                  amenities={allAmenities.map((a) => ({ id: a.id, name: a.name, isActive: a.isActive }))}
+                  selectedIds={detail.amenities.map((a) => a.id)}
+                />
+                <RoomLifecycle id={r.id} code={r.code} isActive={r.isActive} />
               </div>
             )}
-            {detail.lease && (
-              <p className="text-muted-foreground">
-                <span className="font-medium text-foreground">Người ở: </span>
-                {detail.lease.occupants.map((o) => o.name).join(', ') || 'Chưa có'}
-              </p>
-            )}
-            {deposit && (
-              <p className="text-muted-foreground">
-                <span className="font-medium text-foreground">Cọc chờ: </span>
-                <PopupLink
-                  className="font-semibold text-primary hover:underline underline-offset-2"
-                  href={`/contracts/${deposit.id}`}
-                >
-                  vào ở dự kiến {formatDateVN(deposit.expectedMoveIn)}
-                </PopupLink>
-              </p>
-            )}
-            {history.filter((l) => l.status === 'ended').length > 0 && (
-              <div className="pt-2">
-                <span className="text-xs font-medium text-muted-foreground">Lịch sử hợp đồng:</span>
-                <ul className="mt-1 space-y-1 text-muted-foreground">
-                  {history
-                    .filter((l) => l.status === 'ended')
-                    .map((l) => (
-                      <li key={l.id}>
-                        <PopupLink className="text-primary hover:underline" href={`/contracts/${l.id}`}>
-                          {l.code}
-                        </PopupLink>{' '}
-                        ({formatDateVN(l.startDate)} – {formatDateVN(l.endDate)})
-                      </li>
-                    ))}
+          </section>
+          {roomAssets && (
+            <section className="space-y-3 rounded-2xl border border-border/80 bg-card p-5">
+              <h2 className="text-sm font-semibold tracking-tight text-foreground">
+                Tài sản trong phòng ({roomAssets.length})
+              </h2>
+              {roomAssets.length === 0 ? (
+                <p className="text-xs text-muted-foreground">Chưa có tài sản nào.</p>
+              ) : (
+                <ul className="divide-y divide-border/50 text-sm">
+                  {roomAssets.map((a) => (
+                    <li key={a.id} className="flex items-start justify-between gap-3 py-2 first:pt-0 last:pb-0">
+                      <span className="min-w-0">
+                        <Link className="font-semibold text-primary hover:underline" href={`/assets/${a.id}`}>
+                          {a.code}
+                        </Link>
+                        <span className="block truncate text-xs text-muted-foreground">{a.name}</span>
+                      </span>
+                      <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+                        {a.condition}
+                      </span>
+                    </li>
+                  ))}
                 </ul>
-              </div>
-            )}
-          </div>
-        </section>
-      )}
-      {roomAssets && (
-        <section className="space-y-2 rounded-lg border bg-card p-4">
-          <h2 className="font-medium">Tài sản trong phòng ({roomAssets.length})</h2>
-          <ul className="space-y-1 text-sm">
-            {roomAssets.map((a) => (
-              <li key={a.id}>
-                <Link className="underline" href={`/assets/${a.id}`}>
-                  {a.code}
-                </Link>{' '}
-                — {a.name} ({a.condition})
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      {roomIncidents && (
-        <section className="space-y-3">
-          <h2 className="text-sm font-semibold tracking-tight text-foreground">
-            Sự cố của phòng ({roomIncidents.filter((i) => i.status !== 'cancelled').length})
-          </h2>
-          <RoomIncidentList
-            items={roomIncidents
-              .filter((i) => i.status !== 'cancelled')
-              .map((i) => ({
-                id: i.id,
-                title: i.title,
-                status: i.status,
-                priority: i.priority,
-                cost: i.cost,
-                createdAt: i.createdAt.toISOString(),
-                assigneeName: (i.assigneeId ? people.get(i.assigneeId) : undefined) ?? null,
-              }))}
-          />
-        </section>
-      )}
-      <MaintenanceSection ctx={ctx} facilityId={r.facilityId} roomId={id} />
+              )}
+            </section>
+          )}
+        </aside>
+      </div>
     </div>
   )
 }

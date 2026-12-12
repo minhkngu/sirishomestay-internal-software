@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
-import { RowDeleteButton, RowEditLink, RowPrimaryButton } from '@/components/row-actions'
+import { RowActions, RowDeleteButton, RowEditLink, RowPrimaryButton, RowUndoButton } from '@/components/row-actions'
 import { CollectPaymentDialog } from './collect-payment-dialog'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { approveInvoiceAction, deleteInvoiceAction, unapproveInvoiceAction } from '../../server/invoices/actions'
@@ -54,7 +54,7 @@ export function InvoiceRowActions({
   )
   if (!draft) {
     return (
-      <div className="flex items-center justify-end gap-1">
+      <RowActions className="justify-start">
         {collect && (
           <>
             <RowPrimaryButton
@@ -66,25 +66,24 @@ export function InvoiceRowActions({
             {collecting && <CollectPaymentDialog open onOpenChange={setCollecting} {...collect} />}
           </>
         )}
-        <RowPrimaryButton
+        <RowUndoButton
+          label={`Bỏ duyệt ${code}`}
+          tooltip={unapproveBlock ?? 'Bỏ duyệt'}
           disabled={pending || unapproveBlock !== null}
-          title={unapproveBlock ?? 'Bỏ duyệt'}
           onClick={() => run(() => unapproveInvoiceAction(id), 'Đã bỏ duyệt, hoá đơn về nháp')}
-        >
-          Bỏ duyệt
-        </RowPrimaryButton>
+        />
         {dialog}
-      </div>
+      </RowActions>
     )
   }
   return (
-    <div className="flex items-center justify-end gap-1">
+    <RowActions className="justify-start">
       <RowPrimaryButton disabled={pending} onClick={() => run(() => approveInvoiceAction(id, {}), 'Đã duyệt hoá đơn')}>
         Duyệt
       </RowPrimaryButton>
       <RowEditLink label={`Sửa ${code}`} href={`/invoices/${id}`} />
       {canDelete && <RowDeleteButton label={`Xoá ${code}`} disabled={pending} onClick={() => setConfirm('delete')} />}
       {dialog}
-    </div>
+    </RowActions>
   )
 }

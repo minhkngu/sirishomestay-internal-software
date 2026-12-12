@@ -1,4 +1,11 @@
 export const USE_PERMISSIONS = [
+  'hr',
+  'hr_schedule',
+  'hr_attendance',
+  'hr_payroll',
+  'payments',
+  'payments_approve',
+  'payments_pay',
   'tenants',
   'contracts',
   'meters',
@@ -8,6 +15,7 @@ export const USE_PERMISSIONS = [
   'incidents',
   'contacts',
   'maintenance',
+  'tasks',
   'short_term_guests',
   'housekeeping',
   'short_term_cash',
@@ -34,6 +42,11 @@ export const DELETE_PERMISSIONS = [
 export type DeletePermission = (typeof DELETE_PERMISSIONS)[number]
 /** Quyền Xem (chỉ xem, lấy thông tin): có quyền Sửa của cùng mục thì đã gồm quyền Xem. */
 export const VIEW_PERMISSIONS = [
+  'hr_view',
+  'hr_schedule_view',
+  'hr_attendance_view',
+  'hr_payroll_view',
+  'payments_view',
   'tenants_view',
   'contracts_view',
   'meters_view',
@@ -67,6 +80,11 @@ export const DELETE_PERMISSION_OF: Partial<Record<UsePermission, DeletePermissio
   short_term_cash: 'short_term_cash_delete',
 }
 export const VIEW_PERMISSION_OF: Partial<Record<UsePermission, ViewPermission>> = {
+  hr: 'hr_view',
+  hr_schedule: 'hr_schedule_view',
+  hr_attendance: 'hr_attendance_view',
+  hr_payroll: 'hr_payroll_view',
+  payments: 'payments_view',
   tenants: 'tenants_view',
   contracts: 'contracts_view',
   meters: 'meters_view',
@@ -84,7 +102,7 @@ export const VIEW_PERMISSION_OF: Partial<Record<UsePermission, ViewPermission>> 
   settings: 'settings_view',
 }
 export const PERMISSION_GROUPS: {
-  section: 'long_term' | 'assets_incidents' | 'short_term' | 'system'
+  section: 'long_term' | 'assets_incidents' | 'short_term' | 'hr' | 'finance' | 'system'
   label: string
   items: UsePermission[]
 }[] = [
@@ -96,12 +114,26 @@ export const PERMISSION_GROUPS: {
   {
     section: 'assets_incidents',
     label: 'Tài sản, sự cố & vận hành',
-    items: ['assets', 'incidents', 'contacts', 'maintenance'],
+    items: ['assets', 'incidents', 'contacts', 'maintenance', 'tasks'],
   },
   { section: 'short_term', label: 'Khách ngắn hạn', items: ['short_term_guests', 'housekeeping', 'short_term_cash'] },
+  { section: 'hr', label: 'Nhân sự', items: ['hr', 'hr_schedule', 'hr_attendance', 'hr_payroll'] },
+  { section: 'finance', label: 'Tài chính, kế toán', items: ['payments', 'payments_approve', 'payments_pay'] },
   { section: 'system', label: 'Hệ thống', items: ['users', 'templates', 'import', 'settings', 'audit'] },
 ]
 export const PERMISSION_LABELS: Record<Permission, string> = {
+  hr: 'Hồ sơ nhân viên',
+  hr_schedule: 'Lịch làm việc',
+  hr_attendance: 'Chấm công',
+  hr_payroll: 'Bảng lương',
+  payments: 'Yêu cầu thanh toán',
+  payments_view: 'Xem yêu cầu thanh toán',
+  payments_approve: 'Duyệt chi',
+  payments_pay: 'Chi tiền',
+  hr_schedule_view: 'Xem lịch làm việc',
+  hr_attendance_view: 'Xem chấm công',
+  hr_payroll_view: 'Xem bảng lương',
+  hr_view: 'Xem hồ sơ nhân viên',
   tenants: 'Khách thuê',
   contracts: 'Hợp đồng',
   meters: 'Chỉ số',
@@ -111,6 +143,7 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   incidents: 'Sự cố',
   contacts: 'Liên hệ',
   maintenance: 'Bảo trì định kỳ',
+  tasks: 'Giao việc',
   short_term_guests: 'Khách ngắn hạn',
   housekeeping: 'Dọn phòng',
   short_term_cash: 'Quỹ tiền mặt',
@@ -181,6 +214,12 @@ export function canView(ctx: AccessContext, perm: UsePermission, facilityId?: st
   if (can(ctx, perm, facilityId)) return true
   const view = VIEW_PERMISSION_OF[perm]
   return view !== undefined && can(ctx, view, facilityId)
+}
+
+/** Danh mục dùng chung mọi cơ sở (loại phí, đơn vị, loại đồng hồ, tiện ích): cần quyền Cài đặt và phạm vi tất cả cơ sở. */
+export function assertGlobalSettings(ctx: AccessContext): void {
+  assertCan(ctx, 'settings')
+  if (facilityScope(ctx) !== 'all') throw new ForbiddenError('Danh mục dùng chung chỉ quản trị sửa được')
 }
 
 export function assertCanView(ctx: AccessContext, perm: UsePermission, facilityId?: string): void {

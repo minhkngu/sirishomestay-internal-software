@@ -90,4 +90,24 @@ describe('recordAudit', () => {
       ForbiddenError,
     )
   })
+  it('xem toàn bộ hơn 200 dòng vẫn chỉ trong phạm vi được cấp', async () => {
+    const allowed = crypto.randomUUID(),
+      other = crypto.randomUUID()
+    await db.insert(auditLogs).values(
+      Array.from({ length: 205 }, (_, i) => ({
+        userId: ctx.userId,
+        action: 'update',
+        entity: 'bulk_scope',
+        summary: `Bản ghi ${i}`,
+        facilityId: allowed,
+      })).concat([
+        { userId: ctx.userId, action: 'update', entity: 'bulk_scope', summary: 'Ngoài phạm vi', facilityId: other },
+      ]),
+    )
+    const staff = { ...ctx, isAdmin: false, facilityIds: new Set([allowed]) }
+    expect(await listAuditLogs(db, staff, { entity: 'bulk_scope' })).toHaveLength(200)
+    const all = await listAuditLogs(db, staff, { entity: 'bulk_scope', all: true })
+    expect(all).toHaveLength(205)
+    expect(all.every((row) => row.facilityId === allowed)).toBe(true)
+  })
 })

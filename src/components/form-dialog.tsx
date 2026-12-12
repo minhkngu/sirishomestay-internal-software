@@ -32,9 +32,11 @@ export function FormDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className={cn('max-h-[94vh] grid-rows-[auto_1fr] overflow-hidden', SIZE[size])}>
+      <DialogContent
+        className={cn('max-h-[90dvh] w-[calc(100vw-1rem)] grid-rows-[auto_1fr] overflow-hidden sm:w-full', SIZE[size])}
+      >
         <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
+          <DialogTitle className="pr-8 leading-snug">{title}</DialogTitle>
           {description && <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
         <div className="min-h-0 -mx-1 overflow-y-auto px-1 py-0.5">{children}</div>

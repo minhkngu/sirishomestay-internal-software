@@ -1,71 +1,87 @@
 'use client'
 
+import Link from 'next/link'
 import { DetailDeleteButton, DetailEditButton } from '@/components/row-actions'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { FormDialog } from '@/components/form-dialog'
+import { OptionSelect } from '@/components/option-select'
 import { Button } from '@/components/ui/button'
+import { ASSET_GROUP_LABELS } from '@/domain/asset-labels'
 import { formatDateVN } from '@/domain/dates'
 import { formatVND } from '@/domain/money'
-import { ContactChip, type ContactOption } from '@/modules/contacts/ui'
-import { PURCHASE_STATUS_LABELS } from '../domain/purchase-state'
-import { deletePurchaseAction, deletePurchaseSpendAction, getPurchaseDetailAction } from '../server/purchases/actions'
-import type { PurchaseEventItem, PurchaseItem } from '../server/purchases/service'
+import { ContactChip } from '@/modules/contacts/ui'
+import {
+  deletePurchaseAction,
+  deletePurchaseSpendAction,
+  getPurchaseDetailAction,
+  revertPurchaseReceiveAction,
+} from '../server/purchases/actions'
+import type { PurchaseDetailData } from '../server/purchases/service'
 import { AllocateDialog } from './allocate-dialog'
-import { PurchaseFormDialog } from './purchase-form'
+import {
+  PurchaseFormDialog,
+  type PurchaseCategoryOption,
+  type PurchaseModelOption,
+  type PurchaseStockOption,
+} from './purchase-form'
 import { PurchaseTimeline } from './purchase-timeline'
 import { ReceiveDialog } from './receive-dialog'
-import { SpendDialog, type SpendEdit } from './spend-dialog'
 
-type Detail = {
-  item: PurchaseItem
-  events: PurchaseEventItem[]
-  note: string
-  category: string
-  contactOptions: ContactOption[] | null
-}
-
-/** Popup chi tiết món hàng: tổng quan bên trái, lịch sử mua hàng bên phải. */
+/** Popup chi tiết lô mua hàng: tổng quan bên trái, lịch sử + danh sách N tài sản sinh ra bên phải. */
 export function PurchaseDetailDialog({
-  assetId,
+  purchaseId,
   facilities,
   rooms,
+  models = [],
+  categories = [],
+  stockOptions = [],
+  canEdit = true,
   canDelete,
   open,
   onOpenChange,
 }: {
-  assetId: string
-  facilities: { id: string; name: string }[]
+  purchaseId: string
+  facilities: { id: string; name: string; commonLocations?: string[] }[]
   rooms: { id: string; code: string; facilityId: string }[]
+  models?: PurchaseModelOption[]
+  categories?: PurchaseCategoryOption[]
+  stockOptions?: PurchaseStockOption[]
+  canEdit?: boolean
   canDelete: boolean
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
   const router = useRouter()
-  const [detail, setDetail] = useState<Detail | null>(null)
+  const [detail, setDetail] = useState<PurchaseDetailData | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [spending, setSpending] = useState<SpendEdit | 'new' | null>(null)
   const [receiving, setReceiving] = useState(false)
   const [allocating, setAllocating] = useState(false)
-  const [deletingSpend, setDeletingSpend] = useState<PurchaseEventItem | null>(null)
   const [deletingItem, setDeletingItem] = useState(false)
   const [editingItem, setEditingItem] = useState(false)
+  const [reverting, setReverting] = useState(false)
+  const [removingSpend, setRemovingSpend] = useState<string | null>(null)
   const [pending, start] = useTransition()
 
   const [tick, setTick] = useState(0)
   useEffect(() => {
     let alive = true
-    void getPurchaseDetailAction(assetId).then((r) => {
+    void getPurchaseDetailAction(purchaseId).then((r) => {
       if (!alive) return
-      if (r.ok) setDetail(r.data as Detail)
-      else setError(r.error)
+      if (r.ok) {
+        setError(null)
+        setDetail(r.data)
+      } else {
+        setError(r.error)
+      }
     })
     return () => {
       alive = false
     }
-  }, [assetId, tick])
+  }, [purchaseId, tick])
+
   const done = () => {
     setTick((t) => t + 1)
     router.refresh()
@@ -73,59 +89,108 @@ export function PurchaseDetailDialog({
 
   if (!detail) {
     return (
-      <FormDialog title="Món hàng" open={open} onOpenChange={onOpenChange} size="lg">
+      <FormDialog title="Lô mua hàng" open={open} onOpenChange={onOpenChange} size="lg">
         <p className="text-sm text-muted-foreground">{error ?? 'Đang tải…'}</p>
       </FormDialog>
     )
   }
-  const { item, events } = detail
+
+  const { item, assets: batchAssets, events } = detail
   const label = `${item.code} · ${item.name}`
-  const facilityName = facilities.find((f) => f.id === item.facilityId)?.name ?? ''
+  const facilityName = item.facilityId ? (facilities.find((f) => f.id === item.facilityId)?.name ?? '') : 'Mua chung'
   const s = item.summary
   const hasSpend = events.some((e) => e.type === 'deposit' || e.type === 'payment')
   const receivedEvent = events.find((e) => e.type === 'received')
+  const unassignedAssets = batchAssets.filter((a) => a.locationKind === 'unassigned')
 
+  const roomCode = (roomId: string) => {
+    const r = rooms.find((x) => x.id === roomId)
+    return r ? `Phòng ${r.code}` : 'Phòng'
+  }
+  const locText = (kind: string, id: string) => {
+    if (kind === 'room') return roomCode(id)
+    if (kind === 'warehouse') return 'Kho'
+    if (kind === 'common') return 'Khu chung'
+    return 'Chưa xếp'
+  }
+
+  const unitPrice = item.quantity > 0 ? Math.round(item.expectedPrice / item.quantity) : 0
   const rows: [string, string, boolean?][] = [
-    ['Dự kiến', formatVND(item.expectedPrice)],
-    ['Đã đặt cọc', formatVND(s.deposit)],
-    ['Đã thanh toán', formatVND(s.paid)],
-    ['Còn thiếu', formatVND(s.remaining), true],
+    ['Số lượng', `${item.quantity} ${item.unit}`],
+    ['Đơn giá', `${formatVND(unitPrice)} đ`],
+    ['Tổng chi phí', `${formatVND(item.expectedPrice)} đ`, true],
   ]
+  if (s.spent > 0)
+    rows.push(['Đã trả', `${formatVND(s.spent)} đ`], ['Còn phải trả', `${formatVND(s.remaining)} đ`, true])
+  const payments = events.filter((e) => e.type === 'deposit' || e.type === 'payment')
 
   return (
     <>
       <FormDialog
-        title={item.name}
-        description={`${item.code} · ${facilityName}`}
+        title={item.categoryName || item.name}
+        description={[
+          item.code,
+          item.categoryName ? item.name : null,
+          [item.brand, item.model].filter(Boolean).join(' '),
+          facilityName,
+        ]
+          .filter(Boolean)
+          .join(' · ')}
         open={open}
         onOpenChange={onOpenChange}
         size="lg"
       >
         <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full border border-border/70 bg-muted/60 px-2 py-0.5 text-xs">
-              {PURCHASE_STATUS_LABELS[item.status]}
+            {canEdit ? (
+              <div className="w-44">
+                <OptionSelect
+                  ariaLabel="Trạng thái lô mua"
+                  value={item.state}
+                  onValueChange={(next) => {
+                    if (next === item.state) return
+                    if (next === 'ordered' && item.state === 'received') {
+                      setReverting(true)
+                    } else if (next === 'received' && item.state === 'ordered') {
+                      setReceiving(true)
+                    }
+                  }}
+                  options={[
+                    { value: 'ordered', label: 'Đã đặt' },
+                    { value: 'received', label: 'Đã nhận' },
+                  ]}
+                />
+              </div>
+            ) : (
+              <span className="rounded-full border border-border/70 bg-muted/60 px-2 py-0.5 text-xs">
+                {item.state === 'ordered' ? 'Đã đặt' : 'Đã nhận'}
+              </span>
+            )}
+            <span className="rounded-full border border-border/70 px-2 py-0.5 text-xs text-muted-foreground">
+              {ASSET_GROUP_LABELS[item.trackingGroup]}
             </span>
             {item.contacts.map((c) => (
               <ContactChip key={c.id} contact={c} />
             ))}
-            <span className="ml-auto flex flex-wrap gap-2">
-              {item.state === 'ordered' && (
-                <Button variant="outline" onClick={() => setReceiving(true)}>
-                  Nhập kho
-                </Button>
-              )}
-              {item.status === 'received' && (
-                <Button variant="outline" onClick={() => setAllocating(true)}>
-                  Phân bổ
-                </Button>
-              )}
-              <Button onClick={() => setSpending('new')}>Chi tiền</Button>
-            </span>
+            {canEdit && (
+              <span className="ml-auto flex flex-wrap gap-2">
+                {item.state === 'ordered' && (
+                  <Button variant="outline" onClick={() => setReceiving(true)}>
+                    Hàng đã về
+                  </Button>
+                )}
+                {item.state === 'received' && unassignedAssets.length > 0 && (
+                  <Button variant="outline" onClick={() => setAllocating(true)}>
+                    Phân bổ ({unassignedAssets.length})
+                  </Button>
+                )}
+              </span>
+            )}
           </div>
+
           <div className="grid gap-6 lg:grid-cols-[16rem_1fr]">
             <div className="space-y-3 lg:sticky lg:top-0 lg:self-start">
-              <p className="text-[13px] font-medium">Tổng quan</p>
+              <p className="text-[13px] font-medium">Tổng quan lô</p>
               <dl className="space-y-1.5 text-sm">
                 {rows.map(([k, v, strong]) => (
                   <div key={k} className="flex justify-between gap-3">
@@ -134,16 +199,31 @@ export function PurchaseDetailDialog({
                   </div>
                 ))}
               </dl>
-              {s.overBudget && (
-                <p className="rounded-md bg-amber-50 px-2 py-1 text-xs text-amber-900">
-                  Đã chi vượt dự kiến {formatVND(s.spent - item.expectedPrice)}.
-                </p>
-              )}
               <dl className="space-y-1.5 border-t border-border/70 pt-3 text-sm">
-                <div className="flex justify-between gap-3">
-                  <dt className="text-muted-foreground">Vị trí</dt>
-                  <dd>{item.locationKind === 'unassigned' ? 'Chưa xếp' : 'Đã xếp'}</dd>
-                </div>
+                {item.categoryName && (
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-muted-foreground">Loại</dt>
+                    <dd>{item.categoryName}</dd>
+                  </div>
+                )}
+                {item.trackingGroup !== 'stock' && item.state === 'received' && (
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-muted-foreground">Phân bổ</dt>
+                    <dd className="tabular-nums">
+                      {item.allocatedCount}/{item.assetCount} món
+                    </dd>
+                  </div>
+                )}
+                {item.trackingGroup === 'stock' && item.state === 'received' && (
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-muted-foreground">Kho vật tư</dt>
+                    <dd>
+                      <Link href="/assets" className="text-primary hover:underline">
+                        Đã cộng +{item.quantity} {item.unit}
+                      </Link>
+                    </dd>
+                  </div>
+                )}
                 {receivedEvent && (
                   <div className="flex justify-between gap-3">
                     <dt className="text-muted-foreground">Nhận</dt>
@@ -153,129 +233,201 @@ export function PurchaseDetailDialog({
                   </div>
                 )}
               </dl>
-              <div className="flex flex-wrap gap-2 border-t border-border/70 pt-3">
-                <DetailEditButton onClick={() => setEditingItem(true)} />
-                {canDelete && (
-                  <DetailDeleteButton
-                    disabled={hasSpend}
-                    title={hasSpend ? 'Còn khoản chi, xoá các khoản chi trước' : undefined}
-                    onClick={() => setDeletingItem(true)}
-                  />
-                )}
-              </div>
-              {canDelete && hasSpend && (
-                <p className="text-xs text-muted-foreground">
-                  Còn khoản chi, xoá các khoản chi trước khi xoá món hàng.
-                </p>
+              {(canEdit || canDelete) && (
+                <div className="flex flex-wrap gap-2 border-t border-border/70 pt-3">
+                  {canEdit && <DetailEditButton onClick={() => setEditingItem(true)} />}
+                  {canDelete && (
+                    <DetailDeleteButton
+                      disabled={hasSpend || item.state === 'received'}
+                      title={
+                        item.state === 'received'
+                          ? 'Lô đã nhận hàng, không xoá được'
+                          : hasSpend
+                            ? 'Còn khoản chi, xoá các khoản chi trước'
+                            : undefined
+                      }
+                      onClick={() => setDeletingItem(true)}
+                    />
+                  )}
+                </div>
               )}
             </div>
-            <div className="space-y-3">
-              <p className="text-[13px] font-medium">Lịch sử mua hàng</p>
-              <PurchaseTimeline
-                events={events}
-                canEdit
-                onEdit={(e) =>
-                  setSpending({
-                    txId: e.cashTransactionId ?? '',
-                    purchaseKind: e.type as 'deposit' | 'payment',
-                    amount: e.amount ?? 0,
-                    occurredOn: e.occurredOn,
-                    note: e.note,
-                  })
-                }
-                onDelete={setDeletingSpend}
-              />
+
+            <div className="space-y-5">
+              {item.trackingGroup !== 'stock' && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[13px] font-medium">Tài sản trong lô ({batchAssets.length})</p>
+                    <Link href="/assets" className="text-xs text-primary hover:underline">
+                      Mở trang Tài sản
+                    </Link>
+                  </div>
+                  {batchAssets.length > 0 ? (
+                    <div className="max-h-52 overflow-y-auto rounded-xl border border-border/70">
+                      <ul className="divide-y divide-border/60 text-sm">
+                        {batchAssets.map((a) => (
+                          <li key={a.id} className="flex items-center justify-between gap-2 px-3 py-2">
+                            <Link href={`/assets/${a.id}`} className="font-medium text-primary hover:underline">
+                              {a.code}
+                            </Link>
+                            <span className="min-w-0 flex-1 truncate text-muted-foreground">{a.name}</span>
+                            <span className="shrink-0 text-xs text-muted-foreground">
+                              {locText(a.locationKind, a.locationId)}
+                              {a.locationNote ? ` · ${a.locationNote}` : ''}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">
+                      Chưa sinh tài sản nào. Xác nhận hàng về để tự sinh mã tài sản mới.
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {payments.length > 0 && (
+                <div className="space-y-3">
+                  <p className="text-[13px] font-medium">Khoản đã trả</p>
+                  <PurchaseTimeline
+                    events={payments}
+                    canEdit={false}
+                    canDelete={canDelete}
+                    onEdit={() => {}}
+                    onDelete={(e) => setRemovingSpend(e.cashTransactionId)}
+                  />
+                </div>
+              )}
+
+              <div className="space-y-3">
+                <p className="text-[13px] font-medium">Lịch sử lô hàng</p>
+                <PurchaseTimeline
+                  events={events.filter((e) => e.type !== 'deposit' && e.type !== 'payment')}
+                  canEdit={false}
+                  onEdit={() => {}}
+                  onDelete={() => {}}
+                />
+              </div>
             </div>
           </div>
         </div>
       </FormDialog>
+
       {editingItem && (
         <PurchaseFormDialog
           facilities={facilities}
           contactOptions={detail.contactOptions}
+          models={models}
+          categories={categories}
+          stockOptions={stockOptions}
           open
           onOpenChange={setEditingItem}
           onSaved={done}
           edit={{
-            assetId,
+            id: purchaseId,
+            modelId: item.modelId,
             name: item.name,
-            category: detail.category,
-            facilityId: item.facilityId,
+            brand: item.brand,
+            model: item.model,
+            facilityId: item.facilityId ?? '',
+            quantity: item.quantity,
             expectedPrice: item.expectedPrice,
+            note: detail.note,
+            state: item.state,
             contactIds: item.contacts.map((c) => c.id),
           }}
         />
       )}
-      {spending && (
-        <SpendDialog
-          assetId={assetId}
-          assetLabel={label}
-          facilityName={facilityName}
-          remaining={s.remaining}
-          received={item.state === 'received'}
-          edit={spending === 'new' ? undefined : spending}
-          open
-          onOpenChange={(o) => !o && setSpending(null)}
-          onDone={done}
-        />
-      )}
+
       {receiving && (
         <ReceiveDialog
-          assetId={assetId}
+          purchaseId={purchaseId}
+          facilityId={item.facilityId}
+          facilities={facilities}
+          rooms={rooms}
           assetLabel={label}
+          trackingGroup={item.trackingGroup}
+          quantity={item.quantity}
+          unit={item.unit}
           remaining={s.remaining}
           open
           onOpenChange={setReceiving}
           onDone={done}
         />
       )}
+
       {allocating && (
         <AllocateDialog
-          assetId={assetId}
+          purchaseId={purchaseId}
           assetLabel={label}
-          facilityId={item.facilityId}
+          trackingGroup={item.trackingGroup}
+          unassignedAssets={unassignedAssets.map((a) => ({ id: a.id, code: a.code, name: a.name }))}
+          facilityId={item.facilityId ?? facilities[0]?.id ?? ''}
+          areas={facilities.find((f) => f.id === (item.facilityId ?? facilities[0]?.id))?.commonLocations}
           rooms={rooms}
           open
           onOpenChange={setAllocating}
           onDone={done}
         />
       )}
+
       <ConfirmDialog
-        open={!!deletingSpend}
-        onOpenChange={(o) => !o && setDeletingSpend(null)}
-        title="Xoá khoản chi này?"
-        description="Số tiền được trả lại Quỹ tiền mặt."
-        confirmLabel="Xoá"
+        open={reverting}
+        onOpenChange={setReverting}
+        title="Chuyển lô về trạng thái Đã đặt?"
+        description="Hệ thống sẽ hoàn tác lần nhận hàng (xoá các tài sản chưa xếp hoặc trừ lại số lượng kho vật tư vừa cộng)."
+        confirmLabel="Chuyển về Đã đặt"
         destructive
-        onConfirm={() =>
+        onConfirm={() => {
+          if (pending) return
           start(async () => {
-            const r = await deletePurchaseSpendAction(deletingSpend?.cashTransactionId ?? '')
+            const r = await revertPurchaseReceiveAction(purchaseId)
             if (!r.ok) return void toast.error(r.error)
-            toast.success('Đã xoá khoản chi')
-            setDeletingSpend(null)
+            toast.success('Đã chuyển lô về trạng thái Đã đặt')
+            setReverting(false)
             done()
           })
-        }
+        }}
+      />
+
+      <ConfirmDialog
+        open={!!removingSpend}
+        onOpenChange={(o) => !o && setRemovingSpend(null)}
+        title="Xoá khoản đã trả này?"
+        description="Số còn phải trả của lô tăng lại. Dòng tương ứng ở Quỹ tiền mặt cũng bị xoá."
+        confirmLabel="Xoá"
+        destructive
+        onConfirm={() => {
+          const txId = removingSpend
+          if (pending || !txId) return
+          start(async () => {
+            const r = await deletePurchaseSpendAction(txId)
+            if (!r.ok) return void toast.error(r.error)
+            toast.success('Đã xoá khoản chi')
+            done()
+          })
+        }}
       />
       <ConfirmDialog
         open={deletingItem}
         onOpenChange={setDeletingItem}
-        title={`Xoá ${item.name}?`}
-        description="Món hàng bị xoá khỏi Tài sản. Không hoàn tác được."
+        title={`Xoá lô ${item.name}?`}
+        description="Lô chưa nhận hàng và chưa có khoản chi sẽ bị xoá vĩnh viễn."
         confirmLabel="Xoá"
         destructive
-        onConfirm={() =>
+        onConfirm={() => {
+          if (pending) return
           start(async () => {
-            const r = await deletePurchaseAction(assetId)
+            const r = await deletePurchaseAction(purchaseId)
             if (!r.ok) return void toast.error(r.error)
-            toast.success('Đã xoá món hàng')
+            toast.success('Đã xoá lô mua hàng')
             setDeletingItem(false)
             onOpenChange(false)
             router.refresh()
           })
-        }
+        }}
       />
-      {pending && <span className="sr-only">Đang xử lý</span>}
     </>
   )
 }

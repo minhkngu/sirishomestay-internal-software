@@ -25,7 +25,7 @@ describe('nút thao tác trên dòng', () => {
       .filter(
         (s) =>
           (/\b(Pencil|Trash2)\b/.test(s.text) ||
-            /import \{[^}]*\b(?:X|MoreHorizontal)\b[^}]*\} from 'lucide-react'/.test(s.text)) &&
+            /import \{[^}]*\b(?:X|MoreHorizontal)\b[^}]*\} from '@phosphor-icons\/react\/ssr'/.test(s.text)) &&
           !ALLOWED.has(s.path),
       )
       .map((s) => s.path)

@@ -1,0 +1,64 @@
+import { samePayee, type Adjustment, type LineType, type Payee } from '../domain/payment-request'
+import type { SourceOption } from '../server/requests/sources'
+
+export type DraftLine = {
+  key: string
+  type: LineType
+  sourceId: string | null
+  facilityId: string
+  title: string
+  amount: string
+  purchaseKind: 'deposit' | 'payment'
+  /** Giá ghi ở khoản gốc; null khi không có. */
+  sourcePrice: number | null
+  reason: string
+  /** Khoản đã có trong phiếu đang sửa. */
+  saved?: { index: number; amount: number; adjustment: Adjustment | null }
+}
+
+export type SourceRow = { key: string; type: LineType; option: SourceOption }
+
+export const sourceRow = (type: LineType, option: SourceOption): SourceRow => ({
+  key: `${type}:${option.id}`,
+  type,
+  option,
+})
+
+const lineOf = ({ key, type, option }: SourceRow): DraftLine => ({
+  key,
+  type,
+  sourceId: option.id,
+  facilityId: option.facilityId ?? '',
+  title: option.title,
+  amount: option.amount ? String(option.amount) : '',
+  purchaseKind: 'payment',
+  sourcePrice: option.amount || null,
+  reason: '',
+})
+
+/**
+ * Người nhận của phiếu sau khi thêm một khoản: chưa có thì lấy theo khoản đó, cùng người thì điền thêm ô còn trống.
+ */
+export function mergePayee(current: Payee, next: Payee): Payee {
+  if (!next.name) return current
+  if (!current.name.trim()) return { ...next }
+  if (!samePayee(current.name, next.name)) return current
+  return {
+    name: current.name,
+    phone: current.phone || next.phone,
+    bankName: current.bankName || next.bankName,
+    bankAccount: current.bankAccount || next.bankAccount,
+    bankAccountName: current.bankAccountName || next.bankAccountName,
+  }
+}
+
+/**
+ * Áp lựa chọn trong ô chọn vào đợt: thêm khoản mới tích, bỏ khoản vừa bỏ tích.
+ * Khoản đã có giữ nguyên số tiền đã sửa; khoản không nằm trong `rows` không bị đụng tới.
+ */
+export function applyPicked(lines: DraftLine[], rows: SourceRow[], picked: string[]): DraftLine[] {
+  const offered = new Set(rows.map((r) => r.key))
+  const kept = lines.filter((l) => !offered.has(l.key) || picked.includes(l.key))
+  const present = new Set(kept.map((l) => l.key))
+  return [...kept, ...rows.filter((r) => picked.includes(r.key) && !present.has(r.key)).map(lineOf)]
+}

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import {
   auditLogs,
   facilities,
+  hrEmployees,
   rooms,
   shortTermCashTransactions,
   shortTermGuestCreditUsages,
@@ -21,8 +22,10 @@ import {
   deleteGuestCreditUsage,
   listCashCategories,
   listCashFundOverview,
+  listCashFundStaff,
   listGuestCredits,
   reimburseStaffAdvance,
+  reimburseStaffAdvances,
   returnCashChange,
   undoReimburseStaffAdvance,
   undoReturnCashChange,
@@ -85,6 +88,11 @@ describe('short-term cash fund integration', () => {
     r1 = rm1.id
     await db.insert(userFacilities).values({ userId: STAFF_ID, facilityId: f1 })
     await db.insert(userPermissions).values({ userId: STAFF_ID, permission: 'short_term_cash' })
+  })
+
+  it('mục cố định gắn sự cố, mua hàng không sửa hay ngừng dùng được', async () => {
+    const linked = (await listCashCategories(db, adminCtx())).find((c) => c.linkType)!
+    await expect(updateCashCategory(db, adminCtx(), linked.id, { isActive: false })).rejects.toThrow(ValidationError)
   })
 
   it('có sẵn nội dung thu/chi mặc định và kiểm tra phân quyền danh mục', async () => {
@@ -210,7 +218,7 @@ describe('short-term cash fund integration', () => {
     ov = await listCashFundOverview(db, adminCtx(), { month: '2026-11' })
     expect(ov.summary.currentBalance).toBe(5_550_000)
 
-    // 7. Rút/nộp quỹ 1.000.000 -> còn 4.550.000
+    // 7. Rút khỏi quỹ 1.000.000 -> còn 4.550.000
     const withdraw = await createCashTransaction(db, adminCtx(), {
       kind: 'fund_withdraw',
       amount: 1_000_000,
@@ -445,5 +453,69 @@ describe('short-term cash fund integration', () => {
     expect(await db.select().from(shortTermCashTransactions)).toHaveLength(0)
     expect(await db.select().from(auditLogs)).toHaveLength(before.length)
     expect((await listGuestCredits(db, adminCtx())).find((row) => row.id === credit.id)?.remainingAmount).toBe(500000)
+  })
+
+  it('ghi khoản ứng cho nhân viên chưa có tài khoản và tách riêng từng người ở danh sách chờ hoàn', async () => {
+    const [outCat] = (await listCashCategories(db, adminCtx())).filter((c) => c.direction === 'out' && !c.linkType)
+    const people = await db
+      .insert(hrEmployees)
+      .values([
+        { fullName: 'Buồng phòng A', group: 'housekeeping', startDate: '2026-01-01' },
+        { fullName: 'Buồng phòng B', group: 'housekeeping', startDate: '2026-01-01' },
+        { fullName: 'Đã nghỉ', group: 'housekeeping', startDate: '2025-01-01', endDate: '2025-12-31' },
+      ])
+      .returning()
+    const options = (await listCashFundStaff(db, adminCtx())).map((item) => item.id)
+    expect(options).toContain(`employee:${people[0].id}`)
+    expect(options).not.toContain(`employee:${people[2].id}`)
+
+    const advance = (employeeId: string) =>
+      createCashTransaction(db, staffCtx([f1]), {
+        kind: 'staff_advance',
+        amount: 100_000,
+        occurredOn: '2026-11-15',
+        facilityId: f1,
+        categoryId: outCat.id,
+        advancedByEmployeeId: employeeId,
+      })
+    const row = await advance(people[0].id)
+    await advance(people[1].id)
+    expect(row).toMatchObject({ advancedByUserId: null, advancedByEmployeeId: people[0].id })
+    await expect(advance(people[2].id)).rejects.toThrow(ValidationError)
+
+    const overview = await listCashFundOverview(db, adminCtx(), { month: '2026-11' })
+    expect(overview.summary.pendingByStaff.map((item) => item.fullName).sort()).toEqual([
+      'Buồng phòng A',
+      'Buồng phòng B',
+    ])
+  })
+
+  it('hoàn nhiều khoản ứng một lượt, một khoản lỗi thì không khoản nào đổi', async () => {
+    const [outCat] = (await listCashCategories(db, adminCtx())).filter((c) => c.direction === 'out' && !c.linkType)
+    const advance = () =>
+      createCashTransaction(db, staffCtx([f1]), {
+        kind: 'staff_advance',
+        amount: 100_000,
+        occurredOn: '2026-11-15',
+        facilityId: f1,
+        categoryId: outCat.id,
+        advancedByUserId: STAFF_ID,
+      })
+    const first = await advance()
+    const second = await advance()
+    await reimburseStaffAdvance(db, adminCtx(), second.id, { reimbursementMethod: 'external' })
+
+    await expect(
+      reimburseStaffAdvances(db, adminCtx(), { ids: [first.id, second.id], reimbursementMethod: 'external' }),
+    ).rejects.toThrow(ValidationError)
+    let overview = await listCashFundOverview(db, adminCtx(), { month: '2026-11' })
+    expect(overview.summary.pendingAdvanceCount).toBe(1)
+
+    const third = await advance()
+    expect(
+      await reimburseStaffAdvances(db, adminCtx(), { ids: [first.id, third.id], reimbursementMethod: 'cash_fund' }),
+    ).toBe(2)
+    overview = await listCashFundOverview(db, adminCtx(), { month: '2026-11' })
+    expect(overview.summary.pendingAdvanceCount).toBe(0)
   })
 })

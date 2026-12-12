@@ -1,0 +1,292 @@
+'use client'
+
+import Link from 'next/link'
+import { useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { FormDialog } from '@/components/form-dialog'
+import { PageHeader } from '@/components/list/page-header'
+import { useInRouteModal } from '@/components/route-modal-context'
+import { Button } from '@/components/ui/button'
+import { useConfirm } from '@/components/use-confirm'
+import { VN_TIME_ZONE } from '@/domain/dates'
+import { formatVND } from '@/domain/money'
+import { AttachmentPhotos, FileUpload } from '@/modules/platform/ui'
+import { approvePaymentRequestAction, deletePaymentRequestAction } from '../actions'
+import {
+  bankText,
+  canAdjustAmount,
+  groupLabels,
+  totalBeforeAdjustment,
+  groupOf,
+  LINE_GROUP_LABELS,
+  REQUEST_EVENT_LABELS,
+  sourceHref,
+} from '../domain/payment-request'
+import type { PaymentRequestDetail } from '../server/requests/service'
+import type { RequestFormData } from '../server/requests/sources'
+import { AdjustDialog } from './adjust-dialog'
+import { DeletePaidDialog, PayDialog, ReturnDialog, useRequestAction } from './request-dialogs'
+import { RequestForm } from './request-form'
+import { ResendButton } from './resend-button'
+import { RequestStatusChip } from './status'
+
+export type RequestAttachment = { id: string; name: string; isImage: boolean }
+
+const when = (date: Date) =>
+  new Intl.DateTimeFormat('vi-VN', {
+    timeZone: VN_TIME_ZONE,
+    hour: '2-digit',
+    minute: '2-digit',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  }).format(date)
+
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex justify-between gap-4 border-b border-border/50 py-2 text-[13px] last:border-0">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="text-right font-medium">{children}</dd>
+    </div>
+  )
+}
+
+export function RequestDetail({
+  request,
+  attachments,
+  formData,
+}: {
+  request: PaymentRequestDetail
+  attachments: RequestAttachment[]
+  /** null khi người xem không sửa được phiếu. */
+  formData: RequestFormData | null
+}) {
+  const router = useRouter()
+  const inModal = useInRouteModal()
+  const [dialog, setDialog] = useState<'return' | 'pay' | 'edit' | 'deletePaid' | null>(null)
+  const [adjusting, setAdjusting] = useState<number | null>(null)
+  const { lines } = request.data
+  const { pending, run } = useRequestAction()
+  const { ask, dialog: confirmDialog } = useConfirm()
+  const version = { id: request.id, revision: request.revision }
+  const { allowed } = request
+  const open = setDialog
+
+  const images = attachments.filter((a) => a.isImage)
+  const documents = attachments.filter((a) => !a.isImage)
+
+  return (
+    <div className="mx-auto max-w-3xl space-y-4">
+      {!inModal && (
+        <Link href="/payments" className="text-[13px] text-muted-foreground hover:text-foreground">
+          Quay lại danh sách
+        </Link>
+      )}
+      <PageHeader
+        title={`${request.code} · ${request.title}`}
+        action={
+          allowed.approve || allowed.reject || allowed.pay || allowed.edit || allowed.remove || allowed.resend ? (
+            <>
+              {allowed.approve && (
+                <Button
+                  disabled={pending}
+                  onClick={() => run(() => approvePaymentRequestAction(version), 'Đã duyệt', undefined, true)}
+                >
+                  Duyệt
+                </Button>
+              )}
+              {allowed.pay && <Button onClick={() => open('pay')}>Đã chi</Button>}
+              {allowed.reject && (
+                <Button variant="outline" onClick={() => open('return')}>
+                  Từ chối
+                </Button>
+              )}
+              {allowed.resend && <ResendButton id={request.id} availableAt={request.resendAt} />}
+              {allowed.edit && formData && (
+                <Button variant="outline" onClick={() => open('edit')}>
+                  {request.status === 'returned'
+                    ? 'Sửa và gửi lại'
+                    : request.status === 'approved'
+                      ? 'Sửa, duyệt lại'
+                      : 'Sửa'}
+                </Button>
+              )}
+              {allowed.remove && (
+                <Button
+                  variant="destructive"
+                  disabled={pending}
+                  onClick={() =>
+                    request.status === 'paid'
+                      ? setDialog('deletePaid')
+                      : ask({
+                          title: 'Xoá phiếu này?',
+                          description: `${request.code}, ${formatVND(request.amount)} ₫. Chứng từ đính kèm cũng bị xoá.`,
+                          onConfirm: () =>
+                            run(
+                              () => deletePaymentRequestAction(request.id),
+                              'Đã xoá phiếu',
+                              () => (inModal ? router.back() : router.push('/payments')),
+                              true,
+                            ),
+                        })
+                  }
+                >
+                  Xoá
+                </Button>
+              )}
+            </>
+          ) : undefined
+        }
+      />
+
+      {request.status === 'returned' && (
+        <p
+          role="alert"
+          className="rounded-xl border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-3 py-2 text-[13px] text-[var(--status-danger-fg)]"
+        >
+          Cần xem lại: {request.returnReason}
+        </p>
+      )}
+
+      <section className="rounded-2xl border border-border/80 bg-card px-4 py-1">
+        <dl>
+          <Row label="Số tiền">
+            {totalBeforeAdjustment(lines) !== request.amount && (
+              <s className="mr-2 font-normal text-muted-foreground tabular-nums">
+                {formatVND(totalBeforeAdjustment(lines))}
+              </s>
+            )}
+            <span className="text-base tabular-nums">{formatVND(request.amount)} ₫</span>
+          </Row>
+          <Row label="Trạng thái">
+            <RequestStatusChip status={request.status} />
+          </Row>
+          <Row label="Loại">{groupLabels(lines)}</Row>
+          {request.facilityName && <Row label="Cơ sở">{request.facilityName}</Row>}
+          <Row label="Người nhận">
+            {request.payee}
+            {lines[0].payee.phone && `, ${lines[0].payee.phone}`}
+          </Row>
+          <Row label="Tài khoản">
+            <span className="tabular-nums">{bankText(lines[0].payee) || 'Chưa có số tài khoản'}</span>
+          </Row>
+          <Row label="Người gửi">{request.creatorName}</Row>
+          {request.note && <Row label="Ghi chú">{request.note}</Row>}
+        </dl>
+      </section>
+
+      <section className="space-y-2">
+        <h2 className="text-sm font-semibold">{lines.length} khoản chi</h2>
+        <ul className="rounded-2xl border border-border/80 bg-card px-4">
+          {lines.map((line, index) => {
+            const href = sourceHref(line)
+            return (
+              <li key={index} className="space-y-1 border-b border-border/50 py-3 text-[13px] last:border-0">
+                <div className="flex justify-between gap-4">
+                  <p className="min-w-0 font-medium">{line.title}</p>
+                  <p className="shrink-0 font-semibold tabular-nums">
+                    {line.adjustment && (
+                      <s className="mr-2 font-normal text-muted-foreground">{formatVND(line.adjustment.from)}</s>
+                    )}
+                    {formatVND(line.amount)}
+                  </p>
+                </div>
+                {line.adjustment && (
+                  <p>
+                    Lý do điều chỉnh: <span className="font-medium">{line.adjustment.reason}</span>
+                    <span className="text-muted-foreground">
+                      {' '}
+                      ({line.adjustment.byName}, {when(new Date(line.adjustment.at))})
+                    </span>
+                  </p>
+                )}
+                <p className="text-muted-foreground">
+                  {[LINE_GROUP_LABELS[groupOf(line.type)], line.facilityName].filter(Boolean).join(', ')}
+                  {href && (
+                    <>
+                      {' · '}
+                      <Link href={href} className="font-medium text-primary underline-offset-2 hover:underline">
+                        Mở khoản gốc
+                      </Link>
+                    </>
+                  )}
+                </p>
+                {allowed.adjust && canAdjustAmount(line.type) && (
+                  <Button variant="outline" size="sm" onClick={() => setAdjusting(index)}>
+                    Điều chỉnh giá
+                  </Button>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      </section>
+
+      <section className="space-y-2">
+        <h2 className="text-sm font-semibold">Chứng từ</h2>
+        {images.length > 0 && <AttachmentPhotos photos={images} readOnly={!allowed.attach} />}
+        {documents.map((d) => (
+          <a
+            key={d.id}
+            href={`/api/files/${d.id}`}
+            target="_blank"
+            rel="noreferrer"
+            className="block text-[13px] font-medium text-primary underline-offset-2 hover:underline"
+          >
+            {d.name || 'Tệp PDF'}
+          </a>
+        ))}
+        {attachments.length === 0 && <p className="text-[13px] text-muted-foreground">Chưa có chứng từ.</p>}
+        {allowed.attach && (
+          <FileUpload
+            ownerType="payment_request"
+            ownerId={request.id}
+            accept="image/*,application/pdf"
+            multiple
+            variant="outline"
+            size="sm"
+            label="Thêm chứng từ"
+          />
+        )}
+      </section>
+
+      <section className="space-y-2">
+        <h2 className="text-sm font-semibold">Lịch sử</h2>
+        <ol className="space-y-2 border-l border-border pl-4">
+          {[...request.events].reverse().map((event) => (
+            <li key={event.id} className="text-[13px]">
+              <p className="font-medium">{REQUEST_EVENT_LABELS[event.action] ?? event.action}</p>
+              <p className="text-muted-foreground">
+                {event.actorName}, {when(event.createdAt)}
+              </p>
+              {event.note && <p className="whitespace-pre-line">{event.note}</p>}
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <ReturnDialog target={dialog === 'return' ? version : null} onClose={() => setDialog(null)} />
+      <PayDialog target={dialog === 'pay' ? request : null} onClose={() => setDialog(null)} />
+      <DeletePaidDialog
+        target={dialog === 'deletePaid' ? request : null}
+        onClose={() => setDialog(null)}
+        onDone={() => (inModal ? router.back() : router.push('/payments'))}
+      />
+
+      {formData && (
+        <FormDialog title="Sửa phiếu" open={dialog === 'edit'} onOpenChange={(o) => !o && setDialog(null)}>
+          {dialog === 'edit' && <RequestForm options={formData} editing={request} onDone={() => setDialog(null)} />}
+        </FormDialog>
+      )}
+      <AdjustDialog
+        target={
+          adjusting === null
+            ? null
+            : { ...version, index: adjusting, title: lines[adjusting].title, amount: lines[adjusting].amount }
+        }
+        onClose={() => setAdjusting(null)}
+      />
+      {confirmDialog}
+    </div>
+  )
+}

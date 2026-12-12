@@ -1,12 +1,16 @@
 'use client'
 
+import { CardLabels } from '@/components/table-cards'
+import { toolbarSelect } from '@/components/list/toolbar-style'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useMemo, useState } from 'react'
+import { useTableFilter } from '@/components/list/table-filter'
 import { FormDialog } from '@/components/form-dialog'
 import { RowActions, RowDeleteButton, RowEditButton } from '@/components/row-actions'
 import { OptionSelect } from '@/components/option-select'
+import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import type { UserRow } from '../server/users/queries'
 import { PermissionGrid } from './permission-grid'
@@ -56,44 +60,54 @@ export function UserTable({
     )
   }, [users, q, role, status])
 
+  const { filtered, controls } = useTableFilter(rows, [
+    { id: 'name', label: 'Họ tên', value: (u) => u.fullName },
+    { id: 'email', label: 'Email', value: (u) => u.email },
+    { id: 'role', label: 'Vai trò', value: (u) => u.roleName },
+    { id: 'facility', label: 'Cơ sở', value: (u) => (u.isAdmin ? 'Tất cả' : u.facilityNames.join(', ')) },
+    { id: 'status', label: 'Trạng thái', value: (u) => (u.isActive ? 'Đang hoạt động' : 'Đã khoá') },
+  ])
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap gap-2">
         <Input
           aria-label="Tìm theo tên hoặc email"
           placeholder="Tìm tên hoặc email"
-          className="w-64"
+          className="w-64 max-md:w-full"
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
-        <OptionSelect
-          ariaLabel="Lọc theo vai trò"
-          className="w-44"
-          value={role}
-          onValueChange={setRole}
-          options={[
-            { value: '', label: 'Mọi vai trò' },
-            { value: '__none', label: 'Không vai trò' },
-            ...roleNames.map((n) => ({ value: n, label: n })),
-          ]}
-        />
-        <OptionSelect
-          ariaLabel="Lọc theo trạng thái"
-          className="w-44"
-          value={status}
-          onValueChange={setStatus}
-          options={[
-            { value: '', label: 'Mọi trạng thái' },
-            { value: 'active', label: 'Đang hoạt động' },
-            { value: 'locked', label: 'Đã khoá' },
-          ]}
-        />
+        <div data-filters className="contents">
+          <OptionSelect
+            ariaLabel="Lọc theo vai trò"
+            className={toolbarSelect}
+            value={role}
+            onValueChange={setRole}
+            options={[
+              { value: '', label: 'Mọi vai trò' },
+              { value: '__none', label: 'Không vai trò' },
+              ...roleNames.map((n) => ({ value: n, label: n })),
+            ]}
+          />
+          <OptionSelect
+            ariaLabel="Lọc theo trạng thái"
+            className={toolbarSelect}
+            value={status}
+            onValueChange={setStatus}
+            options={[
+              { value: '', label: 'Mọi trạng thái' },
+              { value: 'active', label: 'Đang hoạt động' },
+              { value: 'locked', label: 'Đã khoá' },
+            ]}
+          />
+          {controls}
+        </div>
       </div>
       <div className="overflow-x-auto rounded-2xl border border-border/80 bg-card">
-        <table className="w-full text-[13px]">
+        <table data-cards className="w-full text-[13px]">
           <thead className="border-b border-border/70 text-left">
             <tr>
-              {['Họ tên', 'Email', 'Vai trò', 'Cơ sở', 'Số quyền', 'Trạng thái', ''].map((h) => (
+              {['Người dùng', 'Vai trò', 'Cơ sở', 'Quyền', 'Telegram', 'Trạng thái', ''].map((h) => (
                 <th key={h} className="px-3.5 py-2.5 text-[13px] font-medium text-muted-foreground">
                   {h}
                 </th>
@@ -101,22 +115,39 @@ export function UserTable({
             </tr>
           </thead>
           <tbody>
-            {rows.map((u) => (
-              <tr key={u.id} className="border-t">
-                <td className="p-2">
-                  <button type="button" className="underline" onClick={() => setViewing(u)}>
-                    {u.fullName}
+            {filtered.map((u) => (
+              <tr key={u.id} className="border-t transition-colors hover:bg-muted/30">
+                <td className="px-3.5 py-2.5">
+                  <button type="button" className="block text-left" onClick={() => setViewing(u)}>
+                    <span className="block font-medium hover:underline">{u.fullName}</span>
+                    <span className="block text-xs text-muted-foreground">{u.email}</span>
                   </button>
                 </td>
-                <td className="p-2">{u.email}</td>
-                <td className="p-2">
-                  {u.roleName ?? 'Không vai trò'}
-                  {u.roleModified && <span className="ml-1 text-xs text-muted-foreground">(đã chỉnh)</span>}
+                <td className="px-3.5 py-2.5">
+                  {u.roleName ? (
+                    <Badge variant="secondary">{u.roleName}</Badge>
+                  ) : (
+                    <span className="text-muted-foreground">Không vai trò</span>
+                  )}
+                  {u.roleModified && <span className="ml-1.5 text-xs text-muted-foreground">đã chỉnh</span>}
                 </td>
-                <td className="p-2">{u.isAdmin ? 'Tất cả' : u.facilityNames.join(', ') || '—'}</td>
-                <td className="p-2 tabular-nums">{u.isAdmin ? 'Tất cả' : u.permissions.length}</td>
-                <td className="p-2">{u.isActive ? 'Đang hoạt động' : 'Đã khoá'}</td>
-                <td className="w-24 p-2">
+                <td className="max-w-[16rem] truncate px-3.5 py-2.5" title={u.facilityNames.join(', ')}>
+                  {u.isAdmin ? 'Tất cả' : u.facilityNames.join(', ') || '—'}
+                </td>
+                <td className="px-3.5 py-2.5 tabular-nums">{u.isAdmin ? 'Tất cả' : u.permissions.length}</td>
+                <td className="px-3.5 py-2.5 text-xs text-muted-foreground">
+                  {u.telegramUserId ? (u.telegramUsername ? `@${u.telegramUsername}` : `ID: ${u.telegramUserId}`) : '—'}
+                </td>
+                <td className="px-3.5 py-2.5">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span
+                      aria-hidden
+                      className={`size-1.5 rounded-full ${u.isActive ? 'bg-emerald-500' : 'bg-muted-foreground/50'}`}
+                    />
+                    {u.isActive ? 'Đang hoạt động' : 'Đã khoá'}
+                  </span>
+                </td>
+                <td className="w-24 px-3.5 py-2.5">
                   {canManage && (
                     <RowActions>
                       <RowEditButton label={`Sửa ${u.fullName}`} onClick={() => setEditing(u)} />
@@ -130,6 +161,7 @@ export function UserTable({
             ))}
           </tbody>
         </table>
+        <CardLabels />
       </div>
       {editing && (
         <FormDialog

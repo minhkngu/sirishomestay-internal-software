@@ -6,7 +6,7 @@ import { can, canViewTenantIdentity } from '@/domain/access'
 import { getAccessContext } from '@/modules/platform'
 import { getFacility, listAmenities } from '@/modules/facilities'
 import { listRoomsWithStatus } from '@/modules/leasing'
-import { FacilityBankAccount, RoomPanels, FacilityLifecycle, RoomMap } from '@/modules/facilities/ui'
+import { RoomPanels, RoomMap } from '@/modules/facilities/ui'
 
 export default async function FacilityPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
@@ -38,9 +38,20 @@ export default async function FacilityPage({ params }: { params: Promise<{ id: s
           )}
         </h1>
         <p className="text-sm text-muted-foreground">{facility.address}</p>
+        {(facility.commonLocations?.length ?? 0) > 0 && (
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            <span className="text-xs text-muted-foreground">Vị trí khu chung:</span>
+            {facility.commonLocations.map((loc) => (
+              <span
+                key={loc}
+                className="rounded-full border border-border/80 bg-muted/50 px-2.5 py-0.5 text-xs font-medium text-foreground"
+              >
+                {loc}
+              </span>
+            ))}
+          </div>
+        )}
       </div>
-      {can(ctx, 'settings') && <FacilityLifecycle id={facility.id} name={facility.name} isActive={facility.isActive} />}
-      {can(ctx, 'settings') && <FacilityBankAccount id={facility.id} account={facility.bankAccount} />}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
         {stats.map(([label, n]) => (
           <div key={label} className="rounded-lg border bg-card p-3">

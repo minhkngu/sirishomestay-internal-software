@@ -12,6 +12,9 @@ export { getRoomDetail, listRoomsWithStatus } from './server/contracts/room-view
 export { getHandover, listHandovers } from './server/handovers/service'
 export {
   getIncident,
+  getIncidentPeek,
+  listIncidentPayments,
+  type IncidentPayment,
   incidentsForAsset,
   listAssignees,
   listIncidents,
@@ -19,6 +22,16 @@ export {
   incidentBoardExtras,
   canDeleteIncident,
 } from './server/incidents/service'
+export {
+  addIncidentComment,
+  deleteIncidentComment,
+  listIncidentComments,
+  listIncidentMentionable,
+  listIncidentRefOptions,
+  updateIncidentComment,
+  COMMENT_MAX_LENGTH,
+  type IncidentComment,
+} from './server/incidents/comments'
 export { nextInvoiceCode, previewNewInvoice, tenantBalance } from './server/invoices/service'
 export { leaseWalletBalance, previewPaymentRemoval, removePayment, updatePayment } from './server/invoices/payments'
 export { getInvoiceDetail, listInvoices } from './server/invoices/queries'

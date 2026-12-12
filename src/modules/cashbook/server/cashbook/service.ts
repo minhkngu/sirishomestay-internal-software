@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, notInArray, sql, type SQL } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, notInArray, or, sql, type SQL } from 'drizzle-orm'
 import { depositEntries, expenses, invoiceLines, invoices, leases, payments, rooms, tenants } from '@/db'
 import type { DB } from '@/db/client'
 import { assertCan, assertCanDelete, can, type AccessContext } from '@/domain/access'
@@ -330,6 +330,49 @@ export async function deleteExpense(db: DB, ctx: AccessContext, id: string): Pro
     })
   })
 }
+/**
+ * Gỡ các khoản chi phiếu thanh toán đã ghi vào Thu chi (nhận ra bằng mã phiếu ở đầu ghi chú, cơ sở và số tiền).
+ * Khoản đã bị xoá hay sửa tay thì bỏ qua. Trả về số khoản đã gỡ.
+ */
+export async function removeRequestExpenses(
+  tx: DB,
+  ctx: AccessContext,
+  input: {
+    requestId?: string
+    code: string
+    lines: { facilityId: string | null; amount: number }[]
+    skipPermission?: boolean
+  },
+): Promise<number> {
+  const cond = input.requestId
+    ? or(
+        eq(expenses.paymentRequestId, input.requestId),
+        and(isNull(expenses.paymentRequestId), sql`${expenses.note} like ${input.code + ' · %'}`),
+      )
+    : sql`${expenses.note} like ${input.code + ' · %'}`
+  const rows = await tx.select().from(expenses).where(cond)
+  const taken = new Set<string>()
+  for (const line of input.lines) {
+    const row = rows.find((r) => !taken.has(r.id) && r.amount === line.amount && r.facilityId === line.facilityId)
+    if (!row) continue
+    taken.add(row.id)
+    if (!input.skipPermission) {
+      assertCan(ctx, 'cashbook', row.facilityId)
+      assertCanDelete(ctx, 'cashbook', row.facilityId)
+    }
+    await tx.delete(expenses).where(eq(expenses.id, row.id))
+    await recordAudit(tx, ctx, {
+      action: 'delete',
+      entity: 'expense',
+      entityId: row.id,
+      facilityId: row.facilityId,
+      summary: `Xoá khoản chi do xoá phiếu thanh toán ${input.code}`,
+      before: row,
+    })
+  }
+  return taken.size
+}
+
 async function assertRoomInFacility(db: Pick<DB, 'select'>, roomId: string | null, facilityId: string) {
   if (!roomId) return
   const [room] = await db.select({ facilityId: rooms.facilityId }).from(rooms).where(eq(rooms.id, roomId))
@@ -407,4 +450,9 @@ export async function listExpenseDetails(db: DB, ctx: AccessContext, month?: str
     payee: r.payee,
     note: r.note,
   }))
+}
+
+/** Đổi phương thức chi của các khoản chi gắn với một phiếu thanh toán (chạy trong transaction của payments). */
+export async function updateRequestExpensesMethod(tx: DB, requestId: string, method: 'cash' | 'transfer') {
+  await tx.update(expenses).set({ method, updatedAt: new Date() }).where(eq(expenses.paymentRequestId, requestId))
 }

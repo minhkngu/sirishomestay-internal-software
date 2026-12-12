@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { ASSET_CONDITION } from '@/domain/asset-labels'
+import { useTableFilter } from '@/components/list/table-filter'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -52,6 +53,36 @@ export function EditAssets({
       !draft.add.some((x) => x.id === a.id) &&
       `${a.code} ${a.name} ${a.model}`.toLowerCase().includes(filter.trim().toLowerCase()),
   )
+  const assetRows = [
+    ...inRoom.map((asset) => ({
+      key: `current:${asset.id}`,
+      code: asset.code,
+      name: asset.name,
+      status: asset.condition,
+    })),
+    ...draft.add.map((asset) => ({
+      key: `add:${asset.id}`,
+      code: asset.code,
+      name: asset.name,
+      status: 'Thêm vào phòng',
+    })),
+    ...draft.create.map((asset) => ({
+      key: `new:${asset.key}`,
+      code: asset.code,
+      name: asset.name,
+      status: 'Tạo mới',
+    })),
+  ]
+  const {
+    filtered: visibleAssets,
+    controls: assetControls,
+    active: assetFilterActive,
+  } = useTableFilter(assetRows, [
+    { id: 'code', label: 'Mã', value: (row) => row.code },
+    { id: 'name', label: 'Tên', value: (row) => row.name },
+    { id: 'status', label: 'Tình trạng', value: (row) => row.status },
+  ])
+  const visibleAssetKeys = new Set(visibleAssets.map((row) => row.key))
   const setRemoval = (id: string, action: 'dispose' | 'warehouse' | '') => {
     const rest = { ...draft.remove }
     if (action) rest[id] = action
@@ -75,6 +106,10 @@ export function EditAssets({
           Thêm tài sản
         </Button>
       </div>
+      {assetControls}
+      {assetFilterActive && (
+        <p className="text-xs text-muted-foreground">Các thay đổi của tài sản đang ẩn vẫn được lưu.</p>
+      )}
       <div className="overflow-x-auto">
         <table className="w-full min-w-max text-xs">
           <thead className="text-left text-muted-foreground">
@@ -86,78 +121,89 @@ export function EditAssets({
             </tr>
           </thead>
           <tbody className="divide-y divide-border/50">
-            {inRoom.map((a) => {
-              const removal = draft.remove[a.id]
-              return (
-                <tr key={a.id} className={removal ? 'text-muted-foreground line-through' : ''}>
+            {inRoom
+              .filter((a) => visibleAssetKeys.has(`current:${a.id}`))
+              .map((a) => {
+                const removal = draft.remove[a.id]
+                return (
+                  <tr key={a.id} className={removal ? 'text-muted-foreground line-through' : ''}>
+                    <td className="py-1.5 pr-3">{a.code}</td>
+                    <td className="py-1.5 pr-3 font-medium">
+                      {a.name}
+                      {a.model ? ` · ${a.model}` : ''}
+                    </td>
+                    <td className="py-1.5 pr-3">{a.condition}</td>
+                    <td className="py-1.5 no-underline">
+                      {removal ? (
+                        <span className="inline-flex items-center gap-2 no-underline">
+                          <span className="text-xs">{removal === 'dispose' ? 'Sẽ thanh lý' : 'Sẽ chuyển về kho'}</span>
+                          <Button type="button" size="sm" variant="ghost" onClick={() => setRemoval(a.id, '')}>
+                            Bỏ
+                          </Button>
+                        </span>
+                      ) : (
+                        <span className="inline-flex gap-1">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setRemoval(a.id, 'warehouse')}
+                          >
+                            Chuyển về kho
+                          </Button>
+                          <Button type="button" size="sm" variant="ghost" onClick={() => setRemoval(a.id, 'dispose')}>
+                            Thanh lý
+                          </Button>
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                )
+              })}
+            {draft.add
+              .filter((a) => visibleAssetKeys.has(`add:${a.id}`))
+              .map((a) => (
+                <tr key={a.id} className="bg-muted/40">
                   <td className="py-1.5 pr-3">{a.code}</td>
                   <td className="py-1.5 pr-3 font-medium">
                     {a.name}
                     {a.model ? ` · ${a.model}` : ''}
                   </td>
-                  <td className="py-1.5 pr-3">{a.condition}</td>
-                  <td className="py-1.5 no-underline">
-                    {removal ? (
-                      <span className="inline-flex items-center gap-2 no-underline">
-                        <span className="text-xs">{removal === 'dispose' ? 'Sẽ thanh lý' : 'Sẽ chuyển về kho'}</span>
-                        <Button type="button" size="sm" variant="ghost" onClick={() => setRemoval(a.id, '')}>
-                          Bỏ
-                        </Button>
-                      </span>
-                    ) : (
-                      <span className="inline-flex gap-1">
-                        <Button type="button" size="sm" variant="outline" onClick={() => setRemoval(a.id, 'warehouse')}>
-                          Chuyển về kho
-                        </Button>
-                        <Button type="button" size="sm" variant="ghost" onClick={() => setRemoval(a.id, 'dispose')}>
-                          Thanh lý
-                        </Button>
-                      </span>
-                    )}
+                  <td className="py-1.5 pr-3">Thêm vào phòng</td>
+                  <td className="py-1.5">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => set({ add: draft.add.filter((x) => x.id !== a.id) })}
+                    >
+                      Bỏ
+                    </Button>
                   </td>
                 </tr>
-              )
-            })}
-            {draft.add.map((a) => (
-              <tr key={a.id} className="bg-muted/40">
-                <td className="py-1.5 pr-3">{a.code}</td>
-                <td className="py-1.5 pr-3 font-medium">
-                  {a.name}
-                  {a.model ? ` · ${a.model}` : ''}
-                </td>
-                <td className="py-1.5 pr-3">Thêm vào phòng</td>
-                <td className="py-1.5">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => set({ add: draft.add.filter((x) => x.id !== a.id) })}
-                  >
-                    Bỏ
-                  </Button>
-                </td>
-              </tr>
-            ))}
-            {draft.create.map((a) => (
-              <tr key={a.key} className="bg-muted/40">
-                <td className="py-1.5 pr-3">{a.code}</td>
-                <td className="py-1.5 pr-3 font-medium">
-                  {a.name}
-                  {a.model ? ` · ${a.model}` : ''}
-                </td>
-                <td className="py-1.5 pr-3">Tạo mới</td>
-                <td className="py-1.5">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => set({ create: draft.create.filter((x) => x.key !== a.key) })}
-                  >
-                    Bỏ
-                  </Button>
-                </td>
-              </tr>
-            ))}
+              ))}
+            {draft.create
+              .filter((a) => visibleAssetKeys.has(`new:${a.key}`))
+              .map((a) => (
+                <tr key={a.key} className="bg-muted/40">
+                  <td className="py-1.5 pr-3">{a.code}</td>
+                  <td className="py-1.5 pr-3 font-medium">
+                    {a.name}
+                    {a.model ? ` · ${a.model}` : ''}
+                  </td>
+                  <td className="py-1.5 pr-3">Tạo mới</td>
+                  <td className="py-1.5">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => set({ create: draft.create.filter((x) => x.key !== a.key) })}
+                    >
+                      Bỏ
+                    </Button>
+                  </td>
+                </tr>
+              ))}
             {inRoom.length + draft.add.length + draft.create.length === 0 && (
               <tr>
                 <td colSpan={4} className="py-2 text-muted-foreground">

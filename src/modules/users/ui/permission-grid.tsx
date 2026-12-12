@@ -1,5 +1,6 @@
 'use client'
 
+import { useTableFilter } from '@/components/list/table-filter'
 import {
   DELETE_PERMISSION_OF,
   PERMISSION_GROUPS,
@@ -21,6 +22,14 @@ export function PermissionGrid({
   readOnly?: boolean
   disabled?: boolean
 }) {
+  const permissionRows = PERMISSION_GROUPS.flatMap((group) =>
+    group.items.map((permission) => ({ group: group.label, permission })),
+  )
+  const { filtered, controls, active } = useTableFilter(permissionRows, [
+    { id: 'page', label: 'Trang', value: (row) => PERMISSION_LABELS[row.permission] },
+    { id: 'group', label: 'Nhóm', value: (row) => row.group },
+  ])
+  const visible = new Set(filtered.map((row) => row.permission))
   const has = (p: Permission) => (disabled && !readOnly) || value.includes(p)
   const locked = disabled || readOnly
   const setUse = (use: Permission, on: boolean) => {
@@ -36,71 +45,77 @@ export function PermissionGrid({
     onChange(on ? [...value.filter((p) => p !== del), del] : value.filter((p) => p !== del))
 
   return (
-    <div className="overflow-hidden rounded-xl border border-border/80">
-      <table className="w-full text-[13px]">
-        <thead className="bg-muted/40 text-left text-muted-foreground">
-          <tr>
-            <th className="px-3 py-2 font-medium">Trang</th>
-            <th className="w-20 px-3 py-2 text-center font-medium">Xem</th>
-            <th className="w-20 px-3 py-2 text-center font-medium">Sửa</th>
-            <th className="w-20 px-3 py-2 text-center font-medium">Xoá</th>
-          </tr>
-        </thead>
-        {PERMISSION_GROUPS.map((g) => (
-          <tbody key={g.section} className="border-t border-border/60">
+    <div className="space-y-2">
+      {controls}
+      {active && <p className="text-xs text-muted-foreground">Các quyền đang ẩn vẫn được giữ khi lưu.</p>}
+      <div className="overflow-hidden rounded-xl border border-border/80">
+        <table className="w-full text-[13px]">
+          <thead className="bg-muted/40 text-left text-muted-foreground">
             <tr>
-              <td colSpan={4} className="bg-muted/20 px-3 py-1.5 text-xs font-medium text-muted-foreground">
-                {g.label}
-              </td>
+              <th className="px-3 py-2 font-medium">Trang</th>
+              <th className="w-20 px-3 py-2 text-center font-medium">Xem</th>
+              <th className="w-20 px-3 py-2 text-center font-medium">Sửa</th>
+              <th className="w-20 px-3 py-2 text-center font-medium">Xoá</th>
             </tr>
-            {g.items.map((use) => {
-              const del = DELETE_PERMISSION_OF[use as keyof typeof DELETE_PERMISSION_OF]
-              const view = VIEW_PERMISSION_OF[use as keyof typeof VIEW_PERMISSION_OF]
-              return (
-                <tr key={use} className="border-t border-border/40">
-                  <td className="px-3 py-2">{PERMISSION_LABELS[use]}</td>
-                  <td className="px-3 py-2 text-center">
-                    {view ? (
-                      <input
-                        type="checkbox"
-                        aria-label={`${PERMISSION_LABELS[use]}: Xem`}
-                        checked={has(view) || has(use)}
-                        disabled={locked || value.includes(use)}
-                        onChange={(e) => setView(view, e.target.checked)}
-                      />
-                    ) : (
-                      <span className="text-muted-foreground">—</span>
-                    )}
-                  </td>
-                  <td className="px-3 py-2 text-center">
-                    <input
-                      type="checkbox"
-                      aria-label={`${PERMISSION_LABELS[use]}: Sửa`}
-                      checked={has(use)}
-                      disabled={locked}
-                      onChange={(e) => setUse(use, e.target.checked)}
-                    />
-                  </td>
-                  <td className="px-3 py-2 text-center">
-                    {del ? (
-                      <input
-                        type="checkbox"
-                        aria-label={`${PERMISSION_LABELS[use]}: Xoá`}
+          </thead>
+          {PERMISSION_GROUPS.filter((g) => g.items.some((item) => visible.has(item))).map((g) => (
+            <tbody key={g.section} className="border-t border-border/60">
+              <tr>
+                <td colSpan={4} className="bg-muted/20 px-3 py-1.5 text-xs font-medium text-muted-foreground">
+                  {g.label}
+                </td>
+              </tr>
+              {g.items
+                .filter((item) => visible.has(item))
+                .map((use) => {
+                  const del = DELETE_PERMISSION_OF[use as keyof typeof DELETE_PERMISSION_OF]
+                  const view = VIEW_PERMISSION_OF[use as keyof typeof VIEW_PERMISSION_OF]
+                  return (
+                    <tr key={use} className="border-t border-border/40">
+                      <td className="px-3 py-2">{PERMISSION_LABELS[use]}</td>
+                      <td className="px-3 py-2 text-center">
+                        {view ? (
+                          <input
+                            type="checkbox"
+                            aria-label={`${PERMISSION_LABELS[use]}: Xem`}
+                            checked={has(view) || has(use)}
+                            disabled={locked || value.includes(use)}
+                            onChange={(e) => setView(view, e.target.checked)}
+                          />
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
+                      </td>
+                      <td className="px-3 py-2 text-center">
+                        <input
+                          type="checkbox"
+                          aria-label={`${PERMISSION_LABELS[use]}: Sửa`}
+                          checked={has(use)}
+                          disabled={locked}
+                          onChange={(e) => setUse(use, e.target.checked)}
+                        />
+                      </td>
+                      <td className="px-3 py-2 text-center">
+                        {del ? (
+                          <input
+                            type="checkbox"
+                            aria-label={`${PERMISSION_LABELS[use]}: Xoá`}
 
-                        checked={has(del)}
-                        disabled={locked || !value.includes(use)}
-                        onChange={(e) => setDelete(del, e.target.checked)}
-                      />
-                    ) : (
-                      <span className="text-muted-foreground">—</span>
-                    )}
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-        ))}
-      </table>
+                            checked={has(del)}
+                            disabled={locked || !value.includes(use)}
+                            onChange={(e) => setDelete(del, e.target.checked)}
+                          />
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  )
+                })}
+            </tbody>
+          ))}
+        </table>
+      </div>
     </div>
   )
 }

@@ -1,5 +1,44 @@
 import { expect, type Page } from '@playwright/test'
 
+/** Tài khoản mẫu do `npm run db:seed` tạo. */
+const ACCOUNTS = {
+  admin: 'admin@siris.demo',
+  lan: 'lan@siris.demo',
+  minh: 'minh@siris.demo',
+  hung: 'hung@siris.demo',
+  vy: 'vy@siris.demo',
+  /** Thuộc bộ dữ liệu cô lập của contract-quick-actions.spec.ts, db:seed không tạo. */
+  staff: 'nhanvien@siris.demo',
+} as const
+
+/** Đăng nhập bằng form email, mật khẩu; mật khẩu thử đọc từ DEMO_PASSWORD, không ghi trong mã. */
+export async function signIn(page: Page, account: keyof typeof ACCOUNTS = 'admin') {
+  const password = process.env.DEMO_PASSWORD
+  if (!password) throw new Error('Cần DEMO_PASSWORD (mật khẩu đã dùng khi chạy npm run db:seed)')
+  await page.goto('/login')
+  await page.getByLabel('Email').fill(ACCOUNTS[account])
+  await page.getByLabel('Mật khẩu').fill(password)
+  await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click()
+  await page.waitForURL((url) => url.pathname === '/')
+}
+
+/** Ô giờ của app là hai menu chọn giờ và phút (TimeField). */
+export async function pickTime(page: Page, label: string, time: string) {
+  const [hour, minute] = time.split(':')
+  for (const [part, value] of [
+    ['giờ', hour],
+    ['phút', minute],
+  ]) {
+    const trigger = page.getByLabel(`${label} (${part})`)
+    // Mục đang chọn nằm đè lên nút mở nên bấm lại không ổn định: bỏ qua nếu đã đúng giá trị
+    if ((await trigger.innerText()).trim() === value) continue
+    await trigger.click()
+    await page.getByRole('option', { name: value, exact: true }).click()
+    // Danh sách giờ và phút có mục trùng tên: đợi đóng hẳn rồi mới mở ô kế tiếp
+    await expect(page.getByRole('listbox')).toHaveCount(0)
+  }
+}
+
 /**
  * Chỉ số đồng hồ luôn lớn hơn chỉ số mọi lần chạy trước (môi trường thử dùng chung, chỉ số chỉ được tăng).
  * Tính theo giây nên vẫn nằm trong giới hạn số nguyên 32 bit.
@@ -15,7 +54,11 @@ export async function fillMeterReadings(page: Page) {
     if ((await trigger.innerText()).includes('Chọn đồng hồ')) {
       await trigger.click()
       const option = page.getByRole('option').filter({ hasNotText: 'Chọn đồng hồ' }).first()
-      if (await option.count()) await option.click()
+      // Danh sách chọn hiện sau một nhịp: chờ rồi mới bấm, phòng không còn đồng hồ rảnh thì đóng lại
+      await option.waitFor({ timeout: 5000 }).then(
+        () => option.click(),
+        () => page.keyboard.press('Escape'),
+      )
     }
   }
   const inputs = page.getByLabel(/^Chỉ số ban đầu /)
@@ -23,10 +66,27 @@ export async function fillMeterReadings(page: Page) {
     if (!(await inputs.nth(i).inputValue())) await inputs.nth(i).fill(String(meterValue()))
 }
 
+/** Mở "Thêm phí dịch vụ" trong form hợp đồng, tạo loại phí mới (lưu vào Cài đặt và thêm luôn vào hợp đồng). */
+export async function createContractFee(
+  page: Page,
+  fee: { name: string; price: string; quantityFrom: 'Theo đồng hồ' | 'Nhập lượng mỗi kỳ' },
+) {
+  await page.getByRole('button', { name: 'Thêm phí dịch vụ' }).click()
+  const picker = page.getByRole('dialog', { name: 'Chọn phí dịch vụ' })
+  await picker.getByRole('button', { name: 'Tạo phí mới' }).click()
+  await picker.getByLabel('Tên loại phí').fill(fee.name)
+  await picker.getByLabel('Đơn giá mặc định').fill(fee.price)
+  await picker.getByLabel('Số lượng lấy từ').click()
+  await page.getByRole('option', { name: fee.quantityFrom === 'Theo đồng hồ' ? 'Theo đồng hồ' : /mỗi kỳ/ }).click()
+  await picker.getByRole('button', { name: /thêm vào hợp đồng/i }).click()
+  await expect(picker.getByLabel('Tên loại phí')).toHaveCount(0)
+  await picker.getByRole('button', { name: 'Xong' }).click()
+  await expect(picker).toHaveCount(0)
+}
+
 /** Đăng nhập Admin rồi tạo một phòng tạm mã duy nhất ở Thảo Điền; trả về mã phòng. */
 export async function createTempRoom(page: Page): Promise<string> {
-  await page.goto('/login')
-  await page.getByRole('button', { name: /^Admin/ }).click()
+  await signIn(page)
   await expect(page.getByRole('heading', { name: 'Nhắc việc' })).toBeVisible()
   await page.goto('/facilities')
   await page
@@ -113,4 +173,16 @@ export async function createTempLease(page: Page): Promise<{ url: string; roomCo
   await page.getByRole('button', { name: 'Tạo hợp đồng thuê' }).click()
   await expect(page).toHaveURL(/\/contracts\/[a-f0-9-]+$/, { timeout: 60_000 })
   return { url: page.url(), roomCode }
+}
+
+/** Ô chọn tháng của app (MonthField). */
+export async function selectMonth(page: Page, year: number, month: number) {
+  await page.getByLabel('Tháng', { exact: true }).click()
+  const yearLabel = page.getByLabel('Năm trước').locator('..').locator('span')
+  let shownYear = Number(await yearLabel.innerText())
+  while (shownYear !== year) {
+    await page.getByLabel(shownYear < year ? 'Năm sau' : 'Năm trước').click()
+    shownYear += shownYear < year ? 1 : -1
+  }
+  await page.getByRole('button', { name: `Thg ${month}`, exact: true }).click()
 }

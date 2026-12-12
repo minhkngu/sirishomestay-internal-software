@@ -3,6 +3,7 @@
 import '@/modules/registrations'
 
 import { revalidatePath } from 'next/cache'
+import { z } from 'zod'
 import { db } from '@/db/client'
 import { assertCan } from '@/domain/access'
 import { getAccessContext } from '@/modules/platform'
@@ -27,7 +28,7 @@ export async function parseWorkbookAction(formData: FormData) {
     if (!file.name.toLowerCase().endsWith('.xlsx')) throw new ValidationError('Chỉ nhận file .xlsx')
     let parsed
     try {
-      parsed = await parseWorkbook(await file.arrayBuffer())
+      parsed = await parseWorkbook(await file.arrayBuffer(), { maxRows: MAX_ROWS })
     } catch {
       throw new ValidationError('Không đọc được file Excel')
     }
@@ -37,11 +38,19 @@ export async function parseWorkbookAction(formData: FormData) {
   })
 }
 
-type Payload = { target: ImportTarget; rows: Record<string, unknown>[]; mapping: Record<string, string | null> }
+const importPayloadSchema = z.object({
+  target: z.enum(Object.keys(IMPORT_TARGETS) as [ImportTarget, ...ImportTarget[]]),
+  rows: z.array(z.record(z.string(), z.unknown())).max(MAX_ROWS, `Tối đa ${MAX_ROWS} dòng`),
+  mapping: z.record(z.string(), z.string().nullable()),
+})
 
-async function validateServerSide(ctx: Awaited<ReturnType<typeof getAccessContext>>, p: Payload) {
+type Payload = z.infer<typeof importPayloadSchema>
+
+async function validateServerSide(ctx: Awaited<ReturnType<typeof getAccessContext>>, raw: unknown) {
   assertCan(ctx, 'import')
-  if (p.rows.length > MAX_ROWS) throw new ValidationError(`Tối đa ${MAX_ROWS} dòng`)
+  const parsed = importPayloadSchema.safeParse(raw)
+  if (!parsed.success) throw new ValidationError(parsed.error.issues[0].message)
+  const p = parsed.data
   const { valid, errors } = validateRows(p.target, p.rows, p.mapping)
   const missing = await findMissingFacilities(db, ctx, valid)
   const missingRows = new Set(missing.map((m) => m.row))
@@ -51,6 +60,7 @@ async function validateServerSide(ctx: Awaited<ReturnType<typeof getAccessContex
     : await findImportConflicts(db, ctx, present)
   const badRows = new Set(conflicts.map((m) => m.row))
   return {
+    target: p.target,
     valid: present.filter((v) => !badRows.has(v.row)),
     errors: [...errors, ...missing, ...conflicts].sort((a, b) => a.row - b.row),
   }
@@ -67,8 +77,8 @@ export async function previewImportAction(p: Payload) {
 export async function runImportAction(p: Payload) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
-    const { valid } = await validateServerSide(ctx, p)
-    const r = await runImport(db, ctx, p.target, valid)
+    const { target, valid } = await validateServerSide(ctx, p)
+    const r = await runImport(db, ctx, target, valid)
     revalidatePath('/', 'layout')
     return r
   })

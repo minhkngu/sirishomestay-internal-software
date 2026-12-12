@@ -1,13 +1,11 @@
-/** Mỗi toà một màu nhạt cố định (theo id) để nhận ra vị trí trong chớp mắt trên danh sách. */
+/** Mỗi toà một tông màu dịu cố định (theo id) để nhận ra vị trí nhanh mà không rối mắt. */
 const PALETTE = [
-  'border-sky-200 bg-sky-50 text-sky-900',
-  'border-violet-200 bg-violet-50 text-violet-900',
-  'border-teal-200 bg-teal-50 text-teal-900',
-  'border-orange-200 bg-orange-50 text-orange-900',
-  'border-pink-200 bg-pink-50 text-pink-900',
-  'border-indigo-200 bg-indigo-50 text-indigo-900',
-  'border-lime-200 bg-lime-50 text-lime-900',
-  'border-amber-200 bg-amber-50 text-amber-900',
+  'border-emerald-200/80 bg-emerald-50/80 text-emerald-800',
+  'border-sky-200/80 bg-sky-50/80 text-sky-800',
+  'border-amber-200/80 bg-amber-50/80 text-amber-800',
+  'border-teal-200/80 bg-teal-50/80 text-teal-800',
+  'border-slate-200/90 bg-slate-100/80 text-slate-700',
+  'border-stone-200/90 bg-stone-100/80 text-stone-700',
 ] as const
 
 export function facilityColor(facilityId: string): string {
