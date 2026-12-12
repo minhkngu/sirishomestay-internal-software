@@ -161,19 +161,22 @@ export default async function TenantDetail({ id, embedded = false }: { id: strin
             <p className="text-xs text-muted-foreground">Các hợp đồng cọc và hợp đồng thuê phòng của khách hàng này</p>
           </div>
           <div className="flex items-center gap-2">
-            <Link
+            {/* Không tải trước: router Next 16.4 tải trước link này xong thì bấm lại tải cả trang, mất popup */}
+            <PopupLink
               href={`/contracts/new?kind=deposit&tenant=${id}`}
+              prefetch={false}
               className="text-xs font-medium text-primary hover:underline underline-offset-2"
             >
               + Tạo hợp đồng cọc
-            </Link>
+            </PopupLink>
             <span className="text-muted-foreground/40">·</span>
-            <Link
+            <PopupLink
               href={`/contracts/new?tenant=${id}`}
+              prefetch={false}
               className="text-xs font-medium text-primary hover:underline underline-offset-2"
             >
               + Tạo hợp đồng thuê
-            </Link>
+            </PopupLink>
           </div>
         </div>
 

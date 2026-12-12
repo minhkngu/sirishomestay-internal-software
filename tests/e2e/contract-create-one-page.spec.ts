@@ -74,7 +74,7 @@ test('các mục cùng trang, lỗi cạnh trường và đổi phòng xóa tài
   await expect(page.getByLabel('Phòng', { exact: true })).toBeVisible()
   await expect(page.getByLabel('Tiền đã cọc (VND)')).toBeVisible()
   await expect(page.locator('#deposit').locator('..').locator('..').getByLabel('Tiền đã cọc (VND)')).toBeVisible()
-  await expect(page.getByText('Tài sản bàn giao', { exact: false })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Tài sản bàn giao' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Thêm người ở cùng' })).toBeVisible()
   await expect(page.getByLabel('Ghi chú')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Tiếp tục' })).toHaveCount(0)
@@ -279,7 +279,7 @@ test('hai dòng phí đồng hồ có chọn đồng hồ riêng và chỉ số 
 test('bố cục di động hiển thị mục bàn giao', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 })
   await openForm(page)
-  await expect(page.getByText('Tài sản bàn giao', { exact: false })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Tài sản bàn giao' })).toBeVisible()
 })
 
 test('phí chỉ hiện khi mặc định hoặc được thêm và không có lựa chọn nước riêng', async ({ page }) => {
