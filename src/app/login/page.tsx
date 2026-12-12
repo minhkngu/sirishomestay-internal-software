@@ -12,8 +12,6 @@ export default function LoginPage() {
             <Building2 className="size-5" />
           </div>
           <p className="text-[13px] font-medium text-primary">Siris Residences</p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-foreground">Không gian làm việc Siris</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Đăng nhập để quản lý các toà nhà và công việc hằng ngày.</p>
         </div>
 
         <Suspense fallback={<LoginForm />}>
