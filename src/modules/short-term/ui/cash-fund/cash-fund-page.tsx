@@ -1,5 +1,6 @@
 'use client'
 
+import { AddMenu } from '@/components/add-menu'
 import { useMemo, useState, type ComponentType } from 'react'
 import { useRouter } from 'next/navigation'
 import {
@@ -319,7 +320,7 @@ export function CashFundPage({
             ứng và tiền dư khách.
           </p>
         </div>
-        <div data-actions className="flex flex-wrap gap-2">
+        <AddMenu>
           <Button type="button" onClick={() => openCreate('in')}>
             <ArrowDownLeft className="mr-1.5 size-4" />
             Thu tiền mặt
@@ -338,7 +339,7 @@ export function CashFundPage({
               Báo cuối ca
             </Button>
           )}
-        </div>
+        </AddMenu>
       </div>
 
       {/* Dải tổng quan 1 khung */}
@@ -410,8 +411,8 @@ export function CashFundPage({
           </div>
 
           {summary.byFacility.length > 0 && (
-            <details className="group overflow-hidden rounded-2xl border border-border/70 bg-card">
-              <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-2.5 text-[13px] font-medium text-muted-foreground group-open:border-b group-open:border-border/70 [&::-webkit-details-marker]:hidden">
+            <details className="group overflow-hidden rounded-2xl border border-border/70 bg-card max-md:border-0 max-md:bg-transparent max-md:open:border max-md:open:bg-card">
+              <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-2.5 text-[13px] font-medium text-muted-foreground group-open:border-b group-open:border-border/70 max-md:px-1 max-md:py-1 max-md:group-open:px-4 max-md:group-open:py-2.5 [&::-webkit-details-marker]:hidden">
                 <ChevronRight className="size-4 transition-transform group-open:rotate-90" />
                 Tổng hợp theo toà ({periodLabel})
               </summary>

@@ -66,7 +66,7 @@ export function AdvanceList({
         title="Ứng lương"
         action={
           canEdit ? (
-            <Button disabled={employees.length === 0} onClick={() => setAdding(true)}>
+            <Button data-add disabled={employees.length === 0} onClick={() => setAdding(true)}>
               Ghi ứng lương
             </Button>
           ) : undefined
@@ -84,7 +84,11 @@ export function AdvanceList({
             { label: 'Số khoản', value: String(filtered.length), unit: 'khoản' },
           ]}
         />
-        {!single && <div className="flex flex-wrap items-center gap-2">{controls}</div>}
+        {!single && (
+          <div data-filters className="flex flex-wrap items-center gap-2">
+            {controls}
+          </div>
+        )}
         {filtered.length === 0 ? (
           <EmptyState title={active ? 'Không có kết quả phù hợp bộ lọc' : 'Chưa có khoản ứng nào trong tháng'} />
         ) : (

@@ -37,8 +37,8 @@ export function YearMonthAccordion({
   const yearHref = (value: number) => `${basePath}?month=${value}-${value === thisYear ? today.slice(5, 7) : '12'}`
   return (
     <div className="space-y-3">
-      <nav aria-label="Chọn năm" className="flex flex-wrap items-center gap-1.5">
-        <span className="mr-1 text-sm text-muted-foreground">Năm</span>
+      <nav data-tabrow aria-label="Chọn năm" className="flex flex-wrap items-center gap-1.5">
+        <span className="mr-1 text-sm text-muted-foreground max-md:hidden">Năm</span>
         {years.map((value) => (
           <Link
             key={value}

@@ -8,8 +8,9 @@ import { cn } from '@/lib/utils'
 import { tabHrefs, useMenuPrefs } from './menu-prefs'
 import type { NavItem } from './nav'
 
+// Xếp từ trên xuống để icon luôn thẳng hàng, kể cả khi có tên mục dài hai dòng.
 const tab =
-  'flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-2xl px-0.5 text-[11px] leading-tight font-semibold transition-[color,background-color,transform] ease-base active:scale-[0.98]'
+  'flex min-h-14 min-w-0 flex-col items-center justify-start gap-1 rounded-2xl px-0.5 pt-[7px] pb-1.5 text-[11px] leading-tight font-semibold transition-[color,background-color,transform] ease-base active:scale-[0.98]'
 
 /** Thanh điều hướng đáy màn hình cho điện thoại và Telegram Mini App. */
 export function MobileBottomNav({ items, onMore }: { items: NavItem[]; onMore: () => void }) {

@@ -74,7 +74,7 @@ export function OvertimeList({
         title="Tăng ca"
         action={
           canEdit ? (
-            <Button disabled={employees.length === 0} onClick={() => setEditing('new')}>
+            <Button data-add disabled={employees.length === 0} onClick={() => setEditing('new')}>
               Thêm tăng ca
             </Button>
           ) : undefined
@@ -96,7 +96,11 @@ export function OvertimeList({
                 ]),
           ]}
         />
-        {!single && <div className="flex flex-wrap items-center gap-2">{controls}</div>}
+        {!single && (
+          <div data-filters className="flex flex-wrap items-center gap-2">
+            {controls}
+          </div>
+        )}
         {filtered.length === 0 ? (
           <EmptyState title={active ? 'Không có kết quả phù hợp bộ lọc' : 'Không có tăng ca nào trong tháng'} />
         ) : (

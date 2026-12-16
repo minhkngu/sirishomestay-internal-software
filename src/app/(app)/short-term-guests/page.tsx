@@ -28,7 +28,7 @@ export default async function ShortTermGuestsPage() {
       <PageHeader
         title="Khách ngắn hạn"
         action={
-          <Link href="/short-term-guests/new" className={buttonVariants()}>
+          <Link data-add href="/short-term-guests/new" className={buttonVariants()}>
             Thêm khách ngắn hạn
           </Link>
         }

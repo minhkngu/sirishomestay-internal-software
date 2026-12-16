@@ -62,7 +62,7 @@ export function PaymentList({
         title="Đề nghị chi"
         action={
           canCreate ? (
-            <Button nativeButton={false} render={<Link href="/payments/new" />}>
+            <Button data-add nativeButton={false} render={<Link href="/payments/new" />}>
               Lập phiếu
             </Button>
           ) : undefined

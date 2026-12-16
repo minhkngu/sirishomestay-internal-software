@@ -13,7 +13,11 @@ import {
   recordBonus,
   recordSalaryAdvance,
 } from '@/modules/hr-payroll'
-import { saveDisbursement, listDisbursements } from '@/modules/hr-payroll/server/payroll/disbursement'
+import {
+  saveDisbursement,
+  listDisbursements,
+  listRetainedTotals,
+} from '@/modules/hr-payroll/server/payroll/disbursement'
 import { createTestDb } from '../helpers/db'
 
 const ctx: AccessContext = {
@@ -311,5 +315,34 @@ describe('thực chi và thu hồi ứng', () => {
     if ('status' in next) throw new Error('Bảng lương cần tính trực tiếp')
     expect(next.employees[0].payable).toBe(1000000)
     expect(next.employees[0].advanceRecoveries).toHaveLength(0)
+  })
+  it('cộng tiền đang giữ của một người qua các tháng', async () => {
+    expect(await listRetainedTotals(db, ctx)).toEqual([])
+    for (const [month, retainedAmount] of [
+      ['2026-11', 200000],
+      ['2026-12', 300000],
+    ] as const) {
+      await recordBonus(db, ctx, { employeeId, day: `${month}-01`, amount: '1000000', description: 'Thưởng' })
+      await saveDisbursement(db, ctx, {
+        employeeId,
+        month,
+        expectedPayrollAmount: 1000000,
+        expectedUpdatedAt: null,
+        paidAmount: 0,
+        retainedAmount,
+      })
+    }
+    expect(await listRetainedTotals(db, ctx)).toEqual([
+      {
+        employeeId,
+        fullName: 'An',
+        total: 500000,
+        months: [
+          { month: '2026-12', amount: 300000 },
+          { month: '2026-11', amount: 200000 },
+        ],
+      },
+    ])
+    await expect(listRetainedTotals(db, { ...ctx, permissions: new Set(['hr']) })).rejects.toThrow()
   })
 })

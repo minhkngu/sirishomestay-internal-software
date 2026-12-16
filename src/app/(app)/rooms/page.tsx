@@ -18,6 +18,7 @@ export default async function RoomsPage() {
   return (
     <div className="space-y-5">
       <PageHeader
+        addMenu
         title="Phòng"
         action={
           can(ctx, 'settings') ? (

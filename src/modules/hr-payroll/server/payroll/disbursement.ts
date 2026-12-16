@@ -1,4 +1,4 @@
-import { and, asc, eq, gt } from 'drizzle-orm'
+import { and, asc, desc, eq, gt } from 'drizzle-orm'
 import { z } from 'zod'
 import { hrEmployees, hrPayrollDisbursements, hrPayrollDisbursementEvents, hrPayrollVersions } from '@/db'
 import type { DB } from '@/db/client'
@@ -36,6 +36,33 @@ export async function listDisbursements(db: DB, ctx: AccessContext, month: strin
     ...record,
     events: events.map(({ event }) => event).filter((event) => event.disbursementId === record.id),
   }))
+}
+
+/** Tiền đang giữ của từng người, cộng mọi tháng. Khi trả lại thì giảm số giữ ở đúng tháng đã giữ. */
+export async function listRetainedTotals(db: DB, ctx: AccessContext) {
+  assertCanView(ctx, 'hr_payroll')
+  const rows = await db
+    .select({
+      employeeId: hrEmployees.id,
+      fullName: hrEmployees.fullName,
+      month: hrPayrollDisbursements.month,
+      amount: hrPayrollDisbursements.retainedAmount,
+    })
+    .from(hrPayrollDisbursements)
+    .innerJoin(hrEmployees, eq(hrPayrollDisbursements.employeeId, hrEmployees.id))
+    .where(gt(hrPayrollDisbursements.retainedAmount, '0'))
+    .orderBy(asc(hrEmployees.fullName), asc(hrEmployees.id), desc(hrPayrollDisbursements.month))
+  const totals = new Map<
+    string,
+    { employeeId: string; fullName: string; total: number; months: { month: string; amount: number }[] }
+  >()
+  for (const { employeeId, fullName, month, amount } of rows) {
+    const item = totals.get(employeeId) ?? { employeeId, fullName, total: 0, months: [] }
+    item.total += Number(amount)
+    item.months.push({ month, amount: Number(amount) })
+    totals.set(employeeId, item)
+  }
+  return [...totals.values()]
 }
 
 export async function saveDisbursement(db: DB, ctx: AccessContext, input: unknown) {

@@ -29,7 +29,9 @@ export function NewFacilityButton() {
   }
   return (
     <>
-      <Button onClick={() => setOpen(true)}>Thêm cơ sở</Button>
+      <Button data-add onClick={() => setOpen(true)}>
+        Thêm cơ sở
+      </Button>
       <FormDialog
         open={open}
         onOpenChange={(o) => {

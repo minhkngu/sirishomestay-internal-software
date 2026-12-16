@@ -112,7 +112,7 @@ export function TaskList({
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex gap-1.5 max-md:w-full" role="tablist" aria-label="Góc nhìn công việc">
+        <div data-tabrow className="flex gap-1.5" role="tablist" aria-label="Góc nhìn công việc">
           {tabs.map((t) => (
             <button
               key={t.value}
@@ -124,7 +124,7 @@ export function TaskList({
                 setStatus(t.value === 'all' ? 'all' : 'open')
               }}
               className={cn(
-                'min-h-9 rounded-lg border px-3 text-sm max-md:min-h-11 max-md:flex-auto max-md:rounded-xl max-md:px-2 max-md:whitespace-nowrap font-medium focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none',
+                'min-h-9 rounded-lg border px-3 text-sm font-medium focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none',
                 tab === t.value ? 'border-primary bg-primary/10 text-primary' : 'border-border/80 hover:bg-muted/50',
               )}
             >

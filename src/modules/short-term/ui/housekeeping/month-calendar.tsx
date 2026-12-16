@@ -22,6 +22,7 @@ import {
   RepeatIcon as Repeat,
   NoteIcon as StickyNote,
   XCircleIcon as XCircle,
+  CaretRightIcon as ChevronRight,
 } from '@phosphor-icons/react/ssr'
 import { formatDateVN, todayVN } from '@/domain/dates'
 import { cn } from '@/lib/utils'
@@ -45,6 +46,13 @@ const FACILITY_COLORS = [
   'bg-slate-100 text-slate-700 border-slate-200/90',
   'bg-stone-100 text-stone-700 border-stone-200/90',
 ]
+
+/** Màu chữ trạng thái trong danh sách trên điện thoại. */
+const STATUS_TEXT: Record<HousekeepingStatus, string> = {
+  pending: 'text-amber-700',
+  done: 'text-emerald-700',
+  declined: 'text-muted-foreground',
+}
 
 /** Thẻ lượt dọn: nền trắng sạch, phân biệt cơ sở bằng nhãn mã toà dịu mắt; đã dọn có vạch xanh bên trái, từ chối thì mờ xám. */
 function cardStyle(status: HousekeepingStatus, source?: HousekeepingTaskItem['source']): string {
@@ -351,10 +359,13 @@ export function MonthCalendar({
 
   const activeTask = activeId ? (tasks.find((t) => t.id === activeId) ?? null) : null
   const mobileTasks = tasksByDate.get(mobileSelectedDate) ?? []
+  // Điện thoại bỏ các tuần cuối nằm hẳn ngoài tháng cho lịch ngắn lại.
+  const mobileCells = cells.filter((_, i) => cells.slice(i - (i % 7), i - (i % 7) + 7).some((c) => c.inMonth))
+  const selectedWeekday = WEEKDAY_SHORT_LABELS[cells.findIndex((c) => c.date === mobileSelectedDate) % 7]
 
   return (
     <div className="space-y-2.5">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground max-lg:hidden">
         <span className="inline-flex items-center gap-1.5">
           <span className="inline-flex size-4 items-center justify-center rounded border border-violet-200 bg-violet-50">
             <Repeat weight="bold" className="size-2.5 text-violet-700" />
@@ -367,7 +378,7 @@ export function MonthCalendar({
         </span>
       </div>
       {facilities.length > 1 && (
-        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground max-lg:hidden">
           <span>Cơ sở:</span>
           {facilities.map((f) => (
             <span key={f.id} className="inline-flex items-center gap-1.5">
@@ -445,7 +456,7 @@ export function MonthCalendar({
             ))}
           </div>
           <div className="grid grid-cols-7 gap-1">
-            {cells.map((c) => {
+            {mobileCells.map((c) => {
               const count = tasksByDate.get(c.date)?.length ?? 0
               const selected = c.date === mobileSelectedDate
               return (
@@ -454,7 +465,7 @@ export function MonthCalendar({
                   type="button"
                   onClick={() => setMobileSelectedDate(c.date)}
                   className={cn(
-                    'flex flex-col items-center rounded-lg py-1.5 text-xs',
+                    'flex flex-col items-center rounded-lg py-1 text-xs',
                     !c.inMonth && 'opacity-40',
                     selected ? 'bg-primary text-primary-foreground' : 'hover:bg-muted',
                   )}
@@ -470,48 +481,69 @@ export function MonthCalendar({
           </div>
         </div>
 
-        {canDrag && onQuickAdd && (
-          <div className="flex justify-end">
+        <div className="flex min-h-9 items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold tabular-nums">
+            {selectedWeekday}, {formatDateVN(mobileSelectedDate).slice(0, 5)}
+            <span className="ml-1.5 font-normal text-muted-foreground">{mobileTasks.length} lượt</span>
+          </h3>
+          {canDrag && onQuickAdd && (
             <button
               type="button"
               onClick={() => onQuickAdd(mobileSelectedDate)}
-              className="inline-flex items-center gap-1 rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs font-medium hover:bg-muted"
+              className="inline-flex h-9 items-center gap-1 rounded-full bg-primary/10 px-3 text-[13px] font-semibold text-primary"
             >
               <Plus className="size-3.5" /> Thêm ngày này
             </button>
-          </div>
-        )}
+          )}
+        </div>
 
-        <div className="space-y-2">
-          {mobileTasks.length === 0 ? (
-            <div className="rounded-xl border border-border/70 bg-card p-4 text-center text-sm text-muted-foreground">
-              Không có lượt dọn trong ngày này.
-            </div>
-          ) : (
-            mobileTasks.map((t) => (
+        {mobileTasks.length === 0 ? (
+          <div className="rounded-2xl border border-border/70 bg-card p-4 text-center text-sm text-muted-foreground">
+            Không có lượt dọn trong ngày này.
+          </div>
+        ) : (
+          <div className="divide-y divide-border/60 overflow-hidden rounded-2xl border border-border/70 bg-card">
+            {mobileTasks.map((t) => (
               <button
                 key={t.id}
                 type="button"
                 onClick={() => onSelectTask(t)}
-                className={cn('w-full rounded-xl border p-3 text-left text-sm', cardStyle(t.status, t.source))}
-              >
-                <div className="flex items-center justify-between font-semibold">
-                  <span>
-                    [{t.facilityCode}] Phòng {t.roomCode}
-                  </span>
-                  <span className="text-xs">{HOUSEKEEPING_STATUS_LABELS[t.status]}</span>
-                </div>
-                {t.guestName && <div className="mt-0.5 text-xs opacity-85">{t.guestName}</div>}
-                <VisitTags task={t} className="mt-1" />
-                {t.staleRoomChangeWarning && (
-                  <div className="mt-1 text-xs font-medium text-rose-700">
-                    Khách đã đổi sang P.{t.staleRoomChangeWarning.newRoomCode} — Bấm để xoá lịch cũ
-                  </div>
+                className={cn(
+                  'flex w-full items-center gap-2 px-4 py-2.5 text-left active:bg-muted/60',
+                  t.status === 'declined' && 'text-muted-foreground',
                 )}
+              >
+                <span className="min-w-0 flex-1 space-y-1">
+                  <span className="flex flex-wrap items-center gap-1.5 text-sm font-semibold">
+                    Phòng {t.roomCode}
+                    <span
+                      className={cn(
+                        'rounded border px-1 py-px text-xs leading-tight font-semibold',
+                        facilityColors.get(t.facilityId) ?? FACILITY_COLORS[0],
+                      )}
+                      title={t.facilityName}
+                    >
+                      {t.facilityCode}
+                    </span>
+                  </span>
+                  <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                    <VisitTags task={t} />
+                    {t.guestName}
+                  </span>
+                  {t.staleRoomChangeWarning && (
+                    <span className="block text-xs font-medium text-rose-700">
+                      Khách đã đổi sang P.{t.staleRoomChangeWarning.newRoomCode} — Bấm để xoá lịch cũ
+                    </span>
+                  )}
+                </span>
+                <span className={cn('shrink-0 text-xs font-semibold', STATUS_TEXT[t.status])}>
+                  {HOUSEKEEPING_STATUS_LABELS[t.status]}
+                </span>
+                <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
               </button>
-            ))
-          )}
-        </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   )

@@ -177,6 +177,7 @@ export function CashbookList({
     <>
       <div>
         <PageHeader
+          addMenu
           title="Giao dịch khách dài hạn"
           action={
             <>
@@ -323,7 +324,11 @@ export function CashbookList({
             </div>
           </li>
         ))}
-        {filtered.length === 0 && <li data-empty="" className="p-8 text-center text-sm text-muted-foreground">Không có khoản nào</li>}
+        {filtered.length === 0 && (
+          <li data-empty="" className="p-8 text-center text-sm text-muted-foreground">
+            Không có khoản nào
+          </li>
+        )}
       </ul>
       <Pager {...pager} />
 

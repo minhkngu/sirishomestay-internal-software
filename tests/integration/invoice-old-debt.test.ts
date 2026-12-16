@@ -58,15 +58,13 @@ it('nợ cũ là phần còn thiếu của các hoá đơn đã duyệt kỳ tr�
       .insert(invoiceLines)
       .values({ invoiceId: row.id, type: 'rent', description: 'Tiền phòng', quantity: 1, unitPrice: amount, amount })
     if (paid)
-      await db
-        .insert(payments)
-        .values({
-          invoiceId: row.id,
-          paidOn: `2026-${month}-05`,
-          amount: paid,
-          method: 'cash',
-          receivedBy: facility.id,
-        })
+      await db.insert(payments).values({
+        invoiceId: row.id,
+        paidOn: `2026-${month}-05`,
+        amount: paid,
+        method: 'cash',
+        receivedBy: facility.id,
+      })
   }
   await invoice(own, '01', 1000, 400)
   await invoice(own, '02', 500, 500)

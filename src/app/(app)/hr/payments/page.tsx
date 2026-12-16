@@ -2,7 +2,7 @@ import { notFound } from 'next/navigation'
 import { db } from '@/db/client'
 import { parseMonthView } from '@/components/list/month-view'
 import { can, canView } from '@/domain/access'
-import { getPayrollMonth, listDisbursements, toPayrollDisplay } from '@/modules/hr-payroll'
+import { getPayrollMonth, listDisbursements, listRetainedTotals, toPayrollDisplay } from '@/modules/hr-payroll'
 import { DisbursementList } from '@/modules/hr-payroll/ui'
 import { getAccessContext } from '@/modules/platform'
 
@@ -15,9 +15,10 @@ export default async function PayrollPaymentsPage({
   if (!canView(ctx, 'hr_payroll')) notFound()
   const params = await searchParams
   const { month, year, collapsed } = parseMonthView(params)
-  const [payroll, records] = await Promise.all([
+  const [payroll, records, held] = await Promise.all([
     getPayrollMonth(db, ctx, month),
     collapsed ? [] : listDisbursements(db, ctx, month),
+    listRetainedTotals(db, ctx),
   ])
   const draft = 'status' in payroll ? payroll.snapshot : payroll
   return (
@@ -31,6 +32,7 @@ export default async function PayrollPaymentsPage({
         updatedAt: record.updatedAt.toISOString(),
         events: record.events.map((event) => ({ ...event, createdAt: event.createdAt.toISOString() })),
       }))}
+      held={held}
       canEdit={can(ctx, 'hr_payroll')}
     />
   )

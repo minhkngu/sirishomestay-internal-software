@@ -40,7 +40,7 @@ export default async function IncidentsPage() {
           title="Sự cố & sửa chữa"
           action={
             can(ctx, 'incidents') ? (
-              <Link href="/incidents/new" className={buttonVariants()}>
+              <Link data-add href="/incidents/new" className={buttonVariants()}>
                 Báo sự cố
               </Link>
             ) : undefined

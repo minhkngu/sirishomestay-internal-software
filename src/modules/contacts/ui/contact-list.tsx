@@ -59,7 +59,14 @@ export function ContactList({
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Liên hệ" action={<Button onClick={() => setAdding(true)}>Thêm liên hệ</Button>} />
+      <PageHeader
+        title="Liên hệ"
+        action={
+          <Button data-add onClick={() => setAdding(true)}>
+            Thêm liên hệ
+          </Button>
+        }
+      />
       <p className="-mt-2 text-sm text-muted-foreground max-md:hidden">
         Thợ, nhà cung cấp, đối tác. Bấm một người để xem họ đã xử lý việc gì.
       </p>

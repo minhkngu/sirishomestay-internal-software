@@ -117,7 +117,7 @@ describe('buildTemplateData', () => {
     expect(d.ten_khach).toBe('John Miller')
     expect(d.so_phong).toBe('301')
     expect(d.phi_dich_vu).toEqual([
-      { ten: 'Phí dịch vụ', don_vi: 'người', so_luong: 2, don_gia: '200.000', chi_so_dau: '' },
+      { stt: 1, ten: 'Phí dịch vụ', don_vi: 'người', so_luong: 2, don_gia: '200.000', chi_so_dau: '' },
     ])
     expect(d.nguoi_o).toEqual([{ ho_ten: 'John Miller', giay_to: 'P1234567' }])
   })

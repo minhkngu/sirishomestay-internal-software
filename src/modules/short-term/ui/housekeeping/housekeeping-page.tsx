@@ -1,5 +1,6 @@
 'use client'
 
+import { AddMenu } from '@/components/add-menu'
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import {
@@ -136,7 +137,7 @@ export function HousekeepingPage({
           </p>
         </div>
         {canClean && (
-          <div data-actions className="flex flex-wrap gap-2">
+          <AddMenu>
             <Button variant="outline" onClick={() => setScheduleOpen(true)}>
               <Repeat className="mr-1.5 size-4" /> Lịch định kỳ
             </Button>
@@ -151,7 +152,7 @@ export function HousekeepingPage({
             >
               <Plus className="mr-1.5 size-4" /> Thêm lượt dọn
             </Button>
-          </div>
+          </AddMenu>
         )}
       </div>
 
@@ -212,12 +213,12 @@ export function HousekeepingPage({
             )}
           </div>
           {tab === 'calendar' && (
-            <div className="ml-auto flex items-center gap-1.5 max-md:w-full max-md:justify-between">
+            <div className="ml-auto flex items-center gap-1.5 max-md:w-full">
               <Button
                 type="button"
                 variant="outline"
                 size="icon"
-                className="h-9 w-9"
+                className="h-9 w-9 max-md:border-0 max-md:bg-transparent"
                 onClick={() => navigateMonth(addMonths(`${month}-01`, -1).slice(0, 7))}
               >
                 <ChevronLeft className="size-4" />
@@ -229,7 +230,7 @@ export function HousekeepingPage({
                 type="button"
                 variant="outline"
                 size="icon"
-                className="h-9 w-9"
+                className="h-9 w-9 max-md:border-0 max-md:bg-transparent"
                 onClick={() => navigateMonth(addMonths(`${month}-01`, 1).slice(0, 7))}
               >
                 <ChevronRight className="size-4" />
@@ -238,7 +239,7 @@ export function HousekeepingPage({
                 type="button"
                 variant="outline"
                 size="sm"
-                className="h-9"
+                className="h-9 max-md:ml-auto max-md:rounded-full"
                 onClick={() => navigateMonth(todayVN().slice(0, 7))}
               >
                 Hôm nay

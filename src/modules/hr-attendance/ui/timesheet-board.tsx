@@ -131,6 +131,7 @@ export function TimesheetBoard({
   return (
     <div className="space-y-4">
       <PageHeader
+        addMenu
         title="Lịch & chấm công"
         action={
           (canEditSchedule || canEditAttendance) && shiftEmployees.length > 0 ? (

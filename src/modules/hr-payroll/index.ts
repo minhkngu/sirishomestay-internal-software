@@ -24,7 +24,7 @@ export {
   listPayrollVersions,
 } from './server/payroll/service'
 export type { FinalizedPayroll } from './server/payroll/service'
-export { listDisbursements } from './server/payroll/disbursement'
+export { listDisbursements, listRetainedTotals } from './server/payroll/disbursement'
 export type { PayrollDraft } from './domain/payroll'
 
 export { toPayrollDisplay } from './domain/payroll-display'

@@ -61,7 +61,7 @@ export function AssetForm({
   const [open, setOpen] = useState(false)
   return (
     <>
-      <Button size="sm" variant="outline" className="h-9 shrink-0" onClick={() => setOpen(true)}>
+      <Button data-add size="sm" variant="outline" className="h-9 shrink-0" onClick={() => setOpen(true)}>
         <Plus className="size-4" />
         Thêm tài sản
       </Button>

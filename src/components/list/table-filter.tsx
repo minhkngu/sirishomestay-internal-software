@@ -42,6 +42,8 @@ export function useTableFilter<T>(rows: T[], fields: FilterField<T>[], { compact
           compact ? (
             <Button
               variant="outline"
+              data-filter-button
+              data-active={valid.length > 0 || undefined}
               className={
                 valid.length > 0
                   ? 'h-9 border-primary/40 bg-primary/10 text-[13px] font-normal text-primary hover:bg-primary/15'

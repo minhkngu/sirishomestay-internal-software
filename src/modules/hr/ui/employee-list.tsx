@@ -100,7 +100,13 @@ export function EmployeeList({
     <div className="space-y-4">
       <PageHeader
         title="Nhân viên"
-        action={canEdit && <Button onClick={() => setAdding(true)}>Thêm nhân viên</Button>}
+        action={
+          canEdit && (
+            <Button data-add onClick={() => setAdding(true)}>
+              Thêm nhân viên
+            </Button>
+          )
+        }
       />
       <div>{controls}</div>
       {active && filtered.length === 0 && (

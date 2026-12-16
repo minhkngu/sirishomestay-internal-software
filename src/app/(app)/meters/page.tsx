@@ -135,6 +135,7 @@ async function Meters({
   return (
     <div className="space-y-5">
       <PageHeader
+        addMenu
         title="Chỉ số"
         action={
           facilityId ? (

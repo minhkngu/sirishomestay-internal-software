@@ -15,6 +15,7 @@ import { MoneyInput } from '@/components/ui/money-input'
 import { formatVND, toMoneyInputValue } from '@/domain/money'
 import { saveDisbursementAction } from '../actions'
 import type { PayrollDraft } from '../domain/payroll'
+import { RetainedSummary, type RetainedTotal } from './retained-summary'
 
 type Event = { id: string; paidAmount: string; retainedAmount: string; note: string; createdAt: string }
 type RecordItem = {
@@ -34,6 +35,7 @@ export function DisbursementList({
   collapsed,
   payroll,
   records,
+  held,
   canEdit,
 }: {
   month: string
@@ -43,6 +45,8 @@ export function DisbursementList({
   collapsed?: boolean
   payroll: PayrollDraft
   records: RecordItem[]
+  /** Tiền đang giữ cộng mọi tháng, không phụ thuộc tháng đang xem. */
+  held: RetainedTotal[]
   canEdit: boolean
 }) {
   const router = useRouter()
@@ -119,6 +123,7 @@ export function DisbursementList({
   return (
     <div className="space-y-4">
       <PageHeader title="Thực chi lương" />
+      <RetainedSummary items={held} />
       <YearMonthAccordion basePath="/hr/payments" month={collapsed ? null : month} year={year}>
         <SummaryStrip
           items={[

@@ -1,5 +1,7 @@
 'use client'
 
+import { cn } from '@/lib/utils'
+import { KanbanIcon, ListIcon } from '@phosphor-icons/react/ssr'
 import { toolbarSelect } from '@/components/list/toolbar-style'
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -105,7 +107,11 @@ export function IncidentList({
     <div className="space-y-4">
       <div
         data-stats
-        className="grid grid-cols-2 divide-y divide-border/70 overflow-hidden rounded-2xl border border-border/80 bg-card md:grid-cols-4 md:divide-x md:divide-y-0"
+        className={cn(
+          'grid grid-cols-2 divide-y divide-border/70 overflow-hidden rounded-2xl border border-border/80 bg-card md:grid-cols-4 md:divide-x md:divide-y-0',
+          // Điện thoại, dạng bảng: số việc đã nằm trên ba nút trạng thái.
+          !asRows && 'max-md:hidden!',
+        )}
       >
         {stats.map((s) => (
           <div key={s.label} className="px-5 py-3.5">
@@ -115,7 +121,7 @@ export function IncidentList({
         ))}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 max-md:flex-nowrap">
         <ParamChips
           param="mine"
           defaultValue=""
@@ -128,8 +134,8 @@ export function IncidentList({
           param="view"
           defaultValue=""
           items={[
-            { value: '', label: 'Dạng bảng' },
-            { value: 'list', label: 'Dạng dòng' },
+            { value: '', label: 'Dạng bảng', icon: <KanbanIcon className="size-4" /> },
+            { value: 'list', label: 'Dạng dòng', icon: <ListIcon className="size-4" /> },
           ]}
         />
       </div>
@@ -147,7 +153,8 @@ export function IncidentList({
           <RoomFilter rooms={rooms} facilities={facilities} />
           <OptionSelect
             ariaLabel="Lọc theo trạng thái"
-            className={toolbarSelect}
+            // Điện thoại, dạng bảng đã có ba nút trạng thái; chỉ giữ ô này khi đang lọc để còn bỏ được.
+            className={cn(toolbarSelect, !asRows && !status && 'max-md:hidden')}
             value={status}
             onValueChange={(v) => setListParams({ status: v || null })}
             options={[

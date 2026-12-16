@@ -48,9 +48,10 @@
 - Menu điện thoại cho tuỳ chỉnh: ghim tối đa 4 mục xuống thanh tab, ẩn mục không dùng; lưu trên máy (`menu-prefs.ts`), không đổi quyền và không đổi sidebar máy tính.
 - `DialogContent` tự thành tấm trượt từ đáy; không tự canh giữa popup riêng.
 - Dải số liệu thêm `data-stats` (một hàng thẻ nhỏ vuốt ngang); nhóm bộ lọc bọc bằng `data-filters` (một hàng vuốt ngang; dùng `className="contents"` để bản máy tính không đổi), ô tìm kiếm đặt ngoài nhóm và chiếm cả hàng.
-- Thao tác "thêm" chính thêm `data-fab` (nằm trên thanh trên, cạnh ảnh đại diện). Cụm nút đầu trang bọc bằng `data-actions` (`PageHeader` đã có sẵn): một nút lên thanh trên, nhiều nút chia đều một hàng. Mỗi trang chỉ một nút trên thanh.
+- Thao tác "thêm" chính thêm `data-fab` hoặc `data-add` (vòng tròn + nổi ở góc dưới phải, trên thanh tab). Cụm nút đầu trang bọc bằng `data-actions` (`PageHeader` đã có sẵn): một nút lên thanh trên, nhiều nút chia đều một hàng. Mỗi trang chỉ một nút trên thanh. Trang có nhiều việc thêm mới, ghi mới thì dùng `AddMenu` (`PageHeader addMenu`): điện thoại gom vào một dấu +, bấm mới hiện menu chọn. `data-add` chỉ dùng cho nút thêm mới; thao tác đơn khác giữ nguyên chữ trên thanh trên.
 - Nút Sửa, Xoá của dòng ẩn đi và hiện thành mục trong menu `⋯` (dùng `RowEditButton`, `RowDeleteButton`; nút biểu tượng riêng thì thêm `data-row-icon`, `data-row-label`). Menu trượt từ đáy lên.
-- Chip lọc (`ParamChips`, `FilterChips`) thành thanh phân đoạn; phân trang chỉ hiện khi có hơn một trang.
+- Mọi hàng chuyển mục (tab, `ParamChips`, `FilterChips`, chọn năm) cùng một kiểu chữ gạch chân, vuốt ngang; hàng tự viết thì thêm `data-tabrow`. Đổi kiểu xem thì truyền `icon` cho `ParamChips` để còn nút icon.
+- Trong `data-filters`, chip cao 36px; nút "Bộ lọc" (`data-filter-button`) đứng đầu hàng và chỉ còn icon khi có chip khác. Phân trang chỉ hiện khi có hơn một trang.
 - Lịch & chấm công: điện thoại dùng dải ngày và danh sách người theo bộ phận (`timesheet-mobile.tsx`, bấm hoặc vuốt ngang để đổi ngày); lịch tháng, bảng và kéo thả chỉ có trên máy tính.
 - Bảng danh sách thêm `data-cards` và `<CardLabels />`, không để kéo ngang. Mô tả dưới tiêu đề trang ẩn bằng `max-md:hidden`.
 - Theo `.claude/skills/landing-page-design` phần B: bo góc thang Tailwind, chuyển động dùng `ease-base`, vùng chạm tối thiểu 40–44px, không gradient nền. Phần dành riêng cho landing page không áp dụng.

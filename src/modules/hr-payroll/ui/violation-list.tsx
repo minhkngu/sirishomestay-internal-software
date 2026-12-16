@@ -70,7 +70,7 @@ export function ViolationList({
         title="Vi phạm"
         action={
           canEdit ? (
-            <Button disabled={employees.length === 0 || !hasRules} onClick={() => setAdding(true)}>
+            <Button data-add disabled={employees.length === 0 || !hasRules} onClick={() => setAdding(true)}>
               Ghi vi phạm
             </Button>
           ) : undefined
@@ -85,7 +85,9 @@ export function ViolationList({
             { label: 'Nhân viên', value: String(new Set(filtered.map((r) => r.employeeId)).size), unit: 'người' },
           ]}
         />
-        <div className="flex flex-wrap items-center gap-2">{controls}</div>
+        <div data-filters className="flex flex-wrap items-center gap-2">
+          {controls}
+        </div>
         {filtered.length === 0 ? (
           <EmptyState title={active ? 'Không có kết quả phù hợp bộ lọc' : 'Không có vi phạm nào trong tháng'} />
         ) : (

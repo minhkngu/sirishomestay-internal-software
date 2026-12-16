@@ -160,12 +160,13 @@ export function RoomGrid({ rooms, facilities }: { rooms: GridRoom[]; facilities:
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-3">
-        <span className="rounded-full border bg-card px-3 py-1 text-xs font-medium">
+      {/* Điện thoại: chú thích màu nằm một hàng vuốt ngang. */}
+      <div className="flex flex-wrap items-center gap-3 max-md:flex-nowrap max-md:gap-2 max-md:overflow-x-auto max-md:[scrollbar-width:none]">
+        <span className="shrink-0 rounded-full border bg-card px-3 py-1 text-xs font-medium">
           <strong className="tabular-nums">{vacant}</strong> phòng trống / <span className="tabular-nums">{total}</span>{' '}
           phòng
         </span>
-        <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+        <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground max-md:shrink-0 max-md:flex-nowrap">
           {LEGEND.map((l) => {
             const on = statusFilter === l.value
             return (
@@ -175,7 +176,7 @@ export function RoomGrid({ rooms, facilities }: { rooms: GridRoom[]; facilities:
                 aria-pressed={on}
                 onClick={() => setStatusFilter(on ? 'all' : l.value)}
                 className={cn(
-                  'flex items-center gap-1.5 rounded-full border px-2.5 py-1 transition-colors',
+                  'flex items-center gap-1.5 rounded-full border px-2.5 py-1 whitespace-nowrap transition-colors',
                   on ? 'border-primary bg-primary/10 text-primary' : 'border-transparent hover:bg-muted/60',
                 )}
               >

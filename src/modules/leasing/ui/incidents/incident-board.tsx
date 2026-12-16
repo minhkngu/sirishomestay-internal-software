@@ -1,6 +1,6 @@
 'use client'
 
-import { RowDeleteButton, RowEditButton, RowPrimaryButton } from '@/components/row-actions'
+import { RowDeleteButton, RowEditButton, RowExtrasMenu, RowPrimaryButton } from '@/components/row-actions'
 import { IncidentContacts } from './incident-contacts'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
@@ -49,6 +49,10 @@ const NEXT: Record<string, ['in_progress' | 'done', string]> = {
   in_progress: ['done', 'Hoàn tất'],
 }
 
+/** Cột Xong chỉ để tra cứu: hiện các việc gần nhất, bấm "Xem thêm" để mở dần việc cũ. */
+const DONE_FIRST = 10
+const DONE_MORE = 20
+
 const PRIORITY_CONFIG: Record<string, { label: string; badge: string }> = {
   high: { label: INCIDENT_PRIORITY_LABELS.high, badge: 'border-rose-200/80 bg-rose-50 text-rose-700' },
   normal: { label: INCIDENT_PRIORITY_LABELS.normal, badge: 'border-border/80 bg-muted/60 text-muted-foreground' },
@@ -70,17 +74,43 @@ export function IncidentBoard({
 }) {
   const router = useRouter()
   const { advance, pending, dialog } = useAdvanceIncident(() => router.refresh())
+  const [doneLimit, setDoneLimit] = useState(DONE_FIRST)
+  // Điện thoại chỉ xem một trạng thái mỗi lúc; chưa chọn thì mở trạng thái đầu tiên còn việc phải làm.
+  const [picked, setPicked] = useState<(typeof COLS)[number][0] | null>(null)
+  const current = picked ?? (['new', 'in_progress'] as const).find((s) => items.some((i) => i.status === s)) ?? 'done'
 
   return (
     <IconTipGroup>
       {dialog}
+      <div data-tabrow role="group" aria-label="Trạng thái sự cố" className="md:hidden">
+        {COLS.map(([status, label]) => (
+          <button
+            key={status}
+            type="button"
+            aria-pressed={status === current}
+            onClick={() => setPicked(status)}
+            className="inline-flex items-center"
+          >
+            <span>{label}</span>
+            <span className="tabular-nums">{items.filter((i) => i.status === status).length}</span>
+          </button>
+        ))}
+      </div>
       <div className="grid gap-4 md:grid-cols-3 md:items-start">
         {COLS.map(([status, label, dotClass]) => {
           const colItems = items.filter((i) => i.status === status)
           const compact = status === 'done'
+          const visible = compact ? colItems.slice(0, doneLimit) : colItems
+          const hidden = colItems.length - visible.length
           return (
-            <section key={status} className="rounded-2xl border border-border/70 bg-muted/40">
-              <div className="flex items-center justify-between px-4 pt-3.5 pb-2.5">
+            <section
+              key={status}
+              className={cn(
+                'rounded-2xl border border-border/70 bg-muted/40 max-md:border-0 max-md:bg-transparent',
+                status !== current && 'max-md:hidden',
+              )}
+            >
+              <div className="flex items-center justify-between px-4 pt-3.5 pb-2.5 max-md:hidden">
                 <div className="flex items-center gap-2">
                   <span className={cn('size-2 rounded-full', dotClass)} aria-hidden="true" />
                   <h2 className="text-[13px] font-semibold text-foreground">{label}</h2>
@@ -90,20 +120,22 @@ export function IncidentBoard({
                 </span>
               </div>
 
-              {/* Mỗi cột tự cuộn, tiêu đề cột luôn thấy; cột Xong gọn hơn vì chỉ để tra cứu. */}
-              <div className="max-h-[calc(100dvh-17rem)] min-h-24 space-y-2 overflow-y-auto px-3 pb-3 md:max-h-[calc(100dvh-15rem)]">
-                {colItems.map((i) => {
+              {/* Máy tính: mỗi cột tự cuộn, tiêu đề cột luôn thấy. Điện thoại: cuộn theo trang, không cuộn lồng. */}
+              <div className="min-h-24 space-y-2 md:max-h-[calc(100dvh-15rem)] md:overflow-y-auto md:px-3 md:pb-3">
+                {visible.map((i) => {
                   const high = i.priority === 'high'
                   const prio = PRIORITY_CONFIG[i.priority]
                   const meta = [i.assetLabel, i.assigneeName].filter(Boolean).join(' · ')
                   const canEdit = editableIds.includes(i.id)
                   const next = canEdit ? NEXT[i.status] : undefined
+                  const canDelete = !!onDelete && deletableIds.includes(i.id)
                   return (
                     <div
                       key={i.id}
+                      data-record-id={i.id}
                       className={cn(
                         'group/card relative overflow-hidden rounded-xl border border-border/80 bg-card transition-colors hover:border-border',
-                        compact ? 'space-y-1.5 px-3.5 py-2.5' : 'space-y-2.5 p-3.5',
+                        compact ? 'space-y-1.5 px-3.5 py-2.5' : 'space-y-2.5 p-3.5 max-md:space-y-1.5 max-md:py-2.5',
                       )}
                     >
                       {/* Sự cố gấp có vạch đỏ bên trái để quét mắt thấy ngay. */}
@@ -119,54 +151,66 @@ export function IncidentBoard({
                         >
                           {i.title}
                         </button>
-                        <div className="flex shrink-0 items-center gap-0.5 transition-opacity [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-focus-within/card:opacity-100 [@media(hover:hover)]:group-hover/card:opacity-100">
+                        {/* Điện thoại: Sửa, Xoá gom vào `⋯`; máy tính giữ hai nút hiện khi rê chuột. */}
+                        <div
+                          data-row-actions=""
+                          className={cn(
+                            'flex shrink-0 items-center gap-0.5 transition-opacity md:[&>[data-row-extras]]:hidden [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-focus-within/card:opacity-100 [@media(hover:hover)]:group-hover/card:opacity-100',
+                            // Điện thoại: nút `⋯` không làm hàng tiêu đề cao thêm.
+                            'max-md:-my-2 max-md:-mr-2',
+                          )}
+                        >
                           {canEdit && <RowEditButton label={`Sửa ${i.title}`} onClick={() => onOpen(i.id, true)} />}
-                          {onDelete && deletableIds.includes(i.id) && (
+                          {canDelete && (
                             <RowDeleteButton label={`Xoá ${i.title}`} onClick={() => onDelete(i.id, i.title)} />
                           )}
+                          {(canEdit || canDelete) && <RowExtrasMenu mode="inline" />}
                         </div>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <LocationChip
-                          facilityId={i.facilityId}
-                          facilityName={i.facilityName}
-                          roomCode={i.roomCode}
-                          area={i.locationArea}
-                        />
-                        {prio && i.priority !== 'normal' && (
-                          <span
-                            className={cn(
-                              'inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium',
-                              prio.badge,
-                            )}
-                          >
-                            {prio.label}
-                          </span>
-                        )}
-                        {compact && (
-                          <span className="ml-auto shrink-0 text-xs tabular-nums text-muted-foreground">
-                            {i.reportedOn}
-                          </span>
+                      {/* Điện thoại: phòng, tài sản, liên hệ nằm chung một hàng cho gọn thẻ. */}
+                      <div className="flex flex-wrap items-center gap-1.5 md:block md:space-y-2.5">
+                        <div className={cn('flex flex-wrap items-center gap-x-2 gap-y-1', compact && 'w-full')}>
+                          <LocationChip
+                            facilityId={i.facilityId}
+                            facilityName={i.facilityName}
+                            roomCode={i.roomCode}
+                            area={i.locationArea}
+                          />
+                          {prio && i.priority !== 'normal' && (
+                            <span
+                              className={cn(
+                                'inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium',
+                                prio.badge,
+                              )}
+                            >
+                              {prio.label}
+                            </span>
+                          )}
+                          {compact && (
+                            <span className="ml-auto shrink-0 text-xs tabular-nums text-muted-foreground">
+                              {i.reportedOn}
+                            </span>
+                          )}
+                        </div>
+                        {!compact && (meta || i.contacts.length > 0) && (
+                          <div className="flex min-w-0 flex-wrap items-center gap-1.5 md:block md:space-y-1.5">
+                            {meta && <p className="truncate text-xs text-muted-foreground">{meta}</p>}
+                            <IncidentContacts items={i.contacts} />
+                          </div>
                         )}
                       </div>
 
                       {!compact && (
                         <>
-                          {(meta || i.contacts.length > 0) && (
-                            <div className="space-y-1.5">
-                              {meta && <p className="truncate text-xs text-muted-foreground">{meta}</p>}
-                              <IncidentContacts items={i.contacts} />
-                            </div>
-                          )}
-                          <div className="flex min-h-8 items-center justify-between gap-2 pt-0.5">
+                          <div className="flex min-h-8 items-center justify-between gap-2 pt-0.5 max-md:pt-0">
                             <div className="flex items-center gap-2">
                               <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
                                 {i.reportedOn}
                               </span>
                               {i.related.length > 0 && <RelatedBadge items={i.related} onOpen={onOpen} />}
                             </div>
-                            <div className="flex items-center gap-1.5">
+                            <div className="flex items-center gap-1.5 max-md:[&_button]:h-9 max-md:[&_button]:min-h-9">
                               <TelegramShareButton kind="incident" id={i.id} fallbackQuery={`sc ${i.title}`} />
                               {next && (
                                 <RowPrimaryButton disabled={pending} onClick={() => advance(i.id, next[0])}>
@@ -181,6 +225,16 @@ export function IncidentBoard({
                     </div>
                   )
                 })}
+
+                {hidden > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setDoneLimit(doneLimit + DONE_MORE)}
+                    className="h-10 w-full rounded-xl border border-border/80 bg-card text-[13px] font-semibold text-primary hover:bg-muted/60"
+                  >
+                    Xem thêm · còn {hidden}
+                  </button>
+                )}
 
                 {colItems.length === 0 && (
                   <div className="rounded-xl border border-dashed border-border/70 bg-card/50 p-6 text-center text-xs text-muted-foreground">

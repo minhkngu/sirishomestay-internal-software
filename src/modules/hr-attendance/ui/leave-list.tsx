@@ -76,7 +76,7 @@ export function LeaveList({
         title="Ngày nghỉ"
         action={
           canEdit ? (
-            <Button disabled={employees.length === 0} onClick={() => setEditing('new')}>
+            <Button data-add disabled={employees.length === 0} onClick={() => setEditing('new')}>
               Thêm ngày nghỉ
             </Button>
           ) : undefined
@@ -99,7 +99,7 @@ export function LeaveList({
           ]}
         />
         {!single && (
-          <div className="flex flex-wrap items-center gap-2">
+          <div data-filters className="flex flex-wrap items-center gap-2">
             <div className="w-56">
               <OptionSelect
                 ariaLabel="Nhóm nhân viên"

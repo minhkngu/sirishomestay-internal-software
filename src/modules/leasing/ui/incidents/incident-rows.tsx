@@ -63,6 +63,12 @@ const STATUS_CHIP: Record<string, string> = {
   in_progress: 'border-sky-200 bg-sky-50 text-sky-800',
   done: 'border-emerald-200 bg-emerald-50 text-emerald-800',
 }
+/** Trên màn hẹp trạng thái chỉ là chữ màu cho gọn. */
+const STATUS_TEXT: Record<string, string> = {
+  new: 'text-amber-700',
+  in_progress: 'text-sky-700',
+  done: 'text-emerald-700',
+}
 const PRIORITY_CHIP: Record<string, string> = {
   high: 'border-rose-200 bg-rose-50 text-rose-700',
   low: 'border-border/80 bg-muted/40 text-muted-foreground',
@@ -125,18 +131,23 @@ export function IncidentRows({
               const NextButton = next?.[2]
               // Sự cố cũ gắn kèm không thuộc cột Tài sản nên vẫn nằm dưới tiêu đề.
               const relatedNote = i.relatedCount > 0 ? `${i.relatedCount} sự cố cũ` : null
-              const narrowNote = [i.assetLabel, relatedNote].filter(Boolean).join(' · ')
+              const narrowNote = [i.assetLabel, i.assigneeName, relatedNote].filter(Boolean).join(' · ')
+              const status = INCIDENT_STATUS_LABELS[i.status as keyof typeof INCIDENT_STATUS_LABELS] ?? i.status
+              // Màn hẹp bỏ năm nếu là năm nay.
+              const shortDate = i.reportedOn.endsWith(`/${new Date().getFullYear()}`)
+                ? i.reportedOn.slice(0, 5)
+                : i.reportedOn
               return (
                 <li
                   key={i.id}
                   aria-label={i.title}
                   className={cn(
-                    'relative grid grid-cols-2 items-center gap-x-3 gap-y-1.5 px-4 py-3 hover:bg-muted/30',
+                    'relative flex flex-col gap-1.5 px-4 py-2.5 hover:bg-muted/30 @[53rem]:grid @[53rem]:items-center @[53rem]:py-3',
                     COLUMNS,
                   )}
                   style={columnStyle}
                 >
-                  <div className="col-span-2 min-w-0 pr-20 @[53rem]:col-span-1 @[53rem]:pr-0">
+                  <div className="min-h-6 min-w-0 pr-20 md:pr-36 @[53rem]:min-h-0 @[53rem]:pr-0">
                     <button
                       type="button"
                       onClick={() => onOpen(i.id)}
@@ -161,15 +172,21 @@ export function IncidentRows({
                     {relatedNote && (
                       <p className="mt-0.5 hidden text-xs text-muted-foreground @[53rem]:block">{relatedNote}</p>
                     )}
-                    <div className="mt-1 flex flex-wrap items-center gap-1.5 @[53rem]:hidden">
-                      <LocationChip
-                        facilityId={i.facilityId}
-                        facilityName={i.facilityName}
-                        roomCode={i.roomCode}
-                        area={i.locationArea}
-                      />
-                      <IncidentContacts items={i.contacts} />
-                    </div>
+                  </div>
+                  {/* Màn hẹp: vị trí, liên hệ bên trái; trạng thái, ngày báo bên phải trên cùng một dòng. */}
+                  <div className="flex flex-wrap items-center gap-1.5 @[53rem]:hidden">
+                    <LocationChip
+                      facilityId={i.facilityId}
+                      facilityName={i.facilityName}
+                      roomCode={i.roomCode}
+                      area={i.locationArea}
+                    />
+                    <IncidentContacts items={i.contacts} />
+                    <span className="ml-auto text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+                      <span className={cn('font-semibold', STATUS_TEXT[i.status] ?? STATUS_TEXT.new)}>{status}</span>
+                      {' · '}
+                      {shortDate}
+                    </span>
                   </div>
                   {showAsset && (
                     <span className="hidden min-w-0 text-xs break-words text-muted-foreground @[53rem]:block">
@@ -189,16 +206,20 @@ export function IncidentRows({
                   </span>
                   <span
                     className={cn(
-                      'w-fit rounded-full border px-2.5 py-0.5 text-xs font-medium',
+                      'hidden w-fit rounded-full border px-2.5 py-0.5 text-xs font-medium @[53rem]:inline-block',
                       STATUS_CHIP[i.status] ?? STATUS_CHIP.new,
                     )}
                   >
-                    {INCIDENT_STATUS_LABELS[i.status as keyof typeof INCIDENT_STATUS_LABELS] ?? i.status}
+                    {status}
                   </span>
                   {showAssignee && (
-                    <span className="truncate text-sm text-muted-foreground">{i.assigneeName ?? 'Chưa giao'}</span>
+                    <span className="hidden truncate text-sm text-muted-foreground @[53rem]:block">
+                      {i.assigneeName ?? 'Chưa giao'}
+                    </span>
                   )}
-                  <span className="text-sm tabular-nums text-muted-foreground">{i.reportedOn}</span>
+                  <span className="hidden text-sm tabular-nums text-muted-foreground @[53rem]:block">
+                    {i.reportedOn}
+                  </span>
                   <RowActions className="absolute top-1.5 right-2 gap-0.5 @[53rem]:static @[53rem]:justify-end">
                     {editableIds.includes(i.id) && next && NextButton && (
                       <NextButton label={next[1]} onClick={() => advance(i.id, next[0])} disabled={pending} />

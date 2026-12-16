@@ -46,6 +46,7 @@ export default async function ContractsPage({ searchParams }: { searchParams: Pr
       {pendingFiles > 0 && <PendingFileCleanup count={pendingFiles} />}
       {pendingRestoreFiles > 0 && <PendingFileCleanup count={pendingRestoreFiles} restored />}
       <PageHeader
+        addMenu
         title="Hợp đồng"
         action={
           <div className="flex flex-wrap items-center gap-2.5">

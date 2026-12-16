@@ -230,9 +230,36 @@ export function FinanceCashView({
       },
     })
   }
+  /** Phiếu chi còn hiệu lực và chứng từ của dòng, dùng chung cho bảng và danh sách điện thoại. */
+  const lineOf = (r: FinanceCashRow) => {
+    const isActivePayment = r.kind === 'payment' && !!r.requestId && !r.note.startsWith(FINANCE_CASH_ORPHAN_NOTE)
+    const files = isActivePayment && r.requestId ? (attachmentsByRequestId[r.requestId] ?? []) : []
+    const images = files.filter((f) => f.contentType.startsWith('image/'))
+    return { isActivePayment, images, docCount: files.length - images.length }
+  }
+  const codeLink = (r: FinanceCashRow) => (
+    <Link href={`/payments/${r.requestId}`} className="font-medium text-primary underline-offset-2 hover:underline">
+      {r.requestCode}
+    </Link>
+  )
+  const rowActions = (r: FinanceCashRow, isActivePayment: boolean) => (
+    <div className="flex justify-end gap-1">
+      {canManage && isActivePayment && (
+        <>
+          <RowEditButton label="Sửa phương thức và hình ảnh" onClick={() => setEditing(r)} />
+          <RowDeleteButton label="Xoá khoản chi" onClick={() => reopen(r)} />
+        </>
+      )}
+      {canManage && !isActivePayment && r.kind !== 'payment' && (
+        <RowDeleteButton label="Xoá dòng" onClick={() => remove(r)} />
+      )}
+      <RowExtrasMenu mode="inline" />
+    </div>
+  )
   return (
     <div className="space-y-4">
       <PageHeader
+        addMenu
         title="Quỹ kế toán"
         action={
           canManage ? (
@@ -255,90 +282,97 @@ export function FinanceCashView({
       {rows.length === 0 ? (
         <EmptyState title="Chưa có giao dịch nào. Bấm Nạp tiền để bắt đầu ghi số dư." />
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-border/80 bg-card">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Ngày</TableHead>
-                <TableHead>Loại</TableHead>
-                <TableHead>Mã phiếu</TableHead>
-                <TableHead>Nội dung</TableHead>
-                <TableHead>Chứng từ</TableHead>
-                <TableHead className="text-right">Nạp vào</TableHead>
-                <TableHead className="text-right">Chi ra</TableHead>
-                <TableHead className="text-right">Số dư sau</TableHead>
-                <TableHead aria-label="Thao tác" />
-              </TableRow>
-            </TableHeader>
-            <TableBody className="tabular-nums">
-              {rows.map((r) => {
-                const isActivePayment =
-                  r.kind === 'payment' && !!r.requestId && !r.note.startsWith(FINANCE_CASH_ORPHAN_NOTE)
-                const files = isActivePayment && r.requestId ? (attachmentsByRequestId[r.requestId] ?? []) : []
-                const images = files.filter((f) => f.contentType.startsWith('image/'))
-                const docCount = files.length - images.length
-                return (
-                  <TableRow key={r.id} data-record-id={r.id}>
-                    <TableCell>{formatDateVN(r.occurredOn)}</TableCell>
-                    <TableCell>{FINANCE_CASH_KIND_LABELS[r.kind]}</TableCell>
-                    <TableCell className="whitespace-nowrap">
-                      {isActivePayment ? (
-                        <Link
-                          href={`/payments/${r.requestId}`}
-                          className="font-medium text-primary underline-offset-2 hover:underline"
-                        >
-                          {r.requestCode}
-                        </Link>
-                      ) : (
-                        <span className="text-muted-foreground">—</span>
-                      )}
-                    </TableCell>
-                    <TableCell className="max-w-[320px] whitespace-normal text-muted-foreground">
-                      {r.note || '—'}
-                    </TableCell>
-                    <TableCell>
-                      {images.length > 0 ? (
-                        <AttachmentPhotos photos={images} readOnly compact />
-                      ) : docCount > 0 ? (
-                        <span className="text-xs text-muted-foreground">{docCount} tệp</span>
-                      ) : (
-                        <span className="text-muted-foreground">—</span>
-                      )}
-                    </TableCell>
-                    <TableCell className={`text-right font-medium ${KIND_TONE[r.kind]}`}>
-                      {r.kind === 'topup' ? (
-                        `+${formatVND(r.amount)}`
-                      ) : (
-                        <span className="text-muted-foreground">—</span>
-                      )}
-                    </TableCell>
-                    <TableCell className={`text-right font-medium ${KIND_TONE[r.kind]}`}>
-                      {r.kind !== 'topup' ? (
-                        `−${formatVND(r.amount)}`
-                      ) : (
-                        <span className="text-muted-foreground">—</span>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-right">{formatVND(r.balanceAfter)}</TableCell>
-                    <TableCell className="text-right">
-                      <div className="flex justify-end gap-1">
-                        {canManage && isActivePayment && (
-                          <>
-                            <RowEditButton label="Sửa phương thức và hình ảnh" onClick={() => setEditing(r)} />
-                            <RowDeleteButton label="Xoá khoản chi" onClick={() => reopen(r)} />
-                          </>
+        <div className="overflow-hidden rounded-2xl border border-border/80 bg-card">
+          <div className="hidden overflow-x-auto lg:block">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Ngày</TableHead>
+                  <TableHead>Loại</TableHead>
+                  <TableHead>Mã phiếu</TableHead>
+                  <TableHead>Nội dung</TableHead>
+                  <TableHead>Chứng từ</TableHead>
+                  <TableHead className="text-right">Nạp vào</TableHead>
+                  <TableHead className="text-right">Chi ra</TableHead>
+                  <TableHead className="text-right">Số dư sau</TableHead>
+                  <TableHead aria-label="Thao tác" />
+                </TableRow>
+              </TableHeader>
+              <TableBody className="tabular-nums">
+                {rows.map((r) => {
+                  const { isActivePayment, images, docCount } = lineOf(r)
+                  return (
+                    <TableRow key={r.id} data-record-id={r.id}>
+                      <TableCell>{formatDateVN(r.occurredOn)}</TableCell>
+                      <TableCell>{FINANCE_CASH_KIND_LABELS[r.kind]}</TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        {isActivePayment ? codeLink(r) : <span className="text-muted-foreground">—</span>}
+                      </TableCell>
+                      <TableCell className="max-w-[320px] whitespace-normal text-muted-foreground">
+                        {r.note || '—'}
+                      </TableCell>
+                      <TableCell>
+                        {images.length > 0 ? (
+                          <AttachmentPhotos photos={images} readOnly compact />
+                        ) : docCount > 0 ? (
+                          <span className="text-xs text-muted-foreground">{docCount} tệp</span>
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
                         )}
-                        {canManage && !isActivePayment && r.kind !== 'payment' && (
-                          <RowDeleteButton label="Xoá dòng" onClick={() => remove(r)} />
+                      </TableCell>
+                      <TableCell className={`text-right font-medium ${KIND_TONE[r.kind]}`}>
+                        {r.kind === 'topup' ? (
+                          `+${formatVND(r.amount)}`
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
                         )}
-                        <RowExtrasMenu mode="inline" />
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                )
-              })}
-            </TableBody>
-          </Table>
+                      </TableCell>
+                      <TableCell className={`text-right font-medium ${KIND_TONE[r.kind]}`}>
+                        {r.kind !== 'topup' ? (
+                          `−${formatVND(r.amount)}`
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-right">{formatVND(r.balanceAfter)}</TableCell>
+                      <TableCell className="text-right">{rowActions(r, isActivePayment)}</TableCell>
+                    </TableRow>
+                  )
+                })}
+              </TableBody>
+            </Table>
+          </div>
+          {/* Dưới lg: mỗi giao dịch một dòng gọn, nội dung bên trái, tiền bên phải. */}
+          <ul className="divide-y divide-border/60 lg:hidden">
+            {rows.map((r) => {
+              const { isActivePayment, images, docCount } = lineOf(r)
+              const kind = FINANCE_CASH_KIND_LABELS[r.kind]
+              return (
+                <li key={r.id} data-record-id={r.id} className="flex items-center gap-2 py-2.5 pr-2 pl-4">
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <p className="line-clamp-2 text-sm font-medium break-words">{r.note || kind}</p>
+                    <p className="text-xs text-muted-foreground tabular-nums">
+                      {formatDateVN(r.occurredOn)}
+                      {/* Phiếu chi chỉ cần mã phiếu, không lặp lại chữ "Chi thanh toán". */}
+                      {isActivePayment ? <> · {codeLink(r)}</> : r.note && ` · ${kind}`}
+                    </p>
+                    {images.length > 0 && <AttachmentPhotos photos={images} readOnly compact />}
+                    {images.length === 0 && docCount > 0 && (
+                      <p className="text-xs text-muted-foreground">{docCount} tệp</p>
+                    )}
+                  </div>
+                  <div className="flex shrink-0 flex-col items-end gap-0.5 tabular-nums">
+                    <p className={`text-sm font-semibold ${KIND_TONE[r.kind]}`}>
+                      {r.kind === 'topup' ? '+' : '−'}
+                      {formatVND(r.amount)} ₫
+                    </p>
+                    <p className="text-xs text-muted-foreground">Số dư {formatVND(r.balanceAfter)} ₫</p>
+                  </div>
+                  <div className="shrink-0">{rowActions(r, isActivePayment)}</div>
+                </li>
+              )
+            })}
+          </ul>
         </div>
       )}
       <FormDialog
