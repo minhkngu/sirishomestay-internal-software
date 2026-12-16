@@ -5,6 +5,7 @@ import {
   getInvoiceDetail,
   occupantsCountOf,
   recentPeriods,
+  outstandingBefore,
 } from './queries'
 export { getInvoiceDetail, invoiceStatus, listInvoices } from './queries'
 export {
@@ -1899,6 +1900,8 @@ export function pdfLine(line: typeof invoiceLines.$inferSelect) {
     segments?: { start?: unknown; end?: unknown }[]
     opening?: unknown
     closing?: unknown
+    kind?: unknown
+    coefficient?: unknown
   } | null
   // Chỉ số điện nước in kèm tên khoản: theo từng đồng hồ (segments) hoặc số đầu, số cuối của dòng kỳ ký hợp đồng
   const segments = Array.isArray(meta?.segments)
@@ -1915,6 +1918,13 @@ export function pdfLine(line: typeof invoiceLines.$inferSelect) {
       line.type === 'electric' ? 'kWh' : line.type === 'water' ? 'm³' : typeof meta?.unit === 'string' ? meta.unit : '',
     unitPrice: line.unitPrice,
     amount: line.amount,
+    group:
+      line.type === 'tax'
+        ? ('tax' as const)
+        : line.type === 'adjustment' && meta?.kind === 'discount'
+          ? ('discount' as const)
+          : undefined,
+    coefficient: typeof meta?.coefficient === 'number' ? meta.coefficient : undefined,
   }
 }
 for (const [docType, kind] of [
@@ -1933,6 +1943,7 @@ for (const [docType, kind] of [
       .where(eq(leases.id, d.invoice.leaseId))
     const settings = await getSettings(db)
     const template = await resolveInvoiceTemplate(db, id)
+    const oldDebt = await outstandingBefore(db, d.invoice)
     const identity = documentIdentity(ctx)
     return {
       identityTenantIds: identity.tenantIds,
@@ -1959,6 +1970,7 @@ for (const [docType, kind] of [
           lines: d.lines.map(pdfLine),
           total: d.total,
           paid: d.paid,
+          oldDebt,
           bank: resolveBankAccount(row.facility.bankAccount, settings.bankAccount),
           note: d.invoice.note,
         }

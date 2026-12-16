@@ -2,11 +2,11 @@
 
 import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
-import { PlusIcon as Plus } from '@phosphor-icons/react/ssr'
+import { PauseCircleIcon as Pause, PlayCircleIcon as Play, PlusIcon as Plus } from '@phosphor-icons/react/ssr'
 import { toast } from 'sonner'
 import { BankAccountFields, emptyBankAccount } from '@/components/bank-account/bank-account-fields'
 import { ConfirmDialog } from '@/components/confirm-dialog'
-import { RowActions, RowDeleteButton, RowEditButton, RowPrimaryButton, RowRemoveButton } from '@/components/row-actions'
+import { RowActions, RowDeleteButton, RowEditButton, RowRemoveButton } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -68,13 +68,19 @@ export function FacilityQuickActions({ facility }: { facility: Facility }) {
   }
 
   return (
-    <RowActions className="flex-wrap">
-      <RowPrimaryButton
-        onClick={() => (facility.isActive ? setAsk('stop') : run(() => setFacilityActiveAction(facility.id, true)))}
+    <RowActions className={err && !open ? 'flex-wrap' : undefined}>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        aria-label={`${facility.isActive ? 'Ngừng' : 'Dùng lại'} ${facility.name}`}
+        title={facility.isActive ? 'Ngừng sử dụng' : 'Dùng lại'}
+        className="text-muted-foreground hover:text-foreground"
         disabled={pending}
+        onClick={() => (facility.isActive ? setAsk('stop') : run(() => setFacilityActiveAction(facility.id, true)))}
       >
-        {facility.isActive ? 'Ngừng' : 'Dùng lại'}
-      </RowPrimaryButton>
+        {facility.isActive ? <Pause className="size-4" /> : <Play className="size-4" />}
+      </Button>
       <RowEditButton
         label={`Sửa ${facility.name}`}
         disabled={pending}

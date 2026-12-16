@@ -2,7 +2,13 @@ import { formatDateVN } from '@/domain/dates'
 import { payrollColumnOf, type PayrollColumns } from '../domain/payroll-columns'
 import type { EmployeePayroll } from '../domain/payroll'
 import { payrollLineLabel } from './payroll-line-label'
-import { payrollLineDetails, summarizeOvertime, summarizeShifts } from './payroll-line-details'
+import {
+  payrollLineDetails,
+  summarizeOvertime,
+  summarizeShifts,
+  summarizeViolations,
+  withoutLinks,
+} from './payroll-line-details'
 
 const sections: { key: keyof PayrollColumns | 'other'; label: string }[] = [
   { key: 'work', label: 'Lương công' },
@@ -38,7 +44,7 @@ export type PayslipSection = { key: string; label: string; total: number; notes:
 /** Dữ liệu phiếu lương dạng bảng: dùng chung cho bảng trên màn hình và ảnh xuất ra. */
 export type PayslipMode = 'full' | 'summary'
 
-/** Bản đầy đủ liệt kê từng ca; bản tổng hợp chỉ ghi tổng mỗi mục (ngắn gọn để gửi nhân viên). */
+/** Bản đầy đủ liệt kê từng ca; bản tổng hợp gửi nhân viên chỉ giữ mục có tiền, gộp khoản lặp lại, bỏ đường dẫn. */
 export function buildPayslip(employee: EmployeePayroll, mode: PayslipMode = 'full') {
   const holidayNotes = [
     ...(employee.lines.some((line) => line.kind === 'holiday' && line.description.endsWith('(lịch chuẩn)'))
@@ -90,9 +96,26 @@ export function buildPayslip(employee: EmployeePayroll, mode: PayslipMode = 'ful
         }
       }),
     ]
-    if (mode === 'summary' && ['work', 'overtime'].includes(section.key)) rows.length = 0
     const lineTotal = lines.reduce((sum, line) => sum + line.amount, 0)
     const notes = summary?.note ? [summary.note] : section.key === 'work' ? holidayNotes : []
+    if (mode === 'summary') {
+      if (['work', 'overtime'].includes(section.key)) rows.length = 0
+      else if (section.key === 'insurance') notes.push(...rows.splice(0).map((row) => row.details || row.label))
+      else {
+        const violations = others.filter((line) => line.kind === 'violation')
+        const rest = others.filter((line) => line.kind !== 'violation')
+        rows.splice(
+          0,
+          rows.length,
+          ...rest.map((line) => ({
+            label: withoutLinks(payrollLineLabel(line)),
+            details: withoutLinks(payrollLineDetails(line, { concise: true }).join(' · ')),
+            amount: line.amount,
+          })),
+          ...summarizeViolations(violations),
+        )
+      }
+    }
     return {
       key: section.key,
       label: summary?.duration ? `${section.label} · ${summary.duration}` : section.label,
@@ -111,7 +134,12 @@ export function buildPayslip(employee: EmployeePayroll, mode: PayslipMode = 'ful
     : []
   // Hoàn tiền chi hộ là tiền nhân viên ứng ra, không phải lương: tách khỏi các mục lương và tổng lương.
   const reimbursement = result.find((section) => section.key === 'reimbursement' && section.rows.length > 0) ?? null
-  const salary = result.filter((section) => section.key !== 'reimbursement')
+  // Bản tổng hợp bỏ các mục không có gì, chỉ giữ lương công.
+  const salary = result.filter(
+    (section) =>
+      section.key !== 'reimbursement' &&
+      (mode === 'full' || section.key === 'work' || section.total !== 0 || section.rows.length > 0),
+  )
   return {
     sections: salary,
     reimbursement,

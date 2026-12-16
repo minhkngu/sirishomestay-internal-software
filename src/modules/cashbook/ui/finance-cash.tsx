@@ -261,9 +261,11 @@ export function FinanceCashView({
               <TableRow>
                 <TableHead>Ngày</TableHead>
                 <TableHead>Loại</TableHead>
+                <TableHead>Mã phiếu</TableHead>
                 <TableHead>Nội dung</TableHead>
                 <TableHead>Chứng từ</TableHead>
-                <TableHead className="text-right">Số tiền</TableHead>
+                <TableHead className="text-right">Nạp vào</TableHead>
+                <TableHead className="text-right">Chi ra</TableHead>
                 <TableHead className="text-right">Số dư sau</TableHead>
                 <TableHead aria-label="Thao tác" />
               </TableRow>
@@ -279,16 +281,20 @@ export function FinanceCashView({
                   <TableRow key={r.id} data-record-id={r.id}>
                     <TableCell>{formatDateVN(r.occurredOn)}</TableCell>
                     <TableCell>{FINANCE_CASH_KIND_LABELS[r.kind]}</TableCell>
-                    <TableCell className="max-w-[320px] whitespace-normal text-muted-foreground">
-                      {isActivePayment && (
+                    <TableCell className="whitespace-nowrap">
+                      {isActivePayment ? (
                         <Link
                           href={`/payments/${r.requestId}`}
-                          className="mr-2 font-medium text-primary underline-offset-2 hover:underline"
+                          className="font-medium text-primary underline-offset-2 hover:underline"
                         >
                           {r.requestCode}
                         </Link>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
                       )}
-                      {r.note}
+                    </TableCell>
+                    <TableCell className="max-w-[320px] whitespace-normal text-muted-foreground">
+                      {r.note || '—'}
                     </TableCell>
                     <TableCell>
                       {images.length > 0 ? (
@@ -300,8 +306,18 @@ export function FinanceCashView({
                       )}
                     </TableCell>
                     <TableCell className={`text-right font-medium ${KIND_TONE[r.kind]}`}>
-                      {r.kind === 'topup' ? '+' : '−'}
-                      {formatVND(r.amount)}
+                      {r.kind === 'topup' ? (
+                        `+${formatVND(r.amount)}`
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
+                    </TableCell>
+                    <TableCell className={`text-right font-medium ${KIND_TONE[r.kind]}`}>
+                      {r.kind !== 'topup' ? (
+                        `−${formatVND(r.amount)}`
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
                     </TableCell>
                     <TableCell className="text-right">{formatVND(r.balanceAfter)}</TableCell>
                     <TableCell className="text-right">

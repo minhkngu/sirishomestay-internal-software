@@ -100,7 +100,8 @@ export function StaysList({
               <thead className="border-b border-border/70 bg-muted/30 text-left text-[13px] text-muted-foreground">
                 <tr>
                   <th className="px-4 py-3 font-medium">Khách ngắn hạn</th>
-                  <th className="px-4 py-3 font-medium">Kênh nhắn tin &amp; Liên hệ</th>
+                  <th className="px-4 py-3 font-medium">Kênh nhắn tin</th>
+                  <th className="px-4 py-3 font-medium">Liên hệ</th>
                   <th className="px-4 py-3 font-medium">Ghi chú</th>
                   <th className="px-4 py-3 text-right font-medium">Thao tác</th>
                 </tr>
@@ -115,8 +116,8 @@ export function StaysList({
                     </td>
                     <td className="px-4 py-3 text-muted-foreground">
                       {CONTACT_CHANNEL_LABELS[s.contactChannel as ContactChannel] ?? s.contactChannel}
-                      {s.contactHandle ? ` · ${s.contactHandle}` : ''}
                     </td>
+                    <td className="px-4 py-3 text-muted-foreground">{s.contactHandle || '—'}</td>
                     <td className="px-4 py-3 text-muted-foreground">{s.note || '—'}</td>
                     <td className="px-4 py-3 text-right">
                       <RowActions>

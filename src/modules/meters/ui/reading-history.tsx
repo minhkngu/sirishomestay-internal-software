@@ -227,7 +227,8 @@ export function ReadingHistory({
                   )}
                 </th>
                 <th className="px-4 py-2.5 text-left font-normal">Đồng hồ</th>
-                <th className="px-4 py-2.5 text-left font-normal">Phòng · Toà</th>
+                <th className="px-4 py-2.5 text-left font-normal">Phòng</th>
+                <th className="px-4 py-2.5 text-left font-normal">Toà</th>
                 <th className="px-4 py-2.5 text-right font-normal">Số đầu</th>
                 <th className="px-4 py-2.5 text-right font-normal">Số cuối</th>
                 <th className="px-4 py-2.5 text-left font-normal">Ngày chốt</th>
@@ -249,7 +250,8 @@ export function ReadingHistory({
                     )}
                   </td>
                   <td className="px-4 py-2.5">{meterCell(r)}</td>
-                  <td className="px-4 py-2.5 text-foreground">{roomCell(r)}</td>
+                  <td className="px-4 py-2.5 text-foreground">Phòng {r.roomCode}</td>
+                  <td className="px-4 py-2.5 text-muted-foreground">{facilityName}</td>
                   <td className="px-4 py-2.5 text-right tabular-nums text-muted-foreground">{fmt(r.opening)}</td>
                   <td className="px-4 py-2.5 text-right font-medium tabular-nums text-foreground">{fmt(r.closing)}</td>
                   <td className="px-4 py-2.5 tabular-nums">{formatDateVN(r.readOn)}</td>

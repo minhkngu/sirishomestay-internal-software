@@ -163,30 +163,37 @@ export function TimesheetBoard({
           <div className="flex flex-wrap items-center gap-1 border-b border-border/80 pb-2">
             <MonthSwitcher month={month} basePath="/hr/timesheet" params={group ? { group } : undefined} />
             <span className="mx-1 hidden h-5 w-px bg-border sm:block" aria-hidden />
-            {controls}
-            <OptionSelect
-              ariaLabel="Nhóm nhân viên"
-              className={toolbarSelect}
-              value={group}
-              onValueChange={(value) => {
-                setListParams({ group: value || null })
-                setEmployeeFilter('')
-              }}
-              options={[{ value: '', label: 'Tất cả nhóm' }, ...GROUPS]}
-            />
-            <OptionSelect
-              ariaLabel="Nhân viên"
-              className={toolbarSelect}
-              value={employeeFilter}
-              onValueChange={setEmployeeFilter}
-              options={[
-                { value: '', label: 'Tất cả nhân viên' },
-                ...employees
-                  .filter((e) => !group || e.group === group)
-                  .map((e) => ({ value: e.id, label: e.fullName })),
-              ]}
-            />
-            <div role="group" aria-label="Chế độ hiển thị" className="ml-auto inline-flex rounded-lg bg-muted/70 p-0.5">
+            {/* Điện thoại: bộ lọc nằm một hàng vuốt ngang. */}
+            <div data-filters className="contents">
+              {controls}
+              <OptionSelect
+                ariaLabel="Nhóm nhân viên"
+                className={toolbarSelect}
+                value={group}
+                onValueChange={(value) => {
+                  setListParams({ group: value || null })
+                  setEmployeeFilter('')
+                }}
+                options={[{ value: '', label: 'Tất cả nhóm' }, ...GROUPS]}
+              />
+              <OptionSelect
+                ariaLabel="Nhân viên"
+                className={toolbarSelect}
+                value={employeeFilter}
+                onValueChange={setEmployeeFilter}
+                options={[
+                  { value: '', label: 'Tất cả nhân viên' },
+                  ...employees
+                    .filter((e) => !group || e.group === group)
+                    .map((e) => ({ value: e.id, label: e.fullName })),
+                ]}
+              />
+            </div>
+            <div
+              role="group"
+              aria-label="Chế độ hiển thị"
+              className="ml-auto inline-flex rounded-lg bg-muted/70 p-0.5 max-md:hidden"
+            >
               {(
                 [
                   ['calendar', 'Lịch tháng'],
@@ -208,7 +215,7 @@ export function TimesheetBoard({
             </div>
           </div>
           {mode === 'calendar' && (
-            <p className="text-xs text-muted-foreground">
+            <p className="text-xs text-muted-foreground max-md:hidden">
               Bấm thẻ ca để sửa giờ, công hoặc đổi người. Kéo thẻ sang ngày khác để chuyển ca.
             </p>
           )}
@@ -220,6 +227,7 @@ export function TimesheetBoard({
           {sheet.rows.length ? (
             <TimesheetViews
               sheet={sheet}
+              today={today}
               mode={mode}
               records={records}
               shifts={shifts}

@@ -193,7 +193,7 @@ export function TemplatesManager({ templates }: { templates: Tpl[] }) {
                 )
               })}
               {list.length === 0 && (
-                <li className="text-sm text-muted-foreground">
+                <li className="px-4 py-2.5 text-[13px] text-muted-foreground">
                   Chưa có mẫu nào. Khi xuất giấy tờ, hệ thống tự tạo mẫu mặc định.
                 </li>
               )}

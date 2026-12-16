@@ -142,7 +142,9 @@ test.describe('lịch nhân sự', () => {
     await expect(dialog).toHaveCount(0)
     await expect(cell(nameB)).toHaveCount(0)
     await page.setViewportSize({ width: 390, height: 844 })
-    await page.getByRole('button', { name: 'Thêm ca ngày 05/01/2032' }).click()
+    // Điện thoại: chọn ngày trên dải ngày rồi thêm ca cho ngày đó
+    await page.getByRole('button', { name: '05/01/2032', exact: true }).click()
+    await page.getByRole('button', { name: 'Thêm ca ngày này' }).click()
     await expect(dialog).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(dialog).toBeHidden()

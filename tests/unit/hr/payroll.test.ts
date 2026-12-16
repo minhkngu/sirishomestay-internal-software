@@ -508,3 +508,59 @@ describe('tỷ lệ BHXH chỉnh được', () => {
     expect(run('10.50')).toMatchObject({ amount: -525000, percent: '10.5', description: 'BHXH (10.5% lương căn cứ)' })
   })
 })
+
+describe('tăng ca CSKH theo giá của ca trùng giờ', () => {
+  const overtime = (start: string, end: string, hourlyRate: string | null = null) =>
+    calculateMonthlyPayroll({
+      month: '2026-12',
+      employees: [{ id: 'a', fullName: 'An', group: 'customer_service', startDate: '2026-01-01', endDate: null }],
+      terms: [
+        {
+          employeeId: 'a',
+          effectiveDate: '2026-01-01',
+          hourlyRate,
+          shiftHourlyRates: { ngay: '44000', dem: '35000' },
+          monthlySalary: null,
+          overtimeRate: null,
+          fixedAllowance: null,
+          weeklySchedule: null,
+        },
+      ],
+      shifts: [],
+      shiftTemplates: [
+        { id: 'ngay', startTime: '09:00', endTime: '18:00' },
+        { id: 'dem', startTime: '18:00', endTime: '03:00' },
+      ],
+      attendance: [
+        {
+          id: 'ot',
+          employeeId: 'a',
+          shiftId: null,
+          day: '2026-12-10',
+          kind: 'overtime',
+          plannedStart: null,
+          plannedEnd: null,
+          actualStart: `2026-12-10T${start}:00+07:00`,
+          actualEnd: `2026-12-10T${end}:00+07:00`,
+          unpaidBreaks: [],
+        },
+      ],
+      holidays: [],
+      adjustments: [],
+      advances: [],
+    })
+      .employees[0].lines.filter((line) => line.kind === 'overtime')
+      .map((line) => [line.hourlyRate, line.minutes, line.amount])
+
+  it('cắt tại giờ đổi ca', () => {
+    expect(overtime('17:00', '19:00')).toEqual([
+      ['44000', 60, 44000],
+      ['35000', 60, 35000],
+    ])
+  })
+
+  it('giờ ngoài mọi khung dùng đơn giá mặc định, không có thì theo ca vừa qua', () => {
+    expect(overtime('04:00', '05:00', '30000')).toEqual([['30000', 60, 30000]])
+    expect(overtime('04:00', '05:00')).toEqual([['35000', 60, 35000]])
+  })
+})

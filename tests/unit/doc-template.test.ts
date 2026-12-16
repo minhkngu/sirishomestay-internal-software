@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { renderTemplate, sampleTemplateHtml } from '@/modules/documents/domain/doc-template'
+import { isHeadingRow, renderTemplate, sampleTemplateHtml } from '@/modules/documents/domain/doc-template'
 import { DOC_TYPES, sampleDataFor } from '@/domain/template-fields'
 
 describe('renderTemplate', () => {
@@ -82,6 +82,21 @@ describe('renderTemplate', () => {
         ],
       },
     ])
+  })
+
+  it('bảng song ngữ giữ bố cục hai cột', () => {
+    const { doc } = renderTemplate(
+      '<table data-layout="song-ngu"><tr><td><p>Việt</p></td><td><p>Anh</p></td></tr></table>',
+      {},
+    )
+    expect(doc[0]).toMatchObject({ type: 'table', layout: 'bilingual' })
+  })
+
+  it('nhận ra hàng tiêu đề của bảng song ngữ', () => {
+    const bold = { inlines: [{ text: 'ĐIỀU 1', bold: true }] }
+    const plain = { inlines: [{ text: 'Nội dung' }] }
+    expect(isHeadingRow([bold, bold])).toBe(true)
+    expect(isHeadingRow([bold, plain])).toBe(false)
   })
 
   it('mẫu tối thiểu của mọi loại điền hết bằng dữ liệu mẫu, không cảnh báo', () => {

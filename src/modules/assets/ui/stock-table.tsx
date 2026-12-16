@@ -127,7 +127,10 @@ export function StockTable({
           <thead className="hidden lg:table-header-group">
             <tr className="border-b border-border/60 text-left text-[13px] font-medium text-muted-foreground">
               <th className="px-3 py-2.5">Vật tư</th>
+              <th className="px-3 py-2.5">Loại</th>
+              <th className="px-3 py-2.5">Đơn vị</th>
               <th className="px-3 py-2.5">Vị trí</th>
+              <th className="px-3 py-2.5">Toà</th>
               <th className="px-3 py-2.5 text-right">Số lượng</th>
               <th className="w-px whitespace-nowrap px-3 py-2.5" />
             </tr>
@@ -142,13 +145,16 @@ export function StockTable({
                 >
                   <td className="col-start-1 row-start-1 min-w-0 lg:col-auto lg:row-auto lg:px-3 lg:py-3">
                     <div className="font-medium text-foreground">{r.name}</div>
-                    <div className="text-[13px] text-muted-foreground">
+                    <div className="text-[13px] text-muted-foreground lg:hidden">
                       {[r.category, r.unit].filter(Boolean).join(' · ')}
                     </div>
                   </td>
+                  <td className="hidden text-muted-foreground lg:table-cell lg:px-3 lg:py-3">{r.category || '—'}</td>
+                  <td className="hidden text-muted-foreground lg:table-cell lg:px-3 lg:py-3">{r.unit || '—'}</td>
                   <td className="col-span-2 col-start-1 row-start-2 text-[13px] text-muted-foreground lg:col-auto lg:col-span-1 lg:row-auto lg:px-3 lg:py-3 lg:text-sm lg:text-foreground">
-                    {loc.top} <span className="text-xs text-muted-foreground">· {loc.sub}</span>
+                    {loc.top} <span className="text-xs text-muted-foreground lg:hidden">· {loc.sub}</span>
                   </td>
+                  <td className="hidden text-muted-foreground lg:table-cell lg:px-3 lg:py-3">{loc.sub}</td>
                   <td className="col-start-2 row-start-1 text-right font-medium tabular-nums lg:col-auto lg:row-auto lg:px-3 lg:py-3">
                     {r.quantity ?? 0}
                   </td>
@@ -163,7 +169,7 @@ export function StockTable({
             })}
             {shown.length === 0 && (
               <tr>
-                <td colSpan={4} className="px-4 py-12 text-center text-sm text-muted-foreground">
+                <td colSpan={7} className="px-4 py-12 text-center text-sm text-muted-foreground">
                   Không có vật tư phù hợp.
                 </td>
               </tr>

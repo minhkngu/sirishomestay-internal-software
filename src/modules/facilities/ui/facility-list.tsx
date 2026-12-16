@@ -40,7 +40,7 @@ export function FacilityList({ facilities, canManage = false }: { facilities: Fa
               {['Mã', 'Cơ sở', 'Địa chỉ', 'Vị trí', 'Số phòng', ...(canManage ? ['Thao tác'] : [])].map((h) => (
                 <th
                   key={h}
-                  className={`px-3.5 py-2.5 text-[13px] font-medium text-muted-foreground ${h === 'Thao tác' ? 'text-right' : h === 'Số phòng' ? 'text-right' : ''}`}
+                  className={`whitespace-nowrap px-3.5 py-2.5 text-[13px] font-medium text-muted-foreground ${h === 'Thao tác' ? 'text-right lg:w-px' : h === 'Số phòng' ? 'text-right' : ''}`}
                 >
                   {h}
                 </th>
@@ -55,7 +55,7 @@ export function FacilityList({ facilities, canManage = false }: { facilities: Fa
                     {f.code}
                   </span>
                 </td>
-                <td className="px-3.5 py-3">
+                <td className="px-3.5 py-3 lg:whitespace-nowrap">
                   <Link
                     className="font-semibold text-primary underline-offset-2 hover:underline"
                     href={`/facilities/${f.id}`}
@@ -68,7 +68,7 @@ export function FacilityList({ facilities, canManage = false }: { facilities: Fa
                     </span>
                   )}
                 </td>
-                <td className="max-w-[28rem] truncate px-3.5 py-3 text-muted-foreground" title={f.address}>
+                <td className="truncate px-3.5 py-3 text-muted-foreground lg:w-full lg:max-w-0" title={f.address}>
                   {f.address || '—'}
                 </td>
                 <td className="px-3.5 py-3">
@@ -76,7 +76,7 @@ export function FacilityList({ facilities, canManage = false }: { facilities: Fa
                 </td>
                 <td className="w-28 px-3.5 py-3 text-right tabular-nums">{f.roomCount}</td>
                 {canManage && (
-                  <td className="px-3.5 py-3">
+                  <td className="px-3.5 py-3 lg:w-px" data-wide>
                     <FacilityQuickActions facility={f} />
                   </td>
                 )}
@@ -106,7 +106,7 @@ function LocationCell({ locations }: { locations: string[] }) {
         </ul>
       }
     >
-      <span className="inline-flex cursor-default flex-wrap items-center gap-1">
+      <span className="inline-flex cursor-default flex-wrap items-center gap-1 whitespace-nowrap lg:flex-nowrap">
         {locations.slice(0, SHOWN_LOCATIONS).map((loc) => (
           <span key={loc} className="rounded-md bg-muted px-1.5 py-0.5 text-xs">
             {loc}

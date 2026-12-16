@@ -17,7 +17,17 @@ import { resolveContactEntities, type ContactEntityInfo } from './resolvers'
 import { contactFilterSchema, contactInputSchema, setContactLinksSchema } from './schemas'
 
 export type Contact = typeof contacts.$inferSelect
-export type ContactChipData = { id: string; name: string; phone: string; phone2?: string; note?: string; group: string }
+export type ContactChipData = {
+  id: string
+  name: string
+  phone: string
+  phone2?: string
+  note?: string
+  group: string
+  bankName?: string
+  bankAccount?: string
+  bankAccountName?: string
+}
 export type ContactListItem = Contact & { lastLinkOn: string | null; linkCount: number }
 export type ContactHistoryItem = {
   entityType: ContactLinkEntity
@@ -190,15 +200,18 @@ export async function listContactLinks(
       phone2: contacts.phone2,
       note: contacts.note,
       group: contacts.group,
+      bankName: contacts.bankName,
+      bankAccount: contacts.bankAccount,
+      bankAccountName: contacts.bankAccountName,
     })
     .from(contactLinks)
     .innerJoin(contacts, eq(contacts.id, contactLinks.contactId))
     .where(and(eq(contactLinks.entityType, entityType), inArray(contactLinks.entityId, entityIds)))
     .orderBy(asc(contacts.name))
-  for (const r of rows) {
-    const list = out.get(r.entityId) ?? []
-    list.push({ id: r.id, name: r.name, phone: r.phone, phone2: r.phone2, note: r.note, group: r.group })
-    out.set(r.entityId, list)
+  for (const { entityId, ...chip } of rows) {
+    const list = out.get(entityId) ?? []
+    list.push(chip)
+    out.set(entityId, list)
   }
   return out
 }

@@ -19,6 +19,7 @@ import {
   WarningIcon as AlertTriangle,
   CheckCircleIcon as CheckCircle2,
   PlusIcon as Plus,
+  RepeatIcon as Repeat,
   NoteIcon as StickyNote,
   XCircleIcon as XCircle,
 } from '@phosphor-icons/react/ssr'
@@ -26,13 +27,15 @@ import { formatDateVN, todayVN } from '@/domain/dates'
 import { cn } from '@/lib/utils'
 import {
   CONTACT_CHANNEL_LABELS,
+  HOUSEKEEPING_SOURCE_LABELS,
   HOUSEKEEPING_STATUS_LABELS,
+  WEEKDAY_SHORT_LABELS,
   type ContactChannel,
   type HousekeepingStatus,
 } from '../../domain/constants'
+import { movedFrom } from '../../domain/recurring-cleaning'
 import type { HousekeepingTaskItem } from '../../index'
-
-const WEEKDAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']
+import { VisitTags } from './visit-tags'
 
 const FACILITY_COLORS = [
   'bg-emerald-50/90 text-emerald-800 border-emerald-200/80',
@@ -44,9 +47,11 @@ const FACILITY_COLORS = [
 ]
 
 /** Thẻ lượt dọn: nền trắng sạch, phân biệt cơ sở bằng nhãn mã toà dịu mắt; đã dọn có vạch xanh bên trái, từ chối thì mờ xám. */
-function cardStyle(status: HousekeepingStatus): string {
+function cardStyle(status: HousekeepingStatus, source?: HousekeepingTaskItem['source']): string {
   if (status === 'declined') return 'border-border/60 bg-muted/60 text-muted-foreground'
   if (status === 'done') return 'border-emerald-200/80 bg-emerald-50/35 text-foreground border-l-[3px] border-l-primary'
+  // Lịch định kỳ (khách dài hạn) nền tím nhạt; lượt ngắn hạn giữ nền trắng.
+  if (source === 'recurring') return 'border-violet-200 bg-violet-50/70 text-foreground hover:border-violet-300'
   return 'border-border/80 bg-card text-foreground hover:border-border'
 }
 
@@ -66,29 +71,39 @@ function buildMonthGrid(month: string): { date: string; inMonth: boolean }[] {
 
 function TaskCardBody({ task, facilityColor }: { task: HousekeepingTaskItem; facilityColor: string }) {
   return (
-    <div className="flex items-center gap-1.5">
-      <span
-        className={cn('shrink-0 rounded border px-1 py-px text-xs leading-none font-semibold', facilityColor)}
-        title={task.facilityName}
-      >
-        {task.facilityCode}
-      </span>
-      <span className="min-w-0 flex-1 truncate font-medium">
-        P.{task.roomCode}
-        {task.guestName ? <span className="font-normal opacity-80"> · {task.guestName}</span> : null}
-      </span>
-      {task.staleRoomChangeWarning && (
+    <>
+      <div className="flex items-center gap-1.5">
         <span
-          title={`Khách đã đổi sang P.${task.staleRoomChangeWarning.newRoomCode}`}
-          className="shrink-0 text-rose-600"
+          className={cn('shrink-0 rounded border px-1 py-px text-xs leading-none font-semibold', facilityColor)}
+          title={task.facilityName}
         >
-          <AlertTriangle className="size-3.5" />
+          {task.facilityCode}
         </span>
-      )}
-      {task.note && <StickyNote className="size-3 shrink-0 opacity-70" aria-label="Có ghi chú" />}
-      {task.status === 'done' && <CheckCircle2 className="size-4 shrink-0 text-emerald-700" />}
-      {task.status === 'declined' && <XCircle className="size-3.5 shrink-0 text-slate-500" />}
-    </div>
+        <span className="min-w-0 flex-1 truncate font-medium">
+          P.{task.roomCode}
+          {task.guestName ? <span className="font-normal opacity-80"> · {task.guestName}</span> : null}
+        </span>
+        {task.staleRoomChangeWarning && (
+          <span
+            title={`Khách đã đổi sang P.${task.staleRoomChangeWarning.newRoomCode}`}
+            className="shrink-0 text-rose-600"
+          >
+            <AlertTriangle className="size-3.5" />
+          </span>
+        )}
+        {task.source === 'recurring' && (
+          <Repeat
+            weight="bold"
+            className="size-3 shrink-0 text-violet-700"
+            aria-label={HOUSEKEEPING_SOURCE_LABELS.recurring}
+          />
+        )}
+        {task.note && <StickyNote className="size-3 shrink-0 opacity-70" aria-label="Có ghi chú" />}
+        {task.status === 'done' && <CheckCircle2 className="size-4 shrink-0 text-emerald-700" />}
+        {task.status === 'declined' && <XCircle className="size-3.5 shrink-0 text-slate-500" />}
+      </div>
+      <VisitTags task={task} className="mt-1" compact />
+    </>
   )
 }
 
@@ -99,8 +114,10 @@ function TaskHoverDetails({ task }: { task: HousekeepingTaskItem }) {
     ['Phòng', `P.${task.roomCode}`],
     ['Ngày dọn', formatDateVN(task.scheduledDate)],
     ['Trạng thái', HOUSEKEEPING_STATUS_LABELS[task.status]],
-    ['Nguồn', task.source === 'auto' ? 'Tự động theo lượt ở' : 'Thêm tay'],
+    ['Nguồn', HOUSEKEEPING_SOURCE_LABELS[task.source]],
   ]
+  const planned = movedFrom(task)
+  if (planned) rows.push(['Ngày gốc', formatDateVN(planned)])
   if (task.guestName) rows.push(['Khách', task.guestName])
   if (task.contactChannel)
     rows.push([
@@ -167,7 +184,7 @@ function SortableTaskCard({
       onClick={onClick}
       className={cn(
         'group relative cursor-pointer rounded-md border px-1.5 py-1 text-left text-xs transition hover:ring-1 hover:ring-primary/40',
-        cardStyle(task.status),
+        cardStyle(task.status, task.source),
         isDragging && 'opacity-30',
       )}
     >
@@ -337,6 +354,18 @@ export function MonthCalendar({
 
   return (
     <div className="space-y-2.5">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-flex size-4 items-center justify-center rounded border border-violet-200 bg-violet-50">
+            <Repeat weight="bold" className="size-2.5 text-violet-700" />
+          </span>
+          Lịch định kỳ
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="size-4 rounded border border-border/80 bg-card" />
+          Ngắn hạn
+        </span>
+      </div>
       {facilities.length > 1 && (
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           <span>Cơ sở:</span>
@@ -358,7 +387,7 @@ export function MonthCalendar({
 
       <div className="hidden rounded-2xl border border-border/70 bg-card lg:block">
         <div className="grid grid-cols-7 rounded-t-2xl border-b border-border/70 bg-muted/30">
-          {WEEKDAYS.map((d) => (
+          {WEEKDAY_SHORT_LABELS.map((d) => (
             <div
               key={d}
               className="border-r border-border/60 px-2 py-2 text-center text-xs font-medium text-muted-foreground last:border-r-0"
@@ -395,7 +424,7 @@ export function MonthCalendar({
               <div
                 className={cn(
                   'w-40 rounded-md border px-1.5 py-1 text-left text-xs shadow-md',
-                  cardStyle(activeTask.status),
+                  cardStyle(activeTask.status, activeTask.source),
                 )}
               >
                 <TaskCardBody
@@ -411,7 +440,7 @@ export function MonthCalendar({
       <div className="space-y-3 lg:hidden">
         <div className="overflow-hidden rounded-2xl border border-border/70 bg-card p-2">
           <div className="grid grid-cols-7 pb-1 text-center text-xs font-medium text-muted-foreground">
-            {WEEKDAYS.map((d) => (
+            {WEEKDAY_SHORT_LABELS.map((d) => (
               <div key={d}>{d}</div>
             ))}
           </div>
@@ -464,7 +493,7 @@ export function MonthCalendar({
                 key={t.id}
                 type="button"
                 onClick={() => onSelectTask(t)}
-                className={cn('w-full rounded-xl border p-3 text-left text-sm', cardStyle(t.status))}
+                className={cn('w-full rounded-xl border p-3 text-left text-sm', cardStyle(t.status, t.source))}
               >
                 <div className="flex items-center justify-between font-semibold">
                   <span>
@@ -473,6 +502,7 @@ export function MonthCalendar({
                   <span className="text-xs">{HOUSEKEEPING_STATUS_LABELS[t.status]}</span>
                 </div>
                 {t.guestName && <div className="mt-0.5 text-xs opacity-85">{t.guestName}</div>}
+                <VisitTags task={t} className="mt-1" />
                 {t.staleRoomChangeWarning && (
                   <div className="mt-1 text-xs font-medium text-rose-700">
                     Khách đã đổi sang P.{t.staleRoomChangeWarning.newRoomCode} — Bấm để xoá lịch cũ

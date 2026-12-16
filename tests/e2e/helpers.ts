@@ -186,3 +186,16 @@ export async function selectMonth(page: Page, year: number, month: number) {
   }
   await page.getByRole('button', { name: `Thg ${month}`, exact: true }).click()
 }
+
+/** Ô Tầng là danh sách chọn khi cơ sở đã có tầng: chọn tầng sẵn có, chưa có thì thêm mới. */
+export async function chooseFloor(page: Page, floor: string) {
+  const field = page.getByLabel('Tầng', { exact: true })
+  if (await field.evaluate((el) => el.tagName === 'INPUT')) return field.fill(floor)
+  await field.click()
+  const addNew = page.getByRole('option', { name: '+ Thêm tầng mới' })
+  await addNew.waitFor()
+  const existing = page.getByRole('option', { name: `Tầng ${floor}`, exact: true })
+  if (await existing.count()) return existing.click()
+  await addNew.click()
+  await page.getByLabel('Tầng mới').fill(floor)
+}

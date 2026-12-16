@@ -21,6 +21,7 @@ import { cn } from '@/lib/utils'
 import { updateHousekeepingTaskAction } from '../../actions'
 import { HOUSEKEEPING_STATUS_LABELS, type HousekeepingStatus } from '../../domain/constants'
 import type { HousekeepingTaskItem } from '../../index'
+import { VisitTags } from './visit-tags'
 
 const STATUS_BADGE_STYLE: Record<HousekeepingStatus, string> = {
   pending: 'border-amber-200 bg-amber-50 text-amber-800',
@@ -128,8 +129,10 @@ export function TomorrowTab({
             <table className="w-full text-sm">
               <thead className="border-b border-border/70 bg-muted/30 text-left text-[13px] font-medium lowercase text-muted-foreground">
                 <tr>
+                  <th className="px-4 py-2.5 font-medium">toà</th>
                   <th className="px-4 py-2.5 font-medium">phòng</th>
                   <th className="px-4 py-2.5 font-medium">khách</th>
+                  <th className="px-4 py-2.5 font-medium">liên hệ</th>
                   <th className="px-4 py-2.5 font-medium">trạng thái</th>
                   <th className="px-4 py-2.5 font-medium">ghi chú</th>
                   {canClean && <th className="px-4 py-2.5 text-right font-medium">thao tác</th>}
@@ -145,11 +148,14 @@ export function TomorrowTab({
                     )}
                   >
                     <td className="px-4 py-3 align-middle">
+                      <Badge variant="outline" className="rounded-md font-medium">
+                        {item.facilityCode}
+                      </Badge>
+                    </td>
+                    <td className="px-4 py-3 align-middle">
                       <div className="flex items-center gap-2">
-                        <Badge variant="outline" className="rounded-md font-medium">
-                          {item.facilityCode}
-                        </Badge>
                         <span className="font-semibold text-foreground">P.{item.roomCode}</span>
+                        <VisitTags task={item} />
                         {item.staleRoomChangeWarning && (
                           <span
                             title={`Khách đã đổi sang P.${item.staleRoomChangeWarning.newRoomCode}`}
@@ -163,15 +169,13 @@ export function TomorrowTab({
                     </td>
                     <td className="px-4 py-3 align-middle">
                       {item.guestName ? (
-                        <div className="leading-snug">
-                          <p className="font-medium text-foreground">{item.guestName}</p>
-                          {item.contactHandle && (
-                            <p className="text-xs tabular-nums text-muted-foreground">{item.contactHandle}</p>
-                          )}
-                        </div>
+                        <span className="font-medium text-foreground">{item.guestName}</span>
                       ) : (
                         <span className="text-xs text-muted-foreground">Không gắn khách</span>
                       )}
+                    </td>
+                    <td className="px-4 py-3 align-middle tabular-nums text-muted-foreground">
+                      {item.contactHandle || '—'}
                     </td>
                     <td className="px-4 py-3 align-middle">
                       <Badge
@@ -221,6 +225,7 @@ export function TomorrowTab({
                         {item.facilityCode}
                       </Badge>
                       <span className="text-sm font-semibold">P.{item.roomCode}</span>
+                      <VisitTags task={item} />
                       {item.staleRoomChangeWarning && (
                         <span className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-xs font-medium text-rose-700">
                           <AlertTriangle className="size-3" />

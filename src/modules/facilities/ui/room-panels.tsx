@@ -9,8 +9,10 @@ import { Input } from '@/components/ui/input'
 import { MoneyInput } from '@/components/ui/money-input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { sortedFloors } from '../domain/room-floors'
 import { createRoomAction, createRoomsBulkAction } from '../server/rooms/actions'
 import { AmenityPicker, type AmenityOption } from './amenity-picker'
+import { FloorField } from './floor-field'
 
 const num = (s: string) => (s.trim() === '' ? null : Number(s.replace(',', '.')))
 
@@ -19,9 +21,11 @@ type Props = {
   facilities: { id: string; name: string }[]
   /** Có `facilityId` thì dùng cố định (trang chi tiết toà) và ẩn ô chọn cơ sở. */
   facilityId?: string
+  /** Phòng đang có, để gợi ý tầng theo cơ sở đang chọn. */
+  rooms: { facilityId: string; floor: string | null }[]
 }
 
-export function RoomPanels({ amenities, facilities, facilityId }: Props) {
+export function RoomPanels({ amenities, facilities, facilityId, rooms }: Props) {
   const router = useRouter()
   const [mode, setMode] = useState<'none' | 'one' | 'bulk'>('none')
   const [pending, start] = useTransition()
@@ -40,6 +44,7 @@ export function RoomPanels({ amenities, facilities, facilityId }: Props) {
   const [oneAmenities, setOneAmenities] = useState<string[]>([])
   const [bulkAmenities, setBulkAmenities] = useState<string[]>([])
   const target = facilityId ?? picked
+  const floorOptions = sortedFloors(rooms.filter((r) => r.facilityId === target).map((r) => r.floor))
   const emptyOne = { code: '', floor: '', roomType: '', areaM2: '', beds: '', listPrice: '', capacity: '' }
   const emptyBulk = { prefix: '', floor: '', from: '', to: '', areaM2: '', beds: '', listPrice: '' }
   // Đóng popup (Esc, nút đóng, Huỷ) thì bỏ dữ liệu nhập dở và lỗi cũ
@@ -57,7 +62,13 @@ export function RoomPanels({ amenities, facilities, facilityId }: Props) {
       <Label htmlFor="room-facility">Cơ sở</Label>
       <Select
         value={picked}
-        onValueChange={(v) => v && setPicked(String(v))}
+        onValueChange={(v) => {
+          if (!v) return
+          setPicked(String(v))
+          // Tầng là của cơ sở cũ, bỏ để chọn lại
+          setOne((current) => ({ ...current, floor: '' }))
+          setBulk((current) => ({ ...current, floor: '' }))
+        }}
         items={facilities.map((f) => ({ value: f.id, label: f.name }))}
       >
         <SelectTrigger id="room-facility" aria-label="Cơ sở" className="w-full">
@@ -105,7 +116,15 @@ export function RoomPanels({ amenities, facilities, facilityId }: Props) {
             ).map(([k, label]) => (
               <div key={k} className={k === 'listPrice' ? 'space-y-1 sm:col-span-2' : 'space-y-1'}>
                 <Label htmlFor={`r-${k}`}>{label}</Label>
-                {k === 'listPrice' ? (
+                {k === 'floor' ? (
+                  <FloorField
+                    key={target}
+                    id={`r-${k}`}
+                    value={one.floor}
+                    options={floorOptions}
+                    onChange={(floor) => setOne((current) => ({ ...current, floor }))}
+                  />
+                ) : k === 'listPrice' ? (
                   <MoneyInput id={`r-${k}`} value={one[k]} onValueChange={(value) => setOne({ ...one, [k]: value })} />
                 ) : (
                   <Input id={`r-${k}`} value={one[k]} onChange={(e) => setOne({ ...one, [k]: e.target.value })} />
@@ -172,7 +191,15 @@ export function RoomPanels({ amenities, facilities, facilityId }: Props) {
             ).map(([k, label]) => (
               <div key={k} className={k === 'listPrice' ? 'space-y-1 sm:col-span-2' : 'space-y-1'}>
                 <Label htmlFor={`b-${k}`}>{label}</Label>
-                {k === 'listPrice' ? (
+                {k === 'floor' ? (
+                  <FloorField
+                    key={target}
+                    id={`b-${k}`}
+                    value={bulk.floor}
+                    options={floorOptions}
+                    onChange={(floor) => setBulk((current) => ({ ...current, floor }))}
+                  />
+                ) : k === 'listPrice' ? (
                   <MoneyInput
                     id={`b-${k}`}
                     value={bulk[k]}

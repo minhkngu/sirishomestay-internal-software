@@ -11,6 +11,71 @@ export type ContactChipValue = {
   phone2?: string
   note?: string
   group?: string
+  bankName?: string
+  bankAccount?: string
+  bankAccountName?: string
+}
+
+/** Số tài khoản, ngân hàng và chủ tài khoản, mỗi thứ một dòng. */
+export function BankAccountLines({
+  contact,
+}: {
+  contact: Pick<ContactChipValue, 'bankName' | 'bankAccount' | 'bankAccountName'>
+}) {
+  return (
+    <>
+      <span className="font-medium tabular-nums">{contact.bankAccount}</span>
+      {contact.bankName && <span className="block">{contact.bankName}</span>}
+      {contact.bankAccountName && <span className="block">{contact.bankAccountName}</span>}
+    </>
+  )
+}
+
+/** Đủ thông tin một liên hệ: tên, nhóm, số điện thoại, tài khoản nhận tiền và ghi chú. */
+export function ContactDetails({ contact }: { contact: ContactChipValue }) {
+  return (
+    <>
+      <p className="text-sm font-semibold break-words text-foreground">{contact.name}</p>
+      {contact.group && <p className="text-muted-foreground">{contactGroupLabel(contact.group)}</p>}
+      {/* Nhãn một cột, giá trị một cột để số điện thoại và ghi chú thẳng hàng. */}
+      <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 border-t border-border/60 pt-2">
+        <dt className="text-muted-foreground">SĐT chính</dt>
+        <dd className="font-medium tabular-nums text-foreground">
+          {contact.phone ? (
+            <a href={`tel:${contact.phone.replace(/\s/g, '')}`} className="text-primary hover:underline">
+              {contact.phone}
+            </a>
+          ) : (
+            '—'
+          )}
+        </dd>
+        {contact.phone2 && (
+          <>
+            <dt className="text-muted-foreground">SĐT phụ</dt>
+            <dd className="font-medium tabular-nums text-foreground">
+              <a href={`tel:${contact.phone2.replace(/\s/g, '')}`} className="text-primary hover:underline">
+                {contact.phone2}
+              </a>
+            </dd>
+          </>
+        )}
+        {contact.bankAccount && (
+          <>
+            <dt className="text-muted-foreground">Tài khoản</dt>
+            <dd className="break-words text-foreground">
+              <BankAccountLines contact={contact} />
+            </dd>
+          </>
+        )}
+        {contact.note && (
+          <>
+            <dt className="text-muted-foreground">Ghi chú</dt>
+            <dd className="break-words whitespace-pre-line text-foreground">{contact.note}</dd>
+          </>
+        )}
+      </dl>
+    </>
+  )
 }
 
 /** Chip nhỏ "Tên · số điện thoại", bấm để gọi và rê chuột để xem đầy đủ thông tin liên hệ. */
@@ -34,30 +99,8 @@ export function ContactChip({ contact, className }: { contact: ContactChipValue;
   return (
     <HoverTip
       content={
-        <div className="w-60 space-y-1.5 p-1 text-xs">
-          <div className="flex items-start justify-between gap-2 border-b border-border/60 pb-1">
-            <span className="font-semibold text-foreground">{contact.name}</span>
-            {contact.group && (
-              <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
-                {contactGroupLabel(contact.group)}
-              </span>
-            )}
-          </div>
-          <div className="space-y-0.5 text-xs">
-            <div className="flex justify-between gap-2">
-              <span className="text-muted-foreground">SĐT chính</span>
-              <span className="font-medium tabular-nums text-foreground">{contact.phone || '—'}</span>
-            </div>
-            {contact.phone2 && (
-              <div className="flex justify-between gap-2">
-                <span className="text-muted-foreground">SĐT phụ</span>
-                <span className="font-medium tabular-nums text-foreground">{contact.phone2}</span>
-              </div>
-            )}
-          </div>
-          {contact.note && (
-            <p className="border-t border-border/60 pt-1 text-xs text-muted-foreground">{contact.note}</p>
-          )}
+        <div className="w-60 p-2 text-xs">
+          <ContactDetails contact={contact} />
         </div>
       }
     >

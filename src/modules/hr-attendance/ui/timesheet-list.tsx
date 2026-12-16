@@ -10,7 +10,7 @@ import { formatHours, STATUS_NAMES, weekdayName } from './timesheet-cell'
 /** Màu chấm khớp `DepartmentHeading`. */
 const DOTS: Record<string, string> = { housekeeping: 'bg-primary', customer_service: 'bg-amber-500' }
 
-function CellStatus({ cell }: { cell: TimesheetCell }) {
+export function CellStatus({ cell }: { cell: TimesheetCell }) {
   const badges = [
     cell.leave && (
       <Badge key="leave" variant="destructive">

@@ -12,6 +12,7 @@ import { RoomFilter } from '@/components/list/room-filter'
 import { matchesPlace, useFacilitySelection, useRoomSelection } from '@/components/list/use-list-params'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
+import { withFloorOptions } from '../domain/room-floors'
 import { hasTenant, vacancySummary } from '../domain/room-occupancy'
 import { RoomCell, type CellRoom } from './room-cell'
 import { RoomManageTable } from './room-manage-table'
@@ -44,9 +45,10 @@ export function RoomGrid({ rooms, facilities }: { rooms: GridRoom[]; facilities:
   const selectedRooms = useRoomSelection(useMemo(() => rooms.map((r) => r.id), [rooms]))
   const facilityNames = useMemo(() => Object.fromEntries(facilities.map((f) => [f.id, f.name])), [facilities])
 
+  const prepared = useMemo(() => withFloorOptions(rooms), [rooms])
   const scoped = useMemo(
-    () => rooms.filter((r) => matchesPlace(selected, selectedRooms, { facilityId: r.facilityId, roomId: r.id })),
-    [rooms, selected, selectedRooms],
+    () => prepared.filter((r) => matchesPlace(selected, selectedRooms, { facilityId: r.facilityId, roomId: r.id })),
+    [prepared, selected, selectedRooms],
   )
   const shown = useMemo(() => {
     const q = query.trim().toLocaleLowerCase('vi')

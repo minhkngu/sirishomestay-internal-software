@@ -14,6 +14,7 @@ import { MoneyInput } from '@/components/ui/money-input'
 import { formatDateVN } from '@/domain/dates'
 import { VIOLATION_PENALTY_LABELS } from '@/domain/hr-labels'
 import { buildSearchText } from '@/domain/text'
+import { cn } from '@/lib/utils'
 import { deleteHolidayAction, saveHolidayAction } from '@/modules/hr-attendance/actions'
 import { deleteViolationRuleAction, saveViolationRuleAction } from '@/modules/hr-payroll/actions'
 import type { Holiday } from '@/modules/hr-attendance'
@@ -27,7 +28,18 @@ type Rule = {
   unit: string
   active: boolean
 }
-export function HrSettings({ holidays, rules, canEdit }: { holidays: Holiday[]; rules: Rule[]; canEdit: boolean }) {
+export function HrSettings({
+  holidays,
+  rules,
+  canEdit,
+  section,
+}: {
+  holidays: Holiday[]
+  rules: Rule[]
+  canEdit: boolean
+  /** Chỉ hiện một phần (mỗi phần một tab); bỏ trống thì hiện cả hai cạnh nhau. */
+  section?: 'holidays' | 'rules'
+}) {
   const [popup, setPopup] = useState<'holiday' | 'rule' | null>(null),
     [editingRule, setEditingRule] = useState<Rule | null>(null),
     [editingDay, setEditingDay] = useState('')
@@ -87,148 +99,153 @@ export function HrSettings({ holidays, rules, canEdit }: { holidays: Holiday[]; 
     setPopup(kind)
   }
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
-      <section className="rounded-2xl border border-border/70 bg-card p-4">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h2 className="font-semibold">Ngày lễ</h2>
-            <p className="text-sm text-muted-foreground">Thiết lập hệ số lương áp dụng theo ngày.</p>
+    <div className={section ? 'grid gap-4' : 'grid gap-4 lg:grid-cols-2'}>
+      {section !== 'rules' && (
+        <section className="rounded-2xl border border-border/70 bg-card p-4">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="font-semibold">Ngày lễ</h2>
+              <p className="text-sm text-muted-foreground">Thiết lập hệ số lương áp dụng theo ngày.</p>
+            </div>
+            {canEdit && (
+              <Button variant="outline" onClick={() => create('holiday')}>
+                Thêm ngày lễ
+              </Button>
+            )}
           </div>
-          {canEdit && (
-            <Button variant="outline" onClick={() => create('holiday')}>
-              Thêm ngày lễ
-            </Button>
-          )}
-        </div>
-        {holidays.length === 0 ? (
-          <p className="py-5 text-sm text-muted-foreground">Chưa có ngày lễ nào.</p>
-        ) : (
-          <div className="mt-3 divide-y">
-            {holidays.map((holiday) => (
-              <div key={holiday.day} className="flex items-center justify-between gap-3 py-3 text-sm">
-                <div>
-                  <p className="font-medium">{holiday.name}</p>
-                  <p className="text-muted-foreground">
-                    {formatDateVN(holiday.day)} · Hệ số ×{Number(holiday.multiplier)}
-                  </p>
+          {holidays.length === 0 ? (
+            <p className="py-5 text-sm text-muted-foreground">Chưa có ngày lễ nào.</p>
+          ) : (
+            <div className="mt-3 divide-y">
+              {holidays.map((holiday) => (
+                <div key={holiday.day} className="flex items-center justify-between gap-3 py-3 text-sm">
+                  <div>
+                    <p className="font-medium">{holiday.name}</p>
+                    <p className="text-muted-foreground">
+                      {formatDateVN(holiday.day)} · Hệ số ×{Number(holiday.multiplier)}
+                    </p>
+                  </div>
+                  {canEdit && (
+                    <RowActions>
+                      <RowEditButton
+                        label={`Sửa ${holiday.name}`}
+                        onClick={() => {
+                          setDay(holiday.day)
+                          setName(holiday.name)
+                          setMultiplier(String(Number(holiday.multiplier)))
+                          setEditingDay(holiday.day)
+                          setError('')
+                          setPopup('holiday')
+                        }}
+                      />
+                      <DeleteButton
+                        label={`Xoá ${holiday.name}`}
+                        title="Xoá ngày lễ?"
+                        description={`${holiday.name}, ${formatDateVN(holiday.day)}`}
+                        action={() => deleteHolidayAction(holiday.day)}
+                      />
+                    </RowActions>
+                  )}
                 </div>
-                {canEdit && (
-                  <RowActions>
-                    <RowEditButton
-                      label={`Sửa ${holiday.name}`}
-                      onClick={() => {
-                        setDay(holiday.day)
-                        setName(holiday.name)
-                        setMultiplier(String(Number(holiday.multiplier)))
-                        setEditingDay(holiday.day)
-                        setError('')
-                        setPopup('holiday')
-                      }}
-                    />
-                    <DeleteButton
-                      label={`Xoá ${holiday.name}`}
-                      title="Xoá ngày lễ?"
-                      description={`${holiday.name}, ${formatDateVN(holiday.day)}`}
-                      action={() => deleteHolidayAction(holiday.day)}
-                    />
-                  </RowActions>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-      <section className="rounded-2xl border border-border/70 bg-card p-4">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h2 className="font-semibold">Quy chuẩn vi phạm</h2>
-            <p className="text-sm text-muted-foreground">Mức áp dụng được lưu lại khi ghi nhận vi phạm.</p>
-          </div>
-          {canEdit && (
-            <Button variant="outline" onClick={() => create('rule')}>
-              Thêm quy chuẩn
-            </Button>
+              ))}
+            </div>
           )}
-        </div>
-        {rules.length > 0 && (
-          <div className="mt-3 grid grid-cols-2 gap-2">
-            <Input
-              type="search"
-              aria-label="Tìm quy chuẩn"
-              placeholder="Tìm theo tên, ghi chú…"
-              className="col-span-2 h-9"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-            />
-            <OptionSelect
-              ariaLabel="Lọc theo loại phạt"
-              className="w-full"
-              value={typeFilter}
-              onValueChange={setTypeFilter}
-              options={[
-                { value: 'all', label: 'Mọi loại phạt' },
-                ...Object.entries(VIOLATION_PENALTY_LABELS).map(([value, label]) => ({ value, label })),
-              ]}
-            />
-            <OptionSelect
-              ariaLabel="Lọc theo trạng thái"
-              className="w-full"
-              value={statusFilter}
-              onValueChange={setStatusFilter}
-              options={[
-                { value: 'all', label: 'Mọi trạng thái' },
-                { value: 'active', label: 'Đang dùng' },
-                { value: 'inactive', label: 'Ngừng sử dụng' },
-              ]}
-            />
+        </section>
+      )}
+      {section !== 'holidays' && (
+        <section className="rounded-2xl border border-border/70 bg-card p-4">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="font-semibold">Quy chuẩn vi phạm</h2>
+              <p className="text-sm text-muted-foreground">Mức áp dụng được lưu lại khi ghi nhận vi phạm.</p>
+            </div>
+            {canEdit && (
+              <Button variant="outline" onClick={() => create('rule')}>
+                Thêm quy chuẩn
+              </Button>
+            )}
           </div>
-        )}
-        {shownRules.length === 0 ? (
-          <p className="py-5 text-sm text-muted-foreground">
-            {rules.length === 0 ? 'Chưa có quy chuẩn nào.' : 'Không có quy chuẩn khớp tìm kiếm hoặc bộ lọc.'}
-          </p>
-        ) : (
-          // Danh sách dài thì cuộn trong khung, ô tìm và bộ lọc luôn ở trên.
-          <div className="mt-1 max-h-96 divide-y overflow-y-auto">
-            {shownRules.map((rule) => (
-              <div key={rule.id} className="flex items-center justify-between gap-3 py-3 text-sm">
-                <div>
-                  <p className="font-medium">{rule.name}</p>
-                  <p className="text-muted-foreground">
-                    {VIOLATION_PENALTY_LABELS[rule.penaltyType]}
-                    {rule.penaltyType === 'level' && ` · ${Number(rule.amount).toLocaleString('vi-VN')} đ/${rule.unit}`}
-                    {!rule.active && ' · Ngừng sử dụng'}
-                  </p>
-                  {rule.note && <p className="text-muted-foreground">{rule.note}</p>}
+          {rules.length > 0 && (
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <Input
+                type="search"
+                aria-label="Tìm quy chuẩn"
+                placeholder="Tìm theo tên, ghi chú…"
+                className="col-span-2 h-9"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+              />
+              <OptionSelect
+                ariaLabel="Lọc theo loại phạt"
+                className="w-full"
+                value={typeFilter}
+                onValueChange={setTypeFilter}
+                options={[
+                  { value: 'all', label: 'Mọi loại phạt' },
+                  ...Object.entries(VIOLATION_PENALTY_LABELS).map(([value, label]) => ({ value, label })),
+                ]}
+              />
+              <OptionSelect
+                ariaLabel="Lọc theo trạng thái"
+                className="w-full"
+                value={statusFilter}
+                onValueChange={setStatusFilter}
+                options={[
+                  { value: 'all', label: 'Mọi trạng thái' },
+                  { value: 'active', label: 'Đang dùng' },
+                  { value: 'inactive', label: 'Ngừng sử dụng' },
+                ]}
+              />
+            </div>
+          )}
+          {shownRules.length === 0 ? (
+            <p className="py-5 text-sm text-muted-foreground">
+              {rules.length === 0 ? 'Chưa có quy chuẩn nào.' : 'Không có quy chuẩn khớp tìm kiếm hoặc bộ lọc.'}
+            </p>
+          ) : (
+            // Danh sách dài thì cuộn trong khung, ô tìm và bộ lọc luôn ở trên.
+            <div className={cn('mt-1 divide-y', !section && 'max-h-96 overflow-y-auto')}>
+              {shownRules.map((rule) => (
+                <div key={rule.id} className="flex items-center justify-between gap-3 py-3 text-sm">
+                  <div>
+                    <p className="font-medium">{rule.name}</p>
+                    <p className="text-muted-foreground">
+                      {VIOLATION_PENALTY_LABELS[rule.penaltyType]}
+                      {rule.penaltyType === 'level' &&
+                        ` · ${Number(rule.amount).toLocaleString('vi-VN')} đ/${rule.unit}`}
+                      {!rule.active && ' · Ngừng sử dụng'}
+                    </p>
+                    {rule.note && <p className="text-muted-foreground">{rule.note}</p>}
+                  </div>
+                  {canEdit && (
+                    <RowActions>
+                      <RowEditButton
+                        label={`Sửa ${rule.name}`}
+                        onClick={() => {
+                          setEditingRule(rule)
+                          setNote(rule.note)
+                          setName(rule.name)
+                          setPenaltyType(rule.penaltyType)
+                          setUnit(rule.unit)
+                          setAmount(rule.penaltyType === 'level' ? String(Number(rule.amount)) : '')
+                          setError('')
+                          setPopup('rule')
+                        }}
+                      />
+                      <DeleteButton
+                        label={`Xoá ${rule.name}`}
+                        title="Xoá quy chuẩn?"
+                        description="Quy chuẩn đã có vi phạm dùng sẽ chuyển sang ngừng sử dụng."
+                        action={() => deleteViolationRuleAction(rule.id)}
+                      />
+                    </RowActions>
+                  )}
                 </div>
-                {canEdit && (
-                  <RowActions>
-                    <RowEditButton
-                      label={`Sửa ${rule.name}`}
-                      onClick={() => {
-                        setEditingRule(rule)
-                        setNote(rule.note)
-                        setName(rule.name)
-                        setPenaltyType(rule.penaltyType)
-                        setUnit(rule.unit)
-                        setAmount(rule.penaltyType === 'level' ? String(Number(rule.amount)) : '')
-                        setError('')
-                        setPopup('rule')
-                      }}
-                    />
-                    <DeleteButton
-                      label={`Xoá ${rule.name}`}
-                      title="Xoá quy chuẩn?"
-                      description="Quy chuẩn đã có vi phạm dùng sẽ chuyển sang ngừng sử dụng."
-                      action={() => deleteViolationRuleAction(rule.id)}
-                    />
-                  </RowActions>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
       {popup && (
         <FormDialog
           open

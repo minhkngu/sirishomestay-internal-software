@@ -350,12 +350,29 @@ export function SettingsTabs({
           </Tabs>
         </TabsContent>
         <TabsContent value="hr">
-          <div className="space-y-4">
-            <ShiftTemplateSettings templates={shiftTemplates} canEdit={canEditHrSettings} />
-            <CheckinSettingsForm settings={checkinSettings} canEdit={canEditHrSettings} />
-            <CorrectionApprovers approvers={correctionApprovers} />
-            <HrSettings holidays={holidays} rules={violationRules} canEdit={canEditHrSettings} />
-          </div>
+          <Tabs defaultValue="shifts" className="max-w-4xl space-y-4">
+            <div className="overflow-x-auto">
+              <TabsList className="w-full sm:w-fit">
+                <TabsTrigger value="shifts">Ca làm việc</TabsTrigger>
+                <TabsTrigger value="checkin">Chấm công</TabsTrigger>
+                <TabsTrigger value="holidays">Ngày lễ</TabsTrigger>
+                <TabsTrigger value="rules">Quy chuẩn vi phạm</TabsTrigger>
+              </TabsList>
+            </div>
+            <TabsContent value="shifts">
+              <ShiftTemplateSettings templates={shiftTemplates} canEdit={canEditHrSettings} />
+            </TabsContent>
+            <TabsContent value="checkin" className="space-y-4">
+              <CheckinSettingsForm settings={checkinSettings} canEdit={canEditHrSettings} />
+              <CorrectionApprovers approvers={correctionApprovers} />
+            </TabsContent>
+            <TabsContent value="holidays">
+              <HrSettings section="holidays" holidays={holidays} rules={violationRules} canEdit={canEditHrSettings} />
+            </TabsContent>
+            <TabsContent value="rules">
+              <HrSettings section="rules" holidays={holidays} rules={violationRules} canEdit={canEditHrSettings} />
+            </TabsContent>
+          </Tabs>
         </TabsContent>
 
         <TabsContent value="general">

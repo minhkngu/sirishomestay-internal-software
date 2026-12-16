@@ -89,6 +89,7 @@ export function CheckinMapPicker({
   const [searchQuery, setSearchQuery] = useState('')
   const [searching, setSearching] = useState(false)
   const [results, setResults] = useState<GeoResult[]>([])
+  const [notFound, setNotFound] = useState<string | null>(null)
   const [locating, setLocating] = useState(false)
   const [boxSize, setBoxSize] = useState({ width: 520, height: 280 })
 
@@ -225,6 +226,7 @@ export function CheckinMapPicker({
       setResults([])
       return
     }
+    setNotFound(null)
     setSearching(true)
     try {
       const res = await fetch(
@@ -233,7 +235,7 @@ export function CheckinMapPicker({
       if (!res.ok) throw new Error('search_failed')
       const data = (await res.json()) as GeoResult[]
       setResults(data)
-      if (data.length === 0) toast.error('Không tìm thấy địa điểm phù hợp')
+      if (data.length === 0) setNotFound(q)
     } catch {
       toast.error('Không tìm được trên bản đồ lúc này, bạn có thể bấm trực tiếp lên bản đồ hoặc nhập toạ độ')
     } finally {
@@ -259,7 +261,10 @@ export function CheckinMapPicker({
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => {
+              setSearchQuery(e.target.value)
+              setNotFound(null)
+            }}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault()
@@ -274,6 +279,13 @@ export function CheckinMapPicker({
           {searching ? 'Đang tìm…' : 'Tìm'}
         </Button>
       </div>
+
+      {notFound && (
+        <p className="rounded-lg bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
+          Bản đồ không có “{notFound}”, tên toà nhà thường chưa được ghi. Thử nhập địa chỉ đường (số nhà, tên đường,
+          quận), dán link Google Maps hoặc toạ độ, hoặc bấm thẳng lên bản đồ.
+        </p>
+      )}
 
       {results.length > 0 && (
         <ul className="max-h-40 divide-y divide-border/60 overflow-y-auto rounded-xl border border-border bg-card text-xs">

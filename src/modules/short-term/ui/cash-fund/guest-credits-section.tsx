@@ -170,14 +170,16 @@ export function GuestCreditsSection({
       ) : (
         <div className="overflow-x-auto rounded-2xl border border-border/70 bg-card">
           <div className="hidden lg:block">
-            <table className="w-full text-sm">
+            <table className="w-full min-w-[960px] text-sm">
               <thead className="border-b border-border/70 bg-muted/30 text-left text-[13px] text-muted-foreground">
                 <tr>
-                  <th className="px-4 py-3 font-medium">Ngày</th>
-                  <th className="px-4 py-3 font-medium">Khách &amp; liên hệ</th>
-                  <th className="px-4 py-3 font-medium">Nguồn</th>
-                  <th className="px-4 py-3 text-right font-medium">Ban đầu</th>
-                  <th className="px-4 py-3 text-right font-medium">Còn lại</th>
+                  <th className="px-4 py-3 font-medium whitespace-nowrap">Ngày</th>
+                  <th className="px-4 py-3 font-medium whitespace-nowrap">Khách</th>
+                  <th className="px-4 py-3 font-medium whitespace-nowrap">Liên hệ</th>
+                  <th className="px-4 py-3 font-medium">Ghi chú</th>
+                  <th className="px-4 py-3 font-medium whitespace-nowrap">Nguồn</th>
+                  <th className="px-4 py-3 text-right font-medium whitespace-nowrap">Ban đầu</th>
+                  <th className="px-4 py-3 text-right font-medium whitespace-nowrap">Còn lại</th>
                   <th className="px-4 py-3 font-medium">Lịch sử dùng</th>
                   <th className="px-4 py-3" />
                 </tr>
@@ -186,12 +188,14 @@ export function GuestCreditsSection({
                 {visibleCredits.map((c) => (
                   <tr key={c.id} className="align-top hover:bg-muted/20">
                     <td className="px-4 py-3 whitespace-nowrap tabular-nums">{formatDateVN(c.occurredOn)}</td>
-                    <td className="px-4 py-3">
-                      <div className="font-medium">{c.guestName}</div>
-                      {c.guestContact && <div className="text-xs text-muted-foreground">{c.guestContact}</div>}
-                      {c.note && <div className="text-xs text-muted-foreground">{c.note}</div>}
+                    <td className="px-4 py-3 font-medium">{c.guestName}</td>
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      {c.guestContact || <span className="text-muted-foreground">—</span>}
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="max-w-[20rem] px-4 py-3 text-xs text-muted-foreground">
+                      {c.note || <span aria-hidden>—</span>}
+                    </td>
+                    <td className="px-4 py-3 whitespace-nowrap">
                       <Badge variant="outline">{GUEST_CREDIT_SOURCE_LABELS[c.source]}</Badge>
                     </td>
                     <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums">

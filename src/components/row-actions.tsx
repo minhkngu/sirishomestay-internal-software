@@ -6,8 +6,10 @@ import {
   CheckCircleIcon as CircleCheck,
   ClockCounterClockwiseIcon as History,
   DotsThreeIcon as MoreHorizontal,
+  PackageIcon as PackagePlus,
   PaperPlaneTiltIcon as PaperPlane,
   PencilSimpleIcon as Pencil,
+  PlayIcon as Play,
   TrashIcon as Trash2,
   ArrowUUpLeftIcon as Undo2,
   XIcon as X,
@@ -100,6 +102,44 @@ function readRowExtrasState(trigger: HTMLElement | null): { canShare: boolean; c
   return { canShare, canHistory }
 }
 
+type RowIcon = { element: HTMLElement; label: string; kind: string; disabled: boolean }
+
+/** Trên điện thoại, nút Sửa và Xoá của dòng bị ẩn (globals.css) và hiện thành mục trong menu `⋯`. */
+function readRowIcons(trigger: HTMLElement | null): RowIcon[] {
+  if (!window.matchMedia('(max-width: 767px)').matches) return []
+  const box = trigger?.closest('[data-row-actions]') ?? trigger?.parentElement
+  return Array.from(box?.querySelectorAll<HTMLElement>('[data-row-icon]') ?? []).map((element) => ({
+    element,
+    label: element.dataset.rowLabel ?? '',
+    kind: element.dataset.rowIcon ?? '',
+    disabled: element.hasAttribute('disabled'),
+  }))
+}
+
+function RowIconItems({ items }: { items: RowIcon[] }) {
+  return items.map((item, index) => (
+    <DropdownMenuItem
+      key={index}
+      disabled={item.disabled}
+      variant={item.kind === 'delete' ? 'destructive' : 'default'}
+      onClick={(e) => {
+        e.stopPropagation()
+        // Đợi menu đóng xong rồi mới mở popup sửa, xoá.
+        setTimeout(() => item.element.click(), 0)
+      }}
+    >
+      {item.kind === 'delete' ? (
+        <Trash2 className="size-4" />
+      ) : item.kind === 'stock' ? (
+        <PackagePlus className="size-4" />
+      ) : (
+        <Pencil className="size-4" />
+      )}
+      {item.label}
+    </DropdownMenuItem>
+  ))
+}
+
 export function RowExtrasMenu({
   label = 'Thao tác khác',
   mode = 'standalone',
@@ -109,11 +149,14 @@ export function RowExtrasMenu({
 }) {
   const triggerRef = useRef<HTMLButtonElement>(null)
   const [extras, setExtras] = useState({ canShare: false, canHistory: false })
+  const [icons, setIcons] = useState<RowIcon[]>([])
 
   return (
     <DropdownMenu
       onOpenChange={(open) => {
-        if (open) setExtras(readRowExtrasState(triggerRef.current))
+        if (!open) return
+        setExtras(readRowExtrasState(triggerRef.current))
+        setIcons(readRowIcons(triggerRef.current))
       }}
     >
       <DropdownMenuTrigger
@@ -130,6 +173,7 @@ export function RowExtrasMenu({
         <MoreHorizontal className="size-4" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-max min-w-48 [&_[role=menuitem]]:whitespace-nowrap">
+        <RowIconItems items={icons} />
         {extras.canHistory && (
           <DropdownMenuItem
             onClick={(e) => {
@@ -154,7 +198,9 @@ export function RowExtrasMenu({
             Chia sẻ qua Telegram
           </DropdownMenuItem>
         )}
-        {!extras.canHistory && !extras.canShare && <DropdownMenuItem disabled>Không có thao tác khác</DropdownMenuItem>}
+        {!extras.canHistory && !extras.canShare && icons.length === 0 && (
+          <DropdownMenuItem disabled>Không có thao tác khác</DropdownMenuItem>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   )
@@ -200,6 +246,8 @@ export function RowEditButton({
       type="button"
       variant="ghost"
       size="icon-sm"
+      data-row-icon="edit"
+      data-row-label={tooltip}
       aria-label={label}
       title={tooltip}
       disabled={disabled}
@@ -218,6 +266,8 @@ export function RowEditLink({ label, href }: { label: string; href: string }) {
   return (
     <Link
       href={href}
+      data-row-icon="edit"
+      data-row-label="Sửa"
       aria-label={label}
       title="Sửa"
       className={cn(
@@ -247,6 +297,8 @@ export function RowDeleteButton({
       type="button"
       variant="ghost"
       size="icon-sm"
+      data-row-icon="delete"
+      data-row-label={tooltip}
       aria-label={label}
       title={tooltip}
       disabled={disabled}
@@ -397,7 +449,15 @@ export function RowPrimaryButton({
 }
 
 /** Việc "đã làm xong" của dòng bằng biểu tượng, đứng trước Sửa và Xoá; chữ nằm ở tooltip và nhãn đọc. */
-export function RowDoneButton({ label, onClick }: { label: string; onClick: () => void }) {
+export function RowDoneButton({
+  label,
+  onClick,
+  disabled,
+}: {
+  label: string
+  onClick: () => void
+  disabled?: boolean
+}) {
   return (
     <Button
       type="button"
@@ -405,10 +465,37 @@ export function RowDoneButton({ label, onClick }: { label: string; onClick: () =
       size="icon-sm"
       aria-label={label}
       title={label}
+      disabled={disabled}
       className="text-primary hover:bg-primary/10 hover:text-primary"
       onClick={onClick}
     >
       <CircleCheck className="size-4" />
+    </Button>
+  )
+}
+
+/** Việc "bắt đầu làm" của dòng bằng biểu tượng (Nhận xử lý), cùng kiểu với RowDoneButton. */
+export function RowStartButton({
+  label,
+  onClick,
+  disabled,
+}: {
+  label: string
+  onClick: () => void
+  disabled?: boolean
+}) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-sm"
+      aria-label={label}
+      title={label}
+      disabled={disabled}
+      className="text-primary hover:bg-primary/10 hover:text-primary"
+      onClick={onClick}
+    >
+      <Play className="size-4" />
     </Button>
   )
 }
@@ -419,11 +506,14 @@ export type RowMenuItem = { key: string; label: string; icon?: ReactNode; onSele
 export function RowMoreMenu({ label = 'Thao tác khác', items }: { label?: string; items: RowMenuItem[] }) {
   const triggerRef = useRef<HTMLButtonElement>(null)
   const [extras, setExtras] = useState({ canShare: false, canHistory: false })
+  const [icons, setIcons] = useState<RowIcon[]>([])
 
   return (
     <DropdownMenu
       onOpenChange={(open) => {
-        if (open) setExtras(readRowExtrasState(triggerRef.current))
+        if (!open) return
+        setExtras(readRowExtrasState(triggerRef.current))
+        setIcons(readRowIcons(triggerRef.current))
       }}
     >
       <DropdownMenuTrigger
@@ -446,9 +536,10 @@ export function RowMoreMenu({ label = 'Thao tác khác', items }: { label?: stri
             {it.label}
           </DropdownMenuItem>
         ))}
+        <RowIconItems items={icons} />
         {(extras.canHistory || extras.canShare) && (
           <>
-            {items.length > 0 && <DropdownMenuSeparator />}
+            {items.length + icons.length > 0 && <DropdownMenuSeparator />}
             {extras.canHistory && (
               <DropdownMenuItem
                 onClick={(e) => {
@@ -475,7 +566,7 @@ export function RowMoreMenu({ label = 'Thao tác khác', items }: { label?: stri
             )}
           </>
         )}
-        {items.length === 0 && !extras.canHistory && !extras.canShare && (
+        {items.length + icons.length === 0 && !extras.canHistory && !extras.canShare && (
           <DropdownMenuItem disabled>Không có thao tác khác</DropdownMenuItem>
         )}
       </DropdownMenuContent>

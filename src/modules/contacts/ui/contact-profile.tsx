@@ -13,6 +13,7 @@ import { CONTACT_LINK_ENTITY_LABELS, type ContactLinkEntity } from '@/domain/con
 import { formatDateVN } from '@/domain/dates'
 import { archiveContactAction, deleteContactAction, listContactHistoryAction } from '../server/contacts/actions'
 import { contactGroupLabel } from '../domain/groups'
+import { BankAccountLines } from './contact-chip'
 import { ContactFormDialog, type ContactFormValue } from './contact-form'
 
 type HistoryItem = {
@@ -148,8 +149,10 @@ export function ContactProfileDialog({
               <dd>{contact.phone2 || '—'}</dd>
               <dt className="text-muted-foreground">Phục vụ</dt>
               <dd>{facilityName ?? 'Tất cả cơ sở'}</dd>
+              <dt className="text-muted-foreground">Tài khoản</dt>
+              <dd className="break-words">{contact.bankAccount ? <BankAccountLines contact={contact} /> : '—'}</dd>
               <dt className="text-muted-foreground">Ghi chú</dt>
-              <dd>{contact.note || '—'}</dd>
+              <dd className="break-words whitespace-pre-line">{contact.note || '—'}</dd>
             </dl>
           )}
           <div className="flex flex-wrap justify-end gap-2 border-t border-border/70 pt-3">

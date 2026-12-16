@@ -16,6 +16,7 @@ export {
   deleteAttendance,
   resolveTerms,
 } from './server/attendance/service'
+export { shiftRateList, type ShiftRate } from './domain/shift-rates'
 export { getMyClock, getCheckinSettings } from './server/checkin/service'
 export type { MyClock } from './server/checkin/service'
 export {

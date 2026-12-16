@@ -344,12 +344,14 @@ export function AssetTable({
                     onChange={toggleAllOnPage}
                   />
                 </th>
-                <th className="px-3 py-2.5 whitespace-nowrap">Mã / Sản phẩm</th>
+                <th className="px-3 py-2.5 whitespace-nowrap">Mã</th>
+                <th className="px-3 py-2.5 whitespace-nowrap">Sản phẩm</th>
                 <th className="px-3 py-2.5 whitespace-nowrap">Lô mua</th>
                 <th className="px-3 py-2.5 whitespace-nowrap">Loại</th>
                 <th className="px-3 py-2.5 whitespace-nowrap">Kiểu quản lý</th>
                 <th className="px-3 py-2.5 text-right whitespace-nowrap">Số lượng</th>
                 <th className="px-3 py-2.5 whitespace-nowrap">Vị trí</th>
+                <th className="px-3 py-2.5 whitespace-nowrap">Toà</th>
                 <th className="px-3 py-2.5 whitespace-nowrap">Tình trạng</th>
                 <th className="px-3 py-2.5 text-right whitespace-nowrap">Giá trị</th>
                 <th className="px-2 py-2.5" />
@@ -359,7 +361,7 @@ export function AssetTable({
               {pageRows.map((row) => (
                 <tr
                   key={row.key}
-                  className="grid grid-cols-[1.5rem_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 border-b border-border/50 px-3 py-2.5 last:border-0 hover:bg-muted/25 lg:table-row lg:px-0 lg:py-0"
+                  className="relative grid grid-cols-[1.5rem_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 border-b border-border/50 px-3 py-2.5 last:border-0 hover:bg-muted/25 lg:table-row lg:px-0 lg:py-0"
                 >
                   <td className="col-start-1 row-span-2 row-start-1 pt-0.5 lg:col-auto lg:row-span-1 lg:row-auto lg:w-10 lg:px-3 lg:py-3">
                     {row.asset && (
@@ -371,7 +373,7 @@ export function AssetTable({
                       />
                     )}
                   </td>
-                  <td className="col-start-2 row-start-1 min-w-0 lg:col-auto lg:row-auto lg:px-3 lg:py-3">
+                  <td className="col-start-2 row-start-1 min-w-0 lg:col-auto lg:row-auto lg:px-3 lg:py-3 lg:whitespace-nowrap">
                     <div className="flex flex-wrap items-center gap-1.5">
                       {row.href ? (
                         <Link href={row.href} className="font-medium text-foreground hover:text-primary">
@@ -381,7 +383,10 @@ export function AssetTable({
                         <span className="font-medium text-foreground">{row.code}</span>
                       )}
                     </div>
-                    <div className="max-w-64 truncate text-[13px] text-muted-foreground">{row.subtitle}</div>
+                    <div className="max-w-64 truncate text-[13px] text-muted-foreground lg:hidden">{row.subtitle}</div>
+                  </td>
+                  <td className="hidden max-w-64 truncate text-muted-foreground lg:table-cell lg:px-3 lg:py-3">
+                    {row.subtitle || '—'}
                   </td>
                   <td className="hidden whitespace-nowrap lg:table-cell lg:px-3 lg:py-3">
                     {row.purchaseId ? (
@@ -409,22 +414,28 @@ export function AssetTable({
                     {row.quantityLabel}
                   </td>
                   <td className="col-start-2 row-start-2 truncate text-[13px] text-muted-foreground lg:col-auto lg:row-auto lg:px-3 lg:py-3 lg:text-sm lg:text-foreground">
-                    {row.loc.top} · {row.loc.sub}
+                    {row.loc.top}
+                    <span className="lg:hidden"> · {row.loc.sub}</span>
                     {row.locationNote ? ` (${row.locationNote})` : ''}
                   </td>
-                  <td className="col-start-3 row-start-2 justify-self-end lg:col-auto lg:row-auto lg:justify-self-auto lg:px-3 lg:py-3">
+                  <td className="hidden whitespace-nowrap text-muted-foreground lg:table-cell lg:px-3 lg:py-3">
+                    {row.loc.sub}
+                  </td>
+                  <td className="col-start-3 row-start-2 justify-self-end max-lg:mr-10 lg:col-auto lg:row-auto lg:justify-self-auto lg:px-3 lg:py-3">
                     {stateChip(row.stateLabel)}
                   </td>
                   <td className="col-start-3 row-start-1 text-right font-medium tabular-nums whitespace-nowrap lg:col-auto lg:row-auto lg:px-3 lg:py-3">
                     {row.value !== null ? formatVND(row.value) : '—'}
                   </td>
-                  <td className="col-span-3 col-start-1 flex items-center justify-end gap-0.5 whitespace-nowrap lg:col-auto lg:table-cell lg:px-2 lg:py-3 lg:text-right">
+                  <td className="flex items-center justify-end gap-0.5 whitespace-nowrap max-lg:absolute max-lg:right-1 max-lg:bottom-0.5 lg:col-auto lg:table-cell lg:px-2 lg:py-3 lg:text-right">
                     {row.asset ? (
                       <RowActions>
                         <Button
                           type="button"
                           size="icon-xs"
                           variant="ghost"
+                          data-row-icon="stock"
+                          data-row-label="Cập nhật kho"
                           aria-label={`Cập nhật kho ${row.code}`}
                           title="Cập nhật kho"
                           onClick={() => setInventoryTarget({ kind: 'asset', asset: row.asset! })}
@@ -443,6 +454,8 @@ export function AssetTable({
                             type="button"
                             size="icon-xs"
                             variant="ghost"
+                            data-row-icon="stock"
+                            data-row-label="Cập nhật kho"
                             aria-label={`Cập nhật kho ${row.name}`}
                             title="Cập nhật kho"
                             onClick={() => setInventoryTarget({ kind: 'stock', stock: row.stock! })}
@@ -461,7 +474,7 @@ export function AssetTable({
               ))}
               {shown.length === 0 && (
                 <tr>
-                  <td colSpan={10} className="px-4 py-12 text-center text-sm text-muted-foreground">
+                  <td colSpan={12} className="px-4 py-12 text-center text-sm text-muted-foreground">
                     Không có tài sản phù hợp với bộ lọc.
                   </td>
                 </tr>

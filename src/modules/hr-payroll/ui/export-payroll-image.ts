@@ -8,7 +8,9 @@ export function createPayrollImage(employee: EmployeePayroll, month: string, mod
   const context = canvas.getContext('2d')
   if (!context) throw new Error('Không thể tạo ảnh bảng lương')
   const { sections, reimbursement, leave, warnings, gross, salaryPayable } = buildPayslip(employee, mode)
-  const width = 1400
+  // Bản tổng hợp chỉ có khoản mục và số tiền nên ảnh hẹp hơn, chi tiết nằm dưới tên khoản.
+  const compact = mode === 'summary'
+  const width = compact ? 900 : 1400
   const left = 40
   const right = width - left
   const pad = 14
@@ -74,14 +76,17 @@ export function createPayrollImage(employee: EmployeePayroll, month: string, mod
         ]
           .filter(Boolean)
           .join(' · '),
-        labelWidth - pad * 2,
+        (compact ? x2 - left : labelWidth) - pad * 2,
         font,
       )
-      const details = row.details ? wrap(row.details, x2 - x1 - pad * 2, small) : []
+      const details = row.details ? wrap(row.details, x2 - (compact ? left : x1) - pad * 2, small) : []
       const range = row.range !== undefined ? wrap(row.range, x1b - x1 - pad * 2, small) : null
       items.push({
         type: 'row',
-        height: Math.max(label.length, range ? range.length : details.length) * lineHeight + pad * 2,
+        height:
+          (compact ? label.length + details.length : Math.max(label.length, range ? range.length : details.length)) *
+            lineHeight +
+          pad * 2,
         label,
         details: range ?? details,
         ...(range && { range: row.range, duration: row.duration ?? '', rate: row.rate ?? '' }),
@@ -90,7 +95,8 @@ export function createPayrollImage(employee: EmployeePayroll, month: string, mod
     }
   }
   sections.forEach(pushSection)
-  items.push({ type: 'section', height: 52, label: ['Tổng lương'], notes: [], amount: signedMoney(gross) })
+  if (!compact || gross !== salaryPayable)
+    items.push({ type: 'section', height: 52, label: ['Tổng lương'], notes: [], amount: signedMoney(gross) })
   items.push({
     type: 'total',
     height: 68,
@@ -109,7 +115,7 @@ export function createPayrollImage(employee: EmployeePayroll, month: string, mod
 
   const noteLines = [
     ...warnings.flatMap((item) => wrap(`Chưa đủ dữ liệu tính lương: ${item}`, right - left, small)),
-    ...leave,
+    ...leave.flatMap((item) => wrap(item, right - left, small)),
   ]
   const headerHeight = 190
   const notesHeight = noteLines.length ? noteLines.length * lineHeight + 24 : 0
@@ -182,15 +188,17 @@ export function createPayrollImage(employee: EmployeePayroll, month: string, mod
   for (const item of items) {
     if (item.type === 'head') {
       cellBox(y, item.height, '#edf2ef')
-      verticals(y, item.height, [x1, x1b, x1c, x2])
+      verticals(y, item.height, compact ? [x2] : [x1, x1b, x1c, x2])
       const base = y + 33
       context.font = '600 22px sans-serif'
       context.fillStyle = '#52645c'
       context.textAlign = 'left'
       context.fillText('Khoản mục', left + pad, base)
-      context.fillText('Giờ vào – ra / chi tiết', x1 + pad, base)
-      context.fillText('Số giờ', x1b + pad, base)
-      context.fillText('Đơn giá (₫/giờ)', x1c + pad, base)
+      if (!compact) {
+        context.fillText('Giờ vào – ra / chi tiết', x1 + pad, base)
+        context.fillText('Số giờ', x1b + pad, base)
+        context.fillText('Đơn giá (₫/giờ)', x1c + pad, base)
+      }
       context.textAlign = 'right'
       context.fillText('Số tiền (₫)', right - pad, base)
     } else if (item.type === 'section') {
@@ -201,9 +209,10 @@ export function createPayrollImage(employee: EmployeePayroll, month: string, mod
       money(item.amount, y, '#17211d', '600 24px sans-serif')
     } else if (item.type === 'row') {
       cellBox(y, item.height)
-      verticals(y, item.height, item.range !== undefined ? [x1, x1b, x1c, x2] : [x1, x2])
+      verticals(y, item.height, compact ? [x2] : item.range !== undefined ? [x1, x1b, x1c, x2] : [x1, x2])
       text(item.label, left, y, '#17211d', font)
-      text(item.details, x1, y, '#66746e', small)
+      if (compact) text(item.details, left, y + item.label.length * lineHeight, '#66746e', small)
+      else text(item.details, x1, y, '#66746e', small)
       if (item.duration !== undefined) text([item.duration], x1b, y, '#66746e', small)
       if (item.rate !== undefined) text([item.rate], x1c, y, '#66746e', small)
       money(signedMoney(item.amount), y, item.amount < 0 ? '#8b3c3c' : '#17211d', font)

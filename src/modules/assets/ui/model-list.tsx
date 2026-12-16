@@ -100,8 +100,10 @@ export function ModelList({ models, categories }: { models: AssetModelItem[]; ca
           <thead className="hidden lg:table-header-group">
             <tr className="border-b border-border/60 text-left text-[13px] font-medium text-muted-foreground">
               <th className="px-3 py-2.5">Mẫu chuẩn</th>
-              <th className="px-3 py-2.5">Hãng / Model</th>
-              <th className="px-3 py-2.5">Loại / Nhóm</th>
+              <th className="px-3 py-2.5">Hãng</th>
+              <th className="px-3 py-2.5">Model</th>
+              <th className="px-3 py-2.5">Loại</th>
+              <th className="px-3 py-2.5">Nhóm</th>
               <th className="px-3 py-2.5">Đơn vị</th>
               <th className="px-3 py-2.5 text-right">Giá tham khảo</th>
               <th className="w-px whitespace-nowrap px-3 py-2.5" />
@@ -118,13 +120,10 @@ export function ModelList({ models, categories }: { models: AssetModelItem[]; ca
                   <div className="font-medium text-foreground">{m.name}</div>
                   {!m.isActive && <span className="text-xs text-muted-foreground">Đã ẩn</span>}
                 </td>
-                <td className="px-3 py-2.5 text-muted-foreground">
-                  {[m.brand, m.model].filter(Boolean).join(' · ') || '—'}
-                </td>
-                <td className="px-3 py-2.5">
-                  <div>{m.categoryName}</div>
-                  <div className="text-xs text-muted-foreground">{ASSET_GROUP_LABELS[m.group]}</div>
-                </td>
+                <td className="px-3 py-2.5 text-muted-foreground">{m.brand || '—'}</td>
+                <td className="px-3 py-2.5 text-muted-foreground">{m.model || '—'}</td>
+                <td className="px-3 py-2.5">{m.categoryName}</td>
+                <td className="px-3 py-2.5 text-muted-foreground">{ASSET_GROUP_LABELS[m.group]}</td>
                 <td className="px-3 py-2.5 text-muted-foreground">{m.unit}</td>
                 <td className="px-3 py-2.5 text-right font-medium tabular-nums">{formatVND(m.defaultPrice)}</td>
                 <td className="px-3 py-2.5 text-right whitespace-nowrap">
@@ -137,7 +136,7 @@ export function ModelList({ models, categories }: { models: AssetModelItem[]; ca
             ))}
             {shown.length === 0 && (
               <tr>
-                <td colSpan={6} className="px-4 py-10 text-center text-sm text-muted-foreground">
+                <td colSpan={8} className="px-4 py-10 text-center text-sm text-muted-foreground">
                   Chưa có mẫu chuẩn nào khớp bộ lọc.
                 </td>
               </tr>

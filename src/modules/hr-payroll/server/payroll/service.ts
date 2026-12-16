@@ -10,6 +10,7 @@ import {
   hrPayrollDisbursements,
   hrSalaryAdvances,
   hrShifts,
+  hrShiftTemplates,
 } from '@/db'
 import type { DB } from '@/db/client'
 import { assertCan, assertCanView, NotFoundError, type AccessContext } from '@/domain/access'
@@ -40,6 +41,9 @@ function fromCents(value: bigint): string {
   return `${safe / BigInt(100)}.${String(safe % BigInt(100)).padStart(2, '0')}`
 }
 export async function calculate(db: DB, month: string, employeeId?: string): Promise<PayrollDraft> {
+  const shiftTemplates = await db
+    .select({ id: hrShiftTemplates.id, startTime: hrShiftTemplates.startTime, endTime: hrShiftTemplates.endTime })
+    .from(hrShiftTemplates)
   const [employees, terms, shifts, attendance, holidays, adjustments, advances, recoveries, disbursements, finalized] =
     await Promise.all([
       db
@@ -116,6 +120,7 @@ export async function calculate(db: DB, month: string, employeeId?: string): Pro
     employees,
     terms,
     shifts,
+    shiftTemplates,
     attendance,
     holidays,
     adjustments: adjustments.filter(

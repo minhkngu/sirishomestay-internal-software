@@ -12,6 +12,7 @@ import {
 } from '@/db'
 import type { DB } from '@/db/client'
 import { addDays } from '@/domain/dates'
+import { ensureRecurringTasks } from '@/modules/short-term'
 import {
   formatCustomScheduledMessage,
   formatFinanceDailySummaryMessage,
@@ -49,6 +50,7 @@ export async function buildScheduledTelegramDigest(
     if (opts.facilityIds.length > 0) {
       conds.push(inArray(housekeepingTasks.facilityId, opts.facilityIds))
     }
+    await ensureRecurringTasks(db, { today: opts.today })
     const rows = await db
       .select({
         roomCode: rooms.code,

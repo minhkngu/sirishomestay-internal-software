@@ -121,6 +121,7 @@ function EditForm({
             <>
               <SalaryHistory
                 terms={terms}
+                shiftTemplates={shiftTemplates}
                 onEdit={(term) => choose(term.id)}
                 onDeleted={(term) => {
                   if (draft?.termId === term.id) setDraft(null)

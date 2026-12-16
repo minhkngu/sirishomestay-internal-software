@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { signIn } from './helpers'
+import { signIn, chooseFloor } from './helpers'
 
 test.skip(!process.env.E2E_BASE_URL, 'Cần E2E_BASE_URL trỏ tới môi trường thử có dữ liệu mẫu')
 
@@ -85,7 +85,7 @@ test.describe('thao tác thêm mới hiện popup, không tải trang mới', ()
     await page.getByRole('option', { name: 'Thảo Điền' }).click()
     const prefix = `E2E${Date.now()}-`
     await page.getByLabel('Tiền tố mã (tuỳ chọn)').fill(prefix)
-    await page.getByLabel('Tầng', { exact: true }).fill('9')
+    await chooseFloor(page, '9')
     await page.getByLabel('Từ số').fill('901')
     await page.getByLabel('Đến số').fill('901')
     await page.getByRole('button', { name: 'Tạo', exact: true }).click()

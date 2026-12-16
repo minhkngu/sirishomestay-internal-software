@@ -113,7 +113,10 @@ export function AssetsView({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 overflow-hidden rounded-2xl border border-border/70 bg-card lg:grid-cols-4">
+      <div
+        data-stats
+        className="grid grid-cols-2 overflow-hidden rounded-2xl border border-border/70 bg-card lg:grid-cols-4"
+      >
         <SummaryCell
           label="Tài sản"
           value={String(shownAssets.length)}

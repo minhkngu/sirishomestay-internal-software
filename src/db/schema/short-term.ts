@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { boolean, check, date, index, integer, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
+import { boolean, check, date, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 import { facilities, rooms } from './facilities'
 import { userProfiles } from './users'
 import { hrEmployees, hrPayrollDisbursements } from './hr'
@@ -58,6 +58,33 @@ export const shortTermGuests = pgTable(
   (t) => [index('short_term_guests_stay_idx').on(t.stayId)],
 ).enableRLS()
 
+/** Lịch dọn định kỳ của một phòng: sinh buổi vào housekeeping_tasks cho đến khi gỡ (isActive = false). */
+export const housekeepingSchedules = pgTable(
+  'housekeeping_schedules',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    facilityId: uuid('facility_id')
+      .notNull()
+      .references(() => facilities.id, { onDelete: 'cascade' }),
+    roomId: uuid('room_id')
+      .notNull()
+      .references(() => rooms.id, { onDelete: 'cascade' }),
+    kind: text('kind').$type<'weekly' | 'dates'>().notNull(),
+    /** Kiểu weekly: 1 = Thứ Hai … 7 = Chủ nhật. */
+    weekdays: integer('weekdays').array().notNull().default([]),
+    startDate: date('start_date', { mode: 'string' }).notNull(),
+    /** Đã sinh buổi đến ngày này; buổi đã xoá trong khoảng đó không sinh lại. */
+    generatedUntil: date('generated_until', { mode: 'string' }),
+    assignedTo: uuid('assigned_to').references(() => userProfiles.id, { onDelete: 'set null' }),
+    note: text('note').notNull().default(''),
+    isActive: boolean('is_active').notNull().default(true),
+    createdBy: uuid('created_by').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('housekeeping_schedules_facility_idx').on(t.facilityId, t.isActive)],
+).enableRLS()
+
 export const housekeepingTasks = pgTable(
   'housekeeping_tasks',
   {
@@ -71,7 +98,10 @@ export const housekeepingTasks = pgTable(
     stayId: uuid('stay_id').references(() => shortTermStays.id, { onDelete: 'set null' }),
     scheduledDate: date('scheduled_date', { mode: 'string' }).notNull(),
     sortOrder: integer('sort_order').notNull().default(0),
-    source: text('source').$type<'auto' | 'manual'>().notNull().default('auto'),
+    source: text('source').$type<'auto' | 'manual' | 'recurring'>().notNull().default('auto'),
+    scheduleId: uuid('schedule_id').references(() => housekeepingSchedules.id, { onDelete: 'set null' }),
+    /** Ngày gốc theo lịch; khác scheduledDate nghĩa là buổi đã dời. */
+    plannedDate: date('planned_date', { mode: 'string' }),
     status: text('status').$type<'pending' | 'done' | 'declined'>().notNull().default('pending'),
     assignedTo: uuid('assigned_to').references(() => userProfiles.id, { onDelete: 'set null' }),
     completedBy: uuid('completed_by'),
@@ -86,6 +116,7 @@ export const housekeepingTasks = pgTable(
   (t) => [
     index('housekeeping_tasks_facility_date_idx').on(t.facilityId, t.scheduledDate),
     index('housekeeping_tasks_stay_date_idx').on(t.stayId, t.scheduledDate),
+    uniqueIndex('housekeeping_tasks_schedule_planned_idx').on(t.scheduleId, t.plannedDate),
   ],
 ).enableRLS()
 

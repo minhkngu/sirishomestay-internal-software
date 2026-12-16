@@ -9,6 +9,7 @@ import {
   formatPayrollDisbursementAlertMessage,
   formatScheduleSummary,
   formatShortTermCashAlertMessage,
+  formatShortTermCashShiftReportMessage,
   isRuleDueNow,
   isScheduledEventType,
   renderSamplePreview,
@@ -190,5 +191,24 @@ describe('telegram notifications helpers', () => {
     const samplePreview = renderSamplePreview('payroll_disbursed')
     expect(samplePreview).toContain('64.500.000')
     expect(samplePreview).toContain('Nguyễn Thị Lan')
+  })
+
+  it('formatShortTermCashShiftReportMessage báo khớp, thừa, thiếu so với sổ quỹ', () => {
+    const base = { bookBalance: 18650000, inBoxTotal: 0, reportedAt: '21:30 07/12', actorName: 'Hân <A>' }
+    const match = formatShortTermCashShiftReportMessage({ ...base, drawerCash: 18650000 })
+    expect(match.text).toContain('BÁO QUỸ CUỐI CA')
+    expect(match.text).toContain('Khớp sổ quỹ')
+    expect(match.text).toContain('Hân &lt;A&gt;')
+    expect(match.text).not.toContain('Tiền trong hộp')
+
+    const short = formatShortTermCashShiftReportMessage({ ...base, drawerCash: 18150000, inBoxTotal: 2400000 })
+    expect(short.text).toContain('Thiếu so với sổ')
+    expect(short.text).toContain('500.000')
+    expect(short.text).toContain('Tiền trong hộp')
+    expect(short.variables.tien_trong_ket).toContain('18.150.000')
+
+    const over = formatShortTermCashShiftReportMessage({ ...base, drawerCash: 18700000, note: '  Đã khoá két ' })
+    expect(over.text).toContain('Thừa so với sổ')
+    expect(over.text).toContain('Đã khoá két')
   })
 })

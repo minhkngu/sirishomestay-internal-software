@@ -232,7 +232,8 @@ export function TermsFields({
           )}
           {shiftTemplates.length > 0 && (
             <p className="text-xs text-muted-foreground">
-              Để trống thì dùng đơn giá mặc định. Lương ca tính theo giờ làm thực tế.
+              Để trống thì dùng đơn giá mặc định. Lương ca tính theo giờ làm thực tế; tăng ca tính theo giá của ca trùng
+              giờ.
             </p>
           )}
         </div>

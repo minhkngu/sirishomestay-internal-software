@@ -7,15 +7,28 @@ import { formatDateVN, todayVN } from '@/domain/dates'
 import { estimateSocialInsurance } from '@/domain/hr-insurance'
 import { formatVND } from '@/domain/money'
 import { deleteTermsAction } from '../actions'
+import { shiftRateList, type ShiftRate } from '../domain/shift-rates'
 import type { EmploymentTerms } from '../index'
+
+function RateCell({ rates, defaultRate }: { rates: ShiftRate[]; defaultRate: string | null }) {
+  if (rates.length === 0) return defaultRate ? `${formatVND(Number(defaultRate))} ₫` : '—'
+  return rates.map((rate) => (
+    <span key={rate.name} className="block whitespace-nowrap">
+      <span className="mr-2 text-xs font-normal text-muted-foreground">{rate.name}</span>
+      {formatVND(Number(rate.hourlyRate))} ₫
+    </span>
+  ))
+}
 
 /** Lịch sử thay đổi lương theo giờ (CSKH): mỗi dòng một ngày áp dụng, mới nhất ở trên. */
 export function SalaryHistory({
   terms,
   onEdit,
   onDeleted,
+  shiftTemplates = [],
 }: {
   terms: EmploymentTerms[]
+  shiftTemplates?: { id: string; name: string }[]
   /** Không truyền thì bảng chỉ để xem. */
   onEdit?: (term: EmploymentTerms) => void
   onDeleted?: (term: EmploymentTerms) => void
@@ -46,6 +59,7 @@ export function SalaryHistory({
           <thead>
             <tr className="border-b text-[13px] text-muted-foreground [&>th]:p-2 [&>th]:font-medium">
               <th>Ngày áp dụng</th>
+              <th>Trạng thái</th>
               <th className="text-right">Đơn giá giờ</th>
               <th className="text-right">Phụ cấp</th>
               <th className="text-right">BHXH</th>
@@ -55,15 +69,21 @@ export function SalaryHistory({
           <tbody>
             {filtered.map((term) => (
               <tr key={term.id} className="border-b last:border-0 [&>td]:p-2">
+                <td>{formatDateVN(term.effectiveDate)}</td>
                 <td>
-                  {formatDateVN(term.effectiveDate)}
-                  {term.id === currentId && <span className="block text-xs text-primary">Đang áp dụng</span>}
-                  {term.effectiveDate > today && (
-                    <span className="block text-xs text-muted-foreground">Sắp áp dụng</span>
+                  {term.id === currentId ? (
+                    <span className="text-xs text-primary">Đang áp dụng</span>
+                  ) : term.effectiveDate > today ? (
+                    <span className="text-xs text-muted-foreground">Sắp áp dụng</span>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">Đã qua</span>
                   )}
                 </td>
                 <td className="text-right font-semibold tabular-nums">
-                  {term.hourlyRate ? `${formatVND(Number(term.hourlyRate))} ₫` : '—'}
+                  <RateCell
+                    rates={shiftRateList(term.shiftHourlyRates, shiftTemplates, term.hourlyRate)}
+                    defaultRate={term.hourlyRate}
+                  />
                 </td>
                 <td className="text-right tabular-nums">
                   {term.fixedAllowance ? `${formatVND(Number(term.fixedAllowance))} ₫` : '—'}

@@ -8,6 +8,7 @@ import {
   CaretLeftIcon as ChevronLeft,
   CaretRightIcon as ChevronRight,
   PlusIcon as Plus,
+  RepeatIcon as Repeat,
 } from '@phosphor-icons/react/ssr'
 import { FacilityFilter } from '@/components/list/facility-filter'
 import { RoomFilter } from '@/components/list/room-filter'
@@ -19,10 +20,11 @@ import { Msg, useRun } from '@/components/use-run'
 import { addMonths, todayVN } from '@/domain/dates'
 import { moveHousekeepingTaskAction } from '../../actions'
 import { HOUSEKEEPING_STATUS_LABELS, HOUSEKEEPING_STATUSES, type HousekeepingStatus } from '../../domain/constants'
-import type { ActiveStayForHousekeeping, HousekeepingTaskItem } from '../../index'
+import type { ActiveStayForHousekeeping, HousekeepingScheduleItem, HousekeepingTaskItem } from '../../index'
 import { AutoScheduleDialog } from './auto-schedule-dialog'
 import { ManualTaskDialog } from './manual-task-dialog'
 import { MonthCalendar } from './month-calendar'
+import { ScheduleDialog } from './schedule-dialog'
 import { TaskDetailDialog } from './task-detail-dialog'
 import { TomorrowTab } from './tomorrow-tab'
 
@@ -35,6 +37,8 @@ export function HousekeepingPage({
   facilities,
   rooms,
   activeStays,
+  schedules,
+  assignees = [],
   canClean,
   deleteFacilityIds,
 }: {
@@ -48,6 +52,7 @@ export function HousekeepingPage({
   rooms: { id: string; facilityId: string; code: string }[]
   assignees?: { id: string; fullName: string }[]
   activeStays: ActiveStayForHousekeeping[]
+  schedules: HousekeepingScheduleItem[]
   canClean: boolean
   deleteFacilityIds: string[]
 }) {
@@ -83,6 +88,7 @@ export function HousekeepingPage({
   const [manualOpen, setManualOpen] = useState(false)
   const [manualDefaultDate, setManualDefaultDate] = useState<string | undefined>(undefined)
   const [autoOpen, setAutoOpen] = useState(false)
+  const [scheduleOpen, setScheduleOpen] = useState(false)
 
   const filteredTasks = useMemo(() => {
     return localTasks.filter((t) => {
@@ -131,6 +137,9 @@ export function HousekeepingPage({
         </div>
         {canClean && (
           <div data-actions className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => setScheduleOpen(true)}>
+              <Repeat className="mr-1.5 size-4" /> Lịch định kỳ
+            </Button>
             <Button variant="outline" onClick={() => setAutoOpen(true)}>
               <CalendarPlus className="mr-1.5 size-4" /> Tạo lịch tự động
             </Button>
@@ -288,6 +297,18 @@ export function HousekeepingPage({
         rooms={rooms}
         activeStays={activeStays}
         defaultDate={manualDefaultDate}
+        defaultFacilityId={facilityId !== 'all' ? facilityId : undefined}
+      />
+
+      <ScheduleDialog
+        key={scheduleOpen ? 'schedule-open' : 'schedule-closed'}
+        open={scheduleOpen}
+        onOpenChange={setScheduleOpen}
+        schedules={schedules}
+        facilities={facilities}
+        rooms={rooms}
+        assignees={assignees}
+        deleteFacilityIds={deleteFacilityIds}
         defaultFacilityId={facilityId !== 'all' ? facilityId : undefined}
       />
 

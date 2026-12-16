@@ -64,6 +64,7 @@ export default async function FacilityPage({ params }: { params: Promise<{ id: s
         <RoomPanels
           facilityId={id}
           facilities={[{ id, name: facility.name }]}
+          rooms={rooms.map((r) => ({ facilityId: id, floor: r.floor }))}
           amenities={amenities.map((a) => ({ id: a.id, name: a.name }))}
         />
       )}
@@ -78,6 +79,11 @@ export default async function FacilityPage({ params }: { params: Promise<{ id: s
           depositBalance: r.depositBalance,
           leaseEndDate: r.leaseEndDate,
           isActive: r.isActive,
+          roomType: r.roomType,
+          areaM2: r.areaM2,
+          beds: r.beds,
+          capacity: r.capacity,
+          listPrice: r.listPrice,
           ...(can(ctx, 'settings') && {
             manage: {
               floor: r.floor,

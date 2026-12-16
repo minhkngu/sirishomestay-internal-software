@@ -93,6 +93,8 @@ function injectRowExtrasButtons(root: Element) {
     for (const tr of rows) {
       if (tr.querySelector('[data-row-extras], [data-row-share]')) continue
       const cells = Array.from(tr.children).filter((c) => c.tagName === 'TD')
+      // Dòng tiêu đề nhóm chỉ có <th>, không phải dòng dữ liệu.
+      if (cells.length === 0) continue
       if (cells.length === 1 && Number(cells[0].getAttribute('colspan') || '1') > 1) continue
       if (!cleanCellText(tr)) continue
 
@@ -124,7 +126,7 @@ function injectRowExtrasButtons(root: Element) {
   }
 
   for (const li of root.querySelectorAll<HTMLLIElement>('ul.divide-y > li')) {
-    if (li.closest('[role="dialog"]') || li.querySelector('[data-row-extras], [data-row-share]')) continue
+    if (li.closest('[role="dialog"], [data-empty]') || li.querySelector('[data-row-extras], [data-row-share]')) continue
     if (window.getComputedStyle(li).display === 'none') continue
     if (!cleanCellText(li)) continue
     const flexes = Array.from(li.querySelectorAll<HTMLElement>('.flex, .inline-flex')).reverse()

@@ -136,7 +136,8 @@ export function RoomManageTable({
                   />
                 </th>
               )}
-              <th className="px-3.5 py-2.5 font-medium whitespace-nowrap">{showFacility ? 'Phòng / Toà' : 'Phòng'}</th>
+              <th className="px-3.5 py-2.5 font-medium whitespace-nowrap">Phòng</th>
+              {showFacility && <th className="px-3.5 py-2.5 font-medium whitespace-nowrap">Toà</th>}
               <th className="px-3.5 py-2.5 font-medium whitespace-nowrap">Tầng</th>
               <th className="px-3.5 py-2.5 font-medium whitespace-nowrap">Loại phòng</th>
               <th className="px-3.5 py-2.5 font-medium whitespace-nowrap">Thông số</th>
@@ -182,10 +183,12 @@ export function RoomManageTable({
                     >
                       {r.code}
                     </Link>
-                    {showFacility && r.facilityId && facilityNames?.[r.facilityId] && (
-                      <span className="ml-1.5 font-normal text-muted-foreground">· {facilityNames[r.facilityId]}</span>
-                    )}
                   </td>
+                  {showFacility && (
+                    <td className="px-3.5 py-2.5 text-muted-foreground whitespace-nowrap">
+                      {(r.facilityId && facilityNames?.[r.facilityId]) || '—'}
+                    </td>
+                  )}
                   <td className="px-3.5 py-2.5 text-muted-foreground whitespace-nowrap">
                     {r.floor ? `Tầng ${r.floor}` : '—'}
                   </td>
@@ -227,7 +230,10 @@ export function RoomManageTable({
             })}
             {filtered.length === 0 && (
               <tr>
-                <td colSpan={hasActions ? 8 : 6} className="p-8 text-center text-xs text-muted-foreground">
+                <td
+                  colSpan={(hasActions ? 8 : 6) + (showFacility ? 1 : 0)}
+                  className="p-8 text-center text-xs text-muted-foreground"
+                >
                   Không có phòng nào phù hợp.
                 </td>
               </tr>

@@ -6,8 +6,10 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { MoneyInput } from '@/components/ui/money-input'
 import { Label } from '@/components/ui/label'
+import { sortedFloors } from '../domain/room-floors'
 import { updateRoomAction } from '../server/rooms/actions'
 import { AmenityPicker } from './amenity-picker'
+import { FloorField } from './floor-field'
 
 const num = (s: string) => (s.trim() === '' ? null : Number(s.replace(',', '.')))
 
@@ -24,9 +26,11 @@ type Props = {
   }
   amenities: { id: string; name: string; isActive: boolean }[]
   selectedIds: string[]
+  /** Tầng của các phòng cùng cơ sở. */
+  floors: (string | null)[]
 }
 
-export function RoomEditForm({ room, amenities, selectedIds }: Props) {
+export function RoomEditForm({ room, amenities, selectedIds, floors }: Props) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [pending, start] = useTransition()
@@ -65,7 +69,14 @@ export function RoomEditForm({ room, amenities, selectedIds }: Props) {
       ).map(([k, label]) => (
         <div key={k} className="space-y-1">
           <Label htmlFor={`e-${k}`}>{label}</Label>
-          {k === 'listPrice' ? (
+          {k === 'floor' ? (
+            <FloorField
+              id={`e-${k}`}
+              value={v.floor}
+              options={sortedFloors(floors)}
+              onChange={(floor) => setV((current) => ({ ...current, floor }))}
+            />
+          ) : k === 'listPrice' ? (
             <MoneyInput id={`e-${k}`} value={v[k]} onValueChange={(value) => setV({ ...v, [k]: value })} />
           ) : (
             <Input id={`e-${k}`} value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} />

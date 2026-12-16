@@ -20,6 +20,15 @@ import { EmployeeForm } from './employee-form'
 
 const money = (value: string | null | undefined, unit = '') => (value ? `${formatVND(Number(value))} ₫${unit}` : '—')
 
+function ShiftRates({ rates, unit }: { rates: { name: string; hourlyRate: string }[]; unit?: string }) {
+  return rates.map((rate) => (
+    <span key={rate.name} className="block">
+      <span className="mr-2 text-xs font-normal text-muted-foreground">{rate.name}</span>
+      {money(rate.hourlyRate, unit)}
+    </span>
+  ))
+}
+
 /** Một khoản thì ghi luôn tên; nhiều khoản thì ghi số khoản, bấm vào số tiền để xem từng khoản. */
 function AllowanceCell({ salary }: { salary: EmployeeSalary | undefined }) {
   if (!salary?.fixedAllowance) return '—'
@@ -101,19 +110,22 @@ export function EmployeeList({
         <table data-cards className="w-full text-left text-sm whitespace-nowrap">
           <thead>
             <tr className="border-b text-[13px] text-muted-foreground [&>th]:font-medium">
-              <th className="w-1/5 p-3 pl-7.5">Họ tên</th>
-              <th className="p-3">Ngày vào làm</th>
-              <th className="p-3 text-right">Lương cơ bản</th>
-              <th className="p-3 text-right">Đơn giá tăng ca</th>
-              <th className="p-3 text-right">Phụ cấp</th>
-              <th className="p-3 pl-10">Ngân hàng</th>
-              {canEdit && <th className="p-3" aria-label="Thao tác" />}
+              <th className="px-2 py-3 pl-7.5">Họ tên</th>
+              <th className="px-2 py-3">Ngày vào làm</th>
+              <th className="px-2 py-3">Ngày nghỉ</th>
+              <th className="px-2 py-3 text-right">Lương cơ bản</th>
+              <th className="px-2 py-3">Áp dụng từ</th>
+              <th className="px-2 py-3 text-right">Đơn giá tăng ca</th>
+              <th className="px-2 py-3 text-right">Phụ cấp</th>
+              <th className="px-2 py-3 pl-6">Ngân hàng</th>
+              <th className="px-2 py-3">Số tài khoản</th>
+              {canEdit && <th className="px-2 py-3" aria-label="Thao tác" />}
             </tr>
           </thead>
           {sections.map((section) => (
             <tbody key={section.value} className="tabular-nums">
               <tr className="border-b bg-muted">
-                <th scope="colgroup" colSpan={canEdit ? 7 : 6} className="px-3 py-2 text-left">
+                <th scope="colgroup" colSpan={canEdit ? 10 : 9} className="px-3 py-2 text-left">
                   <DepartmentHeading group={section.value} label={section.label} count={section.members.length} />
                 </th>
               </tr>
@@ -121,7 +133,7 @@ export function EmployeeList({
                 const salary = salaries[employee.id]
                 return (
                   <tr key={employee.id} className="border-b last:border-0 hover:bg-muted/40">
-                    <td className="p-3 pl-7.5">
+                    <td className="px-2 py-3 pl-7.5">
                       <Link
                         className="font-medium underline-offset-2 hover:text-primary hover:underline"
                         href={`/hr?employee=${employee.id}`}
@@ -130,44 +142,44 @@ export function EmployeeList({
                         {employee.fullName}
                       </Link>
                     </td>
-                    <td className="p-3">
-                      {formatDateVN(employee.startDate)}
-                      {employee.endDate && (
-                        <span className="block text-xs text-muted-foreground">
-                          Nghỉ {formatDateVN(employee.endDate)}
-                        </span>
+                    <td className="px-2 py-3">{formatDateVN(employee.startDate)}</td>
+                    <td className="px-2 py-3">
+                      {employee.endDate ? (
+                        formatDateVN(employee.endDate)
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
                       )}
                     </td>
-                    <td className="p-3 text-right font-semibold">
-                      {salary?.hourlyRate
-                        ? money(salary.hourlyRate, '/giờ')
-                        : salary?.monthlySalary
-                          ? money(salary.monthlySalary, '/tháng')
-                          : 'Chưa có mức lương'}
-                      {salary && (
-                        <span className="block text-xs font-normal text-muted-foreground">
-                          từ {formatDateVN(salary.effectiveDate)}
-                        </span>
+                    <td className="px-2 py-3 text-right font-semibold">
+                      {salary?.shiftRates?.length ? (
+                        <ShiftRates rates={salary.shiftRates} unit="/giờ" />
+                      ) : salary?.hourlyRate ? (
+                        money(salary.hourlyRate, '/giờ')
+                      ) : salary?.monthlySalary ? (
+                        money(salary.monthlySalary, '/tháng')
+                      ) : (
+                        'Chưa có mức lương'
                       )}
                     </td>
-                    <td className="p-3 text-right">
+                    <td className="px-2 py-3 text-muted-foreground">
+                      {salary ? formatDateVN(salary.effectiveDate) : '—'}
+                    </td>
+                    <td className="px-2 py-3 text-right">
                       {employee.group === 'housekeeping' ? (
                         <span className="text-muted-foreground">Theo công chuẩn tháng</span>
+                      ) : salary?.shiftRates?.length ? (
+                        <ShiftRates rates={salary.shiftRates} />
                       ) : (
                         money(salary?.hourlyRate)
                       )}
                     </td>
-                    <td className="p-3 text-right">
+                    <td className="px-2 py-3 text-right">
                       <AllowanceCell salary={salary} />
                     </td>
-                    <td className="p-3 pl-10">
-                      {employee.bankAccountMasked || '—'}
-                      {employee.bankName && (
-                        <span className="block text-xs text-muted-foreground">{employee.bankName}</span>
-                      )}
-                    </td>
+                    <td className="px-2 py-3 pl-6">{employee.bankName || '—'}</td>
+                    <td className="px-2 py-3">{employee.bankAccountMasked || '—'}</td>
                     {canEdit && (
-                      <td className="p-3">
+                      <td className="px-2 py-3">
                         <RowActions>
                           <RowEditButton
                             label={`Sửa ${employee.fullName}`}

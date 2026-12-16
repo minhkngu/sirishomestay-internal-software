@@ -13,6 +13,7 @@ export const listMonthSchema = z.object({
   facilityId: z.string().uuid().optional(),
   status: z.enum(HOUSEKEEPING_STATUSES).optional(),
   assignedTo: z.string().uuid().optional(),
+  today: isoDate.optional(),
 })
 
 export const listTomorrowSchema = z
@@ -63,3 +64,25 @@ export const generateAutoTasksSchema = z
     (d) => Boolean(d.stayId) || Boolean(d.facilityId && d.roomId && d.checkInDate && d.checkOutDate),
     'Chọn lượt khách hoặc nhập đủ cơ sở, phòng và ngày đến/đi',
   )
+
+const scheduleBase = {
+  facilityId: z.string().uuid('Chọn cơ sở'),
+  roomId: z.string().uuid('Chọn phòng'),
+  assignedTo: z.string().uuid().nullable().optional(),
+  note: z.string().trim().default(''),
+}
+const scheduleDates = z.array(isoDate).min(1, 'Thêm ít nhất một ngày')
+
+export const createScheduleSchema = z.discriminatedUnion('kind', [
+  z.object({
+    ...scheduleBase,
+    kind: z.literal('weekly'),
+    weekdays: z.array(z.number().int().min(1).max(7)).min(1, 'Chọn ít nhất một thứ'),
+    startDate: isoDate,
+  }),
+  z.object({ ...scheduleBase, kind: z.literal('dates'), dates: scheduleDates }),
+])
+
+export const addScheduleDatesSchema = z.object({ scheduleId: z.string().uuid(), dates: scheduleDates })
+
+export const removeScheduleSchema = z.object({ scheduleId: z.string().uuid() })

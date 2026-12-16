@@ -11,6 +11,7 @@ export type TelegramNotificationEventType =
   | 'invoice_payment'
   | 'cashbook_expense'
   | 'short_term_cash'
+  | 'short_term_cash_report'
   | 'payroll_disbursed'
   | 'payment_request'
   | 'attendance_request'
@@ -28,6 +29,7 @@ export type TelegramRealtimeEventType =
   | 'invoice_payment'
   | 'cashbook_expense'
   | 'short_term_cash'
+  | 'short_term_cash_report'
   | 'payroll_disbursed'
   | 'payment_request'
   | 'attendance_request'
@@ -162,6 +164,24 @@ export const TELEGRAM_NOTIFICATION_EVENTS: TelegramEventMeta[] = [
       { key: 'ngay', label: 'Ngày giao dịch', sample: '07/12/2026' },
       { key: 'nguoi_thuc_hien', label: 'Người thực hiện', sample: 'Hân' },
       { key: 'ghi_chu', label: 'Ghi chú', sample: 'Thu hộp tiền cuối ca' },
+    ],
+  },
+  {
+    code: 'short_term_cash_report',
+    label: 'Báo quỹ cuối ca (trang Quỹ tiền mặt)',
+    description: 'Bật nút Báo cuối ca ở trang Quỹ tiền mặt: nhân viên nhập tiền đếm trong két rồi gửi vào nhóm đã chọn',
+    mode: 'manual',
+    category: 'finance',
+    defaultTemplate:
+      '🧾 <b>BÁO QUỸ CUỐI CA</b> · {{ngay_gio}}\n🏦 Tồn quỹ theo sổ: <b>{{ton_quy_so_sach}}</b>\n📦 Tiền trong hộp (chưa nộp quỹ): {{tien_trong_hop}}\n🔐 Tiền trong két (đếm thực tế): <b>{{tien_trong_ket}}</b>\n{{chenh_lech}}\n🧑‍💼 Người báo: {{nguoi_bao}}\n📝 {{ghi_chu}}',
+    variables: [
+      { key: 'ngay_gio', label: 'Ngày giờ báo', sample: '07/12/2026 21:30' },
+      { key: 'ton_quy_so_sach', label: 'Tồn quỹ theo sổ', sample: '18.650.000 ₫' },
+      { key: 'tien_trong_hop', label: 'Tiền trong hộp', sample: '2.400.000 ₫' },
+      { key: 'tien_trong_ket', label: 'Tiền trong két đếm được', sample: '18.650.000 ₫' },
+      { key: 'chenh_lech', label: 'Dòng chênh lệch', sample: '✅ Khớp sổ quỹ' },
+      { key: 'nguoi_bao', label: 'Người báo', sample: 'Hân' },
+      { key: 'ghi_chu', label: 'Ghi chú', sample: 'Đã khoá két' },
     ],
   },
   {
@@ -624,6 +644,44 @@ export function formatShortTermCashAlertMessage(input: {
       ghi_chu: noteText || '—',
     },
   }
+}
+
+/** Báo cuối ca: tiền đếm thực tế trong két so với tồn quỹ theo sổ. Chênh lệch = két trừ tồn quỹ. */
+export function formatShortTermCashShiftReportMessage(input: {
+  bookBalance: number
+  inBoxTotal: number
+  drawerCash: number
+  reportedAt: string
+  actorName?: string | null
+  note?: string | null
+}): { text: string; variables: Record<string, string> } {
+  const diff = input.drawerCash - input.bookBalance
+  const diffLine =
+    diff === 0
+      ? '✅ Khớp sổ quỹ'
+      : diff > 0
+        ? `⚠️ Thừa so với sổ: <b>${escapeHtml(formatVND(diff))}</b>`
+        : `🔴 Thiếu so với sổ: <b>${escapeHtml(formatVND(-diff))}</b>`
+  const noteText = input.note?.trim() ? truncate(input.note, 300) : ''
+  const variables = {
+    ngay_gio: input.reportedAt,
+    ton_quy_so_sach: formatVND(input.bookBalance),
+    tien_trong_hop: formatVND(input.inBoxTotal),
+    tien_trong_ket: formatVND(input.drawerCash),
+    chenh_lech: diffLine,
+    nguoi_bao: input.actorName || '—',
+    ghi_chu: noteText || '—',
+  }
+  const lines = [
+    `🧾 <b>BÁO QUỸ CUỐI CA</b> · ${escapeHtml(input.reportedAt)}`,
+    `🏦 Tồn quỹ theo sổ: <b>${escapeHtml(variables.ton_quy_so_sach)}</b>`,
+    input.inBoxTotal > 0 ? `📦 Tiền trong hộp (chưa nộp quỹ): ${escapeHtml(variables.tien_trong_hop)}` : null,
+    `🔐 Tiền trong két (đếm thực tế): <b>${escapeHtml(variables.tien_trong_ket)}</b>`,
+    diffLine,
+    input.actorName ? `🧑‍💼 Người báo: ${escapeHtml(input.actorName)}` : null,
+    noteText ? `📝 ${escapeHtml(noteText)}` : null,
+  ].filter(Boolean)
+  return { text: lines.join('\n'), variables }
 }
 
 export function formatHousekeepingDigestMessage(input: {

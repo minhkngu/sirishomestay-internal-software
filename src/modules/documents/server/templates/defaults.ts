@@ -297,8 +297,10 @@ const para = (docType: TemplateDocType, s: string, align?: string) =>
 function loopTable(docType: TemplateDocType, key: string): string {
   const loop = TEMPLATE_FIELDS[docType].find((f) => f.loop?.key === key)?.loop
   if (!loop) throw new Error(`Danh sách lặp "${key}" không có trong loại ${docType}`)
-  const head = loop.fields.map((x) => `<th>${esc(x.label)}</th>`).join('')
-  const row = loop.fields.map((x) => `<td>${chip(docType, x.key)}</td>`).join('')
+  // Mẫu mặc định không đánh số thứ tự
+  const fields = loop.fields.filter((x) => x.key !== 'stt')
+  const head = fields.map((x) => `<th>${esc(x.label)}</th>`).join('')
+  const row = fields.map((x) => `<td>${chip(docType, x.key)}</td>`).join('')
   return `<table><tr>${head}</tr><tr data-loop="${key}">${row}</tr></table>`
 }
 

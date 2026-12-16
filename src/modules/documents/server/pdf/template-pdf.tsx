@@ -1,6 +1,7 @@
 // Image của @react-pdf không phải thẻ <img> HTML và không có thuộc tính alt; đặt tên khác để jsx-a11y/alt-text không áp dụng nhầm.
 import { Document, Image as PdfImage, Page, StyleSheet, Text, View, renderToBuffer } from '@react-pdf/renderer'
 import type { Align, DocBlock, Inline, TemplateStyle } from '../../domain/doc-template'
+import { isHeadingRow } from '../../domain/doc-template'
 import './fonts'
 
 const BRAND = '#0F7652'
@@ -86,8 +87,38 @@ function Runs({ inlines, size, color, bold }: { inlines: Inline[]; size?: number
   )
 }
 
+/** Bảng song ngữ: hai cột bằng nhau, không kẻ; mỗi hàng nằm trọn một trang, cả bảng chảy qua nhiều trang. */
+function Bilingual({ block }: { block: Extract<DocBlock, { type: 'table' }> }) {
+  // Hàng tiêu đề gộp chung khối với hàng kế tiếp để không bị bỏ lại cuối trang
+  const groups: (typeof block.rows)[] = []
+  block.rows.forEach((r, i) => {
+    if (i > 0 && isHeadingRow(block.rows[i - 1].cells)) groups[groups.length - 1].push(r)
+    else groups.push([r])
+  })
+  return (
+    <View style={{ marginBottom: 6 }}>
+      {groups.map((rows, gi) => (
+        <View key={gi} wrap={false}>
+          {rows.map((r, ri) => (
+            <View key={ri} style={[s.row, { gap: 14 }]}>
+              {r.cells.map((c, ci) => (
+                <View key={ci} style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0, paddingBottom: 3 }}>
+                  <Text style={{ fontSize: 8.8, lineHeight: 1.45, textAlign: ALIGN[c.align ?? 'left'] }}>
+                    <Runs inlines={c.inlines} />
+                  </Text>
+                </View>
+              ))}
+            </View>
+          ))}
+        </View>
+      ))}
+    </View>
+  )
+}
+
 function Table({ block, style }: { block: Extract<DocBlock, { type: 'table' }>; style: TemplateStyle }) {
   const modern = style === 'modern'
+  if (block.layout === 'bilingual') return <Bilingual block={block} />
   if (isSignatureTable(block)) {
     const cells = block.rows[0].cells
     return (
@@ -113,7 +144,10 @@ function Table({ block, style }: { block: Extract<DocBlock, { type: 'table' }>; 
     })
   }
 
+  const numbered = headerRow && /^stt/i.test(plainText(block.rows[0].cells[0].inlines))
   const colFlex = (ci: number) => {
+    // Cột STT hẹp, cột tên ngay sau nó rộng
+    if (numbered && colCount >= 3) return ci === 0 ? 0.45 : ci === 1 ? 2.2 : 1
     if (colCount >= 3 && ci === 0) return 2.3
     if (colCount === 2 && ci === 0) return 1.5
     return 1
@@ -238,8 +272,8 @@ function Block({ block, style, qr }: { block: DocBlock; style: TemplateStyle; qr
   const modern = style === 'modern'
   if (block.type === 'qr')
     return qr ? (
-      <View wrap={false} style={{ marginVertical: 6 }}>
-        <PdfImage src={qr} style={{ width: 80, height: 80 }} />
+      <View wrap={false} style={{ marginVertical: 6, alignItems: 'center' }}>
+        <PdfImage src={qr} style={{ width: 100, height: 100 }} />
       </View>
     ) : (
       <View />

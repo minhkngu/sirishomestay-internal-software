@@ -258,7 +258,7 @@ export async function getIncidentPeek(db: DB, ctx: AccessContext, id: string) {
     assigneeName: assignee?.name ?? null,
     photos: photos.map((p) => ({ id: p.id, name: p.name })),
     links: (await listIncidentLinks(db, ctx, id)).map((l) => ({ id: l.id, title: l.title, status: l.status })),
-    contacts: ((await listContactLinks(db, 'incident', [id])).get(id) ?? []) as ContactChipData[],
+    contacts: chipsFor(ctx, await listContactLinks(db, 'incident', [id])).get(id) ?? [],
   }
 }
 
@@ -339,6 +339,17 @@ export async function getIncidentEditOptions(db: DB, ctx: AccessContext, id: str
   }
 }
 
+/** Người không có quyền Xem liên hệ vẫn thấy tên, số điện thoại nhưng không nhận số tài khoản. */
+function chipsFor(ctx: AccessContext, chips: Map<string, ContactChipData[]>): Map<string, ContactChipData[]> {
+  if (canView(ctx, 'contacts')) return chips
+  return new Map(
+    [...chips].map(([id, list]) => [
+      id,
+      list.map((c) => ({ ...c, bankName: '', bankAccount: '', bankAccountName: '' })),
+    ]),
+  )
+}
+
 /** Tên tài sản và số sự cố cũ đã gắn của từng sự cố, để thẻ trên bảng hiện đủ ngữ cảnh. */
 export async function incidentBoardExtras(db: DB, ctx: AccessContext, rows: Incident[]) {
   const assetIds = [...new Set(rows.map((r) => r.assetId).filter((x): x is string => !!x))]
@@ -377,7 +388,7 @@ export async function incidentBoardExtras(db: DB, ctx: AccessContext, rows: Inci
   return {
     assetLabels: new Map(assetRows.map((a) => [a.id, `${a.code} · ${a.name}`])),
     related,
-    contacts: await listContactLinks(db, 'incident', ids),
+    contacts: chipsFor(ctx, await listContactLinks(db, 'incident', ids)),
   }
 }
 

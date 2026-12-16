@@ -6,6 +6,7 @@ import {
   ArrowDownLeftIcon as ArrowDownLeft,
   ArrowUpRightIcon as ArrowUpRight,
   CaretRightIcon as ChevronRight,
+  PaperPlaneTiltIcon as Send,
   WalletIcon as Wallet,
 } from '@phosphor-icons/react/ssr'
 import { useTableFilter } from '@/components/list/table-filter'
@@ -15,6 +16,7 @@ import { FacilityFilter } from '@/components/list/facility-filter'
 import { RoomFilter } from '@/components/list/room-filter'
 import { matchesPlace, useFacilitySelection, useRoomSelection } from '@/components/list/use-list-params'
 import { StatusChip, type StatusTone } from '@/components/status-chip'
+import { useTelegramEnabledEvents } from '@/components/telegram/telegram-share-button'
 import { Badge } from '@/components/ui/badge'
 import { RowMoreMenu, RowPrimaryButton, type RowMenuItem } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
@@ -42,6 +44,7 @@ import { AdvancesList } from './advances-list'
 import { CollectBoxDialog } from './collect-box-dialog'
 import { ReimburseDialog } from './reimburse-dialog'
 import { ReturnChangeDialog } from './return-change-dialog'
+import { ShiftReportDialog } from './shift-report-dialog'
 import {
   TransactionDialog,
   type CashDialogMode,
@@ -210,6 +213,9 @@ export function CashFundPage({
   })
 
   const { summary } = overview
+  const { data: enabledTelegramEvents = [] } = useTelegramEnabledEvents()
+  const canReportShift = enabledTelegramEvents.includes('short_term_cash_report')
+  const [shiftReportOpen, setShiftReportOpen] = useState(false)
   const scopedBox = overview.pendingBoxOrChange.filter(inPlace)
   const fields = [
     { id: 'date', label: 'Ngày', type: 'date' as const, value: (t: CashTransactionItem) => t.occurredOn },
@@ -326,6 +332,12 @@ export function CashFundPage({
             <Wallet className="mr-1.5 size-4" />
             Nạp / Rút quỹ
           </Button>
+          {canReportShift && (
+            <Button type="button" variant="outline" onClick={() => setShiftReportOpen(true)}>
+              <Send className="mr-1.5 size-4" />
+              Báo cuối ca
+            </Button>
+          )}
         </div>
       </div>
 
@@ -467,13 +479,18 @@ export function CashFundPage({
           ) : (
             <div className="overflow-hidden rounded-2xl border border-border/70 bg-card">
               <div className="hidden overflow-x-auto lg:block">
-                <table className="w-full text-sm">
+                <table className="w-full min-w-[960px] text-sm">
                   <thead className="border-b border-border/70 bg-muted/30 text-left text-[13px] text-muted-foreground">
                     <tr>
-                      <th className="w-px px-4 py-3 font-medium">Ngày</th>
-                      <th className="px-4 py-3 font-medium">Nội dung</th>
-                      <th className="px-4 py-3 font-medium">Toà / Phòng / Khách</th>
-                      <th className="px-4 py-3 text-right font-medium">Số tiền</th>
+                      <th className="w-px px-4 py-3 font-medium whitespace-nowrap">Ngày</th>
+                      <th className="px-4 py-3 font-medium whitespace-nowrap">Loại</th>
+                      <th className="min-w-[9.5rem] px-4 py-3 font-medium">Nội dung</th>
+                      <th className="px-4 py-3 font-medium">Ghi chú</th>
+                      <th className="px-4 py-3 font-medium whitespace-nowrap">Toà</th>
+                      <th className="px-4 py-3 font-medium whitespace-nowrap">Phòng</th>
+                      <th className="px-4 py-3 font-medium whitespace-nowrap">Người ghi</th>
+                      <th className="px-4 py-3 text-right font-medium whitespace-nowrap">Số tiền</th>
+                      <th className="px-4 py-3 text-right font-medium whitespace-nowrap">Biến động quỹ</th>
                       <th className="w-px px-4 py-3" />
                     </tr>
                   </thead>
@@ -483,13 +500,11 @@ export function CashFundPage({
                       return (
                         <tr key={t.id} className="align-top hover:bg-muted/20">
                           <td className="px-4 py-3 whitespace-nowrap tabular-nums">{formatDateVN(t.occurredOn)}</td>
-                          <td className="space-y-1 px-4 py-3">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="font-medium">
-                                {t.categoryName ?? CASH_TRANSACTION_KIND_LABELS[t.kind]}
-                              </span>
-                              <KindChip tx={t} />
-                            </div>
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            <KindChip tx={t} />
+                          </td>
+                          <td className="min-w-[9.5rem] space-y-1 px-4 py-3">
+                            <div className="font-medium">{t.categoryName ?? CASH_TRANSACTION_KIND_LABELS[t.kind]}</div>
                             {t.kind === 'cash_in' &&
                               (t.fundStatus === 'in_box' || (t.changeDueAmount > 0 && !t.changeReturnedAt)) && (
                                 <div className="flex flex-wrap items-center gap-x-3 text-xs text-amber-800 tabular-nums">
@@ -510,7 +525,9 @@ export function CashFundPage({
                             {settlementNote(t) && (
                               <div className="text-xs text-foreground/80 tabular-nums">{settlementNote(t)}</div>
                             )}
-                            <div className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
+                          </td>
+                          <td className="min-w-[11rem] max-w-[20rem] px-4 py-3 text-xs text-muted-foreground">
+                            <div className="flex flex-wrap items-center gap-x-1.5">
                               {(t.purchaseId ?? t.assetId) && canViewPurchases && PurchaseLink ? (
                                 <PurchaseLink
                                   purchaseId={(t.purchaseId ?? t.assetId)!}
@@ -524,9 +541,11 @@ export function CashFundPage({
                                   canEdit={canEditPurchases}
                                   canDelete={canDeletePurchases}
                                 />
-                              ) : (
-                                t.note && <span>{t.note}</span>
-                              )}
+                              ) : t.note ? (
+                                <span>{t.note}</span>
+                              ) : !t.incidentId ? (
+                                <span aria-hidden>—</span>
+                              ) : null}
                               {t.incidentId && IncidentLink && (
                                 <IncidentLink
                                   id={t.incidentId}
@@ -534,30 +553,25 @@ export function CashFundPage({
                                   className="text-xs text-primary hover:underline"
                                 />
                               )}
-                              {(t.note || t.incidentId || t.purchaseId || t.assetId) && <span aria-hidden>·</span>}
-                              <span>Ghi bởi {t.recordedByName}</span>
                             </div>
                           </td>
-                          <td className="px-4 py-3">
-                            <div className="font-medium">
-                              {t.facilityCode
-                                ? `${t.facilityCode}${t.roomCode ? ` · P.${t.roomCode}` : ''}`
-                                : 'Quỹ chung'}
-                            </div>
+                          <td className="px-4 py-3 whitespace-nowrap font-medium">{t.facilityCode ?? 'Quỹ chung'}</td>
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            {t.roomCode ? `P.${t.roomCode}` : <span className="text-muted-foreground">—</span>}
                             {t.guestName && <div className="text-xs text-muted-foreground">{t.guestName}</div>}
                           </td>
+                          <td className="px-4 py-3 whitespace-nowrap text-muted-foreground">{t.recordedByName}</td>
                           <td className="px-4 py-3 text-right font-medium whitespace-nowrap tabular-nums">
                             {formatVND(t.amount)}đ
-                            <div className="text-xs font-normal">
-                              <span className="text-muted-foreground">Quỹ </span>
-                              {delta > 0 ? (
-                                <span className="text-emerald-700">+{formatVND(delta)}đ</span>
-                              ) : delta < 0 ? (
-                                <span className="text-rose-700">−{formatVND(Math.abs(delta))}đ</span>
-                              ) : (
-                                <span className="text-muted-foreground">0đ</span>
-                              )}
-                            </div>
+                          </td>
+                          <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums">
+                            {delta > 0 ? (
+                              <span className="text-emerald-700">+{formatVND(delta)}đ</span>
+                            ) : delta < 0 ? (
+                              <span className="text-rose-700">−{formatVND(Math.abs(delta))}đ</span>
+                            ) : (
+                              <span className="text-muted-foreground">0đ</span>
+                            )}
                           </td>
                           <td className="px-4 py-3 text-right whitespace-nowrap">{renderRowActions(t, true)}</td>
                         </tr>
@@ -640,15 +654,18 @@ export function CashFundPage({
           ) : (
             <div className="overflow-x-auto rounded-2xl border border-border/70 bg-card">
               <div className="hidden lg:block">
-                <table className="w-full text-sm">
+                <table className="w-full min-w-[960px] text-sm">
                   <thead className="border-b border-border/70 bg-muted/30 text-left text-[13px] text-muted-foreground">
                     <tr>
-                      <th className="px-4 py-3 font-medium">Ngày</th>
-                      <th className="px-4 py-3 font-medium">Toà / Phòng / Khách</th>
-                      <th className="px-4 py-3 font-medium">Nội dung</th>
-                      <th className="px-4 py-3 text-right font-medium">Khách đưa</th>
-                      <th className="px-4 py-3 text-right font-medium">Cần thối</th>
-                      <th className="px-4 py-3 font-medium">Tình trạng</th>
+                      <th className="px-4 py-3 font-medium whitespace-nowrap">Ngày</th>
+                      <th className="px-4 py-3 font-medium whitespace-nowrap">Toà</th>
+                      <th className="px-4 py-3 font-medium whitespace-nowrap">Phòng</th>
+                      <th className="px-4 py-3 font-medium whitespace-nowrap">Khách</th>
+                      <th className="min-w-[9.5rem] px-4 py-3 font-medium">Nội dung</th>
+                      <th className="px-4 py-3 font-medium">Ghi chú</th>
+                      <th className="px-4 py-3 text-right font-medium whitespace-nowrap">Khách đưa</th>
+                      <th className="px-4 py-3 text-right font-medium whitespace-nowrap">Cần thối</th>
+                      <th className="px-4 py-3 font-medium whitespace-nowrap">Tình trạng</th>
                       <th className="px-4 py-3" />
                     </tr>
                   </thead>
@@ -656,17 +673,14 @@ export function CashFundPage({
                     {visibleBox.map((t) => (
                       <tr key={t.id} className="align-top hover:bg-muted/20">
                         <td className="px-4 py-3 whitespace-nowrap tabular-nums">{formatDateVN(t.occurredOn)}</td>
-                        <td className="px-4 py-3">
-                          <div className="font-medium">
-                            {t.facilityCode
-                              ? `${t.facilityCode}${t.roomCode ? ` · P.${t.roomCode}` : ''}`
-                              : 'Quỹ chung'}
-                          </div>
-                          {t.guestName && <div className="text-xs text-muted-foreground">{t.guestName}</div>}
+                        <td className="px-4 py-3 whitespace-nowrap font-medium">{t.facilityCode ?? 'Quỹ chung'}</td>
+                        <td className="px-4 py-3 whitespace-nowrap">
+                          {t.roomCode ? `P.${t.roomCode}` : <span className="text-muted-foreground">—</span>}
                         </td>
-                        <td className="px-4 py-3">
-                          <div className="font-medium">{t.categoryName ?? 'Thu tiền mặt'}</div>
-                          {t.note && <div className="text-xs text-muted-foreground">{t.note}</div>}
+                        <td className="px-4 py-3">{t.guestName ?? <span className="text-muted-foreground">—</span>}</td>
+                        <td className="min-w-[9.5rem] px-4 py-3 font-medium">{t.categoryName ?? 'Thu tiền mặt'}</td>
+                        <td className="max-w-[20rem] px-4 py-3 text-xs text-muted-foreground">
+                          {t.note || <span aria-hidden>—</span>}
                         </td>
                         <td className="px-4 py-3 text-right font-medium whitespace-nowrap tabular-nums">
                           {formatVND(t.amount)}đ
@@ -822,6 +836,13 @@ export function CashFundPage({
         staff={staff}
         stays={stays}
         currentUserId={currentUserId}
+      />
+
+      <ShiftReportDialog
+        open={shiftReportOpen}
+        onOpenChange={setShiftReportOpen}
+        bookBalance={summary.currentBalance}
+        inBoxTotal={summary.inBoxTotal}
       />
     </div>
   )

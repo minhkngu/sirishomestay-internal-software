@@ -11,6 +11,7 @@ import {
   selectOptionLabels,
   selectMonth,
   signIn,
+  chooseFloor,
 } from './helpers'
 
 test.skip(!process.env.E2E_BASE_URL, 'Cần E2E_BASE_URL trỏ tới môi trường thử có dữ liệu mẫu')
@@ -33,7 +34,7 @@ async function openFormWithRooms(page: Page, count = 1): Promise<string[]> {
   await page.getByRole('button', { name: 'Tạo nhanh nhiều phòng' }).click()
   const prefix = `E2E${Date.now()}${Math.floor(Math.random() * 1000)}-`
   await page.getByLabel('Tiền tố mã (tuỳ chọn)').fill(prefix)
-  await page.getByLabel('Tầng', { exact: true }).fill('9')
+  await chooseFloor(page, '9')
   await page.getByLabel('Từ số').fill('901')
   await page.getByLabel('Đến số').fill(String(900 + count))
   await page.getByRole('button', { name: 'Tạo', exact: true }).click()

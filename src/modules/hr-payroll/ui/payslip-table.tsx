@@ -8,6 +8,9 @@ import { signedMoney } from './payroll-row-detail'
 export function PayslipTable({ employee, mode = 'full' }: { employee: EmployeePayroll; mode?: PayslipMode }) {
   const { sections, reimbursement, leave, warnings, gross, salaryPayable } = buildPayslip(employee, mode)
   const cell = 'border border-border px-3 py-2 align-top'
+  const compact = mode === 'summary'
+  // Số ô nằm trước cột số tiền.
+  const span = compact ? 1 : 4
   return (
     <div className="space-y-3">
       {warnings.length > 0 && (
@@ -26,44 +29,50 @@ export function PayslipTable({ employee, mode = 'full' }: { employee: EmployeePa
         </div>
       )}
       <div className="overflow-x-auto rounded-md">
-        <table data-payslip className="w-full min-w-[46rem] border-collapse text-sm">
+        <table data-payslip className={`w-full border-collapse text-sm ${compact ? '' : 'min-w-[46rem]'}`}>
           <thead>
             <tr className="bg-muted/60 text-left text-muted-foreground">
-              <th className={`${cell} w-[30%] font-medium`}>Khoản mục</th>
-              <th className={`${cell} font-medium`}>Giờ vào – ra / chi tiết</th>
-              <th className={`${cell} w-32 font-medium`}>Số giờ</th>
-              <th className={`${cell} w-32 text-right font-medium`}>Đơn giá (₫/giờ)</th>
+              <th className={`${cell} ${compact ? '' : 'w-[30%]'} font-medium`}>Khoản mục</th>
+              {!compact && (
+                <>
+                  <th className={`${cell} font-medium`}>Giờ vào – ra / chi tiết</th>
+                  <th className={`${cell} w-32 font-medium`}>Số giờ</th>
+                  <th className={`${cell} w-32 text-right font-medium`}>Đơn giá (₫/giờ)</th>
+                </>
+              )}
               <th className={`${cell} w-36 text-right font-medium`}>Số tiền (₫)</th>
             </tr>
           </thead>
           <tbody>
             {sections.length === 0 && (
               <tr>
-                <td colSpan={5} className={`${cell} text-muted-foreground`}>
+                <td colSpan={span + 1} className={`${cell} text-muted-foreground`}>
                   Không có khoản nào trong kỳ.
                 </td>
               </tr>
             )}
             {sections.map((section) => (
-              <SectionRows key={section.key} section={section} cell={cell} />
+              <SectionRows key={section.key} section={section} cell={cell} compact={compact} />
             ))}
-            <tr className="bg-muted/40 font-semibold">
-              <td colSpan={4} className={cell}>
-                Tổng lương
-              </td>
-              <td className={`${cell} text-right tabular-nums`}>{signedMoney(gross)}</td>
-            </tr>
+            {(!compact || gross !== salaryPayable) && (
+              <tr className="bg-muted/40 font-semibold">
+                <td colSpan={span} className={cell}>
+                  Tổng lương
+                </td>
+                <td className={`${cell} text-right tabular-nums`}>{signedMoney(gross)}</td>
+              </tr>
+            )}
             <tr className="bg-primary/10 font-semibold">
-              <td colSpan={4} className={cell}>
+              <td colSpan={span} className={cell}>
                 Lương còn trả
               </td>
               <td className={`${cell} text-right tabular-nums`}>{signedMoney(salaryPayable)}</td>
             </tr>
             {reimbursement && (
               <>
-                <SectionRows section={reimbursement} cell={cell} />
+                <SectionRows section={reimbursement} cell={cell} compact={compact} />
                 <tr className="bg-primary/10 font-semibold">
-                  <td colSpan={4} className={cell}>
+                  <td colSpan={span} className={cell}>
                     Tổng thực chuyển (lương + hoàn chi hộ)
                   </td>
                   <td className={`${cell} text-right tabular-nums`}>{signedMoney(employee.payable)}</td>
@@ -80,16 +89,18 @@ export function PayslipTable({ employee, mode = 'full' }: { employee: EmployeePa
 function SectionRows({
   section,
   cell,
+  compact,
 }: {
   section: ReturnType<typeof buildPayslip>['sections'][number]
   cell: string
+  compact: boolean
 }) {
   return (
     <>
       <tr
         className={`bg-muted/40 font-medium ${section.total === 0 && !section.rows.length ? 'text-muted-foreground' : ''}`}
       >
-        <td colSpan={4} className={cell}>
+        <td colSpan={compact ? 1 : 4} className={cell}>
           {section.label}
           {section.notes.map((note) => (
             <span key={note} className="block text-xs font-normal text-muted-foreground">
@@ -126,8 +137,11 @@ function SectionRows({
                 Ca đêm
               </span>
             )}
+            {compact && row.details && (
+              <span className="block text-xs text-muted-foreground tabular-nums">{row.details}</span>
+            )}
           </td>
-          {row.range !== undefined ? (
+          {compact ? null : row.range !== undefined ? (
             <>
               <td className={`${cell} tabular-nums text-muted-foreground`}>{row.range}</td>
               <td className={`${cell} tabular-nums text-muted-foreground`}>{row.duration}</td>

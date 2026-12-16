@@ -59,16 +59,16 @@ export function Topbar({
         </button>
       )}
 
-      <div className="flex min-w-0 items-center gap-2">
-        {!title && !isDetail && <Building className="size-4 shrink-0 text-primary" />}
+      {/* Chừa chỗ cho nút thao tác của trang nằm bên phải thanh. */}
+      <div className="flex min-w-0 items-center gap-2 max-md:max-w-36">
+        {!title && !isDetail && <Building className="size-4 shrink-0 text-primary max-md:hidden" />}
         {title && <span className="truncate text-[15px] font-semibold text-foreground md:hidden">{title}</span>}
-        <span className={`text-[15px] font-semibold tracking-tight text-foreground ${title ? 'hidden md:inline' : ''}`}>
-          <span className="sm:hidden">Siris</span>
-          <span className="hidden sm:inline">Siris Residences</span>
+        <span className="hidden text-[15px] font-semibold tracking-tight text-foreground md:inline">
+          Siris Residences
         </span>
       </div>
 
-      <ThemeToggle className="ml-auto" />
+      <ThemeToggle className="ml-auto max-md:invisible" />
       <div className="hidden items-center gap-3 md:flex">{children}</div>
       <button
         type="button"

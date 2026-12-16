@@ -48,6 +48,7 @@ type Attendance = {
   plannedBreaks?: { start: string; end: string }[]
   paidMinutes?: number | null
 }
+type ShiftWindow = { id: string; startTime: string; endTime: string }
 type Adjustment = {
   id: string
   employeeId: string
@@ -63,6 +64,8 @@ export type PayrollInput = {
   employees: Employee[]
   terms: Terms[]
   shifts: Shift[]
+  /** Khung giờ các ca mẫu, để tính giờ làm thêm theo giá của ca trùng giờ. */
+  shiftTemplates?: ShiftWindow[]
   attendance: Attendance[]
   holidays: { day: string; multiplier: string }[]
   adjustments: Adjustment[]
@@ -163,6 +166,47 @@ const sumMoney = (values: number[]) =>
     return sum
   }, 0)
 const iso = (v: Date | string) => new Date(v).toISOString()
+const minuteOfDay = (time: string) => {
+  const [hour, minute] = time.split(':').map(Number)
+  return hour * 60 + minute
+}
+
+/**
+ * Cắt một đoạn làm thêm theo khung ca: mỗi phần lấy giá của ca trùng giờ (hai ca cùng phủ thì ca vào sau),
+ * ngoài mọi khung thì lấy đơn giá mặc định, không có mặc định thì lấy ca vừa kết thúc gần nhất theo giờ vào.
+ */
+function splitByShiftRate(
+  segment: { start: string; day: string; minutes: number },
+  term: Terms,
+  templates: ShiftWindow[],
+): { minutes: number; rate: string | null }[] {
+  const windows = templates.flatMap((template) => {
+    const rate = term.shiftHourlyRates?.[template.id]
+    if (!rate) return []
+    const start = minuteOfDay(template.startTime)
+    const length = (minuteOfDay(template.endTime) - start + 1440) % 1440 || 1440
+    return [{ start, length, rate }]
+  })
+  const from = (new Date(segment.start).getTime() - dayBounds(segment.day)[0].getTime()) / 60000
+  const to = from + segment.minutes
+  const edges = windows.flatMap((w) => [w.start, (w.start + w.length) % 1440]).filter((e) => e > from && e < to)
+  const points = [...new Set([from, ...edges, to])].sort((a, b) => a - b)
+  const pieces: { minutes: number; rate: string | null }[] = []
+  for (let i = 0; i + 1 < points.length; i++) {
+    const at = points[i]
+    const since = (w: (typeof windows)[number]) => (at - w.start + 1440) % 1440
+    const latest = [...windows].sort((a, b) => since(a) - since(b))
+    const found = latest.find((w) => since(w) < w.length)?.rate ?? term.hourlyRate ?? latest[0]?.rate ?? null
+    // Bằng giá mặc định thì giữ đúng chuỗi mặc định để gộp được với phần ngoài khung.
+    const rate = found && term.hourlyRate && Number(found) === Number(term.hourlyRate) ? term.hourlyRate : found
+    const minutes = points[i + 1] - at
+    const previous = pieces.at(-1)
+    if (previous && previous.rate === rate) previous.minutes += minutes
+    else pieces.push({ minutes, rate })
+  }
+  return pieces
+}
+
 const termsFor = (terms: Terms[], employeeId: string, day: string) =>
   terms
     .filter((t) => t.employeeId === employeeId && t.effectiveDate <= day)
@@ -738,7 +782,8 @@ export function calculateMonthlyPayroll(input: PayrollInput): PayrollDraft {
         })
         for (const segment of segments.filter((value) => value.day.startsWith(input.month))) {
           const term = termsFor(input.terms, employee.id, segment.day)
-          if (!term?.hourlyRate) {
+          const pieces = term ? splitByShiftRate(segment, term, input.shiftTemplates ?? []) : []
+          if (!term || pieces.some((piece) => !piece.rate)) {
             missing.push(`Thiếu đơn giá giờ ngày ${segment.day}`)
             continue
           }
@@ -747,16 +792,17 @@ export function calculateMonthlyPayroll(input: PayrollInput): PayrollDraft {
             missing.push(`Chưa cấu hình ngày lễ ${segment.day}`)
             continue
           }
-          lines.push({
-            kind: holiday ? 'holiday' : 'overtime',
-            amount: amount(term.hourlyRate, segment.minutes, holiday?.multiplier ?? '1'),
-            hourlyRate: term.hourlyRate,
-            ...(holiday && { multiplier: holiday.multiplier }),
-            description: `${holiday ? 'Làm ngày lễ' : 'Tăng ca'} ${segment.day}`,
-            sourceId: extra.id,
-            minutes: segment.minutes,
-            effectiveDate: term.effectiveDate,
-          })
+          for (const piece of pieces)
+            lines.push({
+              kind: holiday ? 'holiday' : 'overtime',
+              amount: amount(piece.rate!, piece.minutes, holiday?.multiplier ?? '1'),
+              hourlyRate: piece.rate!,
+              ...(holiday && { multiplier: holiday.multiplier }),
+              description: `${holiday ? 'Làm ngày lễ' : 'Tăng ca'} ${segment.day}`,
+              sourceId: extra.id,
+              minutes: piece.minutes,
+              effectiveDate: term.effectiveDate,
+            })
         }
       }
     }

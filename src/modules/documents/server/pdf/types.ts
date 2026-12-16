@@ -16,8 +16,18 @@ export type InvoicePdfData = {
     taxCode?: string | null
     email?: string | null
   }
-  lines: { description: string; quantity: number; unitLabel: string; unitPrice: number; amount: number }[]
+  lines: {
+    description: string
+    quantity: number
+    unitLabel: string
+    unitPrice: number
+    amount: number
+    group?: 'discount' | 'tax'
+    coefficient?: number
+  }[]
   total: number
+  /** Phần còn thiếu của các hoá đơn kỳ trước cùng hợp đồng. */
+  oldDebt?: number
   paid: number
   bank: BankAccount | null
   /** Ghi chú nhân viên viết cho khách, in trên hoá đơn. */

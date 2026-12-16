@@ -174,9 +174,8 @@ export function TenantTable({
                 Điện thoại
               </th>
               <th className="px-3 py-2.5 text-[13px] font-medium text-muted-foreground whitespace-nowrap">Giấy tờ</th>
-              <th className="px-3 py-2.5 text-[13px] font-medium text-muted-foreground whitespace-nowrap">
-                Phòng / Toà
-              </th>
+              <th className="px-3 py-2.5 text-[13px] font-medium text-muted-foreground whitespace-nowrap">Phòng</th>
+              <th className="px-3 py-2.5 text-[13px] font-medium text-muted-foreground whitespace-nowrap">Toà</th>
               <th className="px-3 py-2.5 text-[13px] font-medium text-muted-foreground whitespace-nowrap">Visa</th>
             </tr>
           </thead>
@@ -233,6 +232,9 @@ export function TenantTable({
                       facilityNames={facilityNames}
                     />
                   </td>
+                  <td className="p-3 text-muted-foreground whitespace-nowrap">
+                    {facilityLabel(roomsByTenant[t.id], depositsByTenant[t.id], facilityNames)}
+                  </td>
                   <td className="p-3 whitespace-nowrap">
                     {t.visaExpiry ? (
                       <VisaBadge expiry={t.visaExpiry} days={diffDays(today, t.visaExpiry)} warn={visaWarningDays} />
@@ -245,7 +247,7 @@ export function TenantTable({
             })}
             {tenants.length === 0 && (
               <tr>
-                <td colSpan={8} className="p-8 text-center text-xs text-muted-foreground">
+                <td colSpan={9} className="p-8 text-center text-xs text-muted-foreground">
                   Không có khách nào
                 </td>
               </tr>
@@ -300,6 +302,17 @@ export function TenantTable({
 export type TenantRoom = { code: string; facilityId: string }
 
 /** Một phòng đại diện kèm toà; có nhiều hợp đồng thì thêm "+N", rê chuột để xem đủ phòng và toà. Nếu chưa ở thì hiện cọc chờ hoặc "Chưa ở". */
+/** Toà của các phòng khách đang ở (hoặc đặt cọc), bỏ trùng. */
+function facilityLabel(
+  rooms: TenantRoom[] | undefined,
+  deposits: TenantRoom[] | undefined,
+  facilityNames: Record<string, string>,
+) {
+  const source = rooms?.length ? rooms : (deposits ?? [])
+  const names = [...new Set(source.map((r) => facilityNames[r.facilityId]).filter(Boolean))]
+  return names.length ? names.join(', ') : '—'
+}
+
 function RoomsCell({
   rooms,
   deposits,
@@ -313,25 +326,15 @@ function RoomsCell({
     if (deposits?.length) {
       const [dep] = deposits
       return (
-        <span className="inline-flex items-center gap-1">
-          <span className="rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-800">
-            Cọc {dep.code}
-          </span>
-          {facilityNames[dep.facilityId] && (
-            <span className="text-muted-foreground">· {facilityNames[dep.facilityId]}</span>
-          )}
+        <span className="rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-800">
+          Cọc {dep.code}
         </span>
       )
     }
     return <span className="text-muted-foreground">Chưa ở</span>
   }
   const [first] = rooms
-  const label = (r: TenantRoom) => (
-    <>
-      <span className="font-semibold text-foreground">{r.code}</span>
-      {facilityNames[r.facilityId] && <span className="text-muted-foreground"> · {facilityNames[r.facilityId]}</span>}
-    </>
-  )
+  const label = (r: TenantRoom) => <span className="font-semibold text-foreground">{r.code}</span>
   if (rooms.length === 1) return <span>{label(first)}</span>
   return (
     <HoverTip

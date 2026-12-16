@@ -4,7 +4,7 @@ import { db } from '@/db/client'
 import { can, canView } from '@/domain/access'
 import { todayVN } from '@/domain/dates'
 import { currentSalary, listEmployees } from '@/modules/hr'
-import { listEmploymentTerms } from '@/modules/hr-attendance'
+import { listEmploymentTerms, shiftRateList } from '@/modules/hr-attendance'
 import { EmployeeEdit } from '@/modules/hr-attendance/ui'
 import { EmployeeList } from '@/modules/hr/ui'
 import { listShiftTemplatesForEmployees } from '@/modules/hr-schedule'
@@ -27,9 +27,17 @@ export default async function HrPage({
   const terms = Object.fromEntries(
     await Promise.all(employees.map(async ({ id }) => [id, await listEmploymentTerms(db, ctx, id)] as const)),
   )
-  const salaries = Object.fromEntries(employees.map(({ id }) => [id, currentSalary(terms[id], today)]))
+  const shiftTemplates = await listShiftTemplatesForEmployees(db, ctx)
+  const salaries = Object.fromEntries(
+    employees.map(({ id }) => {
+      const term = currentSalary(terms[id], today)
+      return [
+        id,
+        term && { ...term, shiftRates: shiftRateList(term.shiftHourlyRates, shiftTemplates, term.hourlyRate) },
+      ]
+    }),
+  )
   const editing = edit === '1' && can(ctx, 'hr')
-  const shiftTemplates = editing && viewed ? await listShiftTemplatesForEmployees(db, ctx) : []
   return (
     <div className="space-y-4">
       <EmployeeList employees={employees} salaries={salaries} canEdit={can(ctx, 'hr')} />

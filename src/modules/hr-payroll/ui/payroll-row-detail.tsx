@@ -1,7 +1,10 @@
 'use client'
 import { DeleteButton } from '@/components/delete-button'
 import { RowActions, RowEditButton } from '@/components/row-actions'
-import { Button } from '@/components/ui/button'
+import { CaretDownIcon as ChevronDown } from '@phosphor-icons/react/ssr'
+import { buttonVariants } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { cn } from '@/lib/utils'
 import { formatVND } from '@/domain/money'
 import { deleteAdjustmentAction } from '../actions'
 import type { EditableAdjustment } from '../domain/adjustment-edit'
@@ -76,24 +79,22 @@ export function PayrollRowDetail({
         <span>Còn trả</span>
         <span className="tabular-nums">{signedMoney(employee.payable)} ₫</span>
       </p>
-      <div className="flex flex-wrap items-center gap-2">
-        {onRecord && (
-          <>
-            <Button variant="outline" size="sm" onClick={() => onRecord('advance')}>
-              Ghi ứng lương
-            </Button>
-            <Button variant="outline" size="sm" disabled={!canRecordViolation} onClick={() => onRecord('violation')}>
+      {onRecord && (
+        <DropdownMenu>
+          <DropdownMenuTrigger className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'gap-1.5')}>
+            Ghi khoản
+            <ChevronDown className="size-3.5" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="w-max min-w-44">
+            <DropdownMenuItem onClick={() => onRecord('advance')}>Ghi ứng lương</DropdownMenuItem>
+            <DropdownMenuItem disabled={!canRecordViolation} onClick={() => onRecord('violation')}>
               Ghi vi phạm
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => onRecord('bonus')}>
-              Ghi thưởng
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => onRecord('allowance')}>
-              Điều chỉnh
-            </Button>
-          </>
-        )}
-      </div>
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => onRecord('bonus')}>Ghi thưởng</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => onRecord('allowance')}>Điều chỉnh</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
       {onRecord && !canRecordViolation && (
         <p className="text-xs text-muted-foreground">Chưa có quy chuẩn vi phạm đang sử dụng.</p>
       )}

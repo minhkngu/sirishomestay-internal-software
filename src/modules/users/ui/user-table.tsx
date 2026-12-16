@@ -107,7 +107,7 @@ export function UserTable({
         <table data-cards className="w-full text-[13px]">
           <thead className="border-b border-border/70 text-left">
             <tr>
-              {['Người dùng', 'Vai trò', 'Cơ sở', 'Quyền', 'Telegram', 'Trạng thái', ''].map((h) => (
+              {['Người dùng', 'Email', 'Vai trò', 'Cơ sở', 'Quyền', 'Telegram', 'Trạng thái', ''].map((h) => (
                 <th key={h} className="px-3.5 py-2.5 text-[13px] font-medium text-muted-foreground">
                   {h}
                 </th>
@@ -120,9 +120,9 @@ export function UserTable({
                 <td className="px-3.5 py-2.5">
                   <button type="button" className="block text-left" onClick={() => setViewing(u)}>
                     <span className="block font-medium hover:underline">{u.fullName}</span>
-                    <span className="block text-xs text-muted-foreground">{u.email}</span>
                   </button>
                 </td>
+                <td className="px-3.5 py-2.5 text-muted-foreground">{u.email}</td>
                 <td className="px-3.5 py-2.5">
                   {u.roleName ? (
                     <Badge variant="secondary">{u.roleName}</Badge>

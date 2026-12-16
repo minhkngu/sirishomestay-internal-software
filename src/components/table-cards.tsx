@@ -13,7 +13,12 @@ function label(table: HTMLTableElement) {
     const cells = Array.from(row.children)
     cells.forEach((cell, i) => {
       if (cell.tagName !== 'TD') return
-      const text = heads[i] ?? ''
+      // Cột "Thao tác" chỉ có nút, không cần nhãn khi thành thẻ.
+      const head = heads[i] ?? ''
+      const text = head === 'Thao tác' ? '' : head
+      // Trên điện thoại ô trống hoặc chỉ có dấu gạch được ẩn cho đỡ rối.
+      const blank = ['', '—'].includes(cell.textContent?.trim() ?? '')
+      cell.toggleAttribute('data-blank', blank && !cell.querySelector('input, button, a, img, svg'))
       if (cell.getAttribute('data-label') !== text) cell.setAttribute('data-label', text)
     })
   }

@@ -4,10 +4,14 @@ import '@/modules/registrations'
 
 import { eq } from 'drizzle-orm'
 import { revalidatePath } from 'next/cache'
+import { z } from 'zod'
 import { facilities, rooms, shortTermCashCategories, shortTermCashTransactions } from '@/db'
 import { db } from '@/db/client'
+import { assertCan } from '@/domain/access'
+import { formatTimeVN } from '@/domain/dates'
+import { ValidationError } from '@/domain/errors'
 import { toActionResult } from '@/lib/action-result'
-import { formatShortTermCashAlertMessage } from '@/lib/telegram/notifications'
+import { formatShortTermCashAlertMessage, formatShortTermCashShiftReportMessage } from '@/lib/telegram/notifications'
 import { runAfterSafe } from '@/lib/telegram/run-after'
 import { dispatchTelegramEvent, getAccessContext } from '@/modules/platform'
 import { fundDeltaForTransaction } from '../../domain/cash-fund'
@@ -253,5 +257,62 @@ export async function updateGuestCreditAction(creditId: string, input: unknown) 
     const res = await updateGuestCredit(db, ctx, creditId, input)
     revalidatePath('/short-term-cash')
     return res
+  })
+}
+
+const shiftReportInput = z.object({
+  drawerCash: z.number().int('Tiền trong két phải là số nguyên').min(0, 'Tiền trong két không được âm').safe(),
+  note: z.string().trim().max(300, 'Ghi chú tối đa 300 ký tự').optional(),
+})
+
+/** Nhân viên cuối ca báo tiền đếm trong két; tồn quỹ và tiền hộp lấy từ sổ, không nhận từ trình duyệt. */
+export async function reportCashFundShiftAction(input: unknown) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    assertCan(ctx, 'short_term_cash')
+    const parsed = shiftReportInput.safeParse(input)
+    if (!parsed.success) throw new ValidationError(parsed.error.issues[0].message)
+
+    const rows = await db
+      .select({
+        kind: shortTermCashTransactions.kind,
+        amount: shortTermCashTransactions.amount,
+        reimbursedAt: shortTermCashTransactions.reimbursedAt,
+        reimbursementMethod: shortTermCashTransactions.reimbursementMethod,
+        fundStatus: shortTermCashTransactions.fundStatus,
+        changeDueAmount: shortTermCashTransactions.changeDueAmount,
+        changeReturnedAt: shortTermCashTransactions.changeReturnedAt,
+        changeReturnMethod: shortTermCashTransactions.changeReturnMethod,
+      })
+      .from(shortTermCashTransactions)
+    const bookBalance = rows.reduce((sum, row) => sum + fundDeltaForTransaction(row), 0)
+    const inBoxTotal = rows.reduce(
+      (sum, row) => (row.kind === 'cash_in' && row.fundStatus === 'in_box' ? sum + row.amount : sum),
+      0,
+    )
+
+    const msg = formatShortTermCashShiftReportMessage({
+      bookBalance,
+      inBoxTotal,
+      drawerCash: parsed.data.drawerCash,
+      reportedAt: formatTimeVN(new Date()),
+      actorName: ctx.fullName || ctx.email,
+      note: parsed.data.note,
+    })
+    const res = await dispatchTelegramEvent(db, {
+      eventType: 'short_term_cash_report',
+      facilityId: null,
+      text: msg.text,
+      variables: msg.variables,
+    })
+    if (res.matched === 0) {
+      throw new ValidationError(
+        "Chưa có quy tắc Telegram nào đang bật cho mục 'Báo quỹ cuối ca'. Vào Cài đặt → Thông báo Telegram để thêm quy tắc.",
+      )
+    }
+    if (res.sent === 0 && res.errors.length > 0) {
+      throw new ValidationError(`Không gửi được thông báo: ${res.errors[0]}`)
+    }
+    return { sent: res.sent, difference: parsed.data.drawerCash - bookBalance }
   })
 }

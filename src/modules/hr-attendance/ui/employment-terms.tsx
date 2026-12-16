@@ -74,7 +74,7 @@ export function EmploymentTermsPanel({
         )}
       </div>
       {group === 'customer_service' ? (
-        <SalaryHistory terms={terms} onEdit={canEdit ? openEdit : undefined} />
+        <SalaryHistory terms={terms} shiftTemplates={shiftTemplates} onEdit={canEdit ? openEdit : undefined} />
       ) : (
         terms.map((term) => (
           <div key={term.id} className="rounded border p-3 text-sm">

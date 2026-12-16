@@ -10,7 +10,7 @@ import { formatVND } from '@/domain/money'
 import { orNotFound } from '@/lib/or-not-found'
 import { getAccessContext } from '@/modules/platform'
 import { MaintenanceSection } from '../../maintenance-section'
-import { listAmenities } from '@/modules/facilities'
+import { listAmenities, listRooms } from '@/modules/facilities'
 import { RoomEditForm, RoomLifecycle, RoomIncidentList } from '@/modules/facilities/ui'
 import { getRoomDetail, listIncidents, getPendingDepositContract, listLeases } from '@/modules/leasing'
 import { listAssets } from '@/modules/assets'
@@ -32,8 +32,11 @@ export default async function RoomPage({ params }: { params: Promise<{ id: strin
   const r = detail.room
   const showContracts = canView(ctx, 'contracts', r.facilityId)
   // Các phần không phụ thuộc nhau lấy song song, không chờ nối đuôi
-  const [allAmenities, history, deposit, roomAssets, roomIncidents] = await Promise.all([
+  const [allAmenities, facilityRooms, history, deposit, roomAssets, roomIncidents] = await Promise.all([
     can(ctx, 'settings') ? listAmenities(db, ctx, { includeArchived: true }) : Promise.resolve([]),
+    can(ctx, 'settings')
+      ? listRooms(db, ctx, { facilityId: r.facilityId, includeInactive: true })
+      : Promise.resolve([]),
     showContracts ? listLeases(db, ctx, { roomId: id }) : Promise.resolve([]),
     showContracts ? getPendingDepositContract(db, ctx, id) : Promise.resolve(null),
     canView(ctx, 'assets', r.facilityId)
@@ -318,6 +321,7 @@ export default async function RoomPage({ params }: { params: Promise<{ id: strin
                   }}
                   amenities={allAmenities.map((a) => ({ id: a.id, name: a.name, isActive: a.isActive }))}
                   selectedIds={detail.amenities.map((a) => a.id)}
+                  floors={facilityRooms.map((x) => x.floor)}
                 />
                 <RoomLifecycle id={r.id} code={r.code} isActive={r.isActive} />
               </div>

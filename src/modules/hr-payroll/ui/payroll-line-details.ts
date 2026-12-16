@@ -1,6 +1,7 @@
 import { VN_TIME_ZONE } from '@/domain/dates'
 import { DEFAULT_SOCIAL_INSURANCE_RATE } from '@/domain/hr-insurance'
 import type { PayrollLine } from '../domain/payroll'
+import { compactDays } from '../domain/payroll-missing'
 
 const number = (value: string | number) => Number(value).toLocaleString('vi-VN', { maximumFractionDigits: 2 })
 const time = (value: string) =>
@@ -181,4 +182,38 @@ export function payrollLineDetails(line: PayrollLine, options?: { concise?: bool
     )
   }
   return details
+}
+
+/** Ghi chú nhập từ nơi khác hay kèm đường dẫn dài; bản gửi nhân viên bỏ đi cho dễ đọc. */
+export const withoutLinks = (text: string) =>
+  text
+    .replace(/\[[^\]]*\]\([^)]*\)/g, '')
+    .replace(/https?:\/\/\S+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+/** Gộp vi phạm cùng nội dung thành một dòng: tổng số lần, các ngày và tổng tiền. */
+export function summarizeViolations(lines: PayrollLine[]) {
+  const groups = new Map<string, { times: number; days: Set<string>; amount: number }>()
+  for (const line of lines) {
+    const text = withoutLinks(line.description)
+    const times = /×\s*(\d+)\s*lần/.exec(text)
+    const name = text
+      .replace(/\s*×\s*\d+\s*lần/, '')
+      .replace(/\s*:\s*(?=\(|$)/, ' ')
+      .trim()
+    const group = groups.get(name) ?? { times: 0, days: new Set<string>(), amount: 0 }
+    groups.set(name, group)
+    group.times += times ? Number(times[1]) : 1
+    group.amount += line.amount
+    if (line.day) group.days.add(line.day)
+  }
+  return [...groups].map(([name, group]) => {
+    const title = name.charAt(0).toUpperCase() + name.slice(1)
+    return {
+      label: group.times > 1 ? `${title} × ${group.times} lần` : title,
+      details: compactDays([...group.days].sort()),
+      amount: group.amount,
+    }
+  })
 }

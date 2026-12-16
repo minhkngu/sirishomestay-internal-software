@@ -21,7 +21,11 @@ export default async function RoomsPage() {
         title="Phòng"
         action={
           can(ctx, 'settings') ? (
-            <RoomPanels facilities={facilities} amenities={amenities.map((a) => ({ id: a.id, name: a.name }))} />
+            <RoomPanels
+              facilities={facilities}
+              amenities={amenities.map((a) => ({ id: a.id, name: a.name }))}
+              rooms={rooms.map((r) => ({ facilityId: r.facilityId, floor: r.floor }))}
+            />
           ) : undefined
         }
       />
@@ -38,6 +42,11 @@ export default async function RoomsPage() {
           depositBalance: r.depositBalance,
           leaseEndDate: r.leaseEndDate,
           isActive: r.isActive,
+          roomType: r.roomType,
+          areaM2: r.areaM2,
+          beds: r.beds,
+          capacity: r.capacity,
+          listPrice: r.listPrice,
           ...(can(ctx, 'settings') && {
             manage: {
               floor: r.floor,

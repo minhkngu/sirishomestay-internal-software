@@ -28,6 +28,14 @@ export {
   type ActiveStayForHousekeeping,
   type HousekeepingTaskItem,
 } from './server/housekeeping/service'
+export {
+  ensureRecurringTasks,
+  createHousekeepingSchedule,
+  addHousekeepingScheduleDates,
+  removeHousekeepingSchedule,
+  listHousekeepingSchedules,
+  type HousekeepingScheduleItem,
+} from './server/housekeeping/schedules'
 
 export {
   listCashCategories,

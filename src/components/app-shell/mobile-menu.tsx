@@ -1,11 +1,13 @@
 'use client'
 
-import { SignOutIcon as LogOut, XIcon } from '@phosphor-icons/react/ssr'
+import { SignOutIcon as LogOut, SlidersHorizontalIcon as Sliders, XIcon } from '@phosphor-icons/react/ssr'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import type { Ref } from 'react'
+import { useState, type Ref } from 'react'
 import { useTelegram } from '@/components/telegram/telegram-provider'
 import { cn } from '@/lib/utils'
+import { MenuCustomize } from './menu-customize'
+import { useMenuPrefs } from './menu-prefs'
 import { NAV_SECTION_LABELS, NAV_SECTION_ORDER, type NavItem } from './nav'
 import { ThemeToggle } from './theme-toggle'
 
@@ -25,6 +27,9 @@ export function MobileMenu({
 }) {
   const pathname = usePathname()
   const { isTelegram, hapticSelect } = useTelegram()
+  const [editing, setEditing] = useState(false)
+  const prefs = useMenuPrefs()
+  const shown = items.filter((i) => !prefs.hidden.includes(i.href))
   const activeHref = items
     .filter((i) => (i.href === '/' ? pathname === '/' : pathname === i.href || pathname.startsWith(`${i.href}/`)))
     .sort((a, b) => b.href.length - a.href.length)[0]?.href
@@ -41,8 +46,28 @@ export function MobileMenu({
         <div className="flex size-11 items-center justify-center rounded-full bg-primary/10 text-base font-semibold text-primary">
           {(userName || 'U')[0].toUpperCase()}
         </div>
-        <p className="min-w-0 flex-1 truncate text-lg font-semibold">{userName}</p>
-        <ThemeToggle className="size-11 bg-card" />
+        <p className="min-w-0 flex-1 truncate text-lg font-semibold">{editing ? 'Tuỳ chỉnh menu' : userName}</p>
+        {editing ? (
+          <button
+            type="button"
+            onClick={() => setEditing(false)}
+            className="h-11 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground active:scale-[0.98]"
+          >
+            Xong
+          </button>
+        ) : (
+          <>
+            <button
+              type="button"
+              onClick={() => setEditing(true)}
+              aria-label="Tuỳ chỉnh menu"
+              className="flex size-11 items-center justify-center rounded-full bg-card active:scale-[0.98]"
+            >
+              <Sliders className="size-5" />
+            </button>
+            <ThemeToggle className="size-11 bg-card" />
+          </>
+        )}
         <button
           type="button"
           onClick={onClose}
@@ -53,8 +78,9 @@ export function MobileMenu({
         </button>
       </div>
       <div className="flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 pb-4">
+        {editing && <MenuCustomize items={items} prefs={prefs} />}
         {NAV_SECTION_ORDER.map((section) => {
-          const group = items.filter((i) => i.section === section)
+          const group = editing ? [] : shown.filter((i) => i.section === section)
           if (group.length === 0) return null
           return (
             <div key={section}>
@@ -90,7 +116,7 @@ export function MobileMenu({
             </div>
           )
         })}
-        <form action={logoutAction}>
+        <form action={logoutAction} className={cn(editing && 'hidden')}>
           <input type="hidden" name="fromTelegram" value={isTelegram ? '1' : '0'} />
           <button
             type="submit"

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { signIn } from './helpers'
+import { signIn, chooseFloor } from './helpers'
 
 test.skip(!process.env.E2E_BASE_URL, 'Cần E2E_BASE_URL trỏ tới môi trường thử có dữ liệu mẫu')
 
@@ -63,7 +63,7 @@ test('Admin tạo nhanh phòng 501–503', async ({ page }) => {
   await page.getByRole('button', { name: 'Tạo nhanh nhiều phòng' }).click()
   const prefix = `E2E${Date.now()}-`
   await page.getByLabel('Tiền tố mã (tuỳ chọn)').fill(prefix)
-  await page.getByLabel('Tầng', { exact: true }).fill('5')
+  await chooseFloor(page, '5')
   await page.getByLabel('Từ số').fill('501')
   await page.getByLabel('Đến số').fill('503')
   await page.getByRole('button', { name: 'Tạo', exact: true }).click()

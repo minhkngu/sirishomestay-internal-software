@@ -1,5 +1,5 @@
 'use client'
-import { useState, useTransition } from 'react'
+import { useState, useTransition, type CSSProperties } from 'react'
 import { EyeIcon as Eye, ImageIcon as ImageDown, PaperPlaneTiltIcon as Send } from '@phosphor-icons/react/ssr'
 import { toast } from 'sonner'
 import { DepartmentHeading } from '@/components/department-heading'
@@ -21,6 +21,7 @@ import type { EmployeeOption } from '@/modules/hr'
 import type { EditableAdjustment } from '../domain/adjustment-edit'
 import type { EmployeePayroll } from '../domain/payroll'
 import { payrollColumnOf, toPayrollColumns, type PayrollColumns } from '../domain/payroll-columns'
+import { groupMissing } from '../domain/payroll-missing'
 import type { FinalizedPayroll, PayrollDraft } from '../index'
 import { AdjustmentDialog, type AdjustmentKind, type ViolationRule } from './adjustment-dialog'
 import { PayrollRowDetail, signedMoney } from './payroll-row-detail'
@@ -37,45 +38,68 @@ const COLUMNS = [
   ['insurance', 'BHXH'],
   ['advance', 'Ứng'],
 ] as const
+/** Bảng đủ rộng thì mỗi người một dòng; hẹp thì tên và còn trả ở trên, chỉ liệt kê khoản có phát sinh. */
 const GRID =
-  'grid grid-cols-6 items-center gap-x-3 px-4 py-2.5 xl:min-w-[1200px] xl:grid-cols-[4rem_minmax(12rem,1.6fr)_repeat(9,minmax(0,1fr))]'
-const AMOUNT = 'text-right tabular-nums'
+  'flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2 @[44rem]:grid @[44rem]:grid-cols-[var(--cols)] @[44rem]:gap-x-2'
+const AMOUNT = 'tabular-nums @[44rem]:text-right'
 
-/** Máy tính: nút ở cột đầu. Điện thoại: tên, nút, còn trả ở dòng trên; các khoản nằm các dòng dưới. */
+type Column = (typeof COLUMNS)[number]
+
+const columnTemplate = (count: number) =>
+  ({ '--cols': `minmax(5.5rem,1.3fr) repeat(${count},minmax(4.25rem,1fr)) 5.5rem 4rem` }) as CSSProperties
+
 function Row({
   name,
+  shown,
   columns,
+  filled,
   payable,
   action,
   renderValue,
 }: {
   name: React.ReactNode
+  shown: readonly Column[]
   columns: ReturnType<typeof toPayrollColumns>
+  /** Cột có khoản chi tiết, kể cả khi cộng lại bằng 0 (còn phải bấm xem được). */
+  filled: Set<keyof PayrollColumns>
   payable: number
-  action?: React.ReactNode
-  renderValue?: (column: keyof PayrollColumns, label: string, text: string) => React.ReactNode
+  action: React.ReactNode
+  renderValue: (column: keyof PayrollColumns, label: string, text: string) => React.ReactNode
 }) {
   return (
-    <div role="row" className={GRID}>
-      <div role="cell" className="order-1 col-span-2 flex justify-end xl:order-none xl:justify-start xl:col-span-1">
-        {action}
-      </div>
-      <div role="cell" className="col-span-2 truncate xl:col-span-1">
+    <div role="row" className={GRID} style={columnTemplate(shown.length)}>
+      <div role="cell" className="order-1 min-w-0 flex-1 font-medium @[44rem]:order-none @[44rem]:truncate">
         {name}
       </div>
-      {COLUMNS.map(([key, label]) => (
-        <div
-          key={key}
-          role="cell"
-          className={cn(AMOUNT, 'order-2 col-span-2 mt-1 text-xs xl:order-none xl:col-span-1 xl:mt-0 xl:text-sm')}
-        >
-          <span className="block text-muted-foreground xl:hidden">{label}</span>
-          {renderValue ? renderValue(key, label, signedMoney(columns[key])) : signedMoney(columns[key])}
-        </div>
-      ))}
-      <div role="cell" className={cn(AMOUNT, 'order-1 col-span-2 font-semibold xl:order-none xl:col-span-1')}>
+      {shown.map(([key, label]) => {
+        const empty = columns[key] === 0 && !filled.has(key)
+        return (
+          <div
+            key={key}
+            role="cell"
+            className={cn(
+              AMOUNT,
+              'order-5 text-xs @[44rem]:order-none @[44rem]:text-[13px]',
+              // Màn hẹp không liệt kê khoản trống; bảng rộng vẫn giữ ô để thẳng cột.
+              empty && 'hidden @[44rem]:block',
+            )}
+          >
+            <span className="mr-1 text-muted-foreground @[44rem]:hidden">{label}</span>
+            {empty ? (
+              <span className="text-muted-foreground/60">—</span>
+            ) : (
+              renderValue(key, label, signedMoney(columns[key]))
+            )}
+          </div>
+        )
+      })}
+      <div role="cell" className={cn(AMOUNT, 'order-2 font-semibold @[44rem]:order-none')}>
         {signedMoney(payable)}
       </div>
+      <div role="cell" className="order-3 flex justify-end @[44rem]:order-none">
+        {action}
+      </div>
+      <div aria-hidden className="order-4 basis-full @[44rem]:hidden" />
     </div>
   )
 }
@@ -127,7 +151,13 @@ export function MonthlyPayroll({
     { id: 'payable', label: 'Còn trả', type: 'number', value: (employee) => employee.payable },
   ])
   const canNotifyPayroll = canEdit && filtered.length > 0 && enabledEvents.includes('payroll_disbursed')
-  const rows = filtered.map((employee) => ({ employee, columns: toPayrollColumns(employee.lines) }))
+  const rows = filtered.map((employee) => ({
+    employee,
+    columns: toPayrollColumns(employee.lines),
+    filled: new Set(employee.lines.flatMap((line) => payrollColumnOf(line.kind) ?? [])),
+  }))
+  // Cột không ai phát sinh (thường là tăng ca, điều chỉnh) thì bỏ để bảng đỡ rối.
+  const shown = COLUMNS.filter(([key]) => rows.some((row) => row.filled.has(key) || row.columns[key] !== 0))
   const filteredTotal = filtered.reduce((sum, employee) => sum + employee.payable, 0)
   const totals = toPayrollColumns(filtered.flatMap((employee) => employee.lines))
   const filteredMissing = filtered.flatMap((employee) =>
@@ -224,12 +254,33 @@ export function MonthlyPayroll({
         ]}
       />
       {filteredMissing.length > 0 && (
-        <div className="rounded-2xl border border-destructive p-3 text-sm">
+        <div className="rounded-2xl border border-destructive/50 p-3 text-sm">
           <strong>Cần bổ sung dữ liệu</strong>
-          <ul className="list-disc pl-5">
-            {filteredMissing.map((item, i) => (
-              <li key={i}>{item}</li>
-            ))}
+          {/* Không dùng divide-y: danh sách kiểu đó bị tự gắn nút "⋯" vào từng dòng. */}
+          <ul className="mt-2">
+            {filtered
+              .filter((employee) => employee.missing.length > 0)
+              .map((employee) => (
+                <li
+                  key={employee.employeeId}
+                  className="gap-3 border-t border-border/60 py-1.5 sm:grid sm:grid-cols-[10rem_minmax(0,1fr)]"
+                >
+                  <span className="font-medium">{employee.fullName}</span>
+                  <ul>
+                    {groupMissing(employee.missing).map((group) => (
+                      <li key={group.label}>
+                        {group.label}
+                        {group.count > 0 && (
+                          <span className="text-muted-foreground tabular-nums">
+                            {' '}
+                            · {group.count} ngày: {group.days}
+                          </span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </li>
+              ))}
           </ul>
         </div>
       )}
@@ -309,11 +360,14 @@ export function MonthlyPayroll({
       {rows.length === 0 ? (
         <EmptyState title={active ? 'Không có kết quả phù hợp bộ lọc' : 'Chưa có nhân viên để tính lương'} />
       ) : (
-        <div role="table" className="overflow-x-auto rounded-2xl border border-border/80 bg-card text-sm">
-          <div role="row" className={cn(GRID, 'hidden text-[13px] text-muted-foreground xl:grid')}>
-            <div role="columnheader" aria-label="Thao tác" />
+        <div role="table" className="@container overflow-x-auto rounded-2xl border border-border/80 bg-card text-sm">
+          <div
+            role="row"
+            className={cn(GRID, 'hidden text-xs text-muted-foreground @[44rem]:grid')}
+            style={columnTemplate(shown.length)}
+          >
             <div role="columnheader">Nhân viên</div>
-            {COLUMNS.map(([, label]) => (
+            {shown.map(([, label]) => (
               <div key={label} role="columnheader" className="text-right">
                 {label}
               </div>
@@ -321,13 +375,13 @@ export function MonthlyPayroll({
             <div role="columnheader" className="text-right">
               Còn trả
             </div>
+            <div role="columnheader" aria-label="Thao tác" />
           </div>
           {sections.map((section) => (
-            <div key={section.value} role="rowgroup" aria-label={section.label} className="xl:min-w-[1200px]">
-              <div role="row" className="border-t border-border bg-muted px-4 py-2">
+            <div key={section.value} role="rowgroup" aria-label={section.label}>
+              <div role="row" className="border-t border-border bg-muted px-3 py-2">
                 <div role="cell" className="flex flex-wrap items-center gap-x-4 gap-y-1">
                   <DepartmentHeading group={section.value} label={section.label} count={section.members.length} />
-                  {/* Đặt cạnh tên bộ phận để thấy ngay, không phải cuộn ngang. */}
                   <span className="text-[13px] text-muted-foreground">
                     Tổng chi{' '}
                     <strong className="font-semibold text-foreground tabular-nums">
@@ -336,10 +390,12 @@ export function MonthlyPayroll({
                   </span>
                 </div>
               </div>
-              {section.members.map(({ employee, columns }) => (
+              {section.members.map(({ employee, columns, filled }) => (
                 <div key={employee.employeeId} role="rowgroup" className="border-t border-border/60">
                   <Row
+                    shown={shown}
                     columns={columns}
+                    filled={filled}
                     payable={employee.payable}
                     renderValue={(column, label, text) =>
                       // Thưởng và điều chỉnh sửa trong popup: hai cột này không dẫn đi đâu.

@@ -48,10 +48,14 @@ describe('TEMPLATE_FIELDS', () => {
       'ngay_lap',
       'phi_dich_vu',
       'nguoi_o',
+      'so_nguoi_o',
+      'chi_so_dien',
+      'chi_so_nuoc',
     ]) {
       expect(keys).toContain(k)
     }
     expect(TEMPLATE_FIELDS.lease.find((f) => f.key === 'phi_dich_vu')?.loop?.fields.map((f) => f.key)).toEqual([
+      'stt',
       'ten',
       'don_vi',
       'so_luong',
@@ -174,5 +178,33 @@ describe('buildTemplateData', () => {
     const d = sampleDataFor('lease')
     expect(d.ten_khach).toBeTruthy()
     expect(Array.isArray(d.phi_dich_vu)).toBe(true)
+  })
+  it('hoá đơn tách giảm giá, thuế khỏi bảng khoản thu và cộng nợ cũ', () => {
+    const data = buildTemplateData('invoice_monthly', {
+      facility: { name: 'Mia' },
+      room: { code: '202' },
+      invoice: {
+        code: 'HD-1',
+        periodStart: '2026-12-01',
+        periodEnd: '2026-12-31',
+        paid: 1_000_000,
+        oldDebt: 500_000,
+        lines: [
+          { description: 'Tiền phòng', quantity: 1, unitPrice: 9_000_000, amount: 9_000_000, coefficient: 1 },
+          { description: 'Giảm', quantity: 1, unitPrice: -200_000, amount: -200_000, group: 'discount' },
+          { description: 'Thuế 10%', quantity: 1, unitPrice: 880_000, amount: 880_000, group: 'tax' },
+        ],
+      },
+    })
+    expect(data).toMatchObject({
+      tam_tinh: '9.000.000',
+      giam_gia: '200.000',
+      thue: '880.000',
+      no_cu: '500.000',
+      tong_cong: '10.180.000',
+      tong_thanh_toan: '9.180.000',
+      noi_dung_phong: 'Mia-202',
+    })
+    expect(data.khoan_thu).toHaveLength(1)
   })
 })

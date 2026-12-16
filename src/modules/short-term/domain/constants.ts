@@ -49,6 +49,30 @@ export const HOUSEKEEPING_STATUS_LABELS: Record<HousekeepingStatus, string> = {
   declined: 'Không dọn',
 }
 
+export const HOUSEKEEPING_SCHEDULE_KINDS = ['weekly', 'dates'] as const
+export type HousekeepingScheduleKind = (typeof HOUSEKEEPING_SCHEDULE_KINDS)[number]
+
+export const HOUSEKEEPING_SCHEDULE_KIND_LABELS: Record<HousekeepingScheduleKind, string> = {
+  weekly: 'Thứ cố định',
+  dates: 'Tự chọn ngày',
+}
+
+export const HOUSEKEEPING_SOURCES = ['auto', 'manual', 'recurring'] as const
+export type HousekeepingSource = (typeof HOUSEKEEPING_SOURCES)[number]
+
+export const HOUSEKEEPING_SOURCE_LABELS: Record<HousekeepingSource, string> = {
+  auto: 'Tự động theo lượt ở',
+  manual: 'Thêm tay',
+  recurring: 'Lịch định kỳ',
+}
+
+/** Lịch định kỳ sinh sẵn buổi trước bấy nhiêu ngày; xem xa hơn thì sinh thêm, tối đa bấy nhiêu tháng. */
+export const HOUSEKEEPING_HORIZON_DAYS = 60
+export const HOUSEKEEPING_HORIZON_MONTHS = 12
+
+/** Vị trí 0 là Thứ Hai (thứ 1), vị trí 6 là Chủ nhật (thứ 7). */
+export const WEEKDAY_SHORT_LABELS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'] as const
+
 export const CASH_CATEGORY_DIRECTIONS = ['in', 'out'] as const
 export type CashCategoryDirection = (typeof CASH_CATEGORY_DIRECTIONS)[number]
 

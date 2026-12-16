@@ -62,6 +62,8 @@ export const NAV_SECTION_LABELS: Record<NavSection, string | null> = {
 export type NavItem = {
   href: string
   label: string
+  /** Tên ngắn cho thanh dưới, dùng khi tên đầy đủ không vừa hai dòng. */
+  tabLabel?: string
   icon: Icon
   section: NavSection
   requires?: UsePermission | UsePermission[]
@@ -76,7 +78,14 @@ export const NAV_ITEMS: NavItem[] = [
   // Nhóm Tài chính: tách 4 tab riêng.
   // Ai cũng thấy Đề nghị chi: nhân viên gửi đề nghị ứng lương, hoàn ứng; danh sách tự lọc theo quyền.
   { href: '/payments', label: 'Đề nghị chi', icon: CreditCard, section: 'finance' },
-  { href: '/cashbook', label: 'Giao dịch khách dài hạn', icon: Wallet, section: 'finance', requires: 'cashbook' },
+  {
+    href: '/cashbook',
+    label: 'Giao dịch khách dài hạn',
+    tabLabel: 'Giao dịch',
+    icon: Wallet,
+    section: 'finance',
+    requires: 'cashbook',
+  },
   { href: '/finance-cash', label: 'Quỹ kế toán', icon: Banknote, section: 'finance', requires: 'payments_pay' },
   { href: '/short-term-cash', label: 'Quỹ tiền mặt', icon: Banknote, section: 'finance', requires: 'short_term_cash' },
 
@@ -126,7 +135,13 @@ export const NAV_ITEMS: NavItem[] = [
   { href: '/hr/payments', label: 'Thực chi lương', icon: HandCoins, section: 'hr', requires: 'hr_payroll' },
   { href: '/hr/advances', label: 'Ứng lương', icon: Coins, section: 'hr', requires: 'hr_payroll' },
   { href: '/hr/violations', label: 'Vi phạm', icon: ShieldAlert, section: 'hr', requires: 'hr_payroll' },
-  { href: '/my-schedule', label: 'Lịch & chấm công của tôi', icon: CalendarCheck, section: 'self' },
+  {
+    href: '/my-schedule',
+    label: 'Lịch & chấm công của tôi',
+    tabLabel: 'Lịch của tôi',
+    icon: CalendarCheck,
+    section: 'self',
+  },
   { href: '/my-payroll', label: 'Lương của tôi', icon: Banknote, section: 'self' },
   { href: '/my-leaves', label: 'Ngày nghỉ của tôi', icon: CalendarOff, section: 'self' },
   { href: '/my-overtime', label: 'Tăng ca của tôi', icon: AlarmClockPlus, section: 'self' },

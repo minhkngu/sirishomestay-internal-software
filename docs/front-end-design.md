@@ -44,12 +44,15 @@
 - Chip hạn việc định kỳ: đỏ nhạt (quá hạn), vàng (trong 7 ngày), xanh (còn xa), xám (đã tắt).
 
 ### Điện thoại
-- Khung kiểu app (dưới `md`): thanh trên có nút quay lại ở trang con, tiêu đề trang hiện lên khi tiêu đề lớn đã cuộn khuất, ảnh đại diện mở menu; menu phủ toàn màn hình, đăng xuất nằm trong đó; thanh tab đáy dạng nổi.
+- Khung kiểu app (dưới `md`): thanh trên không có tên thương hiệu, có nút quay lại ở trang con, tiêu đề trang hiện lên khi tiêu đề lớn đã cuộn khuất, ảnh đại diện mở menu (đổi sáng, tối nằm trong menu); menu phủ toàn màn hình, đăng xuất nằm trong đó; thanh tab đáy dạng nổi.
+- Menu điện thoại cho tuỳ chỉnh: ghim tối đa 4 mục xuống thanh tab, ẩn mục không dùng; lưu trên máy (`menu-prefs.ts`), không đổi quyền và không đổi sidebar máy tính.
 - `DialogContent` tự thành tấm trượt từ đáy; không tự canh giữa popup riêng.
-- Dải số liệu thêm `data-stats` (hai cột gọn, số dài không tràn); nhóm bộ lọc bọc bằng `data-filters` (một hàng vuốt ngang; dùng `className="contents"` để bản máy tính không đổi), ô tìm kiếm đặt ngoài nhóm và chiếm cả hàng.
-- Thao tác "thêm" chính thêm `data-fab` (nút nổi góc phải dưới). Cụm nút đầu trang bọc bằng `data-actions` (`PageHeader` đã có sẵn): một nút thành nút nổi, nhiều nút chia đều một hàng. Mỗi trang chỉ một nút nổi.
+- Dải số liệu thêm `data-stats` (một hàng thẻ nhỏ vuốt ngang); nhóm bộ lọc bọc bằng `data-filters` (một hàng vuốt ngang; dùng `className="contents"` để bản máy tính không đổi), ô tìm kiếm đặt ngoài nhóm và chiếm cả hàng.
+- Thao tác "thêm" chính thêm `data-fab` (nằm trên thanh trên, cạnh ảnh đại diện). Cụm nút đầu trang bọc bằng `data-actions` (`PageHeader` đã có sẵn): một nút lên thanh trên, nhiều nút chia đều một hàng. Mỗi trang chỉ một nút trên thanh.
+- Nút Sửa, Xoá của dòng ẩn đi và hiện thành mục trong menu `⋯` (dùng `RowEditButton`, `RowDeleteButton`; nút biểu tượng riêng thì thêm `data-row-icon`, `data-row-label`). Menu trượt từ đáy lên.
+- Chip lọc (`ParamChips`, `FilterChips`) thành thanh phân đoạn; phân trang chỉ hiện khi có hơn một trang.
+- Lịch & chấm công: điện thoại dùng dải ngày và danh sách người theo bộ phận (`timesheet-mobile.tsx`, bấm hoặc vuốt ngang để đổi ngày); lịch tháng, bảng và kéo thả chỉ có trên máy tính.
 - Bảng danh sách thêm `data-cards` và `<CardLabels />`, không để kéo ngang. Mô tả dưới tiêu đề trang ẩn bằng `max-md:hidden`.
-- Topbar gọn: "Siris" + avatar.
 - Theo `.claude/skills/landing-page-design` phần B: bo góc thang Tailwind, chuyển động dùng `ease-base`, vùng chạm tối thiểu 40–44px, không gradient nền. Phần dành riêng cho landing page không áp dụng.
 - Ô trong bảng thẻ có nội dung dài thêm `data-wide` để chiếm cả hàng.
 - Bộ lọc xuống dòng gọn, không tràn ngang; bảng thành dòng 2 dòng; nút chính vẫn ở đầu trang hoặc đầu tab.
