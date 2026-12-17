@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="source-md" content="2026-11-24-trien-khai-vercel.md">
+<meta name="doc-group" content="Triển khai Vercel hai môi trường">
+<title>Triển khai Vercel hai môi trường: kế hoạch</title>
+<style>
+  :root {
+    --bg: #f6f5f1; --paper: #ffffff; --ink: #1d1f23; --muted: #5d6470; --line: #e3e1da;
+    --accent: #2457c5; --accent-soft: #e8eefb;
+    --ok: #1f7a4d; --ok-soft: #e3f3ea; --warn: #9a5b00; --warn-soft: #fbf0dc; --bad: #b3261e; --bad-soft: #fbe6e4;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #15171b; --paper: #1d2026; --ink: #e9eaee; --muted: #9aa2ae; --line: #2e323a;
+      --accent: #7aa2ff; --accent-soft: #1f2a44;
+      --ok: #5cc98f; --ok-soft: #163225; --warn: #f0b75a; --warn-soft: #3a2c14; --bad: #ff8a80; --bad-soft: #3d1d1b;
+    }
+  }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 28px 18px 56px; }
+  .kicker { color: var(--accent); font-weight: 600; font-size: 13px; }
+  h1 { font-size: clamp(26px, 4.5vw, 34px); line-height: 1.15; margin: 4px 0 8px; }
+  .lede { font-size: 18px; color: var(--muted); margin: 0 0 12px; max-width: 68ch; }
+  .meta, nav.rel { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); }
+  nav.rel { margin: 14px 0 22px; padding: 10px 12px; background: var(--paper); border: 1px solid var(--line); border-radius: 10px; }
+  nav.rel a { color: var(--accent); text-decoration: none; }
+  nav.rel a.here { color: var(--ink); font-weight: 600; pointer-events: none; }
+  nav.rel .sep { color: var(--line); }
+  .pill { display: inline-block; padding: 1px 10px; border-radius: 999px; background: var(--paper); border: 1px solid var(--line); white-space: nowrap; }
+  .pill.ok { background: var(--ok-soft); color: var(--ok); border-color: transparent; }
+  .pill.warn { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
+  .pill.bad { background: var(--bad-soft); color: var(--bad); border-color: transparent; }
+  section { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 20px 22px; margin-bottom: 16px; }
+  h2 { font-size: 20px; line-height: 1.3; margin: 0 0 12px; }
+  p { margin: 0 0 10px; max-width: 72ch; }
+  ul { margin: 0 0 10px; padding-left: 20px; }
+  code { font-family: Consolas, monospace; font-size: .9em; background: var(--bg); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+  .tldr { background: var(--accent-soft); border: none; }
+  .tldr ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+  .tldr li { padding-left: 24px; position: relative; font-size: 17px; }
+  .tldr li::before { content: "→"; position: absolute; left: 0; color: var(--accent); font-weight: 700; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+  .stat { background: var(--bg); border-radius: 10px; padding: 12px 14px; }
+  .stat .v { font-size: 26px; font-weight: 700; line-height: 1.1; }
+  .stat .l { font-size: 13px; color: var(--muted); }
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 13px; color: var(--muted); font-weight: 600; }
+  tr:last-child td { border-bottom: none; }
+  .callout { border-radius: 10px; padding: 12px 14px; margin: 10px 0 0; background: var(--accent-soft); }
+  .callout.ok { background: var(--ok-soft); } .callout.warn { background: var(--warn-soft); } .callout.bad { background: var(--bad-soft); }
+  .callout b:first-child { display: block; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+  .card { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  .card h3 { margin: 0 0 4px; font-size: 16px; }
+  ol.steps { list-style: none; counter-reset: s; padding: 0; margin: 0; display: grid; gap: 10px; }
+  ol.steps li { counter-increment: s; position: relative; padding: 2px 0 2px 42px; min-height: 30px; }
+  ol.steps li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--paper); font-weight: 700; font-size: 14px; }
+  .bars { display: grid; gap: 8px; }
+  .bar { display: grid; grid-template-columns: minmax(0, 14em) 1fr; gap: 10px; align-items: center; font-size: 14px; }
+  .bar .track { background: var(--bg); border-radius: 6px; height: 24px; }
+  .bar .fill { background: var(--accent); height: 100%; border-radius: 6px; color: var(--paper); font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: flex-end; padding-right: 8px; white-space: nowrap; }
+  figure { margin: 0; }
+  figcaption { font-size: 13px; color: var(--muted); margin-top: 6px; }
+  svg.diagram { width: 100%; height: auto; display: block; }
+  .d-box { fill: var(--paper); stroke: var(--line); stroke-width: 1.5; }
+  .d-box-accent { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5; }
+  .d-box-ok { fill: var(--ok-soft); stroke: var(--ok); stroke-width: 1.5; }
+  .d-box-warn { fill: var(--warn-soft); stroke: var(--warn); stroke-width: 1.5; }
+  .d-box-bad { fill: var(--bad-soft); stroke: var(--bad); stroke-width: 1.5; }
+  .d-line { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+  .d-line-dash { stroke: var(--muted); stroke-width: 1.5; fill: none; stroke-dasharray: 5 4; }
+  .d-text { fill: var(--ink); font-size: 14px; font-family: inherit; }
+  .d-label { fill: var(--muted); font-size: 12px; font-family: inherit; }
+  .d-head { fill: var(--muted); }
+  footer { font-size: 13px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 12px; margin-top: 24px; }
+  footer a { color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="kicker">Kế hoạch</div>
+    <h1>Triển khai Vercel hai môi trường: kế hoạch</h1>
+    <p class="lede">Bảy task chia việc trong repo; hai task đã xong trong PR #69.</p>
+    <div class="meta"><span class="pill">24/11/2026, cập nhật 17/12/2026</span><span class="pill warn">Đang làm</span></div>
+  </header>
+
+  <nav class="rel">
+    <a href="../../index.html">← Tất cả tài liệu</a>
+    <span class="sep">|</span><span>Triển khai Vercel hai môi trường:</span>
+    <a href="../specs/2026-11-24-trien-khai-vercel-design.html">Thiết kế</a>
+    <a class="here" href="2026-11-24-trien-khai-vercel.html">Kế hoạch</a>
+  </nav>
+
+  <section class="tldr">
+    <ul>
+      <li>Task 1 và 2 (chặn build nhánh PR, kiểm nguồn PR phát hành) đã xong trong PR #69.</li>
+      <li>Task 4 xong một phần: workflow tự migrate DB thử đã có, chưa có script kiểm riêng.</li>
+      <li>Task 5 bỏ phần làm mới dữ liệu vì bản thử dùng dữ liệu giả; phần sao lưu thêm schema <code>drizzle</code> vẫn cần.</li>
+      <li>Task 3 (dải "Môi trường test") và Task 6 (tài liệu vận hành) chưa làm.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Trạng thái từng task</h2>
+    <div class="scroll"><table>
+      <thead><tr><th>Task</th><th>Trạng thái</th><th>Ghi chú</th></tr></thead>
+      <tbody>
+        <tr><td>1. Chặn build nhánh PR</td><td><span class="pill ok">Xong</span></td><td>PR #69</td></tr>
+        <tr><td>2. CI cho <code>production</code>, kiểm nguồn PR</td><td><span class="pill ok">Xong</span></td><td>Workflow riêng <code>production-source.yml</code></td></tr>
+        <tr><td>3. Dải "Môi trường test" kèm mã commit</td><td><span class="pill">Chưa</span></td><td></td></tr>
+        <tr><td>4. Chốt an toàn và migrate DB thử</td><td><span class="pill warn">Một phần</span></td><td><code>migrate-test.yml</code>; chưa có script, test riêng</td></tr>
+        <tr><td>5. Làm mới dữ liệu; sao lưu thêm <code>drizzle</code></td><td><span class="pill warn">Đổi</span></td><td>Bỏ làm mới; sao lưu còn lại</td></tr>
+        <tr><td>6. Tài liệu vận hành</td><td><span class="pill">Chưa</span></td><td>Một file thay bốn file hướng dẫn</td></tr>
+        <tr><td>7. Kiểm toàn bộ trước PR</td><td><span class="pill ok">Xong cho #69</span></td><td>Chưa chạy <code>npm run build</code></td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <footer>Chi tiết đầy đủ: <a href="2026-11-24-trien-khai-vercel.md">2026-11-24-trien-khai-vercel.md</a>. Cập nhật: 17/12/2026.</footer>
+</div>
+</body>
+</html>

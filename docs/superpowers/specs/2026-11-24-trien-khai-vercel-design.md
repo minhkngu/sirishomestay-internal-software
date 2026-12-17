@@ -1,6 +1,8 @@
 # Thiết kế: triển khai Vercel theo hai môi trường test (`main`) và PROD (`production`)
 
-Ngày: 24/11/2026 · Trạng thái: đã duyệt (25/11/2026), chưa triển khai
+Ngày: 24/11/2026 · Cập nhật: 17/12/2026 · Trạng thái: đã duyệt (25/11/2026), đang triển khai
+
+> **Đã triển khai một phần và có chỗ khác thiết kế.** Các mục 1–7 giữ nguyên như đã duyệt. Mục 8 cuối file ghi chỗ thực tế khác (dữ liệu test là dữ liệu giả, người dùng tự làm dashboard, thêm bot Telegram) và việc còn lại. Khi hai phần lệch nhau thì mục 8 đúng.
 
 ## 1. Vì sao
 
@@ -183,3 +185,40 @@ Nếu bước 3 chưa làm mà bước 4 đã merge: `main` vẫn là Production
 - Tài khoản Supabase đã có đủ 2 project chưa: chưa biết; hướng dẫn Supabase bước 1 xử lý cả hai trường hợp (dừng và hỏi người dùng).
 - Chủ tài khoản Cloudflare R2: chưa biết; hướng dẫn viết chung cho "chủ tài khoản Cloudflare".
 - Có ai đang dùng link preview chế độ thử để xem app: chưa biết; thiết kế bỏ chế độ này trên mạng (chỉ còn chạy local).
+
+## 8. Thực tế triển khai (cập nhật 17/12/2026)
+
+Mục này ghi chỗ đã làm khác thiết kế và việc còn lại. Hai câu hỏi ở mục 7 đã có trả lời: project Supabase test nằm trong tài khoản Supabase của chính người dùng (nên không còn vướng giới hạn 2 project của tài khoản người khác); chưa cần Cloudflare vì chưa tạo bucket R2 test.
+
+### 8.1. Khác với thiết kế
+
+| Mục | Thiết kế gốc | Thực tế |
+|---|---|---|
+| Người làm dashboard | Chủ từng tài khoản làm theo bốn file hướng dẫn riêng | Người dùng vào được Vercel và Supabase của mình, nên tự làm cùng Claude (biến môi trường, tên miền, nhánh). Không viết bốn file hướng dẫn; thay bằng một tài liệu vận hành `docs/operations/trien-khai.md` |
+| Dữ liệu test | Chép từ PROD bằng workflow "Làm mới dữ liệu test" | **Dữ liệu giả**: `npm run db:migrate` rồi `npm run db:seed` (2 cơ sở, 40 phòng, 30 khách, 5 tài khoản mẫu), để không đưa thông tin khách thật ra khỏi DB thật. Không làm workflow làm mới; làm lại nếu sau này cần dữ liệu giống thật |
+| DB khi chạy local | Không nói | Dùng chung DB test: `.env.local` trỏ Session pooler (cổng 5432) của project `siris-test` |
+| Ảnh và tệp | Bucket R2 test, `rclone sync` từ PROD | Chưa tạo bucket R2 test. Vercel không có biến `R2_*` nào; `STORAGE_DRIVER` dùng chung hai môi trường (giá trị mã hoá, chưa xác nhận). Cần xác nhận bản test không ghi vào kho tệp của PROD |
+| Tên miền test | `<tên>-test.vercel.app` hoặc tên miền con | `siris-test.vercel.app` (tạm), gán nhánh `main` |
+| Vercel Authentication | Tắt cho Preview | Tắt cho cả project, vì Hobby không tắt riêng Preview. `app.siris.vn` vốn đã công khai. Bật lại được ở mức `all_except_custom_domains` khi có tên miền riêng cho test |
+| Kiểm nguồn PR vào `production` | Job trong `ci.yml` | Workflow riêng `production-source.yml` (job `kiem-nguon`); khi bảo vệ nhánh, bắt buộc check `kiem-nguon` |
+| Migrate DB test | Job có `paths: drizzle/**`, chốt bằng `scripts/ops/assert-test-db.ts` so mã project | `migrate-test.yml` chạy mỗi lần push `main`; chốt bằng cách dừng nếu chuỗi kết nối chứa mã project PROD (`giwatdbtmctydtiststh`); bỏ qua khi chưa có secret. Không có script và test đơn vị riêng |
+| Bot Telegram | Không nhắc | Ba bot: bot thật (Production), bot thử `sirispms_preview_bot` (Preview), bot dev cho local qua tunnel. Mỗi môi trường có `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `TELEGRAM_WEBHOOK_SECRET`, `CRON_SECRET` riêng |
+
+### 8.2. Đã làm và còn lại
+
+| Việc | Trạng thái |
+|---|---|
+| Bước 0: PROD lên bản mới của `main` (PR #67, #68 gộp, build Production `9d05e149` thành công) | Xong |
+| Project Supabase test `siris-test`, đã migrate (88 migration) và nạp dữ liệu giả | Xong |
+| Nhánh `production` tạo từ `9d05e149`; Production Branch trên Vercel đổi sang `production` | Xong |
+| Biến môi trường tách Production và Preview; tên miền `siris-test.vercel.app` gán nhánh `main`; tắt Vercel Authentication | Xong |
+| Secret GitHub `TEST_DATABASE_URL` | Xong |
+| PR #69: `vercel.json` (chỉ `main` và `production` được build), `ci.yml`, `production-source.yml`, `migrate-test.yml`, test đơn vị | Đã mở, chờ gộp |
+| Webhook bot thật đăng ký với secret mới | Đã đăng ký; chờ xác nhận bằng tin nhắn thử tới bot |
+| Webhook và menu bot thử `sirispms_preview_bot`; menu bot thật trong BotFather | Chưa |
+| Xác nhận bản test không dùng kho tệp của PROD (`STORAGE_DRIVER`) | Chưa |
+| Kiểm cách Vercel hiểu `*` và `**` với nhánh có dấu `/` (mục 5.5) bằng một nhánh thử sau khi PR #69 gộp | Chưa |
+| Bảo vệ nhánh `production` (PR bắt buộc, check `kiem-nguon` và `check`) | Chưa |
+| Dải "Môi trường test" kèm mã commit (5.2 mục 3) | Chưa |
+| Sao lưu đêm dump thêm `--schema=drizzle` (5.2 mục 5, cần cho khôi phục PROD) | Chưa |
+| Tài liệu vận hành `docs/operations/trien-khai.md` và sửa README | Chưa |

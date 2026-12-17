@@ -10,6 +10,22 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-24-trien-khai-vercel-design.md`
 
+## Tiến độ thực tế (cập nhật 17/12/2026)
+
+Kế hoạch gốc nằm bên dưới. Việc đã làm lệch kế hoạch ở vài chỗ (xem mục 8 của spec); bảng này ghi trạng thái từng task.
+
+| Task | Trạng thái |
+|---|---|
+| 1. Chặn build Vercel trên nhánh PR | Xong trong PR #69. Test kiểm riêng `main`, `production`, `*`, `**` thay vì so cả khối |
+| 2. CI cho `production`, kiểm nguồn PR | Xong trong PR #69, nhưng làm bằng workflow riêng `production-source.yml` (job `kiem-nguon`), không phải job `nguon-phat-hanh` trong `ci.yml` |
+| 3. Dải "Môi trường test" kèm mã commit | Chưa làm |
+| 4. Chốt an toàn và migrate DB test | Làm một phần trong PR #69: `migrate-test.yml` chạy mỗi lần push `main`, chốt bằng cách tìm mã project PROD trong chuỗi kết nối. Chưa có `scripts/ops/*` và test |
+| 5. Làm mới dữ liệu test; sao lưu thêm schema `drizzle` | Bỏ workflow làm mới (test dùng dữ liệu giả, nạp bằng `db:seed`). Sao lưu thêm `--schema=drizzle` vẫn cần, chưa làm |
+| 6. Tài liệu và hướng dẫn cho chủ tài khoản | Thay bằng một file `docs/operations/trien-khai.md`; chưa làm |
+| 7. Kiểm toàn bộ trước PR | Đã chạy cho PR #69 (format, typecheck, lint, 622 test đơn vị); chưa chạy `npm run build` |
+
+Secret R2 trong Global Constraints chưa dùng tới vì chưa có bucket R2 test.
+
 ## Global Constraints
 
 - Mọi chuỗi giao diện, comment, commit, tài liệu viết tiếng Việt; commit theo Conventional Commits, tiêu đề ≤ 72 ký tự (hook ai-rules chặn dài hơn), kết thúc bằng dòng `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
