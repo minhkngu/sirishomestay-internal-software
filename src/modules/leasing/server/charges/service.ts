@@ -3,7 +3,7 @@ import { MAX_MONEY } from '@/domain/money'
 import { z } from 'zod'
 import { depositEntries, invoiceLines, invoices, leases, oneOffCharges, rooms } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, assertCanDelete, type AccessContext } from '@/domain/access'
+import { assertCan, assertCanDelete, assertCanView, type AccessContext } from '@/domain/access'
 import { NotFoundError, ValidationError } from '@/domain/errors'
 import { recordAudit } from '@/modules/platform'
 
@@ -35,14 +35,20 @@ function parse<T>(schema: z.ZodType<T>, input: unknown): T {
     )
   return result.data
 }
-async function facilityForLease(db: Pick<DB, 'select'>, ctx: AccessContext, leaseId: string): Promise<string> {
+async function facilityForLease(
+  db: Pick<DB, 'select'>,
+  ctx: AccessContext,
+  leaseId: string,
+  view = false,
+): Promise<string> {
   const [row] = await db
     .select({ facilityId: rooms.facilityId })
     .from(leases)
     .innerJoin(rooms, eq(leases.roomId, rooms.id))
     .where(eq(leases.id, leaseId))
   if (!row) throw new NotFoundError()
-  assertCan(ctx, 'invoices', row.facilityId)
+  if (view) assertCanView(ctx, 'invoices', row.facilityId)
+  else assertCan(ctx, 'invoices', row.facilityId)
   return row.facilityId
 }
 export async function addOneOff(db: DB, ctx: AccessContext, leaseId: string, input: unknown) {
@@ -65,7 +71,7 @@ export async function addOneOff(db: DB, ctx: AccessContext, leaseId: string, inp
   })
 }
 export async function listOneOffs(db: DB, ctx: AccessContext, leaseId: string) {
-  await facilityForLease(db, ctx, leaseId)
+  await facilityForLease(db, ctx, leaseId, true)
   return db
     .select()
     .from(oneOffCharges)
@@ -98,7 +104,7 @@ export async function removeOneOff(db: DB, ctx: AccessContext, id: string): Prom
   })
 }
 export async function listDepositEntries(db: DB, ctx: AccessContext, leaseId: string) {
-  await facilityForLease(db, ctx, leaseId)
+  await facilityForLease(db, ctx, leaseId, true)
   return db
     .select()
     .from(depositEntries)

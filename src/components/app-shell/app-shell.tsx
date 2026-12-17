@@ -1,6 +1,11 @@
 'use client'
 
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { TableCards } from '@/components/table-cards'
+import { useTelegram } from '@/components/telegram/telegram-provider'
+import { cn } from '@/lib/utils'
+import { MobileBottomNav } from './mobile-bottom-nav'
+import { MobileMenu } from './mobile-menu'
 import { NAV_ITEMS } from './nav'
 import { Sidebar } from './sidebar'
 import { Topbar } from './topbar'
@@ -9,50 +14,77 @@ type Props = {
   children: ReactNode
   hrefs: string[]
   userName: string
-  logoutAction: () => Promise<void>
+  logoutAction: (formData: FormData) => Promise<void>
 }
 
 export function AppShell({ children, hrefs, userName, logoutAction }: Props) {
   const [open, setOpen] = useState(false)
+  const { isTelegram } = useTelegram()
   const items = NAV_ITEMS.filter((i) => hrefs.includes(i.href))
+  const menuRef = useRef<HTMLElement | null>(null)
+
+  // Menu di động: Esc đóng, focus chuyển vào menu khi mở và trở lại nút mở khi đóng.
+  useEffect(() => {
+    if (!open) return
+    const opener = document.activeElement as HTMLElement | null
+    menuRef.current?.querySelector<HTMLElement>('a, button')?.focus()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      opener?.focus?.()
+    }
+  }, [open])
+
   return (
     <div className="flex min-h-screen flex-col">
-      <Topbar onMenu={() => setOpen(true)}>
-        <div className="flex items-center gap-2 text-[13px]">
-          <div className="flex size-6 items-center justify-center rounded-full bg-muted text-xs font-medium text-foreground">
-            {(userName || 'U')[0].toUpperCase()}
+      {/* contents: để thanh trên dính theo cả trang, không bị giới hạn trong khung bọc. */}
+      <div className={isTelegram ? 'hidden md:contents' : 'contents'}>
+        <Topbar items={items} userName={userName} onMenu={() => setOpen(true)}>
+          <div className="flex items-center gap-2 text-[13px]">
+            <div className="flex size-6 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
+              {(userName || 'U')[0].toUpperCase()}
+            </div>
+            <span className="font-medium text-foreground">{userName}</span>
           </div>
-          <span className="hidden font-medium text-foreground sm:inline">{userName}</span>
-        </div>
-        <span className="h-3.5 w-px bg-border/80" aria-hidden="true" />
-        <form action={logoutAction}>
-          <button
-            type="submit"
-            className="rounded-md px-2 py-1 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
-          >
-            Đăng xuất
-          </button>
-        </form>
-      </Topbar>
+          <span className="h-3.5 w-px bg-border/80" aria-hidden="true" />
+          <form action={logoutAction}>
+            <input type="hidden" name="fromTelegram" value={isTelegram ? '1' : '0'} />
+            <button
+              type="submit"
+              className="rounded-md px-2 py-1 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground"
+            >
+              Đăng xuất
+            </button>
+          </form>
+        </Topbar>
+      </div>
       <div className="flex flex-1">
-        <aside className="hidden w-60 shrink-0 border-r border-border/70 bg-sidebar md:sticky md:top-14 md:block md:h-[calc(100vh-3.5rem)]">
+        <aside className="hidden w-60 shrink-0 border-r border-border/70 bg-sidebar md:sticky md:top-12 md:block md:h-[calc(100vh-3rem)]">
           <Sidebar items={items} />
         </aside>
         {open && (
-          <div className="fixed inset-0 z-40 md:hidden" onClick={() => setOpen(false)}>
-            <div className="absolute inset-0 bg-black/30" />
-            <aside
-              role="dialog"
-              aria-label="Menu"
-              className="absolute left-0 top-0 h-full w-64 border-r border-border/70 bg-sidebar shadow-xl"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <Sidebar items={items} onNavigate={() => setOpen(false)} />
-            </aside>
-          </div>
+          <MobileMenu
+            ref={menuRef}
+            items={items}
+            userName={userName}
+            logoutAction={logoutAction}
+            onClose={() => setOpen(false)}
+          />
         )}
-        <main className="min-w-0 flex-1 p-4 md:p-8">{children}</main>
+        <main
+          className={cn(
+            'min-w-0 flex-1 p-4 pb-[calc(6.5rem+var(--tg-safe-bottom,0px)+env(safe-area-inset-bottom))] md:px-8 md:py-6',
+            isTelegram && 'pt-[calc(0.75rem+var(--tg-safe-top,0px))] md:pt-6',
+          )}
+        >
+          {children}
+        </main>
       </div>
+      <TableCards />
+      <MobileBottomNav items={items} onMore={() => setOpen(true)} />
     </div>
   )
 }

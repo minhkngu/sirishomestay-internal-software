@@ -3,16 +3,18 @@
 import { DetailDeleteButton } from '@/components/row-actions'
 import { useState } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, ExternalLink } from 'lucide-react'
+import { WarningIcon as AlertTriangle, ArrowSquareOutIcon as ExternalLink } from '@phosphor-icons/react/ssr'
+import { DateField } from '@/components/date-field'
 import { FormDialog } from '@/components/form-dialog'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Msg, useRun } from '@/components/use-run'
 import { formatDateVN } from '@/domain/dates'
-import { deleteHousekeepingTaskAction, updateHousekeepingTaskAction } from '../../actions'
+import { deleteHousekeepingTaskAction, moveHousekeepingTaskAction, updateHousekeepingTaskAction } from '../../actions'
 import { CONTACT_CHANNEL_LABELS, type ContactChannel, type HousekeepingStatus } from '../../domain/constants'
 import type { HousekeepingTaskItem } from '../../index'
+import { VisitTags } from './visit-tags'
 
 export function TaskDetailDialog({
   task,
@@ -31,6 +33,7 @@ export function TaskDetailDialog({
   const { pending, error, run } = useRun()
   const [status, setStatus] = useState<HousekeepingStatus>(task?.status ?? 'pending')
   const [note, setNote] = useState(task?.note ?? '')
+  const [date, setDate] = useState(task?.scheduledDate ?? '')
 
   if (!task) return null
   const canDeleteTask = canClean && deleteFacilityIds.includes(task.facilityId)
@@ -43,7 +46,12 @@ export function TaskDetailDialog({
     } else if (status !== 'done') {
       payload.status = status
     }
+    const { id: taskId, scheduledDate, sortOrder } = task
     run(async () => {
+      if (date !== scheduledDate) {
+        const moved = await moveHousekeepingTaskAction({ taskId, scheduledDate: date, sortOrder })
+        if (!moved.ok) return moved
+      }
       const res = await updateHousekeepingTaskAction(payload)
       if (res.ok) onOpenChange(false)
       return res
@@ -87,7 +95,13 @@ export function TaskDetailDialog({
 
         <div className="rounded-xl border border-border/70 bg-muted/20 p-3 text-sm">
           <div className="flex items-center justify-between gap-2">
-            <span className="font-medium">{task.guestName ? `Khách: ${task.guestName}` : 'Lượt dọn thủ công'}</span>
+            <span className="font-medium">
+              {task.guestName
+                ? `Khách: ${task.guestName}`
+                : task.source === 'recurring'
+                  ? 'Lượt dọn định kỳ'
+                  : 'Lượt dọn thủ công'}
+            </span>
             {task.canViewGuest && task.stayId && (
               <Link
                 href={`/short-term-guests/${task.stayId}`}
@@ -103,7 +117,10 @@ export function TaskDetailDialog({
               {task.contactHandle ? ` · ${task.contactHandle}` : ''}
             </div>
           )}
+          <VisitTags task={task} className="mt-2" />
         </div>
+
+        {canClean && <DateField id="hk-move-date" label="Dời sang ngày" value={date} onValueChange={setDate} />}
 
         <div className="flex flex-wrap gap-4">
           {canClean && (

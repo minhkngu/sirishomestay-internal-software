@@ -3,7 +3,7 @@ import { cn } from '@/lib/utils'
 
 export function FilterChips({ items }: { items: { label: string; count?: number; href: string; active: boolean }[] }) {
   return (
-    <nav aria-label="Bộ lọc trạng thái" className="flex flex-wrap items-center gap-1.5">
+    <nav aria-label="Bộ lọc trạng thái" data-tabrow className="flex flex-wrap items-center gap-1.5">
       {items.map((item) => (
         <Link
           key={item.href}

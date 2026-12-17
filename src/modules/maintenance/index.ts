@@ -5,6 +5,7 @@ export {
   setJobActive,
   deleteJob,
   listJobs,
+  listMaintenanceForAsset,
   getJobDetail,
   logJobDone,
   deleteLog,
@@ -26,3 +27,5 @@ export {
   type ScheduleMode,
   type DueStatus,
 } from './domain/due-date'
+
+export { listPayableLogs, type PayableLog } from './server/jobs/payable'

@@ -1,0 +1,276 @@
+'use client'
+import { MonthField } from '@/components/month-field'
+import { useMemo, useState, useTransition } from 'react'
+import { useRouter } from 'next/navigation'
+import Link from 'next/link'
+import { useTableFilter } from '@/components/list/table-filter'
+import { FormDialog } from '@/components/form-dialog'
+import { OptionSelect } from '@/components/option-select'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { addDays, daysInMonth } from '@/domain/dates'
+import type { EmployeeOption } from '@/modules/hr'
+import type { ShiftTemplateOption, ShiftView } from '@/modules/hr-schedule'
+import { saveMonthlyTimesheetAction } from '../actions'
+import { dayVN, timeVN } from '../domain/timesheet'
+import type { AttendanceRecord } from '../index'
+import { buildDayEntry, type Times } from './day-entry'
+
+const blank: Times = { start: '', end: '', actualStart: '', actualEnd: '' }
+
+export function MonthlyEntry({
+  month,
+  mode,
+  initialEmployeeId,
+  singleDay,
+  onDetails,
+  employees,
+  shifts,
+  records,
+  leaves,
+  shiftTemplates,
+  canEditSchedule,
+  canEditAttendance,
+  onClose,
+}: {
+  month: string
+  mode: 'add' | 'edit'
+  initialEmployeeId: string
+  singleDay?: string
+  onDetails?: () => void
+  employees: EmployeeOption[]
+  shifts: ShiftView[]
+  records: AttendanceRecord[] | null
+  leaves: { employeeId: string; day: string }[]
+  shiftTemplates: ShiftTemplateOption[]
+  canEditSchedule: boolean
+  canEditAttendance: boolean
+  onClose: () => void
+}) {
+  const router = useRouter()
+  const [employeeId, setEmployeeId] = useState(() =>
+    employees.some((employee) => employee.id === initialEmployeeId) ? initialEmployeeId : '',
+  )
+  const [edits, setEdits] = useState<Record<string, Times>>({})
+  const [selectedTemplates, setSelectedTemplates] = useState<Record<string, string>>({})
+  const [error, setError] = useState('')
+  const conflictDate = /Tăng ca (\d{2})\/(\d{2})\/(\d{4})/.exec(error)
+  const overtimeMonth = conflictDate ? `${conflictDate[3]}-${conflictDate[2]}` : month
+  const [pending, transition] = useTransition()
+  const days = useMemo(
+    () => (singleDay ? [singleDay] : Array.from({ length: daysInMonth(month) }, (_, i) => addDays(`${month}-01`, i))),
+    [month, singleDay],
+  )
+  const {
+    filtered: visibleDays,
+    controls,
+    active,
+  } = useTableFilter(days, [{ id: 'date', label: 'Ngày', type: 'date', value: (day) => day }])
+  const employee = employees.find((item) => item.id === employeeId)
+  const getDay = (day: string) => {
+    const dayShifts = shifts.filter((s) => s.employeeId === employeeId && dayVN(s.startsAt) === day)
+    const shift = dayShifts[0]
+    const attendance = records?.find((r) => r.shiftId === shift?.id && r.kind === 'shift')
+    const leave = records
+      ? records.some(
+          (r) => r.employeeId === employeeId && r.day === day && ['paid_leave', 'unpaid_leave'].includes(r.kind),
+        )
+      : leaves.some((r) => r.employeeId === employeeId && r.day === day)
+    const initial: Times = shift
+      ? {
+          start: timeVN(shift.startsAt),
+          end: timeVN(shift.endsAt),
+          actualStart: attendance?.actualStart ? timeVN(attendance.actualStart) : '',
+          actualEnd: attendance?.actualEnd ? timeVN(attendance.actualEnd) : '',
+        }
+      : blank
+    return { dayShifts, shift, attendance, leave, initial }
+  }
+  const update = (day: string, key: keyof Times, value: string) => {
+    setEdits((current) => ({ ...current, [day]: { ...(current[day] ?? getDay(day).initial), [key]: value } }))
+  }
+  const chooseTemplate = (day: string, id: string) => {
+    setSelectedTemplates((current) => ({ ...current, [day]: id }))
+    const template = shiftTemplates.find((item) => item.id === id)
+    const existing = getDay(day)
+    setEdits((current) => ({
+      ...current,
+      [day]: {
+        ...(current[day] ?? existing.initial),
+        ...(template && { start: template.startTime, end: template.endTime }),
+      },
+    }))
+  }
+  const submit = () =>
+    transition(async () => {
+      setError('')
+      try {
+        const entries = Object.entries(edits).flatMap(([day, value]) => {
+          const { shift, attendance, initial } = getDay(day)
+          const templateId = selectedTemplates[day] ?? shift?.templateId ?? ''
+          const entry = buildDayEntry({ day, value, initial, shift, attendance, templateId })
+          return entry ? [entry] : []
+        })
+        if (!entries.length) throw new Error('Chưa có thay đổi để lưu')
+        const result = await saveMonthlyTimesheetAction({ employeeId, month, days: entries })
+        if (!result.ok) {
+          setError(result.error)
+          return
+        }
+        router.refresh()
+        onClose()
+      } catch (e) {
+        setError(e instanceof Error ? e.message : 'Không thể lưu')
+      }
+    })
+  return (
+    <FormDialog
+      title={mode === 'edit' ? 'Sửa lịch chấm công' : 'Thêm lịch chấm công'}
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose()
+      }}
+      size="xl"
+    >
+      <div className="space-y-4">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="space-y-1 text-sm">
+            <span className="block">Tháng</span>
+            {singleDay ? (
+              <Input disabled value={`Tháng ${Number(month.slice(5, 7))}/${month.slice(0, 4)}`} />
+            ) : (
+              <MonthField
+                ariaLabel="Tháng"
+                className="w-full"
+                align="start"
+                clearable={false}
+                value={month}
+                onValueChange={(next) =>
+                  router.push(`/hr/timesheet?month=${next}&add=${mode === 'edit' ? 'edit' : '1'}`)
+                }
+              />
+            )}
+          </label>
+          <label className="space-y-1 text-sm">
+            <span className="block">Nhân viên CSKH</span>
+            <OptionSelect
+              ariaLabel="Nhân viên CSKH"
+              value={employeeId}
+              disabled={!!singleDay}
+              onValueChange={(value) => {
+                setEmployeeId(value)
+                setEdits({})
+                setSelectedTemplates({})
+              }}
+              placeholder="Chọn nhân viên"
+              options={employees.map((e) => ({ value: e.id, label: e.fullName }))}
+            />
+          </label>
+        </div>
+        {employee && (
+          <div className="space-y-2">
+            {controls}
+            {active && <p className="text-xs text-muted-foreground">Các thay đổi ở ngày đang ẩn vẫn được lưu.</p>}
+          </div>
+        )}
+        {employee && (
+          <div className="overflow-x-auto rounded-lg border">
+            <table className="w-full min-w-[620px] text-sm">
+              <thead>
+                <tr className="bg-muted text-left">
+                  <th className="p-2">Ngày</th>
+                  {canEditSchedule && shiftTemplates.length > 0 && <th className="p-2">Mẫu ca</th>}
+                  <th className="p-2">Bắt đầu ca</th>
+                  <th className="p-2">Kết thúc ca</th>
+                  {records && (
+                    <>
+                      <th className="p-2">Giờ vào</th>
+                      <th className="p-2">Giờ ra</th>
+                    </>
+                  )}
+                </tr>
+              </thead>
+              <tbody>
+                {visibleDays.map((day) => {
+                  const info = getDay(day)
+                  const value = edits[day] ?? info.initial
+                  const unavailable =
+                    day < employee.startDate ||
+                    (!!employee.endDate && day > employee.endDate) ||
+                    !!info.leave ||
+                    info.dayShifts.length > 1
+                  return (
+                    <tr key={day} className="border-t">
+                      <th className="p-2 text-left font-normal tabular-nums">
+                        {day.slice(8)}/{day.slice(5, 7)}
+                        {info.leave && <span className="block text-xs text-muted-foreground">Nghỉ</span>}
+                        {info.dayShifts.length > 1 && <span className="block text-xs text-destructive">Nhiều ca</span>}
+                      </th>
+                      {canEditSchedule && shiftTemplates.length > 0 && (
+                        <td className="min-w-36 p-1">
+                          <OptionSelect
+                            ariaLabel={`Mẫu ca ${day}`}
+                            value={selectedTemplates[day] ?? info.shift?.templateId ?? ''}
+                            disabled={unavailable}
+                            onValueChange={(next) => chooseTemplate(day, next)}
+                            options={[
+                              { value: '', label: 'Tự nhập' },
+                              ...shiftTemplates.map((template) => ({
+                                value: template.id,
+                                label: `${template.name} · ${template.startTime}–${template.endTime}`,
+                              })),
+                            ]}
+                          />
+                        </td>
+                      )}
+                      {(['start', 'end', ...(records ? ['actualStart', 'actualEnd'] : [])] as (keyof Times)[]).map(
+                        (key) => (
+                          <td key={key} className="p-1">
+                            <Input
+                              aria-label={`${key === 'start' ? 'Bắt đầu ca' : key === 'end' ? 'Kết thúc ca' : key === 'actualStart' ? 'Giờ vào' : 'Giờ ra'} ${day}`}
+                              type="text"
+                              inputMode="text"
+                              placeholder="HH:mm"
+                              maxLength={5}
+                              value={value[key]}
+                              disabled={
+                                unavailable || (key.startsWith('actual') ? !canEditAttendance : !canEditSchedule)
+                              }
+                              onChange={(e) => update(day, key, e.target.value)}
+                            />
+                          </td>
+                        ),
+                      )}
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <p className="text-xs text-muted-foreground">
+          Nhập giờ theo hệ 24 giờ, ví dụ 08:00 hoặc 17:30. Giờ kết thúc trước hoặc bằng giờ bắt đầu được hiểu là sang
+          ngày hôm sau; 24:00 là nửa đêm.
+        </p>
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
+        {error.includes('Tăng ca') && (
+          <Link className="block text-sm text-primary underline" href={`/hr/overtime?month=${overtimeMonth}`}>
+            Xem và sửa tăng ca
+          </Link>
+        )}
+        <Button onClick={submit} disabled={!employeeId || pending}>
+          {pending ? 'Đang lưu…' : 'Lưu thay đổi'}
+        </Button>
+        {onDetails && (
+          <Button variant="outline" className="ml-2" onClick={onDetails}>
+            Chi tiết / Xóa
+          </Button>
+        )}
+      </div>
+    </FormDialog>
+  )
+}

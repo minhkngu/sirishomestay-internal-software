@@ -4,7 +4,12 @@ import { can, canDelete, canView } from '@/domain/access'
 import { todayVN } from '@/domain/dates'
 import { listFacilities, listRooms } from '@/modules/facilities'
 import { getAccessContext } from '@/modules/platform'
-import { listActiveStaysForHousekeeping, listHousekeepingMonth, listTomorrowHousekeeping } from '@/modules/short-term'
+import {
+  listActiveStaysForHousekeeping,
+  listHousekeepingMonth,
+  listHousekeepingSchedules,
+  listTomorrowHousekeeping,
+} from '@/modules/short-term'
 import { HousekeepingPage } from '@/modules/short-term/ui'
 
 export default async function HousekeepingRoutePage({
@@ -21,10 +26,11 @@ export default async function HousekeepingRoutePage({
   const month = sp.month && /^\d{4}-(0[1-9]|1[0-2])$/.test(sp.month) ? sp.month : todayVN().slice(0, 7)
   const initialTab = sp.tab === 'tomorrow' ? 'tomorrow' : 'calendar'
 
-  const [monthData, tomorrowData, activeStays, facilities, rooms] = await Promise.all([
+  const [monthData, tomorrowData, activeStays, schedules, facilities, rooms] = await Promise.all([
     listHousekeepingMonth(db, ctx, { month }),
     listTomorrowHousekeeping(db, ctx),
     listActiveStaysForHousekeeping(db, ctx),
+    listHousekeepingSchedules(db, ctx),
     listFacilities(db, ctx),
     listRooms(db, ctx, {}),
   ])
@@ -41,6 +47,7 @@ export default async function HousekeepingRoutePage({
       rooms={rooms.map((r) => ({ id: r.id, facilityId: r.facilityId, code: r.code }))}
       assignees={monthData.assignees.map((a) => ({ id: a.id, fullName: a.fullName }))}
       activeStays={activeStays}
+      schedules={schedules}
       canClean={can(ctx, 'housekeeping')}
       deleteFacilityIds={facilities.filter((f) => canDelete(ctx, 'housekeeping', f.id)).map((f) => f.id)}
     />

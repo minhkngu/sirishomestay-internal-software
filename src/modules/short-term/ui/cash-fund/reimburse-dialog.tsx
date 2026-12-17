@@ -17,33 +17,35 @@ import { Msg, useRun } from '@/components/use-run'
 import { todayVN } from '@/domain/dates'
 import { formatVND } from '@/domain/money'
 import type { ReimbursementMethod } from '../../domain/constants'
-import { reimburseStaffAdvanceAction } from '../../server/cash-fund/actions'
+import { reimburseStaffAdvanceAction, reimburseStaffAdvancesAction } from '../../server/cash-fund/actions'
 import type { CashTransactionItem } from '../../server/cash-fund/service'
 
 export function ReimburseDialog({
   open,
   onOpenChange,
-  advance,
+  advances,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
-  advance: CashTransactionItem | null
+  /** Các khoản ứng chưa hoàn của cùng một người; một khoản hoặc cả lượt. */
+  advances: CashTransactionItem[]
 }) {
   const { pending, error, ok, run } = useRun()
   const [method, setMethod] = useState<ReimbursementMethod>('external')
   const [reimbursedOn, setReimbursedOn] = useState(() => todayVN())
   const [reimbursementNote, setReimbursementNote] = useState('')
 
+  const advance = advances[0]
   if (!advance) return null
+  const total = advances.reduce((sum, a) => sum + a.amount, 0)
 
   function handleSubmit() {
-    if (!advance) return
     run(async () => {
-      const res = await reimburseStaffAdvanceAction(advance.id, {
-        reimbursementMethod: method,
-        reimbursedOn,
-        reimbursementNote,
-      })
+      const input = { reimbursementMethod: method, reimbursedOn, reimbursementNote }
+      const res =
+        advances.length > 1
+          ? await reimburseStaffAdvancesAction({ ...input, ids: advances.map((a) => a.id) })
+          : await reimburseStaffAdvanceAction(advances[0].id, input)
       if (res.ok) onOpenChange(false)
       return res
     })
@@ -55,9 +57,13 @@ export function ReimburseDialog({
         <DialogHeader>
           <DialogTitle>Hoàn tiền nhân viên ứng</DialogTitle>
           <DialogDescription>
-            Hoàn <strong>{formatVND(advance.amount)}đ</strong> cho{' '}
-            <strong>{advance.advancedByName ?? 'nhân viên'}</strong>
-            {advance.categoryName ? ` (${advance.categoryName})` : ''}.
+            Hoàn <strong>{formatVND(total)}đ</strong> cho <strong>{advance.advancedByName ?? 'nhân viên'}</strong>
+            {advances.length > 1
+              ? ` (${advances.length} khoản)`
+              : advance.categoryName
+                ? ` (${advance.categoryName})`
+                : ''}
+            .
           </DialogDescription>
         </DialogHeader>
 
@@ -85,9 +91,7 @@ export function ReimburseDialog({
               />
               <div>
                 <div className="font-medium">Hoàn từ quỹ tiền mặt</div>
-                <div className="text-xs text-muted-foreground">
-                  Trừ trực tiếp {formatVND(advance.amount)}đ vào tồn quỹ.
-                </div>
+                <div className="text-xs text-muted-foreground">Trừ trực tiếp {formatVND(total)}đ vào tồn quỹ.</div>
               </div>
             </label>
           </fieldset>

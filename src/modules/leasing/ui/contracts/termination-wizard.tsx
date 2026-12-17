@@ -4,7 +4,7 @@ import { RowDeleteButton } from '@/components/row-actions'
 import { DateField } from '@/components/date-field'
 import { useRouter } from 'next/navigation'
 import { useState, useTransition, type ReactNode } from 'react'
-import { Plus } from 'lucide-react'
+import { PlusIcon as Plus } from '@phosphor-icons/react/ssr'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { MoneyInput } from '@/components/ui/money-input'
@@ -333,7 +333,7 @@ export function TerminationWizard({
                       type="file"
                       accept="image/*"
                       multiple
-                      className="max-w-44 text-[11px]"
+                      className="max-w-44 text-xs"
                       onChange={(e) => patchAsset(a.assetId, { photos: Array.from(e.target.files ?? []) })}
                     />
                   </label>

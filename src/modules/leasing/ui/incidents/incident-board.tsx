@@ -1,11 +1,11 @@
 'use client'
 
-import { RowDeleteButton, RowEditButton, RowPrimaryButton } from '@/components/row-actions'
+import { RowDeleteButton, RowEditButton, RowExtrasMenu, RowPrimaryButton } from '@/components/row-actions'
 import { IncidentContacts } from './incident-contacts'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
-import { Link2 } from 'lucide-react'
-
+import { LinkSimpleIcon as Link2 } from '@phosphor-icons/react/ssr'
+import { TelegramShareButton } from '@/components/telegram/telegram-share-button'
 import { IconTipGroup } from '@/components/ui/tooltip'
 import { INCIDENT_PRIORITY_LABELS, INCIDENT_STATUS_LABELS } from '@/domain/incident-labels'
 import { cn } from '@/lib/utils'
@@ -23,6 +23,7 @@ export type BoardItem = {
   facilityId: string
   facilityName: string
   roomCode: string | null
+  locationArea?: string
   roomId?: string | null
   assigneeName: string | null
   /** Tài sản liên quan, nếu có. */
@@ -38,15 +39,19 @@ export type BoardItem = {
 }
 
 const COLS = [
-  ['new', INCIDENT_STATUS_LABELS.new],
-  ['in_progress', INCIDENT_STATUS_LABELS.in_progress],
-  ['done', INCIDENT_STATUS_LABELS.done],
+  ['new', INCIDENT_STATUS_LABELS.new, 'bg-amber-500'],
+  ['in_progress', INCIDENT_STATUS_LABELS.in_progress, 'bg-sky-500'],
+  ['done', INCIDENT_STATUS_LABELS.done, 'bg-primary'],
 ] as const
 
 const NEXT: Record<string, ['in_progress' | 'done', string]> = {
   new: ['in_progress', 'Nhận xử lý'],
   in_progress: ['done', 'Hoàn tất'],
 }
+
+/** Cột Xong chỉ để tra cứu: hiện các việc gần nhất, bấm "Xem thêm" để mở dần việc cũ. */
+const DONE_FIRST = 10
+const DONE_MORE = 20
 
 const PRIORITY_CONFIG: Record<string, { label: string; badge: string }> = {
   high: { label: INCIDENT_PRIORITY_LABELS.high, badge: 'border-rose-200/80 bg-rose-50 text-rose-700' },
@@ -69,83 +74,171 @@ export function IncidentBoard({
 }) {
   const router = useRouter()
   const { advance, pending, dialog } = useAdvanceIncident(() => router.refresh())
+  const [doneLimit, setDoneLimit] = useState(DONE_FIRST)
+  // Điện thoại chỉ xem một trạng thái mỗi lúc; chưa chọn thì mở trạng thái đầu tiên còn việc phải làm.
+  const [picked, setPicked] = useState<(typeof COLS)[number][0] | null>(null)
+  const current = picked ?? (['new', 'in_progress'] as const).find((s) => items.some((i) => i.status === s)) ?? 'done'
 
   return (
     <IconTipGroup>
       {dialog}
-      <div className="grid gap-4 md:grid-cols-3">
-        {COLS.map(([status, label]) => {
+      <div data-tabrow role="group" aria-label="Trạng thái sự cố" className="md:hidden">
+        {COLS.map(([status, label]) => (
+          <button
+            key={status}
+            type="button"
+            aria-pressed={status === current}
+            onClick={() => setPicked(status)}
+            className="inline-flex items-center"
+          >
+            <span>{label}</span>
+            <span className="tabular-nums">{items.filter((i) => i.status === status).length}</span>
+          </button>
+        ))}
+      </div>
+      <div className="grid gap-4 md:grid-cols-3 md:items-start">
+        {COLS.map(([status, label, dotClass]) => {
           const colItems = items.filter((i) => i.status === status)
+          const compact = status === 'done'
+          const visible = compact ? colItems.slice(0, doneLimit) : colItems
+          const hidden = colItems.length - visible.length
           return (
-            <section key={status} className="space-y-3 rounded-2xl border border-border/80 bg-muted/20 p-3.5">
-              <div className="flex items-center justify-between px-1">
-                <h2 className="text-[13px] font-medium text-muted-foreground">{label}</h2>
-                <span className="rounded-full border border-border/70 bg-card px-2 py-0.5 text-[11px] font-semibold tabular-nums text-foreground">
+            <section
+              key={status}
+              className={cn(
+                'rounded-2xl border border-border/70 bg-muted/40 max-md:border-0 max-md:bg-transparent',
+                status !== current && 'max-md:hidden',
+              )}
+            >
+              <div className="flex items-center justify-between px-4 pt-3.5 pb-2.5 max-md:hidden">
+                <div className="flex items-center gap-2">
+                  <span className={cn('size-2 rounded-full', dotClass)} aria-hidden="true" />
+                  <h2 className="text-[13px] font-semibold text-foreground">{label}</h2>
+                </div>
+                <span className="rounded-full border border-border/70 bg-card px-2 py-0.5 text-xs font-semibold tabular-nums text-muted-foreground">
                   {colItems.length}
                 </span>
               </div>
 
-              <div className="space-y-2.5">
-                {colItems.map((i) => {
+              {/* Máy tính: mỗi cột tự cuộn, tiêu đề cột luôn thấy. Điện thoại: cuộn theo trang, không cuộn lồng. */}
+              <div className="min-h-24 space-y-2 md:max-h-[calc(100dvh-15rem)] md:overflow-y-auto md:px-3 md:pb-3">
+                {visible.map((i) => {
+                  const high = i.priority === 'high'
                   const prio = PRIORITY_CONFIG[i.priority]
                   const meta = [i.assetLabel, i.assigneeName].filter(Boolean).join(' · ')
+                  const canEdit = editableIds.includes(i.id)
+                  const next = canEdit ? NEXT[i.status] : undefined
+                  const canDelete = !!onDelete && deletableIds.includes(i.id)
                   return (
                     <div
                       key={i.id}
-                      className="space-y-1.5 rounded-xl border border-border/80 bg-card p-3 transition-colors hover:border-border"
+                      data-record-id={i.id}
+                      className={cn(
+                        'group/card relative overflow-hidden rounded-xl border border-border/80 bg-card transition-colors hover:border-border',
+                        compact ? 'space-y-1.5 px-3.5 py-2.5' : 'space-y-2.5 p-3.5 max-md:space-y-1.5 max-md:py-2.5',
+                      )}
                     >
+                      {/* Sự cố gấp có vạch đỏ bên trái để quét mắt thấy ngay. */}
+                      {high && <span className="absolute inset-y-0 left-0 w-1 bg-rose-500" aria-hidden="true" />}
                       <div className="flex items-start gap-1.5">
                         <button
                           type="button"
-                          className="min-w-0 flex-1 text-left text-sm font-semibold text-foreground hover:text-primary hover:underline"
+                          className={cn(
+                            'min-w-0 flex-1 text-left font-semibold leading-snug text-foreground hover:text-primary hover:underline',
+                            compact ? 'truncate text-[13px]' : 'text-sm',
+                          )}
                           onClick={() => onOpen(i.id)}
                         >
                           {i.title}
                         </button>
-                        {editableIds.includes(i.id) && (
-                          <RowEditButton label={`Sửa ${i.title}`} onClick={() => onOpen(i.id, true)} />
-                        )}
-                        {onDelete && deletableIds.includes(i.id) && (
-                          <RowDeleteButton label={`Xoá ${i.title}`} onClick={() => onDelete(i.id, i.title)} />
-                        )}
-                      </div>
-                      <div className="flex items-center justify-between gap-2">
-                        <LocationChip facilityId={i.facilityId} facilityName={i.facilityName} roomCode={i.roomCode} />
-                        <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{i.reportedOn}</span>
-                      </div>
-                      {meta && <p className="truncate text-xs text-muted-foreground">{meta}</p>}
-                      <IncidentContacts items={i.contacts} />
-                      {(NEXT[i.status] || (prio && i.priority !== 'normal') || i.relatedCount > 0) && (
-                        <div className="flex items-center justify-between gap-2 pt-0.5">
-                          {editableIds.includes(i.id) && NEXT[i.status] ? (
-                            <RowPrimaryButton disabled={pending} onClick={() => advance(i.id, NEXT[i.status][0])}>
-                              {NEXT[i.status][1]}
-                            </RowPrimaryButton>
-                          ) : (
-                            <span />
+                        {/* Điện thoại: Sửa, Xoá gom vào `⋯`; máy tính giữ hai nút hiện khi rê chuột. */}
+                        <div
+                          data-row-actions=""
+                          className={cn(
+                            'flex shrink-0 items-center gap-0.5 transition-opacity md:[&>[data-row-extras]]:hidden [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-focus-within/card:opacity-100 [@media(hover:hover)]:group-hover/card:opacity-100',
+                            // Điện thoại: nút `⋯` không làm hàng tiêu đề cao thêm.
+                            'max-md:-my-2 max-md:-mr-2',
                           )}
-                          <div className="flex items-center gap-1.5">
-                            {prio && i.priority !== 'normal' && (
-                              <span
-                                className={cn(
-                                  'inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-medium',
-                                  prio.badge,
-                                )}
-                              >
-                                {prio.label}
-                              </span>
-                            )}
-                            {i.related.length > 0 && <RelatedBadge items={i.related} onOpen={onOpen} />}
-                          </div>
+                        >
+                          {canEdit && <RowEditButton label={`Sửa ${i.title}`} onClick={() => onOpen(i.id, true)} />}
+                          {canDelete && (
+                            <RowDeleteButton label={`Xoá ${i.title}`} onClick={() => onDelete(i.id, i.title)} />
+                          )}
+                          {(canEdit || canDelete) && <RowExtrasMenu mode="inline" />}
                         </div>
+                      </div>
+
+                      {/* Điện thoại: phòng, tài sản, liên hệ nằm chung một hàng cho gọn thẻ. */}
+                      <div className="flex flex-wrap items-center gap-1.5 md:block md:space-y-2.5">
+                        <div className={cn('flex flex-wrap items-center gap-x-2 gap-y-1', compact && 'w-full')}>
+                          <LocationChip
+                            facilityId={i.facilityId}
+                            facilityName={i.facilityName}
+                            roomCode={i.roomCode}
+                            area={i.locationArea}
+                          />
+                          {prio && i.priority !== 'normal' && (
+                            <span
+                              className={cn(
+                                'inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium',
+                                prio.badge,
+                              )}
+                            >
+                              {prio.label}
+                            </span>
+                          )}
+                          {compact && (
+                            <span className="ml-auto shrink-0 text-xs tabular-nums text-muted-foreground">
+                              {i.reportedOn}
+                            </span>
+                          )}
+                        </div>
+                        {!compact && (meta || i.contacts.length > 0) && (
+                          <div className="flex min-w-0 flex-wrap items-center gap-1.5 md:block md:space-y-1.5">
+                            {meta && <p className="truncate text-xs text-muted-foreground">{meta}</p>}
+                            <IncidentContacts items={i.contacts} />
+                          </div>
+                        )}
+                      </div>
+
+                      {!compact && (
+                        <>
+                          <div className="flex min-h-8 items-center justify-between gap-2 pt-0.5 max-md:pt-0">
+                            <div className="flex items-center gap-2">
+                              <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                                {i.reportedOn}
+                              </span>
+                              {i.related.length > 0 && <RelatedBadge items={i.related} onOpen={onOpen} />}
+                            </div>
+                            <div className="flex items-center gap-1.5 max-md:[&_button]:h-9 max-md:[&_button]:min-h-9">
+                              <TelegramShareButton kind="incident" id={i.id} fallbackQuery={`sc ${i.title}`} />
+                              {next && (
+                                <RowPrimaryButton disabled={pending} onClick={() => advance(i.id, next[0])}>
+                                  {next[1]}
+                                </RowPrimaryButton>
+                              )}
+                            </div>
+                          </div>
+                        </>
                       )}
+                      {compact && i.related.length > 0 && <RelatedBadge items={i.related} onOpen={onOpen} />}
                     </div>
                   )
                 })}
 
+                {hidden > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setDoneLimit(doneLimit + DONE_MORE)}
+                    className="h-10 w-full rounded-xl border border-border/80 bg-card text-[13px] font-semibold text-primary hover:bg-muted/60"
+                  >
+                    Xem thêm · còn {hidden}
+                  </button>
+                )}
+
                 {colItems.length === 0 && (
-                  <div className="rounded-xl border border-dashed border-border/70 p-6 text-center text-xs text-muted-foreground">
-                    Trống
+                  <div className="rounded-xl border border-dashed border-border/70 bg-card/50 p-6 text-center text-xs text-muted-foreground">
+                    Chưa có sự cố
                   </div>
                 )}
               </div>
@@ -172,7 +265,7 @@ function RelatedBadge({
 }) {
   const [open, setOpen] = useState(false)
   const triggerClass =
-    'inline-flex items-center gap-1 rounded-md px-1 py-0.5 text-[11px] text-muted-foreground underline-offset-2 hover:bg-muted/60 hover:text-foreground hover:underline'
+    'inline-flex items-center gap-1 rounded-md px-1 py-0.5 text-xs text-muted-foreground underline-offset-2 hover:bg-muted/60 hover:text-foreground hover:underline'
 
   if (items.length === 1)
     return (

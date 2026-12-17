@@ -13,6 +13,7 @@ import {
   moveHousekeepingTask,
   updateHousekeepingTask,
 } from './service'
+import { addHousekeepingScheduleDates, createHousekeepingSchedule, removeHousekeepingSchedule } from './schedules'
 
 export async function createManualHousekeepingTaskAction(input: unknown) {
   const ctx = await getAccessContext()
@@ -59,6 +60,36 @@ export async function generateAutoHousekeepingTasksAction(input: unknown) {
     const res = await generateAutoHousekeepingTasks(db, ctx, input)
     revalidatePath('/housekeeping')
     revalidatePath('/short-term-guests')
+    revalidatePath('/')
+    return res
+  })
+}
+
+export async function createHousekeepingScheduleAction(input: unknown) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    const res = await createHousekeepingSchedule(db, ctx, input)
+    revalidatePath('/housekeeping')
+    revalidatePath('/')
+    return res
+  })
+}
+
+export async function addHousekeepingScheduleDatesAction(input: unknown) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    const res = await addHousekeepingScheduleDates(db, ctx, input)
+    revalidatePath('/housekeeping')
+    revalidatePath('/')
+    return res
+  })
+}
+
+export async function removeHousekeepingScheduleAction(input: unknown) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    const res = await removeHousekeepingSchedule(db, ctx, input)
+    revalidatePath('/housekeeping')
     revalidatePath('/')
     return res
   })

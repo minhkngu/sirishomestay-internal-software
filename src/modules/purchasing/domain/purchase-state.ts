@@ -1,7 +1,8 @@
+import type { AssetGroup } from '@/domain/asset-labels'
 import type { PurchaseEventType, PurchaseState } from '@/domain/purchase'
 
 export type { PurchaseEventType, PurchaseState }
-/** Trạng thái hiển thị: đã xếp = đã nhận và không còn ở "chưa xếp". */
+/** Trạng thái hiển thị: đã xếp = đã nhận và toàn bộ món đã xếp vị trí (hoặc đã cộng kho vật tư). */
 export type PurchaseStatus = 'ordered' | 'received' | 'allocated'
 
 export const PURCHASE_STATUS_LABELS: Record<PurchaseStatus, string> = {
@@ -11,10 +12,10 @@ export const PURCHASE_STATUS_LABELS: Record<PurchaseStatus, string> = {
 }
 
 export const PURCHASE_EVENT_LABELS: Record<PurchaseEventType, string> = {
-  created: 'Tạo món hàng',
+  created: 'Tạo lô mua',
   deposit: 'Đặt cọc',
   payment: 'Thanh toán',
-  received: 'Nhập kho',
+  received: 'Hàng đã về',
   allocated: 'Phân bổ',
 }
 
@@ -42,7 +43,14 @@ export function summarizePurchase(
   }
 }
 
-export function purchaseStatus(state: PurchaseState, locationKind: string): PurchaseStatus {
+export function purchaseStatus(
+  state: PurchaseState,
+  trackingGroup: AssetGroup,
+  totalAssets: number,
+  allocatedCount: number,
+): PurchaseStatus {
   if (state === 'ordered') return 'ordered'
-  return locationKind === 'unassigned' ? 'received' : 'allocated'
+  if (trackingGroup === 'stock') return 'allocated'
+  if (totalAssets > 0 && allocatedCount >= totalAssets) return 'allocated'
+  return 'received'
 }

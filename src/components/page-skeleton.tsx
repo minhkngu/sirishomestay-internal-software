@@ -10,7 +10,7 @@ export function PageSkeleton({ rows = 8 }: { rows?: number }) {
           <Skeleton className="h-9 w-28" />
           <Skeleton className="h-9 w-24" />
         </div>
-        <div className="space-y-3 rounded-xl bg-white p-4">
+        <div className="space-y-3 rounded-xl bg-card p-4">
           {Array.from({ length: rows }, (_, i) => (
             <Skeleton key={i} className="h-12 w-full" />
           ))}

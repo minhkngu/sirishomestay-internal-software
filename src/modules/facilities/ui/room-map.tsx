@@ -1,9 +1,10 @@
 'use client'
 
 import { useState } from 'react'
-import { LayoutGrid, List } from 'lucide-react'
+import { SquaresFourIcon as LayoutGrid, ListIcon as List } from '@phosphor-icons/react/ssr'
 import { ROOM_STATUS_LABELS, type RoomStatus } from '@/domain/room-status'
 import { cn } from '@/lib/utils'
+import { withFloorOptions } from '../domain/room-floors'
 import { RoomCell, type CellRoom } from './room-cell'
 import { RoomManageTable } from './room-manage-table'
 
@@ -13,7 +14,7 @@ export function RoomMap({ rooms }: { rooms: MapRoom[] }) {
   const [filter, setFilter] = useState<RoomStatus | ''>('')
   const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid')
   const floors = [...new Set(rooms.map((r) => r.floor ?? '—'))].sort()
-  const shown = rooms.filter((r) => !filter || r.status === filter)
+  const shown = withFloorOptions(rooms).filter((r) => !filter || r.status === filter)
   return (
     <section className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">

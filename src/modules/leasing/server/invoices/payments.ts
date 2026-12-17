@@ -32,12 +32,20 @@ export async function addPayment(
   const data = parse(paymentSchema, input)
   return db.transaction(async (tx0) => {
     const tx = tx0 as unknown as DB
+    await tx.select({ id: invoices.id }).from(invoices).where(eq(invoices.id, id)).for('update')
     const inv = await getInvoice(tx, ctx, id)
     if (inv.status !== 'approved') throw new ValidationError('Chỉ ghi thu cho hoá đơn đã duyệt')
     const lines = await tx.select().from(invoiceLines).where(eq(invoiceLines.invoiceId, id))
     const total = lines.reduce((n, l) => n + l.amount, 0)
     if ((total >= 0 && data.amount < 0) || (total < 0 && data.amount > 0))
       throw new ValidationError('Số tiền không phù hợp với hoá đơn')
+    const paidRows = await tx.select({ amount: payments.amount }).from(payments).where(eq(payments.invoiceId, id))
+    const paidSum = paidRows.reduce((n, p) => n + p.amount, 0)
+    const owed = total - paidSum
+    if (Math.abs(data.amount) > Math.abs(owed))
+      throw new ValidationError(
+        'Số tiền thu vượt quá dư nợ hoá đơn; hãy dùng thu tiền theo hợp đồng để đưa phần dư vào ví',
+      )
     const [row] = await tx
       .insert(payments)
       .values({ ...data, invoiceId: id, receivedBy: ctx.userId })
@@ -253,6 +261,8 @@ export async function updatePayment(db: DB, ctx: AccessContext, id: string, inpu
       .from(tenantWalletEntries)
       .where(eq(tenantWalletEntries.paymentId, id))
       .limit(1)
+    if (before.method === 'carry')
+      throw new ValidationError('Khoản gộp vào thanh lý không sửa được; muốn đổi thì bỏ duyệt hoá đơn thanh lý')
     if (before.method === 'wallet' || linked)
       throw new ValidationError('Khoản thu có liên quan đến ví khách: gỡ khoản thu rồi ghi lại, không sửa trực tiếp')
     if (data.amount > owed)

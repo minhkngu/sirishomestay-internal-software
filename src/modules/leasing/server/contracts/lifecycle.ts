@@ -209,7 +209,6 @@ export async function deleteContract(
           paid.filter((p) => p.method !== 'carry').map((p) => p.id),
           { kind: paymentRemoval },
           'Xoá hợp đồng',
-          { allowNegative: true },
         )
         await tx.delete(payments).where(inArray(payments.invoiceId, invoiceIds))
         await tx.delete(invoices).where(inArray(invoices.id, invoiceIds))
@@ -376,6 +375,14 @@ registerDocLoader('lease', async (db, ctx, id) => {
       return { fullName: t.fullName ?? t.companyName ?? '', idDocument: t.idDocument }
     }),
   )
+  // Chỉ số lúc giao phòng theo từng loại đồng hồ, nhận ra qua tên và đơn vị của phí gắn đồng hồ
+  const reading = (pattern: RegExp) =>
+    l.fees
+      .flatMap((f) => {
+        const init = f.leaseFeeId ? meterInitials[f.leaseFeeId] : undefined
+        return init && pattern.test(`${f.name} ${f.unit}`) ? [init.value.toLocaleString('vi-VN')] : []
+      })
+      .join(', ')
   return {
     facilityId: room.facilityId,
     identityTenantIds: identity.tenantIds,
@@ -393,6 +400,9 @@ registerDocLoader('lease', async (db, ctx, id) => {
         endDate: l.endDate,
         monthlyRent: l.monthlyRent,
         depositAmount: l.depositAmount,
+        occupantCount: l.occupantCount,
+        electricReading: reading(/điện|electric|kwh/i),
+        waterReading: reading(/nước|water|m³|m3/i),
       },
       fees: l.fees.map((f) => {
         const init = f.leaseFeeId ? meterInitials[f.leaseFeeId] : undefined

@@ -1,11 +1,11 @@
 import { test, expect } from '@playwright/test'
+import { signIn } from './helpers'
 
 test.skip(!process.env.E2E_BASE_URL, 'Cần môi trường demo')
 
 test('soạn mẫu hoá đơn HTML, xem nhanh, chọn cho hợp đồng hoặc kỳ hóa đơn', async ({ page }) => {
   const name = `Mẫu kiểm thử ${Date.now()}`
-  await page.goto('/login')
-  await page.getByRole('button', { name: /^Admin/ }).click()
+  await signIn(page)
   await expect(page.getByRole('heading', { name: 'Nhắc việc' })).toBeVisible()
   await page.goto('/templates')
   await page.getByRole('button', { name: 'Soạn mẫu mới' }).first().click()
@@ -46,8 +46,7 @@ test('soạn mẫu hoá đơn HTML, xem nhanh, chọn cho hợp đồng hoặc k
 
 test('danh sách mẫu hoá đơn dùng được trên điện thoại', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 })
-  await page.goto('/login')
-  await page.getByRole('button', { name: /^Admin/ }).click()
+  await signIn(page)
   await expect(page.getByRole('heading', { name: 'Nhắc việc' })).toBeVisible()
   await page.goto('/templates')
   await expect(page.getByRole('button', { name: 'Soạn mẫu mới' }).first()).toBeVisible()

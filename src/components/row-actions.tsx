@@ -1,10 +1,27 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { MoreHorizontal, Pencil, Trash2, X } from 'lucide-react'
+import {
+  CheckCircleIcon as CircleCheck,
+  ClockCounterClockwiseIcon as History,
+  DotsThreeIcon as MoreHorizontal,
+  PackageIcon as PackagePlus,
+  PaperPlaneTiltIcon as PaperPlane,
+  PencilSimpleIcon as Pencil,
+  PlayIcon as Play,
+  TrashIcon as Trash2,
+  ArrowUUpLeftIcon as Undo2,
+  XIcon as X,
+} from '@phosphor-icons/react/ssr'
 import { Button, buttonVariants } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 
 /**
@@ -12,8 +29,198 @@ import { cn } from '@/lib/utils'
  * nút chữ cho việc chính (Thối tiền, Ghi đã làm…) đứng trước, rồi biểu tượng Sửa, rồi biểu tượng Xoá, canh sát phải.
  * Dùng `RowActions` + `RowEditButton` + `RowDeleteButton`; đừng tự dựng nút Sửa, Xoá riêng cho dòng.
  */
-export function RowActions({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn('flex items-center justify-end gap-1', className)}>{children}</div>
+export function RowHistoryButton({ label = 'Lịch sử chỉnh sửa' }: { label?: string }) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-sm"
+      data-row-history=""
+      aria-label={label}
+      title={label}
+      className="relative z-10 shrink-0 text-muted-foreground hover:text-foreground"
+      onClick={(e) => {
+        e.stopPropagation()
+        const el =
+          (e.currentTarget.closest('tr, li, [data-record-id], article') as HTMLElement | null) ??
+          e.currentTarget.parentElement ??
+          e.currentTarget
+        if (el) window.dispatchEvent(new CustomEvent('siris:record-history', { detail: { el } }))
+      }}
+    >
+      <History className="size-4" />
+    </Button>
+  )
+}
+
+export function RowShareButton({ label = 'Chia sẻ qua Telegram' }: { label?: string }) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-sm"
+      data-row-share=""
+      aria-label={label}
+      title={label}
+      className="relative z-10 shrink-0 text-muted-foreground hover:text-primary"
+      onClick={(e) => {
+        e.stopPropagation()
+        const el =
+          (e.currentTarget.closest('tr, li, [data-record-id], article') as HTMLElement | null) ??
+          e.currentTarget.parentElement ??
+          e.currentTarget
+        if (el) window.dispatchEvent(new CustomEvent('siris:telegram-share', { detail: { el } }))
+      }}
+    >
+      <PaperPlane className="size-4" />
+    </Button>
+  )
+}
+
+const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i
+
+function resolveRowElement(el: HTMLElement): HTMLElement {
+  return (el.closest('tr, li, [data-record-id], article') as HTMLElement | null) ?? el.parentElement ?? el
+}
+
+function hasRowRecordId(el: HTMLElement | null): boolean {
+  if (!el) return false
+  const direct = el.getAttribute('data-record-id')?.trim()
+  if (direct && UUID_RE.test(direct)) return true
+  for (const a of el.querySelectorAll<HTMLAnchorElement>('a[href]')) {
+    if (UUID_RE.test(a.getAttribute('href') ?? '')) return true
+  }
+  return false
+}
+
+function readRowExtrasState(trigger: HTMLElement | null): { canShare: boolean; canHistory: boolean } {
+  if (!trigger || trigger.closest('[role="dialog"]') || document.documentElement.dataset.rowExtras === 'off') {
+    return { canShare: false, canHistory: false }
+  }
+  const canShare = document.documentElement.dataset.telegramShare !== 'off'
+  const canHistory = document.documentElement.dataset.rowHistory !== 'off' && hasRowRecordId(resolveRowElement(trigger))
+  return { canShare, canHistory }
+}
+
+type RowIcon = { element: HTMLElement; label: string; kind: string; disabled: boolean }
+
+/** Trên điện thoại, nút Sửa và Xoá của dòng bị ẩn (globals.css) và hiện thành mục trong menu `⋯`. */
+function readRowIcons(trigger: HTMLElement | null): RowIcon[] {
+  if (!window.matchMedia('(max-width: 767px)').matches) return []
+  const box = trigger?.closest('[data-row-actions]') ?? trigger?.parentElement
+  return Array.from(box?.querySelectorAll<HTMLElement>('[data-row-icon]') ?? []).map((element) => ({
+    element,
+    label: element.dataset.rowLabel ?? '',
+    kind: element.dataset.rowIcon ?? '',
+    disabled: element.hasAttribute('disabled'),
+  }))
+}
+
+function RowIconItems({ items }: { items: RowIcon[] }) {
+  return items.map((item, index) => (
+    <DropdownMenuItem
+      key={index}
+      disabled={item.disabled}
+      variant={item.kind === 'delete' ? 'destructive' : 'default'}
+      onClick={(e) => {
+        e.stopPropagation()
+        // Đợi menu đóng xong rồi mới mở popup sửa, xoá.
+        setTimeout(() => item.element.click(), 0)
+      }}
+    >
+      {item.kind === 'delete' ? (
+        <Trash2 className="size-4" />
+      ) : item.kind === 'stock' ? (
+        <PackagePlus className="size-4" />
+      ) : (
+        <Pencil className="size-4" />
+      )}
+      {item.label}
+    </DropdownMenuItem>
+  ))
+}
+
+export function RowExtrasMenu({
+  label = 'Thao tác khác',
+  mode = 'standalone',
+}: {
+  label?: string
+  mode?: 'standalone' | 'inline'
+}) {
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const [extras, setExtras] = useState({ canShare: false, canHistory: false })
+  const [icons, setIcons] = useState<RowIcon[]>([])
+
+  return (
+    <DropdownMenu
+      onOpenChange={(open) => {
+        if (!open) return
+        setExtras(readRowExtrasState(triggerRef.current))
+        setIcons(readRowIcons(triggerRef.current))
+      }}
+    >
+      <DropdownMenuTrigger
+        ref={triggerRef}
+        data-row-extras={mode}
+        aria-label={label}
+        title={label}
+        className={cn(
+          buttonVariants({ variant: 'ghost', size: 'icon-sm' }),
+          'relative z-10 shrink-0 text-muted-foreground hover:text-foreground',
+        )}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <MoreHorizontal className="size-4" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-max min-w-48 [&_[role=menuitem]]:whitespace-nowrap">
+        <RowIconItems items={icons} />
+        {extras.canHistory && (
+          <DropdownMenuItem
+            onClick={(e) => {
+              e.stopPropagation()
+              const el = triggerRef.current ? resolveRowElement(triggerRef.current) : null
+              if (el) window.dispatchEvent(new CustomEvent('siris:record-history', { detail: { el } }))
+            }}
+          >
+            <History className="size-4" />
+            Lịch sử chỉnh sửa
+          </DropdownMenuItem>
+        )}
+        {extras.canShare && (
+          <DropdownMenuItem
+            onClick={(e) => {
+              e.stopPropagation()
+              const el = triggerRef.current ? resolveRowElement(triggerRef.current) : null
+              if (el) window.dispatchEvent(new CustomEvent('siris:telegram-share', { detail: { el } }))
+            }}
+          >
+            <PaperPlane className="size-4" />
+            Chia sẻ qua Telegram
+          </DropdownMenuItem>
+        )}
+        {!extras.canHistory && !extras.canShare && icons.length === 0 && (
+          <DropdownMenuItem disabled>Không có thao tác khác</DropdownMenuItem>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+export function RowActions({
+  children,
+  className,
+  share = true,
+}: {
+  children: ReactNode
+  className?: string
+  share?: boolean
+}) {
+  return (
+    <div data-row-actions="" className={cn('flex items-center justify-end gap-1', className)}>
+      {children}
+      {share && <RowExtrasMenu mode="standalone" />}
+    </div>
+  )
 }
 
 export function RowEditButton({
@@ -39,6 +246,8 @@ export function RowEditButton({
       type="button"
       variant="ghost"
       size="icon-sm"
+      data-row-icon="edit"
+      data-row-label={tooltip}
       aria-label={label}
       title={tooltip}
       disabled={disabled}
@@ -57,6 +266,8 @@ export function RowEditLink({ label, href }: { label: string; href: string }) {
   return (
     <Link
       href={href}
+      data-row-icon="edit"
+      data-row-label="Sửa"
       aria-label={label}
       title="Sửa"
       className={cn(
@@ -86,6 +297,8 @@ export function RowDeleteButton({
       type="button"
       variant="ghost"
       size="icon-sm"
+      data-row-icon="delete"
+      data-row-label={tooltip}
       aria-label={label}
       title={tooltip}
       disabled={disabled}
@@ -98,6 +311,34 @@ export function RowDeleteButton({
 }
 
 /** Gỡ một mục khỏi danh sách đang chọn (tài sản đã chọn, ảnh, người ở, sự cố tham khảo). Không xoá dữ liệu gốc. */
+/** Hoàn tác một bước đã làm trên dòng (Bỏ duyệt…): biểu tượng quay lại, chữ nằm ở tooltip; khoá thì tooltip nói lý do. */
+export function RowUndoButton({
+  label,
+  onClick,
+  disabled,
+  tooltip,
+}: {
+  label: string
+  onClick: () => void
+  disabled?: boolean
+  tooltip?: string
+}) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-sm"
+      aria-label={label}
+      title={tooltip ?? label}
+      disabled={disabled}
+      className="text-muted-foreground hover:text-foreground"
+      onClick={onClick}
+    >
+      <Undo2 className="size-4" />
+    </Button>
+  )
+}
+
 export function RowRemoveButton({
   label,
   onClick,
@@ -207,19 +448,84 @@ export function RowPrimaryButton({
   )
 }
 
+/** Việc "đã làm xong" của dòng bằng biểu tượng, đứng trước Sửa và Xoá; chữ nằm ở tooltip và nhãn đọc. */
+export function RowDoneButton({
+  label,
+  onClick,
+  disabled,
+}: {
+  label: string
+  onClick: () => void
+  disabled?: boolean
+}) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-sm"
+      aria-label={label}
+      title={label}
+      disabled={disabled}
+      className="text-primary hover:bg-primary/10 hover:text-primary"
+      onClick={onClick}
+    >
+      <CircleCheck className="size-4" />
+    </Button>
+  )
+}
+
+/** Việc "bắt đầu làm" của dòng bằng biểu tượng (Nhận xử lý), cùng kiểu với RowDoneButton. */
+export function RowStartButton({
+  label,
+  onClick,
+  disabled,
+}: {
+  label: string
+  onClick: () => void
+  disabled?: boolean
+}) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-sm"
+      aria-label={label}
+      title={label}
+      disabled={disabled}
+      className="text-primary hover:bg-primary/10 hover:text-primary"
+      onClick={onClick}
+    >
+      <Play className="size-4" />
+    </Button>
+  )
+}
+
 export type RowMenuItem = { key: string; label: string; icon?: ReactNode; onSelect: () => void; disabled?: boolean }
 
 /** Các việc phụ của dòng gom vào một menu "⋯" (đứng sau việc chính, trước Sửa và Xoá). */
 export function RowMoreMenu({ label = 'Thao tác khác', items }: { label?: string; items: RowMenuItem[] }) {
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const [extras, setExtras] = useState({ canShare: false, canHistory: false })
+  const [icons, setIcons] = useState<RowIcon[]>([])
+
   return (
-    <DropdownMenu>
+    <DropdownMenu
+      onOpenChange={(open) => {
+        if (!open) return
+        setExtras(readRowExtrasState(triggerRef.current))
+        setIcons(readRowIcons(triggerRef.current))
+      }}
+    >
       <DropdownMenuTrigger
+        ref={triggerRef}
+        data-row-extras="more"
         aria-label={label}
         title="Thao tác khác"
         className={cn(
           buttonVariants({ variant: 'ghost', size: 'icon-sm' }),
-          'text-muted-foreground hover:text-foreground',
+          'relative z-10 shrink-0 text-muted-foreground hover:text-foreground',
         )}
+        onClick={(e) => e.stopPropagation()}
       >
         <MoreHorizontal className="size-4" />
       </DropdownMenuTrigger>
@@ -230,7 +536,39 @@ export function RowMoreMenu({ label = 'Thao tác khác', items }: { label?: stri
             {it.label}
           </DropdownMenuItem>
         ))}
-        {items.length === 0 && <DropdownMenuItem disabled>Không có thao tác khác</DropdownMenuItem>}
+        <RowIconItems items={icons} />
+        {(extras.canHistory || extras.canShare) && (
+          <>
+            {items.length + icons.length > 0 && <DropdownMenuSeparator />}
+            {extras.canHistory && (
+              <DropdownMenuItem
+                onClick={(e) => {
+                  e.stopPropagation()
+                  const el = triggerRef.current ? resolveRowElement(triggerRef.current) : null
+                  if (el) window.dispatchEvent(new CustomEvent('siris:record-history', { detail: { el } }))
+                }}
+              >
+                <History className="size-4" />
+                Lịch sử chỉnh sửa
+              </DropdownMenuItem>
+            )}
+            {extras.canShare && (
+              <DropdownMenuItem
+                onClick={(e) => {
+                  e.stopPropagation()
+                  const el = triggerRef.current ? resolveRowElement(triggerRef.current) : null
+                  if (el) window.dispatchEvent(new CustomEvent('siris:telegram-share', { detail: { el } }))
+                }}
+              >
+                <PaperPlane className="size-4" />
+                Chia sẻ qua Telegram
+              </DropdownMenuItem>
+            )}
+          </>
+        )}
+        {items.length + icons.length === 0 && !extras.canHistory && !extras.canShare && (
+          <DropdownMenuItem disabled>Không có thao tác khác</DropdownMenuItem>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   )

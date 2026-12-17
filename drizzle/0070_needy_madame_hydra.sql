@@ -1,0 +1,2 @@
+ALTER TABLE "hr_employment_terms" ADD COLUMN "social_insurance_rate" numeric(5, 2) DEFAULT '8' NOT NULL;--> statement-breakpoint
+ALTER TABLE "hr_employment_terms" ADD CONSTRAINT "hr_terms_insurance_rate_check" CHECK ("hr_employment_terms"."social_insurance_rate" between 0 and 100);

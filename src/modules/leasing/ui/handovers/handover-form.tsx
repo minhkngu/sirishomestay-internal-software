@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { Button } from '@/components/ui/button'
 import { formatVND } from '@/domain/money'
+import { openAppFile } from '@/lib/open-file'
 import { completeHandoverAction, exportHandoverAction, saveHandoverAction } from '../../server/handovers/actions'
 import { AssetConditionRow, type ItemState } from './asset-condition-row'
 
@@ -104,7 +105,7 @@ export function HandoverForm({ id, kind, readOnly, items: initial, checkInCondit
                 setError(null)
                 const r = await exportHandoverAction(id)
                 if (!r.ok) setError(r.error)
-                else window.location.assign(new URL(`/api/files/${r.data.fileId}`, window.location.origin))
+                else await openAppFile(r.data.fileId)
               })
             }
           >

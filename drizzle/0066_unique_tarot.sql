@@ -1,0 +1,1 @@
+ALTER TABLE "purchases" ALTER COLUMN "facility_id" DROP NOT NULL;

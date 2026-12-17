@@ -1,15 +1,22 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { facilities, rooms, auditLogs } from '@/db'
+import { facilities, rooms, auditLogs, stockMoves } from '@/db'
 import {
   createAsset,
+  createAssetsBatchInTransaction,
   updateAsset,
   listAssets,
+  listAssetsByPurchase,
   getAsset,
+  getAssetReplacementHistory,
   moveAssets,
+  replaceAsset,
   assetHistory,
   setAssetStatus,
   deleteAsset,
 } from '@/modules/assets/server/assets/service'
+import { createAssetCategory, createAssetModel } from '@/modules/assets'
+import { listStock, receiveStockFromPurchaseInTransaction } from '@/modules/assets/server/stock/service'
+import { eq } from 'drizzle-orm'
 import { ForbiddenError, NotFoundError, ValidationError } from '@/domain/errors'
 import type { AccessContext, Permission } from '@/domain/access'
 import { createTestDb } from '../helpers/db'
@@ -168,5 +175,149 @@ describe('assets', () => {
     const b = await mk('DEL-02')
     await moveAssets(db, hung(), [b.id], { kind: 'room', id: r301 }, 'Lắp')
     await expect(deleteAsset(db, ctxOf(['assets', 'assets_delete'], [fa]), b.id)).rejects.toThrow()
+  })
+
+  it('createAssetsBatchInTransaction sinh đủ N tài sản theo tiền tố và bỏ qua mã đã tồn tại', async () => {
+    const cat = await createAssetCategory(db, admin, { name: 'Máy lạnh', group: 'asset', codePrefix: 'ML' })
+    const model = await createAssetModel(db, admin, {
+      categoryId: cat.id,
+      name: 'Daikin 1HP',
+      brand: 'Daikin',
+      model: 'FTKB25',
+      defaultPrice: 8_000_000,
+    })
+    await mk('ML-0001')
+    await mk('ML-0002')
+    const purchaseId = crypto.randomUUID()
+    const created = await db.transaction((tx) =>
+      createAssetsBatchInTransaction(tx as unknown as DB, hung(), {
+        facilityId: fb,
+        quantity: 3,
+        codePrefix: 'ML',
+        name: 'Daikin 1HP',
+        category: 'Máy lạnh',
+        categoryId: cat.id,
+        modelId: model.id,
+        brand: 'Daikin',
+        model: 'FTKB25',
+        value: 8_000_000,
+        purchaseId,
+      }),
+    )
+    expect(created.map((x) => x.code)).toEqual(['ML-0003', 'ML-0004', 'ML-0005'])
+    expect(created.every((x) => x.purchaseId === purchaseId && x.locationKind === 'unassigned')).toBe(true)
+    const byPurchase = await listAssetsByPurchase(db, hung(), purchaseId)
+    expect(byPurchase).toHaveLength(3)
+    await expect(deleteAsset(db, ctxOf(['assets', 'assets_delete'], [fb]), created[0].id)).rejects.toThrow(
+      ValidationError,
+    )
+  })
+
+  it('receiveStockFromPurchaseInTransaction tạo mới rồi cộng dồn đúng stock_item theo modelId', async () => {
+    const cat = await createAssetCategory(db, admin, { name: 'Đồ vải', group: 'stock' })
+    const model = await createAssetModel(db, admin, {
+      categoryId: cat.id,
+      name: 'Bộ ga giường',
+      brand: 'Everon',
+      model: 'Cotton-16',
+      unit: 'bộ',
+    })
+    const first = await db.transaction((tx) =>
+      receiveStockFromPurchaseInTransaction(tx as unknown as DB, hung(), {
+        facilityId: fb,
+        modelId: model.id,
+        categoryId: cat.id,
+        name: 'Bộ ga giường',
+        category: 'Đồ vải',
+        unit: 'bộ',
+        quantity: 10,
+        purchaseCode: 'MH-0001',
+      }),
+    )
+    const second = await db.transaction((tx) =>
+      receiveStockFromPurchaseInTransaction(tx as unknown as DB, hung(), {
+        facilityId: fb,
+        modelId: model.id,
+        categoryId: cat.id,
+        name: 'Bộ ga giường',
+        category: 'Đồ vải',
+        unit: 'bộ',
+        quantity: 5,
+        purchaseCode: 'MH-0002',
+      }),
+    )
+    expect(second.stockItemId).toBe(first.stockItemId)
+    const levels = await listStock(db, hung(), { facilityId: fb })
+    expect(levels).toHaveLength(1)
+    expect(levels[0]).toMatchObject({ itemId: first.stockItemId, quantity: 15, locationKind: 'warehouse' })
+    const moves = await db.select().from(stockMoves).where(eq(stockMoves.itemId, first.stockItemId))
+    expect(moves).toHaveLength(2)
+  })
+
+  it('replaceAsset chuyển máy cũ về kho, đưa máy mới vào đúng phòng và lưu lịch sử thay thế', async () => {
+    const oldAsset = await mk('ML-OLD')
+    await moveAssets(db, hung(), [oldAsset.id], { kind: 'room', id: r301 }, 'Lắp phòng 301')
+    const newAsset = await mk('ML-NEW')
+    const otherFac = await createAsset(db, lan(), {
+      code: 'ML-TD',
+      name: 'Máy lạnh',
+      facilityId: fa,
+      location: { kind: 'warehouse', id: fa },
+    })
+    const inRoom = await mk('ML-R301-2')
+    await moveAssets(db, hung(), [inRoom.id], { kind: 'room', id: r301 }, 'Lắp phòng 301')
+    const inCommon = await createAsset(db, hung(), {
+      code: 'ML-COM',
+      name: 'Máy lạnh sảnh',
+      facilityId: fb,
+      location: { kind: 'common', id: fb },
+    })
+    const brokenSpare = await mk('ML-BROKEN')
+    await setAssetStatus(db, hung(), brokenSpare.id, 'broken')
+    const disposedOld = await mk('ML-DISP')
+    await setAssetStatus(db, hung(), disposedOld.id, 'disposed')
+
+    await expect(
+      replaceAsset(db, hung(), oldAsset.id, { newAssetId: oldAsset.id, oldStatus: 'broken' }),
+    ).rejects.toThrow(ValidationError)
+    await expect(
+      replaceAsset(db, hung(), oldAsset.id, { newAssetId: otherFac.id, oldStatus: 'broken' }),
+    ).rejects.toThrow(NotFoundError)
+    await expect(replaceAsset(db, hung(), oldAsset.id, { newAssetId: inRoom.id, oldStatus: 'broken' })).rejects.toThrow(
+      ValidationError,
+    )
+    await expect(
+      replaceAsset(db, hung(), oldAsset.id, { newAssetId: inCommon.id, oldStatus: 'broken' }),
+    ).rejects.toThrow(ValidationError)
+    await expect(
+      replaceAsset(db, hung(), oldAsset.id, { newAssetId: brokenSpare.id, oldStatus: 'broken' }),
+    ).rejects.toThrow(ValidationError)
+    await expect(
+      replaceAsset(db, hung(), disposedOld.id, { newAssetId: newAsset.id, oldStatus: 'disposed' }),
+    ).rejects.toThrow(ValidationError)
+
+    const res = await replaceAsset(db, hung(), oldAsset.id, {
+      newAssetId: newAsset.id,
+      oldStatus: 'broken',
+      reason: 'Hư block nén',
+    })
+    expect(res.oldAsset).toMatchObject({ status: 'broken', locationKind: 'warehouse', locationId: fb })
+    expect(res.newAsset).toMatchObject({ locationKind: 'room', locationId: r301, replacedAssetId: oldAsset.id })
+
+    // Tài sản đã có lịch sử thay thế không xoá được
+    await expect(deleteAsset(db, ctxOf(['assets', 'assets_delete'], [fb]), oldAsset.id)).rejects.toThrow(
+      ValidationError,
+    )
+    await expect(deleteAsset(db, ctxOf(['assets', 'assets_delete'], [fb]), res.newAsset.id)).rejects.toThrow(
+      ValidationError,
+    )
+
+    const oldHist = await getAssetReplacementHistory(db, hung(), oldAsset.id)
+    expect(oldHist.replacedFrom).toBeNull()
+    expect(oldHist.replacedBy.map((x) => x.id)).toEqual([newAsset.id])
+
+    const newHist = await getAssetReplacementHistory(db, hung(), newAsset.id)
+    expect(newHist.replacedFrom?.id).toBe(oldAsset.id)
+    expect(newHist.replacedBy).toHaveLength(0)
   })
 })

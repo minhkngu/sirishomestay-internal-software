@@ -8,6 +8,9 @@ export type UserRow = {
   email: string
   fullName: string
   isActive: boolean
+  telegramUserId: string | null
+  telegramUsername: string | null
+  telegramLinkedAt: Date | null
   facilityIds: string[]
   facilityNames: string[]
   permissions: Permission[]
@@ -42,6 +45,9 @@ export async function listUsers(db: DB, ctx: AccessContext): Promise<UserRow[]> 
       email: u.email,
       fullName: u.fullName,
       isActive: u.isActive,
+      telegramUserId: u.telegramUserId,
+      telegramUsername: u.telegramUsername,
+      telegramLinkedAt: u.telegramLinkedAt,
       facilityIds,
       facilityNames: facilityIds.map((id) => facName.get(id) ?? '?'),
       permissions,

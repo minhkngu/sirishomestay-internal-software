@@ -4,7 +4,7 @@ import '@/modules/registrations'
 
 import { revalidatePath } from 'next/cache'
 import { db } from '@/db/client'
-import { getAccessContext, recordAudit } from '@/modules/platform'
+import { getAccessContext, recordAudit, unlinkTelegramAccount } from '@/modules/platform'
 import { ForbiddenError } from '@/domain/access'
 import { toActionResult, type ActionResult } from '@/lib/action-result'
 import { ValidationError } from '@/domain/errors'
@@ -116,5 +116,14 @@ export async function deleteUser(id: string): Promise<ActionResult> {
     const { error } = await supabaseAdmin().auth.admin.deleteUser(id)
     if (error) throw new ValidationError('Đã xoá hồ sơ nhưng chưa xoá được tài khoản đăng nhập')
     revalidatePath('/users')
+  })
+}
+
+export async function unlinkUserTelegram(id: string): Promise<ActionResult> {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    await unlinkTelegramAccount(db, ctx, id)
+    revalidatePath('/users')
+    revalidatePath(`/users/${id}`)
   })
 }

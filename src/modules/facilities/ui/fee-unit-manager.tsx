@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Ruler } from 'lucide-react'
+import { RulerIcon as Ruler } from '@phosphor-icons/react/ssr'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { FormDialog } from '@/components/form-dialog'
 import { RowDeleteButton, RowEditButton } from '@/components/row-actions'

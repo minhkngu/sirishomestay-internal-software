@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeftIcon as ArrowLeft } from '@phosphor-icons/react/ssr'
 import { canDelete, type AccessContext } from '@/domain/access'
 import { getDepositContract } from '@/modules/leasing'
 import { DepositLedger, ExportMenu, SignStatus } from '@/modules/leasing/ui'

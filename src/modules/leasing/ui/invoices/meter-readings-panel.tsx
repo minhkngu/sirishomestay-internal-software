@@ -61,7 +61,7 @@ function FirstInvoiceReadings({
   const tooLow = op !== null && cl !== null && cl < op
   const fmtN = (n: number) => n.toLocaleString('vi-VN')
   return (
-    <div className="text-[11px] text-muted-foreground">
+    <div className="text-xs text-muted-foreground">
       <p className="tabular-nums">
         Số đầu kỳ <span className="font-medium text-foreground">{fmtN(snap.opening)}</span> · Số cuối kỳ{' '}
         <span className="font-medium text-foreground">{fmtN(snap.closing)}</span>
@@ -282,7 +282,7 @@ export function MeterReadingsPanel({
     )
   }
   return (
-    <div className="text-[11px] text-muted-foreground">
+    <div className="text-xs text-muted-foreground">
       <Select
         value={null}
         onValueChange={(v) => {
@@ -302,7 +302,7 @@ export function MeterReadingsPanel({
               <span className="flex w-full items-center justify-between gap-3 whitespace-nowrap">
                 <span>{o.label}</span>
                 {o.latest && (
-                  <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+                  <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
                     Mới nhất
                   </span>
                 )}

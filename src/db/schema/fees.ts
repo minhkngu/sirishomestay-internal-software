@@ -7,7 +7,7 @@ export const feeUnits = pgTable('fee_units', {
   isDemo: boolean('is_demo').notNull().default(false),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-})
+}).enableRLS()
 
 export const feeTypes = pgTable('fee_types', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -22,7 +22,7 @@ export const feeTypes = pgTable('fee_types', {
   isDemo: boolean('is_demo').notNull().default(false),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-})
+}).enableRLS()
 
 export const feeTypePrices = pgTable(
   'fee_type_prices',

@@ -1,17 +1,13 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect } from '@playwright/test'
+import { signIn } from './helpers'
 
 test.skip(!process.env.E2E_BASE_URL, 'Cần E2E_BASE_URL trỏ tới môi trường thử có dữ liệu mẫu')
 
-async function login(page: Page, name: RegExp) {
-  await page.goto('/login')
-  await page.getByRole('button', { name }).click()
-  await expect(page.getByRole('heading', { name: 'Nhắc việc' })).toBeVisible()
-}
-
 test('soạn mẫu hợp đồng thuê: gõ chữ, chèn chip, kéo thả chip, chọn kiểu, xem trước PDF, lưu', async ({ page }) => {
-  await login(page, /^Admin/)
+  await signIn(page)
   await page.goto('/templates')
   await page.waitForLoadState('networkidle')
+  await page.getByRole('tab', { name: /Hợp đồng và biên bản/ }).click()
 
   const section = page.locator('section', { has: page.getByRole('heading', { name: 'Hợp đồng thuê', exact: true }) })
   await section.getByRole('button', { name: 'Soạn mẫu mới' }).click()
@@ -42,7 +38,8 @@ test('soạn mẫu hợp đồng thuê: gõ chữ, chèn chip, kéo thả chip, 
   const viewer = page.getByRole('dialog', { name: 'Xem trước mẫu' })
   await expect(viewer.locator('iframe')).toBeVisible({ timeout: 30_000 })
   await expect(dialog.getByRole('alert')).toBeHidden()
-  await page.keyboard.press('Escape')
+  // tiêu điểm nằm trong khung PDF nên đóng bằng nút của popup
+  await viewer.getByRole('button', { name: 'Đóng', exact: true }).click()
   await expect(viewer).toBeHidden()
 
   await dialog.getByRole('button', { name: 'Lưu' }).click()
@@ -52,9 +49,10 @@ test('soạn mẫu hợp đồng thuê: gõ chữ, chèn chip, kéo thả chip, 
 })
 
 test('thả chỗ điền của danh sách người ở ra ngoài hàng lặp bị từ chối và không mất nội dung', async ({ page }) => {
-  await login(page, /^Admin/)
+  await signIn(page)
   await page.goto('/templates')
   await page.waitForLoadState('networkidle')
+  await page.getByRole('tab', { name: /Hợp đồng và biên bản/ }).click()
   const section = page.locator('section', { has: page.getByRole('heading', { name: 'Hợp đồng thuê', exact: true }) })
   await section.getByRole('button', { name: 'Soạn mẫu mới' }).click()
   const dialog = page.getByRole('dialog')

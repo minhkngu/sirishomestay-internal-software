@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeftIcon as ArrowLeft } from '@phosphor-icons/react/ssr'
 import { notFound } from 'next/navigation'
 import { db } from '@/db/client'
 import { assertCan, can } from '@/domain/access'

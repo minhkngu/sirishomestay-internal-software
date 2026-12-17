@@ -1,8 +1,16 @@
 'use client'
 
+import { AddMenu } from '@/components/add-menu'
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { AlertTriangle, CalendarPlus, ChevronLeft, ChevronRight, Plus } from 'lucide-react'
+import {
+  WarningIcon as AlertTriangle,
+  CalendarPlusIcon as CalendarPlus,
+  CaretLeftIcon as ChevronLeft,
+  CaretRightIcon as ChevronRight,
+  PlusIcon as Plus,
+  RepeatIcon as Repeat,
+} from '@phosphor-icons/react/ssr'
 import { FacilityFilter } from '@/components/list/facility-filter'
 import { RoomFilter } from '@/components/list/room-filter'
 import { matchesPlace, useFacilitySelection, useRoomSelection } from '@/components/list/use-list-params'
@@ -13,10 +21,11 @@ import { Msg, useRun } from '@/components/use-run'
 import { addMonths, todayVN } from '@/domain/dates'
 import { moveHousekeepingTaskAction } from '../../actions'
 import { HOUSEKEEPING_STATUS_LABELS, HOUSEKEEPING_STATUSES, type HousekeepingStatus } from '../../domain/constants'
-import type { ActiveStayForHousekeeping, HousekeepingTaskItem } from '../../index'
+import type { ActiveStayForHousekeeping, HousekeepingScheduleItem, HousekeepingTaskItem } from '../../index'
 import { AutoScheduleDialog } from './auto-schedule-dialog'
 import { ManualTaskDialog } from './manual-task-dialog'
 import { MonthCalendar } from './month-calendar'
+import { ScheduleDialog } from './schedule-dialog'
 import { TaskDetailDialog } from './task-detail-dialog'
 import { TomorrowTab } from './tomorrow-tab'
 
@@ -29,6 +38,8 @@ export function HousekeepingPage({
   facilities,
   rooms,
   activeStays,
+  schedules,
+  assignees = [],
   canClean,
   deleteFacilityIds,
 }: {
@@ -42,6 +53,7 @@ export function HousekeepingPage({
   rooms: { id: string; facilityId: string; code: string }[]
   assignees?: { id: string; fullName: string }[]
   activeStays: ActiveStayForHousekeeping[]
+  schedules: HousekeepingScheduleItem[]
   canClean: boolean
   deleteFacilityIds: string[]
 }) {
@@ -77,6 +89,7 @@ export function HousekeepingPage({
   const [manualOpen, setManualOpen] = useState(false)
   const [manualDefaultDate, setManualDefaultDate] = useState<string | undefined>(undefined)
   const [autoOpen, setAutoOpen] = useState(false)
+  const [scheduleOpen, setScheduleOpen] = useState(false)
 
   const filteredTasks = useMemo(() => {
     return localTasks.filter((t) => {
@@ -119,12 +132,15 @@ export function HousekeepingPage({
       <div className="flex flex-wrap items-center justify-between gap-3 pb-1">
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-foreground">Lịch dọn phòng</h1>
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-muted-foreground max-md:hidden">
             Theo dõi lịch dọn định kỳ 4 ngày, kéo thả điều chỉnh ngày và nhắn báo khách trước 1 ngày.
           </p>
         </div>
         {canClean && (
-          <div className="flex flex-wrap gap-2">
+          <AddMenu>
+            <Button variant="outline" onClick={() => setScheduleOpen(true)}>
+              <Repeat className="mr-1.5 size-4" /> Lịch định kỳ
+            </Button>
             <Button variant="outline" onClick={() => setAutoOpen(true)}>
               <CalendarPlus className="mr-1.5 size-4" /> Tạo lịch tự động
             </Button>
@@ -136,11 +152,14 @@ export function HousekeepingPage({
             >
               <Plus className="mr-1.5 size-4" /> Thêm lượt dọn
             </Button>
-          </div>
+          </AddMenu>
         )}
       </div>
 
-      <div className="grid grid-cols-2 divide-y divide-border/60 rounded-2xl border border-border/70 bg-card lg:grid-cols-4 lg:divide-x lg:divide-y-0">
+      <div
+        data-stats
+        className="grid grid-cols-2 divide-y divide-border/60 rounded-2xl border border-border/70 bg-card lg:grid-cols-4 lg:divide-x lg:divide-y-0"
+      >
         <div className="p-4">
           <p className="text-[13px] text-muted-foreground">Tổng lịch tháng {m}</p>
           <p className="mt-1 text-2xl font-semibold tabular-nums">{filteredTasks.length}</p>
@@ -161,20 +180,16 @@ export function HousekeepingPage({
 
       <Msg error={error} ok={null} />
 
-      <div className="flex flex-wrap items-center gap-2">
-        <FacilityFilter rooms={rooms} facilities={facilityOptions} />
-        <RoomFilter rooms={rooms} facilities={facilityOptions} />
-      </div>
-
       <Tabs value={tab} onValueChange={(v) => setTab(v as 'calendar' | 'tomorrow')}>
-        <TabsList>
-          <TabsTrigger value="calendar">Lịch dọn (Theo tháng)</TabsTrigger>
-          <TabsTrigger value="tomorrow">Lịch dọn ngày mai</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="calendar" className="space-y-4 pt-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <TabsList>
+            <TabsTrigger value="calendar">Lịch dọn (Theo tháng)</TabsTrigger>
+            <TabsTrigger value="tomorrow">Lịch dọn ngày mai</TabsTrigger>
+          </TabsList>
+          <div data-filters className="contents">
+            <FacilityFilter rooms={rooms} facilities={facilityOptions} />
+            <RoomFilter rooms={rooms} facilities={facilityOptions} />
+            {tab === 'calendar' && (
               <Select
                 value={status}
                 items={[
@@ -183,7 +198,7 @@ export function HousekeepingPage({
                 ]}
                 onValueChange={(v) => setStatus((v ?? 'all') as 'all' | HousekeepingStatus)}
               >
-                <SelectTrigger className="h-9 w-36">
+                <SelectTrigger className="h-9 w-48">
                   <SelectValue placeholder="Trạng thái" />
                 </SelectTrigger>
                 <SelectContent>
@@ -195,14 +210,15 @@ export function HousekeepingPage({
                   ))}
                 </SelectContent>
               </Select>
-            </div>
-
-            <div className="flex items-center gap-1.5">
+            )}
+          </div>
+          {tab === 'calendar' && (
+            <div className="ml-auto flex items-center gap-1.5 max-md:w-full">
               <Button
                 type="button"
                 variant="outline"
                 size="icon"
-                className="h-9 w-9"
+                className="h-9 w-9 max-md:border-0 max-md:bg-transparent"
                 onClick={() => navigateMonth(addMonths(`${month}-01`, -1).slice(0, 7))}
               >
                 <ChevronLeft className="size-4" />
@@ -214,7 +230,7 @@ export function HousekeepingPage({
                 type="button"
                 variant="outline"
                 size="icon"
-                className="h-9 w-9"
+                className="h-9 w-9 max-md:border-0 max-md:bg-transparent"
                 onClick={() => navigateMonth(addMonths(`${month}-01`, 1).slice(0, 7))}
               >
                 <ChevronRight className="size-4" />
@@ -223,14 +239,16 @@ export function HousekeepingPage({
                 type="button"
                 variant="outline"
                 size="sm"
-                className="h-9"
+                className="h-9 max-md:ml-auto max-md:rounded-full"
                 onClick={() => navigateMonth(todayVN().slice(0, 7))}
               >
                 Hôm nay
               </Button>
             </div>
-          </div>
+          )}
+        </div>
 
+        <TabsContent value="calendar" className="space-y-4 pt-3">
           {staleCount > 0 && (
             <div className="flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
               <AlertTriangle className="size-4 shrink-0 text-amber-600" />
@@ -256,7 +274,7 @@ export function HousekeepingPage({
           />
         </TabsContent>
 
-        <TabsContent value="tomorrow" className="space-y-4 pt-2">
+        <TabsContent value="tomorrow" className="space-y-4 pt-3">
           <TomorrowTab date={tomorrowDate} items={filteredTomorrow} canClean={canClean} />
         </TabsContent>
       </Tabs>
@@ -280,6 +298,18 @@ export function HousekeepingPage({
         rooms={rooms}
         activeStays={activeStays}
         defaultDate={manualDefaultDate}
+        defaultFacilityId={facilityId !== 'all' ? facilityId : undefined}
+      />
+
+      <ScheduleDialog
+        key={scheduleOpen ? 'schedule-open' : 'schedule-closed'}
+        open={scheduleOpen}
+        onOpenChange={setScheduleOpen}
+        schedules={schedules}
+        facilities={facilities}
+        rooms={rooms}
+        assignees={assignees}
+        deleteFacilityIds={deleteFacilityIds}
         defaultFacilityId={facilityId !== 'all' ? facilityId : undefined}
       />
 

@@ -1,9 +1,10 @@
 'use client'
 
 import { useState, useTransition, type ReactNode } from 'react'
-import { FileDown } from 'lucide-react'
+import { FileArrowDownIcon as FileDown } from '@phosphor-icons/react/ssr'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { openAppFile } from '@/lib/open-file'
 import { exportContractAction } from '../../server/contracts/actions'
 
 export type TemplateOption = { id: string; name: string; isDefault: boolean }
@@ -55,7 +56,7 @@ export function ExportMenu({
         return
       }
       setMsg(r.data.warnings.length ? `Chỗ điền thiếu dữ liệu: ${r.data.warnings.join(', ')}` : 'Đã xuất')
-      window.location.assign(new URL(`/api/files/${r.data.fileId}`, window.location.origin))
+      await openAppFile(r.data.fileId)
     })
 
   if (compact)
@@ -73,14 +74,17 @@ export function ExportMenu({
 
   if (bare)
     return (
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2">
         {templates.length > 0 && !hideTemplateSelect && (
           <Select
             value={templateId}
             onValueChange={(value) => value && setTemplateId(value)}
             items={templates.map((t) => ({ value: t.id, label: `${t.name}${t.isDefault ? ' (mặc định)' : ''}` }))}
           >
-            <SelectTrigger aria-label="Chọn mẫu" className="h-9 min-w-56 border-border/80 bg-card text-[13px]">
+            <SelectTrigger
+              aria-label="Chọn mẫu"
+              className="h-9 max-w-full min-w-0 border-border/80 bg-card text-[13px] sm:min-w-56"
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -119,7 +123,10 @@ export function ExportMenu({
             onValueChange={(value) => value && setTemplateId(value)}
             items={templates.map((t) => ({ value: t.id, label: `${t.name}${t.isDefault ? ' (mặc định)' : ''}` }))}
           >
-            <SelectTrigger aria-label="Chọn mẫu" className="h-9 min-w-56 border-border/80 bg-card text-[13px]">
+            <SelectTrigger
+              aria-label="Chọn mẫu"
+              className="h-9 max-w-full min-w-0 border-border/80 bg-card text-[13px] sm:min-w-56"
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

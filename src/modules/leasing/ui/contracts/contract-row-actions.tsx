@@ -4,15 +4,15 @@ import { DateField } from '@/components/date-field'
 import { useRef, useState, useTransition } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import {
-  ArrowLeftRight,
-  CalendarPlus,
-  FilePenLine,
-  MoreHorizontal,
-  RotateCcw,
-  Trash2,
-  UserRoundPlus,
-  CircleStop,
-} from 'lucide-react'
+  ArrowsLeftRightIcon as ArrowLeftRight,
+  CalendarPlusIcon as CalendarPlus,
+  NotePencilIcon as FilePenLine,
+  DotsThreeIcon as MoreHorizontal,
+  ArrowCounterClockwiseIcon as RotateCcw,
+  TrashIcon as Trash2,
+  UserPlusIcon as UserRoundPlus,
+  StopCircleIcon as CircleStop,
+} from '@phosphor-icons/react/ssr'
 import {
   DetailDeleteButton,
   DetailEditButton,
@@ -143,7 +143,7 @@ export function ContractRowActions({
   return (
     <>
       {presentation === 'row' ? (
-        <RowActions>
+        <RowActions className="justify-start">
           <RowMoreMenu
             items={others.map((item) => ({
               key: item.key,

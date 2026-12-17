@@ -7,20 +7,27 @@ import boundaries from 'eslint-plugin-boundaries'
 // Nguồn duy nhất: tests/unit/architecture/import-graph.ts import lại từ đây. Thêm module mới thì thêm vào đây.
 export const MODULE_TIERS = Object.freeze({
   platform: 1,
+  'hr-core': 1,
   users: 2,
   tenants: 2,
   facilities: 2,
   documents: 2,
   contacts: 2,
+  hr: 2,
+  'hr-schedule': 3,
+  'hr-attendance': 4,
+  'hr-payroll': 5,
   assets: 3,
   meters: 3,
   leasing: 4,
+  tasks: 4,
   'short-term': 4,
   maintenance: 4,
   import: 5,
   dashboard: 5,
   cashbook: 5,
   purchasing: 5,
+  payments: 6,
 })
 
 const moduleNames = Object.keys(MODULE_TIERS)

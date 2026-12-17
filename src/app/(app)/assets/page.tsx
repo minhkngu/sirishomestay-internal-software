@@ -2,8 +2,10 @@ import { db } from '@/db/client'
 import { canDelete } from '@/domain/access'
 import { RequirePermission, getAccessContext } from '@/modules/platform'
 import { listFacilities, listRooms } from '@/modules/facilities'
-import { listAssets, listStock } from '@/modules/assets'
+import { listAssetCategories, listAssetModels, listAssets, listStock } from '@/modules/assets'
 import { AssetsView } from '@/modules/assets/ui'
+import { listPurchaseHoverMap, listPurchases } from '@/modules/purchasing'
+import { receivePurchaseAction } from '@/modules/purchasing/actions'
 
 export default async function AssetsPage() {
   return (
@@ -20,24 +22,82 @@ async function Assets() {
   const tree = facs.map((f) => ({
     id: f.id,
     name: f.name,
+    commonLocations: f.commonLocations ?? [],
     rooms: allRooms.filter((r) => r.facilityId === f.id).map((r) => ({ id: r.id, code: r.code })),
   }))
-  // Nạp đủ trong quyền một lần; lọc theo toà và phân trang làm ở trình duyệt
-  const [list, stock] = await Promise.all([listAssets(db, ctx, {}), listStock(db, ctx, {})])
+  const [list, stock, categories, models, purchasesList] = await Promise.all([
+    listAssets(db, ctx, {}),
+    listStock(db, ctx, {}),
+    listAssetCategories(db, ctx, { includeInactive: true }),
+    listAssetModels(db, ctx, { includeInactive: true }),
+    listPurchases(db, ctx, {}),
+  ])
+  const pendingPurchases = purchasesList
+    .filter(
+      (p) => p.state === 'ordered' && (p.trackingGroup === 'stock' ? p.quantity > 0 : p.quantity - p.assetCount > 0),
+    )
+    .map((p) => ({
+      id: p.id,
+      code: p.code,
+      name: p.name,
+      categoryName: p.categoryName,
+      trackingGroup: p.trackingGroup,
+      facilityId: p.facilityId,
+      quantity: p.quantity,
+      assetCount: p.assetCount,
+      unit: p.unit,
+    }))
+  const purchaseMap = await listPurchaseHoverMap(
+    db,
+    ctx,
+    list.map((a) => a.purchaseId).filter((x): x is string => !!x),
+  )
+
   return (
     <AssetsView
       tree={tree}
+      purchaseMap={purchaseMap}
+      pendingPurchases={pendingPurchases}
+      onReceivePurchase={receivePurchaseAction}
+      categories={categories.map((c) => ({
+        id: c.id,
+        name: c.name,
+        group: c.group,
+        codePrefix: c.codePrefix,
+        sortOrder: c.sortOrder,
+        isActive: c.isActive,
+      }))}
+      models={models.map((m) => ({
+        id: m.id,
+        categoryId: m.categoryId,
+        categoryName: m.categoryName,
+        group: m.group,
+        codePrefix: m.codePrefix,
+        name: m.name,
+        brand: m.brand,
+        model: m.model,
+        unit: m.unit,
+        defaultPrice: m.defaultPrice,
+        note: m.note,
+        isActive: m.isActive,
+      }))}
       assets={list.map((a) => ({
         id: a.id,
         code: a.code,
         name: a.name,
+        brand: a.brand,
+        model: a.model,
         category: a.category,
+        categoryId: a.categoryId,
+        modelId: a.modelId,
+        locationNote: a.locationNote,
         value: a.value,
         condition: a.condition,
         status: a.status,
         locationKind: a.locationKind,
         locationId: a.locationId,
         facilityId: a.facilityId,
+        purchaseId: a.purchaseId,
       }))}
       stock={stock}
       deletableAssetIds={list.filter((a) => canDelete(ctx, 'assets', a.facilityId)).map((a) => a.id)}

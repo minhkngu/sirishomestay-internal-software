@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import type { Permission } from '@/domain/access'
 import { generatePassword } from '../domain/password'
-import { createUser, updateUser } from '../server/users/actions'
+import { createUser, unlinkUserTelegram, updateUser } from '../server/users/actions'
 import { PasswordDialog } from './password-dialog'
 import { PermissionGrid } from './permission-grid'
 
@@ -27,6 +27,8 @@ type Props = {
     isActive: boolean
     isAdmin: boolean
     roleId: string | null
+    telegramUserId?: string | null
+    telegramUsername?: string | null
     facilityIds: string[]
     permissions: Permission[]
   }
@@ -93,6 +95,15 @@ export function UserForm({ facilities, roles, user, onSaved }: Props) {
     })
   }
 
+  function unlinkTelegram() {
+    if (!user) return
+    setError(null)
+    start(async () => {
+      const r = await unlinkUserTelegram(user.id)
+      if (!r.ok) setError(r.error)
+      else router.refresh()
+    })
+  }
   return (
     <div className="max-w-xl space-y-5">
       <div className="space-y-1.5">
@@ -172,6 +183,27 @@ export function UserForm({ facilities, roles, user, onSaved }: Props) {
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={isActive} onChange={() => setIsActive(!isActive)} /> Tài khoản đang hoạt động
         </label>
+      )}
+      {user && (
+        <div className="rounded-md border bg-muted/30 p-3 text-sm space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>
+              Telegram:{' '}
+              <strong>
+                {user.telegramUserId
+                  ? user.telegramUsername
+                    ? `@${user.telegramUsername} (ID: ${user.telegramUserId})`
+                    : `ID: ${user.telegramUserId}`
+                  : 'Chưa liên kết'}
+              </strong>
+            </span>
+            {user.telegramUserId && (
+              <Button type="button" size="sm" variant="outline" onClick={unlinkTelegram} disabled={pending}>
+                Gỡ liên kết Telegram
+              </Button>
+            )}
+          </div>
+        </div>
       )}
       {error && <p className="text-sm text-destructive">{error}</p>}
       <div className="flex gap-2">

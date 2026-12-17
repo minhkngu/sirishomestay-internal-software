@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test'
+import { signIn } from './helpers'
 
 test('thêm việc định kỳ và ghi đã làm', async ({ page }) => {
+  await signIn(page)
   await page.goto('/maintenance')
   await page.getByRole('button', { name: 'Thêm việc định kỳ' }).click()
   await page.getByLabel('Tên việc').fill('Vệ sinh máy lạnh')
@@ -9,5 +11,5 @@ test('thêm việc định kỳ và ghi đã làm', async ({ page }) => {
   await page.getByRole('button', { name: 'Ghi đã làm' }).first().click()
   await expect(page.getByText('Hạn kế tiếp:')).toBeVisible()
   await page.getByRole('button', { name: 'Ghi đã làm' }).last().click()
-  await expect(page.getByText('Lần trước')).toBeVisible()
+  await expect(page.getByText('Cập nhật gần nhất').first()).toBeVisible()
 })

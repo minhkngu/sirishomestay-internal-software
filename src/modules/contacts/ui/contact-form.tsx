@@ -8,6 +8,7 @@ import { OptionSelect } from '@/components/option-select'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { VN_BANKS } from '@/domain/banks'
 import { createContactAction, updateContactAction } from '../server/contacts/actions'
 import { CONTACT_GROUPS } from '../domain/groups'
 
@@ -18,18 +19,23 @@ export type ContactFormValue = {
   phone2: string
   group: string
   note: string
+  bankName: string
+  bankAccount: string
+  bankAccountName: string
   facilityId: string | null
 }
 
 /** Thêm hoặc sửa liên hệ trong popup. `onSaved` nhận id liên hệ để nơi gọi (ô chọn liên hệ) tự chọn người vừa tạo. */
 export function ContactFormDialog({
   contact,
+  defaultGroup,
   facilities,
   open,
   onOpenChange,
   onSaved,
 }: {
   contact?: ContactFormValue
+  defaultGroup?: string
   facilities: { id: string; name: string }[]
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -40,8 +46,11 @@ export function ContactFormDialog({
     name: contact?.name ?? '',
     phone: contact?.phone ?? '',
     phone2: contact?.phone2 ?? '',
-    group: contact?.group ?? 'other',
+    group: contact?.group ?? defaultGroup ?? 'other',
     note: contact?.note ?? '',
+    bankName: contact?.bankName ?? '',
+    bankAccount: contact?.bankAccount ?? '',
+    bankAccountName: contact?.bankAccountName ?? '',
     facilityId: contact?.facilityId ?? '',
   })
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -113,6 +122,39 @@ export function ContactFormDialog({
               ]}
             />
           </div>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="contact-bank">Ngân hàng</Label>
+            <Input
+              id="contact-bank"
+              list="contact-bank-list"
+              value={form.bankName}
+              onChange={(e) => set('bankName')(e.target.value)}
+            />
+            <datalist id="contact-bank-list">
+              {VN_BANKS.map((b) => (
+                <option key={b.bin} value={b.shortName} />
+              ))}
+            </datalist>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="contact-account">Số tài khoản</Label>
+            <Input
+              id="contact-account"
+              inputMode="numeric"
+              value={form.bankAccount}
+              onChange={(e) => set('bankAccount')(e.target.value)}
+            />
+          </div>
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="contact-account-name">Tên chủ tài khoản</Label>
+          <Input
+            id="contact-account-name"
+            value={form.bankAccountName}
+            onChange={(e) => set('bankAccountName')(e.target.value)}
+          />
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="contact-note">Ghi chú</Label>

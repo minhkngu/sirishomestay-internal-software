@@ -1,0 +1,1 @@
+ALTER TABLE "incident_comments" ADD COLUMN "incident_ref_ids" uuid[] DEFAULT '{}'::uuid[] NOT NULL;

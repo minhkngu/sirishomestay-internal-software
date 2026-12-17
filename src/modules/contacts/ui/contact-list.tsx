@@ -4,8 +4,9 @@ import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
+import { PageHeader } from '@/components/list/page-header'
 import { OptionSelect } from '@/components/option-select'
-import { RowDeleteButton, RowEditButton } from '@/components/row-actions'
+import { RowActions, RowDeleteButton, RowEditButton } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { facilityColor } from '@/lib/facility-color'
@@ -58,7 +59,21 @@ export function ContactList({
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 divide-x divide-y divide-border/70 overflow-hidden rounded-2xl border border-border/70 bg-card lg:grid-cols-4 lg:divide-y-0">
+      <PageHeader
+        title="Liên hệ"
+        action={
+          <Button data-add onClick={() => setAdding(true)}>
+            Thêm liên hệ
+          </Button>
+        }
+      />
+      <p className="-mt-2 text-sm text-muted-foreground max-md:hidden">
+        Thợ, nhà cung cấp, đối tác. Bấm một người để xem họ đã xử lý việc gì.
+      </p>
+      <div
+        data-stats
+        className="grid grid-cols-2 divide-x divide-y divide-border/70 overflow-hidden rounded-2xl border border-border/70 bg-card lg:grid-cols-4 lg:divide-y-0"
+      >
         {[
           ['Tổng liên hệ', items.length],
           ['Đang dùng', active],
@@ -80,30 +95,29 @@ export function ContactList({
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
-        <OptionSelect
-          ariaLabel="Nhóm"
-          className="w-full sm:w-44"
-          value={group}
-          onValueChange={setGroup}
-          options={[
-            { value: '', label: 'Mọi nhóm' },
-            ...CONTACT_GROUPS.map((g) => ({ value: g.value, label: g.label })),
-          ]}
-        />
-        <OptionSelect
-          ariaLabel="Cơ sở"
-          className="w-full sm:w-44"
-          value={facilityId}
-          onValueChange={setFacilityId}
-          options={[{ value: '', label: 'Mọi cơ sở' }, ...facilities.map((f) => ({ value: f.id, label: f.name }))]}
-        />
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />
-          Hiện đã lưu trữ
-        </label>
-        <Button className="ml-auto" onClick={() => setAdding(true)}>
-          Thêm liên hệ
-        </Button>
+        <div data-filters className="contents">
+          <OptionSelect
+            ariaLabel="Nhóm"
+            className="w-full sm:w-44"
+            value={group}
+            onValueChange={setGroup}
+            options={[
+              { value: '', label: 'Mọi nhóm' },
+              ...CONTACT_GROUPS.map((g) => ({ value: g.value, label: g.label })),
+            ]}
+          />
+          <OptionSelect
+            ariaLabel="Cơ sở"
+            className="w-full sm:w-44"
+            value={facilityId}
+            onValueChange={setFacilityId}
+            options={[{ value: '', label: 'Mọi cơ sở' }, ...facilities.map((f) => ({ value: f.id, label: f.name }))]}
+          />
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />
+            Hiện đã lưu trữ
+          </label>
+        </div>
       </div>
 
       <div className="overflow-hidden rounded-2xl border border-border/70 bg-card">
@@ -124,21 +138,23 @@ export function ContactList({
         ) : (
           <ul className="divide-y divide-border/60">
             {shown.map((c) => (
-              <li key={c.id} className="flex items-center hover:bg-muted/40">
+              <li key={c.id} className="flex items-center transition-colors hover:bg-muted">
                 <button
                   type="button"
                   onClick={() => setOpenId(c.id)}
                   className={cn(
-                    'grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 py-2.5 pl-4 pr-2 text-left focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none lg:grid-cols-[minmax(0,2fr)_9rem_minmax(0,1fr)_minmax(0,1.4fr)_5rem]',
+                    'group grid min-w-0 flex-1 cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 py-2.5 pl-4 pr-2 text-left focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none lg:grid-cols-[minmax(0,2fr)_9rem_minmax(0,1fr)_minmax(0,1.4fr)_5rem]',
                     'grid',
                     !c.isActive && 'opacity-60',
                   )}
                 >
                   <span className="min-w-0">
-                    <span className="block truncate text-sm font-medium">{c.name}</span>
+                    <span className="block truncate text-sm font-medium group-hover:text-primary group-hover:underline">
+                      {c.name}
+                    </span>
                     <span className="block truncate text-xs text-muted-foreground">{contactGroupLabel(c.group)}</span>
                   </span>
-                  <span className="text-sm tabular-nums lg:order-none">{c.phone}</span>
+                  <span className="text-right text-sm tabular-nums lg:text-left">{c.phone}</span>
                   <span className="text-xs lg:text-sm">
                     {c.facilityId ? (
                       <span className={cn('rounded-full border px-2 py-0.5', facilityColor(c.facilityId))}>
@@ -148,15 +164,15 @@ export function ContactList({
                       <span className="text-muted-foreground">Tất cả</span>
                     )}
                   </span>
-                  <span className="text-xs text-muted-foreground lg:text-sm">
+                  <span className="text-right text-xs text-muted-foreground lg:text-left lg:text-sm">
                     {c.lastLinkOn ? formatDateVN(c.lastLinkOn) : '—'}
                   </span>
-                  <span className="text-right text-sm tabular-nums">{c.linkCount}</span>
+                  <span className="text-right text-sm tabular-nums max-lg:hidden">{c.linkCount}</span>
                 </button>
-                <span className="flex w-[5.5rem] shrink-0 justify-end gap-0.5 pr-3">
+                <RowActions className="relative z-10 shrink-0 gap-0.5 pr-2 lg:min-w-28 lg:pr-3">
                   <RowEditButton label={`Sửa ${c.name}`} onClick={() => setEditingId(c.id)} />
                   {canDelete && <RowDeleteButton label={`Xoá ${c.name}`} onClick={() => setDeleting(c)} />}
-                </span>
+                </RowActions>
               </li>
             ))}
           </ul>

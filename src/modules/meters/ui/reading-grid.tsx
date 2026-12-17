@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useRef, useState, useTransition } from 'react'
+import { useTableFilter } from '@/components/list/table-filter'
 import { RowMoreMenu } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -84,7 +85,16 @@ export function ReadingGrid({
       showWater ? row.water : null,
       ...visibleFeeMeters(row).map((fee) => fee.cell),
     ].some((cell) => cell && cell.current == null)
-  const shownRows = [...rows]
+  const {
+    filtered: conditionRows,
+    controls,
+    active,
+  } = useTableFilter(rows, [
+    { id: 'room', label: 'Phòng', value: (row) => row.roomCode },
+    { id: 'floor', label: 'Tầng', value: (row) => row.floor },
+    { id: 'occupied', label: 'Trạng thái', value: (row) => (row.occupied ? 'Có người ở' : 'Phòng trống') },
+  ])
+  const shownRows = [...conditionRows]
     .filter((row) => (roomFiltered || !onlyOccupied || row.occupied) && (!onlyPending || hasPending(row)))
     .sort((a, b) => Number(!!b.occupied) - Number(!!a.occupied))
   const order = shownRows.flatMap(
@@ -96,7 +106,7 @@ export function ReadingGrid({
       ].filter(Boolean) as string[],
   )
 
-  const progressRows = roomFiltered ? rows : rows.filter((row) => row.occupied)
+  const progressRows = roomFiltered ? conditionRows : conditionRows.filter((row) => row.occupied)
   const progressCells = progressRows.flatMap((row) =>
     [
       showElectric ? row.electric : null,
@@ -138,12 +148,12 @@ export function ReadingGrid({
           })
         }}
         className={cn(
-          'ml-auto h-9 w-28 text-right tabular-nums',
+          'ml-auto h-9 w-full text-right tabular-nums lg:w-28',
           openingErrors[cell.meterId] && 'border-destructive bg-destructive/5',
         )}
       />
       {openingErrors[cell.meterId] && (
-        <p role="alert" className="mt-1 text-[11px] leading-snug text-destructive">
+        <p role="alert" className="mt-1 text-xs leading-snug text-destructive">
           Số đầu: {openingErrors[cell.meterId]}
         </p>
       )}
@@ -277,11 +287,11 @@ export function ReadingGrid({
           onChange={(event) => setValues({ ...values, [cell.meterId]: event.target.value })}
           onKeyDown={(event) => onKey(event, cell.meterId)}
           className={cn(
-            'h-9 w-28 rounded-lg border border-border/80 bg-card px-2 text-right text-[13px] tabular-nums text-foreground outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/20',
+            'h-9 w-full lg:w-28 rounded-lg border border-border/80 bg-card px-2 text-right text-[13px] tabular-nums text-foreground outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/20',
             error && 'border-destructive bg-destructive/5',
           )}
         />
-        {error && <div className="mt-0.5 text-[11px] text-destructive">{error}</div>}
+        {error && <div className="mt-0.5 text-xs text-destructive">{error}</div>}
       </>
     )
   }
@@ -292,7 +302,7 @@ export function ReadingGrid({
   }
   const flags = (cell: GridCell) =>
     (cell.abnormal || cell.replaced) && (
-      <div className="mt-0.5 flex items-center justify-end gap-1 text-[11px]">
+      <div className="mt-0.5 flex items-center justify-end gap-1 text-xs">
         {cell.abnormal && (
           <span className="rounded-full border border-amber-200/80 bg-amber-50 px-1.5 py-0.5 font-medium text-amber-800">
             Bất thường
@@ -319,7 +329,7 @@ export function ReadingGrid({
   const roomInfo = (row: GridRow) => (
     <>
       <div className="font-medium tabular-nums text-foreground">Phòng {row.roomCode}</div>
-      <div className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground">
+      <div className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
         {row.floor ? <span>Tầng {row.floor} · </span> : null}
         {row.occupied ? (
           <span className="inline-flex items-center gap-1 text-primary">
@@ -375,6 +385,10 @@ export function ReadingGrid({
         )}
       </div>
 
+      <div className="flex flex-wrap items-center gap-2 px-4 pb-3">
+        {controls}
+        {active && <span className="text-xs text-muted-foreground">Chỉ số đã nhập ở phòng đang ẩn vẫn được lưu.</span>}
+      </div>
       {shownRows.length === 0 ? (
         <div className="border-t border-border/70 px-4 py-12 text-center">
           <p className="text-sm font-medium text-foreground">
@@ -422,10 +436,10 @@ export function ReadingGrid({
                       <th className="px-4 py-2.5 text-left font-normal">Phòng</th>
                       <th className="px-4 py-2.5 text-left font-normal">Đồng hồ</th>
                       <th className="px-4 py-2.5 text-right font-normal">
-                        Số đầu kỳ<div className="text-[11px] text-muted-foreground/80">chốt gần nhất</div>
+                        Số đầu kỳ<div className="text-xs text-muted-foreground/80">chốt gần nhất</div>
                       </th>
                       <th className="px-4 py-2.5 text-right font-medium text-foreground">
-                        Số cuối kỳ<div className="text-[11px] font-normal text-muted-foreground/80">{closingLabel}</div>
+                        Số cuối kỳ<div className="text-xs font-normal text-muted-foreground/80">{closingLabel}</div>
                       </th>
                       <th className="px-4 py-2.5 text-right font-normal">Tiêu thụ</th>
                       <th className="w-10 px-2 py-2.5" aria-label="Thao tác" />
@@ -438,16 +452,14 @@ export function ReadingGrid({
                         <td className="px-4 py-2.5 align-top">
                           <div className="font-medium text-foreground">{item.label}</div>
                           {item.cell?.serial && (
-                            <div className="mt-0.5 text-[11px] text-muted-foreground">{item.cell.serial}</div>
+                            <div className="mt-0.5 text-xs text-muted-foreground">{item.cell.serial}</div>
                           )}
                         </td>
                         {item.cell ? (
                           <>
                             <td className="px-4 py-2.5 text-right align-top tabular-nums text-muted-foreground">
                               <div>{openingInput(item.cell)}</div>
-                              <div className="mt-0.5 text-[11px] text-muted-foreground/80">
-                                {openingDate(item.cell)}
-                              </div>
+                              <div className="mt-0.5 text-xs text-muted-foreground/80">{openingDate(item.cell)}</div>
                             </td>
                             <td className="px-4 py-2.5 text-right align-top">{closingInput(item)}</td>
                             <td className="px-4 py-2.5 text-right align-top tabular-nums text-foreground">
@@ -456,7 +468,7 @@ export function ReadingGrid({
                                   <>
                                     {fmt(usageOf(item.cell)!)}
                                     {item.unit && (
-                                      <span className="ml-1 text-[11px] text-muted-foreground">{item.unit}</span>
+                                      <span className="ml-1 text-xs text-muted-foreground">{item.unit}</span>
                                     )}
                                   </>
                                 ) : (
@@ -486,7 +498,7 @@ export function ReadingGrid({
                         <div className="text-sm font-medium text-foreground">
                           <span className="tabular-nums">Phòng {item.room.roomCode}</span> · {item.label}
                         </div>
-                        <div className="mt-0.5 text-[11px] text-muted-foreground">
+                        <div className="mt-0.5 text-xs text-muted-foreground">
                           {item.room.occupied ? 'Đang ở' : 'Trống'}
                           {item.cell?.serial ? ` · ${item.cell.serial}` : ''}
                         </div>
@@ -498,7 +510,9 @@ export function ReadingGrid({
                         <div>
                           <div className="text-muted-foreground">Số đầu kỳ</div>
                           <div className="mt-1">{openingInput(item.cell)}</div>
-                          <div className="text-[11px] text-muted-foreground/80">{openingDate(item.cell)}</div>
+                          <div className="mt-1 text-xs leading-snug text-muted-foreground/80">
+                            {openingDate(item.cell)}
+                          </div>
                         </div>
                         <div>
                           <div className="font-medium text-foreground">Số cuối kỳ</div>

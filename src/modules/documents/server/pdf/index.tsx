@@ -15,7 +15,11 @@ export async function renderInvoiceFromTemplate(
   html: { body: string; style: TemplateStyle },
   options: { sample?: boolean; onField?: (key: string, value: string) => void } = {},
 ): Promise<Uint8Array> {
-  const qr = await invoiceQr(data, options.sample)
+  // Mã QR theo đúng số tiền và nội dung mẫu in ra: mẫu có nợ cũ thì cộng nợ, có "Cơ sở-Phòng" thì dùng làm nội dung
+  const qr = await invoiceQr(data, options.sample, {
+    debt: html.body.includes('data-field="tong_thanh_toan"') ? (data.oldDebt ?? 0) : 0,
+    addInfo: html.body.includes('data-field="noi_dung_phong"') ? `${data.facility.name}-${data.room}` : data.code,
+  })
   const t = data.tenant
   const entities: DocEntities = {
     tenant: {
@@ -38,6 +42,7 @@ export async function renderInvoiceFromTemplate(
       bank: data.bank,
       lines: data.lines,
       note: data.note,
+      oldDebt: data.oldDebt,
     },
   }
   const { doc } = renderTemplate(
@@ -50,8 +55,12 @@ export async function renderInvoiceFromTemplate(
   )
   return renderTemplatePdf(doc, html.style, { qr })
 }
-async function invoiceQr(data: InvoicePdfData, sample?: boolean) {
-  const remaining = data.total - data.paid
+async function invoiceQr(
+  data: InvoicePdfData,
+  sample: boolean | undefined,
+  { debt, addInfo }: { debt: number; addInfo: string },
+) {
+  const remaining = data.total + debt - data.paid
   return data.bank && data.total >= 0 && remaining > 0
     ? await QRCode.toDataURL(
         sample
@@ -60,7 +69,7 @@ async function invoiceQr(data: InvoicePdfData, sample?: boolean) {
               bankBin: data.bank.bankBin,
               accountNumber: data.bank.accountNumber,
               amount: remaining,
-              addInfo: toQrAddInfo(data.code),
+              addInfo: toQrAddInfo(addInfo),
             }),
         { errorCorrectionLevel: 'M', margin: 1, width: 360 },
       )

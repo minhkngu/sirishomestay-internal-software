@@ -368,6 +368,8 @@ async function produceDocument(
   db: DB,
   ctx: AccessContext,
   input: { docType: DocType; entityId: string; templateId?: string; format?: ExportFormat },
+  /** Xem trước chỉ cần quyền Xem; xuất và lưu tệp cần quyền Sửa. */
+  view = false,
 ): Promise<Produced> {
   const isPdf = (PDF_DOC_TYPES as readonly string[]).includes(input.docType)
   const format = input.format ?? (isPdf ? 'pdf' : 'docx')
@@ -376,7 +378,8 @@ async function produceDocument(
     const loader = pdfLoaders[input.docType as PdfDocType]
     if (!loader) throw new ValidationError('Chưa hỗ trợ xuất loại giấy tờ này')
     const loaded = await loader(db, ctx, input.entityId)
-    assertCan(ctx, fileAccessPermission('export', { docType: input.docType }), loaded.facilityId)
+    if (view) assertCanView(ctx, fileAccessPermission('export', { docType: input.docType }), loaded.facilityId)
+    else assertCan(ctx, fileAccessPermission('export', { docType: input.docType }), loaded.facilityId)
     const pdf = await loaded.render()
     const out =
       format === 'png'
@@ -394,7 +397,8 @@ async function produceDocument(
   const loader = loaders[input.docType]
   if (!loader) throw new ValidationError('Chưa hỗ trợ xuất loại giấy tờ này')
   const loaded = await loader(db, ctx, input.entityId)
-  assertCan(ctx, fileAccessPermission('export', { docType: input.docType }), loaded.facilityId)
+  if (view) assertCanView(ctx, fileAccessPermission('export', { docType: input.docType }), loaded.facilityId)
+  else assertCan(ctx, fileAccessPermission('export', { docType: input.docType }), loaded.facilityId)
   const template = await pickTemplate(db, ctx, input.docType, input.templateId)
   const { buildTemplateData } = await import('@/domain/template-fields')
   const { doc, warnings } = renderTemplate(
@@ -422,7 +426,7 @@ export async function previewDocument(
   ctx: AccessContext,
   input: { docType: DocType; entityId: string; templateId?: string },
 ): Promise<{ bytes: Uint8Array; name: string; warnings: string[] }> {
-  const r = await produceDocument(db, ctx, { ...input, format: 'pdf' })
+  const r = await produceDocument(db, ctx, { ...input, format: 'pdf' }, true)
   return { bytes: r.bytes, name: `${r.baseName}.pdf`, warnings: r.warnings }
 }
 

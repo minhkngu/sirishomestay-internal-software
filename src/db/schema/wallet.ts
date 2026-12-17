@@ -27,4 +27,4 @@ export const tenantWalletEntries = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('tenant_wallet_entries_tenant_idx').on(t.tenantId)],
-)
+).enableRLS()

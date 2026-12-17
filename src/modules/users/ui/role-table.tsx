@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
+import { useTableFilter } from '@/components/list/table-filter'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { RowActions, RowDeleteButton, RowEditButton } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
@@ -16,6 +17,16 @@ export function RoleTable({ roles }: { roles: RoleRow[] }) {
   const [deleting, setDeleting] = useState<RoleRow | null>(null)
   const [pending, start] = useTransition()
 
+  const { filtered, controls } = useTableFilter(roles, [
+    { id: 'name', label: 'Vai trò', value: (role) => role.name },
+    { id: 'users', label: 'Số người', type: 'number', value: (role) => role.userCount },
+    {
+      id: 'permissions',
+      label: 'Số quyền',
+      type: 'number',
+      value: (role) => (role.isSystem ? null : role.permissions.length),
+    },
+  ])
   const remove = (role: RoleRow) =>
     start(async () => {
       const r = await deleteRoleAction(role.id)
@@ -29,7 +40,8 @@ export function RoleTable({ roles }: { roles: RoleRow[] }) {
 
   return (
     <div className="space-y-3">
-      <div className="flex justify-end">
+      <div className="flex items-center justify-between">
+        {controls}
         <Button onClick={() => setEditing('new')}>Thêm vai trò</Button>
       </div>
       <div className="overflow-x-auto rounded-2xl border border-border/80 bg-card">
@@ -43,7 +55,7 @@ export function RoleTable({ roles }: { roles: RoleRow[] }) {
             </tr>
           </thead>
           <tbody>
-            {roles.map((r) => (
+            {filtered.map((r) => (
               <tr key={r.id} className="border-t border-border/60">
                 <td className="px-3.5 py-2.5 font-medium">
                   {r.name}

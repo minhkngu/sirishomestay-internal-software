@@ -5,6 +5,7 @@ import { DateField } from '@/components/date-field'
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
+import { useTableFilter } from '@/components/list/table-filter'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { MoneyInput } from '@/components/ui/money-input'
@@ -119,6 +120,15 @@ export function ContractEditActions({
   const signed = contract.signStatus === 'signed'
   // Người ở: thêm, xoá nhanh, chọn đại diện (người ký hợp đồng); tất cả chỉ lưu khi bấm "Lưu thay đổi"
   const [occ, setOcc] = useState<Person[]>(occupants ?? [])
+  const {
+    filtered: visibleOccupants,
+    controls: occupantControls,
+    active: occupantFilterActive,
+  } = useTableFilter(occ, [
+    { id: 'name', label: 'Họ và tên', value: (row) => row.name },
+    { id: 'document', label: 'Căn cước / Passport', value: (row) => row.idNumber },
+    { id: 'phone', label: 'Điện thoại', value: (row) => row.phone },
+  ])
   const [adding, setAdding] = useState(false)
   const [docs, setDocs] = useState(emptyDocsDraft)
   const [assetDraft, setAssetDraft] = useState(emptyAssetsDraft)
@@ -593,6 +603,10 @@ export function ContractEditActions({
                   Thêm người
                 </Button>
               </div>
+              {occupantControls}
+              {occupantFilterActive && (
+                <p className="text-xs text-muted-foreground">Người ở đang ẩn vẫn được giữ khi lưu.</p>
+              )}
               <div className="overflow-x-auto">
                 <table className="w-full min-w-max text-xs">
                   <thead className="text-left text-muted-foreground">
@@ -604,12 +618,12 @@ export function ContractEditActions({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/50">
-                    {occ.map((o) => (
+                    {visibleOccupants.map((o) => (
                       <tr key={o.id}>
                         <td className="py-1.5 pr-3 font-medium">
                           {o.name}
                           {o.id === tenantId && (
-                            <span className="ml-2 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+                            <span className="ml-2 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">
                               Đại diện
                             </span>
                           )}
@@ -640,10 +654,10 @@ export function ContractEditActions({
                         </td>
                       </tr>
                     ))}
-                    {occ.length === 0 && (
+                    {visibleOccupants.length === 0 && (
                       <tr>
                         <td colSpan={4} className="py-2 text-muted-foreground">
-                          Chưa có người ở.
+                          Không có người ở phù hợp.
                         </td>
                       </tr>
                     )}

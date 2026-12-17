@@ -1,15 +1,18 @@
 import { expect, test, type Page } from '@playwright/test'
+import { signIn } from './helpers'
 
 test.skip(!process.env.E2E_BASE_URL, 'Cần E2E_BASE_URL trỏ tới môi trường thử có dữ liệu mẫu')
 
 // Kiểm giao diện thật của nút thao tác trên dòng (xem docs/front-end-design.md, mục "Nút thao tác trên dòng"):
-// Sửa và Xoá là biểu tượng 32×32, nằm nửa phải của dòng, thứ tự [việc chính] → [⋯] → Sửa → Xoá.
+// Sửa và Xoá là biểu tượng 32×32, nằm nửa phải của dòng, thứ tự [việc chính] → [RowMoreMenu ⋯] → Sửa → Xoá → [RowExtrasMenu ⋯].
 
 const PAGES = [
   '/tenants',
   '/contracts',
   '/invoices',
+  '/payments',
   '/cashbook',
+  '/finance-cash',
   '/users',
   '/facilities',
   '/assets',
@@ -24,17 +27,29 @@ const PAGES = [
   '/templates',
 ]
 
-async function audit(page: Page) {
-  return page.evaluate(() => {
+const LEFT_ACTION_PAGES = new Set([
+  '/tenants',
+  '/contracts',
+  '/invoices',
+  '/payments',
+  '/cashbook',
+  '/purchasing',
+  '/short-term-cash',
+])
+
+async function audit(page: Page, allowLeft = false) {
+  return page.evaluate((leftOk) => {
     const vis = [...document.querySelectorAll<HTMLElement>('button,a')].filter((b) => b.offsetParent !== null)
     const rowOf = (b: HTMLElement) => b.closest('tr,li')
     const isEdit = (b: HTMLElement) =>
       ['Sửa', 'Đổi tên', 'Soạn lại', 'Sửa ghi chú', 'Xem'].includes(b.title) && !!b.querySelector('svg')
     const isDel = (b: HTMLElement) => b.title === 'Xoá' || /không xoá|Còn khoản/.test(b.title || '')
-    const isMore = (b: HTMLElement) => b.title === 'Thao tác khác'
+    const isRowExtras = (b: HTMLElement) =>
+      b.hasAttribute('data-row-extras') && b.getAttribute('data-row-extras') !== 'more'
+    const isMore = (b: HTMLElement) => b.title === 'Thao tác khác' && !isRowExtras(b)
     const issues: string[] = []
     const rows = new Map<Element, HTMLElement[]>()
-    for (const b of vis.filter((x) => isEdit(x) || isDel(x) || isMore(x))) {
+    for (const b of vis.filter((x) => isEdit(x) || isDel(x) || isMore(x) || isRowExtras(x))) {
       const r = rowOf(b)
       if (!r) continue
       rows.set(r, [...(rows.get(r) ?? []), b])
@@ -42,38 +57,38 @@ async function audit(page: Page) {
       if (Math.round(box.width) !== 32 || Math.round(box.height) !== 32)
         issues.push(`cỡ ${box.width}x${box.height}: ${b.getAttribute('aria-label')}`)
       const rb = r.getBoundingClientRect()
-      if (box.left < rb.left + rb.width * 0.5) issues.push(`nằm nửa trái: ${b.getAttribute('aria-label')}`)
+      if (!leftOk && box.left < rb.left + rb.width * 0.5) issues.push(`nằm nửa trái: ${b.getAttribute('aria-label')}`)
     }
     for (const list of rows.values()) {
-      const rank = (b: HTMLElement) => (isMore(b) ? 0 : isEdit(b) ? 1 : 2)
+      const rank = (b: HTMLElement) => (isMore(b) ? 0 : isEdit(b) ? 1 : isDel(b) ? 2 : 3)
       const ranks = list.map(rank)
       if (ranks.join() !== [...ranks].sort().join())
         issues.push(`sai thứ tự: ${list.map((b) => b.getAttribute('aria-label')).join(' | ')}`)
     }
-    // Không còn nút chữ Sửa/Xoá tự dựng trong dòng
+    // Không còn nút chữ Sửa/Xoá tự dựng trong dòng (trừ RowPrimaryButton của /payments khi chỉ còn 1 thao tác)
     for (const b of vis) {
       if (
         /^(Sửa|Xoá)$/.test((b.textContent || '').trim()) &&
         !b.closest('[role=dialog]') &&
+        !b.className.includes('border-primary') &&
         b.closest('table,ul,li,tr')
       )
         issues.push(`nút chữ ${b.textContent?.trim()} trong dòng`)
     }
     return { issues, controls: [...rows.values()].reduce((n, l) => n + l.length, 0) }
-  })
+  }, allowLeft)
 }
 
 test('nút thao tác trên dòng đồng bộ ở mọi danh sách', async ({ page }) => {
   test.setTimeout(300_000)
-  await page.goto('/login')
-  await page.getByRole('button', { name: /^Admin/ }).click()
+  await signIn(page)
   await expect(page.getByRole('heading', { name: 'Nhắc việc' })).toBeVisible()
   const report: Record<string, string[]> = {}
   let total = 0
   for (const url of PAGES) {
     await page.goto(url)
     await page.waitForLoadState('networkidle')
-    const { issues, controls } = await audit(page)
+    const { issues, controls } = await audit(page, LEFT_ACTION_PAGES.has(url))
     total += controls
     if (issues.length) report[url] = issues
   }
@@ -82,8 +97,7 @@ test('nút thao tác trên dòng đồng bộ ở mọi danh sách', async ({ pa
 })
 
 test('Cài đặt: dòng phí có ⋯, Sửa, Xoá đúng thứ tự', async ({ page }) => {
-  await page.goto('/login')
-  await page.getByRole('button', { name: /^Admin/ }).click()
+  await signIn(page)
   await expect(page.getByRole('heading', { name: 'Nhắc việc' })).toBeVisible()
   await page.goto('/settings')
   await page.getByText('Phí dịch vụ', { exact: true }).first().click()

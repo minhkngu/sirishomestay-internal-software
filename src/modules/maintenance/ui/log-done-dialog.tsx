@@ -16,6 +16,7 @@ import { ContactField, type ContactOption } from '@/modules/contacts/ui'
 import { uploadOne } from '@/modules/platform/ui'
 import { nextDueOn, type IntervalUnit, type ScheduleMode } from '../domain/due-date'
 import { logJobDoneAction } from '../server/jobs/actions'
+import { RoomChecklist } from './room-checklist'
 import { Segmented } from './segmented'
 
 export type LogJob = {
@@ -27,6 +28,9 @@ export type LogJob = {
   scheduleMode: ScheduleMode
   anchorDate: string
   doneDates: string[]
+  jobRooms: { id: string; code: string }[]
+  doneRoomIds: string[]
+  nextDueOn: string
   /** Người liên hệ phụ trách việc: là mặc định khi ghi người làm là người ngoài. */
   contacts?: { id: string }[]
 }
@@ -59,6 +63,7 @@ export function LogDoneDialog({
   const [who, setWho] = useState<Who>(defaultContacts.length && contactOptions ? 'outside' : 'me')
   const [staffId, setStaffId] = useState('')
   const [contactIds, setContactIds] = useState<string[]>(contactOptions ? defaultContacts : [])
+  const [roomIds, setRoomIds] = useState<string[]>([])
   const [cost, setCost] = useState('')
   const [note, setNote] = useState('')
   const [files, setFiles] = useState<File[]>([])
@@ -66,6 +71,9 @@ export function LogDoneDialog({
   const [pending, start] = useTransition()
   const previews = useMemo(() => files.map((f) => URL.createObjectURL(f)), [files])
 
+  const remaining = job.jobRooms.filter((r) => !job.doneRoomIds.includes(r.id))
+  const doneBefore = job.jobRooms.filter((r) => job.doneRoomIds.includes(r.id))
+  const left = remaining.filter((r) => !roomIds.includes(r.id)).length
   const preview = nextDueOn(
     {
       interval: { value: job.intervalValue, unit: job.intervalUnit },
@@ -79,6 +87,7 @@ export function LogDoneDialog({
     { value: 'staff', label: 'Nhân viên khác' },
     ...(contactOptions ? [{ value: 'outside' as Who, label: 'Người ngoài' }] : []),
   ]
+  const roomsOk = job.jobRooms.length === 0 || roomIds.length > 0
   const ready = who === 'me' || (who === 'staff' && !!staffId) || (who === 'outside' && contactIds.length > 0)
 
   const submit = () =>
@@ -88,6 +97,7 @@ export function LogDoneDialog({
         doneOn: date,
         doneByUserId: who === 'me' ? userId : who === 'staff' ? staffId : null,
         contactIds: who === 'outside' ? contactIds : [],
+        roomIds,
         cost: cost === '' ? null : Number(cost),
         note,
       })
@@ -108,8 +118,17 @@ export function LogDoneDialog({
     <FormDialog title="Ghi đã làm" description={job.name} open={open} onOpenChange={onOpenChange} size="sm">
       <div className="space-y-4">
         <DateField id="log-date" label="Ngày làm" value={date} onValueChange={setDate} />
+        {job.jobRooms.length > 0 && (
+          <RoomChecklist
+            label="Phòng đã làm xong"
+            hint={doneBefore.length ? `Đã làm trước đó: ${doneBefore.map((r) => r.code).join(', ')}` : undefined}
+            rooms={remaining}
+            value={roomIds}
+            onChange={setRoomIds}
+          />
+        )}
         <div className="space-y-1.5">
-          <span className="text-[13px] font-medium">Người làm</span>
+          <span className="block text-[13px] font-medium">Người làm</span>
           <Segmented ariaLabel="Người làm" value={who} onChange={setWho} options={whoOptions} />
           {who === 'staff' && (
             <OptionSelect
@@ -135,7 +154,7 @@ export function LogDoneDialog({
           <MoneyInput id="log-cost" value={cost} onValueChange={setCost} placeholder="0" />
         </div>
         <div className="space-y-1.5">
-          <span className="text-[13px] font-medium">Ảnh xác minh</span>
+          <span className="block text-[13px] font-medium">Ảnh xác minh</span>
           <div className="flex flex-wrap gap-2">
             {previews.map((src, i) => (
               <div key={src} className="relative">
@@ -173,11 +192,12 @@ export function LogDoneDialog({
           <Input id="log-note" value={note} onChange={(e) => setNote(e.target.value)} />
         </div>
         <p className="rounded-lg bg-muted/50 px-3 py-2 text-sm">
-          Hạn kế tiếp: <span className="font-medium tabular-nums">{formatDateVN(preview)}</span>
+          {left > 0 ? `Còn ${left} phòng chưa làm, hạn vẫn là ` : 'Hạn kế tiếp: '}
+          <span className="font-medium tabular-nums">{formatDateVN(left > 0 ? job.nextDueOn : preview)}</span>
         </p>
         {error && <p className="text-sm text-destructive">{error}</p>}
         <div className="flex justify-end">
-          <Button onClick={submit} disabled={pending || !ready}>
+          <Button onClick={submit} disabled={pending || !ready || !roomsOk}>
             Ghi đã làm
           </Button>
         </div>

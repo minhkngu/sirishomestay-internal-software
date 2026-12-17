@@ -1,8 +1,10 @@
 'use client'
 
+import { CardLabels } from '@/components/table-cards'
+import { toolbarSelect } from '@/components/list/toolbar-style'
 import { useMemo, useState, useTransition } from 'react'
 import { toast } from 'sonner'
-import { FileImage } from 'lucide-react'
+import { FileImageIcon as FileImage } from '@phosphor-icons/react/ssr'
 import { useRouter } from 'next/navigation'
 import { Checkbox } from '@/components/ui/checkbox'
 import { ConfirmDialog } from '@/components/confirm-dialog'
@@ -15,6 +17,7 @@ import { InvoiceRowActions } from './invoice-row-actions'
 import { MonthField } from '@/components/month-field'
 import { FacilityFilter } from '@/components/list/facility-filter'
 import { RoomFilter, roomIdLookup, type RoomFilterRoom } from '@/components/list/room-filter'
+import { useTableFilter } from '@/components/list/table-filter'
 import { Pager } from '@/components/list/pager'
 import { ParamChips } from '@/components/list/param-chips'
 import {
@@ -28,6 +31,7 @@ import {
 import { formatDateVN } from '@/domain/dates'
 import { matchesInvoiceView, matchesPeriod, type InvoiceView } from '@/domain/list-filters'
 import { formatVND } from '@/domain/money'
+import { openAppFile } from '@/lib/open-file'
 import { INVOICE_KIND_LABELS, INVOICE_STATUS_LABELS } from '../../domain/labels'
 import type { listInvoices } from '../../server/invoices/queries'
 
@@ -83,7 +87,7 @@ export function InvoiceList({
         format: 'png',
       })
       if (!r.ok) toast.error(r.error)
-      else window.location.assign(new URL(`/api/files/${r.data.fileId}`, window.location.origin))
+      else await openAppFile(r.data.fileId)
     })
   // Tổng dư nợ theo hợp đồng: các hoá đơn đã duyệt còn thiếu tiền (hoá đơn hoàn khách không tính)
   const debtByLease = useMemo(() => {
@@ -121,11 +125,28 @@ export function InvoiceList({
       ),
     [inScope, selectedRooms, roomOf, kind],
   )
-  const rows = useMemo(() => scoped.filter((i) => matchesInvoiceView(i.state, view)), [scoped, view])
+  const {
+    filtered: conditionRows,
+    controls,
+    filterKey,
+  } = useTableFilter(scoped, [
+    { id: 'code', label: 'Mã hóa đơn', value: (i) => i.code },
+    { id: 'room', label: 'Phòng', value: (i) => i.roomCode },
+    { id: 'facility', label: 'Tòa', value: (i) => names[i.facilityId] },
+    {
+      id: 'kind',
+      label: 'Loại hóa đơn',
+      value: (i) => INVOICE_KIND_LABELS[i.kind as keyof typeof INVOICE_KIND_LABELS],
+    },
+    { id: 'total', label: 'Tổng tiền', type: 'number', value: (i) => i.total },
+    { id: 'paid', label: 'Đã thu', type: 'number', value: (i) => i.paid },
+    { id: 'period', label: 'Kỳ', type: 'date', value: (i) => i.periodStart },
+  ])
+  const rows = conditionRows.filter((i) => matchesInvoiceView(i.state, view))
   const { pageRows, pager } = usePager(
     rows,
     'invoices',
-    `${view}|${period}|${selected.join(',')}|${selectedRooms.join(',')}|${kind}`,
+    `${view}|${period}|${selected.join(',')}|${selectedRooms.join(',')}|${kind}|${filterKey}`,
   )
 
   // Chọn nhiều: thao tác nhanh áp cho các hoá đơn nháp trong phần đã chọn
@@ -162,8 +183,76 @@ export function InvoiceList({
       router.refresh()
     })
 
+  const totalStats = useMemo(() => {
+    const positive = conditionRows.filter((i) => i.total > 0)
+    const totalBilled = positive.reduce((s, i) => s + i.total, 0)
+    const totalPaid = positive.reduce((s, i) => s + Math.max(0, Math.min(i.paid, i.total)), 0)
+    const totalReceivable = positive.reduce((s, i) => s + Math.max(0, i.total - i.paid), 0)
+    const unpaidCount = positive.filter((i) => i.total > i.paid).length
+    const overdueRows = conditionRows.filter((i) => i.state === 'overdue')
+    const overdueTotal = overdueRows.reduce((s, i) => s + Math.max(0, i.total - i.paid), 0)
+    const draftCount = conditionRows.filter((i) => i.state === 'draft').length
+    const refundTotal = conditionRows.filter((i) => i.total < 0).reduce((s, i) => s + Math.abs(i.total), 0)
+    const pct = totalBilled > 0 ? Math.round((totalPaid / totalBilled) * 100) : 0
+    return {
+      count: positive.length,
+      totalBilled,
+      totalPaid,
+      totalReceivable,
+      unpaidCount,
+      overdueCount: overdueRows.length,
+      overdueTotal,
+      draftCount,
+      refundTotal,
+      pct,
+    }
+  }, [conditionRows])
+
   return (
     <>
+      <div
+        data-stats
+        className="grid grid-cols-2 divide-y divide-border/70 rounded-2xl border border-border/80 bg-card lg:grid-cols-4 lg:divide-x lg:divide-y-0"
+      >
+        <div className="p-4">
+          <div className="text-[13px] text-muted-foreground">Tổng phát sinh</div>
+          <div className="mt-1 text-2xl font-semibold tracking-tight tabular-nums text-foreground">
+            {formatVND(totalStats.totalBilled)}
+            <span className="ml-1 text-sm font-normal text-muted-foreground">đ</span>
+          </div>
+          <div className="mt-0.5 text-xs text-muted-foreground">
+            {totalStats.count} hoá đơn
+            {totalStats.refundTotal > 0 ? ` · Hoàn ${formatVND(totalStats.refundTotal)} đ` : ''}
+          </div>
+        </div>
+        <div className="p-4">
+          <div className="text-[13px] text-muted-foreground">Đã thu</div>
+          <div className="mt-1 text-2xl font-semibold tracking-tight tabular-nums text-foreground">
+            {formatVND(totalStats.totalPaid)}
+            <span className="ml-1 text-sm font-normal text-muted-foreground">đ</span>
+          </div>
+          <div className="mt-0.5 text-xs text-muted-foreground">Tỷ lệ thu {totalStats.pct}%</div>
+        </div>
+        <div className="p-4">
+          <div className="text-[13px] text-muted-foreground">Còn phải thu</div>
+          <div className="mt-1 text-2xl font-semibold tracking-tight tabular-nums text-foreground">
+            {formatVND(totalStats.totalReceivable)}
+            <span className="ml-1 text-sm font-normal text-muted-foreground">đ</span>
+          </div>
+          <div className="mt-0.5 text-xs text-muted-foreground">{totalStats.unpaidCount} hoá đơn chưa thu đủ</div>
+        </div>
+        <div className="p-4">
+          <div className="text-[13px] text-muted-foreground">Quá hạn</div>
+          <div className="mt-1 text-2xl font-semibold tracking-tight tabular-nums text-destructive">
+            {formatVND(totalStats.overdueTotal)}
+            <span className="ml-1 text-sm font-normal text-muted-foreground">đ</span>
+          </div>
+          <div className="mt-0.5 text-xs text-muted-foreground">
+            {totalStats.overdueCount} quá hạn · {totalStats.draftCount} nháp
+          </div>
+        </div>
+      </div>
+
       <div className="flex flex-col gap-3 xl:flex-row xl:items-start xl:justify-between">
         {/* Các chip trạng thái giữ một hàng; thiếu chỗ thì các menu lọc bên phải tự xuống dòng */}
         <div className="shrink-0">
@@ -173,11 +262,11 @@ export function InvoiceList({
             items={VIEWS.map(([value, label]) => ({
               value,
               label,
-              count: scoped.filter((i) => matchesInvoiceView(i.state, value)).length,
+              count: conditionRows.filter((i) => matchesInvoiceView(i.state, value)).length,
             }))}
           />
         </div>
-        <div className="flex min-w-0 flex-wrap items-center gap-2.5 xl:justify-end">
+        <div data-filters className="flex min-w-0 flex-wrap items-center gap-2.5 xl:justify-end">
           <FacilityFilter rooms={rooms} facilities={facilities} align="left" />
           <RoomFilter rooms={rooms} facilities={facilities} align="left" />
           <Select
@@ -185,7 +274,7 @@ export function InvoiceList({
             onValueChange={(v) => setListParams({ loai: v ? String(v) : null })}
             items={kindOptions}
           >
-            <SelectTrigger aria-label="Loại hoá đơn" className="h-9 w-32">
+            <SelectTrigger aria-label="Loại hoá đơn" className={toolbarSelect}>
               <SelectValue placeholder="Tất cả loại" />
             </SelectTrigger>
             <SelectContent>
@@ -204,11 +293,12 @@ export function InvoiceList({
             placeholder="Tất cả kỳ"
             className="w-36"
           />
+          {controls}
         </div>
       </div>
 
       {picked.size > 0 && (
-        <div className="fixed inset-x-4 bottom-4 z-40 mx-auto flex max-w-2xl flex-wrap items-center gap-2 rounded-xl border border-border/80 bg-card px-3 py-2 text-[13px] shadow-lg">
+        <div className="fixed inset-x-4 bottom-4 z-40 mx-auto flex max-w-2xl flex-wrap items-center gap-2 rounded-2xl border border-border/80 bg-card/95 px-4 py-2.5 text-[13px] shadow-md backdrop-blur-sm">
           <span className="font-medium">Đã chọn {picked.size} hoá đơn</span>
           <span className="text-muted-foreground">({pickedDrafts.length} hoá đơn nháp)</span>
           <div className="ml-auto flex gap-2">
@@ -247,7 +337,7 @@ export function InvoiceList({
 
       {/* Invoices Table */}
       <div className="relative overflow-x-auto rounded-2xl border border-border/80 bg-card">
-        <table className="w-full text-[13px]">
+        <table data-cards className="w-full text-[13px]">
           <thead className="border-b border-border/70 text-left">
             <tr>
               <th className="w-px px-1.5 py-2.5 text-[13px] font-medium text-muted-foreground whitespace-nowrap">
@@ -256,6 +346,9 @@ export function InvoiceList({
                   checked={allPageChecked}
                   onCheckedChange={(v) => toggle(pageIds, !!v)}
                 />
+              </th>
+              <th className="w-px px-1.5 py-2.5 text-[13px] font-medium text-muted-foreground whitespace-nowrap">
+                <span className="sr-only">Thao tác</span>
               </th>
               <th className="px-1.5 py-2.5 text-[13px] font-medium text-muted-foreground whitespace-nowrap">Mã</th>
               <th className="px-1.5 py-2.5 text-[13px] font-medium text-muted-foreground whitespace-nowrap">Phòng</th>
@@ -267,15 +360,21 @@ export function InvoiceList({
               </th>
               <th className="px-1.5 py-2.5 text-[13px] font-medium text-muted-foreground whitespace-nowrap">Kỳ</th>
               <th className="px-1.5 py-2.5 text-right text-[13px] font-medium text-muted-foreground whitespace-nowrap">
+                Tiền thuê
+              </th>
+              <th className="px-1.5 py-2.5 text-right text-[13px] font-medium text-muted-foreground whitespace-nowrap">
+                Dịch vụ
+              </th>
+              <th className="px-1.5 py-2.5 text-right text-[13px] font-medium text-muted-foreground whitespace-nowrap">
                 Tổng
               </th>
               <th className="px-1.5 py-2.5 text-right text-[13px] font-medium text-muted-foreground whitespace-nowrap">
                 Đã thu
               </th>
-              <th className="px-1.5 py-2.5 text-[13px] font-medium text-muted-foreground whitespace-nowrap">Hạn</th>
-              <th className="w-px px-1.5 py-2.5 text-[13px] font-medium text-muted-foreground whitespace-nowrap">
-                <span className="sr-only">Thao tác</span>
+              <th className="px-1.5 py-2.5 text-right text-[13px] font-medium text-muted-foreground whitespace-nowrap">
+                Còn nợ
               </th>
+              <th className="px-1.5 py-2.5 text-[13px] font-medium text-muted-foreground whitespace-nowrap">Hạn</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border/50">
@@ -287,40 +386,6 @@ export function InvoiceList({
                     checked={picked.has(i.id)}
                     onCheckedChange={(v) => toggle([i.id], !!v)}
                   />
-                </td>
-                <td className="px-1.5 py-2.5 whitespace-nowrap">
-                  <button
-                    type="button"
-                    disabled={opening}
-                    title="Xem bản PDF"
-                    className="font-semibold text-primary hover:underline underline-offset-2 disabled:opacity-60"
-                    onClick={() => openPdf(i)}
-                  >
-                    {i.code}
-                  </button>
-                </td>
-                <td className="px-1.5 py-2.5 font-medium text-foreground">
-                  <span className="block max-w-24 truncate">{i.roomCode}</span>
-                </td>
-                {facilities.length > 1 && (
-                  <td className="px-1.5 py-2.5 text-muted-foreground">
-                    <span className="block max-w-24 truncate">{names[i.facilityId]}</span>
-                  </td>
-                )}
-                <td className="px-1.5 py-2.5 font-medium text-foreground">
-                  <span className="block max-w-28 truncate">{i.tenantName}</span>
-                </td>
-                <td className="px-1.5 py-2.5 text-muted-foreground whitespace-nowrap">
-                  {formatDateVN(i.periodStart)} – {formatDateVN(i.periodEnd)}
-                </td>
-                <td className="px-1.5 py-2.5 text-right font-semibold text-foreground tabular-nums whitespace-nowrap">
-                  {formatVND(i.total)} đ
-                </td>
-                <td className="px-1.5 py-2.5 text-right text-muted-foreground tabular-nums whitespace-nowrap">
-                  {formatVND(i.paid)} đ
-                </td>
-                <td className="px-1.5 py-2.5 text-muted-foreground whitespace-nowrap">
-                  {i.dueDate ? formatDateVN(i.dueDate) : '—'}
                 </td>
                 <td className="px-1.5 py-2.5 whitespace-nowrap">
                   <InvoiceRowActions
@@ -352,17 +417,72 @@ export function InvoiceList({
                     }
                   />
                 </td>
+                <td className="px-1.5 py-2.5 whitespace-nowrap">
+                  <button
+                    type="button"
+                    disabled={opening}
+                    title="Xem bản PDF"
+                    className="font-semibold text-primary hover:underline underline-offset-2 disabled:opacity-60"
+                    onClick={() => openPdf(i)}
+                  >
+                    {i.code}
+                  </button>
+                </td>
+                <td className="px-1.5 py-2.5 font-medium text-foreground">
+                  <span className="block max-w-24 truncate">{i.roomCode}</span>
+                </td>
+                {facilities.length > 1 && (
+                  <td className="px-1.5 py-2.5 text-muted-foreground">
+                    <span className="block max-w-24 truncate">{names[i.facilityId]}</span>
+                  </td>
+                )}
+                <td className="px-1.5 py-2.5 font-medium text-foreground">
+                  <span className="block max-w-28 truncate">{i.tenantName}</span>
+                </td>
+                <td className="px-1.5 py-2.5 text-muted-foreground whitespace-nowrap">
+                  {formatDateVN(i.periodStart)} – {formatDateVN(i.periodEnd)}
+                </td>
+                <td className="px-1.5 py-2.5 text-right text-muted-foreground tabular-nums whitespace-nowrap">
+                  {formatVND(i.rentTotal)} đ
+                </td>
+                <td className="px-1.5 py-2.5 text-right text-muted-foreground tabular-nums whitespace-nowrap">
+                  {formatVND(i.serviceTotal)} đ
+                </td>
+                <td className="px-1.5 py-2.5 text-right font-semibold text-foreground tabular-nums whitespace-nowrap">
+                  {formatVND(i.total)} đ
+                </td>
+                <td className="px-1.5 py-2.5 text-right text-muted-foreground tabular-nums whitespace-nowrap">
+                  {formatVND(i.paid)} đ
+                </td>
+                <td className="px-1.5 py-2.5 text-right font-medium tabular-nums whitespace-nowrap">
+                  {i.total > 0 ? (
+                    <span className={i.total > i.paid ? 'text-destructive' : 'text-muted-foreground'}>
+                      {formatVND(Math.max(0, i.total - i.paid))} đ
+                    </span>
+                  ) : (
+                    <span className="text-muted-foreground">—</span>
+                  )}
+                </td>
+                <td className="px-1.5 py-2.5 text-muted-foreground whitespace-nowrap">
+                  <span>{i.dueDate ? formatDateVN(i.dueDate) : '—'}</span>
+                  {i.state === 'overdue' && (
+                    <span className="ml-1.5 rounded-full bg-destructive/10 px-1.5 py-0.5 text-[11px] font-medium text-destructive">
+                      Quá hạn
+                    </span>
+                  )}
+                </td>
               </tr>
             ))}
             {rows.length === 0 && (
               <tr>
-                <td colSpan={facilities.length > 1 ? 10 : 9} className="p-8 text-center text-xs text-muted-foreground">
+                <td colSpan={facilities.length > 1 ? 13 : 12} className="p-8 text-center text-xs text-muted-foreground">
                   Không có hoá đơn nào
                 </td>
               </tr>
             )}
           </tbody>
         </table>
+        <CardLabels />
       </div>
       <Pager {...pager} />
       <Dialog

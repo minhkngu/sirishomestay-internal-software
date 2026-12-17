@@ -53,6 +53,8 @@ describe('ngừng và xoá cơ sở, phòng', () => {
     })
   }
 
+  const endLeases = () => db.update(leases).set({ status: 'ended' })
+
   it('ngừng phòng không có hợp đồng, dùng lại được', async () => {
     const r = await createRoom(db, admin, { facilityId: fid, code: '101' })
     expect((await setRoomActive(db, admin, r.id, false)).isActive).toBe(false)
@@ -63,6 +65,12 @@ describe('ngừng và xoá cơ sở, phòng', () => {
     const r = await createRoom(db, admin, { facilityId: fid, code: '101' })
     await rentRoom(r.id)
     await expect(setRoomActive(db, admin, r.id, false)).rejects.toBeInstanceOf(ValidationError)
+  })
+
+  it('chỉ admin tạo hoặc xoá cơ sở', async () => {
+    const manager: AccessContext = { ...admin, isAdmin: false, facilityIds: new Set([fid]) }
+    await expect(createFacility(db, manager, { code: 'C', name: 'Toà C' })).rejects.toBeInstanceOf(ForbiddenError)
+    await expect(deleteFacility(db, manager, fid)).rejects.toBeInstanceOf(ForbiddenError)
   })
 
   it('xoá phòng chưa phát sinh dữ liệu', async () => {
@@ -79,6 +87,8 @@ describe('ngừng và xoá cơ sở, phòng', () => {
       { roomId: r.id, utility: 'electric', installedOn: '2026-01-01' },
       { roomId: other.id, utility: 'electric', installedOn: '2026-01-01' },
     ])
+    await expect(deleteRoom(db, admin, r.id)).rejects.toThrow('Thanh lý hợp đồng trước khi xoá phòng')
+    await endLeases()
     await deleteRoom(db, admin, r.id)
     await expect(getRoom(db, admin, r.id)).rejects.toBeInstanceOf(NotFoundError)
     expect(await db.select().from(leases)).toHaveLength(0)
@@ -129,6 +139,8 @@ describe('ngừng và xoá cơ sở, phòng', () => {
     await db.insert(meters).values({ roomId: r.id, utility: 'electric', installedOn: '2026-01-01' })
     const other = await createFacility(db, admin, { code: 'B', name: 'Toà B' })
     const keep = await createRoom(db, admin, { facilityId: other.id, code: '201' })
+    await expect(deleteFacility(db, admin, fid)).rejects.toThrow('Thanh lý hợp đồng trước khi xoá cơ sở')
+    await endLeases()
     await deleteFacility(db, admin, fid)
     await expect(getFacility(db, admin, fid)).rejects.toBeInstanceOf(NotFoundError)
     expect(await db.select().from(leases)).toHaveLength(0)

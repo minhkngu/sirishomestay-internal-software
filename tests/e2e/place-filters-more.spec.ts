@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { signIn } from './helpers'
 
 test.skip(!process.env.E2E_BASE_URL, 'Cần E2E_BASE_URL trỏ tới môi trường thử có dữ liệu mẫu')
 test.use({ actionTimeout: 20_000 })
@@ -7,12 +8,6 @@ expect.configure({ timeout: 15_000 })
 
 // Bổ sung cho place-filters.spec.ts: các trang dùng ô chọn toà, vị trí riêng, chọn nhiều phòng, và popup chọn sự cố.
 
-async function login(page: Page) {
-  await page.goto('/login')
-  await page.getByRole('button', { name: /^Admin/ }).click()
-  await expect(page.getByRole('heading', { name: 'Nhắc việc' })).toBeVisible()
-}
-
 async function rowTexts(page: Page, sel: string): Promise<string[]> {
   const texts = await page.locator(sel).allInnerTexts()
   return texts.filter((t) => t.trim() && !/Không có|Chưa có/.test(t))
@@ -20,7 +15,7 @@ async function rowTexts(page: Page, sel: string): Promise<string[]> {
 
 test('Tài sản: chọn toà rồi phòng thì chỉ còn tài sản của đúng phòng đó', async ({ page }) => {
   test.setTimeout(90_000)
-  await login(page)
+  await signIn(page)
   await page.goto('/assets')
   await page.waitForLoadState('networkidle')
   // Chưa chọn toà: menu vị trí không liệt kê phòng.
@@ -42,10 +37,11 @@ test('Tài sản: chọn toà rồi phòng thì chỉ còn tài sản của đú
 
 test('Vật tư: chọn toà rồi phòng thì chỉ còn vật tư của đúng phòng đó', async ({ page }) => {
   test.setTimeout(90_000)
-  await login(page)
+  await signIn(page)
   await page.goto('/assets')
   await page.waitForLoadState('networkidle')
-  await page.getByRole('tab', { name: 'Vật tư' }).click()
+  await page.getByRole('combobox', { name: 'Lọc kiểu quản lý' }).click()
+  await page.getByRole('option', { name: 'Vật tư' }).click()
   await page.getByRole('combobox', { name: 'Lọc toà' }).click()
   await page.getByRole('option', { name: 'Bình Thạnh' }).click()
   await page.getByRole('combobox', { name: 'Lọc vị trí' }).click()
@@ -58,7 +54,7 @@ test('Vật tư: chọn toà rồi phòng thì chỉ còn vật tư của đúng
 
 test('Phòng: chọn toà rồi phòng thì chỉ còn đúng các phòng đã chọn', async ({ page }) => {
   test.setTimeout(90_000)
-  await login(page)
+  await signIn(page)
   await page.goto('/rooms')
   await page.waitForLoadState('networkidle')
   const cards = page.locator('main a[href*="/rooms/"]')
@@ -87,9 +83,9 @@ test('Phòng: chọn toà rồi phòng thì chỉ còn đúng các phòng đã c
 
 test('Nhắc việc: chọn toà thì chỉ còn việc của toà đó, chọn thêm phòng thì thu hẹp tiếp', async ({ page }) => {
   test.setTimeout(90_000)
-  await login(page)
+  await signIn(page)
   await page.waitForLoadState('networkidle')
-  const rows = () => rowTexts(page, 'main table tbody tr')
+  const rows = () => rowTexts(page, 'main ul.divide-y > li')
   const before = (await rows()).length
   await page
     .locator('summary', { hasText: /Tất cả toà|Toà \(\d+\)/ })
@@ -123,7 +119,7 @@ test('Nhắc việc: chọn toà thì chỉ còn việc của toà đó, chọn 
 
 test('Chỉ số: chọn toà rồi phòng thì mọi lần chốt đều của phòng đó', async ({ page }) => {
   test.setTimeout(90_000)
-  await login(page)
+  await signIn(page)
   await page.goto('/meters')
   await page.waitForLoadState('networkidle')
   await page.getByRole('combobox', { name: 'Toà' }).click()
@@ -144,7 +140,7 @@ test('Chỉ số: chọn toà rồi phòng thì mọi lần chốt đều của 
 
 test('Bảo trì định kỳ: ô vị trí khoá đến khi chọn toà, rồi lọc đúng việc của phòng', async ({ page }) => {
   test.setTimeout(150_000)
-  await login(page)
+  await signIn(page)
   await page.goto('/maintenance')
   await page.waitForLoadState('networkidle')
   const room = page.getByRole('combobox', { name: 'Vị trí' })
@@ -158,8 +154,10 @@ test('Bảo trì định kỳ: ô vị trí khoá đến khi chọn toà, rồi 
       await page.getByLabel('Tên việc').fill(name)
       await page.locator('#job-facility').click()
       await page.getByRole('option', { name: 'Bình Thạnh' }).click()
-      await page.locator('#job-room').click()
-      await page.getByRole('option', { name: `Phòng 10${i + 1}`, exact: true }).click()
+      await page
+        .getByRole('dialog')
+        .getByRole('checkbox', { name: `Phòng 10${i + 1}`, exact: true })
+        .click()
       await page.getByRole('button', { name: 'Thêm việc', exact: true }).click()
       await expect(page.getByText(name)).toBeVisible()
     }
@@ -217,7 +215,7 @@ test('Bảo trì định kỳ: ô vị trí khoá đến khi chọn toà, rồi 
 
 test('chọn nhiều phòng thì chỉ còn các phòng đã chọn (Khách thuê)', async ({ page }) => {
   test.setTimeout(90_000)
-  await login(page)
+  await signIn(page)
   await page.goto('/tenants')
   await page.waitForLoadState('networkidle')
   const toa = page.locator('summary', { hasText: /Tất cả toà|Toà \(\d+\)/ }).first()
@@ -242,7 +240,7 @@ test('chọn nhiều phòng thì chỉ còn các phòng đã chọn (Khách thu�
 
 test('bỏ chọn toà thì phòng đã chọn cũng bỏ theo', async ({ page }) => {
   test.setTimeout(90_000)
-  await login(page)
+  await signIn(page)
   await page.goto('/tenants')
   await page.waitForLoadState('networkidle')
   await page
@@ -261,13 +259,13 @@ test('bỏ chọn toà thì phòng đã chọn cũng bỏ theo', async ({ page }
   await page.locator('summary', { hasText: 'Toà (1)' }).first().click()
   await page.getByRole('checkbox', { name: 'Bình Thạnh', exact: true }).first().click()
   await page.keyboard.press('Escape')
-  await expect(page.locator('summary', { hasText: 'Chọn toà trước' }).first()).toBeVisible()
+  await expect(page.locator('summary', { hasText: /Tất cả phòng|Phòng \(\d+\)|Chọn toà trước/ })).toHaveCount(0)
   expect(page.url()).not.toContain('phong=')
 })
 
 test('popup chọn sự cố ở khoản chi: ô phòng khoá đến khi chọn toà', async ({ page }) => {
   test.setTimeout(90_000)
-  await login(page)
+  await signIn(page)
   await page.goto('/short-term-cash')
   await page.waitForLoadState('networkidle')
   await page.getByRole('button', { name: 'Chi tiền mặt' }).click()
@@ -292,7 +290,7 @@ test('popup chọn sự cố ở khoản chi: ô phòng khoá đến khi chọn 
 })
 
 test('đổi toà và bỏ phòng không thuộc toà trong cùng một lần cập nhật URL', async ({ page }) => {
-  await login(page)
+  await signIn(page)
   await page.goto('/tenants?kiemtra=giu')
   await page.waitForLoadState('networkidle')
   await page.locator('summary', { hasText: 'Tất cả toà' }).click()
@@ -329,7 +327,7 @@ test('đổi toà và bỏ phòng không thuộc toà trong cùng một lần c�
 })
 
 test('link có phòng ngoài toà loại phòng và giữ các tham số khác', async ({ page }) => {
-  await login(page)
+  await signIn(page)
   await page.goto('/tenants')
   await page.waitForLoadState('networkidle')
   await page.locator('summary', { hasText: 'Tất cả toà' }).click()
@@ -369,7 +367,7 @@ const SWEEP = [
 
 test('mọi tab của các trang có phòng, toà đều có đủ bộ lọc toà và phòng', async ({ page }) => {
   test.setTimeout(240_000)
-  await login(page)
+  await signIn(page)
   const missing: string[] = []
   for (const url of SWEEP) {
     await page.goto(url)
@@ -378,9 +376,19 @@ test('mọi tab của các trang có phòng, toà đều có đủ bộ lọc to
     for (const tab of tabs.length ? tabs : ['']) {
       if (tab) await page.getByRole('tab', { name: tab }).first().click()
       await page.waitForTimeout(400)
-      const text = await page.locator('main, body').first().innerText()
+      let text = await page.locator('main, body').first().innerText()
       const label = `${url}${tab ? ` [${tab}]` : ''}`
       if (!TOA.test(text)) missing.push(`${label}: thiếu toà`)
+      if (!PHONG.test(text) && (await page.locator('summary', { hasText: /Tất cả toà/ }).count()) > 0) {
+        await page
+          .locator('summary', { hasText: /Tất cả toà/ })
+          .first()
+          .click()
+        await page.getByRole('checkbox', { name: 'Bình Thạnh', exact: true }).first().click()
+        await page.keyboard.press('Escape')
+        await page.waitForTimeout(300)
+        text = await page.locator('main, body').first().innerText()
+      }
       if (!PHONG.test(text)) missing.push(`${label}: thiếu phòng`)
     }
   }
@@ -391,7 +399,7 @@ test('mọi tab của các trang có phòng, toà đều có đủ bộ lọc to
 // (ví dụ "Phòng 101") thì phải có đủ lọc toà và phòng.
 test('quét thanh bên: trang nào hiện dữ liệu phòng đều có đủ bộ lọc toà và phòng', async ({ page }) => {
   test.setTimeout(400_000)
-  await login(page)
+  await signIn(page)
   const hrefs = await page
     .locator('nav a[href^="/"]')
     .evaluateAll((els) => [...new Set(els.map((e) => (e as HTMLAnchorElement).getAttribute('href') ?? ''))])
@@ -410,7 +418,19 @@ test('quét thanh bên: trang nào hiện dữ liệu phòng đều có đủ b�
       visited.push(label)
       if (!/Phòng \d+|Phòng [A-Z]\d*|\d{3,4} · /.test(text)) continue
       if (!TOA.test(text)) missing.push(`${label}: thiếu toà`)
-      if (!PHONG.test(text)) missing.push(`${label}: thiếu phòng`)
+      if (!PHONG.test(text) && (await page.locator('summary', { hasText: /Tất cả toà/ }).count()) > 0) {
+        await page
+          .locator('summary', { hasText: /Tất cả toà/ })
+          .first()
+          .click()
+        await page.getByRole('checkbox', { name: 'Bình Thạnh', exact: true }).first().click()
+        await page.keyboard.press('Escape')
+        await page.waitForTimeout(300)
+        const afterText = await page.locator('main, body').first().innerText()
+        if (!PHONG.test(afterText)) missing.push(`${label}: thiếu phòng`)
+      } else if (!PHONG.test(text)) {
+        missing.push(`${label}: thiếu phòng`)
+      }
     }
   }
   console.log(`Đã quét ${visited.length} trang, tab: ${visited.join(', ')}`)

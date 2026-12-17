@@ -1,27 +1,19 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect } from '@playwright/test'
 import postgres from 'postgres'
-import { chooseSelectOption, fillMeterReadings, meterValue, pickDate, pickTerm } from './helpers'
+import {
+  selectMonth,
+  createTempRoom,
+  chooseSelectOption,
+  fillMeterReadings,
+  meterValue,
+  pickDate,
+  pickTerm,
+  signIn,
+} from './helpers'
 
 test.skip(!process.env.E2E_BASE_URL, 'Cần E2E_BASE_URL trỏ tới môi trường thử có dữ liệu mẫu')
-async function login(page: Page, name: RegExp) {
-  await page.goto('/login')
-  await page.getByRole('button', { name }).click()
-  await expect(page.getByRole('heading', { name: 'Nhắc việc' })).toBeVisible()
-}
-
-async function selectMonth(page: Page, year: number, month: number) {
-  await page.getByLabel('Tháng', { exact: true }).click()
-  const yearLabel = page.getByLabel('Năm trước').locator('..').locator('span')
-  let shownYear = Number(await yearLabel.innerText())
-  while (shownYear !== year) {
-    await page.getByLabel(shownYear < year ? 'Năm sau' : 'Năm trước').click()
-    shownYear += shownYear < year ? 1 : -1
-  }
-  await page.getByRole('button', { name: `Thg ${month}`, exact: true }).click()
-}
-
 test('tạo hoá đơn hàng loạt → sửa kỳ → duyệt → thu một phần', async ({ page }) => {
-  await login(page, /^Admin/)
+  await signIn(page)
   await page.goto('/invoices?view=draft')
   await page.waitForLoadState('networkidle')
   if (await page.getByText('Không có hoá đơn nào').isVisible()) {
@@ -53,7 +45,8 @@ test('tạo hoá đơn hàng loạt → sửa kỳ → duyệt → thu một ph�
 
 test('luồng xuyên suốt: tạo khách → cọc → hợp đồng thuê → check-in → hoá đơn đầu tiên nháp', async ({ page }) => {
   test.setTimeout(300_000) // luồng dài nhiều trang, môi trường thử chậm
-  await login(page, /^Admin/)
+  // Tạo phòng tạm (kèm đăng nhập Admin): ô phòng của hợp đồng cọc không ghi trạng thái trống
+  const roomCode = await createTempRoom(page)
   const name = `Khách luồng ${Date.now()}`
   await page.goto('/tenants/new')
   await page.waitForLoadState('networkidle')
@@ -68,14 +61,12 @@ test('luồng xuyên suốt: tạo khách → cọc → hợp đồng thuê → 
   await page.waitForLoadState('networkidle')
   await page.getByLabel('Toà', { exact: true }).click()
   await page
-    .getByRole('option', { name: /Bình Thạnh/ })
+    .getByRole('option', { name: /Thảo Điền/ })
     .first()
     .click()
   await page.getByLabel('Phòng', { exact: true }).click()
-  const roomOption = page.getByRole('option').filter({ hasText: 'Trống' }).first()
-  await expect(roomOption).toBeVisible()
-  const facilityName = 'Bình Thạnh'
-  await roomOption.click()
+  const facilityName = 'Thảo Điền'
+  await page.getByRole('option').filter({ hasText: roomCode }).click()
   await page.getByLabel('Bên thuê', { exact: true }).click()
   await page.getByPlaceholder('Tìm theo tên hoặc số điện thoại…').fill(name)
   await page.getByRole('option').filter({ hasText: name }).first().click()
@@ -139,8 +130,7 @@ test('luồng xuyên suốt: tạo khách → cọc → hợp đồng thuê → 
 })
 
 test('bấm mã hoá đơn xem PDF, tải ảnh ngay trong popup; trang chi tiết không còn khối xuất', async ({ page }) => {
-  await page.goto('/login')
-  await page.getByRole('button', { name: /^Admin/ }).click()
+  await signIn(page)
   await expect(page).toHaveURL(/\/$/)
   await page.goto('/invoices')
   const code = page.locator('main button[title="Xem bản PDF"]').first()
@@ -187,7 +177,7 @@ test('tạo hoá đơn lẻ từ popup: toà → phòng → tháng → xem trư�
     const [lease] =
       await sql`insert into leases (code,room_id,tenant_id,start_date,end_date,monthly_rent,deposit_amount,is_demo) values (${'E2E-' + suffix},${roomId},${tenantId},'2026-01-01','2027-12-31',1000000,0,true) returning id`
     leaseId = lease.id
-    await login(page, /^Admin/)
+    await signIn(page)
     await page.goto('/invoices')
     await page.waitForLoadState('networkidle')
     await page.getByRole('link', { name: 'Tạo hoá đơn lẻ' }).click()
@@ -215,7 +205,7 @@ test('tạo hoá đơn lẻ từ popup: toà → phòng → tháng → xem trư�
 })
 
 test('thêm phí ngoài vào hoá đơn nháp bằng hộp thoại chọn phí giống màn hợp đồng', async ({ page }) => {
-  await login(page, /^Admin/)
+  await signIn(page)
   await page.goto('/invoices?view=draft')
   await page.waitForLoadState('networkidle')
   await page.locator('a[href^="/invoices/"]').filter({ hasNotText: 'Tạo' }).first().click()
@@ -232,7 +222,7 @@ test('thêm phí ngoài vào hoá đơn nháp bằng hộp thoại chọn phí g
 })
 
 test('tạo hoá đơn hàng loạt mở popup từ danh sách, Esc về lại danh sách', async ({ page }) => {
-  await login(page, /^Admin/)
+  await signIn(page)
   await page.goto('/invoices')
   await page.getByRole('link', { name: 'Tạo hoá đơn hàng loạt' }).click()
   const dialog = page.getByRole('dialog', { name: 'Tạo hoá đơn hàng loạt' })

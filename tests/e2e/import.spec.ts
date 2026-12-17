@@ -1,17 +1,12 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect } from '@playwright/test'
 import { buildXlsx, TENANT_HEADERS } from '../fixtures/build'
+import { signIn } from './helpers'
 
 test.skip(!process.env.E2E_BASE_URL, 'Cần E2E_BASE_URL trỏ tới môi trường thử có dữ liệu mẫu')
-async function login(page: Page, name: RegExp) {
-  await page.goto('/login')
-  await page.getByRole('button', { name }).click()
-  await expect(page.getByRole('heading', { name: 'Nhắc việc' })).toBeVisible()
-}
-
 test('nhập Excel khách mẫu: xem trước có dòng lỗi, nhập các dòng hợp lệ, nhập lại không tạo trùng', async ({
   page,
 }) => {
-  await login(page, /^Admin/)
+  await signIn(page)
   const n = Date.now()
   const buffer = Buffer.from(
     await buildXlsx({

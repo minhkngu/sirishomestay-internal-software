@@ -1,4 +1,7 @@
+'use client'
+
 import Link from 'next/link'
+import { useTableFilter } from '@/components/list/table-filter'
 import { formatDateVN } from '@/domain/dates'
 import { formatVND } from '@/domain/money'
 import { cn } from '@/lib/utils'
@@ -7,6 +10,13 @@ import type { WalletEntryView } from '../../domain/wallet'
 
 /** Khối "Ví khách": số dư và lịch sử biến động. Ví chỉ đổi qua thu tiền, gỡ phiếu, thanh lý, chuyển phòng nên không có nút nạp, rút. */
 export function WalletPanel({ balance, entries }: { balance: number; entries: WalletEntryView[] }) {
+  const { filtered, controls, active } = useTableFilter(entries, [
+    { id: 'date', label: 'Ngày', type: 'date', value: (row) => row.date },
+    { id: 'kind', label: 'Loại', value: (row) => WALLET_ENTRY_LABELS[row.kind] },
+    { id: 'amount', label: 'Số tiền', type: 'number', value: (row) => row.amount },
+    { id: 'facility', label: 'Cơ sở', value: (row) => row.facilityCode },
+    { id: 'note', label: 'Ghi chú', value: (row) => row.note },
+  ])
   return (
     <section className="space-y-3 rounded-2xl border border-border/80 bg-card p-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -17,13 +27,15 @@ export function WalletPanel({ balance, entries }: { balance: number; entries: Wa
           </p>
         </div>
         <p className="text-right">
-          <span className="block text-[11px] font-medium text-muted-foreground">Số dư</span>
+          <span className="block text-xs font-medium text-muted-foreground">Số dư</span>
           <span className="text-lg font-bold tabular-nums text-foreground">{formatVND(balance)} đ</span>
         </p>
       </div>
-      {entries.length === 0 ? (
+      {controls}
+      {active && <p className="text-xs text-muted-foreground">Số dư ví được tính từ toàn bộ lịch sử.</p>}
+      {filtered.length === 0 ? (
         <p className="rounded-xl border border-dashed border-border/80 p-4 text-center text-sm text-muted-foreground">
-          Chưa có biến động ví nào
+          Không có biến động ví phù hợp
         </p>
       ) : (
         <div className="overflow-x-auto rounded-xl border border-border/70">
@@ -39,7 +51,7 @@ export function WalletPanel({ balance, entries }: { balance: number; entries: Wa
               </tr>
             </thead>
             <tbody className="divide-y divide-border/60">
-              {entries.map((e) => (
+              {filtered.map((e) => (
                 <tr key={e.id}>
                   <td className="p-2.5 tabular-nums">{formatDateVN(e.date)}</td>
                   <td className="p-2.5">{WALLET_ENTRY_LABELS[e.kind]}</td>

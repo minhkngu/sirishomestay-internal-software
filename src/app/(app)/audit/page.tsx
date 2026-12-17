@@ -4,6 +4,7 @@ import { assertCan } from '@/domain/access'
 import { VN_TIME_ZONE } from '@/domain/dates'
 import { listFacilities } from '@/modules/facilities'
 import { getAccessContext, listAuditLogs, listAuditUsers } from '@/modules/platform'
+import { AuditTable } from '@/modules/platform/ui'
 import { OptionSelect } from '@/components/option-select'
 
 export default async function AuditPage({
@@ -23,6 +24,7 @@ export default async function AuditPage({
       userId: sp.user || undefined,
       entity: sp.entity || undefined,
       facilityId: sp.facility || undefined,
+      all: true,
     }),
     listAuditUsers(db, ctx),
     listFacilities(db, ctx),
@@ -64,45 +66,21 @@ export default async function AuditPage({
           Lọc
         </button>
       </form>
-      <div className="overflow-x-auto rounded-2xl border border-border/80 bg-card">
-        <table className="w-full text-[13px]">
-          <thead className="border-b border-border/70 text-left">
-            <tr>
-              <th className="px-3.5 py-2.5 text-[13px] font-medium whitespace-nowrap text-muted-foreground">
-                Thời gian
-              </th>
-              <th className="px-3.5 py-2.5 text-[13px] font-medium whitespace-nowrap text-muted-foreground">
-                Người thực hiện
-              </th>
-              <th className="px-3.5 py-2.5 text-[13px] font-medium whitespace-nowrap text-muted-foreground">
-                Thao tác
-              </th>
-              <th className="px-3.5 py-2.5 text-[13px] font-medium whitespace-nowrap text-muted-foreground">
-                Đối tượng
-              </th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border/50">
-            {logs.map((l) => (
-              <tr key={l.id} className="transition-colors hover:bg-muted/30">
-                <td className="px-3.5 py-2.5 whitespace-nowrap tabular-nums">
-                  {l.createdAt.toLocaleString('vi-VN', { timeZone: VN_TIME_ZONE })}
-                </td>
-                <td className="px-3.5 py-2.5">{l.userId ? (name.get(l.userId) ?? l.userId.slice(0, 8)) : '—'}</td>
-                <td className="px-3.5 py-2.5">{l.summary || l.action}</td>
-                <td className="px-3.5 py-2.5 text-muted-foreground">{l.entity}</td>
-              </tr>
-            ))}
-            {logs.length === 0 && (
-              <tr>
-                <td colSpan={4} className="p-4 text-center text-muted-foreground">
-                  Chưa có thao tác nào
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+      <AuditTable
+        rows={logs.map((l) => ({
+          id: l.id,
+          time: l.createdAt.toLocaleString('vi-VN', { timeZone: VN_TIME_ZONE }),
+          day: new Intl.DateTimeFormat('en-CA', {
+            timeZone: VN_TIME_ZONE,
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+          }).format(l.createdAt),
+          actor: l.userId ? (name.get(l.userId) ?? l.userId.slice(0, 8)) : '',
+          action: l.summary || l.action,
+          entity: l.entity,
+        }))}
+      />
     </div>
   )
 }

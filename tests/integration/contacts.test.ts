@@ -68,6 +68,15 @@ describe('liên hệ', () => {
     await expect(createContact(db, context([]), input)).rejects.toThrow(ForbiddenError)
   })
 
+  it('listContactLinks trả kèm tài khoản nhận tiền cho popup', async () => {
+    const ctx = context(['contacts'])
+    const bank = { bankName: 'ACB', bankAccount: '000111', bankAccountName: 'NGUYEN VAN TU' }
+    const c = await createContact(db, ctx, { ...input, ...bank })
+    const incidentId = crypto.randomUUID()
+    await setContactLinks(db, ctx, { entityType: 'incident', entityId: incidentId, contactIds: [c.id] })
+    expect((await listContactLinks(db, 'incident', [incidentId])).get(incidentId)?.[0]).toMatchObject(bank)
+  })
+
   it('setContactLinks thay toàn bộ danh sách', async () => {
     const ctx = context(['contacts'])
     const a = await createContact(db, ctx, input)

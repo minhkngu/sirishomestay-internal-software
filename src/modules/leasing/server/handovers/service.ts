@@ -14,7 +14,7 @@ import {
   tenants,
 } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, assertCanDelete, type AccessContext } from '@/domain/access'
+import { assertCan, assertCanDelete, assertCanView, type AccessContext } from '@/domain/access'
 import { NotFoundError, ValidationError } from '@/domain/errors'
 import { todayVN } from '@/domain/dates'
 import {
@@ -31,25 +31,27 @@ export type Handover = typeof handovers.$inferSelect
 import type { HandoverKind } from '@/domain/statuses'
 export type { HandoverKind } from '@/domain/statuses'
 
-async function leaseRoom(db: Pick<DB, 'select'>, ctx: AccessContext, leaseId: string) {
+async function leaseRoom(db: Pick<DB, 'select'>, ctx: AccessContext, leaseId: string, view = false) {
   const [row] = await db
     .select({ l: leases, roomCode: rooms.code, facilityId: rooms.facilityId })
     .from(leases)
     .innerJoin(rooms, eq(rooms.id, leases.roomId))
     .where(eq(leases.id, leaseId))
   if (!row) throw new NotFoundError()
-  assertCan(ctx, 'contracts', row.facilityId)
+  if (view) assertCanView(ctx, 'contracts', row.facilityId)
+  else assertCan(ctx, 'contracts', row.facilityId)
   return row
 }
 
-async function loadHandover(db: Pick<DB, 'select'>, ctx: AccessContext, id: string) {
+async function loadHandover(db: Pick<DB, 'select'>, ctx: AccessContext, id: string, view = false) {
   const [row] = await db
     .select({ h: handovers, facilityId: rooms.facilityId, roomCode: rooms.code })
     .from(handovers)
     .innerJoin(rooms, eq(rooms.id, handovers.roomId))
     .where(eq(handovers.id, id))
   if (!row) throw new NotFoundError()
-  assertCan(ctx, 'contracts', row.facilityId)
+  if (view) assertCanView(ctx, 'contracts', row.facilityId)
+  else assertCan(ctx, 'contracts', row.facilityId)
   return row
 }
 
@@ -123,7 +125,7 @@ export async function startHandoverInTransaction(
 }
 
 export async function getHandover(db: DB, ctx: AccessContext, id: string) {
-  const { h, facilityId, roomCode } = await loadHandover(db, ctx, id)
+  const { h, facilityId, roomCode } = await loadHandover(db, ctx, id, true)
   const items = await db
     .select({ i: handoverItems, assetCode: assets.code, assetName: assets.name, assetValue: assets.value })
     .from(handoverItems)
@@ -239,7 +241,7 @@ export async function deleteHandover(db: DB, ctx: AccessContext, storage: Storag
 }
 
 export async function listHandovers(db: DB, ctx: AccessContext, leaseId: string): Promise<Handover[]> {
-  await leaseRoom(db, ctx, leaseId)
+  await leaseRoom(db, ctx, leaseId, true)
   return db.select().from(handovers).where(eq(handovers.leaseId, leaseId)).orderBy(asc(handovers.createdAt))
 }
 

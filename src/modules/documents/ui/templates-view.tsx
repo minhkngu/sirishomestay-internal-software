@@ -45,7 +45,7 @@ export function TemplatesView({
     <div className="space-y-4">
       <div>
         <h1 className="text-xl font-semibold tracking-tight text-foreground">Mẫu giấy tờ</h1>
-        <p className="mt-1 text-[13px] text-muted-foreground">
+        <p className="mt-1 text-[13px] text-muted-foreground max-md:hidden">
           Quản lý mẫu hóa đơn PDF và mẫu hợp đồng, phụ lục, biên bản soạn trong app.
         </p>
       </div>
@@ -69,7 +69,7 @@ export function TemplatesView({
               )}
             >
               {t.label}
-              <span className="text-[11px] tabular-nums text-muted-foreground">{count}</span>
+              <span className="text-xs tabular-nums text-muted-foreground">{count}</span>
             </button>
           )
         })}

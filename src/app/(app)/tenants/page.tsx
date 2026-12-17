@@ -39,7 +39,7 @@ export default async function TenantsPage() {
         title="Khách thuê"
         action={
           <>
-            <Link href="/tenants/new" className={buttonVariants()}>
+            <Link data-add href="/tenants/new" className={buttonVariants()}>
               Thêm khách
             </Link>
           </>

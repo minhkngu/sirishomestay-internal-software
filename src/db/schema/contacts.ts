@@ -12,6 +12,10 @@ export const contacts = pgTable(
     phone2: text('phone2').notNull().default(''),
     group: text('group').notNull().default('other'),
     note: text('note').notNull().default(''),
+    /** Tài khoản nhận tiền, để tự điền khi lập phiếu thanh toán. */
+    bankName: text('bank_name').notNull().default(''),
+    bankAccount: text('bank_account').notNull().default(''),
+    bankAccountName: text('bank_account_name').notNull().default(''),
     facilityId: uuid('facility_id').references(() => facilities.id, { onDelete: 'set null' }),
     isActive: boolean('is_active').notNull().default(true),
     isDemo: boolean('is_demo').notNull().default(false),
@@ -19,7 +23,7 @@ export const contacts = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('contacts_group_idx').on(t.group)],
-)
+).enableRLS()
 
 /** Liên kết đa hình: liên hệ ↔ sự cố / món mua hàng / lần làm việc định kỳ. Không có khoá ngoại tới bảng thực thể (tránh phụ thuộc ngược tầng). */
 export const contactLinks = pgTable(
@@ -39,4 +43,4 @@ export const contactLinks = pgTable(
     unique('contact_links_unique').on(t.contactId, t.entityType, t.entityId),
     index('contact_links_entity_idx').on(t.entityType, t.entityId),
   ],
-)
+).enableRLS()

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Inbox } from 'lucide-react'
+import { TrayIcon as Inbox } from '@phosphor-icons/react/ssr'
 
 export function EmptyState({ title, action }: { title: string; action?: ReactNode }) {
   return (

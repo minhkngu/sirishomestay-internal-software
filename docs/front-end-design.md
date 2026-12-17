@@ -30,8 +30,9 @@
 ### Màu, chữ, trạng thái
 - Nền `#F6F8F7`, card trắng, viền `border-border/70`. Xanh thương hiệu chỉ trên nút chính, tab active, mục đang chọn và chip trạng thái.
 - Không gradient, glow, icon trong ô màu. Shadow chỉ cho overlay thật (dialog/menu/thanh nổi); ưu tiên border hoặc ring.
-- Be Vietnam Pro: tiêu đề trang 20px, số tổng 24px, nội dung 14px, nhãn 12–13px.
+- Manrope (giao diện; PDF vẫn dùng Be Vietnam Pro): tiêu đề trang 20px (điện thoại 30px), số tổng 24px, nội dung 14px, nhãn 12–13px. Biểu tượng dùng Phosphor (`@phosphor-icons/react/ssr`).
 - Trạng thái tài sản: `disposed` → Đã thanh lý, `broken` → Hỏng, `in_use` → hiện tình trạng (Hư/Hỏng gộp thành Hỏng). Số 0 in là 0; thiếu dữ liệu dùng "—"; dữ liệu cũ thiếu toà ghi "Không rõ toà".
+- Chế độ ban đêm: nút ở thanh đầu trang và menu điện thoại (`ThemeToggle`, `src/components/theme.ts`). Bảng màu Tailwind được đảo trong `.dark` của `globals.css`, nên không thêm biến thể `dark:` cho các lớp màu như `bg-amber-50`; nền khung dùng `bg-card`, không dùng `bg-white`.
 
 ### Ô nhập tiền
 - Ô tiền dùng `src/components/ui/money-input.tsx` (tự thêm dấu chấm, giữ con trỏ, cho phép số âm khi cần); không dùng `type="number"` cho tiền.
@@ -43,7 +44,18 @@
 - Chip hạn việc định kỳ: đỏ nhạt (quá hạn), vàng (trong 7 ngày), xanh (còn xa), xám (đã tắt).
 
 ### Điện thoại
-- Topbar gọn: "Siris" + avatar + Đăng xuất; ẩn tên người dùng ở màn hẹp.
+- Khung kiểu app (dưới `md`): thanh trên không có tên thương hiệu, có nút quay lại ở trang con, tiêu đề trang hiện lên khi tiêu đề lớn đã cuộn khuất, ảnh đại diện mở menu (đổi sáng, tối nằm trong menu); menu phủ toàn màn hình, đăng xuất nằm trong đó; thanh tab đáy dạng nổi.
+- Menu điện thoại cho tuỳ chỉnh: ghim tối đa 4 mục xuống thanh tab, ẩn mục không dùng; lưu trên máy (`menu-prefs.ts`), không đổi quyền và không đổi sidebar máy tính.
+- `DialogContent` tự thành tấm trượt từ đáy; không tự canh giữa popup riêng.
+- Dải số liệu thêm `data-stats` (một hàng thẻ nhỏ vuốt ngang); nhóm bộ lọc bọc bằng `data-filters` (một hàng vuốt ngang; dùng `className="contents"` để bản máy tính không đổi), ô tìm kiếm đặt ngoài nhóm và chiếm cả hàng.
+- Thao tác "thêm" chính thêm `data-fab` hoặc `data-add` (vòng tròn + nổi ở góc dưới phải, trên thanh tab). Cụm nút đầu trang bọc bằng `data-actions` (`PageHeader` đã có sẵn): một nút lên thanh trên, nhiều nút chia đều một hàng. Mỗi trang chỉ một nút trên thanh. Trang có nhiều việc thêm mới, ghi mới thì dùng `AddMenu` (`PageHeader addMenu`): điện thoại gom vào một dấu +, bấm mới hiện menu chọn. `data-add` chỉ dùng cho nút thêm mới; thao tác đơn khác giữ nguyên chữ trên thanh trên.
+- Nút Sửa, Xoá của dòng ẩn đi và hiện thành mục trong menu `⋯` (dùng `RowEditButton`, `RowDeleteButton`; nút biểu tượng riêng thì thêm `data-row-icon`, `data-row-label`). Menu trượt từ đáy lên.
+- Mọi hàng chuyển mục (tab, `ParamChips`, `FilterChips`, chọn năm) cùng một kiểu chữ gạch chân, vuốt ngang; hàng tự viết thì thêm `data-tabrow`. Đổi kiểu xem thì truyền `icon` cho `ParamChips` để còn nút icon.
+- Trong `data-filters`, chip cao 36px; nút "Bộ lọc" (`data-filter-button`) đứng đầu hàng và chỉ còn icon khi có chip khác. Phân trang chỉ hiện khi có hơn một trang.
+- Lịch & chấm công: điện thoại dùng dải ngày và danh sách người theo bộ phận (`timesheet-mobile.tsx`, bấm hoặc vuốt ngang để đổi ngày); lịch tháng, bảng và kéo thả chỉ có trên máy tính.
+- Bảng danh sách thêm `data-cards` và `<CardLabels />`, không để kéo ngang. Mô tả dưới tiêu đề trang ẩn bằng `max-md:hidden`.
+- Theo `.claude/skills/landing-page-design` phần B: bo góc thang Tailwind, chuyển động dùng `ease-base`, vùng chạm tối thiểu 40–44px, không gradient nền. Phần dành riêng cho landing page không áp dụng.
+- Ô trong bảng thẻ có nội dung dài thêm `data-wide` để chiếm cả hàng.
 - Bộ lọc xuống dòng gọn, không tràn ngang; bảng thành dòng 2 dòng; nút chính vẫn ở đầu trang hoặc đầu tab.
 - Khi đổi một `<select>` native sang `Select`, cập nhật e2e từ `selectOption` sang click trigger rồi `getByRole('option')`.
 
@@ -405,10 +417,20 @@ Test cần thêm:
 
 Mọi danh sách dùng chung một kiểu (`src/components/row-actions.tsx`), không tự dựng nút Sửa, Xoá riêng:
 
-- **Vị trí:** cột cuối của dòng, canh sát phải. Không đặt thao tác ở cột đầu.
+- **Vị trí:** bảng ngắn: cột cuối của dòng, canh sát phải. Bảng rộng cuộn ngang (Hoá đơn, Hợp đồng, Khách thuê, Thu chi, Mua hàng, Ứng lương, Vi phạm): cột thao tác ở **đầu dòng** (sau ô chọn nếu có), canh trái, để không bị đẩy ra ngoài màn hình. Vẫn giữ thứ tự bên dưới, chỉ đổi chỗ cột.
 - **Thứ tự:** việc chính bằng chữ (`RowPrimaryButton`: Thối tiền, Ghi đã làm, Nhận xử lý, Duyệt, Thu tiền…) trước, rồi menu ⋯ (`RowMoreMenu`) gom các việc phụ (nhân bản, lưu trữ, thanh lý…), rồi biểu tượng **Sửa**, rồi biểu tượng **Xoá** ở ngoài cùng. Không dùng biểu tượng riêng cho việc chính.
+- **Ngoại lệ, Quỹ tiền mặt ngắn hạn:** mỗi dòng chỉ một việc chính; Sửa, Xoá nằm trong ⋯.
 - **Hình thức:** Sửa và Xoá luôn là biểu tượng ghost cỡ `icon-sm` (`RowEditButton`, `RowDeleteButton`, hoặc `RowEditLink` khi sửa ở route riêng), có `aria-label` và tooltip. Xoá chỉ đỏ khi rê chuột. Nút chữ chỉ dành cho việc chính của dòng.
 - **Trong popup hoặc trang chi tiết:** nút chữ không biểu tượng, dùng `DetailEditButton` rồi `DetailDeleteButton` (viền và chữ đỏ nhạt), việc chính (nếu có) sau cùng.
 - **Gỡ một mục khỏi danh sách đang chọn** (tài sản đã chọn, ảnh, người ở, sự cố tham khảo): `RowRemoveButton` (dấu X). Không dùng cho xoá dữ liệu thật.
 - Test `tests/unit/architecture/row-actions.test.ts` chặn việc tự dựng các nút này.
 - Xoá luôn qua `ConfirmDialog`, không dùng `window.confirm`.
+
+## Màu trạng thái, đầu trang, bảng trên điện thoại
+
+- **Màu trạng thái:** dùng `StatusChip tone="ok|warn|danger|muted"` (`src/components/status-chip.tsx`), màu lấy từ biến `--status-*` trong `globals.css`. ok = tốt, đã thu đủ, còn xa; warn = sắp hạn, nợ một phần; danger = quá hạn, khẩn cấp, hỏng; muted = nháp, đã tắt, đã thanh lý. Chỗ mới không viết cứng `rose/amber/emerald`; chỗ cũ chuyển dần.
+- **Cỡ chữ:** tối thiểu 12px (`text-xs`), kể cả chip và dòng phụ.
+- **Đầu trang:** `PageHeader` (`src/components/page-header.tsx`): tiêu đề, một dòng mô tả, một nút chính đặc. Thứ tự cả trang: đầu trang, dải tổng quan, tab, bộ lọc, bảng.
+- **Bảng thành thẻ dưới `lg`:** thêm thuộc tính `data-cards` vào `<table>`; `TableCards` gắn nhãn từ tiêu đề cột và CSS trong `globals.css` đổi mỗi dòng thành thẻ 2 cột. Ô không có tiêu đề (thao tác, ô chọn) chiếm cả hàng.
+- **Ô lọc Phòng:** chỉ hiện sau khi đã chọn toà.
+- **Xác nhận xoá:** dùng `ConfirmDialog` hoặc `useConfirm` (`src/components/use-confirm.tsx`), không dùng `window.confirm`.

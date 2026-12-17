@@ -15,6 +15,7 @@ import { ContactField, type ContactOption } from '@/modules/contacts/ui'
 import { createIncidentAction } from '../../server/incidents/actions'
 import { HandlerKindField, type HandlerKind } from './handler-kind-field'
 import { HandlerSuggestions } from './handler-suggestions'
+import { IncidentPlaceField } from './incident-place-field'
 import { IncidentPeek } from './incident-peek'
 
 const PRIORITY_OPTIONS = [
@@ -23,7 +24,7 @@ const PRIORITY_OPTIONS = [
   { value: 'high', label: 'Cao' },
 ]
 
-type Place = { id: string; name: string }
+type Place = { id: string; name: string; commonLocations?: string[] }
 type RoomOption = { id: string; code: string; facilityId: string }
 type AssetOption = {
   id: string
@@ -70,6 +71,7 @@ export function IncidentForm({
   const [facilityId, setFacilityId] = useState(initial.facilityId ?? facilities[0]?.id ?? '')
   const [roomId, setRoomId] = useState(initial.roomId ?? '')
   const [assetId, setAssetId] = useState(initial.assetId ?? '')
+  const [area, setArea] = useState('')
   const [assigneeId, setAssigneeId] = useState('')
   const [pickingAsset, setPickingAsset] = useState(false)
   const [pickingLinks, setPickingLinks] = useState(false)
@@ -87,10 +89,6 @@ export function IncidentForm({
     ...(assigneesByFacility[facilityId] ?? []).map((a) => ({ value: a.id, label: a.name })),
   ]
   const facilityOptions = facilities.map((f) => ({ value: f.id, label: f.name }))
-  const roomOptions = [
-    { value: '', label: 'Khu chung (không gắn phòng)' },
-    ...roomsOfFacility.map((r) => ({ value: r.id, label: `Phòng ${r.code}` })),
-  ]
   const assetItems: PickerItem[] = assetsHere.map((a) => ({
     id: a.id,
     title: `${a.code} · ${a.name}`,
@@ -109,6 +107,7 @@ export function IncidentForm({
   function changeFacility(id: string) {
     setFacilityId(id)
     setRoomId('')
+    setArea('')
     setAssetId('')
     setAssigneeId('')
   }
@@ -133,6 +132,7 @@ export function IncidentForm({
           const r = await createIncidentAction({
             facilityId,
             roomId: roomId || undefined,
+            locationArea: roomId ? '' : area,
             assetId: assetId || undefined,
             relatedIds,
             contactIds,
@@ -157,7 +157,7 @@ export function IncidentForm({
         })
       }}
     >
-      <fieldset className="grid gap-3 rounded-xl border border-border/70 p-3 sm:grid-cols-3">
+      <fieldset className="grid gap-3 rounded-xl border border-border/70 p-3 sm:grid-cols-2">
         <legend className="px-1 text-[13px] font-medium">Vị trí sự cố</legend>
         <div className="space-y-1.5">
           <Label htmlFor="inc-facility" className="text-[13px] font-medium">
@@ -165,33 +165,43 @@ export function IncidentForm({
           </Label>
           <OptionSelect id="inc-facility" value={facilityId} onValueChange={changeFacility} options={facilityOptions} />
         </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="inc-room" className="text-[13px] font-medium">
-            Phòng
-          </Label>
-          <OptionSelect id="inc-room" value={roomId} onValueChange={changeRoom} options={roomOptions} />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="inc-asset" className="text-[13px] font-medium">
-            Tài sản
-          </Label>
-          <div className="flex gap-1.5">
-            <Button
-              id="inc-asset"
-              type="button"
-              variant="outline"
-              className="min-w-0 flex-1 justify-start font-normal"
-              aria-haspopup="dialog"
-              onClick={() => setPickingAsset(true)}
-            >
-              <span className="truncate">
-                {chosenAsset ? `${chosenAsset.code} · ${chosenAsset.name}` : 'Chọn tài sản…'}
-              </span>
-            </Button>
-            {chosenAsset && <RowRemoveButton label="Bỏ tài sản đã chọn" onClick={() => changeAsset('')} />}
-          </div>
-        </div>
+        <IncidentPlaceField
+          key={facilityId}
+          id="inc-room"
+          facilityId={facilityId}
+          areas={facilities.find((f) => f.id === facilityId)?.commonLocations}
+          rooms={roomsOfFacility}
+          roomId={roomId}
+          area={area}
+          onChange={(nextRoom, nextArea) => {
+            changeRoom(nextRoom)
+            setArea(nextArea)
+          }}
+        />
       </fieldset>
+      <div className="space-y-1.5 rounded-xl border border-dashed border-border/70 p-3">
+        <div className="flex items-center justify-between gap-2">
+          <Label htmlFor="inc-asset" className="text-[13px] font-medium">
+            Tài sản liên quan (tuỳ chọn)
+          </Label>
+          <span className="text-xs text-muted-foreground">Chỉ chọn nếu cần ghi vào lịch sử sửa chữa của tài sản</span>
+        </div>
+        <div className="flex gap-1.5">
+          <Button
+            id="inc-asset"
+            type="button"
+            variant="outline"
+            className="min-w-0 flex-1 justify-start font-normal"
+            aria-haspopup="dialog"
+            onClick={() => setPickingAsset(true)}
+          >
+            <span className="truncate">
+              {chosenAsset ? `${chosenAsset.code} · ${chosenAsset.name}` : 'Không gắn tài sản (sự cố chung / phòng)'}
+            </span>
+          </Button>
+          {chosenAsset && <RowRemoveButton label="Bỏ tài sản đã chọn" onClick={() => changeAsset('')} />}
+        </div>
+      </div>
       <div className="space-y-1.5">
         <Label htmlFor="inc-title" className="text-[13px] font-medium">
           Tiêu đề

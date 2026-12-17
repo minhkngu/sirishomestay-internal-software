@@ -9,5 +9,6 @@ export const expenseInput = z.object({
   method: z.enum(['cash', 'transfer', 'other']),
   payee: z.string().trim().default(''),
   note: z.string().trim().default(''),
+  paymentRequestId: z.uuid().nullable().optional(),
 })
 export type ExpenseInput = z.input<typeof expenseInput>

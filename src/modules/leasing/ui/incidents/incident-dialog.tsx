@@ -15,6 +15,7 @@ import { MoneyInput } from '@/components/ui/money-input'
 import { Textarea } from '@/components/ui/textarea'
 import { formatDateVN } from '@/domain/dates'
 import { INCIDENT_PRIORITY_LABELS, INCIDENT_STATUS_LABELS } from '@/domain/incident-labels'
+import { roomOrAreaLabel } from '@/domain/location-areas'
 import { formatVND } from '@/domain/money'
 import type { IncidentStatus } from '@/domain/statuses'
 import { AttachmentPhotos, FileUpload } from '@/modules/platform/ui'
@@ -24,11 +25,15 @@ import {
   getIncidentPeekAction,
   updateIncidentAction,
 } from '../../server/incidents/actions'
+import type { IncidentPayment } from '../../server/incidents/service'
+import { paymentsText } from './incident-payments'
 import { ContactChip, ContactField, type ContactOption } from '@/modules/contacts/ui'
 import { useAdvanceIncident } from './receive-incident'
 import { HandlerKindField, type HandlerKind } from './handler-kind-field'
 import { HandlerSuggestions } from './handler-suggestions'
+import { IncidentPlaceField } from './incident-place-field'
 import { IncidentPeek } from './incident-peek'
+import { IncidentThread } from './incident-thread'
 
 type Data = {
   id: string
@@ -44,10 +49,12 @@ type Data = {
   status: string
   priority: string
   cost: number | null
-  chargeToTenant: boolean
+  costLocked: boolean
+  payments: IncidentPayment[]
   createdAt: string
   facilityName: string | null
   roomCode: string | null
+  locationArea: string
   assetLabel: string | null
   assigneeName: string | null
   photos: { id: string; name: string }[]
@@ -56,7 +63,7 @@ type Data = {
 }
 
 type EditOptions = {
-  facilities: { id: string; name: string }[]
+  facilities: { id: string; name: string; commonLocations?: string[] }[]
   rooms: { id: string; code: string; facilityId: string }[]
   assets: { id: string; code: string; name: string; category: string; facilityId: string; roomId: string | null }[]
   assigneesByFacility: Record<string, { id: string; name: string }[]>
@@ -118,11 +125,11 @@ export function IncidentDialog({
   const [priority, setPriority] = useState('normal')
   const [assigneeId, setAssigneeId] = useState('')
   const [cost, setCost] = useState('')
-  const [charge, setCharge] = useState(false)
   const [fieldError, setFieldError] = useState<string | null>(null)
   const [opts, setOpts] = useState<EditOptions | null>(null)
   const [facilityId, setFacilityId] = useState('')
   const [roomId, setRoomId] = useState('')
+  const [area, setArea] = useState('')
   const [assetId, setAssetId] = useState('')
   const [relatedIds, setRelatedIds] = useState<string[]>([])
   const [contactIds, setContactIds] = useState<string[]>([])
@@ -136,9 +143,9 @@ export function IncidentDialog({
     setPriority(d.priority)
     setAssigneeId(d.assigneeId ?? '')
     setCost(d.cost == null ? '' : String(d.cost))
-    setCharge(d.chargeToTenant)
     setFacilityId(d.facilityId)
     setRoomId(d.roomId ?? '')
+    setArea(d.locationArea)
     setAssetId(d.assetId ?? '')
   }
 
@@ -193,14 +200,12 @@ export function IncidentDialog({
         ['Trạng thái', INCIDENT_STATUS_LABELS[data.status as IncidentStatus] ?? data.status],
         ['Mức độ', INCIDENT_PRIORITY_LABELS[data.priority as keyof typeof INCIDENT_PRIORITY_LABELS] ?? data.priority],
         ['Toà', data.facilityName ?? '—'],
-        ['Phòng', data.roomCode ?? 'Khu chung'],
+        ['Vị trí', roomOrAreaLabel(data.roomCode, data.locationArea)],
         ['Tài sản', data.assetLabel ?? '—'],
         ['Người xử lý', data.assigneeName ?? 'Chưa giao'],
         ['Báo ngày', formatDateVN(data.createdAt.slice(0, 10))],
-        [
-          'Chi phí',
-          data.cost != null ? `${formatVND(data.cost)} đ${data.chargeToTenant ? ' (tính cho khách)' : ''}` : '—',
-        ],
+        ['Chi phí', data.cost != null ? `${formatVND(data.cost)} đ` : '—'],
+        ...(data.payments.length ? [['Đã trả', paymentsText(data.payments)] as [string, string]] : []),
       ]
     : []
 
@@ -230,6 +235,7 @@ export function IncidentDialog({
   function changeFacility(v: string) {
     setFacilityId(v)
     setRoomId('')
+    setArea('')
     setAssetId('')
     setAssigneeId('')
   }
@@ -255,10 +261,11 @@ export function IncidentDialog({
         assigneeId: assigneeId || null,
         facilityId,
         roomId: roomId || null,
+        locationArea: roomId ? '' : area,
         assetId: assetId || null,
         relatedIds,
         ...(opts && opts.contactOptions.length + contactIds.length > 0 ? { contactIds } : {}),
-        ...(done ? {} : { cost: cost.trim() === '' ? null : Number(cost), chargeToTenant: charge }),
+        ...(data.costLocked ? {} : { cost: cost.trim() === '' ? null : Number(cost) }),
       })
       if (!r.ok) {
         setFieldError(r.error)
@@ -283,7 +290,7 @@ export function IncidentDialog({
         {error && <p className="text-sm text-destructive">{error}</p>}
         {data && editing && (
           <div className="space-y-3.5">
-            <fieldset className="grid gap-3 rounded-xl border border-border/70 p-3 sm:grid-cols-3">
+            <fieldset className="grid gap-3 rounded-xl border border-border/70 p-3 sm:grid-cols-2">
               <legend className="px-1 text-[13px] font-medium">Vị trí sự cố</legend>
               <div className="space-y-1.5">
                 <Label htmlFor="ie-facility">Toà</Label>
@@ -298,39 +305,42 @@ export function IncidentDialog({
                   }))}
                 />
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="ie-room">Phòng</Label>
-                <OptionSelect
-                  id="ie-room"
-                  value={roomId}
-                  onValueChange={changeRoom}
-                  disabled={!opts}
-                  options={[
-                    { value: '', label: 'Khu chung (không gắn phòng)' },
-                    ...roomsHere.map((r) => ({ value: r.id, label: `Phòng ${r.code}` })),
-                  ]}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="ie-asset">Tài sản</Label>
-                <div className="flex gap-1.5">
-                  <Button
-                    id="ie-asset"
-                    type="button"
-                    variant="outline"
-                    disabled={!opts}
-                    className="min-w-0 flex-1 justify-start font-normal"
-                    aria-haspopup="dialog"
-                    onClick={() => setPickingAsset(true)}
-                  >
-                    <span className="truncate">
-                      {chosenAsset ? `${chosenAsset.code} · ${chosenAsset.name}` : (data.assetLabel ?? 'Chọn tài sản…')}
-                    </span>
-                  </Button>
-                  {assetId && <RowRemoveButton label="Bỏ tài sản" onClick={() => changeAsset('')} />}
-                </div>
-              </div>
+              <IncidentPlaceField
+                key={facilityId}
+                id="ie-room"
+                facilityId={facilityId}
+                areas={opts?.facilities.find((f) => f.id === facilityId)?.commonLocations}
+                rooms={roomsHere}
+                roomId={roomId}
+                area={area}
+                disabled={!opts}
+                onChange={(nextRoom, nextArea) => {
+                  changeRoom(nextRoom)
+                  setArea(nextArea)
+                }}
+              />
             </fieldset>
+            <div className="space-y-1.5 rounded-xl border border-dashed border-border/70 p-3">
+              <Label htmlFor="ie-asset">Tài sản liên quan (tuỳ chọn)</Label>
+              <div className="flex gap-1.5">
+                <Button
+                  id="ie-asset"
+                  type="button"
+                  variant="outline"
+                  disabled={!opts}
+                  className="min-w-0 flex-1 justify-start font-normal"
+                  aria-haspopup="dialog"
+                  onClick={() => setPickingAsset(true)}
+                >
+                  <span className="truncate">
+                    {chosenAsset
+                      ? `${chosenAsset.code} · ${chosenAsset.name}`
+                      : (data.assetLabel ?? 'Không gắn tài sản')}
+                  </span>
+                </Button>
+                {assetId && <RowRemoveButton label="Bỏ tài sản" onClick={() => changeAsset('')} />}
+              </div>
+            </div>
             <div className="space-y-1.5">
               <Label htmlFor="ie-title">Tiêu đề</Label>
               <Input id="ie-title" value={title} onChange={(e) => setTitle(e.target.value)} />
@@ -366,12 +376,17 @@ export function IncidentDialog({
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="ie-cost">Chi phí (VND)</Label>
-                <MoneyInput id="ie-cost" placeholder="0" disabled={done} value={cost} onValueChange={setCost} />
+                <MoneyInput
+                  id="ie-cost"
+                  placeholder="0"
+                  disabled={data.costLocked}
+                  value={cost}
+                  onValueChange={setCost}
+                />
+                {data.costLocked && (
+                  <p className="text-xs text-muted-foreground">Đã tính phí cho khách nên không sửa được.</p>
+                )}
               </div>
-              <label className="flex items-center gap-2 self-end pb-2 text-sm">
-                <input type="checkbox" checked={charge} disabled={done} onChange={(e) => setCharge(e.target.checked)} />
-                Tính cho khách thuê
-              </label>
             </div>
             <HandlerKindField
               kind={kind}
@@ -436,7 +451,7 @@ export function IncidentDialog({
               )}
             </div>
             <div className="space-y-1.5">
-              <span className="text-[13px] font-medium">Ảnh</span>
+              <span className="block text-[13px] font-medium">Ảnh</span>
               <AttachmentPhotos photos={data.photos} readOnly={!data.canEdit} onDeleted={() => void load()} />
               <FileUpload
                 ownerType="incident_photo"
@@ -449,9 +464,6 @@ export function IncidentDialog({
                 onUploaded={() => void load()}
               />
             </div>
-            {done && (
-              <p className="text-xs text-muted-foreground">Sự cố đã xong nên không sửa được chi phí và tính phí.</p>
-            )}
             {fieldError && <p className="text-sm text-destructive">{fieldError}</p>}
             <div className="flex justify-end gap-2 pt-1">
               <Button
@@ -478,7 +490,7 @@ export function IncidentDialog({
               {rows.map(([k, v]) => (
                 <div key={k} className="contents">
                   <dt className="text-muted-foreground">{k}</dt>
-                  <dd className="break-words font-medium">{v}</dd>
+                  <dd className="break-words font-medium whitespace-pre-line">{v}</dd>
                 </div>
               ))}
             </dl>
@@ -515,6 +527,7 @@ export function IncidentDialog({
                 </ul>
               )}
             </div>
+            <IncidentThread incidentId={data.id} canPost={data.canEdit} />
             <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border/60 pt-3">
               <div className="flex flex-wrap gap-2">
                 {data.canEdit && <DetailEditButton disabled={pending} onClick={() => setEditing(true)} />}

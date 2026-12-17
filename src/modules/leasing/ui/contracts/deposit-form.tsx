@@ -2,7 +2,7 @@
 
 import { useGoToContract } from './go-to-contract'
 import { useState, useTransition, type ReactNode } from 'react'
-import { ChevronDown } from 'lucide-react'
+import { CaretDownIcon as ChevronDown } from '@phosphor-icons/react/ssr'
 import { DateField } from '@/components/date-field'
 import { Button } from '@/components/ui/button'
 import { MoneyInput } from '@/components/ui/money-input'
@@ -309,7 +309,7 @@ export function DepositForm({
             >
               {pending ? 'Đang tạo…' : 'Tạo hợp đồng cọc'}
             </Button>
-            <p className="text-[11px] leading-relaxed text-muted-foreground">
+            <p className="text-xs leading-relaxed text-muted-foreground">
               Khi chuyển thành hợp đồng thuê, toàn bộ giá thuê, tiền cọc và phí sẽ được điền sẵn.
             </p>
           </div>

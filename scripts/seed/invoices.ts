@@ -24,6 +24,10 @@ export const invoiceSeed: SeedModule = {
       .where(eq(leases.isDemo, true))
     const receiver = Object.values(state.userIds)[0] ?? '00000000-0000-0000-0000-000000000000'
     const counters: Record<string, number> = {}
+    for (const i of await db.select({ code: invoices.code }).from(invoices)) {
+      const m = /^(.+)-HD-(\d{4})(\d{2})-(\d+)$/.exec(i.code)
+      if (m) counters[`${m[1]}-${m[2]}-${m[3]}`] = Math.max(counters[`${m[1]}-${m[2]}-${m[3]}`] ?? 0, Number(m[4]))
+    }
     for (const { lease, facilityId, facilityCode } of rows.sort((a, b) => a.lease.code.localeCompare(b.lease.code))) {
       if (lease.status !== 'active') continue
       for (const back of [2, 1]) {

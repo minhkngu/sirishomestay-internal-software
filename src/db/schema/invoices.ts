@@ -45,7 +45,7 @@ export const invoices = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('invoices_lease_idx').on(t.leaseId), index('invoices_facility_idx').on(t.facilityId)],
-)
+).enableRLS()
 export const invoiceLines = pgTable(
   'invoice_lines',
   {
@@ -64,7 +64,7 @@ export const invoiceLines = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('invoice_lines_invoice_idx').on(t.invoiceId)],
-)
+).enableRLS()
 export const payments = pgTable(
   'payments',
   {
@@ -82,7 +82,7 @@ export const payments = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('payments_invoice_idx').on(t.invoiceId)],
-)
+).enableRLS()
 
 export const invoiceFeeQuantities = pgTable(
   'invoice_fee_quantities',

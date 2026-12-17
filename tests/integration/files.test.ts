@@ -175,8 +175,8 @@ describe('files', () => {
     const [stored] = await db.select().from(files).where(eq(files.id, up.fileId))
     await storage.write(stored.storageKey, new Uint8Array(2 * 1024 * 1024 + 1))
     await expect(confirmUpload(db, staffA, up.fileId, storage)).rejects.toThrow(ValidationError)
-    await storage.write(stored.storageKey, new Uint8Array(10))
-    await storage.write(stored.thumbKey!, new Uint8Array(10))
+    await storage.write(stored.storageKey, new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0]))
+    await storage.write(stored.thumbKey!, new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0]))
     await confirmUpload(db, staffA, up.fileId, storage)
     expect(await listFiles(db, staffA, 'lease_photo', lease.id)).toHaveLength(1)
   })
@@ -234,6 +234,27 @@ describe('files', () => {
     await expect(deleteFile(db, a, storage, fileId)).rejects.toThrow(NotFoundError)
     await expect(getDownloadUrl(db, b, storage, fileId, false)).resolves.toBeTruthy()
     await deleteFile(db, b, storage, fileId)
+  })
+
+  it('ảnh đính kèm xem tại chỗ, ảnh xuất ra thì tải về', async () => {
+    const { fileId } = await requestUpload(db, staffA, storage, { ...doc, ownerId: tenantA, contentType: 'image/png' })
+    await confirmUpload(db, staffA, fileId)
+    expect(await getDownloadUrl(db, staffA, storage, fileId, false)).not.toContain('download=')
+    const exportId = crypto.randomUUID()
+    await db.insert(files).values({
+      id: exportId,
+      ownerType: 'export',
+      ownerId: tenantA,
+      facilityId: fa,
+      storageKey: `export/${exportId}.png`,
+      contentType: 'image/png',
+      name: 'hoa-don.png',
+      meta: { docType: 'invoice_monthly' },
+      confirmedAt: new Date(),
+    })
+    const admin = { ...staffA, isAdmin: true }
+    expect(await getDownloadUrl(db, admin, storage, exportId, false)).toContain('download=hoa-don.png')
+    expect(await getDownloadUrl(db, admin, storage, exportId, false, true)).not.toContain('download=')
   })
 
   it('chủ sở hữu không tồn tại → NotFoundError', async () => {

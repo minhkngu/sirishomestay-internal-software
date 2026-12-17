@@ -1,0 +1,1 @@
+ALTER TABLE "incidents" ADD COLUMN "location_area" text DEFAULT '' NOT NULL;

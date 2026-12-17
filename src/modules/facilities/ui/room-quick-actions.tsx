@@ -18,6 +18,7 @@ import { Input } from '@/components/ui/input'
 import { MoneyInput } from '@/components/ui/money-input'
 import { Label } from '@/components/ui/label'
 import { deleteRoomAction, setRoomActiveAction, updateRoomAction } from '../server/rooms/actions'
+import { FloorField } from './floor-field'
 
 export type RoomManage = {
   floor: string | null
@@ -26,6 +27,7 @@ export type RoomManage = {
   beds: number | null
   listPrice: number | null
   capacity: number | null
+  floorOptions?: string[]
 }
 
 const num = (s: string) => (s.trim() === '' ? null : Number(s.replace(',', '.')))
@@ -147,7 +149,14 @@ export function RoomQuickActions({
             {FIELDS.map(([k, label]) => (
               <div key={k} className="space-y-1">
                 <Label htmlFor={`rq-${id}-${k}`}>{label}</Label>
-                {k === 'listPrice' ? (
+                {k === 'floor' ? (
+                  <FloorField
+                    id={`rq-${id}-${k}`}
+                    value={v.floor}
+                    options={manage.floorOptions ?? []}
+                    onChange={(floor) => setV((current) => ({ ...current, floor }))}
+                  />
+                ) : k === 'listPrice' ? (
                   <MoneyInput id={`rq-${id}-${k}`} value={v[k]} onValueChange={(value) => setV({ ...v, [k]: value })} />
                 ) : (
                   <Input id={`rq-${id}-${k}`} value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} />

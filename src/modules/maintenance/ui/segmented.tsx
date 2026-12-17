@@ -23,7 +23,7 @@ export function Segmented<T extends string>({
           aria-pressed={value === o.value}
           onClick={() => onChange(o.value)}
           className={cn(
-            'h-9 rounded-lg border px-2 text-sm font-medium focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none',
+            'min-h-9 rounded-lg border px-2 py-1 text-sm leading-tight font-medium focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none',
             value === o.value ? 'border-primary bg-primary/10 text-primary' : 'border-border/80 hover:bg-muted/50',
           )}
         >

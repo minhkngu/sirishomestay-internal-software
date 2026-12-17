@@ -8,7 +8,12 @@ export type DocBlock =
   | { type: 'heading'; level: 1 | 2 | 3; align?: Align; inlines: Inline[] }
   | { type: 'paragraph'; align?: Align; inlines: Inline[] }
   | { type: 'list'; ordered: boolean; items: Inline[][] }
-  | { type: 'table'; rows: { cells: { inlines: Inline[]; header?: boolean; align?: Align }[] }[] }
+  /** `bilingual`: hai cột song ngữ, mỗi hàng một cặp đoạn, không kẻ (`<table data-layout="song-ngu">`). */
+  | {
+      type: 'table'
+      layout?: 'bilingual'
+      rows: { cells: { inlines: Inline[]; header?: boolean; align?: Align }[] }[]
+    }
   | { type: 'summary'; cells: { label: string; value: Inline[] }[] }
   | { type: 'pageBreak' }
   /** Mã QR thanh toán của hoá đơn; chỉ hiện khi hoá đơn còn tiền phải trả và có tài khoản nhận. */
@@ -18,9 +23,16 @@ type Fmt = { bold?: boolean; italic?: boolean; underline?: boolean }
 type Ctx = { data: Record<string, unknown>; warnings: string[]; onField?: (key: string, value: string) => void }
 type Scope = Record<string, unknown>[]
 
+/** Hàng tiêu đề của bảng song ngữ: mọi chữ trong hàng đều đậm. */
+export function isHeadingRow(cells: { inlines: Inline[] }[]): boolean {
+  const texts = cells.flatMap((c) => c.inlines.flatMap((i) => ('text' in i && i.text.trim() ? [i] : [])))
+  return texts.length > 0 && texts.every((t) => t.bold)
+}
+
 /** Giá trị của chỗ điền: tìm trong phạm vi trong cùng (phần tử của vòng lặp) trước, rồi ra ngoài; thiếu thì ghi cảnh báo. */
 function lookup(key: string, scope: Scope, ctx: Ctx): string {
   for (const level of scope) {
+    if (!Object.hasOwn(level, key)) continue
     const v = level[key]
     if (v !== undefined && v !== null) {
       const text = String(v)
@@ -137,7 +149,7 @@ function tableBlock(el: HTMLElement, scope: Scope, ctx: Ctx): DocBlock {
     }
     for (const item of items) addRow(tr, [item as Record<string, unknown>, ...scope])
   }
-  return { type: 'table', rows }
+  return { type: 'table', rows, ...(el.getAttribute('data-layout') === 'song-ngu' && { layout: 'bilingual' }) }
 }
 
 const BLOCK_TAGS = new Set(['h1', 'h2', 'h3', 'p', 'ul', 'ol', 'table', 'hr', 'div', 'section', 'article'])

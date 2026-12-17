@@ -1,4 +1,9 @@
-import { AlertTriangle, Calendar, FileText, User } from 'lucide-react'
+import {
+  WarningIcon as AlertTriangle,
+  CalendarBlankIcon as Calendar,
+  FileTextIcon as FileText,
+  UserIcon as User,
+} from '@phosphor-icons/react/ssr'
 import { db } from '@/db/client'
 import { formatDateVN, todayVN } from '@/domain/dates'
 import { invoiceFeeOptions, computeDueDate, previewNewInvoice } from '@/modules/leasing'

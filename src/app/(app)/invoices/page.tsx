@@ -25,6 +25,7 @@ export default async function InvoicesPage() {
   return (
     <div className="space-y-5">
       <PageHeader
+        addMenu
         title="Hoá đơn"
         action={
           <>

@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, type ReactNode } from 'react'
+import { useTableFilter } from '@/components/list/table-filter'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -45,7 +46,16 @@ export function FeeFacilitiesDialog({ fee, facilities, selected, prices, onSelec
   const [error, setError] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [draft, setDraft] = useState(() => initialDraft(facilities, selected, prices))
-  const visible = filterFacilitiesByName(facilities, query)
+  const searched = filterFacilitiesByName(facilities, query)
+  const {
+    filtered: visible,
+    controls,
+    active,
+  } = useTableFilter(searched, [
+    { id: 'name', label: 'Tòa', value: (row) => row.name },
+    { id: 'selected', label: 'Áp dụng', value: (row) => (draft[row.id]?.on ? 'Đã chọn' : 'Chưa chọn') },
+    { id: 'price', label: 'Giá riêng', type: 'number', value: (row) => draft[row.id]?.price || null },
+  ])
   const { items, invalid } = buildFeeFacilityItems(
     facilities.map((f) => f.id),
     selected,
@@ -99,6 +109,10 @@ export function FeeFacilitiesDialog({ fee, facilities, selected, prices, onSelec
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
+          )}
+          {controls}
+          {active && (
+            <p className="text-xs text-muted-foreground">Các thay đổi ở tòa đang ẩn vẫn được áp dụng khi lưu.</p>
           )}
           {facilities.length === 0 ? (
             <p className="text-sm text-muted-foreground">Chưa có cơ sở nào</p>

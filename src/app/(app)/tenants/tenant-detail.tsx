@@ -1,6 +1,11 @@
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowLeft, ArrowRight, FileText, Home } from 'lucide-react'
+import {
+  ArrowLeftIcon as ArrowLeft,
+  ArrowRightIcon as ArrowRight,
+  FileTextIcon as FileText,
+  HouseIcon as Home,
+} from '@phosphor-icons/react/ssr'
 import { PopupLink } from '@/components/popup-link'
 import { db } from '@/db/client'
 import { canDelete, facilityKey, ForbiddenError } from '@/domain/access'
@@ -18,7 +23,7 @@ import { TenantDeleteButton, TenantDocuments, TenantEditButton } from '@/modules
 function InfoItem({ label, value }: { label: string; value: string | null | undefined }) {
   return (
     <div className="space-y-0.5">
-      <dt className="text-[11px] font-medium text-muted-foreground">{label}</dt>
+      <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
       <dd className="text-xs font-medium text-foreground">{value || '—'}</dd>
     </div>
   )
@@ -156,19 +161,22 @@ export default async function TenantDetail({ id, embedded = false }: { id: strin
             <p className="text-xs text-muted-foreground">Các hợp đồng cọc và hợp đồng thuê phòng của khách hàng này</p>
           </div>
           <div className="flex items-center gap-2">
-            <Link
+            {/* Không tải trước: router Next 16.4 tải trước link này xong thì bấm lại tải cả trang, mất popup */}
+            <PopupLink
               href={`/contracts/new?kind=deposit&tenant=${id}`}
+              prefetch={false}
               className="text-xs font-medium text-primary hover:underline underline-offset-2"
             >
               + Tạo hợp đồng cọc
-            </Link>
+            </PopupLink>
             <span className="text-muted-foreground/40">·</span>
-            <Link
+            <PopupLink
               href={`/contracts/new?tenant=${id}`}
+              prefetch={false}
               className="text-xs font-medium text-primary hover:underline underline-offset-2"
             >
               + Tạo hợp đồng thuê
-            </Link>
+            </PopupLink>
           </div>
         </div>
 
@@ -201,12 +209,12 @@ export default async function TenantDetail({ id, embedded = false }: { id: strin
                         >
                           {c.code}
                         </PopupLink>
-                        <span className="rounded-full border border-border/80 bg-muted/60 px-2 py-0.5 text-[11px] font-medium text-foreground">
+                        <span className="rounded-full border border-border/80 bg-muted/60 px-2 py-0.5 text-xs font-medium text-foreground">
                           Phòng {c.roomCode}
                         </span>
                       </div>
                       <p className="mt-0.5 text-xs text-muted-foreground">
-                        Mã hợp đồng: <span className="font-mono text-[11px]">{c.id.slice(0, 8)}</span>
+                        Mã hợp đồng: <span className="font-mono text-xs">{c.id.slice(0, 8)}</span>
                       </p>
                     </div>
                   </div>
@@ -214,7 +222,7 @@ export default async function TenantDetail({ id, embedded = false }: { id: strin
                   <div className="flex items-center gap-3">
                     <span
                       className={cn(
-                        'inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium',
+                        'inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium',
                         isActive
                           ? 'border border-emerald-200/80 bg-emerald-50 text-emerald-700'
                           : 'border border-border/80 bg-muted/60 text-muted-foreground',

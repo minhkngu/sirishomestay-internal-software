@@ -79,7 +79,7 @@ export function AddMeterButton({
         size="sm"
       >
         <form onSubmit={submit} className="space-y-3">
-          <div className="space-y-1">
+          <div className="space-y-1.5">
             <Label htmlFor="add-meter-room">Phòng</Label>
             <Select
               value={roomId}
@@ -106,7 +106,7 @@ export function AddMeterButton({
               </SelectContent>
             </Select>
           </div>
-          <div className="space-y-1">
+          <div className="space-y-1.5">
             <Label htmlFor="add-meter-name">Loại đồng hồ</Label>
             <Select
               value={name}
@@ -132,13 +132,13 @@ export function AddMeterButton({
                 ))}
               </SelectContent>
             </Select>
-            <p className="text-[11px] text-muted-foreground">Thêm loại mới ở Cài đặt → Loại đồng hồ.</p>
+            <p className="text-xs text-muted-foreground">Thêm loại mới ở Cài đặt → Loại đồng hồ.</p>
           </div>
-          <div className="space-y-1">
+          <div className="space-y-1.5">
             <Label htmlFor="add-meter-serial">Số seri (nếu có)</Label>
             <Input id="add-meter-serial" value={serial} onChange={(e) => setSerial(e.target.value)} />
           </div>
-          <div className="space-y-1">
+          <div className="space-y-1.5">
             <Label htmlFor="add-meter-start">Chỉ số đầu</Label>
             <Input
               id="add-meter-start"

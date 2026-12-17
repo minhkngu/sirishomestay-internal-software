@@ -5,7 +5,7 @@ import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
 import { cn } from '@/lib/utils'
 
 import { Button } from '@/components/ui/button'
-import { XIcon } from 'lucide-react'
+import { XIcon } from '@phosphor-icons/react/ssr'
 
 function Dialog({ ...props }: DialogPrimitive.Root.Props) {
   return <DialogPrimitive.Root data-slot="dialog" {...props} />
@@ -52,6 +52,8 @@ function DialogContent({
         className={cn(
           'fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl border border-border bg-popover p-5 text-sm text-popover-foreground shadow-lg duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95',
           className,
+          // Điện thoại: popup là tấm trượt từ đáy, cuộn bên trong, chừa mép dưới.
+          'max-md:top-auto max-md:bottom-0 max-md:left-0 max-md:max-h-[92dvh] max-md:w-full max-md:max-w-full max-md:translate-x-0 max-md:translate-y-0 max-md:overflow-y-auto max-md:overscroll-contain max-md:rounded-t-3xl max-md:rounded-b-none max-md:border-x-0 max-md:border-b-0 max-md:pb-[calc(1.25rem+env(safe-area-inset-bottom))] max-md:duration-200 max-md:data-open:zoom-in-100 max-md:data-open:slide-in-from-bottom max-md:data-closed:zoom-out-100 max-md:data-closed:slide-out-to-bottom',
         )}
         {...props}
       >
@@ -86,7 +88,7 @@ function DialogFooter({
     <div
       data-slot="dialog-footer"
       className={cn(
-        '-mx-5 -mb-5 flex flex-col-reverse gap-2 rounded-b-xl border-t border-border/70 bg-muted/40 px-5 py-3.5 sm:flex-row sm:justify-end',
+        '-mx-5 -mb-5 max-md:mb-[calc(-1.25rem-env(safe-area-inset-bottom))] max-md:pb-[calc(0.875rem+env(safe-area-inset-bottom))] flex flex-col-reverse gap-2 rounded-b-xl border-t border-border/70 bg-muted/40 px-5 py-3.5 sm:flex-row sm:justify-end',
         className,
       )}
       {...props}

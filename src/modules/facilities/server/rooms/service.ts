@@ -228,6 +228,18 @@ export async function setRoomActive(db: DB, ctx: AccessContext, id: string, isAc
   })
 }
 
+const ROOM_BUSY = 'Phòng đang có hợp đồng hiệu lực. Thanh lý hợp đồng trước khi xoá phòng.'
+
+/** Chặn xoá phòng còn hợp đồng hiệu lực: xoá dây chuyền sẽ mất hợp đồng, hoá đơn, phiếu thu và làm lệch sổ quỹ. */
+async function assertRoomsNotLeased(tx: Pick<DB, 'select'>, roomIds: string[]): Promise<void> {
+  const [busy] = await tx
+    .select({ id: leases.id })
+    .from(leases)
+    .where(and(inArray(leases.roomId, roomIds), eq(leases.status, 'active')))
+    .limit(1)
+  if (busy) throw new ValidationError(ROOM_BUSY)
+}
+
 /** Xoá hẳn phòng và toàn bộ dữ liệu đi kèm (hợp đồng, công tơ, hoá đơn...). Lỗi giữa chừng thì hoàn tác hết. */
 export async function deleteRoom(db: DB, ctx: AccessContext, id: string): Promise<void> {
   assertCan(ctx, 'settings')
@@ -235,6 +247,7 @@ export async function deleteRoom(db: DB, ctx: AccessContext, id: string): Promis
     const [before] = await tx.select().from(rooms).where(eq(rooms.id, id))
     if (!before) throw new NotFoundError()
     assertCan(ctx, 'settings', before.facilityId)
+    await assertRoomsNotLeased(tx, [id])
     await deleteCascade(tx, 'rooms', 'id', [id])
     await recordAudit(tx, ctx, {
       action: 'delete',
@@ -347,6 +360,7 @@ export async function deleteRoomsBulk(db: DB, ctx: AccessContext, ids: string[])
     if (!found.length) throw new NotFoundError()
     for (const room of found) assertCan(ctx, 'settings', room.facilityId)
     const foundIds = found.map((r) => r.id)
+    await assertRoomsNotLeased(tx, foundIds)
     await deleteCascade(tx, 'rooms', 'id', foundIds)
     for (const r of found) {
       await recordAudit(tx, ctx, {

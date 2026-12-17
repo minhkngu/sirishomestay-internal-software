@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 import postgres from 'postgres'
 import { createClient } from '@supabase/supabase-js'
-import { pickDate } from './helpers'
+import { pickDate, signIn } from './helpers'
 
 test.skip(!process.env.E2E_BASE_URL, 'Cần môi trường demo cô lập')
 
@@ -14,8 +14,7 @@ function demoBucket() {
 }
 
 test('danh sách có thao tác nhanh và chi tiết mở trong popup', async ({ page }) => {
-  await page.goto('/login')
-  await page.getByRole('button', { name: /^Admin/ }).click()
+  await signIn(page)
   await page.waitForURL('**/')
   await page.goto('/contracts')
   const row = page
@@ -46,8 +45,7 @@ test('sửa, chuyển nhượng và khôi phục từng bước trên dữ liệ
   const sql = postgres(process.env.E2E_DATABASE_URL!, { prepare: false })
   try {
     await sql`insert into tenants (id, home_facility_id, kind, full_name, phone, id_number, is_demo) values ('66666666-6666-4666-8666-666666666666','22222222-2222-4222-8222-222222222222','vietnamese','Người nhận thử','0900000002','012345678902',true) on conflict (id) do nothing`
-    await page.goto('/login')
-    await page.getByRole('button', { name: /^Admin/ }).click()
+    await signIn(page)
     await page.waitForURL('**/')
     await page.goto('/contracts')
     await page.getByPlaceholder('Tìm mã hợp đồng, khách thuê, phòng…').fill('HD-TEST')
@@ -122,8 +120,7 @@ test('sửa, chuyển nhượng và khôi phục từng bước trên dữ liệ
 
 test('nhân viên được sửa và khôi phục nhưng không được xóa', async ({ page }) => {
   test.skip(process.env.E2E_ISOLATED !== '1', 'Cần tài khoản thử cô lập')
-  await page.goto('/login')
-  await page.getByRole('button', { name: /^Nhân viên thử/ }).click()
+  await signIn(page, 'staff')
   await page.waitForURL('**/')
   await page.goto('/contracts')
   await page.getByPlaceholder('Tìm mã hợp đồng, khách thuê, phòng…').fill('HD-TEST')
@@ -151,8 +148,7 @@ test('gia hạn, thanh lý, cảnh báo đã ký và xóa trong môi trường c
     await sql`update leases set sign_status = 'signed' where id = '55555555-5555-4555-8555-555555555555'`
     await sql`insert into invoices (id,code,lease_id,facility_id,kind,period_start,period_end,issue_date,is_demo)
       values ('99999999-9999-4999-8999-999999999998','HD-TEST-FINAL','55555555-5555-4555-8555-555555555555','22222222-2222-4222-8222-222222222222','monthly','2027-12-01','2027-12-31','2027-12-01',true) on conflict (id) do nothing`
-    await page.goto('/login')
-    await page.getByRole('button', { name: /^Admin/ }).click()
+    await signIn(page)
     await page.waitForURL('**/')
     await page.goto('/contracts')
     await page.getByPlaceholder('Tìm mã hợp đồng, khách thuê, phòng…').fill('HD-TEST')

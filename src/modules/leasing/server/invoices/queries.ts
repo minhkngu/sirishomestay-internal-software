@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, like, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, like, sql, lt } from 'drizzle-orm'
 import {
   invoices,
   invoiceLines,
@@ -86,6 +86,8 @@ export async function listInvoices(
       roomCode: rooms.code,
       tenantName: sql<string>`coalesce(${tenants.fullName}, ${tenants.companyName}, '')`,
       total: sql<number>`coalesce((select sum(${invoiceLines.amount}) from ${invoiceLines} where ${invoiceLines.invoiceId} = ${invoices.id}), 0)::float8`,
+      rentTotal: sql<number>`coalesce((select sum(${invoiceLines.amount}) from ${invoiceLines} where ${invoiceLines.invoiceId} = ${invoices.id} and ${invoiceLines.type} = 'rent'), 0)::float8`,
+      serviceTotal: sql<number>`coalesce((select sum(${invoiceLines.amount}) from ${invoiceLines} where ${invoiceLines.invoiceId} = ${invoices.id} and ${invoiceLines.type} <> 'rent'), 0)::float8`,
       paid: sql<number>`coalesce((select sum(${payments.amount}) from ${payments} where ${payments.invoiceId} = ${invoices.id}), 0)::float8`,
     })
     .from(invoices)
@@ -108,6 +110,8 @@ export async function listInvoices(
     roomCode: r.roomCode,
     tenantName: r.tenantName,
     total: r.total,
+    rentTotal: r.rentTotal,
+    serviceTotal: r.serviceTotal,
     paid: r.paid,
     state: invoiceStatus(r.total, r.paid, r.inv.status, r.inv.dueDate, today),
   }))
@@ -343,3 +347,22 @@ export async function facilityOfLease(db: Pick<DB, 'select'>, ctx: AccessContext
   return row.facilityId
 }
 /** Hợp đồng đang hiệu lực của toà, để chọn phòng khi tạo hoá đơn lẻ. */
+
+/** Nợ cũ in trên hoá đơn: phần còn thiếu của các hoá đơn đã duyệt, cùng hợp đồng, kỳ trước hoá đơn này. */
+export async function outstandingBefore(db: DB, inv: { leaseId: string; periodStart: string }): Promise<number> {
+  // Truy vấn một bảng thì drizzle bỏ tên bảng ở cột, nên ghi rõ bảng ngoài cho truy vấn con
+  const rows = await db
+    .select({
+      total: sql<number>`coalesce((select sum(${invoiceLines.amount}) from ${invoiceLines} where ${invoiceLines.invoiceId} = ${invoices}."id"), 0)::float8`,
+      paid: sql<number>`coalesce((select sum(${payments.amount}) from ${payments} where ${payments.invoiceId} = ${invoices}."id"), 0)::float8`,
+    })
+    .from(invoices)
+    .where(
+      and(
+        eq(invoices.leaseId, inv.leaseId),
+        eq(invoices.status, 'approved'),
+        lt(invoices.periodStart, inv.periodStart),
+      ),
+    )
+  return rows.reduce((sum, r) => sum + Math.max(r.total - r.paid, 0), 0)
+}

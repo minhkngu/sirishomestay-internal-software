@@ -26,7 +26,7 @@ export const meters = pgTable('meters', {
   isDemo: boolean('is_demo').notNull().default(false),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-})
+}).enableRLS()
 
 export const meterReadings = pgTable(
   'meter_readings',
@@ -54,7 +54,7 @@ export const meterReadings = pgTable(
       .on(t.meterId, t.readOn)
       .where(sql`${t.kind} = 'handover'`),
   ],
-)
+).enableRLS()
 
 export const leaseFeeMeters = pgTable('lease_fee_meters', {
   leaseFeeId: uuid('lease_fee_id')
@@ -77,4 +77,4 @@ export const meterTypes = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex('meter_types_name_unique').on(sql`lower(${t.name})`)],
-)
+).enableRLS()

@@ -21,7 +21,7 @@ describe('danh mục tiện ích', () => {
   let admin: AccessContext
   beforeEach(async () => {
     db = await createTestDb()
-    admin = ctxOf(['settings'])
+    admin = { ...ctxOf(['settings']), isAdmin: true }
   })
 
   it('tạo tiện ích rồi liệt kê theo tên', async () => {
@@ -60,6 +60,11 @@ describe('danh mục tiện ích', () => {
 
   it('sửa tiện ích không tồn tại → NotFoundError', async () => {
     await expect(updateAmenity(db, admin, crypto.randomUUID(), { name: 'X' })).rejects.toBeInstanceOf(NotFoundError)
+  })
+
+  it('người có quyền settings nhưng chỉ ở một cơ sở không sửa được danh mục dùng chung', async () => {
+    const scoped = { ...ctxOf(['settings']), facilityIds: new Set([crypto.randomUUID()]) }
+    await expect(createAmenity(db, scoped, { name: 'Bếp' })).rejects.toBeInstanceOf(ForbiddenError)
   })
 
   it('người không có quyền settings không tạo hoặc sửa được', async () => {

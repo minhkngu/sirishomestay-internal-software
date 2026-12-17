@@ -1,6 +1,7 @@
 'use client'
 
 import { useRef } from 'react'
+import { useTableFilter } from '@/components/list/table-filter'
 import { Button } from '@/components/ui/button'
 import { formatDateVN } from '@/domain/dates'
 import { formatVND } from '@/domain/money'
@@ -41,6 +42,14 @@ export function EditDocuments({
   const photoInput = useRef<HTMLInputElement>(null)
   const set = (patch: Partial<DocsDraft>) => onChange({ ...draft, ...patch })
   const balances = runningDepositBalances(entries)
+  const rows = entries.map((entry, index) => ({ entry, balance: balances[index] }))
+  const { filtered, controls, active } = useTableFilter(rows, [
+    { id: 'date', label: 'Ngày', type: 'date', value: (row) => row.entry.date },
+    { id: 'type', label: 'Loại', value: (row) => DEPOSIT_ENTRY_LABELS[row.entry.type] },
+    { id: 'amount', label: 'Số tiền', type: 'number', value: (row) => row.entry.amount },
+    { id: 'status', label: 'Trạng thái', value: (row) => (row.entry.status === 'done' ? 'Đã xong' : 'Chờ') },
+    { id: 'balance', label: 'Số dư', type: 'number', value: (row) => row.balance },
+  ])
   return (
     <div className="space-y-4 rounded-xl border p-3">
       <div className="space-y-2">
@@ -123,6 +132,8 @@ export function EditDocuments({
       {kind === 'lease' && (
         <div className="space-y-2">
           <h3 className="text-sm font-semibold">Sổ cọc</h3>
+          {controls}
+          {active && <p className="text-xs text-muted-foreground">Số dư được tính trên toàn bộ sổ cọc.</p>}
           <div className="overflow-x-auto">
             <table className="w-full min-w-max text-xs">
               <thead className="text-left text-muted-foreground">
@@ -135,19 +146,19 @@ export function EditDocuments({
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/50">
-                {entries.map((e, i) => (
+                {filtered.map(({ entry: e, balance }) => (
                   <tr key={e.id}>
                     <td className="py-1.5 pr-3">{formatDateVN(e.date)}</td>
                     <td className="py-1.5 pr-3">{DEPOSIT_ENTRY_LABELS[e.type] ?? e.type}</td>
                     <td className="py-1.5 pr-3">{formatVND(e.amount)}</td>
                     <td className="py-1.5 pr-3">{e.status === 'done' ? 'Đã xong' : 'Chờ'}</td>
-                    <td className="py-1.5 pr-3">{formatVND(balances[i])}</td>
+                    <td className="py-1.5 pr-3">{formatVND(balance)}</td>
                   </tr>
                 ))}
-                {entries.length === 0 && (
+                {filtered.length === 0 && (
                   <tr>
                     <td colSpan={5} className="py-2 text-muted-foreground">
-                      Chưa có dòng ghi sổ cọc nào.
+                      Không có dòng sổ cọc phù hợp.
                     </td>
                   </tr>
                 )}

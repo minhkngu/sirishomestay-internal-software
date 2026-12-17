@@ -1,7 +1,7 @@
 import { and, asc, eq, ne, sql } from 'drizzle-orm'
 import { meters, meterTypes } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, NotFoundError, type AccessContext } from '@/domain/access'
+import { assertGlobalSettings, NotFoundError, type AccessContext } from '@/domain/access'
 import { ValidationError } from '@/domain/errors'
 import { recordAudit } from '@/modules/platform'
 import { meterTypeInput, meterTypeUpdateInput } from './schemas'
@@ -39,7 +39,7 @@ async function nameTaken(db: Pick<DB, 'select'>, name: string, exceptId?: string
 }
 
 export async function createMeterType(db: DB, ctx: AccessContext, input: unknown): Promise<MeterType> {
-  assertCan(ctx, 'settings')
+  assertGlobalSettings(ctx)
   const data = meterTypeInput.parse(input)
   return db.transaction(async (tx) => {
     if (await nameTaken(tx, data.name)) throw new ValidationError(DUP, { name: DUP })
@@ -56,7 +56,7 @@ export async function createMeterType(db: DB, ctx: AccessContext, input: unknown
 }
 
 export async function updateMeterType(db: DB, ctx: AccessContext, id: string, input: unknown): Promise<MeterType> {
-  assertCan(ctx, 'settings')
+  assertGlobalSettings(ctx)
   const data = meterTypeUpdateInput.parse(input)
   return db.transaction(async (tx) => {
     const [before] = await tx.select().from(meterTypes).where(eq(meterTypes.id, id))
@@ -79,7 +79,7 @@ export async function updateMeterType(db: DB, ctx: AccessContext, id: string, in
 
 /** Xoá loại không phải Điện, Nước và chưa có đồng hồ nào mang tên loại đó. */
 export async function deleteMeterType(db: DB, ctx: AccessContext, id: string): Promise<void> {
-  assertCan(ctx, 'settings')
+  assertGlobalSettings(ctx)
   await db.transaction(async (tx) => {
     const [before] = await tx.select().from(meterTypes).where(eq(meterTypes.id, id))
     if (!before) throw new NotFoundError()

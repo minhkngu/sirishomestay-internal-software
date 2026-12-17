@@ -23,7 +23,7 @@ import {
 import { addDays, todayVN } from '@/domain/dates'
 import { ValidationError } from '@/domain/errors'
 import { getSettings, recordAudit } from '@/modules/platform'
-import type { HousekeepingStatus } from '../../domain/constants'
+import type { HousekeepingSource, HousekeepingStatus } from '../../domain/constants'
 import {
   detectStaleRoomChangeTasks,
   generateExtensionCleaningDates,
@@ -32,7 +32,10 @@ import {
   type StaleCheckStay,
   type StaleRoomChangeWarning,
 } from '../../domain/housekeeping-schedule'
+import { scheduleHorizon } from '../../domain/recurring-cleaning'
 import { parseWithValidation } from '../stays/schemas'
+import { assertCanAccessHousekeeping, assertValidAssignee } from './access'
+import { ensureRecurringTasks } from './schedules'
 import {
   createManualTaskSchema,
   deleteTaskSchema,
@@ -53,7 +56,9 @@ export type HousekeepingTaskItem = {
   stayId: string | null
   scheduledDate: string
   sortOrder: number
-  source: 'auto' | 'manual'
+  source: HousekeepingSource
+  /** Ngày gốc theo lịch; khác scheduledDate nghĩa là đã dời. */
+  plannedDate: string | null
   status: HousekeepingStatus
   assignedTo: string | null
   assignedName: string | null
@@ -66,18 +71,10 @@ export type HousekeepingTaskItem = {
   staleRoomChangeWarning: StaleRoomChangeWarning | null
 }
 
-/** Mặc định đòi quyền Sửa (cho thao tác ghi); hàm đọc truyền `view` để chấp nhận quyền Xem. */
-function assertCanAccessHousekeeping(ctx: AccessContext, facilityId?: string, view = false) {
-  if (facilityId !== undefined && !ctx.isAdmin && !ctx.facilityIds.has(facilityId)) {
-    throw new NotFoundError()
-  }
-  const has = view ? canView : can
-  if (!has(ctx, 'housekeeping') && !has(ctx, 'short_term_guests')) {
-    throw new ForbiddenError()
-  }
-}
-
-async function loadActiveStaysForStaleCheck(db: DB, facilityIds: string[]): Promise<StaleCheckStay[]> {
+async function loadActiveStaysForStaleCheck(
+  db: DB,
+  facilityIds: string[],
+): Promise<(StaleCheckStay & { contactChannel: string | null })[]> {
   if (facilityIds.length === 0) return []
   const stays = await db
     .select({
@@ -87,6 +84,7 @@ async function loadActiveStaysForStaleCheck(db: DB, facilityIds: string[]): Prom
       roomCode: rooms.code,
       checkInDate: shortTermStays.checkInDate,
       checkOutDate: shortTermStays.checkOutDate,
+      contactChannel: shortTermStays.contactChannel,
       contactHandle: shortTermStays.contactHandle,
       createdAt: shortTermStays.createdAt,
     })
@@ -152,7 +150,8 @@ async function hydrateTasks(
     stayId: string | null
     scheduledDate: string
     sortOrder: number
-    source: 'auto' | 'manual'
+    source: HousekeepingSource
+    plannedDate: string | null
     status: HousekeepingStatus
     assignedTo: string | null
     assignedName: string | null
@@ -195,28 +194,38 @@ async function hydrateTasks(
     activeStays,
   )
 
-  return rows.map((r) => ({
-    id: r.id,
-    facilityId: r.facilityId,
-    facilityCode: r.facilityCode,
-    facilityName: r.facilityName,
-    roomId: r.roomId,
-    roomCode: r.roomCode,
-    stayId: r.stayId,
-    scheduledDate: r.scheduledDate,
-    sortOrder: r.sortOrder,
-    source: r.source,
-    status: r.status,
-    assignedTo: r.assignedTo,
-    assignedName: r.assignedName,
-    guestNotifiedAt: r.guestNotifiedAt ? r.guestNotifiedAt.toISOString() : null,
-    note: r.note,
-    guestName: r.stayId ? (guestNameByStay.get(r.stayId) ?? null) : null,
-    contactChannel: r.contactChannel,
-    contactHandle: r.contactHandle,
-    canViewGuest: can(ctx, 'short_term_guests', r.facilityId),
-    staleRoomChangeWarning: warnings.get(r.id) ?? null,
-  }))
+  return rows.map((r) => {
+    // Buổi định kỳ không gắn lượt ở: hiện khách đang ở phòng vào ngày dọn để nhắn báo.
+    const staying =
+      r.source === 'recurring' && !r.stayId
+        ? activeStays.find(
+            (s) => s.roomId === r.roomId && s.checkInDate <= r.scheduledDate && r.scheduledDate <= s.checkOutDate,
+          )
+        : undefined
+    return {
+      id: r.id,
+      facilityId: r.facilityId,
+      facilityCode: r.facilityCode,
+      facilityName: r.facilityName,
+      roomId: r.roomId,
+      roomCode: r.roomCode,
+      stayId: r.stayId,
+      scheduledDate: r.scheduledDate,
+      sortOrder: r.sortOrder,
+      source: r.source,
+      plannedDate: r.plannedDate,
+      status: r.status,
+      assignedTo: r.assignedTo,
+      assignedName: r.assignedName,
+      guestNotifiedAt: r.guestNotifiedAt ? r.guestNotifiedAt.toISOString() : null,
+      note: r.note,
+      guestName: r.stayId ? (guestNameByStay.get(r.stayId) ?? null) : (staying?.primaryGuest?.fullName ?? null),
+      contactChannel: staying ? staying.contactChannel : r.contactChannel,
+      contactHandle: staying ? staying.contactHandle : r.contactHandle,
+      canViewGuest: can(ctx, 'short_term_guests', r.facilityId),
+      staleRoomChangeWarning: warnings.get(r.id) ?? null,
+    }
+  })
 }
 
 export async function listHousekeepingStaff(db: DB, ctx: AccessContext) {
@@ -266,6 +275,8 @@ export async function listHousekeepingMonth(db: DB, ctx: AccessContext, rawInput
   if (scope !== 'all' && scope.length === 0) return { tasks: [], assignees: [] }
 
   const { start, end } = monthGridRange(input.month)
+  const today = input.today ?? todayVN()
+  await ensureRecurringTasks(db, { today, until: scheduleHorizon(today, end) })
 
   const conds = [
     gte(housekeepingTasks.scheduledDate, start),
@@ -288,6 +299,7 @@ export async function listHousekeepingMonth(db: DB, ctx: AccessContext, rawInput
       scheduledDate: housekeepingTasks.scheduledDate,
       sortOrder: housekeepingTasks.sortOrder,
       source: housekeepingTasks.source,
+      plannedDate: housekeepingTasks.plannedDate,
       status: housekeepingTasks.status,
       assignedTo: housekeepingTasks.assignedTo,
       assignedName: userProfiles.fullName,
@@ -320,6 +332,7 @@ export async function listTomorrowHousekeeping(db: DB, ctx: AccessContext, rawIn
 
   const scope = facilityScope(ctx)
   const tomorrow = addDays(input?.today ?? todayVN(), 1)
+  await ensureRecurringTasks(db, { today: input?.today })
   const settings = await getSettings(db)
   if (scope !== 'all' && scope.length === 0) {
     return { date: tomorrow, template: settings.housekeepingMessageTemplate, items: [] }
@@ -343,6 +356,7 @@ export async function listTomorrowHousekeeping(db: DB, ctx: AccessContext, rawIn
       scheduledDate: housekeepingTasks.scheduledDate,
       sortOrder: housekeepingTasks.sortOrder,
       source: housekeepingTasks.source,
+      plannedDate: housekeepingTasks.plannedDate,
       status: housekeepingTasks.status,
       assignedTo: housekeepingTasks.assignedTo,
       assignedName: userProfiles.fullName,
@@ -369,6 +383,7 @@ export async function getTomorrowUnnotifiedCount(db: DB, ctx: AccessContext, tod
   if (scope !== 'all' && scope.length === 0) return 0
 
   const tomorrow = addDays(today, 1)
+  await ensureRecurringTasks(db, { today })
   const rows = await db
     .select({ id: housekeepingTasks.id })
     .from(housekeepingTasks)
@@ -381,19 +396,6 @@ export async function getTomorrowUnnotifiedCount(db: DB, ctx: AccessContext, tod
       ),
     )
   return rows.length
-}
-
-async function assertValidAssignee(db: DB, assignedTo: string | null | undefined) {
-  if (!assignedTo) return
-  const [user] = await db
-    .select({ id: userProfiles.id })
-    .from(userProfiles)
-    .where(and(eq(userProfiles.id, assignedTo), eq(userProfiles.isActive, true)))
-  if (!user) {
-    throw new ValidationError('Nhân viên phụ trách không hợp lệ', {
-      assignedTo: 'Nhân viên không tồn tại hoặc đã bị khoá',
-    })
-  }
 }
 
 export async function createManualHousekeepingTask(db: DB, ctx: AccessContext, rawInput: unknown) {
@@ -466,6 +468,8 @@ export async function moveHousekeepingTask(db: DB, ctx: AccessContext, rawInput:
     .set({
       scheduledDate: input.scheduledDate,
       sortOrder: input.sortOrder,
+      // Lần dời đầu tiên giữ lại ngày cũ để hiện thẻ "Dời ngày".
+      ...(input.scheduledDate !== task.scheduledDate && { plannedDate: task.plannedDate ?? task.scheduledDate }),
       updatedAt: new Date(),
     })
     .where(eq(housekeepingTasks.id, task.id))

@@ -34,4 +34,4 @@ export const addenda = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('addenda_lease_idx').on(t.leaseId)],
-)
+).enableRLS()
