@@ -1,6 +1,6 @@
 {
-  "sourceVersion": "c4f25a9ce821",
-  "sourceSeq": 5,
+  "sourceVersion": "1d187b0c0bd8",
+  "sourceSeq": 9,
   "files": [
     ".claude/ai-rules/architectures.md",
     ".claude/ai-rules/catalog.md",
@@ -8,6 +8,7 @@
     ".claude/ai-rules/scripts/guards/config-guard.cjs",
     ".claude/ai-rules/scripts/guards/danger.cjs",
     ".claude/ai-rules/scripts/guards/pr-check.cjs",
+    ".claude/ai-rules/scripts/guards/readable-docs.cjs",
     ".claude/ai-rules/scripts/guards/repeat-nudge.cjs",
     ".claude/ai-rules/scripts/guards/secret.cjs",
     ".claude/ai-rules/scripts/guards/test-weakening.cjs",
@@ -28,6 +29,10 @@
     ".claude/skills/ai-rules-backend-basics/SKILL.md",
     ".claude/skills/ai-rules-creating-prs/SKILL.md",
     ".claude/skills/ai-rules-handling-failures/SKILL.md",
+    ".claude/skills/ai-rules-readable-docs/SKILL.md",
+    ".claude/skills/ai-rules-readable-docs/diagrams.md",
+    ".claude/skills/ai-rules-readable-docs/hub-template.html",
+    ".claude/skills/ai-rules-readable-docs/template.html",
     ".claude/skills/ai-rules-repo-setup/SKILL.md",
     ".claude/skills/ai-rules-saving-tokens/SKILL.md",
     ".claude/skills/ai-rules-security-basics/SKILL.md",
