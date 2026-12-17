@@ -1,0 +1,96 @@
+name: Phát hành lên bản thật
+
+# Bấm nút "Run workflow" trên nhánh main để đưa nhánh production lên đúng commit
+# mới nhất của main. Vercel thấy production đổi thì build bản thật (app.siris.vn).
+# Không cần PR. Chỉ tiến lên (fast-forward), không bao giờ ghi đè lịch sử.
+
+on:
+  workflow_dispatch:
+    inputs:
+      da_migrate_db_that:
+        description: 'Chỉ cần khi có migration mới: đã sao lưu và cập nhật cấu trúc database thật'
+        type: boolean
+        default: false
+
+concurrency:
+  group: phat-hanh
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  checks: read
+
+jobs:
+  phat-hanh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Chỉ phát hành từ nhánh main
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          if [ "$REF" != "refs/heads/main" ]; then
+            echo "::error::Chỉ phát hành từ nhánh main (đang chạy trên $REF). Chọn nhánh main khi bấm Run workflow."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Kiểm tra CI của commit này đã xanh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+        run: |
+          ket_qua=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/check-runs?per_page=100" \
+            --jq '[.check_runs[] | select(.name == "check")] | sort_by(.started_at) | last | .conclusion')
+          if [ "$ket_qua" != "success" ]; then
+            echo "::error::CI (check) của commit $SHA chưa xanh (kết quả: ${ket_qua:-chưa chạy}). Đợi CI xong rồi bấm lại."
+            exit 1
+          fi
+          echo "CI xanh."
+
+      - name: Tìm thay đổi so với bản thật hiện tại
+        id: thaydoi
+        env:
+          SHA: ${{ github.sha }}
+        run: |
+          git fetch origin production
+          if [ "$(git rev-parse origin/production)" = "$SHA" ]; then
+            echo "Bản thật đã ở đúng commit này, không có gì để phát hành."
+            echo "co_gi_moi=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! git merge-base --is-ancestor origin/production "$SHA"; then
+            echo "::error::production có commit mà main không có. Dừng để không mất commit đó; hãy báo người phụ trách."
+            exit 1
+          fi
+          echo "co_gi_moi=true" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Các thay đổi sẽ lên bản thật"
+            git log --oneline "origin/production..$SHA"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if ! git diff --quiet "origin/production" "$SHA" -- drizzle/; then
+            echo "co_migration=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "co_migration=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Có migration mới thì phải xác nhận đã làm database thật
+        if: steps.thaydoi.outputs.co_gi_moi == 'true' && steps.thaydoi.outputs.co_migration == 'true'
+        env:
+          DA_MIGRATE: ${{ inputs.da_migrate_db_that }}
+        run: |
+          if [ "$DA_MIGRATE" != "true" ]; then
+            echo "::error::Lần phát hành này có migration mới trong drizzle/. Sao lưu và cập nhật cấu trúc database thật trước, rồi bấm lại và tích 'da_migrate_db_that'."
+            exit 1
+          fi
+
+      - name: Đưa production lên commit này
+        if: steps.thaydoi.outputs.co_gi_moi == 'true'
+        env:
+          SHA: ${{ github.sha }}
+        run: |
+          git push origin "$SHA:refs/heads/production"
+          echo "Đã đưa production lên $SHA. Vercel đang build bản thật." >> "$GITHUB_STEP_SUMMARY"

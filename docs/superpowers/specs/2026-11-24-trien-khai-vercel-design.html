@@ -123,7 +123,7 @@
   </section>
 
   <section>
-    <h2>Thực tế khác thiết kế gốc ở năm chỗ</h2>
+    <h2>Thực tế khác thiết kế gốc ở sáu chỗ</h2>
     <div class="scroll"><table>
       <thead><tr><th>Mục</th><th>Thiết kế gốc</th><th>Thực tế</th></tr></thead>
       <tbody>
@@ -131,6 +131,7 @@
         <tr><td>Người làm dashboard</td><td>Chủ từng tài khoản, theo 4 file hướng dẫn</td><td>Người dùng tự làm; một tài liệu vận hành thay 4 file</td></tr>
         <tr><td>Vercel Authentication</td><td>Tắt cho Preview</td><td>Tắt cho cả project (Hobby không tắt riêng được)</td></tr>
         <tr><td>Bot Telegram</td><td>Không nhắc</td><td>Ba bot: thật, thử, dev; mỗi môi trường có token và secret riêng</td></tr>
+        <tr><td>Cách phát hành</td><td>PR từ <code>main</code> sang <code>production</code></td><td>Nút "Phát hành lên bản thật" trên GitHub Actions, không cần PR; dừng nếu CI chưa xanh hoặc có migration mới chưa xác nhận</td></tr>
         <tr><td>Ảnh và tệp</td><td>Bucket R2 test</td><td>Không dùng R2: <code>STORAGE_DRIVER=supabase</code>, tệp bản thử nằm trong Supabase Storage của <code>siris-test</code>, không dùng chung kho bản thật</td></tr>
       </tbody>
     </table></div>
