@@ -219,7 +219,7 @@ Mục này ghi chỗ đã làm khác thiết kế và việc còn lại. Hai câ
 | Webhook bot thật đăng ký với secret mới | Đã đăng ký; chờ xác nhận bằng tin nhắn thử tới bot |
 | Webhook và menu bot thử `sirispms_preview_bot`; menu bot thật trong BotFather | Chưa |
 | Xác nhận bản test không dùng kho tệp của PROD (`STORAGE_DRIVER`) | Xong: giá trị `supabase`, tệp vào `siris-test`. Còn kiểm bucket `siris` có trong `siris-test` |
-| Kiểm cách Vercel hiểu `*` và `**` với nhánh có dấu `/` (mục 5.5) bằng một nhánh thử sau khi PR #69 gộp | Chưa; xem kết quả quan sát sau khi đẩy nhánh `docs/trien-khai-vercel` (nhánh có dấu `/`) |
+| Kiểm cách Vercel hiểu `*` và `**` với nhánh có dấu `/` (mục 5.5) bằng một nhánh thử sau khi PR #69 gộp | Xong: đẩy commit `1d1f7a13` lên nhánh `docs/trien-khai-vercel` (có dấu `/`), 45 giây sau Vercel không tạo bản build nào, nên `**` chặn được nhánh có dấu `/` |
 | Bảo vệ nhánh `production` (PR bắt buộc, check `kiem-nguon` và `check`) | Chưa |
 | Dải "Môi trường test" kèm mã commit (5.2 mục 3) | Chưa |
 | Sao lưu đêm dump thêm `--schema=drizzle` (5.2 mục 5, cần cho khôi phục PROD) | Chưa |
