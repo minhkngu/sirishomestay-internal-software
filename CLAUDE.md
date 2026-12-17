@@ -41,5 +41,6 @@ Web nội bộ cho nhân viên Siris quản lý cơ sở, phòng, khách thuê, 
 - Chỉ chạy kiểm tra (unit, integration, e2e, lint, typecheck, format:check) khi chuẩn bị mở PR hoặc khi người dùng yêu cầu.
 - Ngoài ra chỉ kiểm tra/test khi web báo lỗi; không tự chạy test, lint, typecheck hay format:check sau mỗi lần sửa.
 - Khi người dùng yêu cầu thêm hoặc sửa chức năng trong phiên: vẫn cập nhật các test liên quan trong `tests/` (không chạy), để kiểm sau lúc chuẩn bị PR.
-- Không hỏi có nên push, commit hay tạo PR. Người dùng cần thì tự bảo.
+- Chỉ tạo nhánh, commit, push hoặc tạo PR khi người dùng yêu cầu rõ. Làm xong thì dừng và báo kết quả; không tự tạo nhánh, commit, đẩy nhánh hay mở PR, và không hỏi có nên làm không (người dùng cần thì tự bảo). Chọn một cách làm hay nói trước "sẽ mở PR" không có nghĩa là được làm.
+- Không làm thêm việc nào người dùng chưa yêu cầu.
 - Dữ liệu mẫu và kiểm thử: khi làm việc, sau khi tạo dữ liệu mẫu và test dữ liệu phải xoá sạch, không được cập nhật vào DB chính.
