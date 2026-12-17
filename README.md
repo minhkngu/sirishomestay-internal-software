@@ -181,16 +181,16 @@ Bố cục: `tests/unit` (quy tắc thuần ở `src/domain` và `src/modules/<m
 | Chuyển phòng, ví khách | `domain/transfer-line` | `room-change`, `wallet`, `addenda`, `customer-lifecycle` (vòng đời khách từ cọc đến thanh lý) | `addenda` |
 | Mẫu hoá đơn theo loại | `invoice-template` | `invoice-html-templates`, `invoice-template-preview`, `invoice-templates` | `invoice-templates` |
 
-End-to-end chạy trên một môi trường thử có dữ liệu mẫu (bản preview Vercel, hoặc `npm run dev` sau `npm run db:seed`). Test đăng nhập bằng tài khoản mẫu nên cần biến `DEMO_PASSWORD` trong shell, và tạo thêm dữ liệu ở môi trường đó:
+End-to-end chạy trên một môi trường thử có dữ liệu mẫu (bản thử `https://siris-test.vercel.app`, hoặc `npm run dev` sau `npm run db:seed`). Test đăng nhập bằng tài khoản mẫu nên cần biến `DEMO_PASSWORD` trong shell, và tạo thêm dữ liệu ở môi trường đó:
 
 ```bash
 node scripts/e2e-preflight.mjs
-E2E_BASE_URL=https://<preview> npm run test:e2e   # hoặc http://localhost:3000
+E2E_BASE_URL=https://siris-test.vercel.app npm run test:e2e   # hoặc http://localhost:3000
 ```
 
 ## Đóng góp
 
-- Không commit thẳng lên `main`. Mỗi thay đổi một nhánh, một PR.
+- Chỉ có hai nhánh dài hạn: `main` (bản thử) và `production` (bản thật). Không commit thẳng lên `main`; mỗi thay đổi một nhánh làm việc, một PR, và xoá nhánh sau khi gộp. Không ai đẩy thẳng lên `production`, chỉ nút "Phát hành lên bản thật" (xem Triển khai Vercel).
 - CI (`.github/workflows/ci.yml`) chạy định dạng, lint, typecheck, test, kiểm migration, build trên mỗi PR; PR chỉ merge khi xanh.
 - Commit theo Conventional Commits, viết tiếng Việt: `feat:` `fix:` `docs:` `perf:` `refactor:` `test:` `chore:` `ci:`.
 - Quy tắc giao diện: [docs/front-end-design.md](docs/front-end-design.md).
@@ -199,7 +199,28 @@ E2E_BASE_URL=https://<preview> npm run test:e2e   # hoặc http://localhost:3000
 
 ## Triển khai Vercel
 
-Import repo vào Vercel, khai báo các biến như `.env.example`. Chạy `npm run db:migrate` với `DATABASE_URL` của production trước lần deploy đầu và mỗi khi có migration mới. Font PDF được đóng gói qua `outputFileTracingIncludes` trong `next.config.ts`; dời thư mục font thì sửa cả ở đó và `src/modules/documents/server/pdf/fonts.ts` (`tests/unit/pdf-fonts.test.ts` kiểm).
+Một project Vercel, hai môi trường theo nhánh:
+
+| | Nhánh | Địa chỉ | Database | Bot Telegram |
+|---|---|---|---|---|
+| Bản thử | `main` | `siris-test.vercel.app` | Supabase `siris-test`, dữ liệu giả (`npm run db:seed`) | `sirispms_preview_bot` |
+| Bản thật | `production` | `app.siris.vn` | Supabase `siris-pms` | bot thật |
+
+- Chỉ `main` và `production` được Vercel build (`git.deploymentEnabled` trong `vercel.json`); nhánh làm việc và PR không build. Production Branch trên Vercel là `production`.
+- Biến môi trường khai báo riêng cho Production và Preview trên Vercel (`DATABASE_URL`, khoá Supabase, `NEXT_PUBLIC_APP_URL`, `TELEGRAM_*`, `CRON_SECRET`), không dùng chung. `STORAGE_DRIVER=supabase` cho cả hai: tệp của bản thử nằm trong Storage của `siris-test`. Máy local (`npm run dev`) dùng database thử và bot dev riêng.
+- Vercel Authentication tắt cho cả project (gói Hobby không tắt riêng Preview); app tự bắt đăng nhập.
+
+Quy trình đưa thay đổi lên:
+
+1. Làm trên nhánh làm việc, mở PR vào `main`. CI xanh thì gộp.
+2. Gộp vào `main`: Vercel build bản thử; workflow `migrate-test.yml` chạy `npm run db:migrate` lên database thử (dừng nếu chuỗi kết nối chứa mã project thật).
+3. Thử trên `siris-test.vercel.app` bằng tài khoản mẫu (và bot thử nếu liên quan Telegram).
+4. Phát hành: GitHub, tab Actions, "Phát hành lên bản thật", Run workflow trên `main` (`phat-hanh.yml`). Workflow đưa `production` lên đúng commit mới nhất của `main`, chỉ tiến lên; dừng nếu CI của commit chưa xanh hoặc `production` có commit mà `main` không có. Vercel thấy `production` đổi thì build bản thật.
+5. Có migration mới trong `drizzle/`: workflow bắt tích `da_migrate_db_that`. Không có workflow tự migrate database thật; sao lưu rồi chạy `npm run db:migrate` với `DATABASE_URL` của production (Session pooler, cổng 5432) trước khi bấm phát hành.
+
+Bot Telegram: mỗi môi trường có `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET` riêng và webhook trỏ vào `<địa chỉ>/api/telegram/webhook`. Đổi secret hay token thì đăng ký lại webhook (`setWebhook` với `secret_token` trùng biến trên Vercel) rồi redeploy.
+
+Font PDF được đóng gói qua `outputFileTracingIncludes` trong `next.config.ts`; dời thư mục font thì sửa cả ở đó và `src/modules/documents/server/pdf/fonts.ts` (`tests/unit/pdf-fonts.test.ts` kiểm).
 
 ## Sao lưu
 
