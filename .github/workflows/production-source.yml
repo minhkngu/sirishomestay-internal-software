@@ -1,0 +1,24 @@
+name: Kiểm nguồn PR vào production
+
+on:
+  pull_request:
+    branches: [production]
+
+permissions:
+  contents: read
+
+jobs:
+  kiem-nguon:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: PR vào production phải đi từ nhánh main của repo này
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          FROM_FORK: ${{ github.event.pull_request.head.repo.fork }}
+        run: |
+          if [ "$HEAD_REF" != "main" ] || [ "$FROM_FORK" = "true" ]; then
+            echo "::error::Chỉ được phát hành từ nhánh main của repo này (nhánh nguồn: $HEAD_REF, fork: $FROM_FORK)."
+            exit 1
+          fi
+          echo "Nguồn hợp lệ: main"
