@@ -1,8 +1,8 @@
 # Thiết kế: triển khai Vercel theo hai môi trường test (`main`) và PROD (`production`)
 
-Ngày: 24/11/2026 · Cập nhật: 17/12/2026 · Trạng thái: đã duyệt (25/11/2026), đang triển khai
+Ngày: 24/11/2026 · Cập nhật: 17/12/2026 · Trạng thái: đã duyệt (25/11/2026), đã tách xong hai môi trường (17/12/2026), còn một số việc phụ
 
-> **Đã triển khai một phần và có chỗ khác thiết kế.** Các mục 1–7 giữ nguyên như đã duyệt. Mục 8 cuối file ghi chỗ thực tế khác (dữ liệu test là dữ liệu giả, người dùng tự làm dashboard, thêm bot Telegram) và việc còn lại. Khi hai phần lệch nhau thì mục 8 đúng.
+> **Hai môi trường đã tách và chạy, còn việc phụ; có chỗ khác thiết kế.** Các mục 1–7 giữ nguyên như đã duyệt. Mục 8 cuối file ghi chỗ thực tế khác (dữ liệu test là dữ liệu giả, người dùng tự làm dashboard, thêm bot Telegram) và việc còn lại. Khi hai phần lệch nhau thì mục 8 đúng.
 
 ## 1. Vì sao
 
@@ -197,7 +197,7 @@ Mục này ghi chỗ đã làm khác thiết kế và việc còn lại. Hai câ
 | Người làm dashboard | Chủ từng tài khoản làm theo bốn file hướng dẫn riêng | Người dùng vào được Vercel và Supabase của mình, nên tự làm cùng Claude (biến môi trường, tên miền, nhánh). Không viết bốn file hướng dẫn; thay bằng một tài liệu vận hành `docs/operations/trien-khai.md` |
 | Dữ liệu test | Chép từ PROD bằng workflow "Làm mới dữ liệu test" | **Dữ liệu giả**: `npm run db:migrate` rồi `npm run db:seed` (2 cơ sở, 40 phòng, 30 khách, 5 tài khoản mẫu), để không đưa thông tin khách thật ra khỏi DB thật. Không làm workflow làm mới; làm lại nếu sau này cần dữ liệu giống thật |
 | DB khi chạy local | Không nói | Dùng chung DB test: `.env.local` trỏ Session pooler (cổng 5432) của project `siris-test` |
-| Ảnh và tệp | Bucket R2 test, `rclone sync` từ PROD | Chưa tạo bucket R2 test. Vercel không có biến `R2_*` nào; `STORAGE_DRIVER` dùng chung hai môi trường (giá trị mã hoá, chưa xác nhận). Cần xác nhận bản test không ghi vào kho tệp của PROD |
+| Ảnh và tệp | Bucket R2 test, `rclone sync` từ PROD | Không dùng R2: Vercel không có biến `R2_*`, `STORAGE_DRIVER=supabase` cho cả hai môi trường (đã đọc giá trị ngày 17/12/2026). Tệp ghi vào bucket `siris` của project Supabase mà môi trường trỏ tới, nên bản test ghi vào `siris-test`, không vào kho của PROD. Cần bucket `siris` tồn tại trong `siris-test` (script seed tự tạo; chưa kiểm trong dashboard) |
 | Tên miền test | `<tên>-test.vercel.app` hoặc tên miền con | `siris-test.vercel.app` (tạm), gán nhánh `main` |
 | Vercel Authentication | Tắt cho Preview | Tắt cho cả project, vì Hobby không tắt riêng Preview. `app.siris.vn` vốn đã công khai. Bật lại được ở mức `all_except_custom_domains` khi có tên miền riêng cho test |
 | Kiểm nguồn PR vào `production` | Job trong `ci.yml` | Workflow riêng `production-source.yml` (job `kiem-nguon`); khi bảo vệ nhánh, bắt buộc check `kiem-nguon` |
@@ -213,11 +213,13 @@ Mục này ghi chỗ đã làm khác thiết kế và việc còn lại. Hai câ
 | Nhánh `production` tạo từ `9d05e149`; Production Branch trên Vercel đổi sang `production` | Xong |
 | Biến môi trường tách Production và Preview; tên miền `siris-test.vercel.app` gán nhánh `main`; tắt Vercel Authentication | Xong |
 | Secret GitHub `TEST_DATABASE_URL` | Xong |
-| PR #69: `vercel.json` (chỉ `main` và `production` được build), `ci.yml`, `production-source.yml`, `migrate-test.yml`, test đơn vị | Đã mở, chờ gộp |
+| PR #69: `vercel.json` (chỉ `main` và `production` được build), `ci.yml`, `production-source.yml`, `migrate-test.yml`, test đơn vị | Xong, đã gộp ngày 17/12/2026 |
+| Bản Preview của `main` | Xong: build thành công, tên miền `siris-test.vercel.app` gắn vào; đăng nhập thấy dữ liệu giả (người dùng xác nhận); gọi webhook không secret trả 401 |
+| `migrate-test.yml` chạy trên `main` | Xong: chạy thành công, chốt an toàn đạt. Chưa kiểm ca có migration mới |
 | Webhook bot thật đăng ký với secret mới | Đã đăng ký; chờ xác nhận bằng tin nhắn thử tới bot |
 | Webhook và menu bot thử `sirispms_preview_bot`; menu bot thật trong BotFather | Chưa |
-| Xác nhận bản test không dùng kho tệp của PROD (`STORAGE_DRIVER`) | Chưa |
-| Kiểm cách Vercel hiểu `*` và `**` với nhánh có dấu `/` (mục 5.5) bằng một nhánh thử sau khi PR #69 gộp | Chưa |
+| Xác nhận bản test không dùng kho tệp của PROD (`STORAGE_DRIVER`) | Xong: giá trị `supabase`, tệp vào `siris-test`. Còn kiểm bucket `siris` có trong `siris-test` |
+| Kiểm cách Vercel hiểu `*` và `**` với nhánh có dấu `/` (mục 5.5) bằng một nhánh thử sau khi PR #69 gộp | Chưa; xem kết quả quan sát sau khi đẩy nhánh `docs/trien-khai-vercel` (nhánh có dấu `/`) |
 | Bảo vệ nhánh `production` (PR bắt buộc, check `kiem-nguon` và `check`) | Chưa |
 | Dải "Môi trường test" kèm mã commit (5.2 mục 3) | Chưa |
 | Sao lưu đêm dump thêm `--schema=drizzle` (5.2 mục 5, cần cho khôi phục PROD) | Chưa |

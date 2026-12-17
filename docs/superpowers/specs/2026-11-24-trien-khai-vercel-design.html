@@ -103,7 +103,7 @@
       <li>Vercel chỉ build khi gộp vào <code>main</code> (bản thử) hoặc <code>production</code> (bản thật), nên hết kẹt hạn mức build.</li>
       <li>Bản thử có DB riêng <code>siris-test</code> với dữ liệu giả; bản thật vẫn dùng DB <code>siris-pms</code>.</li>
       <li>Đưa lên bản thật bằng PR từ <code>main</code> sang <code>production</code>.</li>
-      <li>Phần dashboard đã làm xong; PR #69 chứa cấu hình trong repo, đang chờ gộp.</li>
+      <li>Hai môi trường đã tách và chạy: PR #69 đã gộp, <code>main</code> build thành bản thử ở <code>siris-test.vercel.app</code>, đăng nhập thấy dữ liệu giả.</li>
     </ul>
   </section>
 
@@ -131,20 +131,20 @@
         <tr><td>Người làm dashboard</td><td>Chủ từng tài khoản, theo 4 file hướng dẫn</td><td>Người dùng tự làm; một tài liệu vận hành thay 4 file</td></tr>
         <tr><td>Vercel Authentication</td><td>Tắt cho Preview</td><td>Tắt cho cả project (Hobby không tắt riêng được)</td></tr>
         <tr><td>Bot Telegram</td><td>Không nhắc</td><td>Ba bot: thật, thử, dev; mỗi môi trường có token và secret riêng</td></tr>
-        <tr><td>Ảnh và tệp</td><td>Bucket R2 test</td><td>Chưa tạo bucket; cần xác nhận không dùng chung kho tệp bản thật</td></tr>
+        <tr><td>Ảnh và tệp</td><td>Bucket R2 test</td><td>Không dùng R2: <code>STORAGE_DRIVER=supabase</code>, tệp bản thử nằm trong Supabase Storage của <code>siris-test</code>, không dùng chung kho bản thật</td></tr>
       </tbody>
     </table></div>
   </section>
 
   <section>
-    <h2>Còn sáu việc</h2>
+    <h2>Còn năm việc phụ</h2>
     <div class="scroll"><table>
       <thead><tr><th>Việc</th><th>Trạng thái</th></tr></thead>
       <tbody>
-        <tr><td>Gộp PR #69 (cấu hình trong repo)</td><td><span class="pill warn">Chờ gộp</span></td></tr>
-        <tr><td>Thử nhánh có dấu <code>/</code> để chắc Vercel không build</td><td><span class="pill">Sau khi gộp</span></td></tr>
+        <tr><td>Gộp PR #69 (cấu hình trong repo)</td><td><span class="pill ok">Xong</span></td></tr>
+        <tr><td>Thử nhánh có dấu <code>/</code> để chắc Vercel không build</td><td><span class="pill warn">Đang quan sát</span></td></tr>
         <tr><td>Webhook và menu bot thử; menu bot thật</td><td><span class="pill">Chưa</span></td></tr>
-        <tr><td>Xác nhận bản thử không ghi vào kho tệp bản thật</td><td><span class="pill bad">Cần kiểm</span></td></tr>
+        <tr><td>Bản thử không ghi vào kho tệp bản thật; còn kiểm bucket <code>siris</code> có trong <code>siris-test</code></td><td><span class="pill warn">Gần xong</span></td></tr>
         <tr><td>Bảo vệ nhánh <code>production</code></td><td><span class="pill">Chưa</span></td></tr>
         <tr><td>Dải "Môi trường test", sao lưu thêm schema <code>drizzle</code>, tài liệu vận hành</td><td><span class="pill">Chưa</span></td></tr>
       </tbody>
