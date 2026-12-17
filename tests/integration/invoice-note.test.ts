@@ -23,7 +23,7 @@ const context = (permissions: Permission[], facilityId: string): AccessContext =
 
 describe('ghi chú cho khách trên hoá đơn', () => {
   let db: DB, facilityId: string, invoiceId: string
-  const ctx = () => context(['billing'], facilityId)
+  const ctx = () => context(['invoices'], facilityId)
   const note = async () => (await db.select().from(invoices).where(eq(invoices.id, invoiceId)))[0].note
   beforeEach(async () => {
     db = await createTestDb()
@@ -68,5 +68,11 @@ describe('ghi chú cho khách trên hoá đơn', () => {
     expect(await note()).toBe('Đã duyệt vẫn ghi được')
     await expect(setInvoiceNote(db, ctx(), invoiceId, 'a'.repeat(1001))).rejects.toThrow(ValidationError)
     await expect(setInvoiceNote(db, context(['meters'], facilityId), invoiceId, 'x')).rejects.toThrow(ForbiddenError)
+  })
+  it('quyền Xem đọc được hoá đơn nhưng không duyệt, đổi ghi chú được', async () => {
+    const viewer = context(['invoices_view'], facilityId)
+    expect((await getInvoiceDetail(db, viewer, invoiceId)).invoice.id).toBe(invoiceId)
+    await expect(approveInvoice(db, viewer, invoiceId, {})).rejects.toThrow(ForbiddenError)
+    await expect(setInvoiceNote(db, viewer, invoiceId, 'x')).rejects.toThrow(ForbiddenError)
   })
 })

@@ -22,6 +22,8 @@ import {
   removeFeeTypePrice,
   listFeeTypePrices,
   createFeeUnit,
+  updateFeeUnit,
+  deleteFeeUnit,
   listFeeUnits,
   createFeeType,
   updateFeeType,
@@ -37,14 +39,14 @@ import type { AccessContext, Permission } from '@/domain/access'
 import { createTestDb } from '../helpers/db'
 import type { DB } from '@/db/client'
 
-function ctxOf(perms: Permission[], facilityIds: string[] = []): AccessContext {
+function ctxOf(perms: Permission[], facilityIds: string[] = [], isAdmin = false): AccessContext {
   return {
     userId: crypto.randomUUID(),
     email: 'a@x.com',
     fullName: 'A',
     permissions: new Set(perms),
     facilityIds: new Set(facilityIds),
-    isAdmin: perms.includes('settings'),
+    isAdmin,
   }
 }
 
@@ -52,7 +54,7 @@ describe('fees & rates', () => {
   let db: DB
   let fa: string
   let fb: string
-  const admin = ctxOf(['settings'])
+  const admin = ctxOf([], [], true)
   beforeEach(async () => {
     db = await createTestDb()
     fa = (await db.insert(facilities).values({ code: 'A', name: 'A' }).returning())[0].id
@@ -82,7 +84,7 @@ describe('fees & rates', () => {
     expect((await listFeeDefaults(db, admin))[fb] ?? []).not.toContain(rac.id)
     expect(await listFeeTypePrices(db, admin)).toEqual({ [rac.id]: { [fa]: 30 } })
     await expect(
-      setFeeDefault(db, ctxOf(['billing'], [fa]), { facilityId: fa, feeTypeId: rac.id, enabled: true }),
+      setFeeDefault(db, ctxOf(['invoices'], [fa]), { facilityId: fa, feeTypeId: rac.id, enabled: true }),
     ).rejects.toThrow(ForbiddenError)
     await setFeeDefault(db, admin, { facilityId: fa, feeTypeId: rac.id, enabled: false })
     expect((await listFeeDefaults(db, admin))[fa] ?? []).toEqual([])
@@ -96,6 +98,25 @@ describe('fees & rates', () => {
       sql`select relrowsecurity from pg_class where oid = 'lease_fee_snapshots'::regclass`,
     )
     expect((result as unknown as { rows: { relrowsecurity: boolean }[] }).rows[0].relrowsecurity).toBe(true)
+  })
+
+  it('đổi tên và xoá đơn vị tính: trùng tên bị từ chối, đơn vị đang dùng không xoá được', async () => {
+    const a = await createFeeUnit(db, admin, { name: 'người' })
+    const b = await createFeeUnit(db, admin, { name: 'phòng' })
+    await updateFeeUnit(db, admin, a.id, { name: 'khách' })
+    expect((await listFeeUnits(db)).map((u) => u.name).sort()).toEqual(['khách', 'phòng'])
+    await expect(updateFeeUnit(db, admin, a.id, { name: 'phòng' })).rejects.toThrow('Đơn vị đã tồn tại')
+    await expect(updateFeeUnit(db, ctxOf(['invoices'], [fa]), a.id, { name: 'x' })).rejects.toThrow(ForbiddenError)
+    await createFeeType(db, admin, {
+      name: 'Dịch vụ',
+      unitId: a.id,
+      defaultPrice: 1,
+      billing: 'monthly_fixed',
+      quantityFrom: 'period_input',
+    })
+    await expect(deleteFeeUnit(db, admin, a.id)).rejects.toThrow(ValidationError)
+    await deleteFeeUnit(db, admin, b.id)
+    expect((await listFeeUnits(db)).map((u) => u.name)).toEqual(['khách'])
   })
 
   it('bảng giá theo toà bật RLS', async () => {
@@ -117,7 +138,7 @@ describe('fees & rates', () => {
     await setFeeTypePrice(db, admin, { ...input, price: 0 })
     expect(await listFeeTypePrices(db, admin)).toEqual({ [fee.id]: { [fa]: 0 } })
     await expect(setFeeTypePrice(db, admin, { ...input, price: -1 })).rejects.toThrow('Đơn giá không hợp lệ')
-    await expect(setFeeTypePrice(db, ctxOf(['billing'], [fa]), input)).rejects.toThrow(ForbiddenError)
+    await expect(setFeeTypePrice(db, ctxOf(['invoices'], [fa]), input)).rejects.toThrow(ForbiddenError)
     await removeFeeTypePrice(db, admin, input)
     expect(await listFeeTypePrices(db, admin)).toEqual({})
     await setFeeTypePrice(db, admin, input)
@@ -155,7 +176,7 @@ describe('fees & rates', () => {
       isActive: true,
     })
     await updateFeeType(db, admin, t.id, { defaultPrice: 250_000 })
-    expect((await listFeeTypes(db, ctxOf(['tenants_contracts'], [fa])))[0].defaultPrice).toBe(250_000)
+    expect((await listFeeTypes(db, ctxOf(['tenants', 'contracts'], [fa])))[0].defaultPrice).toBe(250_000)
     await archiveFeeType(db, admin, t.id)
     expect(await listFeeTypes(db, admin)).toHaveLength(0)
     expect(await listFeeTypes(db, admin, { includeArchived: true })).toHaveLength(1)
@@ -262,13 +283,13 @@ describe('fees & rates', () => {
       quantityFrom: 'period_input',
     })
     await archiveFeeType(db, admin, fee.id)
-    await expect(restoreFeeType(db, ctxOf(['billing'], [fa]), fee.id)).rejects.toThrow(ForbiddenError)
+    await expect(restoreFeeType(db, ctxOf(['invoices'], [fa]), fee.id)).rejects.toThrow(ForbiddenError)
     await expect(restoreFeeType(db, admin, crypto.randomUUID())).rejects.toThrow(NotFoundError)
     expect(await listFeeTypes(db, admin)).toHaveLength(0)
   })
 
   it('chỉ nhóm settings tạo/sửa loại phí, đơn vị', async () => {
-    const staff = ctxOf(['billing'], [fa])
+    const staff = ctxOf(['invoices'], [fa])
     await expect(createFeeUnit(db, staff, { name: 'kg' })).rejects.toThrow(ForbiddenError)
   })
 
@@ -297,7 +318,7 @@ describe('fees & rates', () => {
   })
 
   it('nạp Điện và Nước cần quyền settings', async () => {
-    await expect(ensureUtilityFeeTypes(db, ctxOf(['billing'], [fa]))).rejects.toThrow(ForbiddenError)
+    await expect(ensureUtilityFeeTypes(db, ctxOf(['invoices'], [fa]))).rejects.toThrow(ForbiddenError)
   })
 
   describe('saveFeeFacilities (nút Áp dụng trong popup theo toà)', () => {
@@ -365,7 +386,7 @@ describe('fees & rates', () => {
     it('từ chối khi thiếu quyền, giá âm hoặc bật phí đã lưu trữ', async () => {
       const fee = await makeFee()
       await expect(
-        saveFeeFacilities(db, ctxOf(['billing'], [fa]), {
+        saveFeeFacilities(db, ctxOf(['invoices'], [fa]), {
           feeTypeId: fee.id,
           items: [{ facilityId: fa, enabled: true }],
         }),
@@ -428,7 +449,7 @@ describe('fees & rates', () => {
         true,
       )
     })
-    it('từ chối khi phí đã gắn vào hợp đồng', async () => {
+    it('từ chối khi phí đang dùng trong hợp đồng còn hiệu lực', async () => {
       const fee = await newFee()
       const { lease } = await leaseOn()
       await db.insert(leaseFeeSnapshots).values({
@@ -442,7 +463,7 @@ describe('fees & rates', () => {
       await expect(deleteFeeType(db, admin, fee.id)).rejects.toThrow(ValidationError)
       expect(await listFeeTypes(db, admin, { includeArchived: true })).toHaveLength(1)
     })
-    it('từ chối khi phí đã dùng cho phí phát sinh', async () => {
+    it('từ chối khi phí đã dùng cho phí phát sinh của hợp đồng còn hiệu lực', async () => {
       const fee = await newFee()
       const { lease } = await leaseOn()
       await db.insert(oneOffCharges).values({
@@ -457,6 +478,33 @@ describe('fees & rates', () => {
       await expect(deleteFeeType(db, admin, fee.id)).rejects.toThrow(ValidationError)
       expect(await listFeeTypes(db, admin, { includeArchived: true })).toHaveLength(1)
     })
+    it('hợp đồng đã kết thúc thì xoá được phí, hợp đồng giữ tên và giá đã chụp', async () => {
+      const fee = await newFee()
+      const { lease } = await leaseOn()
+      await db.update(leases).set({ status: 'ended' }).where(eq(leases.id, lease.id))
+      await db.insert(leaseFeeSnapshots).values({
+        leaseId: lease.id,
+        feeTypeId: fee.id,
+        name: 'Phí cũ',
+        unit: 'x',
+        quantitySource: 'period_input',
+        unitPrice: 5,
+      })
+      await db.insert(oneOffCharges).values({
+        leaseId: lease.id,
+        feeTypeId: fee.id,
+        kind: 'service',
+        description: 'x',
+        date: '2026-02-01',
+        quantity: 1,
+        unitPrice: 1,
+      })
+      await deleteFeeType(db, admin, fee.id)
+      expect(await listFeeTypes(db, admin, { includeArchived: true })).toHaveLength(0)
+      const snaps = await db.select().from(leaseFeeSnapshots).where(eq(leaseFeeSnapshots.leaseId, lease.id))
+      expect(snaps).toMatchObject([{ name: 'Phí cũ', unitPrice: 5, feeTypeId: null }])
+      expect((await db.select().from(oneOffCharges))[0].feeTypeId).toBeNull()
+    })
     it('từ chối khi phí đã gắn vào đồng hồ', async () => {
       const fee = await newFee()
       const { room } = await leaseOn()
@@ -466,7 +514,7 @@ describe('fees & rates', () => {
     })
     it('từ chối khi không có quyền settings, báo lỗi khi không tồn tại', async () => {
       const fee = await newFee()
-      await expect(deleteFeeType(db, ctxOf(['billing']), fee.id)).rejects.toThrow(ForbiddenError)
+      await expect(deleteFeeType(db, ctxOf(['invoices']), fee.id)).rejects.toThrow(ForbiddenError)
       await expect(deleteFeeType(db, admin, crypto.randomUUID())).rejects.toThrow(NotFoundError)
     })
   })

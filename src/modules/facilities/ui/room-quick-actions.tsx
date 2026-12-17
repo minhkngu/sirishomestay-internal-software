@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
+import { RowActions, RowDeleteButton, RowEditButton, RowPrimaryButton } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import {
@@ -17,6 +18,7 @@ import { Input } from '@/components/ui/input'
 import { MoneyInput } from '@/components/ui/money-input'
 import { Label } from '@/components/ui/label'
 import { deleteRoomAction, setRoomActiveAction, updateRoomAction } from '../server/rooms/actions'
+import { FloorField } from './floor-field'
 
 export type RoomManage = {
   floor: string | null
@@ -25,6 +27,7 @@ export type RoomManage = {
   beds: number | null
   listPrice: number | null
   capacity: number | null
+  floorOptions?: string[]
 }
 
 const num = (s: string) => (s.trim() === '' ? null : Number(s.replace(',', '.')))
@@ -38,17 +41,19 @@ const FIELDS = [
   ['capacity', 'Sức chứa'],
 ] as const
 
-/** Menu ⋯ trên ô phòng: sửa nhanh (popup), ngừng/dùng lại, xoá. Tiện ích giữ nguyên khi sửa nhanh. */
+/** Menu ⋯ trên ô phòng (mặc định) hoặc hàng nút thao tác nhanh trên bảng. Tiện ích giữ nguyên khi sửa nhanh. */
 export function RoomQuickActions({
   id,
   code,
   isActive,
   manage,
+  presentation = 'menu',
 }: {
   id: string
   code: string
   isActive: boolean
   manage: RoomManage
+  presentation?: 'menu' | 'row'
 }) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
@@ -66,6 +71,12 @@ export function RoomQuickActions({
   })
   const [v, setV] = useState(initial)
 
+  const openEdit = () => {
+    setV(initial())
+    setErr(null)
+    setOpen(true)
+  }
+
   const run = (fn: () => Promise<{ ok: boolean; error?: string }>) =>
     start(async () => {
       const r = await fn()
@@ -78,35 +89,40 @@ export function RoomQuickActions({
 
   return (
     <>
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          aria-label={`Thao tác nhanh phòng ${code}`}
-          className="absolute right-1 top-1 flex size-6 items-center justify-center rounded-md text-base leading-none text-current opacity-0 transition-opacity hover:bg-black/10 focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100 data-[popup-open]:opacity-100"
-        >
-          ⋯
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem
-            onClick={() => {
-              setV(initial())
-              setErr(null)
-              setOpen(true)
-            }}
-          >
-            Sửa nhanh
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            disabled={pending}
+      {presentation === 'row' ? (
+        <RowActions>
+          <RowPrimaryButton
             onClick={() => (isActive ? setAsk('stop') : run(() => setRoomActiveAction(id, true)))}
+            disabled={pending}
           >
-            {isActive ? 'Ngừng sử dụng' : 'Dùng lại'}
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem variant="destructive" disabled={pending} onClick={() => setAsk('delete')}>
-            Xoá phòng
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+            {isActive ? 'Ngừng' : 'Dùng lại'}
+          </RowPrimaryButton>
+          <RowEditButton label={`Sửa phòng ${code}`} disabled={pending} onClick={openEdit} />
+          <RowDeleteButton label={`Xoá phòng ${code}`} disabled={pending} onClick={() => setAsk('delete')} />
+        </RowActions>
+      ) : (
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            aria-label={`Thao tác nhanh phòng ${code}`}
+            className="absolute right-1 top-1 flex size-6 items-center justify-center rounded-md text-base leading-none text-current opacity-70 transition-opacity hover:bg-black/10 focus-visible:opacity-100 sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100 data-[popup-open]:opacity-100"
+          >
+            ⋯
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onClick={openEdit}>Sửa nhanh</DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={pending}
+              onClick={() => (isActive ? setAsk('stop') : run(() => setRoomActiveAction(id, true)))}
+            >
+              {isActive ? 'Ngừng sử dụng' : 'Dùng lại'}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem variant="destructive" disabled={pending} onClick={() => setAsk('delete')}>
+              Xoá phòng
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
       <ConfirmDialog
         open={ask === 'stop'}
         onOpenChange={(o) => !o && setAsk(null)}
@@ -133,7 +149,14 @@ export function RoomQuickActions({
             {FIELDS.map(([k, label]) => (
               <div key={k} className="space-y-1">
                 <Label htmlFor={`rq-${id}-${k}`}>{label}</Label>
-                {k === 'listPrice' ? (
+                {k === 'floor' ? (
+                  <FloorField
+                    id={`rq-${id}-${k}`}
+                    value={v.floor}
+                    options={manage.floorOptions ?? []}
+                    onChange={(floor) => setV((current) => ({ ...current, floor }))}
+                  />
+                ) : k === 'listPrice' ? (
                   <MoneyInput id={`rq-${id}-${k}`} value={v[k]} onValueChange={(value) => setV({ ...v, [k]: value })} />
                 ) : (
                   <Input id={`rq-${id}-${k}`} value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} />

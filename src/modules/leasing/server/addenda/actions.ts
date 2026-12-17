@@ -13,10 +13,11 @@ import {
   createTermination,
   createTransfer,
   exportAddendum,
-  previewAddendum,
   setAddendumSignStatus,
   type AddendumKind,
 } from './service'
+import { previewAddendum } from './queries'
+import { cancelRoomChange, createRoomChange, roomChangeBlockers, roomChangeMeters } from './room-change'
 
 const refresh = () => {
   revalidatePath('/contracts', 'layout')
@@ -28,6 +29,7 @@ const summary = (r: Awaited<ReturnType<typeof createExtension>>) => ({
   adjustments: r.adjustments,
   depositEntry: r.depositEntry,
   invoice: r.invoice,
+  handoverItems: r.handoverItems ?? [],
 })
 export async function previewAddendumAction(kind: AddendumKind, leaseId: string, input: unknown) {
   const ctx = await getAccessContext()
@@ -65,6 +67,30 @@ export async function createAssignmentAction(leaseId: string, input: unknown) {
     return r
   })
 }
+export async function createRoomChangeAction(leaseId: string, input: unknown) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    const r = await createRoomChange(db, ctx, leaseId, input)
+    refresh()
+    return r
+  })
+}
+export async function roomChangeBlockerAction(leaseId: string) {
+  const ctx = await getAccessContext()
+  return toActionResult(() => roomChangeBlockers(db, ctx, leaseId))
+}
+export async function roomChangeMetersAction(leaseId: string, newRoomId: string) {
+  const ctx = await getAccessContext()
+  return toActionResult(() => roomChangeMeters(db, ctx, leaseId, newRoomId))
+}
+export async function cancelRoomChangeAction(oldLeaseId: string) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    await cancelRoomChange(db, ctx, oldLeaseId, getStorage())
+    refresh()
+    return { pendingFiles: 0 }
+  })
+}
 export async function createTerminationAction(leaseId: string, input: unknown) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
@@ -85,10 +111,10 @@ export async function setAddendumSignStatusAction(
     return {}
   })
 }
-export async function exportAddendumAction(id: string, templateId?: string) {
+export async function exportAddendumAction(id: string, templateId?: string, preview = false) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
-    const r = await exportAddendum(db, ctx, getStorage(), id, templateId)
+    const r = await exportAddendum(db, ctx, getStorage(), id, templateId, preview)
     refresh()
     return r
   })

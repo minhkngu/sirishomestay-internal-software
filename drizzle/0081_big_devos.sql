@@ -1,0 +1,2 @@
+ALTER TABLE "short_term_cash_transactions" DROP CONSTRAINT "short_term_cash_tx_purchase_check";--> statement-breakpoint
+ALTER TABLE "short_term_cash_transactions" ADD CONSTRAINT "short_term_cash_tx_purchase_check" CHECK ((("short_term_cash_transactions"."purchase_id" is not null or "short_term_cash_transactions"."asset_id" is not null) = ("short_term_cash_transactions"."purchase_kind" is not null)) and ("short_term_cash_transactions"."purchase_kind" is null or "short_term_cash_transactions"."kind" in ('cash_out','staff_advance')));

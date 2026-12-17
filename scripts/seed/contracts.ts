@@ -35,7 +35,12 @@ export const contractSeed: SeedModule = {
     const people = allTenants.filter((t) => t.kind !== 'company')
     const companies = allTenants.filter((t) => t.kind === 'company')
     const feeIds = state.feeTypeIds as Record<string, string>
+    // DB đã có hợp đồng thật: đánh số tiếp sau mã lớn nhất để không trùng
     const seq: Record<string, number> = {}
+    for (const l of await db.select({ code: leases.code }).from(leases)) {
+      const m = /^(.+)-HĐ-(\d{4})-(\d+)$/.exec(l.code)
+      if (m) seq[`${m[1]}-${m[2]}`] = Math.max(seq[`${m[1]}-${m[2]}`] ?? 0, Number(m[3]))
+    }
 
     const endOffsets = [12, 20, 27, ...Array.from({ length: 23 }, (_, i) => 60 + i * 17)]
     const leased = allRooms.filter((r) => !occupied.has(r.id)).slice(0, 26)

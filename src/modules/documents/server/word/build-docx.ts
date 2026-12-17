@@ -14,7 +14,7 @@ import {
   PageBreak,
   type ParagraphChild,
 } from 'docx'
-import type { Align, DocBlock, Inline, TemplateStyle } from '../../domain/doc-template'
+import { isHeadingRow, type Align, type DocBlock, type Inline, type TemplateStyle } from '../../domain/doc-template'
 
 const FONT = 'Be Vietnam Pro'
 const BRAND = '0F6B4F'
@@ -59,11 +59,13 @@ function para(
     after?: number
     before?: number
     border?: object
+    keepNext?: boolean
   } = {},
 ) {
   return new Paragraph({
     children: runs(inlines, o),
     alignment: o.align ? ALIGN[o.align] : undefined,
+    keepNext: o.keepNext,
     spacing: { line: LINE, after: o.after ?? 100, before: o.before ?? 0 },
     border: o.border as never,
   })
@@ -96,9 +98,37 @@ function cell(
   })
 }
 
+/** Bảng song ngữ: hai cột bằng nhau, không kẻ, giữ căn lề của từng ô. */
+function bilingual(block: Extract<DocBlock, { type: 'table' }>) {
+  const borders = { top: none, bottom: none, left: none, right: none }
+  return new Table({
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    borders: { ...borders, insideHorizontal: none, insideVertical: none },
+    rows: block.rows.map(
+      (r) =>
+        new TableRow({
+          cantSplit: true,
+          children: r.cells.map(
+            (c, ci) =>
+              new TableCell({
+                width: { size: 50, type: WidthType.PERCENTAGE },
+                borders,
+                margins: { top: 20, bottom: 20, left: ci === 0 ? 0 : 120, right: ci === 0 ? 120 : 0 },
+                children: [para(c.inlines, { align: c.align, after: 60, keepNext: isHeadingRow(r.cells) })],
+              }),
+          ),
+        }),
+    ),
+  })
+}
+
 function table(block: Extract<DocBlock, { type: 'table' }>, style: TemplateStyle) {
+  if (block.layout === 'bilingual') return bilingual(block)
   const cols = Math.max(1, ...block.rows.map((r) => r.cells.length))
   const w = Math.floor(100 / cols)
+  const first = block.rows[0]?.cells[0]
+  const numbered = !!first?.header && cols >= 3 && first.inlines.some((i) => 'text' in i && /^stt/i.test(i.text.trim()))
+  const width = (ci: number) => (!numbered ? w : ci === 0 ? 8 : Math.floor(92 / (cols - 1)))
   return new Table({
     width: { size: 100, type: WidthType.PERCENTAGE },
     rows: block.rows.map(
@@ -106,7 +136,7 @@ function table(block: Extract<DocBlock, { type: 'table' }>, style: TemplateStyle
         new TableRow({
           cantSplit: true,
           children: r.cells.map((c, ci) =>
-            cell(c.inlines, w, {
+            cell(c.inlines, width(ci), {
               header: c.header || (ri === 0 && block.rows.length > 1 && block.rows[0].cells.every((x) => x.header)),
               style,
               first: ci === 0,

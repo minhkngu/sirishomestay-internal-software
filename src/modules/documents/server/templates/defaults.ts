@@ -230,7 +230,6 @@ const CONTENT: Record<TemplateDocType, Content> = {
       ['Phòng', '[so_phong]'],
       ['Bên nhận', '[ten_khach]'],
       ['Ngày bàn giao', '[ngay_ban_giao]'],
-      ['Tiền phạt', '[tong_phat]'],
     ],
     intro: [
       'Hôm nay, ngày [ngay_ban_giao], Bên A bàn giao phòng [so_phong] tại cơ sở [co_so] cho Bên B theo hợp đồng [ma_hop_dong].',
@@ -263,6 +262,7 @@ const CONTENT: Record<TemplateDocType, Content> = {
     ],
     articles: [
       { t: 'Tài sản khi trả phòng', p: ['@bang:tai_san'] },
+      { t: 'Chỉ số điện nước chốt khi trả phòng', p: ['@bang:chi_so'] },
       { t: 'Tiền phạt', p: ['Tổng tiền phạt do hư hỏng hoặc mất tài sản: [tong_phat].'] },
       {
         t: 'Xác nhận',
@@ -297,8 +297,10 @@ const para = (docType: TemplateDocType, s: string, align?: string) =>
 function loopTable(docType: TemplateDocType, key: string): string {
   const loop = TEMPLATE_FIELDS[docType].find((f) => f.loop?.key === key)?.loop
   if (!loop) throw new Error(`Danh sách lặp "${key}" không có trong loại ${docType}`)
-  const head = loop.fields.map((x) => `<th>${esc(x.label)}</th>`).join('')
-  const row = loop.fields.map((x) => `<td>${chip(docType, x.key)}</td>`).join('')
+  // Mẫu mặc định không đánh số thứ tự
+  const fields = loop.fields.filter((x) => x.key !== 'stt')
+  const head = fields.map((x) => `<th>${esc(x.label)}</th>`).join('')
+  const row = fields.map((x) => `<td>${chip(docType, x.key)}</td>`).join('')
   return `<table><tr>${head}</tr><tr data-loop="${key}">${row}</tr></table>`
 }
 
@@ -420,7 +422,7 @@ export async function ensureDefaultTemplate(db: DB, ctx: AccessContext, docType:
 
 /** Tạo lại mọi mẫu mặc định còn thiếu (theo tên); trả số mẫu đã tạo. Chỉ nhóm quyền `settings`. */
 export async function restoreDefaultTemplates(db: DB, ctx: AccessContext): Promise<number> {
-  assertCan(ctx, 'settings')
+  assertCan(ctx, 'templates')
   return db.transaction(async (tx) => {
     let n = 0
     for (const t of TEMPLATE_DOC_TYPES) n += await seed(tx, ctx, t, false)

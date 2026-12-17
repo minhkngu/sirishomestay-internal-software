@@ -1,10 +1,25 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { Search } from 'lucide-react'
+import { MagnifyingGlassIcon as Search } from '@phosphor-icons/react/ssr'
 import { setListParams, useListParam } from '@/components/list/use-list-params'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 
-export function TenantSearch() {
+const STAY_OPTIONS = [
+  { value: 'all', label: 'Tất cả trạng thái' },
+  { value: 'staying', label: 'Đang ở' },
+  { value: 'not_staying', label: 'Chưa ở' },
+]
+
+const KIND_OPTIONS = [
+  { value: 'all', label: 'Mọi loại khách' },
+  { value: 'foreign', label: 'Nước ngoài' },
+  { value: 'vietnamese', label: 'Việt Nam' },
+  { value: 'company', label: 'Công ty' },
+]
+
+/** Thanh tìm kiếm & bộ lọc khách thuê. */
+export function TenantSearch({ leading, trailing }: { leading?: React.ReactNode; trailing?: React.ReactNode }) {
   const urlQ = useListParam('q') ?? ''
   const [q, setQ] = useState(urlQ)
   const [prevUrlQ, setPrevUrlQ] = useState(urlQ)
@@ -13,7 +28,10 @@ export function TenantSearch() {
     setPrevUrlQ(urlQ)
     setQ(urlQ)
   }
-  const kind = useListParam('kind') ?? ''
+  const rawKind = useListParam('kind') ?? ''
+  const kind = ['foreign', 'vietnamese', 'company'].includes(rawKind) ? rawKind : 'all'
+  const rawStay = useListParam('stay') ?? ''
+  const stay = ['staying', 'not_staying'].includes(rawStay) ? rawStay : 'all'
   const first = useRef(true)
 
   useEffect(() => {
@@ -26,27 +44,52 @@ export function TenantSearch() {
   }, [q])
 
   return (
-    <div className="flex flex-wrap items-center gap-2.5">
-      <div className="relative min-w-64 flex-1">
+    <div className="flex w-full flex-wrap items-center gap-2">
+      <div className="relative min-w-52 flex-1 max-md:basis-full">
         <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="Tìm tên, SĐT, passport, CCCD…"
-          className="h-9 w-full rounded-xl border border-border/80 bg-card pl-9 pr-3 text-xs text-foreground shadow-2xs outline-none transition-all placeholder:text-muted-foreground/75 focus:border-ring focus:ring-2 focus:ring-ring/20"
+          className="h-9 w-full rounded-lg border border-input bg-card pl-9 pr-3 text-[13px] text-foreground outline-none transition-[border-color,background-color] placeholder:text-muted-foreground/80 focus:border-ring focus:ring-2 focus:ring-ring/20"
         />
       </div>
-      <select
-        value={kind}
-        aria-label="Loại khách"
-        onChange={(e) => setListParams({ kind: e.target.value })}
-        className="h-9 rounded-xl border border-border/80 bg-card px-3 text-xs font-medium text-foreground shadow-2xs outline-none focus:border-ring whitespace-nowrap"
-      >
-        <option value="">Mọi loại khách</option>
-        <option value="foreign">Nước ngoài</option>
-        <option value="vietnamese">Việt Nam</option>
-        <option value="company">Công ty</option>
-      </select>
+      <div data-filters className="contents">
+        {leading}
+        <Select
+          value={stay}
+          onValueChange={(value) => setListParams({ stay: !value || value === 'all' ? null : value })}
+          items={STAY_OPTIONS}
+        >
+          <SelectTrigger aria-label="Trạng thái ở" className="min-w-36">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent align="start">
+            {STAY_OPTIONS.map((o) => (
+              <SelectItem key={o.value} value={o.value}>
+                {o.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select
+          value={kind}
+          onValueChange={(value) => setListParams({ kind: !value || value === 'all' ? null : value })}
+          items={KIND_OPTIONS}
+        >
+          <SelectTrigger aria-label="Loại khách" className="min-w-36">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent align="start">
+            {KIND_OPTIONS.map((o) => (
+              <SelectItem key={o.value} value={o.value}>
+                {o.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {trailing}
+      </div>
     </div>
   )
 }

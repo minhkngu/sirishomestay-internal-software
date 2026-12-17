@@ -6,7 +6,6 @@ const KEYS = [
   'NEXT_PUBLIC_SUPABASE_URL',
   'NEXT_PUBLIC_SUPABASE_ANON_KEY',
   'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY',
-  'NEXT_PUBLIC_DEMO_MODE',
   'SUPABASE_SERVICE_ROLE_KEY',
   'DEMO_PASSWORD',
   'R2_ACCOUNT_ID',
@@ -69,12 +68,6 @@ describe('env', () => {
     })
   })
 
-  it('NEXT_PUBLIC_DEMO_MODE=1 bật demoMode', async () => {
-    vi.stubEnv('NEXT_PUBLIC_DEMO_MODE', '1')
-    const { publicEnv } = await load()
-    expect(publicEnv.demoMode).toBe(true)
-  })
-
   it('publicEnv không chứa biến chỉ dành cho server', async () => {
     vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'pub')
     vi.stubEnv('DEMO_PASSWORD', 'secret')
@@ -90,7 +83,6 @@ describe('env', () => {
       'process.env.NEXT_PUBLIC_SUPABASE_URL',
       'process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY',
       'process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY',
-      'process.env.NEXT_PUBLIC_DEMO_MODE',
     ])
       expect(src).toContain(name)
     expect(src).not.toContain('process.env[')

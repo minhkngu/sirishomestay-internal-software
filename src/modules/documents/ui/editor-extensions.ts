@@ -101,6 +101,20 @@ export const LoopRow = TableRow.extend({
   },
 })
 
+/** Bảng giữ thuộc tính bố cục: `<table data-layout="song-ngu">`. */
+export const LayoutTable = Table.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      layout: {
+        default: null,
+        parseHTML: (el: HTMLElement) => el.getAttribute('data-layout'),
+        renderHTML: (a: Record<string, unknown>) => (a.layout ? { 'data-layout': a.layout as string } : {}),
+      },
+    }
+  },
+})
+
 export function editorExtensions() {
   return [
     StarterKit.configure({
@@ -113,7 +127,7 @@ export function editorExtensions() {
       link: false,
     }),
     TextAlign.configure({ types: ['heading', 'paragraph'] }),
-    Table,
+    LayoutTable,
     LoopRow,
     TableHeader,
     TableCell,

@@ -1,3 +1,4 @@
+import '@/modules/registrations'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { eq } from 'drizzle-orm'
 import {
@@ -10,9 +11,14 @@ import {
   handovers,
   invoiceLines,
   invoices,
+  leaseFeeMeters,
+  feeTypes,
+  feeUnits,
+  leaseFeeSnapshots,
   leases,
   meterReadings,
   meters,
+  oneOffCharges,
   payments,
   rooms,
   tenants,
@@ -23,10 +29,9 @@ import { createTestDb } from '../helpers/db'
 import {
   cancelDepositContract,
   createDepositContract,
-  createLease,
   updateDepositContract,
-  updateLease,
-} from '@/modules/leasing/server/contracts/service'
+} from '@/modules/leasing/server/contracts/deposits'
+import { createLease, updateLease } from '@/modules/leasing/server/contracts/leases'
 import {
   cleanupPendingRestoredFiles,
   previewContractRestore,
@@ -35,6 +40,7 @@ import {
 import { MemoryStorage } from '@/modules/platform/server/storage/memory'
 import { createExtension, createTermination } from '@/modules/leasing/server/addenda/service'
 import { approveInvoice } from '@/modules/leasing/server/invoices/service'
+import { walletBalance } from '@/modules/leasing/server/wallet/service'
 
 describe('khôi phục hợp đồng', () => {
   let db: DB, ctx: AccessContext, roomId: string, tenantId: string, facilityId: string
@@ -119,6 +125,52 @@ describe('khôi phục hợp đồng', () => {
     expect(await db.select().from(addenda)).toHaveLength(0)
     expect(await db.select().from(depositEntries).where(eq(depositEntries.id, entry.id))).toHaveLength(0)
   })
+  it('khôi phục gỡ phiếu thu tiền thật: tiền chuyển vào ví khách, xem trước báo trước', async () => {
+    const input = {
+      roomId,
+      tenantId,
+      startDate: '2026-01-01',
+      endDate: '2026-12-31',
+      monthlyRent: 1000,
+      depositAmount: 500,
+    }
+    const { lease } = await createLease(db, ctx, input)
+    await updateLease(db, ctx, lease.id, { ...input, monthlyRent: 2000 }, false)
+    const [invoice] = await db
+      .insert(invoices)
+      .values({
+        code: 'NEW9',
+        leaseId: lease.id,
+        facilityId,
+        kind: 'monthly',
+        periodStart: '2026-02-01',
+        periodEnd: '2026-02-28',
+        issueDate: '2026-02-01',
+        status: 'approved',
+      })
+      .returning()
+    await db.insert(invoiceLines).values({
+      invoiceId: invoice.id,
+      type: 'rent',
+      description: 'Tiền phòng',
+      quantity: 1,
+      unitPrice: 9_000_000,
+      amount: 9_000_000,
+    })
+    await db.insert(payments).values({
+      invoiceId: invoice.id,
+      paidOn: '2026-02-05',
+      amount: 9_000_000,
+      method: 'cash',
+      receivedBy: ctx.userId,
+    })
+    const preview = await previewContractRestore(db, ctx, 'lease', lease.id)
+    expect(preview.items).toContainEqual(
+      expect.objectContaining({ type: 'wallet', label: 'Chuyển vào ví khách: 9.000.000' }),
+    )
+    await restoreContract(db, ctx, 'lease', lease.id, preview.token, new MemoryStorage())
+    expect(await walletBalance(db, tenantId)).toBe(9_000_000)
+  })
   it('chặn người không có quyền sửa hoặc ngoài cơ sở', async () => {
     const input = {
       roomId,
@@ -141,7 +193,7 @@ describe('khôi phục hợp đồng', () => {
     await expect(
       previewContractRestore(
         db,
-        { ...ctx, isAdmin: false, permissions: new Set(['tenants_contracts']), facilityIds: new Set() },
+        { ...ctx, isAdmin: false, permissions: new Set(['tenants', 'contracts']), facilityIds: new Set() },
         'lease',
         lease.id,
       ),
@@ -210,10 +262,73 @@ describe('khôi phục hợp đồng', () => {
       depositAmount: 500,
     }
     const { lease } = await createLease(db, ctx, input)
-    await createExtension(db, ctx, lease.id, { effectiveDate: '2026-06-01', newEndDate: '2027-12-31' })
+    await db.insert(invoices).values({
+      code: `RESTORE-CUOI-${lease.id.slice(0, 6)}`,
+      leaseId: lease.id,
+      facilityId,
+      kind: 'monthly',
+      periodStart: '2026-12-01',
+      periodEnd: '2026-12-31',
+      issueDate: '2026-12-31',
+    })
+    await createExtension(db, ctx, lease.id, { newEndDate: '2027-12-31' })
     const preview = await previewContractRestore(db, ctx, 'lease', lease.id)
     await restoreContract(db, ctx, 'lease', lease.id, preview.token, new MemoryStorage())
     expect((await db.select().from(leases).where(eq(leases.id, lease.id)))[0].endDate).toBe('2026-12-31')
+    expect(await db.select().from(addenda)).toHaveLength(0)
+  })
+  it('hoàn tác gia hạn ghi thẳng: trả lại giá thuê, cọc, ngày kết thúc và phí (đơn giá, phí đã bỏ, phí thêm)', async () => {
+    const input = {
+      roomId,
+      tenantId,
+      startDate: '2026-01-01',
+      endDate: '2026-12-31',
+      monthlyRent: 1000,
+      depositAmount: 500,
+    }
+    const { lease } = await createLease(db, ctx, input)
+    const [parking, cleaning] = await db
+      .insert(leaseFeeSnapshots)
+      .values([
+        { leaseId: lease.id, name: 'Giữ xe', unit: 'xe', quantitySource: 'legacy_fixed', unitPrice: 100 },
+        { leaseId: lease.id, name: 'Dọn phòng', unit: 'lần', quantitySource: 'legacy_fixed', unitPrice: 200 },
+      ])
+      .returning()
+    const [unit] = await db.insert(feeUnits).values({ name: 'tháng' }).returning()
+    const [type] = await db.insert(feeTypes).values({ name: 'Rác', unitId: unit.id, defaultPrice: 30 }).returning()
+    await db.insert(invoices).values({
+      code: `RESTORE-CUOI-${lease.id.slice(0, 6)}`,
+      leaseId: lease.id,
+      facilityId,
+      kind: 'monthly',
+      periodStart: '2026-12-01',
+      periodEnd: '2026-12-31',
+      issueDate: '2026-12-31',
+    })
+    await createExtension(db, ctx, lease.id, {
+      newEndDate: '2027-12-31',
+      newMonthlyRent: 2000,
+      newDepositAmount: 900,
+      fees: [
+        { leaseFeeId: parking.id, unitPrice: 150 },
+        { feeTypeId: type.id, unitPrice: 30 },
+      ],
+    })
+    const preview = await previewContractRestore(db, ctx, 'lease', lease.id)
+    expect(preview.items.filter((i) => i.type === 'fee')).toHaveLength(3)
+    await restoreContract(db, ctx, 'lease', lease.id, preview.token, new MemoryStorage())
+    expect((await db.select().from(leases).where(eq(leases.id, lease.id)))[0]).toMatchObject({
+      endDate: '2026-12-31',
+      monthlyRent: 1000,
+      depositAmount: 500,
+    })
+    const fees = await db.select().from(leaseFeeSnapshots).where(eq(leaseFeeSnapshots.leaseId, lease.id))
+    expect(fees.map((f) => [f.id, f.unitPrice]).sort()).toEqual(
+      [
+        [parking.id, 100],
+        [cleaning.id, 200],
+      ].sort(),
+    )
     expect(await db.select().from(addenda)).toHaveLength(0)
   })
   it('hoàn tác thanh lý và biên bản trả phòng do thanh lý tạo', async () => {
@@ -246,6 +361,19 @@ describe('khôi phục hợp đồng', () => {
       .insert(meters)
       .values({ roomId, utility: 'electric', installedOn: '2026-01-01', startReading: 0 })
       .returning()
+    // Chỉ đồng hồ gắn với phí điện của hợp đồng mới được chốt khi thanh lý
+    const [fee] = await db
+      .insert(leaseFeeSnapshots)
+      .values({
+        leaseId: lease.id,
+        name: 'Điện',
+        unit: 'kWh',
+        quantitySource: 'meter',
+        billing: 'per_occurrence',
+        unitPrice: 3500,
+      })
+      .returning()
+    await db.insert(leaseFeeMeters).values({ leaseFeeId: fee.id, meterId: meter.id })
     const [old] = await db
       .insert(meterReadings)
       .values({ meterId: meter.id, period: '2026-08', readOn: '2026-08-31', value: 100 })
@@ -270,6 +398,19 @@ describe('khôi phục hợp đồng', () => {
       .insert(meters)
       .values({ roomId, utility: 'electric', installedOn: '2026-01-01', startReading: 0 })
       .returning()
+    // Chỉ đồng hồ gắn với phí điện của hợp đồng mới được chốt khi thanh lý
+    const [fee] = await db
+      .insert(leaseFeeSnapshots)
+      .values({
+        leaseId: lease.id,
+        name: 'Điện',
+        unit: 'kWh',
+        quantitySource: 'meter',
+        billing: 'per_occurrence',
+        unitPrice: 3500,
+      })
+      .returning()
+    await db.insert(leaseFeeMeters).values({ leaseFeeId: fee.id, meterId: meter.id })
     await db.insert(meterReadings).values({ meterId: meter.id, period: '2026-08', readOn: '2026-08-31', value: 100 })
     const [existing] = await db
       .insert(meterReadings)
@@ -352,7 +493,7 @@ describe('khôi phục hợp đồng', () => {
     const editor: AccessContext = {
       ...ctx,
       isAdmin: false,
-      permissions: new Set(['tenants_contracts']),
+      permissions: new Set(['tenants', 'contracts']),
       facilityIds: new Set([facilityId]),
     }
     const preview = await previewContractRestore(db, editor, 'lease', lease.id)
@@ -362,7 +503,28 @@ describe('khôi phục hợp đồng', () => {
     expect(await cleanupPendingRestoredFiles(db, editor, storage)).toBe(0)
     expect(await db.select().from(files).where(eq(files.id, file.id))).toHaveLength(0)
   })
-  it('không hoàn tác sửa sau khi hợp đồng đã được thanh lý và duyệt', async () => {
+  it('hoàn tác thanh lý xoá cả khoản phạt nhập khi thanh lý, không để dồn sang lần thanh lý sau', async () => {
+    const input = {
+      roomId,
+      tenantId,
+      startDate: '2026-01-01',
+      endDate: '2026-12-31',
+      monthlyRent: 1000,
+      depositAmount: 500,
+    }
+    const { lease } = await createLease(db, ctx, input)
+    await createTermination(db, ctx, lease.id, {
+      endDate: '2026-10-01',
+      readings: [],
+      penalties: [{ description: 'Phạt thử', amount: 100 }],
+    })
+    expect(await db.select().from(oneOffCharges).where(eq(oneOffCharges.leaseId, lease.id))).toHaveLength(1)
+    const preview = await previewContractRestore(db, ctx, 'lease', lease.id)
+    expect(preview.blockedReason).toBeNull()
+    await restoreContract(db, ctx, 'lease', lease.id, preview.token, new MemoryStorage())
+    expect(await db.select().from(oneOffCharges).where(eq(oneOffCharges.leaseId, lease.id))).toHaveLength(0)
+  })
+  it('hợp đồng đã thanh lý thì không sửa được, duyệt hoá đơn không đổi trạng thái đã kết thúc', async () => {
     const input = {
       roomId,
       tenantId,
@@ -373,11 +535,11 @@ describe('khôi phục hợp đồng', () => {
     }
     const { lease } = await createLease(db, ctx, input)
     const termination = await createTermination(db, ctx, lease.id, { endDate: '2026-10-01', readings: [] })
-    await updateLease(db, ctx, lease.id, { ...input, monthlyRent: 2000 }, false)
+    // Hợp đồng kết thúc ngay khi tạo phụ lục thanh lý nên không sửa được nữa
+    await expect(updateLease(db, ctx, lease.id, { ...input, monthlyRent: 2000 }, false)).rejects.toThrow(
+      'Hợp đồng đã thanh lý',
+    )
     await approveInvoice(db, ctx, termination.invoice!.id, { dueDate: '2026-10-15' })
-    const preview = await previewContractRestore(db, ctx, 'lease', lease.id)
-    expect(preview.blockedReason).toBeTruthy()
-    await expect(restoreContract(db, ctx, 'lease', lease.id, preview.token, new MemoryStorage())).rejects.toThrow()
     expect((await db.select().from(leases).where(eq(leases.id, lease.id)))[0].status).toBe('ended')
   })
   it('không hoàn tác sửa sau khi hợp đồng cọc bị hủy', async () => {
@@ -468,7 +630,7 @@ describe('khôi phục hợp đồng', () => {
     const editor: AccessContext = {
       ...ctx,
       isAdmin: false,
-      permissions: new Set(['tenants_contracts']),
+      permissions: new Set(['tenants', 'contracts']),
       facilityIds: new Set([facilityId]),
     }
     await expect(previewContractRestore(db, editor, 'lease', lease.id)).rejects.toThrow()

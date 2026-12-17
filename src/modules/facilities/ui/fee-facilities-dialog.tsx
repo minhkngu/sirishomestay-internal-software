@@ -1,6 +1,7 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
+import { useTableFilter } from '@/components/list/table-filter'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -21,6 +22,8 @@ type Props = {
   selected: Record<string, boolean>
   prices: Record<string, number>
   onSelectedChange: (next: Record<string, boolean>) => void
+  /** Thay nút mặc định (ví dụ icon trong dòng bảng); nhận hàm mở hộp thoại. */
+  renderTrigger?: (open: () => void) => ReactNode
 }
 
 function initialDraft(
@@ -37,13 +40,22 @@ function initialDraft(
 }
 
 /** Nút + popup chọn toà áp dụng phí và đặt giá riêng. Tick/nhập giá chỉ là nháp, bấm Áp dụng mới lưu một lần. */
-export function FeeFacilitiesDialog({ fee, facilities, selected, prices, onSelectedChange }: Props) {
+export function FeeFacilitiesDialog({ fee, facilities, selected, prices, onSelectedChange, renderTrigger }: Props) {
   const [open, setOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [draft, setDraft] = useState(() => initialDraft(facilities, selected, prices))
-  const visible = filterFacilitiesByName(facilities, query)
+  const searched = filterFacilitiesByName(facilities, query)
+  const {
+    filtered: visible,
+    controls,
+    active,
+  } = useTableFilter(searched, [
+    { id: 'name', label: 'Tòa', value: (row) => row.name },
+    { id: 'selected', label: 'Áp dụng', value: (row) => (draft[row.id]?.on ? 'Đã chọn' : 'Chưa chọn') },
+    { id: 'price', label: 'Giá riêng', type: 'number', value: (row) => draft[row.id]?.price || null },
+  ])
   const { items, invalid } = buildFeeFacilityItems(
     facilities.map((f) => f.id),
     selected,
@@ -73,9 +85,13 @@ export function FeeFacilitiesDialog({ fee, facilities, selected, prices, onSelec
 
   return (
     <>
-      <Button type="button" size="sm" variant="outline" onClick={openDialog}>
-        Áp dụng theo toà
-      </Button>
+      {renderTrigger ? (
+        renderTrigger(openDialog)
+      ) : (
+        <Button type="button" size="sm" variant="outline" onClick={openDialog}>
+          Áp dụng theo toà
+        </Button>
+      )}
       <Dialog
         open={open}
         onOpenChange={(next) => {
@@ -93,6 +109,10 @@ export function FeeFacilitiesDialog({ fee, facilities, selected, prices, onSelec
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
+          )}
+          {controls}
+          {active && (
+            <p className="text-xs text-muted-foreground">Các thay đổi ở tòa đang ẩn vẫn được áp dụng khi lưu.</p>
           )}
           {facilities.length === 0 ? (
             <p className="text-sm text-muted-foreground">Chưa có cơ sở nào</p>

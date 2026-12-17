@@ -1,4 +1,27 @@
-import { and, asc, desc, eq, inArray, like, lt, ne, sql } from 'drizzle-orm'
+import {
+  buildMeterPanels,
+  facilityOfLease,
+  getInvoice,
+  getInvoiceDetail,
+  occupantsCountOf,
+  recentPeriods,
+  outstandingBefore,
+} from './queries'
+export { getInvoiceDetail, invoiceStatus, listInvoices } from './queries'
+export {
+  addPayment,
+  entryEditInput,
+  leaseDebt,
+  leaseWalletBalance,
+  paymentEditInput,
+  previewPaymentRemoval,
+  recordLeasePayment,
+  removePayment,
+  updatePayment,
+  type EntryEditInput,
+} from './payments'
+import { parse } from './schemas'
+import { and, asc, eq, inArray, like, lt, ne, sql } from 'drizzle-orm'
 import { MAX_INT4 } from '@/domain/money'
 import { z } from 'zod'
 import {
@@ -21,15 +44,17 @@ import {
   tenants,
 } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, type AccessContext } from '@/domain/access'
+import { assertCan, assertCanDelete, type AccessContext, canView } from '@/domain/access'
+import { syncDepositWithInvoice } from './deposit-sync'
 import { computeDueDate } from '../../domain/due-date'
 import { depositHeld } from '@/domain/cashbook'
-import { daysInMonth, todayVN } from '@/domain/dates'
-import { displayName } from '@/modules/tenants'
+import { daysInMonth, formatDateVN, todayVN } from '@/domain/dates'
+import { displayName, documentIdentity } from '@/modules/tenants'
 import { NotFoundError, ValidationError } from '@/domain/errors'
 import { midPeriodAdjustments } from '../../domain/adjustments'
 import { fullMonthCoefficient, monthsCoefficient } from '../../domain/proration'
-import { buildMonthlyInvoice, nextBillingPeriod, rentPeriodOf, settlementState } from '../../domain/invoice-builder'
+import { rebalanceTransferLine } from '../../domain/transfer-line'
+import { buildMonthlyInvoice, nextBillingPeriod, rentPeriodOf } from '../../domain/invoice-builder'
 import type {
   Addendum,
   ContractFee,
@@ -43,7 +68,7 @@ import type {
   PendingAdjustment,
   Proration,
 } from '@/domain/types'
-import { finalizeTermination } from '../addenda/finalize'
+import { finalizeTermination, settleTransferSurplus, undoTransferSurplus } from '../addenda/finalize'
 import { recordAudit, recordAuditBatch, registerExportOwnerResolver, getSettings } from '@/modules/platform'
 import {
   exportDocument,
@@ -55,9 +80,17 @@ import {
 } from '@/modules/documents'
 import { applyReadings, setLeaseInitialReading, setOpeningValue } from '@/modules/meters'
 import { resolveBankAccount } from '@/domain/vietqr'
-import { PAYMENT_METHOD_LABELS, type PaymentMethod } from '@/domain/payment-labels'
+import { PAYMENT_METHOD_DISPLAY_LABELS } from '@/domain/payment-labels'
 
-const batchSchema = z.object({ facilityId: z.uuid(), period: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/) })
+type InvoiceRow = typeof invoices.$inferSelect
+
+export type BatchInvoiceScope = 'all' | 'rent_only' | 'services_only'
+
+const batchSchema = z.object({
+  facilityId: z.uuid(),
+  period: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+  scope: z.enum(['all', 'rent_only', 'services_only']).default('all'),
+})
 const periodSchema = z
   .object({
     start: z.iso.date(),
@@ -67,28 +100,6 @@ const periodSchema = z
     proration: z.enum(['days_30', 'actual_days']).optional(),
   })
   .refine((x) => x.end >= x.start, { message: 'Ngày kết thúc phải sau ngày bắt đầu' })
-const paymentSchema = z.object({
-  paidOn: z.iso.date(),
-  amount: z
-    .number()
-    .int()
-    .safe()
-    .refine((n) => n !== 0),
-  method: z.enum(['cash', 'transfer', 'other']),
-  note: z.string().optional(),
-})
-function parse<T>(schema: z.ZodType<T>, input: unknown): T {
-  const r = schema.safeParse(input)
-  if (!r.success) throw new ValidationError(r.error.issues[0].message)
-  return r.data
-}
-type InvoiceRow = typeof invoices.$inferSelect
-async function getInvoice(db: Pick<DB, 'select'>, ctx: AccessContext, id: string): Promise<InvoiceRow> {
-  const [row] = await db.select().from(invoices).where(eq(invoices.id, id))
-  if (!row) throw new NotFoundError()
-  assertCan(ctx, 'billing', row.facilityId)
-  return row
-}
 /** Nạp hợp đồng ở trạng thái gốc (giá, cọc, phí, người ở không đổi theo phụ lục) cùng phụ lục, một lượt cho nhiều hợp đồng. */
 async function leasesData(
   db: Pick<DB, 'select'>,
@@ -154,6 +165,7 @@ function toAddendum(a: typeof addenda.$inferSelect): Addendum {
     newMonthlyRent: a.newMonthlyRent,
     newDepositAmount: a.newDepositAmount,
     newFees: a.newFees as Addendum['newFees'],
+    reference: a.reference as Addendum['reference'],
     newOccupantIds: a.newOccupantIds as string[] | null,
     oldRoomId: a.oldRoomId,
     adjustmentTarget: a.adjustmentTarget as 'next' | 'current',
@@ -343,13 +355,23 @@ async function calculate(
     deposit,
   )
 }
-export async function previewBatch(db: DB, ctx: AccessContext, input: { facilityId: string; period: string }) {
-  const { facilityId, period } = parse(batchSchema, input)
-  assertCan(ctx, 'billing', facilityId)
-  return previewCore(db, facilityId, period)
+export async function previewBatch(
+  db: DB,
+  ctx: AccessContext,
+  input: { facilityId: string; period: string; scope?: BatchInvoiceScope },
+) {
+  const { facilityId, period, scope } = parse(batchSchema, input)
+  assertCan(ctx, 'invoices', facilityId)
+  return previewCore(db, facilityId, period, undefined, scope)
 }
 /** Tính hoá đơn cho các hợp đồng đang hiệu lực của cơ sở, hoặc chỉ một hợp đồng khi có `onlyLeaseId`; dùng chung cho sinh hàng loạt và hoá đơn lẻ. */
-async function previewCore(db: DB, facilityId: string, period: string, onlyLeaseId?: string) {
+async function previewCore(
+  db: DB,
+  facilityId: string,
+  period: string,
+  onlyLeaseId?: string,
+  scope: BatchInvoiceScope = 'all',
+) {
   const rows = await db
     .select({ id: leases.id })
     .from(leases)
@@ -387,7 +409,7 @@ async function previewCore(db: DB, facilityId: string, period: string, onlyLease
       rows.map((r) => r.id),
     ),
   ])
-  return [...data.values()].map(({ lease, addenda: addendaRows }) => {
+  const rawItems = [...data.values()].map(({ lease, addenda: addendaRows }) => {
     const mine = ends.filter((e) => e.leaseId === lease.id)
     const last = mine.reduce<string | null>((max, e) => (!max || e.end > max ? e.end : max), null)
     const monthStart = `${period}-01`,
@@ -453,25 +475,51 @@ async function previewCore(db: DB, facilityId: string, period: string, onlyLease
       period: next,
     }
   })
+  if (scope === 'all') return rawItems
+  return rawItems.map((item) => {
+    if (!item.period) return item
+    const lines =
+      scope === 'rent_only' ? item.lines.filter((l) => l.type === 'rent') : item.lines.filter((l) => l.type !== 'rent')
+    if (lines.length === 0) {
+      return { ...item, lines: [] as InvoiceLineInput[], warnings: [] as string[], period: null }
+    }
+    return {
+      ...item,
+      lines,
+      warnings: scope === 'rent_only' ? [] : item.warnings,
+    }
+  })
 }
-/** Mã tiếp theo `<mã cơ sở>-HD-<YYYYMM>-<số thứ tự>`. Gọi trong transaction đã khoá cơ sở, hoặc chấp nhận retry khi trùng. */
-export async function nextInvoiceCode(tx: Pick<DB, 'select'>, facilityCode: string, ym: string): Promise<string> {
-  const prefix = `${facilityCode}-HD-${ym.replace('-', '')}-`
+/**
+ * Mã tiếp theo `<mã cơ sở>-HD-<YYYYMM>-<số thứ tự>`; hoá đơn thanh lý dùng `TL` thay `HD` và đếm số thứ tự riêng.
+ * Gọi trong transaction đã khoá cơ sở, hoặc chấp nhận retry khi trùng.
+ */
+export async function nextInvoiceCode(
+  tx: Pick<DB, 'select'>,
+  facilityCode: string,
+  ym: string,
+  tag: 'HD' | 'TL' = 'HD',
+): Promise<string> {
+  const prefix = `${facilityCode}-${tag}-${ym.replace('-', '')}-`
   const codes = await tx
     .select({ code: invoices.code })
     .from(invoices)
     .where(like(invoices.code, `${prefix}%`))
   return `${prefix}${String(codes.reduce((max, x) => Math.max(max, Number(x.code.slice(prefix.length)) || 0), 0) + 1).padStart(4, '0')}`
 }
-export async function createDrafts(db: DB, ctx: AccessContext, input: { facilityId: string; period: string }) {
+export async function createDrafts(
+  db: DB,
+  ctx: AccessContext,
+  input: { facilityId: string; period: string; scope?: BatchInvoiceScope },
+) {
   const data = parse(batchSchema, input)
-  assertCan(ctx, 'billing', data.facilityId)
+  assertCan(ctx, 'invoices', data.facilityId)
   return createDraftsCore(db, ctx, data)
 }
 async function createDraftsCore(
   db: DB,
   ctx: AccessContext,
-  data: { facilityId: string; period: string },
+  data: { facilityId: string; period: string; scope?: BatchInvoiceScope },
   onlyLeaseId?: string,
 ) {
   return db.transaction(async (tx0) => {
@@ -480,7 +528,7 @@ async function createDraftsCore(
     const [facility] = await tx.select().from(facilities).where(eq(facilities.id, data.facilityId))
     if (!facility) throw new NotFoundError()
     const settings = await getSettings(tx)
-    const preview = await previewCore(tx, data.facilityId, data.period, onlyLeaseId)
+    const preview = await previewCore(tx, data.facilityId, data.period, onlyLeaseId, data.scope ?? 'all')
     // Hạn tính ngay khi tạo nếu quy tắc là "ngày X của tháng hoá đơn"; hai quy tắc cũ tính lúc duyệt
     const dueAtCreate = (rule: DueRule | null): string | null => {
       const r = rule ?? settings.dueRule
@@ -546,23 +594,12 @@ async function createDraftsCore(
   })
 }
 const leaseInputSchema = z.object({ leaseId: z.uuid(), period: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/) })
-async function facilityOfLease(db: Pick<DB, 'select'>, ctx: AccessContext, leaseId: string): Promise<string> {
-  const [row] = await db
-    .select({ facilityId: rooms.facilityId })
-    .from(leases)
-    .innerJoin(rooms, eq(rooms.id, leases.roomId))
-    .where(eq(leases.id, leaseId))
-  if (!row) throw new NotFoundError()
-  assertCan(ctx, 'billing', row.facilityId)
-  return row.facilityId
-}
-/** Hợp đồng đang hiệu lực của toà, để chọn phòng khi tạo hoá đơn lẻ. */
 export async function listInvoiceableLeases(
   db: DB,
   ctx: AccessContext,
   facilityId: string,
 ): Promise<Array<{ leaseId: string; roomCode: string; tenantName: string }>> {
-  assertCan(ctx, 'billing', facilityId)
+  assertCan(ctx, 'invoices', facilityId)
   const rows = await db
     .select({
       leaseId: leases.id,
@@ -615,7 +652,7 @@ export async function createDraftForLease(
       clash
         ? 'Kỳ này đã có hoá đơn của hợp đồng'
         : last?.end
-          ? `Hợp đồng đã được lập hoá đơn tới ${last.end}`
+          ? `Hợp đồng đã được lập hoá đơn tới ${formatDateVN(last.end)}`
           : 'Hợp đồng không có hiệu lực trong kỳ này',
     )
   }
@@ -655,6 +692,7 @@ export async function previewNewInvoice(db: DB, ctx: AccessContext, input: { lea
     facilityId: info.facilityId,
     tenantName: displayName(info),
     fixedQtyFeeIds: fixedQty.map((f) => f.id),
+    occupantsCount: await occupantsCountOf(db, input.leaseId),
     meterPanels,
   }
 }
@@ -701,7 +739,8 @@ export async function createInvoiceFromEditor(
       .flatMap((l) => {
         const key = keyOf(l.type, l.meta)
         const match =
-          key !== `${l.type}|||`
+          // Tiền phòng không có khoá riêng (mỗi hoá đơn một dòng): ghép theo loại
+          key !== `${l.type}|||` || l.type === 'rent'
             ? made.find((m) => !used.has(m.id) && keyOf(m.type, m.meta as Record<string, unknown> | null) === key)
             : undefined
         if (match) used.add(match.id)
@@ -745,18 +784,6 @@ export async function createInvoiceFromEditor(
     await deleteInvoice(db, ctx, inv.id).catch(() => undefined)
     throw e
   }
-}
-export function invoiceStatus(
-  total: number,
-  paid: number,
-  status: string,
-  dueDate: string | null,
-  today: string,
-): string {
-  if (status === 'draft') return 'draft'
-  const state = settlementState(total, paid)
-  if ((state === 'unpaid' || state === 'partial') && dueDate && dueDate < today) return 'overdue'
-  return state
 }
 export async function setPeriod(
   db: DB,
@@ -915,20 +942,6 @@ const meterReadingEditSchema = z.object({
   value: z.number().int().safe().nonnegative().max(MAX_INT4),
   opening: z.number().int().safe().nonnegative().max(MAX_INT4).optional(),
 })
-/** 3 tháng liền trước tháng hoá đơn, cũ nhất trước. */
-const recentPeriods = (invoiceMonth: string) => {
-  const p1 = prevMonthOf(invoiceMonth),
-    p2 = prevMonthOf(p1)
-  return [prevMonthOf(p2), p2, p1]
-}
-const prevMonthOf = (ym: string) => {
-  const [y, m] = ym.split('-').map(Number)
-  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`
-}
-const nextMonthOf = (ym: string) => {
-  const [y, m] = ym.split('-').map(Number)
-  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`
-}
 /** Nơi ghi chỉ số khi chốt trong hoá đơn: hoá đơn nháp đã có (id) hoặc bản xem trước chưa lưu (id = null). */
 type ReadingTarget = { id: string | null; leaseId: string; facilityId: string; periodStart: string }
 async function writeMeterReading(
@@ -1165,6 +1178,8 @@ export async function approveInvoice(
       .where(eq(invoices.id, id))
       .returning()
     if (before.kind === 'termination') await finalizeTermination(tx, ctx, before)
+    else await settleTransferSurplus(tx, before, valid.approvedOn ?? todayVN())
+    await syncDepositWithInvoice(tx, ctx, id)
     await syncPendingAdjustments(tx, lease, await loadAddenda(tx, lease.id), settings.proration)
     await recordAudit(tx, ctx, {
       action: 'update',
@@ -1305,13 +1320,41 @@ export async function unapproveInvoice(db: DB, ctx: AccessContext, id: string): 
     await tx.select({ id: invoices.id }).from(invoices).where(eq(invoices.id, id)).for('update')
     const before = await getInvoice(tx, ctx, id)
     if (before.status !== 'approved') throw new ValidationError('Chỉ bỏ duyệt hoá đơn đã duyệt')
+    if (before.kind === 'termination') {
+      // Hoá đơn thanh lý đã gạch ví hoặc chuyển phòng: duyệt đã ghi sổ ví/điều chỉnh nên không bỏ duyệt được
+      const lineMeta = await tx
+        .select({ meta: invoiceLines.meta })
+        .from(invoiceLines)
+        .where(eq(invoiceLines.invoiceId, id))
+      if (
+        lineMeta.some((l) => {
+          const m = (l.meta ?? {}) as Record<string, unknown>
+          return m.transfer === true || typeof m.wallet === 'number'
+        })
+      )
+        throw new ValidationError('Hoá đơn thanh lý chuyển phòng hoặc đã gạch ví không bỏ duyệt được')
+      // Khoản "Gộp vào thanh lý" do lần duyệt này ghi ở các hoá đơn cũ: xoá để nợ cũ mở lại, duyệt lại sẽ tính lại
+      await tx.delete(payments).where(and(eq(payments.method, 'carry'), like(payments.note, `%${before.code}`)))
+      // Xoá các bút toán phạt/khấu trừ cọc đã chốt khi duyệt thanh lý trước đó để tránh lệch sổ cọc khi duyệt lại
+      await tx
+        .delete(depositEntries)
+        .where(
+          and(
+            eq(depositEntries.leaseId, before.leaseId),
+            inArray(depositEntries.type, ['forfeit', 'deduct']),
+            like(depositEntries.note, `%${before.code}%`),
+          ),
+        )
+    }
     if ((await tx.select({ id: payments.id }).from(payments).where(eq(payments.invoiceId, id)).limit(1)).length)
       throw new ValidationError('Gỡ các khoản đã thu trước khi bỏ duyệt')
+    if (before.kind !== 'termination') await undoTransferSurplus(tx, id)
     const [after] = await tx
       .update(invoices)
       .set({ status: 'draft', updatedAt: new Date() })
       .where(eq(invoices.id, id))
       .returning()
+    await syncDepositWithInvoice(tx, ctx, id)
     const [lease, settings] = await Promise.all([leaseData(tx, before.leaseId), getSettings(tx)])
     await syncPendingAdjustments(tx, lease, await loadAddenda(tx, lease.id), settings.proration)
     await recordAudit(tx, ctx, {
@@ -1325,42 +1368,17 @@ export async function unapproveInvoice(db: DB, ctx: AccessContext, id: string): 
     })
   })
 }
-export async function addPayment(
-  db: DB,
-  ctx: AccessContext,
-  id: string,
-  input: { paidOn: string; amount: number; method: 'cash' | 'transfer' | 'other'; note?: string },
-) {
-  const data = parse(paymentSchema, input)
-  return db.transaction(async (tx0) => {
-    const tx = tx0 as unknown as DB
-    const inv = await getInvoice(tx, ctx, id)
-    if (inv.status !== 'approved') throw new ValidationError('Chỉ ghi thu cho hoá đơn đã duyệt')
-    const lines = await tx.select().from(invoiceLines).where(eq(invoiceLines.invoiceId, id))
-    const total = lines.reduce((n, l) => n + l.amount, 0)
-    if ((total >= 0 && data.amount < 0) || (total < 0 && data.amount > 0))
-      throw new ValidationError('Số tiền không phù hợp với hoá đơn')
-    const [row] = await tx
-      .insert(payments)
-      .values({ ...data, invoiceId: id, receivedBy: ctx.userId })
-      .returning()
-    await recordAudit(tx, ctx, {
-      action: 'create',
-      entity: 'payment',
-      entityId: row.id,
-      facilityId: inv.facilityId,
-      summary: 'Ghi nhận thanh toán',
-      after: row,
-    })
-    return row
-  })
-}
 export async function deleteInvoice(db: DB, ctx: AccessContext, id: string): Promise<void> {
   await db.transaction(async (tx0) => {
     const tx = tx0 as unknown as DB
     const inv = await getInvoice(tx, ctx, id)
+    assertCanDelete(ctx, 'invoices', inv.facilityId)
+    if (inv.status !== 'draft') throw new ValidationError('Bỏ duyệt hoá đơn trước khi xoá')
     if ((await tx.select({ id: payments.id }).from(payments).where(eq(payments.invoiceId, id))).length)
       throw new ValidationError('Gỡ các khoản đã thu trước khi xoá')
+    if (inv.kind !== 'termination') await undoTransferSurplus(tx, id)
+    if (inv.kind === 'termination')
+      await tx.delete(oneOffCharges).where(and(eq(oneOffCharges.invoiceId, id), eq(oneOffCharges.kind, 'penalty')))
     await tx.update(oneOffCharges).set({ invoiceId: null }).where(eq(oneOffCharges.invoiceId, id))
     await tx.update(pendingAdjustments).set({ invoiceId: null }).where(eq(pendingAdjustments.invoiceId, id))
     await tx.delete(invoices).where(eq(invoices.id, id))
@@ -1438,7 +1456,11 @@ export async function updateLines(db: DB, ctx: AccessContext, id: string, input:
   const data = parse(linesSchema, input)
   return db.transaction(async (tx0) => {
     const tx = tx0 as unknown as DB
+    await tx.select({ id: invoices.id }).from(invoices).where(eq(invoices.id, id)).for('update')
     const inv = await getInvoice(tx, ctx, id)
+    // Hoá đơn thanh lý đã duyệt đã gạch ví, cọc và gộp nợ: khoá dòng, muốn sửa thì bỏ duyệt trước.
+    if (inv.kind === 'termination' && inv.status !== 'draft')
+      throw new ValidationError('Hoá đơn thanh lý đã duyệt không sửa dòng được; bỏ duyệt trước khi sửa')
     const old = await tx.select().from(invoiceLines).where(eq(invoiceLines.invoiceId, id))
     // Hoá đơn nháp cũ chưa có số đầu, số cuối riêng: dòng vừa được sửa số riêng vẫn là dòng đó, không tính là đổi dòng hợp đồng
     const legacyOwn = (l: (typeof data)[number]) => {
@@ -1514,8 +1536,18 @@ export async function updateLines(db: DB, ctx: AccessContext, id: string, input:
           .from(leaseFeeSnapshots)
           .where(inArray(leaseFeeSnapshots.id, snapIds))
       : []
+    const roomChangeInvoice =
+      inv.kind === 'termination' && old.some((o) => (o.meta as { transfer?: unknown } | null)?.transfer === true)
+    const isSystemLine = (l: { type: string; meta: unknown }) => {
+      const kind = (l.meta as { kind?: unknown } | null)?.kind
+      return !(
+        l.type === 'penalty' ||
+        l.type === 'one_off' ||
+        (l.type === 'adjustment' && (kind === 'surcharge' || kind === 'discount'))
+      )
+    }
     const initialWrites: Array<{ leaseFeeId: string; value: number }> = []
-    const next = data
+    let next = data
       .filter((l) => l.type !== 'tax')
       .map((l) => {
         // Dòng cọc còn thiếu giữ mô tả, đơn giá, số lượng đã lưu
@@ -1533,6 +1565,45 @@ export async function updateLines(db: DB, ctx: AccessContext, id: string, input:
             amount: savedDeposit.amount,
             meta: savedDeposit.meta,
           }
+        // Dòng "Nợ cũ" của hoá đơn thanh lý do hệ thống tính lại khi duyệt: giữ nguyên đã lưu
+        const savedUnpaid =
+          inv.kind === 'termination' && l.id
+            ? old.find(
+                (previous) => previous.id === l.id && (previous.meta as { unpaid?: unknown } | null)?.unpaid === true,
+              )
+            : undefined
+        if (savedUnpaid)
+          return {
+            invoiceId: id,
+            type: savedUnpaid.type,
+            description: savedUnpaid.description,
+            quantity: savedUnpaid.quantity,
+            unitPrice: savedUnpaid.unitPrice,
+            amount: savedUnpaid.amount,
+            meta: savedUnpaid.meta,
+          }
+        // Hoá đơn thanh lý của chuyển phòng: dòng hệ thống giữ mô tả, đơn giá đã lưu (chỉ số lượng đổi được, trừ dòng chuyển,
+        // ví, cọc); dòng phạt, phát sinh, giảm giá nhập tay sửa tự do
+        const savedSystem = roomChangeInvoice && l.id ? old.find((previous) => previous.id === l.id) : undefined
+        if (savedSystem && isSystemLine(savedSystem)) {
+          const m = (savedSystem.meta ?? {}) as Record<string, unknown>
+          const fixed =
+            m.transfer === true ||
+            typeof m.wallet === 'number' ||
+            typeof m.pendingId === 'string' ||
+            savedSystem.type === 'deposit' ||
+            savedSystem.type === 'deposit_offset'
+          const qty = !fixed && Number.isFinite(l.quantity) && l.quantity >= 0 ? l.quantity : savedSystem.quantity
+          return {
+            invoiceId: id,
+            type: savedSystem.type,
+            description: savedSystem.description,
+            quantity: qty,
+            unitPrice: savedSystem.unitPrice,
+            amount: qty === savedSystem.quantity ? savedSystem.amount : Math.round(qty * savedSystem.unitPrice),
+            meta: savedSystem.meta,
+          }
+        }
         const meta = l.meta as {
           feeTypeId?: unknown
           leaseFeeId?: unknown
@@ -1642,13 +1713,17 @@ export async function updateLines(db: DB, ctx: AccessContext, id: string, input:
           l.type === 'one_off' && typeof meta?.feeTypeId === 'string' && typeof meta?.leaseFeeId !== 'string'
         const saved = addedFee ? old.find((previous) => previous.id === l.id) : undefined
         const coefficient = addedFee && typeof meta?.coefficient === 'number' ? meta.coefficient : 1
+        const lineAmount = Math.round(l.quantity * (saved?.unitPrice ?? l.unitPrice) * coefficient)
+        if (!Number.isSafeInteger(lineAmount) || Math.abs(lineAmount) > MAX_INT4) {
+          throw new ValidationError('Số tiền dòng hoá đơn vượt quá giới hạn cho phép')
+        }
         return {
           invoiceId: id,
           type: l.type,
           description: saved?.description ?? l.description,
           quantity: l.quantity,
           unitPrice: saved?.unitPrice ?? l.unitPrice,
-          amount: Math.round(l.quantity * (saved?.unitPrice ?? l.unitPrice) * coefficient),
+          amount: lineAmount,
           meta: l.meta ?? null,
         }
       })
@@ -1666,16 +1741,57 @@ export async function updateLines(db: DB, ctx: AccessContext, id: string, input:
         meta: { rate: taxRate },
       })
     }
+    // Khoản chuyển từ hợp đồng cũ (chuyển phòng) là số đã chốt ở hoá đơn thanh lý: không ai sửa hoặc xoá được, kể cả admin.
+    // Muốn bỏ thì hoàn tác chuyển phòng (nút Khôi phục hợp đồng cũ, chỉ admin khi đã duyệt)
+    const transferKey = (m: unknown) => {
+      const meta = (m ?? {}) as { pendingId?: unknown; sourceKey?: unknown }
+      return typeof meta.pendingId === 'string' &&
+        typeof meta.sourceKey === 'string' &&
+        meta.sourceKey.startsWith('transfer:')
+        ? meta.pendingId
+        : null
+    }
+    for (const o of old) {
+      const pendingId = transferKey(o.meta)
+      if (!pendingId) continue
+      const n = next.find((x) => transferKey(x.meta) === pendingId)
+      if (!n || n.amount !== o.amount || n.description !== o.description)
+        throw new ValidationError(
+          'Khoản chuyển từ hợp đồng cũ không sửa hoặc xoá được; muốn bỏ thì hoàn tác chuyển phòng ở hợp đồng cũ',
+        )
+    }
+    // Hoá đơn thanh lý của chuyển phòng: không xoá được dòng hệ thống; dòng chuyển luôn cân bằng về 0 khi lưu
+    if (roomChangeInvoice) {
+      const sentIds = new Set(data.map((l) => l.id).filter(Boolean))
+      if (old.some((o) => isSystemLine(o) && !sentIds.has(o.id)))
+        throw new ValidationError(
+          'Hoá đơn thanh lý của chuyển phòng không xoá được các dòng hệ thống; muốn đổi thì hoàn tác chuyển phòng rồi chuyển lại',
+        )
+      next = rebalanceTransferLine(next)
+    }
+    if (inv.kind === 'termination') {
+      const sent = new Set(data.map((l) => l.id).filter(Boolean))
+      if (old.some((o) => (o.meta as { unpaid?: unknown } | null)?.unpaid === true && !sent.has(o.id)))
+        throw new ValidationError('Dòng Nợ cũ do hệ thống tính theo nợ lúc duyệt, không xoá được')
+    }
     // Phí phát sinh / điều chỉnh bị bỏ khỏi hoá đơn thì trả về trạng thái chưa tính
     const keep = new Set(next.map((l) => JSON.stringify(l.meta ?? {})))
     for (const l of old) {
       const m = (l.meta ?? {}) as Record<string, unknown>
       if (keep.has(JSON.stringify(m))) continue
-      if (typeof m.oneOffId === 'string')
+      if (typeof m.oneOffId === 'string') {
+        // Phạt của hoá đơn thanh lý chỉ thuộc hoá đơn đó: bỏ dòng thì xoá luôn, không để dồn sang hoá đơn khác
+        if (inv.kind === 'termination')
+          await tx
+            .delete(oneOffCharges)
+            .where(
+              and(eq(oneOffCharges.id, m.oneOffId), eq(oneOffCharges.invoiceId, id), eq(oneOffCharges.kind, 'penalty')),
+            )
         await tx
           .update(oneOffCharges)
           .set({ invoiceId: null })
           .where(and(eq(oneOffCharges.id, m.oneOffId), eq(oneOffCharges.invoiceId, id)))
+      }
       if (typeof m.pendingId === 'string')
         await tx
           .update(pendingAdjustments)
@@ -1684,6 +1800,9 @@ export async function updateLines(db: DB, ctx: AccessContext, id: string, input:
     }
     await tx.delete(invoiceLines).where(eq(invoiceLines.invoiceId, id))
     const rows = next.length ? await tx.insert(invoiceLines).values(next).returning() : []
+    if (inv.status === 'approved' && inv.kind === 'monthly') {
+      await syncDepositWithInvoice(tx, ctx, id)
+    }
     // Kỳ hoá đơn theo dòng tiền phòng, để hoá đơn kế tiếp nối đúng từ ngày cuối đã chỉnh
     const rentPeriod = inv.kind === 'monthly' ? rentPeriodOf(rows) : null
     const periodChanged = rentPeriod && (rentPeriod.start !== inv.periodStart || rentPeriod.end !== inv.periodEnd)
@@ -1702,249 +1821,13 @@ export async function updateLines(db: DB, ctx: AccessContext, id: string, input:
       summary:
         (inv.status === 'approved' ? 'Sửa dòng hoá đơn đã duyệt' : 'Sửa dòng hoá đơn') +
         (rentPeriod && periodChanged
-          ? ` (đổi kỳ ${inv.periodStart} – ${inv.periodEnd} thành ${rentPeriod.start} – ${rentPeriod.end})`
+          ? ` (đổi kỳ ${formatDateVN(inv.periodStart)} – ${formatDateVN(inv.periodEnd)} thành ${formatDateVN(rentPeriod.start)} – ${formatDateVN(rentPeriod.end)})`
           : ''),
       before: old,
       after: rows,
     })
     return rows
   })
-}
-const leasePaymentSchema = z.object({
-  paidOn: z.iso.date(),
-  amount: z.number().int().safe().positive('Số tiền phải lớn hơn 0'),
-  method: z.enum(['cash', 'transfer', 'other']),
-  note: z.string().max(500).optional(),
-})
-/** Hoá đơn đã duyệt của hợp đồng còn thiếu tiền (tổng dương), cũ nhất trước, kèm số còn thiếu. */
-async function openInvoices(tx: Pick<DB, 'select'>, leaseId: string) {
-  const rows = await tx
-    .select({ id: invoices.id, facilityId: invoices.facilityId })
-    .from(invoices)
-    .where(and(eq(invoices.leaseId, leaseId), eq(invoices.status, 'approved')))
-    .orderBy(asc(invoices.periodStart), asc(invoices.createdAt))
-  if (!rows.length) return []
-  const ids = rows.map((r) => r.id)
-  const [totals, paids] = await Promise.all([
-    tx
-      .select({ id: invoiceLines.invoiceId, n: sql<number>`sum(${invoiceLines.amount})::float8` })
-      .from(invoiceLines)
-      .where(inArray(invoiceLines.invoiceId, ids))
-      .groupBy(invoiceLines.invoiceId),
-    tx
-      .select({ id: payments.invoiceId, n: sql<number>`sum(${payments.amount})::float8` })
-      .from(payments)
-      .where(inArray(payments.invoiceId, ids))
-      .groupBy(payments.invoiceId),
-  ])
-  const sum = (list: { id: string; n: number }[], id: string) => list.find((x) => x.id === id)?.n ?? 0
-  return rows
-    .map((r) => ({ ...r, total: sum(totals, r.id), paid: sum(paids, r.id) }))
-    .filter((r) => r.total > 0)
-    .map((r) => ({ ...r, owed: r.total - r.paid }))
-    .filter((r) => r.owed > 0)
-}
-/** Tổng dư nợ của hợp đồng: tổng còn thiếu của các hoá đơn đã duyệt. */
-export async function leaseDebt(db: DB, ctx: AccessContext, leaseId: string): Promise<number> {
-  await facilityOfLease(db, ctx, leaseId)
-  return (await openInvoices(db, leaseId)).reduce((n, r) => n + r.owed, 0)
-}
-/** Ghi một khoản thu cho hợp đồng, tự gạch các hoá đơn đã duyệt từ cũ đến mới; không thu quá tổng dư nợ. */
-export async function recordLeasePayment(
-  db: DB,
-  ctx: AccessContext,
-  leaseId: string,
-  input: { paidOn: string; amount: number; method: 'cash' | 'transfer' | 'other'; note?: string },
-) {
-  const data = parse(leasePaymentSchema, input)
-  const facilityId = await facilityOfLease(db, ctx, leaseId)
-  return db.transaction(async (tx0) => {
-    const tx = tx0 as unknown as DB
-    await tx.execute(sql`select id from leases where id = ${leaseId} for update`)
-    const open = await openInvoices(tx, leaseId)
-    const debt = open.reduce((n, r) => n + r.owed, 0)
-    if (data.amount > debt) throw new ValidationError(`Số tiền vượt tổng dư nợ ${debt.toLocaleString('vi-VN')}`)
-    let left = data.amount
-    const created: (typeof payments.$inferSelect)[] = []
-    for (const inv of open) {
-      if (left <= 0) break
-      const part = Math.min(left, inv.owed)
-      const [row] = await tx
-        .insert(payments)
-        .values({
-          invoiceId: inv.id,
-          paidOn: data.paidOn,
-          amount: part,
-          method: data.method,
-          note: data.note ?? '',
-          receivedBy: ctx.userId,
-        })
-        .returning()
-      created.push(row)
-      left -= part
-    }
-    await recordAuditBatch(
-      tx,
-      ctx,
-      created.map((row) => ({
-        action: 'create' as const,
-        entity: 'payment',
-        entityId: row.id,
-        facilityId,
-        summary: 'Ghi nhận thanh toán theo hợp đồng',
-        after: row,
-      })),
-    )
-    return created
-  })
-}
-/** Sửa một khoản thu tiền thuê hoặc khoản cọc đã hoàn tất: số tiền, ngày, hình thức, ghi chú. */
-export const entryEditInput = z.object({
-  date: z.iso.date(),
-  amount: z.number().int().positive().safe(),
-  method: z.enum(['cash', 'transfer', 'other']),
-  note: z.string().trim().default(''),
-})
-export type EntryEditInput = z.input<typeof entryEditInput>
-
-/** Sửa khoản thu tiền thuê: cùng trường như trên, ngày là ngày thu (paidOn). */
-export const paymentEditInput = entryEditInput.extend({ paidOn: z.iso.date() }).omit({ date: true })
-/**
- * Sửa khoản thu tiền thuê: số tiền phải lớn hơn 0 và không vượt phần còn nợ của hoá đơn (tổng hoá đơn trừ các khoản thu khác).
- * Mọi thay đổi có ghi nhật ký với trạng thái trước và sau.
- */
-export async function updatePayment(db: DB, ctx: AccessContext, id: string, input: unknown): Promise<void> {
-  const parsed = paymentEditInput.safeParse(input)
-  if (!parsed.success)
-    throw new ValidationError(
-      parsed.error.issues[0].message,
-      Object.fromEntries(parsed.error.issues.map((i) => [String(i.path[0] ?? '_'), i.message])),
-    )
-  const data = parsed.data
-  await db.transaction(async (tx0) => {
-    const tx = tx0 as unknown as DB
-    const [before] = await tx.select().from(payments).where(eq(payments.id, id))
-    if (!before) throw new NotFoundError()
-    await tx.execute(sql`select id from invoices where id = ${before.invoiceId} for update`)
-    const [inv] = await tx
-      .select({ id: invoices.id, facilityId: invoices.facilityId, code: invoices.code })
-      .from(invoices)
-      .where(eq(invoices.id, before.invoiceId))
-    if (!inv) throw new NotFoundError()
-    assertCan(ctx, 'billing', inv.facilityId)
-    const [{ total }] = await tx
-      .select({ total: sql<number>`coalesce(sum(${invoiceLines.amount}), 0)::float8` })
-      .from(invoiceLines)
-      .where(eq(invoiceLines.invoiceId, inv.id))
-    const [{ others }] = await tx
-      .select({ others: sql<number>`coalesce(sum(${payments.amount}), 0)::float8` })
-      .from(payments)
-      .where(and(eq(payments.invoiceId, inv.id), sql`${payments.id} <> ${id}`))
-    const owed = total - others
-    if (data.amount > owed)
-      throw new ValidationError(`Số tiền vượt phần còn nợ ${Math.max(owed, 0).toLocaleString('vi-VN')}`, {
-        amount: 'Vượt phần còn nợ của hoá đơn',
-      })
-    const [after] = await tx
-      .update(payments)
-      .set({ paidOn: data.paidOn, amount: data.amount, method: data.method, note: data.note, updatedAt: new Date() })
-      .where(eq(payments.id, id))
-      .returning()
-    await recordAudit(tx, ctx, {
-      action: 'update',
-      entity: 'payment',
-      entityId: id,
-      facilityId: inv.facilityId,
-      summary: `Sửa khoản thu của ${inv.code}`,
-      before,
-      after,
-    })
-  })
-}
-export async function removePayment(db: DB, ctx: AccessContext, paymentId: string): Promise<void> {
-  await db.transaction(async (tx0) => {
-    const tx = tx0 as unknown as DB
-    const [row] = await tx.select().from(payments).where(eq(payments.id, paymentId))
-    if (!row) throw new NotFoundError()
-    const inv = await getInvoice(tx, ctx, row.invoiceId)
-    await tx.delete(payments).where(eq(payments.id, paymentId))
-    await recordAudit(tx, ctx, {
-      action: 'delete',
-      entity: 'payment',
-      entityId: paymentId,
-      facilityId: inv.facilityId,
-      summary: `Gỡ khoản thu của ${inv.code}`,
-      before: row,
-    })
-  })
-}
-export async function listInvoices(
-  db: DB,
-  ctx: AccessContext,
-  input: {
-    facilityId?: string
-    facilityIds?: string[]
-    status?: 'draft' | 'unpaid' | 'overdue' | 'open'
-    period?: string
-    overdue?: boolean
-  } = {},
-) {
-  const requested = input.facilityIds?.filter((id) =>
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id),
-  )
-  const scope = ctx.isAdmin ? null : [...ctx.facilityIds]
-  const facilityIds = input.facilityId
-    ? [input.facilityId]
-    : requested?.length
-      ? requested.filter((id) => !scope || scope.includes(id))
-      : scope
-  if (input.facilityId) assertCan(ctx, 'billing', input.facilityId)
-  // Một truy vấn: tổng dòng và tổng đã thu tính bằng truy vấn con, không cộng dồn thêm lượt đi về DB
-  const rows = await db
-    .select({
-      inv: invoices,
-      roomCode: rooms.code,
-      tenantName: sql<string>`coalesce(${tenants.fullName}, ${tenants.companyName}, '')`,
-      total: sql<number>`coalesce((select sum(${invoiceLines.amount}) from ${invoiceLines} where ${invoiceLines.invoiceId} = ${invoices.id}), 0)::float8`,
-      paid: sql<number>`coalesce((select sum(${payments.amount}) from ${payments} where ${payments.invoiceId} = ${invoices.id}), 0)::float8`,
-    })
-    .from(invoices)
-    .innerJoin(leases, eq(leases.id, invoices.leaseId))
-    .innerJoin(rooms, eq(rooms.id, leases.roomId))
-    .innerJoin(tenants, eq(tenants.id, leases.tenantId))
-    .where(
-      and(
-        facilityIds
-          ? inArray(invoices.facilityId, facilityIds.length ? facilityIds : ['00000000-0000-0000-0000-000000000000'])
-          : undefined,
-        input.period ? like(invoices.periodStart, `${input.period}%`) : undefined,
-      ),
-    )
-    .orderBy(desc(invoices.periodStart), asc(invoices.code))
-  const allowed = rows.filter(
-    (r) => ctx.isAdmin || (ctx.permissions.has('billing') && ctx.facilityIds.has(r.inv.facilityId)),
-  )
-  const today = todayVN()
-  const out = allowed.map((r) => ({
-    ...r.inv,
-    roomCode: r.roomCode,
-    tenantName: r.tenantName,
-    total: r.total,
-    paid: r.paid,
-    state: invoiceStatus(r.total, r.paid, r.inv.status, r.inv.dueDate, today),
-  }))
-  return out.filter(
-    (x) =>
-      (!input.status ||
-        (input.status === 'draft'
-          ? x.state === 'draft'
-          : input.status === 'overdue'
-            ? x.state === 'overdue'
-            : input.status === 'open'
-              ? ['unpaid', 'partial', 'overdue'].includes(x.state)
-              : ['unpaid', 'partial'].includes(x.state))) &&
-      (!input.overdue || x.state === 'overdue'),
-  )
 }
 /** Công nợ của khách: tổng hoá đơn đã duyệt trừ đã thu, chỉ tính các hợp đồng thuộc cơ sở người dùng có quyền billing. */
 export async function tenantBalance(db: DB, ctx: AccessContext, tenantId: string) {
@@ -1953,9 +1836,7 @@ export async function tenantBalance(db: DB, ctx: AccessContext, tenantId: string
     .from(invoices)
     .innerJoin(leases, eq(leases.id, invoices.leaseId))
     .where(and(eq(leases.tenantId, tenantId), eq(invoices.status, 'approved')))
-  const ids = rows
-    .filter((r) => ctx.isAdmin || (ctx.permissions.has('billing') && ctx.facilityIds.has(r.facilityId)))
-    .map((r) => r.id)
+  const ids = rows.filter((r) => canView(ctx, 'invoices', r.facilityId)).map((r) => r.id)
   if (!ids.length) {
     const [t] = await db.select({ id: tenants.id }).from(tenants).where(eq(tenants.id, tenantId))
     if (!t) throw new NotFoundError()
@@ -1986,7 +1867,7 @@ export async function exportReceipt(
 registerPdfLoader('receipt', async (db, ctx, id) => {
   const [p] = await db.select().from(payments).where(eq(payments.id, id))
   if (!p) throw new NotFoundError()
-  const inv = await getInvoice(db, ctx, p.invoiceId)
+  const inv = await getInvoice(db, ctx, p.invoiceId, true)
   const [row] = await db
     .select({ room: rooms, tenant: tenants, facility: facilities })
     .from(leases)
@@ -2003,7 +1884,7 @@ registerPdfLoader('receipt', async (db, ctx, id) => {
         invoiceCode: inv.code,
         paidOn: p.paidOn,
         amount: p.amount,
-        method: PAYMENT_METHOD_LABELS[p.method as PaymentMethod] ?? p.method,
+        method: PAYMENT_METHOD_DISPLAY_LABELS[p.method] ?? p.method,
         receivedBy: ctx.userId === p.receivedBy ? (ctx.fullName ?? '') : '',
         facility: { name: row.facility.name, address: row.facility.address },
         room: row.room.code,
@@ -2013,210 +1894,22 @@ registerPdfLoader('receipt', async (db, ctx, id) => {
 })
 
 /** Bảng chỉ số của các phí tính theo đồng hồ: 3 tháng liền trước tháng hoá đơn, kèm số đầu kỳ và nguồn của nó. */
-async function buildMeterPanels(db: DB, leaseId: string, periodStart: string, monthly_: boolean) {
-  const meterFees = monthly_
-    ? await db
-        .select({
-          leaseFeeId: leaseFeeSnapshots.id,
-          name: leaseFeeSnapshots.name,
-          unit: leaseFeeSnapshots.unit,
-          meterId: leaseFeeMeters.meterId,
-        })
-        .from(leaseFeeSnapshots)
-        .innerJoin(leaseFeeMeters, eq(leaseFeeMeters.leaseFeeId, leaseFeeSnapshots.id))
-        .where(and(eq(leaseFeeSnapshots.leaseId, leaseId), eq(leaseFeeSnapshots.quantitySource, 'meter')))
-    : []
-  // Chỉ các tháng từ lúc hợp đồng bắt đầu trở đi (trước đó chưa có đồng hồ để chốt)
-  const [leaseRow] = await db.select({ startDate: leases.startDate }).from(leases).where(eq(leases.id, leaseId))
-  const recent = recentPeriods(periodStart.slice(0, 7))
-  const periods = recent.filter((p) => !leaseRow || p >= leaseRow.startDate.slice(0, 7))
-  const meterRows = meterFees.length
-    ? await db
-        .select({ id: meters.id, startReading: meters.startReading, installedOn: meters.installedOn })
-        .from(meters)
-        .where(
-          inArray(
-            meters.id,
-            meterFees.map((f) => f.meterId),
-          ),
-        )
-    : []
-  const meterStart = new Map(meterRows.map((m) => [m.id, m.startReading]))
-  // Chỉ số ban đầu ghi ở hợp đồng: lần chốt sớm nhất từ ngày bắt đầu hợp đồng; chưa điền thì không có
-  const handovers = meterFees.length
-    ? await db
-        .select({ meterId: meterReadings.meterId, readOn: meterReadings.readOn, value: meterReadings.value })
-        .from(meterReadings)
-        .where(
-          and(
-            inArray(
-              meterReadings.meterId,
-              meterFees.map((f) => f.meterId),
-            ),
-            eq(meterReadings.kind, 'handover'),
-          ),
-        )
-        .orderBy(asc(meterReadings.readOn))
-    : []
-  const initialOf = (meterId: string) => {
-    const h = handovers.find((x) => x.meterId === meterId && (!leaseRow || x.readOn >= leaseRow.startDate))
-    return h ? { value: h.value, readOn: h.readOn } : null
-  }
-  const monthly =
-    meterFees.length && periods.length
-      ? await db
-          .select()
-          .from(meterReadings)
-          .where(
-            and(
-              inArray(
-                meterReadings.meterId,
-                meterFees.map((f) => f.meterId),
-              ),
-              eq(meterReadings.kind, 'monthly'),
-              inArray(meterReadings.period, periods),
-            ),
-          )
-      : []
-  // Số đầu kỳ của mỗi tháng = chỉ số gần nhất của đồng hồ trước ngày 1 của tháng đó (số chốt tháng trước, hoặc số ban đầu / bàn giao)
-  const earlier = meterFees.length
-    ? await db
-        .select({
-          meterId: meterReadings.meterId,
-          readOn: meterReadings.readOn,
-          value: meterReadings.value,
-          kind: meterReadings.kind,
-        })
-        .from(meterReadings)
-        .where(
-          and(
-            inArray(
-              meterReadings.meterId,
-              meterFees.map((f) => f.meterId),
-            ),
-            sql`${meterReadings.readOn} < ${`${recent[recent.length - 1]}-01`}`,
-          ),
-        )
-    : []
-  // Số đầu kỳ: chỉ số gần nhất trước ngày 1 của tháng; chưa có thì là chỉ số bàn giao sớm nhất đến hết tháng đó (hợp đồng bắt đầu giữa tháng)
-  const openingRow = (meterId: string, period: string): { value: number; readOn: string; kind: string } | undefined =>
-    earlier
-      .filter((x) => x.meterId === meterId && x.readOn < `${period}-01`)
-      .sort((a, b) => (a.readOn < b.readOn ? 1 : -1))[0] ??
-    handovers
-      .filter(
-        (x) => x.meterId === meterId && x.readOn <= `${period}-31` && (!leaseRow || x.readOn >= leaseRow.startDate),
-      )
-      .map((x) => ({ value: x.value, readOn: x.readOn, kind: 'handover' }))[0]
-  /** Nguồn số đầu kỳ: chốt tháng trước, chỉ số bàn giao, hay chỉ số ban đầu của đồng hồ (chưa có lần chốt nào). */
-  const openingSource = (meterId: string, period: string): 'monthly' | 'handover' | 'start' => {
-    const r = openingRow(meterId, period)
-    return !r ? 'start' : r.kind === 'handover' ? 'handover' : 'monthly'
-  }
-  const openingOf = (meterId: string, period: string) =>
-    openingRow(meterId, period)?.value ?? meterStart.get(meterId) ?? null
-  // Mọi lần chốt của đồng hồ trong các tháng của bảng (3 tháng liền trước tháng hoá đơn), gồm cả chỉ số ban đầu của hợp đồng
-  const historyRows = meterFees.length
-    ? await db
-        .select({
-          id: meterReadings.id,
-          meterId: meterReadings.meterId,
-          readOn: meterReadings.readOn,
-          value: meterReadings.value,
-          kind: meterReadings.kind,
-        })
-        .from(meterReadings)
-        .where(
-          and(
-            inArray(
-              meterReadings.meterId,
-              meterFees.map((f) => f.meterId),
-            ),
-            sql`${meterReadings.readOn} >= ${`${recent[0]}-01`}`,
-            sql`${meterReadings.readOn} < ${`${nextMonthOf(recent[recent.length - 1])}-01`}`,
-          ),
-        )
-        .orderBy(asc(meterReadings.readOn), asc(meterReadings.createdAt))
-    : []
-  const meterPanels = meterFees.map((f) => ({
-    leaseFeeId: f.leaseFeeId,
-    name: f.name,
-    unit: f.unit,
-    initial: initialOf(f.meterId),
-    history: historyRows
-      .filter((x) => x.meterId === f.meterId && (x.kind === 'monthly' || !leaseRow || x.readOn >= leaseRow.startDate))
-      .map(({ id, readOn, value, kind }) => ({ id, readOn, value, kind: kind as 'monthly' | 'handover' })),
-    rows: periods.map((period) => {
-      const r = monthly.find((x) => x.meterId === f.meterId && x.period === period)
-      return {
-        period,
-        readOn: r?.readOn ?? null,
-        value: r?.value ?? null,
-        opening: r?.opening ?? openingOf(f.meterId, period),
-        /** Số đầu đã lưu riêng cho lần ghi này (tự điền lúc ghi hoặc sửa); false thì đang lấy theo lần ghi liền trước. */ openingStored:
-          r?.opening != null,
-        openingSource: openingSource(f.meterId, period),
-      }
-    }),
-  }))
-  return meterPanels
-}
-export async function getInvoiceDetail(db: DB, ctx: AccessContext, id: string) {
-  const inv = await getInvoice(db, ctx, id)
-  const [lines, pays, [row], periodFees, quantities, leaseFees] = await Promise.all([
-    db.select().from(invoiceLines).where(eq(invoiceLines.invoiceId, id)).orderBy(asc(invoiceLines.createdAt)),
-    db.select().from(payments).where(eq(payments.invoiceId, id)).orderBy(asc(payments.paidOn), asc(payments.createdAt)),
-    db
-      .select({
-        leaseCode: leases.code,
-        tenantId: leases.tenantId,
-        roomCode: rooms.code,
-        tenantName: sql<string>`coalesce(${tenants.fullName}, ${tenants.companyName}, '')`,
-      })
-      .from(leases)
-      .innerJoin(rooms, eq(rooms.id, leases.roomId))
-      .innerJoin(tenants, eq(tenants.id, leases.tenantId))
-      .where(eq(leases.id, inv.leaseId)),
-    db
-      .select()
-      .from(leaseFeeSnapshots)
-      .where(and(eq(leaseFeeSnapshots.leaseId, inv.leaseId), eq(leaseFeeSnapshots.quantitySource, 'period_input'))),
-    db.select().from(invoiceFeeQuantities).where(eq(invoiceFeeQuantities.invoiceId, id)),
-    db
-      .select({ feeTypeId: leaseFeeSnapshots.feeTypeId })
-      .from(leaseFeeSnapshots)
-      .where(eq(leaseFeeSnapshots.leaseId, inv.leaseId)),
-  ])
-  // Chỉ số đã chốt của đồng hồ gắn với từng phí tính theo đồng hồ, 3 tháng liền trước tháng hoá đơn (thiếu thì để trống)
-  const meterPanels = await buildMeterPanels(db, inv.leaseId, inv.periodStart, inv.kind === 'monthly')
-  const total = lines.reduce((n, l) => n + l.amount, 0),
-    paid = pays.reduce((n, p) => n + p.amount, 0)
-  return {
-    invoice: inv,
-    meterPanels,
-    leaseFeeTypeIds: leaseFees.flatMap((f) => (f.feeTypeId ? [f.feeTypeId] : [])),
-    lines,
-    payments: pays,
-    periodFees: periodFees.map((f) => ({
-      id: f.id,
-      name: f.name,
-      unit: f.unit,
-      unitPrice: f.unitPrice,
-      quantity: quantities.find((q) => q.leaseFeeId === f.id)?.quantity ?? null,
-    })),
-    total,
-    paid,
-    state: invoiceStatus(total, paid, inv.status, inv.dueDate, todayVN()),
-    ...row,
-  }
-}
-function pdfLine(line: typeof invoiceLines.$inferSelect) {
-  const meta = line.meta as { unit?: unknown; segments?: { start?: unknown; end?: unknown }[] } | null
-  const segments =
-    (line.type === 'electric' || line.type === 'water') && Array.isArray(meta?.segments)
-      ? meta.segments
-          .filter((segment) => typeof segment.start === 'number' && typeof segment.end === 'number')
-          .map((segment) => `${segment.start} đến ${segment.end}`)
+export function pdfLine(line: typeof invoiceLines.$inferSelect) {
+  const meta = line.meta as {
+    unit?: unknown
+    segments?: { start?: unknown; end?: unknown }[]
+    opening?: unknown
+    closing?: unknown
+    kind?: unknown
+    coefficient?: unknown
+  } | null
+  // Chỉ số điện nước in kèm tên khoản: theo từng đồng hồ (segments) hoặc số đầu, số cuối của dòng kỳ ký hợp đồng
+  const segments = Array.isArray(meta?.segments)
+    ? meta.segments
+        .filter((segment) => typeof segment.start === 'number' && typeof segment.end === 'number')
+        .map((segment) => `${segment.start} đến ${segment.end}`)
+    : typeof meta?.opening === 'number' && typeof meta?.closing === 'number'
+      ? [`${meta.opening} đến ${meta.closing}`]
       : []
   return {
     description: segments.length ? `${line.description} (${segments.join('; ')})` : line.description,
@@ -2225,6 +1918,13 @@ function pdfLine(line: typeof invoiceLines.$inferSelect) {
       line.type === 'electric' ? 'kWh' : line.type === 'water' ? 'm³' : typeof meta?.unit === 'string' ? meta.unit : '',
     unitPrice: line.unitPrice,
     amount: line.amount,
+    group:
+      line.type === 'tax'
+        ? ('tax' as const)
+        : line.type === 'adjustment' && meta?.kind === 'discount'
+          ? ('discount' as const)
+          : undefined,
+    coefficient: typeof meta?.coefficient === 'number' ? meta.coefficient : undefined,
   }
 }
 for (const [docType, kind] of [
@@ -2243,7 +1943,10 @@ for (const [docType, kind] of [
       .where(eq(leases.id, d.invoice.leaseId))
     const settings = await getSettings(db)
     const template = await resolveInvoiceTemplate(db, id)
+    const oldDebt = await outstandingBefore(db, d.invoice)
+    const identity = documentIdentity(ctx)
     return {
+      identityTenantIds: identity.tenantIds,
       facilityId: d.invoice.facilityId,
       baseName: d.invoice.code,
       render: () => {
@@ -2260,23 +1963,26 @@ for (const [docType, kind] of [
             name: row.tenant.fullName || row.tenant.companyName || '',
             phone: row.tenant.phone,
             kind: row.tenant.kind,
-            idDocument: row.tenant.kind === 'foreign' ? row.tenant.passportNumber : row.tenant.idNumber,
+            idDocument: identity.number(row.tenant),
             taxCode: row.tenant.taxCode,
             email: row.tenant.email,
           },
           lines: d.lines.map(pdfLine),
           total: d.total,
           paid: d.paid,
+          oldDebt,
           bank: resolveBankAccount(row.facility.bankAccount, settings.bankAccount),
           note: d.invoice.note,
         }
-        return template.html ? renderInvoiceFromTemplate(data, template.html) : renderInvoicePdf(data, template.config)
+        return template.html
+          ? renderInvoiceFromTemplate(data, template.html, { onField: identity.onField })
+          : renderInvoicePdf(data, template.config)
       },
     }
   })
 }
 // Bản xuất hoá đơn / phiếu thu: tìm cơ sở theo hoá đơn hoặc khoản thu gốc
-registerExportOwnerResolver(async (db, id) => {
+registerExportOwnerResolver('invoices', async (db, id) => {
   const [inv] = await db.select({ f: invoices.facilityId }).from(invoices).where(eq(invoices.id, id))
   if (inv) return { facilityId: inv.f }
   const [pay] = await db
@@ -2285,5 +1991,5 @@ registerExportOwnerResolver(async (db, id) => {
     .innerJoin(invoices, eq(invoices.id, payments.invoiceId))
     .where(eq(payments.id, id))
   if (!pay) throw new NotFoundError()
-  return { facilityId: pay.f }
+  return { facilityId: pay.f, isReceipt: true }
 })

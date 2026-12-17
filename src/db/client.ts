@@ -5,7 +5,9 @@ import * as schema from './index'
 
 export type DB = PostgresJsDatabase<typeof schema> | PgliteDatabase<typeof schema>
 
-let _db: PostgresJsDatabase<typeof schema> | undefined
+const devGlobal = globalThis as typeof globalThis & { __sirisDevDb?: PostgresJsDatabase<typeof schema> }
+let _db: PostgresJsDatabase<typeof schema> | undefined =
+  process.env.NODE_ENV === 'development' ? devGlobal.__sirisDevDb : undefined
 
 function connect() {
   const url = process.env.DATABASE_URL
@@ -29,7 +31,10 @@ function connect() {
 /** Kết nối Drizzle dùng chung (khởi tạo khi dùng lần đầu). */
 export const db = new Proxy({} as PostgresJsDatabase<typeof schema>, {
   get(_t, prop, receiver) {
-    _db ??= connect()
+    if (!_db) {
+      _db = connect()
+      if (process.env.NODE_ENV === 'development') devGlobal.__sirisDevDb = _db
+    }
     return Reflect.get(_db, prop, receiver)
   },
 })

@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
+import { DateField } from '@/components/date-field'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -56,23 +57,24 @@ export type CreatedTenant = {
 }
 
 type Props = {
-  facilities: { id: string; name: string }[]
+  facilities?: { id: string; name: string }[]
   /** Dùng trong popup tạo nhanh: tạo xong gọi hàm này thay vì chuyển sang trang khách. */
   onCreated?: (tenant: CreatedTenant) => void
+  /** Dùng khi sửa trong popup: lưu xong gọi hàm này thay vì điều hướng. */
+  onSaved?: () => void
   /** Không tạo ngay: chỉ trả bản nháp qua onCreated để nơi gọi tạo khi lưu. */
   deferCreate?: boolean
   /** Chỉ cho chọn các loại khách này (mặc định cả ba). */
   kinds?: Kind[]
   /** Bỏ khung card khi form đã nằm trong popup. */
   bare?: boolean
-  tenant?: { id: string; kind: Kind; homeFacilityId: string; note: string } & Record<string, string | null>
+  tenant?: { id: string; kind: Kind; homeFacilityId: string | null; note: string } & Record<string, string | null>
 }
 
-export function TenantForm({ facilities, tenant, onCreated, kinds, deferCreate, bare = false }: Props) {
+export function TenantForm({ tenant, onCreated, onSaved, kinds, deferCreate, bare = false }: Props) {
   const router = useRouter()
   const [pending, start] = useTransition()
   const [kind, setKind] = useState<Kind>(tenant?.kind ?? kinds?.[0] ?? 'foreign')
-  const [homeFacilityId, setHome] = useState(tenant?.homeFacilityId ?? facilities[0]?.id ?? '')
   const [note, setNote] = useState(tenant?.note ?? '')
   const [values, setValues] = useState<Record<string, string>>(() => {
     const v: Record<string, string> = {}
@@ -82,13 +84,23 @@ export function TenantForm({ facilities, tenant, onCreated, kinds, deferCreate, 
   const [error, setError] = useState<string | null>(null)
   const [fe, setFe] = useState<Record<string, string>>({})
 
+  /** Sửa ô nào thì lỗi của ô đó tự mất; hết lỗi ô thì dòng báo chung cũng tắt. */
+  function setField(key: string, next: string) {
+    setValues((v) => ({ ...v, [key]: next }))
+    if (!fe[key]) return
+    const rest = { ...fe }
+    delete rest[key]
+    setFe(rest)
+    if (Object.keys(rest).length === 0) setError(null)
+  }
+
   function submit() {
     setError(null)
     setFe({})
     start(async () => {
       const payload = {
         kind,
-        homeFacilityId,
+        homeFacilityId: tenant?.homeFacilityId ?? null,
         note,
         ...Object.fromEntries(FIELDS[kind].map((f) => [f.key, values[f.key] ?? ''])),
       }
@@ -120,14 +132,22 @@ export function TenantForm({ facilities, tenant, onCreated, kinds, deferCreate, 
         })
         return
       }
+      if (tenant && onSaved) {
+        onSaved()
+        router.refresh()
+        return
+      }
       router.push(`/tenants/${r.data.id}`)
       router.refresh()
     })
   }
 
   return (
-    <div className={bare ? 'space-y-4' : 'max-w-2xl space-y-4 rounded-lg border bg-card p-4 sm:p-6'}>
-      <div className="flex flex-wrap gap-2" role="tablist">
+    <div className={bare ? 'space-y-4' : 'max-w-2xl space-y-4 rounded-2xl border border-border/80 bg-card p-4 sm:p-6'}>
+      <div
+        className="inline-flex w-full flex-wrap gap-1 rounded-lg border border-border/80 bg-muted/70 p-1"
+        role="tablist"
+      >
         {(kinds ?? (Object.keys(TENANT_KIND_LABELS) as Kind[])).map((k) => (
           <button
             key={k}
@@ -136,40 +156,40 @@ export function TenantForm({ facilities, tenant, onCreated, kinds, deferCreate, 
             aria-selected={kind === k}
             onClick={() => setKind(k)}
             className={cn(
-              'min-w-36 flex-1 rounded-lg border px-4 py-3 text-base font-medium',
-              kind === k && 'bg-[var(--primary-strong)] text-primary-foreground',
+              'min-w-28 flex-1 rounded-md border border-transparent px-3 py-1.5 text-[13px] font-medium transition-colors',
+              kind === k
+                ? 'border-border/70 bg-card font-semibold text-primary'
+                : 'text-muted-foreground hover:text-foreground',
             )}
           >
             {TENANT_KIND_LABELS[k]}
           </button>
         ))}
       </div>
-      <div className="space-y-1">
-        <Label htmlFor="home">Cơ sở quản lý</Label>
-        <select
-          id="home"
-          value={homeFacilityId}
-          onChange={(e) => setHome(e.target.value)}
-          className="h-8 w-full rounded-lg border px-2 text-sm"
-        >
-          {facilities.map((f) => (
-            <option key={f.id} value={f.id}>
-              {f.name}
-            </option>
-          ))}
-        </select>
-        {fe.homeFacilityId && <p className="text-sm text-destructive">{fe.homeFacilityId}</p>}
-      </div>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3.5 sm:grid-cols-2">
         {FIELDS[kind].map((f) => (
-          <div key={f.key} className="space-y-1">
-            <Label htmlFor={`t-${f.key}`}>{f.label}</Label>
-            <Input
-              id={`t-${f.key}`}
-              type={f.type ?? 'text'}
-              value={values[f.key] ?? ''}
-              onChange={(e) => setValues({ ...values, [f.key]: e.target.value })}
-            />
+          <div key={f.key} className="space-y-1.5">
+            {f.type === 'date' ? (
+              <DateField
+                id={`t-${f.key}`}
+                label={f.label}
+                value={values[f.key] ?? ''}
+                onValueChange={(next) => setField(f.key, next)}
+              />
+            ) : (
+              <>
+                <Label htmlFor={`t-${f.key}`} className="text-[13px] font-medium">
+                  {f.label}
+                </Label>
+                <Input
+                  id={`t-${f.key}`}
+                  type="text"
+                  value={values[f.key] ?? ''}
+                  onChange={(e) => setField(f.key, e.target.value)}
+                  aria-invalid={fe[f.key] ? true : undefined}
+                />
+              </>
+            )}
             {f.key === 'phone' && values.phone && !fe.phone && (
               <p className="text-xs text-muted-foreground">
                 {normalizePhone(values.phone)
@@ -177,18 +197,26 @@ export function TenantForm({ facilities, tenant, onCreated, kinds, deferCreate, 
                   : 'Số điện thoại chưa hợp lệ'}
               </p>
             )}
-            {fe[f.key] && <p className="text-sm text-destructive">{fe[f.key]}</p>}
+            {fe[f.key] && (
+              <p role="alert" className="text-xs text-destructive">
+                {fe[f.key]}
+              </p>
+            )}
           </div>
         ))}
       </div>
-      <div className="space-y-1">
-        <Label htmlFor="t-note">Ghi chú</Label>
+      <div className="space-y-1.5">
+        <Label htmlFor="t-note" className="text-[13px] font-medium">
+          Ghi chú
+        </Label>
         <Input id="t-note" value={note} onChange={(e) => setNote(e.target.value)} />
       </div>
       {error && <p className="text-sm text-destructive">{error}</p>}
-      <Button onClick={submit} disabled={pending}>
-        {tenant ? 'Lưu' : 'Tạo khách'}
-      </Button>
+      <div className="flex justify-end pt-1">
+        <Button onClick={submit} disabled={pending}>
+          {tenant ? 'Lưu' : 'Tạo khách'}
+        </Button>
+      </div>
     </div>
   )
 }

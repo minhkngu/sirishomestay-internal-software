@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { Button } from '@/components/ui/button'
 import { formatVND } from '@/domain/money'
+import { openAppFile } from '@/lib/open-file'
 import { completeHandoverAction, exportHandoverAction, saveHandoverAction } from '../../server/handovers/actions'
 import { AssetConditionRow, type ItemState } from './asset-condition-row'
 
@@ -11,7 +12,7 @@ type Props = {
   id: string
   kind: 'check_in' | 'check_out'
   readOnly: boolean
-  items: (Omit<ItemState, 'penalty'> & { penalty: number })[]
+  items: (Omit<ItemState, 'penalty'> & { penalty: number; photoIds: string[] })[]
   checkInConditions?: Record<string, string>
   hasTemplate: boolean
 }
@@ -24,6 +25,7 @@ export function HandoverForm({ id, kind, readOnly, items: initial, checkInCondit
   )
   const [msg, setMsg] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const photoIdsByItem = new Map(initial.map(({ id, photoIds }) => [id, photoIds]))
   const total = items.reduce((s, i) => s + (Number(i.penalty) || 0), 0)
 
   const patch = (itemId: string, p: Partial<ItemState>) =>
@@ -57,10 +59,10 @@ export function HandoverForm({ id, kind, readOnly, items: initial, checkInCondit
           <AssetConditionRow
             key={i.id}
             item={i}
+            photoIds={photoIdsByItem.get(i.id) ?? []}
             readOnly={readOnly}
             checkInCondition={checkInConditions?.[i.assetCode]}
             onChange={(p) => patch(i.id, p)}
-            onPhoto={() => router.refresh()}
           />
         ))}
         {items.length === 0 && (
@@ -103,7 +105,7 @@ export function HandoverForm({ id, kind, readOnly, items: initial, checkInCondit
                 setError(null)
                 const r = await exportHandoverAction(id)
                 if (!r.ok) setError(r.error)
-                else window.location.assign(new URL(`/api/files/${r.data.fileId}`, window.location.origin))
+                else await openAppFile(r.data.fileId)
               })
             }
           >

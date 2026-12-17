@@ -1,46 +1,213 @@
-import Link from 'next/link'
-import { PERMISSION_LABELS } from '@/domain/access'
-import type { UserRow } from '../server/users/queries'
+'use client'
 
-export function UserTable({ users }: { users: UserRow[] }) {
+import { CardLabels } from '@/components/table-cards'
+import { toolbarSelect } from '@/components/list/toolbar-style'
+import { useRouter } from 'next/navigation'
+import { toast } from 'sonner'
+import { ConfirmDialog } from '@/components/confirm-dialog'
+import { useMemo, useState } from 'react'
+import { useTableFilter } from '@/components/list/table-filter'
+import { FormDialog } from '@/components/form-dialog'
+import { RowActions, RowDeleteButton, RowEditButton } from '@/components/row-actions'
+import { OptionSelect } from '@/components/option-select'
+import { Badge } from '@/components/ui/badge'
+import { Input } from '@/components/ui/input'
+import type { UserRow } from '../server/users/queries'
+import { PermissionGrid } from './permission-grid'
+import { deleteUser } from '../server/users/actions'
+import { UserForm } from './user-form'
+
+type RoleOption = { id: string; name: string; permissions: UserRow['permissions']; isSystem: boolean }
+
+export function UserTable({
+  users,
+  roles,
+  facilities,
+  currentUserId,
+  canManage,
+}: {
+  users: UserRow[]
+  currentUserId: string
+  /** Chỉ admin được sửa, khoá, xoá người dùng; người khác chỉ xem. */
+  canManage: boolean
+  roles: RoleOption[]
+  facilities: { id: string; name: string }[]
+}) {
+  const roleNames = roles.map((r) => r.name)
+  const [editing, setEditing] = useState<UserRow | null>(null)
+  const [viewing, setViewing] = useState<UserRow | null>(null)
+  const [deleting, setDeleting] = useState<UserRow | null>(null)
+  const router = useRouter()
+  const remove = async (u: UserRow) => {
+    const r = await deleteUser(u.id)
+    setDeleting(null)
+    if (!r.ok) toast.error(r.error)
+    else {
+      toast.success('Đã xoá người dùng')
+      router.refresh()
+    }
+  }
+  const [q, setQ] = useState('')
+  const [role, setRole] = useState('')
+  const [status, setStatus] = useState('')
+  const rows = useMemo(() => {
+    const text = q.trim().toLowerCase()
+    return users.filter(
+      (u) =>
+        (!text || u.fullName.toLowerCase().includes(text) || u.email.toLowerCase().includes(text)) &&
+        (!role || (role === '__none' ? !u.roleName : u.roleName === role)) &&
+        (!status || (status === 'active') === u.isActive),
+    )
+  }, [users, q, role, status])
+
+  const { filtered, controls } = useTableFilter(rows, [
+    { id: 'name', label: 'Họ tên', value: (u) => u.fullName },
+    { id: 'email', label: 'Email', value: (u) => u.email },
+    { id: 'role', label: 'Vai trò', value: (u) => u.roleName },
+    { id: 'facility', label: 'Cơ sở', value: (u) => (u.isAdmin ? 'Tất cả' : u.facilityNames.join(', ')) },
+    { id: 'status', label: 'Trạng thái', value: (u) => (u.isActive ? 'Đang hoạt động' : 'Đã khoá') },
+  ])
   return (
-    <div className="overflow-x-auto rounded-md border bg-card">
-      <table className="w-full text-sm">
-        <thead className="bg-muted/50 text-left">
-          <tr>
-            <th className="p-2">Họ tên</th>
-            <th className="p-2">Email</th>
-            <th className="p-2">Cơ sở</th>
-            <th className="p-2">Nhóm quyền</th>
-            <th className="p-2">Trạng thái</th>
-          </tr>
-        </thead>
-        <tbody>
-          {users.map((u) => (
-            <tr key={u.id} className="border-t">
-              <td className="p-2">
-                <Link className="underline" href={`/users/${u.id}`}>
-                  {u.fullName}
-                </Link>
-              </td>
-              <td className="p-2">{u.email}</td>
-              <td className="p-2">
-                {u.permissions.includes('settings') ? 'Tất cả' : u.facilityNames.join(', ') || '—'}
-              </td>
-              <td className="p-2">
-                <div className="flex flex-wrap gap-1">
-                  {u.permissions.map((p) => (
-                    <span key={p} className="rounded bg-secondary px-2 py-0.5 text-xs">
-                      {PERMISSION_LABELS[p]}
-                    </span>
-                  ))}
-                </div>
-              </td>
-              <td className="p-2">{u.isActive ? 'Đang hoạt động' : 'Đã khoá'}</td>
+    <div className="space-y-3">
+      <div className="flex flex-wrap gap-2">
+        <Input
+          aria-label="Tìm theo tên hoặc email"
+          placeholder="Tìm tên hoặc email"
+          className="w-64 max-md:w-full"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
+        <div data-filters className="contents">
+          <OptionSelect
+            ariaLabel="Lọc theo vai trò"
+            className={toolbarSelect}
+            value={role}
+            onValueChange={setRole}
+            options={[
+              { value: '', label: 'Mọi vai trò' },
+              { value: '__none', label: 'Không vai trò' },
+              ...roleNames.map((n) => ({ value: n, label: n })),
+            ]}
+          />
+          <OptionSelect
+            ariaLabel="Lọc theo trạng thái"
+            className={toolbarSelect}
+            value={status}
+            onValueChange={setStatus}
+            options={[
+              { value: '', label: 'Mọi trạng thái' },
+              { value: 'active', label: 'Đang hoạt động' },
+              { value: 'locked', label: 'Đã khoá' },
+            ]}
+          />
+          {controls}
+        </div>
+      </div>
+      <div className="overflow-x-auto rounded-2xl border border-border/80 bg-card">
+        <table data-cards className="w-full text-[13px]">
+          <thead className="border-b border-border/70 text-left">
+            <tr>
+              {['Người dùng', 'Email', 'Vai trò', 'Cơ sở', 'Quyền', 'Telegram', 'Trạng thái', ''].map((h) => (
+                <th key={h} className="px-3.5 py-2.5 text-[13px] font-medium text-muted-foreground">
+                  {h}
+                </th>
+              ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {filtered.map((u) => (
+              <tr key={u.id} className="border-t transition-colors hover:bg-muted/30">
+                <td className="px-3.5 py-2.5">
+                  <button type="button" className="block text-left" onClick={() => setViewing(u)}>
+                    <span className="block font-medium hover:underline">{u.fullName}</span>
+                  </button>
+                </td>
+                <td className="px-3.5 py-2.5 text-muted-foreground">{u.email}</td>
+                <td className="px-3.5 py-2.5">
+                  {u.roleName ? (
+                    <Badge variant="secondary">{u.roleName}</Badge>
+                  ) : (
+                    <span className="text-muted-foreground">Không vai trò</span>
+                  )}
+                  {u.roleModified && <span className="ml-1.5 text-xs text-muted-foreground">đã chỉnh</span>}
+                </td>
+                <td className="max-w-[16rem] truncate px-3.5 py-2.5" title={u.facilityNames.join(', ')}>
+                  {u.isAdmin ? 'Tất cả' : u.facilityNames.join(', ') || '—'}
+                </td>
+                <td className="px-3.5 py-2.5 tabular-nums">{u.isAdmin ? 'Tất cả' : u.permissions.length}</td>
+                <td className="px-3.5 py-2.5 text-xs text-muted-foreground">
+                  {u.telegramUserId ? (u.telegramUsername ? `@${u.telegramUsername}` : `ID: ${u.telegramUserId}`) : '—'}
+                </td>
+                <td className="px-3.5 py-2.5">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span
+                      aria-hidden
+                      className={`size-1.5 rounded-full ${u.isActive ? 'bg-emerald-500' : 'bg-muted-foreground/50'}`}
+                    />
+                    {u.isActive ? 'Đang hoạt động' : 'Đã khoá'}
+                  </span>
+                </td>
+                <td className="w-24 px-3.5 py-2.5">
+                  {canManage && (
+                    <RowActions>
+                      <RowEditButton label={`Sửa ${u.fullName}`} onClick={() => setEditing(u)} />
+                      {u.id !== currentUserId && (
+                        <RowDeleteButton label={`Xoá ${u.fullName}`} onClick={() => setDeleting(u)} />
+                      )}
+                    </RowActions>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <CardLabels />
+      </div>
+      {editing && (
+        <FormDialog
+          title="Chỉnh sửa người dùng"
+          description={editing.email}
+          open
+          onOpenChange={(o) => !o && setEditing(null)}
+        >
+          <UserForm
+            key={editing.id}
+            facilities={facilities}
+            roles={roles}
+            user={editing}
+            onSaved={() => setEditing(null)}
+          />
+        </FormDialog>
+      )}
+      {viewing && (
+        <FormDialog
+          title={viewing.fullName}
+          description={`${viewing.email} · ${viewing.roleName ?? 'Không vai trò'}`}
+          open
+          onOpenChange={(o) => !o && setViewing(null)}
+        >
+          <div className="space-y-3">
+            <p className="text-sm text-muted-foreground">
+              Cơ sở: {viewing.isAdmin ? 'Tất cả cơ sở' : viewing.facilityNames.join(', ') || '—'}
+            </p>
+            <PermissionGrid
+              value={viewing.permissions}
+              disabled={viewing.isAdmin}
+              readOnly={!viewing.isAdmin}
+              onChange={() => {}}
+            />
+          </div>
+        </FormDialog>
+      )}
+      <ConfirmDialog
+        open={!!deleting}
+        onOpenChange={(o) => !o && setDeleting(null)}
+        title={`Xoá người dùng ${deleting?.fullName ?? ''}?`}
+        description="Tài khoản đăng nhập bị xoá, không thể hoàn tác. Nếu chỉ muốn ngừng cho đăng nhập, hãy khoá tài khoản."
+        confirmLabel="Xoá"
+        destructive
+        onConfirm={() => deleting && remove(deleting)}
+      />
     </div>
   )
 }

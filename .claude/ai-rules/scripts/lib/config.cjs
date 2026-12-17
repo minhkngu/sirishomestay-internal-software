@@ -8,7 +8,7 @@ const DEFAULTS = {
   mainBranch: 'main',
   guards: {
     verify: true, repeatNudge: true, turnBudget: true, testWeakening: true, prCheck: true,
-    danger: true, dependencies: true, config: true, secrets: true, commitMsg: true,
+    danger: true, dependencies: true, config: true, secrets: true, commitMsg: true, readableDocs: true,
   },
   verify: {
     commands: { e2e: [], test: [], build: [], lint: [] },

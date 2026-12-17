@@ -14,14 +14,17 @@ export function InvoiceFeeQuantities({ invoiceId, fees }: { invoiceId: string; f
   const [error, setError] = useState('')
   const [pending, start] = useTransition()
   if (!fees.length) return null
+  const invalidQty = fees.some((f) => {
+    const raw = values[f.id]?.trim() ?? ''
+    if (raw === '') return false
+    const n = Number(raw)
+    return !Number.isSafeInteger(n) || n < 0
+  })
   function save() {
+    if (invalidQty) return
     const items = fees
       .filter((f) => values[f.id]?.trim() !== '')
       .map((f) => ({ leaseFeeId: f.id, quantity: Number(values[f.id]) }))
-    if (items.some((item) => !Number.isSafeInteger(item.quantity) || item.quantity < 0)) {
-      setError('Nhập số lượng nguyên không âm')
-      return
-    }
     start(async () => {
       const result = await saveInvoiceFeeQuantitiesAction(invoiceId, items)
       if (!result.ok) setError(result.error)
@@ -42,18 +45,18 @@ export function InvoiceFeeQuantities({ invoiceId, fees }: { invoiceId: string; f
             type="number"
             min="0"
             step="1"
-            className="w-24 rounded border p-2"
+            className="h-9 w-24 rounded-lg border border-input bg-card px-2.5 text-right text-[13px] tabular-nums outline-none focus:border-ring focus:ring-2 focus:ring-ring/20"
             value={values[f.id]}
             onChange={(e) => setValues({ ...values, [f.id]: e.target.value })}
           />
         </label>
       ))}
-      {error && (
+      {(invalidQty ? 'Nhập số lượng nguyên không âm' : error) && (
         <p role="alert" className="text-sm text-destructive">
-          {error}
+          {invalidQty ? 'Nhập số lượng nguyên không âm' : error}
         </p>
       )}
-      <Button type="button" disabled={pending} onClick={save}>
+      <Button type="button" disabled={pending || invalidQty} onClick={save}>
         Lưu số lượng
       </Button>
     </section>

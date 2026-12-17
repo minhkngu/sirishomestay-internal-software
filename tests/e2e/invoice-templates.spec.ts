@@ -1,14 +1,14 @@
 import { test, expect } from '@playwright/test'
+import { signIn } from './helpers'
 
 test.skip(!process.env.E2E_BASE_URL, 'Cần môi trường demo')
 
 test('soạn mẫu hoá đơn HTML, xem nhanh, chọn cho hợp đồng hoặc kỳ hóa đơn', async ({ page }) => {
   const name = `Mẫu kiểm thử ${Date.now()}`
-  await page.goto('/login')
-  await page.getByRole('button', { name: /^Admin/ }).click()
+  await signIn(page)
   await expect(page.getByRole('heading', { name: 'Nhắc việc' })).toBeVisible()
   await page.goto('/templates')
-  await page.getByRole('button', { name: 'Soạn mẫu mới' }).click()
+  await page.getByRole('button', { name: 'Soạn mẫu mới' }).first().click()
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel('Tên mẫu').fill(name)
   await dialog.getByRole('button', { name: 'Hiện đại' }).click()
@@ -46,10 +46,9 @@ test('soạn mẫu hoá đơn HTML, xem nhanh, chọn cho hợp đồng hoặc k
 
 test('danh sách mẫu hoá đơn dùng được trên điện thoại', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 })
-  await page.goto('/login')
-  await page.getByRole('button', { name: /^Admin/ }).click()
+  await signIn(page)
   await expect(page.getByRole('heading', { name: 'Nhắc việc' })).toBeVisible()
   await page.goto('/templates')
-  await expect(page.getByRole('button', { name: 'Soạn mẫu mới' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Soạn mẫu mới' }).first()).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 })

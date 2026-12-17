@@ -6,8 +6,10 @@ import { join, relative, sep } from 'node:path'
 // `register…(` với thụt lề tối đa 2 ký tự, nằm ngoài định nghĩa `function register…`.
 // Lời gọi trong vòng lặp/hàm (thụt lề sâu hơn) vẫn được tính vì dòng `for`/`function` mở ở cấp module.
 const ROOT = process.cwd()
-const REGISTER_CALL = /^ {0,2}register(OwnerResolver|ExportOwnerResolver|DocLoader|PdfLoader|RoomsCreatedHook)\(/
-const REGISTER_CALL_IN_BLOCK = /^\s+register(OwnerResolver|ExportOwnerResolver|DocLoader|PdfLoader|RoomsCreatedHook)\(/
+const REGISTER_CALL =
+  /^ {0,2}register(OwnerResolver|ExportOwnerResolver|DocLoader|PdfLoader|RoomsCreatedHook|ReminderProvider)\(/
+const REGISTER_CALL_IN_BLOCK =
+  /^\s+register(OwnerResolver|ExportOwnerResolver|DocLoader|PdfLoader|RoomsCreatedHook|ReminderProvider)\(/
 
 function walk(dir: string): string[] {
   if (!existsSync(dir)) return []
@@ -57,6 +59,14 @@ describe('đăng ký resolver và loader', () => {
     })
     expect(registeringFiles().length).toBeGreaterThan(0)
     expect(missing).toEqual([])
+  })
+
+  it('khởi tạo tường minh resolver ảnh sự cố tại điểm ghép', () => {
+    const code = read(join(ROOT, registrationsFile()))
+    expect(code).toMatch(
+      /import\s*\{[^}]*registerIncidentFileOwner[^}]*\}\s*from\s*['"]@\/modules\/leasing\/server\/incidents\/service['"]/,
+    )
+    expect(code).toMatch(/^registerIncidentFileOwner\(\)/m)
   })
 
   it("mọi actions.ts có 'use server' import registrations", () => {

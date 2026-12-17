@@ -26,7 +26,7 @@ export const meters = pgTable('meters', {
   isDemo: boolean('is_demo').notNull().default(false),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-})
+}).enableRLS()
 
 export const meterReadings = pgTable(
   'meter_readings',
@@ -36,7 +36,7 @@ export const meterReadings = pgTable(
       .notNull()
       .references(() => meters.id, { onDelete: 'cascade' }),
     period: text('period').notNull(), // YYYY-MM
-    // monthly: chỉ số ghi hằng tháng (duy nhất theo kỳ); handover: chỉ số chốt giữa tháng khi bàn giao/chuyển phòng (duy nhất theo ngày)
+    // monthly: chỉ số ghi hằng tháng (duy nhất theo kỳ); handover: chỉ số chốt giữa tháng khi bàn giao/chuyển phòng (duy nhất theo ngày); termination: chỉ số chốt khi thanh lý, tính như một lần chốt trong tháng (không ràng buộc duy nhất)
     kind: text('kind').notNull().default('monthly'),
     readOn: date('read_on', { mode: 'string' }).notNull(),
     value: integer('value').notNull(),
@@ -54,7 +54,7 @@ export const meterReadings = pgTable(
       .on(t.meterId, t.readOn)
       .where(sql`${t.kind} = 'handover'`),
   ],
-)
+).enableRLS()
 
 export const leaseFeeMeters = pgTable('lease_fee_meters', {
   leaseFeeId: uuid('lease_fee_id')
@@ -77,4 +77,4 @@ export const meterTypes = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex('meter_types_name_unique').on(sql`lower(${t.name})`)],
-)
+).enableRLS()

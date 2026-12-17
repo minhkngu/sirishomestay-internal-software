@@ -1,4 +1,6 @@
-import { and, asc, eq, gte, inArray, isNotNull, lte, ne, sql } from 'drizzle-orm'
+import { readInvoiceAmounts } from '@/modules/leasing'
+import { listDueMaintenance } from '@/modules/maintenance'
+import { and, asc, eq, gte, inArray, isNotNull, isNull, lte, ne, sql } from 'drizzle-orm'
 import {
   addenda,
   depositContracts,
@@ -6,20 +8,20 @@ import {
   facilities,
   files,
   incidents,
-  invoiceLines,
   invoices,
+  leaseOccupants,
   leases,
   meterReadings,
   meters,
-  payments,
   rooms,
   tenants,
 } from '@/db'
 import type { DB } from '@/db/client'
-import { can, facilityScope, type AccessContext } from '@/domain/access'
-import { addDays, todayVN } from '@/domain/dates'
+import { can, facilityScope, type AccessContext, canView } from '@/domain/access'
+import { addDays, hourVN, todayVN } from '@/domain/dates'
 import { buildReminders, type Reminder, type Snapshot } from '../../domain/reminders'
-import { getSettings } from '@/modules/platform'
+import { collectExtraReminders, getSettings } from '@/modules/platform'
+import { getTomorrowUnnotifiedCount, listCashFundOverview, listShortTermStays } from '@/modules/short-term'
 
 export type ExpiringVisa = {
   tenantId: string
@@ -33,36 +35,73 @@ function daysBetween(fromIso: string, toIso: string): number {
   return Math.round((Date.parse(toIso + 'T00:00:00Z') - Date.parse(fromIso + 'T00:00:00Z')) / 86400000)
 }
 
-/** Khách nước ngoài có visa hết hạn trong ngưỡng cảnh báo (kể cả đã hết hạn), sắp xếp tăng dần. */
+/** Ánh xạ tenantId -> facilityId cho khách đang ở (đứng tên hoặc ở cùng hợp đồng thuê hiệu lực). */
+async function activeStayingFacilityByTenant(
+  db: DB,
+  activeLeaseRows: { leaseId: string; tenantId: string; facilityId: string }[],
+): Promise<Map<string, string>> {
+  const byTenant = new Map<string, string>()
+  if (activeLeaseRows.length === 0) return byTenant
+  const facilityByLease = new Map<string, string>()
+  for (const row of activeLeaseRows) {
+    facilityByLease.set(row.leaseId, row.facilityId)
+    if (!byTenant.has(row.tenantId)) byTenant.set(row.tenantId, row.facilityId)
+  }
+  const occupants = await db
+    .select({ leaseId: leaseOccupants.leaseId, tenantId: leaseOccupants.tenantId })
+    .from(leaseOccupants)
+    .where(
+      inArray(
+        leaseOccupants.leaseId,
+        activeLeaseRows.map((x) => x.leaseId),
+      ),
+    )
+  for (const occ of occupants) {
+    const fid = facilityByLease.get(occ.leaseId)
+    if (fid && !byTenant.has(occ.tenantId)) byTenant.set(occ.tenantId, fid)
+  }
+  return byTenant
+}
+
+/** Khách nước ngoài đang ở có visa hết hạn trong ngưỡng cảnh báo (kể cả đã hết hạn), sắp xếp tăng dần. */
 export async function getExpiringVisas(
   db: DB,
   ctx: AccessContext,
   today?: string,
   now?: Date,
 ): Promise<ExpiringVisa[]> {
-  if (!can(ctx, 'tenants_contracts')) return []
-  const base = today ?? todayVN(now)
-  const { visaWarningDays } = await getSettings(db)
-  const conds = [
-    eq(tenants.kind, 'foreign'),
-    isNotNull(tenants.visaExpiry),
-    lte(tenants.visaExpiry, addDays(base, visaWarningDays)),
-  ]
+  if (!canView(ctx, 'tenants')) return []
   const scope = facilityScope(ctx)
-  if (scope !== 'all') {
-    if (scope.length === 0) return []
-    conds.push(inArray(tenants.homeFacilityId, scope))
-  }
+  if (scope !== 'all' && scope.length === 0) return []
+  const base = today ?? todayVN(now)
+  const [{ visaWarningDays }, activeLeaseRows, facilityRows] = await Promise.all([
+    getSettings(db),
+    db
+      .select({ leaseId: leases.id, tenantId: leases.tenantId, facilityId: rooms.facilityId })
+      .from(leases)
+      .innerJoin(rooms, eq(rooms.id, leases.roomId))
+      .where(and(eq(leases.status, 'active'), scope === 'all' ? undefined : inArray(rooms.facilityId, scope))),
+    db.select({ id: facilities.id, name: facilities.name }).from(facilities),
+  ])
+  const stayingMap = await activeStayingFacilityByTenant(db, activeLeaseRows)
+  if (stayingMap.size === 0) return []
+  const facilityNameById = new Map(facilityRows.map((f) => [f.id, f.name]))
   const rows = await db
-    .select({ id: tenants.id, name: tenants.fullName, facilityName: facilities.name, visaExpiry: tenants.visaExpiry })
+    .select({ id: tenants.id, name: tenants.fullName, visaExpiry: tenants.visaExpiry })
     .from(tenants)
-    .innerJoin(facilities, eq(facilities.id, tenants.homeFacilityId))
-    .where(and(...conds))
+    .where(
+      and(
+        inArray(tenants.id, [...stayingMap.keys()]),
+        eq(tenants.kind, 'foreign'),
+        isNotNull(tenants.visaExpiry),
+        lte(tenants.visaExpiry, addDays(base, visaWarningDays)),
+      ),
+    )
     .orderBy(asc(tenants.visaExpiry), asc(tenants.fullName))
   return rows.map((r) => ({
     tenantId: r.id,
     name: r.name ?? '',
-    facilityName: r.facilityName,
+    facilityName: facilityNameById.get(stayingMap.get(r.id) ?? '') ?? '',
     visaExpiry: r.visaExpiry!,
     daysLeft: daysBetween(base, r.visaExpiry!),
   }))
@@ -71,6 +110,14 @@ export async function getExpiringVisas(
 export type DashboardStats = { occupied: number; vacant: number; deposited: number; overdueDebt: number }
 
 /** Dải số liệu + các thẻ nhắc việc theo quyền và cơ sở của người dùng. */
+async function extraReminderCards(db: DB, ctx: AccessContext, today: string): Promise<Reminder[]> {
+  return (await collectExtraReminders(db, ctx, today)).map((r) => ({
+    ...r,
+    kind: r.kind as Reminder['kind'],
+    count: r.items.length,
+  }))
+}
+
 export async function getDashboard(
   db: DB,
   ctx: AccessContext,
@@ -78,7 +125,11 @@ export async function getDashboard(
 ): Promise<{ stats: DashboardStats; reminders: Reminder[] }> {
   const scope = facilityScope(ctx)
   if (scope !== 'all' && scope.length === 0)
-    return { stats: { occupied: 0, vacant: 0, deposited: 0, overdueDebt: 0 }, reminders: [] }
+    // Chưa gắn cơ sở nào: vẫn có thẻ riêng của người dùng (vd. việc được giao), các provider tự kiểm quyền.
+    return {
+      stats: { occupied: 0, vacant: 0, deposited: 0, overdueDebt: 0 },
+      reminders: await extraReminderCards(db, ctx, today),
+    }
   const inScope = (col: Parameters<typeof inArray>[0]) => (scope === 'all' ? undefined : inArray(col, scope))
   const month = today.slice(0, 7),
     monthStart = `${month}-01`,
@@ -86,8 +137,8 @@ export async function getDashboard(
       `${new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 1)).toISOString().slice(0, 7)}-01`,
       -1,
     )
-  const wantBilling = can(ctx, 'billing'),
-    wantTenants = can(ctx, 'tenants_contracts')
+  const wantBilling = can(ctx, 'invoices'),
+    wantTenants = can(ctx, 'tenants')
   const [settings, facilityRows, activeLeases, roomRows] = await Promise.all([
     getSettings(db),
     db.select().from(facilities).where(inScope(facilities.id)),
@@ -130,54 +181,57 @@ export async function getDashboard(
   let overdueDebt = 0
   if (wantBilling) {
     const rows = await db
-      .select({ inv: invoices, tenantName: sql<string>`coalesce(${tenants.fullName}, ${tenants.companyName}, '')` })
+      .select({
+        inv: invoices,
+        roomId: leases.roomId,
+        tenantName: sql<string>`coalesce(${tenants.fullName}, ${tenants.companyName}, '')`,
+      })
       .from(invoices)
       .innerJoin(leases, eq(leases.id, invoices.leaseId))
       .innerJoin(tenants, eq(tenants.id, leases.tenantId))
       .where(and(eq(invoices.status, 'approved'), inScope(invoices.facilityId)))
     const ids = rows.map((r) => r.inv.id)
-    const [sums, paid] = ids.length
-      ? await Promise.all([
-          db
-            .select({ id: invoiceLines.invoiceId, n: sql<number>`sum(${invoiceLines.amount})::float8` })
-            .from(invoiceLines)
-            .where(inArray(invoiceLines.invoiceId, ids))
-            .groupBy(invoiceLines.invoiceId),
-          db
-            .select({ id: payments.invoiceId, n: sql<number>`sum(${payments.amount})::float8` })
-            .from(payments)
-            .where(inArray(payments.invoiceId, ids))
-            .groupBy(payments.invoiceId),
-        ])
-      : [[], []]
+    const amounts = await readInvoiceAmounts(db, ids)
     invoiceRows = rows.map((r) => ({
       id: r.inv.id,
       code: r.inv.code,
       facilityId: r.inv.facilityId,
       dueDate: r.inv.dueDate,
       tenantName: r.tenantName,
-      total: sums.find((x) => x.id === r.inv.id)?.n ?? 0,
-      paid: paid.find((x) => x.id === r.inv.id)?.n ?? 0,
+      roomId: r.roomId,
+      ...amounts.get(r.inv.id)!,
     }))
     overdueDebt = invoiceRows
       .filter((i) => i.dueDate && i.dueDate < today && i.total > i.paid)
       .reduce((n, i) => n + i.total - i.paid, 0)
   }
-  const visas = wantTenants
-    ? (
-        await db
-          .select({ id: tenants.id, name: tenants.fullName, f: tenants.homeFacilityId, v: tenants.visaExpiry })
-          .from(tenants)
-          .where(
-            and(
-              eq(tenants.kind, 'foreign'),
-              isNotNull(tenants.visaExpiry),
-              lte(tenants.visaExpiry, addDays(today, settings.visaWarningDays)),
-              inScope(tenants.homeFacilityId),
-            ),
-          )
-      ).map((r) => ({ tenantId: r.id, name: r.name ?? '', facilityId: r.f ?? '', visaExpiry: r.v! }))
-    : []
+  const stayingMap = wantTenants
+    ? await activeStayingFacilityByTenant(
+        db,
+        activeLeases.map((x) => ({ leaseId: x.l.id, tenantId: x.l.tenantId, facilityId: x.facilityId })),
+      )
+    : new Map<string, string>()
+  const visas =
+    wantTenants && stayingMap.size > 0
+      ? (
+          await db
+            .select({ id: tenants.id, name: tenants.fullName, v: tenants.visaExpiry })
+            .from(tenants)
+            .where(
+              and(
+                inArray(tenants.id, [...stayingMap.keys()]),
+                eq(tenants.kind, 'foreign'),
+                isNotNull(tenants.visaExpiry),
+                lte(tenants.visaExpiry, addDays(today, settings.visaWarningDays)),
+              ),
+            )
+        ).map((r) => ({
+          tenantId: r.id,
+          name: r.name ?? '',
+          facilityId: stayingMap.get(r.id) ?? '',
+          visaExpiry: r.v!,
+        }))
+      : []
 
   let metersMissing: Snapshot['metersMissing'] = []
   if (can(ctx, 'meters')) {
@@ -247,12 +301,19 @@ export async function getDashboard(
           .select()
           .from(incidents)
           .where(and(ne(incidents.status, 'done'), ne(incidents.status, 'cancelled'), inScope(incidents.facilityId)))
-      ).map((i) => ({ id: i.id, title: i.title, facilityId: i.facilityId, priority: i.priority, status: i.status }))
+      ).map((i) => ({
+        id: i.id,
+        title: i.title,
+        facilityId: i.facilityId,
+        priority: i.priority,
+        status: i.status,
+        roomId: i.roomId,
+      }))
     : []
   let pendingDeposits: Snapshot['pendingDeposits'] = []
   if (wantBilling) {
     const rows = await db
-      .select({ e: depositEntries, leaseCode: leases.code, leaseRoom: rooms.facilityId })
+      .select({ e: depositEntries, leaseCode: leases.code, leaseRoom: rooms.facilityId, roomId: leases.roomId })
       .from(depositEntries)
       .innerJoin(leases, eq(leases.id, depositEntries.leaseId))
       .innerJoin(rooms, eq(rooms.id, leases.roomId))
@@ -262,6 +323,7 @@ export async function getDashboard(
       leaseId: r.e.leaseId,
       label: `${r.leaseCode} · ${r.e.type === 'refund' ? 'hoàn cọc' : 'thu cọc'}`,
       facilityId: r.leaseRoom,
+      roomId: r.roomId,
       amount: r.e.amount,
     }))
   }
@@ -271,10 +333,21 @@ export async function getDashboard(
           .select()
           .from(files)
           .where(
-            and(isNotNull(files.deleteAfter), gte(files.deleteAfter, today), lte(files.deleteAfter, addDays(today, 7))),
+            and(
+              isNotNull(files.deleteAfter),
+              isNull(files.deletionRequestedAt),
+              gte(files.deleteAfter, today),
+              lte(files.deleteAfter, addDays(today, 7)),
+            ),
           )
       ).map((f) => ({ facilityId: f.facilityId ?? '', deleteAfter: f.deleteAfter!, name: f.name }))
     : []
+
+  const housekeepingTomorrowUnnotified =
+    hourVN() >= settings.housekeepingReminderHour ? await getTomorrowUnnotifiedCount(db, ctx, today) : 0
+
+  const cash = can(ctx, 'short_term_cash') ? await listCashFundOverview(db, ctx) : null
+  const stays = can(ctx, 'short_term_guests') ? await listShortTermStays(db, ctx, { status: 'checked_in' }) : []
 
   const snapshot: Snapshot = {
     invoices: invoiceRows,
@@ -284,12 +357,42 @@ export async function getDashboard(
     incidents: openIncidents,
     pendingDeposits,
     photos,
-    leases: wantTenants
+    housekeepingTomorrowUnnotified,
+    maintenance: await listDueMaintenance(db, ctx, { withinDays: 7, today }),
+    cashAdvances: (cash?.advances ?? [])
+      .filter((t) => t.reimbursedAt === null)
+      .map((t) => ({
+        id: t.id,
+        label: `${t.advancedByName ?? 'Nhân viên'} ứng${t.categoryName ? ` · ${t.categoryName}` : ''}`,
+        amount: t.amount,
+        occurredOn: t.occurredOn,
+        facilityId: t.facilityId,
+      })),
+    cashPending: (cash?.pendingBoxOrChange ?? []).map((t) => ({
+      id: t.id,
+      label: `${t.guestName ?? 'Thu tiền mặt'}${t.roomCode ? ` · phòng ${t.roomCode}` : ''}`,
+      boxAmount: t.fundStatus === 'in_box' ? t.amount : 0,
+      changeDue: t.changeReturnedAt === null ? t.changeDueAmount : 0,
+      facilityId: t.facilityId,
+      roomId: t.roomId,
+    })),
+    shortTermCheckouts: stays
+      .filter((s) => s.checkOutDate && s.checkOutDate <= today)
+      .map((s) => ({
+        stayId: s.id,
+        guestName: s.primaryGuestName,
+        roomCode: s.roomCode,
+        roomId: s.roomId,
+        facilityId: s.facilityId,
+        checkOutDate: s.checkOutDate!,
+      })),
+    leases: can(ctx, 'contracts')
       ? activeLeases.map((x) => ({
           id: x.l.id,
           code: x.l.code,
           facilityId: x.facilityId,
           roomCode: x.roomCode,
+          roomId: x.l.roomId,
           tenantName: x.tenantName,
           endDate: x.l.endDate,
           signStatus: x.l.signStatus,
@@ -314,6 +417,6 @@ export async function getDashboard(
       vacant: roomRows.length - roomRows.filter((r) => occupiedIds.has(r.id)).length - deposited,
       overdueDebt,
     },
-    reminders: buildReminders(snapshot, ctx, today, settings),
+    reminders: [...buildReminders(snapshot, ctx, today, settings), ...(await extraReminderCards(db, ctx, today))],
   }
 }

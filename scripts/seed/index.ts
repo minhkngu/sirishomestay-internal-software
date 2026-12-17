@@ -10,6 +10,7 @@ import { stockSeed } from './stock'
 import { chargesSeed } from './charges'
 import { addendaSeed } from './addenda'
 import { incidentSeed } from './incidents'
+import { operationsSeed } from './operations'
 import { invoiceSeed } from './invoices'
 import { loadSeedState } from './state'
 import { contractSeed } from './contracts'
@@ -41,6 +42,7 @@ export const SEED_MODULES: SeedModule[] = [
   invoiceSeed,
   addendaSeed,
   incidentSeed,
+  operationsSeed,
 ]
 
 export type SeedOptions = { today?: string; password: string; reset?: boolean; storage?: StorageAdapter }

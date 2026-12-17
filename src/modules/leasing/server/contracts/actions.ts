@@ -7,21 +7,10 @@ import { after } from 'next/server'
 import { db } from '@/db/client'
 import { toActionResult } from '@/lib/action-result'
 import { getAccessContext, getStorage } from '@/modules/platform'
-import {
-  cancelDepositContract,
-  convertDepositToLease,
-  createDepositContract,
-  createLease,
-  exportContract,
-  setSignStatus,
-  updateLease,
-  updateDepositContract,
-  deleteContract,
-  cleanupPendingContractFiles,
-  type DepositInput,
-  type LeaseInput,
-  type SignStatus,
-} from './service'
+import { cancelDepositContract, createDepositContract, updateDepositContract, type DepositInput } from './deposits'
+import { convertDepositToLease, createLease, updateLease, type LeaseInput } from './leases'
+import { exportContract, setSignStatus, deleteContract, cleanupPendingContractFiles } from './lifecycle'
+import type { SignStatus } from './shared'
 
 const refresh = () => {
   revalidatePath('/contracts')
@@ -114,7 +103,7 @@ export async function exportContractAction(
 
 export async function updateLeaseAction(
   id: string,
-  input: import('./service').LeaseEditInput,
+  input: import('./lease-types').LeaseEditInput,
   confirmedSigned: boolean,
 ) {
   const ctx = await getAccessContext()
@@ -125,9 +114,19 @@ export async function updateLeaseAction(
     return {}
   })
 }
-export async function updateLeaseAssetsAction(id: string, changes: import('./service').LeaseAssetChanges) {
+export async function updateLeaseOccupantsAction(id: string, occupantIds: string[]) {
   const ctx = await getAccessContext()
-  const { updateLeaseAssets } = await import('./service')
+  const { updateLeaseOccupants } = await import('./leases')
+  return toActionResult(async () => {
+    await updateLeaseOccupants(db, ctx, id, occupantIds)
+    refresh()
+    revalidatePath(`/contracts/${id}`)
+    return {}
+  })
+}
+export async function updateLeaseAssetsAction(id: string, changes: import('./leases').LeaseAssetChanges) {
+  const ctx = await getAccessContext()
+  const { updateLeaseAssets } = await import('./leases')
   return toActionResult(async () => {
     await updateLeaseAssets(db, ctx, id, changes)
     refresh()
@@ -145,10 +144,15 @@ export async function updateDepositContractAction(id: string, input: DepositInpu
     return {}
   })
 }
-export async function deleteContractAction(kind: 'lease' | 'deposit', id: string, confirmed: boolean) {
+export async function deleteContractAction(
+  kind: 'lease' | 'deposit',
+  id: string,
+  confirmed: boolean,
+  paymentRemoval?: 'to_wallet' | 'mistake',
+) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
-    const result = await deleteContract(db, ctx, kind, id, confirmed, getStorage())
+    const result = await deleteContract(db, ctx, kind, id, confirmed, getStorage(), paymentRemoval)
     refresh()
     return result
   })
@@ -157,8 +161,8 @@ export async function deleteContractAction(kind: 'lease' | 'deposit', id: string
 export async function retryContractFileCleanupAction() {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
-    const { assertCan } = await import('@/domain/access')
-    assertCan(ctx, 'delete_contracts')
+    const { assertCanDelete } = await import('@/domain/access')
+    assertCanDelete(ctx, 'contracts')
     const pendingFiles = await cleanupPendingContractFiles(db, getStorage(), ctx)
     refresh()
     return { pendingFiles }
@@ -168,17 +172,35 @@ export async function retryContractFileCleanupAction() {
 export async function quickContractDataAction(kind: 'lease' | 'deposit', id: string) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
-    const { getLease, getDepositContract } = await import('./service')
+    const { getLease } = await import('./lease-queries')
+    const { getDepositContract } = await import('./deposits')
     const { listRooms } = await import('@/modules/facilities')
-    const { searchTenants, displayName } = await import('@/modules/tenants')
-    const { addendumFormData } = await import('../addenda/service')
-    const { listLeaseOccupants } = await import('./service')
+    const { listContractTenants, displayName } = await import('@/modules/tenants')
+    const { getTerminationCheckoutAssets, listAddenda } = await import('../addenda/service')
+    const { addendumFormData } = await import('../addenda/queries')
+    const { latestExtensionReference } = await import('../../domain/extension-reference')
+    const { listLeaseOccupants } = await import('./lease-queries')
+    const { depositBalance } = await import('@/domain/deposit')
     const contract = kind === 'lease' ? await getLease(db, ctx, id) : await getDepositContract(db, ctx, id)
-    const [allRooms, allTenants, form] = await Promise.all([
+    const isActiveLease = kind === 'lease' && 'status' in contract && contract.status === 'active'
+    const [allRooms, allTenants, form, checkoutAssets] = await Promise.all([
       listRooms(db, ctx, { includeInactive: true }),
-      searchTenants(db, ctx, { limit: null }),
-      kind === 'lease' && 'status' in contract && contract.status === 'active' ? addendumFormData(db, ctx, id) : null,
+      listContractTenants(db, ctx, null),
+      isActiveLease ? addendumFormData(db, ctx, id) : null,
+      isActiveLease ? getTerminationCheckoutAssets(db, ctx, id) : [],
     ])
+    const currentDepositBalance =
+      kind === 'lease'
+        ? depositBalance(
+            (contract as Awaited<ReturnType<typeof getLease>>).depositEntries.map((e) => ({
+              id: e.id,
+              date: e.date,
+              type: e.type,
+              amount: e.amount,
+              status: e.status,
+            })),
+          )
+        : 0
     const editContract =
       kind === 'lease'
         ? (() => {
@@ -216,7 +238,7 @@ export async function quickContractDataAction(kind: 'lease' | 'deposit', id: str
           ])
         : []
     const people = allTenants
-      .filter((t) => t.homeFacilityId === contract.facilityId)
+      .filter((t) => !t.homeFacilityId || t.homeFacilityId === contract.facilityId)
       .map((t) => ({
         id: t.id,
         name: displayName(t),
@@ -232,7 +254,7 @@ export async function quickContractDataAction(kind: 'lease' | 'deposit', id: str
             const { can } = await import('@/domain/access')
             const { listInvoiceTemplates } = await import('@/modules/documents')
             const { listTemplates, isUsableTemplate } = await import('@/modules/documents')
-            const billing = can(ctx, 'billing', l.facilityId)
+            const billing = can(ctx, 'invoices', l.facilityId)
             const [templates, contractTemplates] = await Promise.all([
               listInvoiceTemplates(db, ctx),
               listTemplates(db, ctx, 'lease'),
@@ -246,7 +268,9 @@ export async function quickContractDataAction(kind: 'lease' | 'deposit', id: str
               contractTemplates: contractTemplates
                 .filter(isUsableTemplate)
                 .map((t) => ({ id: t.id, name: t.name, isDefault: t.isDefault })),
-              invoiceTemplates: templates.map((t) => ({ id: t.id, name: t.name, isDefault: t.isDefault })),
+              invoiceTemplates: templates
+                .filter((t) => t.kind === 'standard')
+                .map((t) => ({ id: t.id, name: t.name, isDefault: t.isDefault })),
               depositEntries: l.depositEntries.map((e) => ({
                 id: e.id,
                 date: e.date,
@@ -378,8 +402,11 @@ export async function quickContractDataAction(kind: 'lease' | 'deposit', id: str
             }
           })()
         : null
+    // Phụ lục gia hạn mới nhất: form Sửa hợp đồng cảnh báo đỏ khi giá trị đang nhập khác phụ lục
+    const extensionReference = kind === 'lease' ? latestExtensionReference(await listAddenda(db, ctx, id)) : null
     return {
       assetData,
+      extensionReference,
       facility: { id: contract.facilityId, name: facility?.name ?? '' },
       feeData,
       extras,
@@ -388,15 +415,22 @@ export async function quickContractDataAction(kind: 'lease' | 'deposit', id: str
       contract: editContract,
       rooms: allRooms.filter((r) => r.facilityId === contract.facilityId).map((r) => ({ id: r.id, label: r.code })),
       tenants: allTenants
-        .filter((t) => t.homeFacilityId === contract.facilityId)
+        .filter((t) => !t.homeFacilityId || t.homeFacilityId === contract.facilityId)
         .map((t) => ({ id: t.id, label: displayName(t) })),
       form: form
         ? {
+            startDate: form.startDate,
             endDate: form.endDate,
+            finalInvoiceExists: form.finalInvoiceExists,
+            monthlyRent: form.monthlyRent,
+            depositAmount: form.depositAmount,
             today: form.today,
             meters: form.meters,
+            terminationMeters: form.terminationMeters,
             currentRoomId: form.currentRoomId,
             freeRooms: form.freeRooms,
+            checkoutAssets,
+            depositBalance: currentDepositBalance,
           }
         : null,
     }

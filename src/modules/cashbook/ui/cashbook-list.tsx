@@ -1,52 +1,57 @@
 'use client'
 
+import {} from '@/components/list/toolbar-style'
 import { useRouter } from 'next/navigation'
 import { useMemo, useState } from 'react'
-import { Pencil, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
+import { MonthField } from '@/components/month-field'
 import { FacilityFilter } from '@/components/list/facility-filter'
+import { RoomFilter, roomIdLookup } from '@/components/list/room-filter'
 import { PageHeader } from '@/components/list/page-header'
+import { useTableFilter } from '@/components/list/table-filter'
 import { Pager } from '@/components/list/pager'
 import { ParamChips } from '@/components/list/param-chips'
-import { useFacilitySelection, useListParam, usePager } from '@/components/list/use-list-params'
+import {
+  matchesPlace,
+  useFacilitySelection,
+  useListParam,
+  usePager,
+  useRoomSelection,
+} from '@/components/list/use-list-params'
+import { RowDeleteButton, RowEditButton, RowExtrasMenu } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { summarize, type LedgerRow } from '@/domain/cashbook'
 import { formatDateVN } from '@/domain/dates'
 import { formatVND } from '@/domain/money'
-import { PAYMENT_METHOD_LABELS, type PaymentMethod } from '@/domain/payment-labels'
+import { PAYMENT_METHOD_DISPLAY_LABELS } from '@/domain/payment-labels'
 import { cn } from '@/lib/utils'
 import { deleteDepositEntryAction } from '@/modules/leasing/actions'
-import { deleteExpenseAction, deletePaymentAction } from '../server/cashbook/actions'
+import { RemovePaymentDialog } from './remove-payment-dialog'
 import { DepositDialog, CollectRentDialog, type LeaseTarget } from './lease-dialogs'
-import { ExpenseDialog, type ExpenseDraft, type RoomOption } from './expense-dialog'
+import { type RoomOption } from './expense-dialog'
 import { EditEntryDialog } from './edit-entry-dialog'
 
 type Facility = { id: string; name: string }
-export type ExpenseDetail = ExpenseDraft & { id: string }
 
 const KINDS = [
   ['all', 'Tất cả'],
   ['rent', 'Tiền thuê'],
   ['deposit', 'Cọc'],
-  ['repair', 'Sửa chữa'],
-  ['utility', 'Điện nước'],
-  ['salary', 'Lương'],
-  ['other', 'Khác'],
 ] as const
 function Stat({ label, value, tone }: { label: string; value: number; tone?: 'in' | 'out' }) {
   return (
     <div className="p-4">
-      <p className="text-[13px] text-muted-foreground">{label}</p>
+      <p className="text-[13px] font-medium text-muted-foreground">{label}</p>
       <p
         className={cn(
           'mt-1 text-2xl font-semibold tabular-nums',
-          tone === 'in' && 'text-emerald-700',
-          tone === 'out' && 'text-rose-700',
+          tone === 'in' && value > 0 && 'text-emerald-700',
+          tone === 'out' && value > 0 && 'text-rose-700',
         )}
       >
-        {value.toLocaleString('vi-VN')} <span className="text-sm font-normal text-muted-foreground">đ</span>
+        {value.toLocaleString('vi-VN')} <span className="text-base font-medium text-muted-foreground">đ</span>
       </p>
     </div>
   )
@@ -58,35 +63,40 @@ export function CashbookList({
   facilities,
   rooms,
   leases,
-  expenses,
   month,
+  deleteDepositFacilityIds,
 }: {
   rows: LedgerRow[]
   depositHeld: number
   facilities: Facility[]
   rooms: RoomOption[]
   leases: LeaseTarget[]
-  /** Chi tiết khoản chi theo id, để mở popup sửa. */
-  expenses: Record<string, ExpenseDetail>
   month: string
+  /** Cơ sở có quyền Xoá Hoá đơn (xoá dòng sổ cọc). */
+  deleteDepositFacilityIds: string[]
 }) {
   const router = useRouter()
   const kind = useListParam('loai') ?? 'all'
   const allowed = useMemo(() => facilities.map((f) => f.id), [facilities])
   const selected = useFacilitySelection(allowed)
+  const roomIds = useMemo(() => rooms.map((r) => r.id), [rooms])
+  const selectedRooms = useRoomSelection(roomIds)
+  const roomOf = useMemo(() => roomIdLookup(rooms), [rooms])
   const [q, setQ] = useState('')
-  const [dialog, setDialog] = useState<null | 'expense' | 'rent' | 'deposit'>(null)
-  const [editing, setEditing] = useState<ExpenseDetail | null>(null)
+  const [dialog, setDialog] = useState<null | 'rent' | 'deposit'>(null)
   const [editingEntry, setEditingEntry] = useState<LedgerRow | null>(null)
   const [removing, setRemoving] = useState<LedgerRow | null>(null)
   const names = useMemo(() => Object.fromEntries(facilities.map((f) => [f.id, f.name])), [facilities])
 
   const scoped = useMemo(
-    () => rows.filter((r) => selected.length === 0 || selected.includes(r.facilityId)),
-    [rows, selected],
+    () =>
+      rows.filter((r) =>
+        matchesPlace(selected, selectedRooms, { facilityId: r.facilityId, roomId: roomOf(r.facilityId, r.roomCode) }),
+      ),
+    [rows, selected, selectedRooms, roomOf],
   )
   const text = q.trim().toLowerCase()
-  const filtered = useMemo(
+  const searched = useMemo(
     () =>
       scoped.filter(
         (r) =>
@@ -95,76 +105,55 @@ export function CashbookList({
       ),
     [scoped, kind, text],
   )
+  const { filtered, controls, filterKey } = useTableFilter(searched, [
+    { id: 'date', label: 'Ngày', type: 'date', value: (row) => row.date },
+    { id: 'label', label: 'Nội dung', value: (row) => row.label },
+    { id: 'party', label: 'Khách thuê', value: (row) => row.party },
+    {
+      id: 'method',
+      label: 'Phương thức',
+      value: (row) => (row.method ? (PAYMENT_METHOD_DISPLAY_LABELS[row.method] ?? row.method) : null),
+    },
+    { id: 'room', label: 'Phòng', value: (row) => row.roomCode },
+    { id: 'note', label: 'Ghi chú', value: (row) => row.note },
+    { id: 'amount', label: 'Số tiền', type: 'number', value: (row) => row.amount },
+  ])
   const { income, expense, net } = summarize(filtered)
-  const { pageRows, pager } = usePager(filtered, 'cashbook', `${kind}|${month}|${text}|${selected.join(',')}`)
+  const { pageRows, pager } = usePager(
+    filtered,
+    'cashbook',
+    `${kind}|${month}|${text}|${selected.join(',')}|${selectedRooms.join(',')}|${filterKey}`,
+  )
 
   const remove = async (row: LedgerRow) => {
-    const r =
-      row.source === 'payment'
-        ? await deletePaymentAction(row.id)
-        : row.source === 'deposit'
-          ? await deleteDepositEntryAction(row.id)
-          : await deleteExpenseAction(row.id)
+    const r = await deleteDepositEntryAction(row.id)
     if (!r.ok) {
       toast.error(r.error)
       return
     }
-    toast.success(
-      row.source === 'payment'
-        ? 'Đã xoá khoản thu'
-        : row.source === 'deposit'
-          ? 'Đã xoá khoản cọc'
-          : 'Đã xoá khoản chi',
-    )
+    toast.success('Đã xoá khoản cọc')
     router.refresh()
   }
 
   const actions = (r: LedgerRow) =>
-    r.source === 'expense' ? (
-      <div className="flex justify-end gap-1">
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Sửa khoản chi"
-          title="Sửa"
-          onClick={() => setEditing(expenses[r.id] ?? null)}
-        >
-          <Pencil className="size-4" />
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Xoá khoản chi"
-          title="Xoá"
-          onClick={() => setRemoving(r)}
-        >
-          <Trash2 className="size-4" />
-        </Button>
+    r.source === 'wallet' || r.source === 'expense' ? (
+      <div className="flex justify-start gap-1">
+        <RowExtrasMenu mode="inline" />
       </div>
     ) : (
-      <div className="flex justify-end gap-1">
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label={r.source === 'payment' ? 'Sửa khoản thu' : 'Sửa khoản cọc'}
-          title="Sửa"
+      <div className="flex justify-start gap-1">
+        <RowEditButton
+          label={r.source === 'payment' ? 'Sửa khoản thu' : 'Sửa khoản cọc'}
           onClick={() => setEditingEntry(r)}
-        >
-          <Pencil className="size-4" />
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label={r.source === 'payment' ? 'Xoá khoản thu' : 'Xoá khoản cọc'}
-          title="Xoá"
-          onClick={() => setRemoving(r)}
-        >
-          <Trash2 className="size-4" />
-        </Button>
+        />
+        {/* Gỡ khoản thu luôn được (chuyển vào ví, trả lại khách); riêng "nhập nhầm" popup tự kiểm quyền Xoá. */}
+        {(r.source === 'payment' || deleteDepositFacilityIds.includes(r.facilityId)) && (
+          <RowDeleteButton
+            label={r.source === 'payment' ? 'Xoá khoản thu' : 'Xoá khoản cọc'}
+            onClick={() => setRemoving(r)}
+          />
+        )}
+        <RowExtrasMenu mode="inline" />
       </div>
     )
   const amountCell = (r: LedgerRow) => (
@@ -175,11 +164,12 @@ export function CashbookList({
       )}
     >
       {r.direction === 'in' ? '+' : '−'}
-      {formatVND(r.amount)}
+      {formatVND(r.amount)} đ
     </span>
   )
+  const showFacility = facilities.length > 1
   const where = (r: LedgerRow) =>
-    [r.roomCode ? `Phòng ${r.roomCode}` : null, facilities.length > 1 ? names[r.facilityId] : null]
+    [r.roomCode ? `Phòng ${r.roomCode}` : null, showFacility ? names[r.facilityId] : null]
       .filter(Boolean)
       .join(' · ') || '—'
 
@@ -187,31 +177,34 @@ export function CashbookList({
     <>
       <div>
         <PageHeader
-          title="Thu chi"
+          addMenu
+          title="Giao dịch khách dài hạn"
           action={
             <>
               <Button type="button" variant="outline" onClick={() => setDialog('deposit')}>
                 Thu/hoàn cọc
               </Button>
-              <Button type="button" variant="outline" onClick={() => setDialog('rent')}>
+              <Button type="button" onClick={() => setDialog('rent')}>
                 Thu tiền thuê
-              </Button>
-              <Button type="button" onClick={() => setDialog('expense')}>
-                Thêm khoản chi
               </Button>
             </>
           }
         />
-        <p className="text-sm text-muted-foreground">Sổ quỹ chung: tiền thuê, cọc và các khoản chi.</p>
+        <p className="text-sm text-muted-foreground max-md:hidden">
+          Giao dịch khách dài hạn: thu tiền thuê, thu/hoàn cọc và ví khách thuê.
+        </p>
       </div>
-      <div className="grid grid-cols-2 divide-x divide-y divide-border/60 overflow-hidden rounded-2xl border border-border/70 bg-card lg:grid-cols-4 lg:divide-y-0">
+      <div
+        data-stats
+        className="grid grid-cols-2 divide-x divide-y divide-border/60 overflow-hidden rounded-2xl border border-border/70 bg-card lg:grid-cols-4 lg:divide-y-0"
+      >
         <Stat label="Thu" value={income} tone="in" />
-        <Stat label="Chi" value={expense} tone="out" />
+        <Stat label="Hoàn trả" value={expense} tone="out" />
         <Stat label="Chênh lệch" value={net} />
         <Stat label="Cọc đang giữ" value={depositHeld} />
       </div>
 
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+      <div className="space-y-3">
         <ParamChips
           param="loai"
           defaultValue="all"
@@ -221,28 +214,32 @@ export function CashbookList({
             count: scoped.filter((r) => value === 'all' || r.kind === value).length,
           }))}
         />
-        <div className="flex flex-wrap items-center gap-2.5">
-          <FacilityFilter facilities={facilities} align="right" />
-          <input
-            type="month"
-            value={month === 'all' ? '' : month}
-            onChange={(e) =>
-              router.replace(
-                e.target.value
-                  ? `?month=${e.target.value}${kind !== 'all' ? `&loai=${kind}` : ''}`
-                  : `?month=all${kind !== 'all' ? `&loai=${kind}` : ''}`,
-              )
-            }
-            aria-label="Tháng"
-            className="h-9 rounded-xl border border-border/80 bg-card px-3 text-xs font-medium text-foreground outline-none focus:border-primary focus:ring-1 focus:ring-primary/20"
-          />
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <Input
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Tìm người, phòng, ghi chú"
+            placeholder="Tìm theo tên, phòng…"
             aria-label="Tìm kiếm"
-            className="h-9 w-56"
+            className="h-9 w-full text-[13px] sm:w-64"
           />
+          <div data-filters className="flex flex-wrap items-center gap-2">
+            <FacilityFilter rooms={rooms} facilities={facilities} align="right" />
+            <RoomFilter rooms={rooms} facilities={facilities} align="right" />
+            <MonthField
+              ariaLabel="Tháng"
+              value={month === 'all' ? '' : month}
+              onValueChange={(next) =>
+                router.replace(
+                  next
+                    ? `?month=${next}${kind !== 'all' ? `&loai=${kind}` : ''}`
+                    : `?month=all${kind !== 'all' ? `&loai=${kind}` : ''}`,
+                )
+              }
+              placeholder="Tất cả tháng"
+              className="w-40"
+            />
+            {controls}
+          </div>
         </div>
       </div>
 
@@ -250,50 +247,58 @@ export function CashbookList({
         <table className="w-full min-w-[760px] text-sm">
           <thead className="border-b border-border/60 text-left text-[13px] text-muted-foreground">
             <tr>
-              <th className="p-3 font-medium">Ngày</th>
-              <th className="p-3 font-medium">Loại</th>
-              <th className="p-3 font-medium">Phòng</th>
-              <th className="p-3 font-medium">Bên liên quan</th>
-              <th className="p-3 font-medium">Ghi chú</th>
-              <th className="p-3 text-right font-medium">Số tiền</th>
-              <th className="p-3">
+              <th className="w-px p-3">
                 <span className="sr-only">Thao tác</span>
               </th>
+              <th className="p-3 font-medium">Ngày</th>
+              <th className="p-3 font-medium">Loại</th>
+              {showFacility && <th className="p-3 font-medium">Cơ sở</th>}
+              <th className="p-3 font-medium">Phòng</th>
+              <th className="p-3 font-medium">Khách thuê</th>
+              <th className="p-3 font-medium">Phương thức</th>
+              <th className="p-3 font-medium">Ghi chú</th>
+              <th className="p-3 text-right font-medium">Số tiền</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border/50">
             {pageRows.map((r) => (
-              <tr key={r.key} className="hover:bg-muted/30">
+              <tr key={r.key} data-record-id={r.id} className="hover:bg-muted/30">
+                <td className="p-3 whitespace-nowrap">{actions(r)}</td>
                 <td className="p-3 whitespace-nowrap text-muted-foreground">
                   {formatDateVN(r.date)}
-                  {r.time && <span className="ml-1.5 text-xs tabular-nums text-muted-foreground/80">{r.time}</span>}
+                  {r.time && <span className="ml-1.5 text-xs tabular-nums text-muted-foreground">{r.time}</span>}
                 </td>
                 <td className="p-3 whitespace-nowrap">
                   <span className="font-medium">{r.label}</span>
                 </td>
-                <td className="max-w-[170px] truncate p-3 text-muted-foreground" title={where(r)}>
-                  {where(r)}
+                {showFacility && (
+                  <td
+                    className="max-w-[160px] truncate p-3 whitespace-nowrap text-muted-foreground"
+                    title={names[r.facilityId]}
+                  >
+                    {names[r.facilityId] || '—'}
+                  </td>
+                )}
+                <td className="p-3 whitespace-nowrap text-muted-foreground">
+                  {r.roomCode ? `Phòng ${r.roomCode}` : '—'}
                 </td>
                 <td className="p-3">
-                  <div className="max-w-[160px] truncate" title={r.party}>
+                  <div className="max-w-[200px] truncate" title={r.party}>
                     {r.party || '—'}
                   </div>
-                  {r.method && (
-                    <div className="text-xs text-muted-foreground">
-                      {PAYMENT_METHOD_LABELS[r.method as PaymentMethod] ?? r.method}
-                    </div>
-                  )}
                 </td>
-                <td className="max-w-[150px] truncate p-3 text-muted-foreground" title={r.note}>
+                <td className="p-3 whitespace-nowrap text-muted-foreground">
+                  {r.method ? (PAYMENT_METHOD_DISPLAY_LABELS[r.method] ?? r.method) : '—'}
+                </td>
+                <td className="max-w-[240px] truncate p-3 text-muted-foreground" title={r.note}>
                   {r.note || '—'}
                 </td>
                 <td className="p-3 text-right whitespace-nowrap">{amountCell(r)}</td>
-                <td className="p-3 whitespace-nowrap">{actions(r)}</td>
               </tr>
             ))}
             {filtered.length === 0 && (
               <tr>
-                <td colSpan={7} className="p-8 text-center text-sm text-muted-foreground">
+                <td colSpan={showFacility ? 9 : 8} className="p-8 text-center text-sm text-muted-foreground">
                   Không có khoản nào
                 </td>
               </tr>
@@ -319,42 +324,25 @@ export function CashbookList({
             </div>
           </li>
         ))}
-        {filtered.length === 0 && <li className="p-8 text-center text-sm text-muted-foreground">Không có khoản nào</li>}
+        {filtered.length === 0 && (
+          <li data-empty="" className="p-8 text-center text-sm text-muted-foreground">
+            Không có khoản nào
+          </li>
+        )}
       </ul>
       <Pager {...pager} />
 
-      {dialog === 'expense' && (
-        <ExpenseDialog open onOpenChange={(o) => !o && setDialog(null)} facilities={facilities} rooms={rooms} />
-      )}
-      {editing && (
-        <ExpenseDialog
-          open
-          onOpenChange={(o) => !o && setEditing(null)}
-          facilities={facilities}
-          rooms={rooms}
-          initial={editing}
-        />
-      )}
       {dialog === 'rent' && <CollectRentDialog open onOpenChange={(o) => !o && setDialog(null)} leases={leases} />}
       {dialog === 'deposit' && <DepositDialog open onOpenChange={(o) => !o && setDialog(null)} leases={leases} />}
       {editingEntry && <EditEntryDialog row={editingEntry} open onOpenChange={(o) => !o && setEditingEntry(null)} />}
+      {removing?.source === 'payment' && (
+        <RemovePaymentDialog paymentId={removing.id} open onOpenChange={(o) => !o && setRemoving(null)} />
+      )}
       <ConfirmDialog
-        open={!!removing}
+        open={!!removing && removing.source !== 'payment'}
         onOpenChange={(o) => !o && setRemoving(null)}
-        title={
-          removing?.source === 'payment'
-            ? 'Xoá khoản thu?'
-            : removing?.source === 'deposit'
-              ? 'Xoá khoản cọc?'
-              : 'Xoá khoản chi?'
-        }
-        description={
-          removing?.source === 'payment'
-            ? 'Khoản thu bị gỡ, dư nợ hoá đơn tăng lại. Có ghi nhật ký.'
-            : removing?.source === 'deposit'
-              ? 'Dòng sổ cọc bị gỡ, cọc đang giữ được tính lại. Có ghi nhật ký.'
-              : 'Khoản chi sẽ bị gỡ khỏi sổ quỹ, có ghi nhật ký.'
-        }
+        title="Xoá khoản cọc?"
+        description="Dòng sổ cọc bị gỡ, cọc đang giữ được tính lại. Có ghi nhật ký."
         confirmLabel="Xoá"
         destructive
         onConfirm={() => removing && remove(removing)}

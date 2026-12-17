@@ -4,14 +4,14 @@ import { ForbiddenError, type AccessContext, type Permission } from '@/domain/ac
 import { createTestDb } from '../helpers/db'
 import type { DB } from '@/db/client'
 
-function ctxOf(perms: Permission[]): AccessContext {
+function ctxOf(perms: Permission[], isAdmin = perms.includes('settings')): AccessContext {
   return {
     userId: crypto.randomUUID(),
     email: 'a@x.com',
     fullName: 'A',
     permissions: new Set(perms),
     facilityIds: new Set(),
-    isAdmin: perms.includes('settings'),
+    isAdmin,
   }
 }
 
@@ -32,7 +32,7 @@ describe('settings', () => {
     await expect(
       updateSettings(db, ctxOf(['settings']), { bankAccount: { ...account, accountNumber: '12abc' } }),
     ).rejects.toThrow('Số tài khoản chỉ gồm 6–19 chữ số')
-    await expect(updateSettings(db, ctxOf(['billing']), { bankAccount: account })).rejects.toThrow(ForbiddenError)
+    await expect(updateSettings(db, ctxOf(['invoices']), { bankAccount: account })).rejects.toThrow(ForbiddenError)
   })
 
   it('trả mặc định khi chưa lưu, rồi gộp giá trị đã lưu', async () => {
@@ -75,7 +75,7 @@ describe('settings', () => {
   })
 
   it('chỉ nhóm settings được sửa', async () => {
-    await expect(updateSettings(db, ctxOf(['billing']), { visaWarningDays: 10 })).rejects.toThrow(ForbiddenError)
+    await expect(updateSettings(db, ctxOf(['invoices']), { visaWarningDays: 10 })).rejects.toThrow(ForbiddenError)
   })
 
   it('số ngày phải từ 1 đến 365', async () => {

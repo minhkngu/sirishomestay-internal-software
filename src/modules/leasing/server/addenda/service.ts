@@ -1,5 +1,8 @@
-import { and, asc, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm'
+import { linkedMeterIdsForLease } from './linked-meters'
+import { documentIdentity } from '@/modules/tenants'
+import { and, asc, desc, eq, gte, inArray, isNull, ne, sql } from 'drizzle-orm'
 import { z } from 'zod'
+import { ASSET_CONDITION } from '@/domain/asset-labels'
 import {
   addenda,
   assets,
@@ -26,19 +29,18 @@ import {
   tenants,
 } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, type AccessContext } from '@/domain/access'
-import { resolveFeePrice } from '../../domain/fee-price'
+import { assertCan, type AccessContext, assertCanView } from '@/domain/access'
 import { SIGN_RANK } from '../../domain/sign-status'
 import type { SignStatus } from '@/domain/statuses'
-import { listFeeTypePrices } from '@/modules/facilities'
 import { midPeriodAdjustments } from '../../domain/adjustments'
 import { contractTermsAt } from '../../domain/contract-terms'
-import { addDays, todayVN } from '@/domain/dates'
+import { addDays, formatDateVN, todayVN } from '@/domain/dates'
 import { depositBalance, depositDiffEntry } from '@/domain/deposit'
 import { NotFoundError, ValidationError } from '@/domain/errors'
 import type { DocEntities } from '@/domain/template-fields'
 import { meterFeeUsage } from '../../domain/meter-fee-usage'
-import { buildTerminationInvoice } from '../../domain/liquidation'
+import { meterPriceAt } from '../../domain/meter-price'
+import { buildTerminationInvoice, RENT_REFUND_MODES } from '../../domain/liquidation'
 import type {
   ContractFee,
   DepositEntry,
@@ -50,12 +52,22 @@ import type {
   OneOffCharge,
   PendingAdjustment,
   Proration,
+  TermsRef,
 } from '@/domain/types'
+import { MAX_MONEY } from '@/domain/money'
 import { recordAudit, registerExportOwnerResolver, registerOwnerResolver, getSettings } from '@/modules/platform'
-import { captureContractVersion, recordTerminationHandover, recordTerminationReadings } from '../contracts/history'
+import {
+  captureContractVersion,
+  recordTerminationHandover,
+  recordTerminationOneOffs,
+  recordTerminationReadings,
+} from '../contracts/history'
+import { applyTerminationClosure } from './finalize'
+import { applyLeaseFeeEdits } from '../contracts/lease-fees'
 import { leaseData, loadAddenda, nextInvoiceCode } from '../invoices/service'
 import type { StorageAdapter } from '@/modules/platform'
 import { exportDocument, registerDocLoader } from '@/modules/documents'
+import { walletBalance } from '../wallet/service'
 
 type AddendumRow = typeof addenda.$inferSelect
 export type AdjustmentPreview = {
@@ -69,11 +81,22 @@ export type AddendumResult = {
   adjustments: AdjustmentPreview[]
   depositEntry: Omit<DepositEntry, 'id'> | null
   invoice: { id: string; code: string; lines: InvoiceLineInput[]; total: number } | null
+  handoverItems?: { assetId: string; itemId: string }[]
 }
 
 const date = z.iso.date()
 const target = z.enum(['next', 'current']).default('next')
 const readingsSchema = z.array(z.object({ meterId: z.uuid(), value: z.number().int().nonnegative() })).default([])
+/** Chốt thanh lý: số đầu sửa được (các chỉ số chỉ là tương đối), mặc định là lần chốt gần nhất. */
+const terminationReadingsSchema = z
+  .array(
+    z.object({
+      meterId: z.uuid(),
+      value: z.number().int().nonnegative(),
+      opening: z.number().int().nonnegative().optional(),
+    }),
+  )
+  .default([])
 const feesSchema = z
   .array(
     z.object({
@@ -88,13 +111,19 @@ const occupantSchema = z.object({
   occupantIds: z.array(z.uuid()).min(1, 'Chọn ít nhất một người ở'),
   adjustmentTarget: target,
 })
+const extensionFeeEditSchema = z.object({
+  leaseFeeId: z.uuid().optional(),
+  feeTypeId: z.uuid().optional(),
+  unitPrice: z.number().int('Đơn giá phí không hợp lệ').nonnegative('Đơn giá phí không hợp lệ').max(MAX_MONEY),
+  existingMeterId: z.uuid().optional(),
+  initialReading: z.number().int().nonnegative().optional(),
+})
+/** Gia hạn ghi thẳng vào hợp đồng; phụ lục chỉ lưu bản tham khảo trước/sau. `fees` là danh sách phí sau khi sửa (cùng dạng Sửa hợp đồng). */
 const extensionSchema = z.object({
-  effectiveDate: date,
   newEndDate: date,
-  newMonthlyRent: z.number().int().positive().optional(),
-  newDepositAmount: z.number().int().nonnegative().optional(),
-  newFees: feesSchema,
-  adjustmentTarget: target,
+  newMonthlyRent: z.number().int().positive().max(MAX_MONEY).optional(),
+  newDepositAmount: z.number().int().nonnegative().max(MAX_MONEY).optional(),
+  fees: z.array(extensionFeeEditSchema).optional(),
 })
 const transferSchema = z.object({
   effectiveDate: date,
@@ -105,12 +134,29 @@ const transferSchema = z.object({
   adjustmentTarget: target,
 })
 const assignmentSchema = z.object({ effectiveDate: date, newTenantId: z.uuid() })
+const terminationHandoverItemSchema = z.object({
+  assetId: z.uuid(),
+  condition: z.string().trim().default(ASSET_CONDITION.good),
+  note: z.string().trim().default(''),
+  damaged: z.boolean().default(false),
+  missing: z.boolean().default(false),
+  penalty: z.number().int().nonnegative().default(0),
+})
+const terminationPenaltySchema = z.object({
+  description: z.string().trim().min(1, 'Nhập nội dung phạt'),
+  amount: z.number().int().positive('Số tiền phạt phải lớn hơn 0'),
+})
 const terminationSchema = z.object({
   endDate: date,
   forfeit: z
     .object({ mode: z.enum(['all', 'partial', 'none']), amount: z.number().int().nonnegative().optional() })
     .default({ mode: 'none' }),
-  readings: readingsSchema,
+  rentRefund: z
+    .object({ mode: z.enum(RENT_REFUND_MODES), amount: z.number().int().nonnegative().optional() })
+    .default({ mode: 'by_days' }),
+  readings: terminationReadingsSchema,
+  handoverItems: z.array(terminationHandoverItemSchema).optional(),
+  penalties: z.array(terminationPenaltySchema).optional(),
 })
 function parse<T>(schema: z.ZodType<T>, input: unknown): T {
   const r = schema.safeParse(input)
@@ -122,24 +168,6 @@ function parse<T>(schema: z.ZodType<T>, input: unknown): T {
   return r.data
 }
 
-class Rollback<T> extends Error {
-  constructor(readonly value: T) {
-    super('rollback')
-  }
-}
-/** Chạy thử toàn bộ nghiệp vụ trong transaction rồi huỷ — dùng cho bước "Xem trước tiền". */
-async function dryRun<T>(db: DB, fn: (tx: DB) => Promise<T>): Promise<T> {
-  try {
-    await db.transaction(async (tx) => {
-      throw new Rollback(await fn(tx as unknown as DB))
-    })
-  } catch (e) {
-    if (e instanceof Rollback) return e.value as T
-    throw e
-  }
-  throw new Error('unreachable')
-}
-
 async function lockLease(tx: DB, ctx: AccessContext, leaseId: string) {
   await tx.execute(sql`select id from leases where id = ${leaseId} for update`)
   const [row] = await tx
@@ -149,7 +177,7 @@ async function lockLease(tx: DB, ctx: AccessContext, leaseId: string) {
     .innerJoin(facilities, eq(facilities.id, rooms.facilityId))
     .where(eq(leases.id, leaseId))
   if (!row) throw new NotFoundError()
-  assertCan(ctx, 'tenants_contracts', row.facilityId)
+  assertCan(ctx, 'contracts', row.facilityId)
   if (row.l.status !== 'active') throw new ValidationError('Hợp đồng đã kết thúc')
   return row
 }
@@ -258,9 +286,21 @@ async function applyAdjustments(
 async function activeMeters(tx: DB, roomId: string) {
   return (await tx.select().from(meters).where(eq(meters.roomId, roomId))).filter((m) => !m.removedOn)
 }
-/** Chốt chỉ số tại ngày thay đổi: mọi đồng hồ đang chạy của các phòng liên quan phải có chỉ số, không được giảm. Không tính tiền từ chỉ số thiếu. */
-async function recordReadings(tx: DB, roomIds: string[], date: string, input: { meterId: string; value: number }[]) {
-  const needed = (await Promise.all(roomIds.map((r) => activeMeters(tx, r)))).flat()
+/** Chốt chỉ số tại ngày thay đổi: đồng hồ cần chốt của các phòng liên quan phải có chỉ số, không được giảm. Không tính tiền từ chỉ số thiếu. */
+async function recordReadings(
+  tx: DB,
+  roomIds: string[],
+  date: string,
+  input: { meterId: string; value: number; opening?: number }[],
+  onlyMeterIds?: Set<string>,
+  /** `termination`: chốt thanh lý, thêm một lần chốt riêng, không ghi đè chỉ số bàn giao cùng ngày. */
+  kind: 'handover' | 'termination' = 'handover',
+): Promise<Map<string, number>> {
+  /** Số đầu đã dùng cho từng đồng hồ khi chốt thanh lý. */
+  const openings = new Map<string, number>()
+  const needed = (await Promise.all(roomIds.map((r) => activeMeters(tx, r))))
+    .flat()
+    .filter((m) => !onlyMeterIds || onlyMeterIds.has(m.id))
   for (const m of needed)
     if (!input.some((r) => r.meterId === m.id))
       throw new ValidationError(
@@ -270,9 +310,25 @@ async function recordReadings(tx: DB, roomIds: string[], date: string, input: { 
   for (const r of input) {
     const m = needed.find((x) => x.id === r.meterId)
     if (!m) throw new ValidationError('Đồng hồ không thuộc phòng liên quan', { readings: 'Đồng hồ không hợp lệ' })
-    const prior = (await tx.select().from(meterReadings).where(eq(meterReadings.meterId, m.id)))
-      .filter((x) => x.readOn < date)
-      .sort((a, b) => (a.readOn < b.readOn ? 1 : -1))[0]
+    const all = await tx.select().from(meterReadings).where(eq(meterReadings.meterId, m.id))
+    if (kind === 'termination') {
+      // Các chỉ số chỉ là tương đối: số đầu mặc định là lần chốt gần nhất (cùng ngày thì số lớn hơn), sửa được; chỉ cần số cuối không nhỏ hơn số đầu
+      const latest = all
+        .filter((x) => x.readOn <= date)
+        .sort((a, b) => (a.readOn < b.readOn ? 1 : a.readOn > b.readOn ? -1 : b.value - a.value))[0]
+      const opening = r.opening ?? latest?.value ?? m.startReading
+      if (r.value < opening)
+        throw new ValidationError(
+          `Số cuối kỳ ${r.value.toLocaleString('vi-VN')} không được nhỏ hơn số đầu kỳ ${opening.toLocaleString('vi-VN')}`,
+          { readings: 'Số cuối nhỏ hơn số đầu' },
+        )
+      await tx
+        .insert(meterReadings)
+        .values({ meterId: m.id, period: date.slice(0, 7), readOn: date, value: r.value, kind, opening })
+      openings.set(m.id, opening)
+      continue
+    }
+    const prior = all.filter((x) => x.readOn < date).sort((a, b) => (a.readOn < b.readOn ? 1 : -1))[0]
     if (r.value < (prior?.value ?? m.startReading))
       throw new ValidationError('Chỉ số mới nhỏ hơn chỉ số cũ', { value: 'Chỉ số mới nhỏ hơn chỉ số cũ' })
     await tx
@@ -284,6 +340,7 @@ async function recordReadings(tx: DB, roomIds: string[], date: string, input: { 
         set: { value: r.value, updatedAt: new Date() },
       })
   }
+  return openings
 }
 async function newHandover(tx: DB, leaseId: string, roomId: string, kind: 'check_in' | 'check_out', date: string) {
   const [h] = await tx.insert(handovers).values({ leaseId, roomId, kind, date }).returning()
@@ -345,6 +402,27 @@ export async function createOccupantChange(
   })
 }
 
+/** Điều khoản hiện hành của hợp đồng để lưu tham khảo ở phụ lục gia hạn. */
+function termsRefOf(terms: {
+  endDate: string
+  monthlyRent: number
+  depositAmount: number
+  fees: ContractFee[]
+}): TermsRef {
+  return {
+    endDate: terms.endDate,
+    monthlyRent: terms.monthlyRent,
+    depositAmount: terms.depositAmount,
+    fees: terms.fees.map((f) => ({
+      feeTypeId: f.feeTypeId,
+      name: f.name,
+      unit: f.unit,
+      unitPrice: f.unitPrice,
+      quantitySource: f.quantitySource ?? 'legacy_fixed',
+    })),
+  }
+}
+
 export async function createExtension(
   db: DB,
   ctx: AccessContext,
@@ -355,33 +433,51 @@ export async function createExtension(
   return db.transaction(async (tx0) => {
     const tx = tx0 as unknown as DB
     const { l, facilityId } = await lockLease(tx, ctx, leaseId)
-    checkDate(l, data.effectiveDate)
+    // Gia hạn không nhập ngày hiệu lực: luôn là ngày liền sau ngày hết hạn cũ (đầu kỳ gia hạn)
+    const effectiveDate = addDays(l.endDate, 1)
     if (data.newEndDate <= l.endDate)
       throw new ValidationError('Ngày kết thúc mới phải sau ngày kết thúc hiện tại', {
         newEndDate: 'Ngày kết thúc mới phải sau ngày kết thúc hiện tại',
       })
-    const [base, existing] = await Promise.all([leaseData(tx, leaseId), loadAddenda(tx, leaseId)])
-    const current = contractTermsAt(base, existing, data.effectiveDate)
-    const newFees = data.newFees ? await resolveFees(tx, data.newFees) : null
+    // Hoá đơn kỳ cuối (đến hết ngày kết thúc cũ) phải được tạo trước khi gia hạn: gia hạn ghi giá mới thẳng vào hợp đồng nên kỳ cũ chưa chốt sẽ bị tính theo giá mới
+    const [finalInvoice] = await tx
+      .select({ id: invoices.id })
+      .from(invoices)
+      .where(and(eq(invoices.leaseId, leaseId), ne(invoices.kind, 'termination'), gte(invoices.periodEnd, l.endDate)))
+      .limit(1)
+    if (!finalInvoice)
+      throw new ValidationError(
+        `Chưa có hoá đơn kỳ cuối (đến ${formatDateVN(l.endDate)}). Hãy tạo hoá đơn kỳ cuối trước khi gia hạn.`,
+      )
+    const base = await leaseData(tx, leaseId)
+    const before = termsRefOf(base)
+    const newDeposit =
+      data.newDepositAmount != null && data.newDepositAmount !== l.depositAmount ? data.newDepositAmount : null
     await captureContractVersion(tx, ctx, 'lease', leaseId, 'extension')
+    await tx
+      .update(leases)
+      .set({
+        endDate: data.newEndDate,
+        ...(data.newMonthlyRent != null ? { monthlyRent: data.newMonthlyRent } : {}),
+        ...(newDeposit != null ? { depositAmount: newDeposit } : {}),
+        updatedAt: new Date(),
+      })
+      .where(eq(leases.id, leaseId))
+    if (data.fees) await applyLeaseFeeEdits(tx, ctx, leaseId, data.fees, l.roomId, l.startDate)
+    const afterBase = await leaseData(tx, leaseId)
+    const after = termsRefOf(afterBase)
     const [row] = await tx
       .insert(addenda)
       .values({
         leaseId,
         type: 'extension',
-        effectiveDate: data.effectiveDate,
+        effectiveDate: effectiveDate,
         newEndDate: data.newEndDate,
-        newMonthlyRent: data.newMonthlyRent ?? null,
-        newDepositAmount: data.newDepositAmount ?? null,
-        newFees,
-        adjustmentTarget: data.adjustmentTarget,
+        reference: { before, after },
       })
       .returning()
-    await tx.update(leases).set({ endDate: data.newEndDate, updatedAt: new Date() }).where(eq(leases.id, leaseId))
-    const diff =
-      data.newDepositAmount != null
-        ? depositDiffEntry(current.depositAmount, data.newDepositAmount, data.effectiveDate)
-        : null
+    // Chỉ đổi cọc nếu có thay đổi
+    const diff = newDeposit != null ? depositDiffEntry(l.depositAmount, newDeposit, effectiveDate) : null
     if (diff)
       await tx.insert(depositEntries).values({
         leaseId,
@@ -391,17 +487,16 @@ export async function createExtension(
         status: 'pending',
         note: diff.note ?? '',
       })
-    const adjustments = await applyAdjustments(tx, ctx, leaseId, facilityId, row)
     await recordAudit(tx, ctx, {
       action: 'create',
       entity: 'addendum',
       entityId: row.id,
       facilityId,
       summary: `Phụ lục gia hạn ${l.code}`,
-      before: { endDate: l.endDate },
+      before,
       after: row,
     })
-    return { addendum: row, adjustments, depositEntry: diff, invoice: null }
+    return { addendum: row, adjustments: [], depositEntry: diff, invoice: null }
   })
 }
 
@@ -505,7 +600,8 @@ export async function createAssignment(
     if (data.newTenantId === l.tenantId) throw new ValidationError('Người nhận trùng bên thuê hiện tại')
     const [tenant] = await tx.select().from(tenants).where(eq(tenants.id, data.newTenantId))
     if (!tenant) throw new NotFoundError()
-    if (tenant.homeFacilityId !== facilityId) throw new ValidationError('Người nhận phải thuộc cùng cơ sở')
+    if (tenant.homeFacilityId && tenant.homeFacilityId !== facilityId)
+      throw new ValidationError('Người nhận phải thuộc cùng cơ sở')
     const oldOccupantIds = (await tx.select().from(leaseOccupants).where(eq(leaseOccupants.leaseId, leaseId))).map(
       (o) => o.tenantId,
     )
@@ -547,20 +643,21 @@ export async function createAssignment(
   })
 }
 
+/**
+ * Thanh lý hợp đồng. `opts.transfer` = thanh lý để chuyển phòng: ngày kết thúc thuộc phòng mới nên tiền phòng cũ chỉ tính
+ * đến hết ngày trước đó, và hoá đơn có dòng "Chuyển sang hợp đồng mới" đưa tổng về 0.
+ */
 export async function createTermination(
   db: DB,
   ctx: AccessContext,
   leaseId: string,
   input: unknown,
+  opts: { transfer?: boolean } = {},
 ): Promise<AddendumResult> {
   const data = parse(terminationSchema, input)
   return db.transaction(async (tx0) => {
     const tx = tx0 as unknown as DB
     const { l, facilityId, facilityCode } = await lockLease(tx, ctx, leaseId)
-    if (data.endDate < l.startDate)
-      throw new ValidationError('Ngày thanh lý phải sau ngày bắt đầu hợp đồng', {
-        endDate: 'Ngày thanh lý phải sau ngày bắt đầu hợp đồng',
-      })
     const [dup] = await tx
       .select({ id: addenda.id })
       .from(addenda)
@@ -568,22 +665,79 @@ export async function createTermination(
       .limit(1)
     if (dup) throw new ValidationError('Hợp đồng đã có phụ lục thanh lý')
     const versionId = await captureContractVersion(tx, ctx, 'lease', leaseId, 'termination')
-    await recordReadings(tx, [l.roomId], data.endDate, data.readings)
+    const linkedIds = await linkedMeterIdsForLease(tx, leaseId)
+    // Số đầu đã dùng cho từng đồng hồ (người nhập sửa được; mặc định là lần chốt gần nhất)
+    const openings = await recordReadings(tx, [l.roomId], data.endDate, data.readings, linkedIds, 'termination')
     await recordTerminationReadings(
       tx,
       versionId,
       data.endDate,
       data.readings.map((r) => r.meterId),
     )
-    // Dùng biên bản check-out đã lập (phạt tài sản nằm ở đó); chưa có thì tạo mới
-    const [existingCheckout] = await tx
-      .select()
-      .from(handovers)
-      .where(and(eq(handovers.leaseId, leaseId), eq(handovers.roomId, l.roomId), eq(handovers.kind, 'check_out')))
-      .orderBy(desc(handovers.createdAt))
-      .limit(1)
-    const checkout = existingCheckout ?? (await newHandover(tx, leaseId, l.roomId, 'check_out', data.endDate))
-    await recordTerminationHandover(tx, versionId, existingCheckout ? null : checkout.id)
+    // Biên bản check-out: nếu popup gửi danh sách kiểm kê thì tạo mới & chốt done; ngược lại dùng bản đã có
+    let checkout: typeof handovers.$inferSelect
+    let createdItemLinks: { assetId: string; itemId: string }[] = []
+    if (data.handoverItems !== undefined) {
+      const [created] = await tx
+        .insert(handovers)
+        .values({ leaseId, roomId: l.roomId, kind: 'check_out', date: data.endDate, status: 'done' })
+        .returning()
+      checkout = created
+      if (data.handoverItems.length) {
+        const insertedItems = await tx
+          .insert(handoverItems)
+          .values(
+            data.handoverItems.map((it) => ({
+              handoverId: checkout.id,
+              assetId: it.assetId,
+              condition: it.condition || ASSET_CONDITION.good,
+              note: it.note,
+              damaged: it.damaged,
+              missing: it.missing,
+              penalty: it.penalty,
+            })),
+          )
+          .returning()
+        createdItemLinks = insertedItems.map((x) => ({ assetId: x.assetId, itemId: x.id }))
+      }
+      await recordTerminationHandover(tx, versionId, checkout.id)
+    } else {
+      const [existingCheckout] = await tx
+        .select()
+        .from(handovers)
+        .where(and(eq(handovers.leaseId, leaseId), eq(handovers.roomId, l.roomId), eq(handovers.kind, 'check_out')))
+        .orderBy(desc(handovers.createdAt))
+        .limit(1)
+      checkout = existingCheckout ?? (await newHandover(tx, leaseId, l.roomId, 'check_out', data.endDate))
+      if (checkout.status !== 'done') {
+        await tx
+          .update(handovers)
+          .set({ status: 'done', date: data.endDate, updatedAt: new Date() })
+          .where(eq(handovers.id, checkout.id))
+      }
+      await recordTerminationHandover(tx, versionId, existingCheckout ? null : checkout.id)
+    }
+
+    if (data.penalties?.length) {
+      const createdPenalties = await tx
+        .insert(oneOffCharges)
+        .values(
+          data.penalties.map((p) => ({
+            leaseId,
+            kind: 'penalty',
+            description: p.description,
+            date: data.endDate,
+            quantity: 1,
+            unitPrice: p.amount,
+          })),
+        )
+        .returning()
+      await recordTerminationOneOffs(
+        tx,
+        versionId,
+        createdPenalties.map((x) => x.id),
+      )
+    }
     const [row] = await tx
       .insert(addenda)
       .values({
@@ -691,7 +845,7 @@ export async function createTermination(
           )
       : []
     // Phí tính theo đồng hồ: mức dùng theo từng đoạn phòng, chỉ từ ngày bắt đầu hợp đồng, qua mọi đồng hồ cùng loại của phòng
-    const meterFees: { leaseFeeId: string; name: string; unit: string; usage: number; unitPrice: number }[] = []
+    const meterFees: NonNullable<Parameters<typeof buildTerminationInvoice>[0]['meterFees']> = []
     for (const f of terms.fees.filter((x) => x.quantitySource === 'meter' && x.leaseFeeId)) {
       const linked = ms.find((m) => m.id === feeLinks.find((x) => x.leaseFeeId === f.leaseFeeId)?.meterId)
       if (!linked) throw new ValidationError(`Chưa có đồng hồ ${f.name} để tính tiền`)
@@ -706,7 +860,27 @@ export async function createTermination(
         startDate: base.startDate,
       })
       if (u.missing.length) throw new ValidationError(`Chưa có chỉ số ${f.name} để tính tiền`)
-      meterFees.push({ leaseFeeId: f.leaseFeeId!, name: f.name, unit: f.unit, usage: u.usage, unitPrice: f.unitPrice })
+      // Số đầu người nhập thay cho số đầu tự lấy ở đoạn cuối của đồng hồ đó; chưa có đoạn nào (vd. thanh lý ngay ngày bắt đầu) thì tính thẳng từ số đầu đến số cuối
+      let segments = u.segments
+      for (const r of data.readings) {
+        const opening = openings.get(r.meterId)
+        if (opening === undefined || (r.meterId !== linked.id && !segments.some((x) => x.meterId === r.meterId)))
+          continue
+        const last = segments.map((x) => x.meterId).lastIndexOf(r.meterId)
+        segments =
+          last >= 0
+            ? segments.map((x, i) => (i === last ? { ...x, start: opening } : x))
+            : [...segments, { meterId: r.meterId, start: opening, end: r.value }]
+      }
+      const usage = segments.reduce((n, x) => n + Math.max(x.end - x.start, 0), 0)
+      meterFees.push({
+        leaseFeeId: f.leaseFeeId!,
+        name: f.name,
+        unit: f.unit,
+        usage,
+        unitPrice: meterPriceAt(f, all, utilStart),
+        segments,
+      })
     }
     const built = buildTerminationInvoice({
       terms,
@@ -730,7 +904,14 @@ export async function createTermination(
         })),
       ),
       forfeit: data.forfeit as ForfeitInput,
+      rentRefund: data.rentRefund,
+      walletBalance: await walletBalance(tx, l.tenantId),
+      transfer: opts.transfer,
     })
+    if (data.rentRefund.mode === 'partial' && (data.rentRefund.amount ?? 0) > built.maxRefund)
+      throw new ValidationError('Số tiền hoàn vượt mức tính theo ngày', {
+        rentRefund: 'Số tiền hoàn vượt mức tính theo ngày',
+      })
     const lastEnd = approved
       .map((i) => i.periodEnd)
       .sort()
@@ -739,7 +920,7 @@ export async function createTermination(
     const [inv] = await tx
       .insert(invoices)
       .values({
-        code: await nextInvoiceCode(tx, facilityCode, month),
+        code: await nextInvoiceCode(tx, facilityCode, month, 'TL'),
         leaseId,
         facilityId,
         kind: 'termination',
@@ -761,6 +942,7 @@ export async function createTermination(
           .set({ invoiceId: inv.id })
           .where(and(eq(pendingAdjustments.id, line.meta.pendingId), isNull(pendingAdjustments.invoiceId)))
     }
+    await applyTerminationClosure(tx, ctx, { leaseId, facilityId, endDate: data.endDate, versionId })
     await recordAudit(tx, ctx, {
       action: 'create',
       entity: 'addendum',
@@ -782,28 +964,68 @@ export async function createTermination(
       adjustments: [],
       depositEntry: null,
       invoice: { id: inv.id, code: inv.code, lines: built.lines, total: built.total },
+      handoverItems: createdItemLinks,
     }
   })
 }
 
-export type AddendumKind = 'occupants' | 'extension' | 'transfer' | 'termination'
-const CREATORS = {
-  occupants: createOccupantChange,
-  extension: createExtension,
-  transfer: createTransfer,
-  termination: createTermination,
-} as const
-/** Bước "Xem trước tiền": chạy đúng nghiệp vụ tạo phụ lục rồi huỷ, không lưu gì. */
-export async function previewAddendum(
-  db: DB,
-  ctx: AccessContext,
-  kind: AddendumKind,
-  leaseId: string,
-  input: unknown,
-): Promise<AddendumResult> {
-  return dryRun(db, (tx) => CREATORS[kind](tx, ctx, leaseId, input))
+export type TerminationCheckoutAsset = {
+  assetId: string
+  code: string
+  name: string
+  value: number
+  checkInCondition: string | null
 }
 
+/** Danh sách tài sản để kiểm kê trong popup thanh lý (ưu tiên từ biên bản check-in gần nhất). */
+export async function getTerminationCheckoutAssets(
+  db: DB,
+  ctx: AccessContext,
+  leaseId: string,
+): Promise<TerminationCheckoutAsset[]> {
+  const { l } = await lockLease(db, ctx, leaseId)
+  const [checkIn] = await db
+    .select()
+    .from(handovers)
+    .where(and(eq(handovers.leaseId, leaseId), eq(handovers.kind, 'check_in')))
+    .orderBy(desc(handovers.createdAt))
+    .limit(1)
+  if (checkIn) {
+    const rows = await db
+      .select({
+        assetId: assets.id,
+        code: assets.code,
+        name: assets.name,
+        value: assets.value,
+        checkInCondition: handoverItems.condition,
+      })
+      .from(handoverItems)
+      .innerJoin(assets, eq(assets.id, handoverItems.assetId))
+      .where(eq(handoverItems.handoverId, checkIn.id))
+      .orderBy(asc(assets.code))
+    if (rows.length) return rows
+  }
+  const roomAssets = await db
+    .select({
+      assetId: assets.id,
+      code: assets.code,
+      name: assets.name,
+      value: assets.value,
+      condition: assets.condition,
+    })
+    .from(assets)
+    .where(and(eq(assets.locationKind, 'room'), eq(assets.locationId, l.roomId)))
+    .orderBy(asc(assets.code))
+  return roomAssets.map((a) => ({
+    assetId: a.assetId,
+    code: a.code,
+    name: a.name,
+    value: a.value,
+    checkInCondition: a.condition,
+  }))
+}
+
+export type AddendumKind = 'occupants' | 'extension' | 'transfer' | 'termination'
 export async function listAddenda(db: DB, ctx: AccessContext, leaseId: string) {
   const [row] = await db
     .select({ facilityId: rooms.facilityId })
@@ -811,7 +1033,7 @@ export async function listAddenda(db: DB, ctx: AccessContext, leaseId: string) {
     .innerJoin(rooms, eq(rooms.id, leases.roomId))
     .where(eq(leases.id, leaseId))
   if (!row) throw new NotFoundError()
-  assertCan(ctx, 'tenants_contracts', row.facilityId)
+  assertCanView(ctx, 'contracts', row.facilityId)
   return db
     .select()
     .from(addenda)
@@ -828,7 +1050,7 @@ async function loadAddendum(db: DB, ctx: AccessContext, id: string) {
     .innerJoin(rooms, eq(rooms.id, leases.roomId))
     .where(eq(addenda.id, id))
   if (!row) throw new NotFoundError()
-  assertCan(ctx, 'tenants_contracts', row.facilityId)
+  assertCan(ctx, 'contracts', row.facilityId)
   return row
 }
 export async function setAddendumSignStatus(
@@ -847,7 +1069,13 @@ export async function setAddendumSignStatus(
       throw new ValidationError('Cần tải tệp phụ lục đã ký')
     if (signedFileId) {
       const [file] = await tx.select().from(files).where(eq(files.id, signedFileId))
-      if (!file || file.ownerType !== 'signed_addendum' || file.ownerId !== id || !file.confirmedAt)
+      if (
+        !file ||
+        file.ownerType !== 'signed_addendum' ||
+        file.ownerId !== id ||
+        !file.confirmedAt ||
+        file.deletionRequestedAt
+      )
         throw new ValidationError('Tệp phụ lục đã ký chưa được tải lên')
     }
     await tx
@@ -877,12 +1105,19 @@ export async function exportAddendum(
   storage: StorageAdapter,
   id: string,
   templateId?: string,
+  /** Xem trước: ra PDF để mở xem ngay, không đổi trạng thái ký. */
+  preview = false,
 ) {
   const { a } = await loadAddendum(db, ctx, id)
   const docType = DOC[a.type as keyof typeof DOC]
   if (!docType) throw new ValidationError('Loại phụ lục này chưa có mẫu giấy tờ')
-  const r = await exportDocument(db, ctx, storage, { docType, entityId: id, templateId })
-  if (a.signStatus === 'draft') await setAddendumSignStatus(db, ctx, id, 'exported')
+  const r = await exportDocument(db, ctx, storage, {
+    docType,
+    entityId: id,
+    templateId,
+    ...(preview && { format: 'pdf' as const }),
+  })
+  if (!preview && a.signStatus === 'draft') await setAddendumSignStatus(db, ctx, id, 'exported')
   return r
 }
 for (const docType of Object.values(DOC)) {
@@ -898,14 +1133,16 @@ for (const docType of Object.values(DOC)) {
     const [oldRoom] = a.oldRoomId ? await db.select().from(rooms).where(eq(rooms.id, a.oldRoomId)) : [null]
     const [oldTenant] = a.oldTenantId ? await db.select().from(tenants).where(eq(tenants.id, a.oldTenantId)) : [null]
     const [newTenant] = a.newTenantId ? await db.select().from(tenants).where(eq(tenants.id, a.newTenantId)) : [null]
+    const identity = documentIdentity(ctx)
     const person = (p: typeof tenants.$inferSelect | null) =>
       p
         ? {
             name: p.kind === 'company' ? (p.companyName ?? '') : (p.fullName ?? ''),
-            idDocument: p.kind === 'company' ? p.taxCode : p.kind === 'foreign' ? p.passportNumber : p.idNumber,
+            idDocument: p.kind === 'company' ? p.taxCode : identity.number(p),
           }
         : undefined
     const t = row.tenant
+    const ref = a.reference as { before: TermsRef; after: TermsRef } | null
     const entities: DocEntities = {
       now: todayVN(),
       oldTenant: person(oldTenant),
@@ -915,7 +1152,7 @@ for (const docType of Object.values(DOC)) {
         fullName: t.fullName,
         companyName: t.companyName,
         taxCode: t.taxCode,
-        idDocument: t.kind === 'foreign' ? t.passportNumber : t.idNumber,
+        idDocument: identity.number(t),
         phone: t.phone,
         email: t.email,
       },
@@ -924,22 +1161,28 @@ for (const docType of Object.values(DOC)) {
       lease: {
         code: row.l.code,
         startDate: row.l.startDate,
-        endDate: row.l.endDate,
-        monthlyRent: row.l.monthlyRent,
-        depositAmount: row.l.depositAmount,
+        endDate: ref?.before.endDate ?? row.l.endDate,
+        monthlyRent: ref?.before.monthlyRent ?? row.l.monthlyRent,
+        depositAmount: ref?.before.depositAmount ?? row.l.depositAmount,
       },
       addendum: {
         effectiveDate: a.effectiveDate,
-        newEndDate: a.newEndDate,
-        newMonthlyRent: a.newMonthlyRent,
-        newDepositAmount: a.newDepositAmount,
+        newEndDate: ref?.after.endDate ?? a.newEndDate,
+        newMonthlyRent: ref?.after.monthlyRent ?? a.newMonthlyRent,
+        newDepositAmount: ref?.after.depositAmount ?? a.newDepositAmount,
         newRoomCode: a.newRoomId ? row.room.code : null,
       },
     }
-    return { facilityId, baseName: `phu-luc-${row.l.code}-${a.effectiveDate}`, entities }
+    return {
+      facilityId,
+      identityTenantIds: identity.tenantIds,
+      onField: identity.onField,
+      baseName: `phu-luc-${row.l.code}-${a.effectiveDate}`,
+      entities,
+    }
   })
 }
-registerExportOwnerResolver(async (db, id) => {
+registerExportOwnerResolver('contracts', async (db, id) => {
   const [row] = await db
     .select({ f: rooms.facilityId })
     .from(addenda)
@@ -961,60 +1204,3 @@ registerOwnerResolver('signed_addendum', async (db, id) => {
 })
 
 /** Dữ liệu cho các wizard phụ lục: phòng trống cùng cơ sở, đồng hồ đang chạy, khách cá nhân có thể làm người ở, loại phí. */
-export async function addendumFormData(db: DB, ctx: AccessContext, leaseId: string) {
-  const [row] = await db
-    .select({ l: leases, facilityId: rooms.facilityId })
-    .from(leases)
-    .innerJoin(rooms, eq(rooms.id, leases.roomId))
-    .where(eq(leases.id, leaseId))
-  if (!row) throw new NotFoundError()
-  assertCan(ctx, 'tenants_contracts', row.facilityId)
-  const roomRows = await db
-    .select()
-    .from(rooms)
-    .where(and(eq(rooms.facilityId, row.facilityId), eq(rooms.isActive, true)))
-    .orderBy(asc(rooms.code))
-  const busy = new Set(
-    (await db.select({ r: leases.roomId }).from(leases).where(eq(leases.status, 'active'))).map((x) => x.r),
-  )
-  const held = new Set(
-    (
-      await db
-        .select({ r: depositContracts.roomId })
-        .from(depositContracts)
-        .where(and(eq(depositContracts.status, 'pending'), ne(depositContracts.tenantId, row.l.tenantId)))
-    ).map((x) => x.r),
-  )
-  const free = roomRows.filter((r) => !busy.has(r.id) && !held.has(r.id))
-  const ids = [row.l.roomId, ...free.map((r) => r.id)]
-  const ms = (
-    await db
-      .select()
-      .from(meters)
-      .where(and(inArray(meters.roomId, ids), isNull(meters.removedOn)))
-  ).map((m) => ({ meterId: m.id, roomId: m.roomId, utility: m.utility as 'electric' | 'water', serial: m.serial }))
-  const people = await db
-    .select({ id: tenants.id, name: tenants.fullName })
-    .from(tenants)
-    .where(and(ne(tenants.kind, 'company'), eq(tenants.homeFacilityId, row.facilityId)))
-    .orderBy(asc(tenants.fullName))
-  const fees = await db
-    .select({ id: feeTypes.id, name: feeTypes.name, defaultPrice: feeTypes.defaultPrice })
-    .from(feeTypes)
-  const prices = await listFeeTypePrices(db, ctx)
-  const resolvedFees = fees.map((fee) => ({
-    ...fee,
-    defaultPrice: resolveFeePrice(fee.defaultPrice, prices[fee.id], row.facilityId),
-  }))
-  return {
-    currentRoomId: row.l.roomId,
-    endDate: row.l.endDate,
-    monthlyRent: row.l.monthlyRent,
-    depositAmount: row.l.depositAmount,
-    freeRooms: free.map((r) => ({ id: r.id, code: r.code })),
-    meters: ms,
-    people: people.map((p) => ({ id: p.id, name: p.name ?? '' })),
-    fees: resolvedFees,
-    today: todayVN(),
-  }
-}

@@ -36,7 +36,7 @@ function HoverTip({ content, children }: { content: ReactNode; children: ReactEl
         <TooltipPrimitive.Trigger render={children} />
         <TooltipPrimitive.Portal>
           <TooltipPrimitive.Positioner side="bottom" align="start" sideOffset={6} className="isolate z-50">
-            <TooltipPrimitive.Popup className="min-w-52 rounded-xl border border-border/80 bg-popover p-1.5 text-xs text-popover-foreground shadow-lg">
+            <TooltipPrimitive.Popup className="min-w-52 origin-[var(--transform-origin)] rounded-xl border border-border/80 bg-popover p-1.5 text-xs text-popover-foreground shadow-lg transition-[opacity,transform] duration-150 ease-base data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
               {content}
             </TooltipPrimitive.Popup>
           </TooltipPrimitive.Positioner>

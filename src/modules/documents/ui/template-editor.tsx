@@ -3,11 +3,18 @@
 import { EditorContent, useEditor, type Editor } from '@tiptap/react'
 import type { ResolvedPos } from '@tiptap/pm/model'
 import { useMemo, useRef, useState } from 'react'
+import {
+  TextAlignCenterIcon as AlignCenter,
+  TextAlignJustifyIcon as AlignJustify,
+  TextAlignLeftIcon as AlignLeft,
+  TextAlignRightIcon as AlignRight,
+} from '@phosphor-icons/react/ssr'
 import { Button } from '@/components/ui/button'
 import type { DocType } from '@/domain/template-fields'
 import { editorExtensions } from './editor-extensions'
 import { decodeFieldDrag, encodeFieldDrag, FIELD_DRAG_MIME, type FieldDrag } from './field-drag'
 import { fieldGroups, fieldPlacement, type FieldGroups } from './field-palette'
+import { OptionSelect } from '@/components/option-select'
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
@@ -67,7 +74,7 @@ function Toolbar({ editor, groups, qr }: { editor: Editor; groups: FieldGroups; 
   const inTable = editor.isActive('table')
   const rowLoop = inTable ? ((editor.getAttributes('tableRow').loop as string | null) ?? '') : ''
   return (
-    <div className="flex flex-wrap items-center gap-0.5 border-b bg-muted/40 p-1">
+    <div className="flex flex-wrap items-center gap-x-0.5 gap-y-1.5 border-b bg-muted/40 p-1">
       <Tool label="In đậm" active={editor.isActive('bold')} onClick={() => run().toggleBold().run()}>
         <b>B</b>
       </Tool>
@@ -103,19 +110,19 @@ function Toolbar({ editor, groups, qr }: { editor: Editor; groups: FieldGroups; 
       <span className="mx-1 h-5 w-px bg-border" />
       {(
         [
-          ['left', 'Căn trái', '⇤'],
-          ['center', 'Căn giữa', '↔'],
-          ['right', 'Căn phải', '⇥'],
-          ['justify', 'Căn đều', '☰'],
+          ['left', 'Căn trái', AlignLeft],
+          ['center', 'Căn giữa', AlignCenter],
+          ['right', 'Căn phải', AlignRight],
+          ['justify', 'Căn đều', AlignJustify],
         ] as const
-      ).map(([a, label, icon]) => (
+      ).map(([a, label, Icon]) => (
         <Tool
           key={a}
           label={label}
           active={editor.isActive({ textAlign: a })}
           onClick={() => run().setTextAlign(a).run()}
         >
-          {icon}
+          <Icon className="size-3.5" />
         </Tool>
       ))}
       <span className="mx-1 h-5 w-px bg-border" />
@@ -145,24 +152,21 @@ function Toolbar({ editor, groups, qr }: { editor: Editor; groups: FieldGroups; 
       {groups.loops.length > 0 && (
         <label className="ml-1 flex items-center gap-1 text-xs text-muted-foreground">
           Hàng lặp theo
-          <select
-            aria-label="Hàng lặp theo"
+          <OptionSelect
+            ariaLabel="Hàng lặp theo"
             disabled={!inTable}
             value={rowLoop ?? ''}
-            className="h-8 rounded-md border bg-background px-1 text-sm disabled:opacity-50"
-            onChange={(e) =>
+            className="w-44"
+            onValueChange={(next) =>
               run()
-                .updateAttributes('tableRow', { loop: e.target.value || null })
+                .updateAttributes('tableRow', { loop: next || null })
                 .run()
             }
-          >
-            <option value="">(không lặp)</option>
-            {groups.loops.map((l) => (
-              <option key={l.key} value={l.key}>
-                {l.label}
-              </option>
-            ))}
-          </select>
+            options={[
+              { value: '', label: '(không lặp)' },
+              ...groups.loops.map((l) => ({ value: l.key, label: l.label })),
+            ]}
+          />
         </label>
       )}
     </div>

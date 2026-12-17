@@ -112,12 +112,7 @@ export function ReplaceMeterDialog({
         </div>
       </div>
       <label className="flex items-center gap-2 text-xs text-muted-foreground">
-        <input
-          type="checkbox"
-          checked={estimated}
-          onChange={(e) => toggleEstimated(e.target.checked)}
-          className="size-3.5 rounded border-border text-primary focus:ring-primary/30"
-        />
+        <input type="checkbox" checked={estimated} onChange={(e) => toggleEstimated(e.target.checked)} />
         Không đọc được chỉ số cuối, ước tính
       </label>
       {estimated && (
@@ -138,35 +133,47 @@ export function ReplaceMeterDialog({
           </div>
         </div>
       )}
-      {error && <p className="text-sm text-destructive">{error}</p>}
-      <div className="flex justify-end gap-2">
-        <Button variant="outline" size="sm" onClick={onCancel}>
-          Huỷ
-        </Button>
-        <Button
-          size="sm"
-          disabled={pending || v.finalReading === ''}
-          onClick={() =>
-            start(async () => {
-              setError(null)
-              setNoteError(null)
-              const r = await replaceMeterAction(roomId, utility, {
-                removedOn: v.removedOn,
-                finalReading: Number(v.finalReading),
-                newSerial: v.newSerial || undefined,
-                startReading: Number(v.startReading),
-                ...(estimated && { estimated: true, note }),
-              })
-              if (!r.ok) {
-                if (r.fieldErrors?.note) setNoteError(r.fieldErrors.note)
-                else setError(r.fieldErrors?.finalReading ?? r.error)
-              } else onDone()
-            })
-          }
-        >
-          Thay đồng hồ
-        </Button>
-      </div>
+      {(() => {
+        const liveReadingError =
+          (v.finalReading.trim() !== '' && !/^\d+$/.test(v.finalReading.trim())) ||
+          (v.startReading.trim() !== '' && !/^\d+$/.test(v.startReading.trim()))
+            ? 'Chỉ số đồng hồ phải là số nguyên không âm'
+            : null
+        const shownError = liveReadingError ?? error
+        return (
+          <>
+            {shownError && <p className="text-sm text-destructive">{shownError}</p>}
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" size="sm" onClick={onCancel}>
+                Huỷ
+              </Button>
+              <Button
+                size="sm"
+                disabled={pending || v.finalReading === '' || !!liveReadingError}
+                onClick={() =>
+                  start(async () => {
+                    setError(null)
+                    setNoteError(null)
+                    const r = await replaceMeterAction(roomId, utility, {
+                      removedOn: v.removedOn,
+                      finalReading: Number(v.finalReading),
+                      newSerial: v.newSerial || undefined,
+                      startReading: Number(v.startReading),
+                      ...(estimated && { estimated: true, note }),
+                    })
+                    if (!r.ok) {
+                      if (r.fieldErrors?.note) setNoteError(r.fieldErrors.note)
+                      else setError(r.fieldErrors?.finalReading ?? r.error)
+                    } else onDone()
+                  })
+                }
+              >
+                Thay đồng hồ
+              </Button>
+            </div>
+          </>
+        )
+      })()}
     </div>
   )
 }

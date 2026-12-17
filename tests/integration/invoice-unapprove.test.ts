@@ -18,7 +18,7 @@ const context = (permissions: Permission[], facilityId: string): AccessContext =
 
 describe('bỏ duyệt hoá đơn', () => {
   let db: DB, facilityId: string, invoiceId: string
-  const ctx = () => context(['billing'], facilityId)
+  const ctx = () => context(['invoices'], facilityId)
   beforeEach(async () => {
     db = await createTestDb()
     const [facility] = await db.insert(facilities).values({ code: 'TD', name: 'Thảo Điền' }).returning()

@@ -10,7 +10,7 @@ export async function selectInvoiceTemplate(db: DB, ctx: AccessContext, invoiceI
     const tx = tx0 as unknown as DB
     const [inv] = await tx.select().from(invoices).where(eq(invoices.id, invoiceId))
     if (!inv) throw new NotFoundError()
-    assertCan(ctx, 'billing', inv.facilityId)
+    assertCan(ctx, 'invoices', inv.facilityId)
     if (templateId) {
       const [row] = await tx.select().from(invoiceTemplates).where(eq(invoiceTemplates.id, templateId))
       if (!row) throw new ValidationError('Mẫu hóa đơn không tồn tại')
@@ -42,7 +42,7 @@ export async function selectLeaseInvoiceTemplate(
       .innerJoin(rooms, eq(rooms.id, leases.roomId))
       .where(eq(leases.id, leaseId))
     if (!row) throw new NotFoundError()
-    assertCan(ctx, 'tenants_contracts', row.facilityId)
+    assertCan(ctx, 'contracts', row.facilityId)
     if (templateId) {
       const [template] = await tx
         .select({ id: invoiceTemplates.id })

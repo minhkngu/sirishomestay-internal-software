@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { eq } from 'drizzle-orm'
-import { auditLogs, depositEntries, facilities, invoiceLines, leases, rooms, tenants } from '@/db'
+import { auditLogs, depositEntries, facilities, invoiceLines, leases, rooms, tenants, tenantWalletEntries } from '@/db'
 import type { DB } from '@/db/client'
 import type { AccessContext, Permission } from '@/domain/access'
 import { summarize } from '@/domain/cashbook'
@@ -33,7 +33,7 @@ const context = (permissions: Permission[], facilityIds: string[]): AccessContex
 
 describe('sổ quỹ thu chi', () => {
   let db: DB, facilityId: string, otherId: string, roomId: string, leaseId: string
-  const ctx = () => context(['billing'], [facilityId])
+  const ctx = () => context(['invoices', 'invoices_delete', 'cashbook', 'cashbook_delete'], [facilityId])
   const expense = (over: Record<string, unknown> = {}) => ({
     facilityId,
     category: 'repair',
@@ -94,8 +94,88 @@ describe('sổ quỹ thu chi', () => {
     expect(summarize(rows)).toEqual({ income: 13000000, expense: 500000, net: 12500000 })
     expect(depositHeld).toBe(8700000)
   })
+  it('thu vượt: tiền dư vào ví tính thu một lần; khoản dùng ví không tính thu', async () => {
+    const [inv] = await createDrafts(db, ctx(), { facilityId, period: '2026-08' })
+    await approveInvoice(db, ctx(), inv.id, {})
+    await recordLeasePayment(db, ctx(), leaseId, { paidOn: '2026-08-10', amount: 21000000, method: 'cash' })
+    let { rows } = await listCashbook(db, ctx(), { month: '2026-08' })
+    // Hoá đơn đầu gồm cọc 9tr và tiền thuê 9tr = 18tr; 3tr còn lại vào ví
+    expect(rows.filter((r) => r.source === 'wallet').map((r) => r.amount)).toEqual([3000000])
+    expect(summarize(rows).income).toBe(21000000)
+    const [next] = await createDrafts(db, ctx(), { facilityId, period: '2026-09' })
+    await approveInvoice(db, ctx(), next.id, {})
+    await recordLeasePayment(db, ctx(), leaseId, {
+      paidOn: '2026-09-05',
+      amount: 0,
+      walletAmount: 3000000,
+      method: 'cash',
+    })
+    ;({ rows } = await listCashbook(db, ctx(), {}))
+    expect(summarize(rows).income).toBe(21000000)
+    expect(rows.some((r) => r.method === 'wallet')).toBe(false)
+  })
+  it('sổ quỹ đọc đúng các loại ví', async () => {
+    const [lease] = await db.select({ tenantId: leases.tenantId }).from(leases).where(eq(leases.id, leaseId))
+    const e = (
+      kind: 'overpay' | 'reallocate' | 'refund_out' | 'carry_surplus' | 'use_invoice',
+      amount: number,
+      date: string,
+    ) => ({
+      tenantId: lease.tenantId,
+      facilityId,
+      kind,
+      amount,
+      date,
+      sourceKey: `seed:${kind}`,
+    })
+    await db
+      .insert(tenantWalletEntries)
+      .values([
+        e('overpay', 3_000_000, '2026-09-01'),
+        e('reallocate', 9_000_000, '2026-09-02'),
+        e('refund_out', -9_000_000, '2026-09-05'),
+        e('carry_surplus', 5_900_000, '2026-09-06'),
+        e('use_invoice', -1_000_000, '2026-09-07'),
+      ])
+    const { rows } = await listCashbook(db, ctx(), {})
+    expect(summarize(rows)).toEqual({ income: 12_000_000, expense: 9_000_000, net: 3_000_000 })
+    expect(rows.find((r) => r.date === '2026-09-05')).toMatchObject({
+      direction: 'out',
+      amount: 9_000_000,
+      label: 'Trả lại khách',
+    })
+  })
+  it('hoá đơn có dòng cọc: tiền thu trả cọc trước, sổ quỹ tách dòng thu cọc và thu tiền thuê, không tính hai lần', async () => {
+    await db
+      .insert(depositEntries)
+      .values({ leaseId, date: '2026-08-01', type: 'collect', amount: 9000000, status: 'pending' })
+    const [inv] = await createDrafts(db, ctx(), { facilityId, period: '2026-08' })
+    await approveInvoice(db, ctx(), inv.id, {})
+    await recordLeasePayment(db, ctx(), leaseId, { paidOn: '2026-08-10', amount: 10000000, method: 'cash' })
+    const { rows, depositHeld } = await listCashbook(db, ctx(), { month: '2026-08' })
+    expect(rows.map((r) => [r.kind, r.label, r.amount]).sort()).toEqual([
+      ['deposit', 'Thu cọc', 9000000],
+      ['rent', 'Thu tiền thuê', 1000000],
+    ])
+    expect(summarize(rows).income).toBe(10000000)
+    expect(depositHeld).toBe(9000000)
+  })
+  it('gỡ phiếu từng gạch cọc, trả lại khách: cọc về chờ thu, ví không đổi, sổ quỹ thu rồi chi', async () => {
+    await db
+      .insert(depositEntries)
+      .values({ leaseId, date: '2026-08-01', type: 'collect', amount: 9000000, status: 'pending' })
+    const [inv] = await createDrafts(db, ctx(), { facilityId, period: '2026-08' })
+    await approveInvoice(db, ctx(), inv.id, {})
+    await recordLeasePayment(db, ctx(), leaseId, { paidOn: '2026-08-10', amount: 18000000, method: 'cash' })
+    const [pay] = (await listCashbook(db, ctx(), {})).rows.filter((r) => r.source === 'payment')
+    await removePayment(db, ctx(), pay.id, { kind: 'refund', refundOn: '2026-08-12' })
+    const [dep] = await db.select().from(depositEntries).where(eq(depositEntries.leaseId, leaseId))
+    expect(dep.status).toBe('pending')
+    const { rows } = await listCashbook(db, ctx(), {})
+    expect(summarize(rows)).toMatchObject({ income: 18000000, expense: 18000000 })
+  })
   it('người chỉ có quyền cơ sở A không thấy cơ sở B', async () => {
-    await addExpense(db, context(['billing'], [otherId]), expense({ facilityId: otherId }))
+    await addExpense(db, context(['invoices', 'cashbook'], [otherId]), expense({ facilityId: otherId }))
     expect((await listCashbook(db, ctx(), {})).rows).toHaveLength(0)
     await expect(listCashbook(db, ctx(), { facilityId: otherId })).rejects.toThrow(NotFoundError)
   })
@@ -104,7 +184,11 @@ describe('sổ quỹ thu chi', () => {
     await expect(addExpense(db, ctx(), expense({ category: 'khac-la' }))).rejects.toThrow(ValidationError)
     await expect(addExpense(db, ctx(), expense({ facilityId: otherId }))).rejects.toThrow(NotFoundError)
     await expect(
-      addExpense(db, context(['billing'], [facilityId, otherId]), expense({ facilityId: otherId, roomId })),
+      addExpense(
+        db,
+        context(['invoices', 'cashbook'], [facilityId, otherId]),
+        expense({ facilityId: otherId, roomId }),
+      ),
     ).rejects.toThrow(ValidationError)
   })
   it('sửa và xoá khoản chi đều ghi nhật ký', async () => {
@@ -121,7 +205,7 @@ describe('sổ quỹ thu chi', () => {
     await approveInvoice(db, ctx(), inv.id, {})
     await recordLeasePayment(db, ctx(), leaseId, { paidOn: '2026-08-10', amount: 4000000, method: 'cash' })
     const [pay] = (await listCashbook(db, ctx(), {})).rows.filter((r) => r.source === 'payment')
-    await expect(removePayment(db, context(['billing'], [otherId]), pay.id)).rejects.toThrow(NotFoundError)
+    await expect(removePayment(db, context(['invoices', 'cashbook'], [otherId]), pay.id)).rejects.toThrow(NotFoundError)
     await removePayment(db, ctx(), pay.id)
     expect((await listCashbook(db, ctx(), {})).rows.filter((r) => r.source === 'payment')).toHaveLength(0)
     expect((await listLeaseTargets(db, ctx()))[0].debt).toBe(18000000)
@@ -137,7 +221,7 @@ describe('sổ quỹ thu chi', () => {
 
 describe('sửa, xoá khoản thu và cọc ở sổ quỹ', () => {
   let db: DB, facilityId: string, otherId: string, leaseId: string, invoiceTotal: number
-  const ctx = () => context(['billing'], [facilityId])
+  const ctx = () => context(['invoices', 'invoices_delete', 'cashbook', 'cashbook_delete'], [facilityId])
   beforeEach(async () => {
     db = await createTestDb()
     const [a] = await db.insert(facilities).values({ code: 'TD', name: 'Thảo Điền' }).returning()
@@ -236,7 +320,7 @@ describe('sửa, xoá khoản thu và cọc ở sổ quỹ', () => {
 
   it('người ngoài cơ sở không sửa, xoá được khoản của cơ sở đó; thao tác nào cũng có nhật ký', async () => {
     const collect = await depositRow({ type: 'collect', amount: 5000000 })
-    const outsider = context(['billing'], [otherId])
+    const outsider = context(['invoices', 'cashbook'], [otherId])
     // Cơ sở ngoài phạm vi trả NotFound (như các service khác, không lộ sự tồn tại của khoản)
     await expect(
       updateDepositEntry(db, outsider, collect.id, { date: '2026-08-01', amount: 4000000, method: 'cash', note: '' }),

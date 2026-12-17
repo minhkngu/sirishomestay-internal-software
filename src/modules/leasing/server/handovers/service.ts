@@ -1,11 +1,29 @@
+import { documentIdentity } from '@/modules/tenants'
 import { and, asc, desc, eq, inArray, isNotNull, ne } from 'drizzle-orm'
 import { ASSET_CONDITION } from '@/domain/asset-labels'
-import { assets, facilities, files, handoverItems, handovers, leases, rooms, tenants } from '@/db'
+import {
+  assets,
+  facilities,
+  files,
+  handoverItems,
+  handovers,
+  leases,
+  meterReadings,
+  meters,
+  rooms,
+  tenants,
+} from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, type AccessContext } from '@/domain/access'
+import { assertCan, assertCanDelete, assertCanView, type AccessContext } from '@/domain/access'
 import { NotFoundError, ValidationError } from '@/domain/errors'
 import { todayVN } from '@/domain/dates'
-import { recordAudit, registerExportOwnerResolver, registerOwnerResolver } from '@/modules/platform'
+import {
+  deleteFile,
+  listFiles,
+  recordAudit,
+  registerExportOwnerResolver,
+  registerOwnerResolver,
+} from '@/modules/platform'
 import type { StorageAdapter } from '@/modules/platform'
 import { exportDocument, registerDocLoader } from '@/modules/documents'
 
@@ -13,25 +31,27 @@ export type Handover = typeof handovers.$inferSelect
 import type { HandoverKind } from '@/domain/statuses'
 export type { HandoverKind } from '@/domain/statuses'
 
-async function leaseRoom(db: Pick<DB, 'select'>, ctx: AccessContext, leaseId: string) {
+async function leaseRoom(db: Pick<DB, 'select'>, ctx: AccessContext, leaseId: string, view = false) {
   const [row] = await db
     .select({ l: leases, roomCode: rooms.code, facilityId: rooms.facilityId })
     .from(leases)
     .innerJoin(rooms, eq(rooms.id, leases.roomId))
     .where(eq(leases.id, leaseId))
   if (!row) throw new NotFoundError()
-  assertCan(ctx, 'tenants_contracts', row.facilityId)
+  if (view) assertCanView(ctx, 'contracts', row.facilityId)
+  else assertCan(ctx, 'contracts', row.facilityId)
   return row
 }
 
-async function loadHandover(db: Pick<DB, 'select'>, ctx: AccessContext, id: string) {
+async function loadHandover(db: Pick<DB, 'select'>, ctx: AccessContext, id: string, view = false) {
   const [row] = await db
     .select({ h: handovers, facilityId: rooms.facilityId, roomCode: rooms.code })
     .from(handovers)
     .innerJoin(rooms, eq(rooms.id, handovers.roomId))
     .where(eq(handovers.id, id))
   if (!row) throw new NotFoundError()
-  assertCan(ctx, 'tenants_contracts', row.facilityId)
+  if (view) assertCanView(ctx, 'contracts', row.facilityId)
+  else assertCan(ctx, 'contracts', row.facilityId)
   return row
 }
 
@@ -105,7 +125,7 @@ export async function startHandoverInTransaction(
 }
 
 export async function getHandover(db: DB, ctx: AccessContext, id: string) {
-  const { h, facilityId, roomCode } = await loadHandover(db, ctx, id)
+  const { h, facilityId, roomCode } = await loadHandover(db, ctx, id, true)
   const items = await db
     .select({ i: handoverItems, assetCode: assets.code, assetName: assets.name, assetValue: assets.value })
     .from(handoverItems)
@@ -197,8 +217,31 @@ export async function completeHandover(db: DB, ctx: AccessContext, id: string): 
   })
 }
 
+/** Xoá biên bản bàn giao (nháp hay đã hoàn tất) cùng ảnh và bản PDF đã lưu của nó; cần quyền Xoá hợp đồng. */
+export async function deleteHandover(db: DB, ctx: AccessContext, storage: StorageAdapter, id: string): Promise<void> {
+  const { h, facilityId } = await loadHandover(db, ctx, id)
+  assertCanDelete(ctx, 'contracts', facilityId)
+  const items = await db.select({ id: handoverItems.id }).from(handoverItems).where(eq(handoverItems.handoverId, id))
+  const attached = [
+    ...(await listFiles(db, ctx, 'export', id)),
+    ...(await Promise.all(items.map((i) => listFiles(db, ctx, 'handover_photo', i.id)))).flat(),
+  ]
+  for (const f of attached) await deleteFile(db, ctx, storage, f.id)
+  await db.transaction(async (tx) => {
+    await tx.delete(handovers).where(eq(handovers.id, id))
+    await recordAudit(tx, ctx, {
+      action: 'delete',
+      entity: 'handover',
+      entityId: id,
+      facilityId,
+      summary: `Xoá biên bản ${h.kind === 'check_in' ? 'check-in' : 'check-out'}`,
+      before: h,
+    })
+  })
+}
+
 export async function listHandovers(db: DB, ctx: AccessContext, leaseId: string): Promise<Handover[]> {
-  await leaseRoom(db, ctx, leaseId)
+  await leaseRoom(db, ctx, leaseId, true)
   return db.select().from(handovers).where(eq(handovers.leaseId, leaseId)).orderBy(asc(handovers.createdAt))
 }
 
@@ -221,16 +264,16 @@ export async function exportHandover(
 
 registerOwnerResolver('handover_photo', async (db, itemId) => {
   const [row] = await db
-    .select({ f: rooms.facilityId })
+    .select({ f: rooms.facilityId, status: handovers.status })
     .from(handoverItems)
     .innerJoin(handovers, eq(handovers.id, handoverItems.handoverId))
     .innerJoin(rooms, eq(rooms.id, handovers.roomId))
     .where(eq(handoverItems.id, itemId))
   if (!row) throw new NotFoundError()
-  return { facilityId: row.f }
+  return { facilityId: row.f, ...(row.status === 'done' ? { locked: true } : {}) }
 })
 
-registerExportOwnerResolver(async (db, id) => {
+registerExportOwnerResolver('contracts', async (db, id) => {
   const [row] = await db
     .select({ f: rooms.facilityId })
     .from(handovers)
@@ -242,13 +285,29 @@ registerExportOwnerResolver(async (db, id) => {
 
 for (const docType of ['handover_check_in', 'handover_check_out'] as const) {
   registerDocLoader(docType, async (db, ctx, id) => {
+    const identity = documentIdentity(ctx)
     const h = await getHandover(db, ctx, id)
     const [lease] = await db.select().from(leases).where(eq(leases.id, h.leaseId))
     const [tenant] = await db.select().from(tenants).where(eq(tenants.id, lease.tenantId))
     const [room] = await db.select().from(rooms).where(eq(rooms.id, h.roomId))
     const [fac] = await db.select().from(facilities).where(eq(facilities.id, room.facilityId))
+    // Chỉ số chốt trong ngày bàn giao (thanh lý ghi chỉ số cuối ở ngày này)
+    const handoverReadings = await db
+      .select({ meterId: meters.id, utility: meters.utility, serial: meters.serial, value: meterReadings.value })
+      .from(meterReadings)
+      .innerJoin(meters, eq(meters.id, meterReadings.meterId))
+      .where(
+        and(
+          eq(meters.roomId, h.roomId),
+          eq(meterReadings.readOn, h.date),
+          inArray(meterReadings.kind, ['handover', 'termination']),
+        ),
+      )
+      .orderBy(asc(meters.utility), asc(meters.serial), asc(meterReadings.value))
     return {
       facilityId: room.facilityId,
+      identityTenantIds: identity.tenantIds,
+      onField: identity.onField,
       baseName: `${h.kind === 'check_in' ? 'check-in' : 'check-out'}-${room.code}-${h.date}`,
       entities: {
         now: todayVN(),
@@ -257,7 +316,7 @@ for (const docType of ['handover_check_in', 'handover_check_out'] as const) {
           fullName: tenant.fullName,
           companyName: tenant.companyName,
           taxCode: tenant.taxCode,
-          idDocument: tenant.kind === 'foreign' ? tenant.passportNumber : tenant.idNumber,
+          idDocument: identity.number(tenant),
           phone: tenant.phone,
           email: tenant.email,
         },
@@ -281,6 +340,17 @@ for (const docType of ['handover_check_in', 'handover_check_out'] as const) {
                 ? `${ASSET_CONDITION.damaged} — ${i.condition}`
                 : i.condition,
             penalty: i.penalty,
+          })),
+          // Cùng đồng hồ có cả chỉ số đầu và chỉ số chốt trong ngày thì lấy số lớn hơn (lần chốt sau)
+          readings: [...new Map(handoverReadings.map((r) => [r.meterId, r])).values()].map((r) => ({
+            kind:
+              r.utility === 'electric'
+                ? ('electric' as const)
+                : r.utility === 'water'
+                  ? ('water' as const)
+                  : ('fee' as const),
+            serial: r.serial ?? '',
+            value: r.value,
           })),
         },
       },

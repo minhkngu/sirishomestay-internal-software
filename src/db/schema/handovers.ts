@@ -18,7 +18,7 @@ export const handovers = pgTable('handovers', {
   isDemo: boolean('is_demo').notNull().default(false),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-})
+}).enableRLS()
 
 export const handoverItems = pgTable('handover_items', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -34,4 +34,4 @@ export const handoverItems = pgTable('handover_items', {
   missing: boolean('missing').notNull().default(false),
   penalty: integer('penalty').notNull().default(0),
   isDemo: boolean('is_demo').notNull().default(false),
-})
+}).enableRLS()

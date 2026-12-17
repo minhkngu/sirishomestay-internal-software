@@ -25,19 +25,24 @@ it.skipIf(!process.env.TEST_POSTGRES_URL)(
     }
     try {
       await migrate(nativeDb, { migrationsFolder: './drizzle' })
-      const [facility] = await db.insert(schema.facilities).values({ code: 'RACE', name: 'Race' }).returning()
+      const suffix = crypto.randomUUID().slice(0, 8)
+      const digits = String(Date.now()).slice(-9)
+      const [facility] = await db
+        .insert(schema.facilities)
+        .values({ code: `RACE-${suffix}`, name: 'Race' })
+        .returning()
       const [room] = await db.insert(schema.rooms).values({ facilityId: facility.id, code: 'R' }).returning()
       const tenant = await createTenant(db, admin, {
         kind: 'vietnamese',
         homeFacilityId: facility.id,
         fullName: 'Test',
-        phone: '0901234567',
-        idNumber: '123456789012',
+        phone: `+84${digits}`,
+        idNumber: `123${digits}`,
       })
       const [lease] = await db
         .insert(schema.leases)
         .values({
-          code: 'RACE-LEASE',
+          code: `RACE-LEASE-${suffix}`,
           roomId: room.id,
           tenantId: tenant.id,
           startDate: '2026-01-01',

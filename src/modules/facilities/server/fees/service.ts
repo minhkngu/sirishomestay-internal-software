@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray } from 'drizzle-orm'
+import { and, asc, eq, inArray, ne } from 'drizzle-orm'
 import { MAX_MONEY } from '@/domain/money'
 import { z } from 'zod'
 import {
@@ -8,11 +8,12 @@ import {
   feeDefaults,
   facilities,
   leaseFeeSnapshots,
+  leases,
   meters,
   oneOffCharges,
 } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, type AccessContext } from '@/domain/access'
+import { assertCan, assertGlobalSettings, type AccessContext } from '@/domain/access'
 import { NotFoundError, ValidationError } from '@/domain/errors'
 import { recordAudit } from '@/modules/platform'
 
@@ -53,7 +54,7 @@ export async function listFeeUnits(db: Pick<DB, 'select'>): Promise<FeeUnit[]> {
 }
 
 export async function createFeeUnit(db: DB, ctx: AccessContext, input: unknown): Promise<FeeUnit> {
-  assertCan(ctx, 'settings')
+  assertGlobalSettings(ctx)
   const data = parse(unitInput, input)
   return db.transaction(async (tx) => {
     const [dup] = await tx.select().from(feeUnits).where(eq(feeUnits.name, data.name))
@@ -70,6 +71,50 @@ export async function createFeeUnit(db: DB, ctx: AccessContext, input: unknown):
   })
 }
 
+/** Đổi tên đơn vị tính; loại phí dùng đơn vị này hiện tên mới, giá đã chụp trong hợp đồng giữ tên cũ. */
+export async function updateFeeUnit(db: DB, ctx: AccessContext, id: string, input: unknown): Promise<FeeUnit> {
+  assertGlobalSettings(ctx)
+  const data = parse(unitInput, input)
+  return db.transaction(async (tx) => {
+    const [before] = await tx.select().from(feeUnits).where(eq(feeUnits.id, id))
+    if (!before) throw new NotFoundError()
+    const [dup] = await tx
+      .select()
+      .from(feeUnits)
+      .where(and(eq(feeUnits.name, data.name), ne(feeUnits.id, id)))
+    if (dup) throw new ValidationError('Đơn vị đã tồn tại', { name: 'Đơn vị đã tồn tại' })
+    const [u] = await tx.update(feeUnits).set({ name: data.name }).where(eq(feeUnits.id, id)).returning()
+    await recordAudit(tx, ctx, {
+      action: 'update',
+      entity: 'fee_unit',
+      entityId: id,
+      summary: `Đổi tên đơn vị ${before.name} → ${u.name}`,
+      before,
+      after: u,
+    })
+    return u
+  })
+}
+
+/** Xoá đơn vị tính chưa loại phí nào dùng. */
+export async function deleteFeeUnit(db: DB, ctx: AccessContext, id: string): Promise<void> {
+  assertGlobalSettings(ctx)
+  await db.transaction(async (tx) => {
+    const [before] = await tx.select().from(feeUnits).where(eq(feeUnits.id, id))
+    if (!before) throw new NotFoundError()
+    const [used] = await tx.select({ id: feeTypes.id }).from(feeTypes).where(eq(feeTypes.unitId, id)).limit(1)
+    if (used) throw new ValidationError('Đơn vị đang được loại phí dùng, hãy đổi đơn vị của loại phí trước')
+    await tx.delete(feeUnits).where(eq(feeUnits.id, id))
+    await recordAudit(tx, ctx, {
+      action: 'delete',
+      entity: 'fee_unit',
+      entityId: id,
+      summary: `Xoá đơn vị ${before.name}`,
+      before,
+    })
+  })
+}
+
 export async function listFeeTypes(
   db: Pick<DB, 'select'>,
   _ctx: AccessContext,
@@ -80,7 +125,7 @@ export async function listFeeTypes(
 }
 
 export async function createFeeType(db: DB, ctx: AccessContext, input: unknown): Promise<FeeType> {
-  assertCan(ctx, 'settings')
+  assertGlobalSettings(ctx)
   const data = parse(feeTypeInput, input)
   return db.transaction(async (tx) => {
     let unitId = data.unitId
@@ -122,7 +167,7 @@ export async function createFeeType(db: DB, ctx: AccessContext, input: unknown):
 }
 
 export async function updateFeeType(db: DB, ctx: AccessContext, id: string, input: unknown): Promise<FeeType> {
-  assertCan(ctx, 'settings')
+  assertGlobalSettings(ctx)
   const data = parse(feeTypeUpdateInput, input)
   return db.transaction(async (tx) => {
     const [before] = await tx.select().from(feeTypes).where(eq(feeTypes.id, id))
@@ -144,9 +189,100 @@ export async function updateFeeType(db: DB, ctx: AccessContext, id: string, inpu
   })
 }
 
+const bulkIds = z.array(z.string().uuid()).min(1, 'Chọn ít nhất một loại phí').max(200)
+const bulkUpdateInput = z
+  .object({
+    ids: bulkIds,
+    unitId: z.string().uuid('Chọn đơn vị').optional(),
+    billing: feeTypeFields.billing.optional(),
+    quantityFrom: feeTypeFields.quantityFrom.optional(),
+    // Giá: đặt một giá mới cho tất cả, hoặc tăng giảm theo phần trăm (âm là giảm)
+    price: z
+      .discriminatedUnion('mode', [
+        z.object({ mode: z.literal('set'), value: z.number().int().min(0, 'Đơn giá không hợp lệ') }),
+        z.object({ mode: z.literal('percent'), value: z.number().min(-100, 'Giảm tối đa 100%').max(1000) }),
+      ])
+      .optional(),
+  })
+  .refine((v) => v.unitId || v.billing || v.quantityFrom || v.price, { message: 'Chọn ít nhất một thay đổi' })
+
+/** Sửa nhiều loại phí một lúc trong một giao dịch; chỉ đổi các trường được chọn, mỗi loại phí một dòng nhật ký. */
+export async function updateFeeTypesBulk(db: DB, ctx: AccessContext, input: unknown): Promise<{ updated: number }> {
+  assertGlobalSettings(ctx)
+  const data = parse(bulkUpdateInput, input)
+  const ids = [...new Set(data.ids)]
+  return db.transaction(async (tx) => {
+    const rows = await tx.select().from(feeTypes).where(inArray(feeTypes.id, ids))
+    if (rows.length !== ids.length) throw new NotFoundError()
+    if (data.unitId) {
+      const [unit] = await tx.select({ id: feeUnits.id }).from(feeUnits).where(eq(feeUnits.id, data.unitId))
+      if (!unit) throw new ValidationError('Đơn vị không tồn tại', { unitId: 'Đơn vị không tồn tại' })
+    }
+    for (const before of rows) {
+      const patch: Partial<typeof feeTypes.$inferInsert> = { updatedAt: new Date() }
+      if (data.unitId) patch.unitId = data.unitId
+      if (data.billing) patch.billing = data.billing
+      if (data.quantityFrom) patch.quantityFrom = data.quantityFrom
+      if (data.price) {
+        const next =
+          data.price.mode === 'set' ? data.price.value : Math.round(before.defaultPrice * (1 + data.price.value / 100))
+        if (next < 0 || next > MAX_MONEY) throw new ValidationError(`Đơn giá của ${before.name} không hợp lệ`)
+        patch.defaultPrice = next
+      }
+      const [after] = await tx.update(feeTypes).set(patch).where(eq(feeTypes.id, before.id)).returning()
+      await recordAudit(tx, ctx, {
+        action: 'update',
+        entity: 'fee_type',
+        entityId: before.id,
+        summary: `Sửa hàng loạt loại phí ${after.name}`,
+        before,
+        after,
+      })
+    }
+    return { updated: rows.length }
+  })
+}
+
+export type FeeBulkResult = { done: number; skipped: { name: string; reason: string }[] }
+
+/** Chạy một thao tác cho từng loại phí; cái nào không làm được (đang dùng trong hợp đồng...) thì bỏ qua và báo lý do. */
+async function eachFee(
+  db: DB,
+  ctx: AccessContext,
+  input: unknown,
+  fn: (id: string) => Promise<void>,
+): Promise<FeeBulkResult> {
+  assertCan(ctx, 'settings')
+  const ids = [...new Set(parse(z.object({ ids: bulkIds }), input).ids)]
+  const names = new Map(
+    (await db.select({ id: feeTypes.id, name: feeTypes.name }).from(feeTypes).where(inArray(feeTypes.id, ids))).map(
+      (r) => [r.id, r.name],
+    ),
+  )
+  const result: FeeBulkResult = { done: 0, skipped: [] }
+  for (const id of ids) {
+    try {
+      await fn(id)
+      result.done++
+    } catch (e) {
+      if (!(e instanceof ValidationError || e instanceof NotFoundError)) throw e
+      result.skipped.push({
+        name: names.get(id) ?? id,
+        reason: e instanceof NotFoundError ? 'Không còn tồn tại' : e.message,
+      })
+    }
+  }
+  return result
+}
+
+export const archiveFeeTypesBulk = (db: DB, ctx: AccessContext, input: unknown) =>
+  eachFee(db, ctx, input, (id) => archiveFeeType(db, ctx, id))
+export const deleteFeeTypesBulk = (db: DB, ctx: AccessContext, input: unknown) =>
+  eachFee(db, ctx, input, (id) => deleteFeeType(db, ctx, id))
+
 /** Không xoá cứng: loại phí đã dùng trong hợp đồng/hoá đơn vẫn phải tra cứu được. */
 export async function archiveFeeType(db: DB, ctx: AccessContext, id: string): Promise<void> {
-  assertCan(ctx, 'settings')
+  assertGlobalSettings(ctx)
   await db.transaction(async (tx) => {
     const [before] = await tx.select().from(feeTypes).where(eq(feeTypes.id, id))
     if (!before) throw new NotFoundError()
@@ -162,9 +298,12 @@ export async function archiveFeeType(db: DB, ctx: AccessContext, id: string): Pr
   })
 }
 
-/** Xoá hẳn loại phí chưa từng dùng; phí đã gắn hợp đồng, phí phát sinh hoặc đồng hồ thì phải lưu trữ thay vì xoá. */
+/**
+ * Xoá hẳn loại phí. Chỉ phí đang dùng trong hợp đồng còn hiệu lực (phí hợp đồng hoặc phí phát sinh của hợp đồng đó) hoặc gắn đồng hồ thì không xoá được.
+ * Hợp đồng đã kết thúc giữ tên, đơn vị, giá đã chụp; chỉ bỏ liên kết tới loại phí.
+ */
 export async function deleteFeeType(db: DB, ctx: AccessContext, id: string): Promise<void> {
-  assertCan(ctx, 'settings')
+  assertGlobalSettings(ctx)
   await db.transaction(async (tx) => {
     const [before] = await tx.select().from(feeTypes).where(eq(feeTypes.id, id))
     if (!before) throw new NotFoundError()
@@ -172,15 +311,22 @@ export async function deleteFeeType(db: DB, ctx: AccessContext, id: string): Pro
       tx
         .select({ id: leaseFeeSnapshots.id })
         .from(leaseFeeSnapshots)
-        .where(eq(leaseFeeSnapshots.feeTypeId, id))
+        .innerJoin(leases, eq(leases.id, leaseFeeSnapshots.leaseId))
+        .where(and(eq(leaseFeeSnapshots.feeTypeId, id), eq(leases.status, 'active')))
         .limit(1),
-      tx.select({ id: oneOffCharges.id }).from(oneOffCharges).where(eq(oneOffCharges.feeTypeId, id)).limit(1),
+      tx
+        .select({ id: oneOffCharges.id })
+        .from(oneOffCharges)
+        .innerJoin(leases, eq(leases.id, oneOffCharges.leaseId))
+        .where(and(eq(oneOffCharges.feeTypeId, id), eq(leases.status, 'active')))
+        .limit(1),
       tx.select({ id: meters.id }).from(meters).where(eq(meters.feeTypeId, id)).limit(1),
     ])
-    if (lease.length || charge.length || meter.length)
-      throw new ValidationError(
-        'Loại phí đã được dùng trong hợp đồng, phí phát sinh hoặc đồng hồ, hãy lưu trữ thay vì xoá',
-      )
+    if (lease.length || charge.length)
+      throw new ValidationError('Loại phí đang dùng trong hợp đồng còn hiệu lực, hãy lưu trữ thay vì xoá')
+    if (meter.length) throw new ValidationError('Loại phí đang gắn với đồng hồ, hãy lưu trữ thay vì xoá')
+    await tx.update(leaseFeeSnapshots).set({ feeTypeId: null }).where(eq(leaseFeeSnapshots.feeTypeId, id))
+    await tx.update(oneOffCharges).set({ feeTypeId: null }).where(eq(oneOffCharges.feeTypeId, id))
     await tx.delete(feeTypes).where(eq(feeTypes.id, id))
     await recordAudit(tx, ctx, {
       action: 'delete',
@@ -194,7 +340,7 @@ export async function deleteFeeType(db: DB, ctx: AccessContext, id: string): Pro
 
 /** Mở lại loại phí đã lưu trữ; phí mặc định và giá riêng vẫn còn nguyên trong DB. */
 export async function restoreFeeType(db: DB, ctx: AccessContext, id: string): Promise<void> {
-  assertCan(ctx, 'settings')
+  assertGlobalSettings(ctx)
   await db.transaction(async (tx) => {
     const [before] = await tx.select().from(feeTypes).where(eq(feeTypes.id, id))
     if (!before) throw new NotFoundError()
@@ -230,6 +376,7 @@ export async function listFeeTypePrices(
 export async function setFeeTypePrice(db: DB, ctx: AccessContext, input: unknown): Promise<void> {
   assertCan(ctx, 'settings')
   const data = parse(feePriceInput, input)
+  assertCan(ctx, 'settings', data.facilityId)
   await db.transaction(async (tx) => {
     const [before] = await tx
       .select()
@@ -257,6 +404,7 @@ export async function setFeeTypePrice(db: DB, ctx: AccessContext, input: unknown
 export async function removeFeeTypePrice(db: DB, ctx: AccessContext, input: unknown): Promise<void> {
   assertCan(ctx, 'settings')
   const data = parse(feePriceKey, input)
+  assertCan(ctx, 'settings', data.facilityId)
   await db.transaction(async (tx) => {
     const [before] = await tx
       .delete(feeTypePrices)
@@ -298,6 +446,7 @@ const feeFacilitiesInput = z.object({
 export async function saveFeeFacilities(db: DB, ctx: AccessContext, input: unknown): Promise<void> {
   assertCan(ctx, 'settings')
   const data = parse(feeFacilitiesInput, input)
+  for (const item of data.items) assertCan(ctx, 'settings', item.facilityId)
   await db.transaction(async (tx) => {
     const [fee] = await tx.select().from(feeTypes).where(eq(feeTypes.id, data.feeTypeId))
     if (!fee) throw new NotFoundError()
@@ -387,6 +536,7 @@ export async function setFeeDefault(
 ): Promise<void> {
   assertCan(ctx, 'settings')
   const data = parse(z.object({ facilityId: z.uuid(), feeTypeId: z.uuid(), enabled: z.boolean() }), input)
+  assertCan(ctx, 'settings', data.facilityId)
   await db.transaction(async (tx) => {
     const [facility] = await tx.select().from(facilities).where(eq(facilities.id, data.facilityId))
     const [fee] = await tx.select().from(feeTypes).where(eq(feeTypes.id, data.feeTypeId))

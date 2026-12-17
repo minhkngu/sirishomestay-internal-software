@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeftIcon as ArrowLeft } from '@phosphor-icons/react/ssr'
 import { notFound } from 'next/navigation'
 import { db } from '@/db/client'
 import { assertCan, can } from '@/domain/access'
@@ -7,7 +7,7 @@ import { ROOM_STATUS_LABELS } from '@/domain/room-status'
 import { getAccessContext, getSettings } from '@/modules/platform'
 import { listFacilities, listFeeDefaults, listFeeTypes, listFeeUnits, listFeeTypePrices } from '@/modules/facilities'
 import { listRoomsWithStatus, getDepositContract } from '@/modules/leasing'
-import { searchTenants, displayName } from '@/modules/tenants'
+import { listContractTenants, displayName } from '@/modules/tenants'
 import { listContractAssetOptions } from '@/modules/assets'
 import { listRoomMeterOptions } from '@/modules/meters'
 import { depositBalance } from '@/domain/deposit'
@@ -21,7 +21,7 @@ export type NewContractSP = { kind?: string; room?: string; tenant?: string; dep
 export async function NewContract({ sp, showHeading = true }: { sp: NewContractSP; showHeading?: boolean }) {
   const ctx = await getAccessContext()
   try {
-    assertCan(ctx, 'tenants_contracts')
+    assertCan(ctx, 'contracts')
   } catch {
     notFound()
   }
@@ -29,7 +29,7 @@ export async function NewContract({ sp, showHeading = true }: { sp: NewContractS
   const [facs, tenants, feeTypes, units, settings, prices, feeDefaults, templates, invoiceTemplates] =
     await Promise.all([
       listFacilities(db, ctx),
-      searchTenants(db, ctx, { limit: 500 }),
+      listContractTenants(db, ctx, 500),
       listFeeTypes(db, ctx),
       listFeeUnits(db),
       getSettings(db),
@@ -75,23 +75,36 @@ export async function NewContract({ sp, showHeading = true }: { sp: NewContractS
     deposit: undefined as number | undefined,
     startDate: undefined as string | undefined,
     receivedDeposit: 0,
+    fees: undefined as
+      | {
+          feeTypeId: string | null
+          name: string
+          unit: string
+          quantitySource: 'occupants' | 'room' | 'meter' | 'period_input'
+          unitPrice: number
+          quantity: number
+          legacyFixed?: boolean
+        }[]
+      | undefined,
   }
   if (sp.deposit) {
     const d = await getDepositContract(db, ctx, sp.deposit)
+    const held = depositBalance(
+      d.entries.map((e) => ({
+        ...e,
+        type: e.type as DepositEntry['type'],
+        status: e.status as DepositEntry['status'],
+      })),
+    )
     initial = {
       roomId: d.roomId,
       tenantId: d.tenantId,
       depositId: d.id,
       rent: d.agreedRent,
-      deposit: d.depositAmount,
+      deposit: d.agreedDeposit ?? d.depositAmount,
       startDate: d.expectedMoveIn,
-      receivedDeposit: depositBalance(
-        d.entries.map((e) => ({
-          ...e,
-          type: e.type as DepositEntry['type'],
-          status: e.status as DepositEntry['status'],
-        })),
-      ),
+      receivedDeposit: held || d.depositAmount,
+      fees: d.agreedFees ?? undefined,
     }
   }
 
@@ -108,7 +121,9 @@ export async function NewContract({ sp, showHeading = true }: { sp: NewContractS
       }))
 
   const leaseFormProps = {
-    invoiceTemplates: invoiceTemplates.map((t) => ({ id: t.id, name: t.name, isDefault: t.isDefault })),
+    invoiceTemplates: invoiceTemplates
+      .filter((t) => t.kind === 'standard')
+      .map((t) => ({ id: t.id, name: t.name, isDefault: t.isDefault })),
     templates: templates.filter(isUsableTemplate).map((t) => ({ id: t.id, name: t.name, isDefault: t.isDefault })),
     feeDefaults,
     feeUnits: units.map((u) => ({ id: u.id, name: u.name })),
@@ -150,6 +165,9 @@ export async function NewContract({ sp, showHeading = true }: { sp: NewContractS
   const depositFormProps = {
     rooms: roomOptions((s) => s === 'vacant' || s === 'occupied' || s === 'ending_soon'),
     tenants: tenantOptions,
+    feeTypes: leaseFormProps.feeTypes,
+    feeDefaults,
+    feeUnits: leaseFormProps.feeUnits,
     initialRoomId: sp.room,
     initialTenantId: sp.tenant,
   }

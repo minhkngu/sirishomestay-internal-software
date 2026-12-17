@@ -9,7 +9,7 @@ import { TenantForm } from '@/modules/tenants/ui'
 export async function NewTenant({ showHeading = true }: { showHeading?: boolean }) {
   const ctx = await getAccessContext()
   try {
-    assertCan(ctx, 'tenants_contracts')
+    assertCan(ctx, 'tenants')
   } catch {
     notFound()
   }

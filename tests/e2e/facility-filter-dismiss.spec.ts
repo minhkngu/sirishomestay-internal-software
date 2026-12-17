@@ -1,8 +1,8 @@
 import { test, expect } from '@playwright/test'
+import { signIn } from './helpers'
 
 test('menu lọc đóng khi bấm ra ngoài hoặc nhấn Esc', async ({ page }) => {
-  await page.goto('/login')
-  await page.getByRole('button', { name: /^Admin/ }).click()
+  await signIn(page)
   await expect(page.getByRole('heading', { name: 'Nhắc việc' })).toBeVisible()
   await page.goto('/invoices?view=all')
 

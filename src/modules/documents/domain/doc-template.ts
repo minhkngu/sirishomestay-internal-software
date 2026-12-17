@@ -8,21 +8,37 @@ export type DocBlock =
   | { type: 'heading'; level: 1 | 2 | 3; align?: Align; inlines: Inline[] }
   | { type: 'paragraph'; align?: Align; inlines: Inline[] }
   | { type: 'list'; ordered: boolean; items: Inline[][] }
-  | { type: 'table'; rows: { cells: { inlines: Inline[]; header?: boolean }[] }[] }
+  /** `bilingual`: hai cột song ngữ, mỗi hàng một cặp đoạn, không kẻ (`<table data-layout="song-ngu">`). */
+  | {
+      type: 'table'
+      layout?: 'bilingual'
+      rows: { cells: { inlines: Inline[]; header?: boolean; align?: Align }[] }[]
+    }
   | { type: 'summary'; cells: { label: string; value: Inline[] }[] }
   | { type: 'pageBreak' }
   /** Mã QR thanh toán của hoá đơn; chỉ hiện khi hoá đơn còn tiền phải trả và có tài khoản nhận. */
   | { type: 'qr' }
 
 type Fmt = { bold?: boolean; italic?: boolean; underline?: boolean }
-type Ctx = { data: Record<string, unknown>; warnings: string[] }
+type Ctx = { data: Record<string, unknown>; warnings: string[]; onField?: (key: string, value: string) => void }
 type Scope = Record<string, unknown>[]
+
+/** Hàng tiêu đề của bảng song ngữ: mọi chữ trong hàng đều đậm. */
+export function isHeadingRow(cells: { inlines: Inline[] }[]): boolean {
+  const texts = cells.flatMap((c) => c.inlines.flatMap((i) => ('text' in i && i.text.trim() ? [i] : [])))
+  return texts.length > 0 && texts.every((t) => t.bold)
+}
 
 /** Giá trị của chỗ điền: tìm trong phạm vi trong cùng (phần tử của vòng lặp) trước, rồi ra ngoài; thiếu thì ghi cảnh báo. */
 function lookup(key: string, scope: Scope, ctx: Ctx): string {
   for (const level of scope) {
+    if (!Object.hasOwn(level, key)) continue
     const v = level[key]
-    if (v !== undefined && v !== null) return String(v)
+    if (v !== undefined && v !== null) {
+      const text = String(v)
+      ctx.onField?.(key, text)
+      return text
+    }
   }
   if (!ctx.warnings.includes(key)) ctx.warnings.push(key)
   return ''
@@ -94,17 +110,30 @@ function cellInlines(cell: HTMLElement, scope: Scope, ctx: Ctx): Inline[] {
   return out
 }
 
+function cellAlign(cell: HTMLElement): Align | undefined {
+  const direct = alignOf(cell)
+  if (direct) return direct
+  const firstP = cell.childNodes.find(
+    (n): n is HTMLElement => n instanceof HTMLElement && n.tagName?.toLowerCase() === 'p',
+  )
+  return firstP ? alignOf(firstP) : undefined
+}
+
 function tableBlock(el: HTMLElement, scope: Scope, ctx: Ctx): DocBlock {
-  const rows: { cells: { inlines: Inline[]; header?: boolean }[] }[] = []
+  const rows: { cells: { inlines: Inline[]; header?: boolean; align?: Align }[] }[] = []
   const addRow = (tr: HTMLElement, s: Scope) => {
     const cells = tr.childNodes.filter(
       (n): n is HTMLElement => n instanceof HTMLElement && ['td', 'th'].includes(n.tagName?.toLowerCase() ?? ''),
     )
     rows.push({
-      cells: cells.map((c) => ({
-        inlines: cellInlines(c, s, ctx),
-        ...(c.tagName.toLowerCase() === 'th' && { header: true }),
-      })),
+      cells: cells.map((c) => {
+        const align = cellAlign(c)
+        return {
+          inlines: cellInlines(c, s, ctx),
+          ...(c.tagName.toLowerCase() === 'th' && { header: true }),
+          ...(align && { align }),
+        }
+      }),
     })
   }
   for (const tr of el.querySelectorAll('tr')) {
@@ -120,7 +149,7 @@ function tableBlock(el: HTMLElement, scope: Scope, ctx: Ctx): DocBlock {
     }
     for (const item of items) addRow(tr, [item as Record<string, unknown>, ...scope])
   }
-  return { type: 'table', rows }
+  return { type: 'table', rows, ...(el.getAttribute('data-layout') === 'song-ngu' && { layout: 'bilingual' }) }
 }
 
 const BLOCK_TAGS = new Set(['h1', 'h2', 'h3', 'p', 'ul', 'ol', 'table', 'hr', 'div', 'section', 'article'])
@@ -177,8 +206,12 @@ function blocksOf(nodes: Node[], scope: Scope, ctx: Ctx): DocBlock[] {
 }
 
 /** Đọc HTML của mẫu thành cây tài liệu và điền dữ liệu; chỗ điền thiếu dữ liệu để trống và ghi tên vào `warnings`. */
-export function renderTemplate(html: string, data: Record<string, unknown>): { doc: DocBlock[]; warnings: string[] } {
-  const ctx: Ctx = { data, warnings: [] }
+export function renderTemplate(
+  html: string,
+  data: Record<string, unknown>,
+  onField?: Ctx['onField'],
+): { doc: DocBlock[]; warnings: string[] } {
+  const ctx: Ctx = { data, warnings: [], onField }
   const root = parse(html)
   return { doc: blocksOf(root.childNodes, [data], ctx), warnings: ctx.warnings }
 }

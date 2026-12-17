@@ -14,14 +14,14 @@ import {
   tenants,
 } from '@/db'
 import type { DB } from '@/db/client'
-import type { AccessContext } from '@/domain/access'
+import { assertCan, facilityKey, type AccessContext } from '@/domain/access'
 import { todayVN } from '@/domain/dates'
 import { ValidationError } from '@/domain/errors'
 import { normalizePhone } from '@/domain/phone'
-import { createAsset, updateAsset } from '@/modules/assets'
+import { createAssetInTransaction, updateAsset } from '@/modules/assets'
 import { recordAudit } from '@/modules/platform'
 import { nextLeaseCode, nextInvoiceCode } from '@/modules/leasing'
-import { saveReadings } from '@/modules/meters'
+import { applyReadings } from '@/modules/meters'
 import type { ImportError, NormalizedRow, OpsTarget } from './validate'
 
 type OpsRow = Extract<NormalizedRow, { target: OpsTarget }>
@@ -79,6 +79,7 @@ async function applyRow(tx: DB, ctx: AccessContext, r: OpsRow): Promise<'created
   if (r.target === 'leases') {
     const { room, facility } = await findRoom(tx, r.facilityCode, str(d.roomCode)!)
     const tenant = await findTenant(tx, d)
+    assertCan(ctx, 'import', facilityKey(tenant.homeFacilityId))
     const [existing] = d.legacyCode
       ? await tx
           .select()
@@ -284,7 +285,7 @@ async function applyRow(tx: DB, ctx: AccessContext, r: OpsRow): Promise<'created
     const period = str(d.period)!
     const [y, mo] = period.split('-').map(Number)
     const readOn = str(d.readOn) ?? `${period}-${String(new Date(Date.UTC(y, mo, 0)).getUTCDate()).padStart(2, '0')}`
-    const result = await saveReadings(tx, ctx, period, [{ meterId: m.id, value: num(d.value), readOn }])
+    const result = await applyReadings(tx, ctx, period, [{ meterId: m.id, value: num(d.value), readOn }], 'import')
     if (result.errors.length) throw new ValidationError(result.errors[0].message)
     return 'created'
   }
@@ -313,10 +314,10 @@ async function applyRow(tx: DB, ctx: AccessContext, r: OpsRow): Promise<'created
       existing.condition === fields.condition
     )
       return 'same'
-    await updateAsset(tx, ctx, existing.id, fields)
+    await updateAsset(tx, ctx, existing.id, fields, 'import')
     return 'updated'
   }
-  await createAsset(tx, ctx, { code: str(d.code), ...fields, facilityId: facility.id, location })
+  await createAssetInTransaction(tx, ctx, { code: str(d.code), ...fields, facilityId: facility.id, location }, 'import')
   return 'created'
 }
 
@@ -326,6 +327,12 @@ export async function applyOpsRows(
   ctx: AccessContext,
   rows: OpsRow[],
 ): Promise<{ created: number; updated: number; errors: ImportError[] }> {
+  assertCan(ctx, 'import')
+  if (!ctx.isAdmin && rows.length) {
+    const allowed = await db.select({ id: facilities.id, code: facilities.code }).from(facilities)
+    const byCode = new Map(allowed.map((f) => [f.code, f.id]))
+    for (const row of rows) assertCan(ctx, 'import', facilityKey(byCode.get(row.facilityCode) ?? null))
+  }
   const out = { created: 0, updated: 0, errors: [] as ImportError[] }
   for (const r of rows) {
     try {

@@ -1,0 +1,4 @@
+ALTER TABLE "short_term_cash_transactions" ADD COLUMN "asset_id" uuid;--> statement-breakpoint
+ALTER TABLE "short_term_cash_transactions" ADD COLUMN "purchase_kind" text;--> statement-breakpoint
+CREATE INDEX "short_term_cash_tx_asset_idx" ON "short_term_cash_transactions" USING btree ("asset_id");--> statement-breakpoint
+ALTER TABLE "short_term_cash_transactions" ADD CONSTRAINT "short_term_cash_tx_purchase_check" CHECK (("short_term_cash_transactions"."asset_id" is null) = ("short_term_cash_transactions"."purchase_kind" is null) and ("short_term_cash_transactions"."purchase_kind" is null or "short_term_cash_transactions"."kind" = 'cash_out'));

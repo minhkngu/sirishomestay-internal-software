@@ -1,19 +1,24 @@
 import { notFound } from 'next/navigation'
 import type { ReactNode } from 'react'
-import { can, type Permission } from '@/domain/access'
+import { can, canView, type UsePermission } from '@/domain/access'
 import { getAccessContext } from './session'
 
-/** Hiện trang "Không tìm thấy" khi người dùng không đủ quyền (không lộ sự tồn tại của trang). */
+/**
+ * Hiện trang "Không tìm thấy" khi người dùng không đủ quyền (không lộ sự tồn tại của trang).
+ * Mặc định là trang đọc: chấp nhận quyền Xem hoặc Sửa. Trang chủ yếu để thao tác truyền `edit` để đòi quyền Sửa.
+ */
 export async function RequirePermission({
   perm,
   facilityId,
+  edit = false,
   children,
 }: {
-  perm: Permission
+  perm: UsePermission
   facilityId?: string
+  edit?: boolean
   children: ReactNode
 }) {
   const ctx = await getAccessContext()
-  if (!can(ctx, perm, facilityId)) notFound()
+  if (!(edit ? can : canView)(ctx, perm, facilityId)) notFound()
   return <>{children}</>
 }

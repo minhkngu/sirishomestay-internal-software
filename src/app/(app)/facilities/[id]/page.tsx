@@ -1,3 +1,4 @@
+import { MaintenanceSection } from '../../maintenance-section'
 import { db } from '@/db/client'
 import { orNotFound } from '@/lib/or-not-found'
 import { ROOM_STATUS_LABELS, type RoomStatus } from '@/domain/room-status'
@@ -5,7 +6,7 @@ import { can, canViewTenantIdentity } from '@/domain/access'
 import { getAccessContext } from '@/modules/platform'
 import { getFacility, listAmenities } from '@/modules/facilities'
 import { listRoomsWithStatus } from '@/modules/leasing'
-import { FacilityBankAccount, RoomPanels, FacilityLifecycle, RoomMap } from '@/modules/facilities/ui'
+import { RoomPanels, RoomMap } from '@/modules/facilities/ui'
 
 export default async function FacilityPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
@@ -13,7 +14,7 @@ export default async function FacilityPage({ params }: { params: Promise<{ id: s
   const facility = await orNotFound(getFacility(db, ctx, id))
   const [rooms, amenities] = await Promise.all([
     listRoomsWithStatus(db, ctx, { facilityId: id, includeInactive: true }),
-    ctx.isAdmin ? listAmenities(db, ctx) : Promise.resolve([]),
+    can(ctx, 'settings') ? listAmenities(db, ctx) : Promise.resolve([]),
   ])
   const live = rooms.filter((r) => r.isActive)
   const count = (s: RoomStatus) => live.filter((r) => r.status === s).length
@@ -37,9 +38,20 @@ export default async function FacilityPage({ params }: { params: Promise<{ id: s
           )}
         </h1>
         <p className="text-sm text-muted-foreground">{facility.address}</p>
+        {(facility.commonLocations?.length ?? 0) > 0 && (
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            <span className="text-xs text-muted-foreground">Vị trí khu chung:</span>
+            {facility.commonLocations.map((loc) => (
+              <span
+                key={loc}
+                className="rounded-full border border-border/80 bg-muted/50 px-2.5 py-0.5 text-xs font-medium text-foreground"
+              >
+                {loc}
+              </span>
+            ))}
+          </div>
+        )}
       </div>
-      {ctx.isAdmin && <FacilityLifecycle id={facility.id} name={facility.name} isActive={facility.isActive} />}
-      {can(ctx, 'settings') && <FacilityBankAccount id={facility.id} account={facility.bankAccount} />}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
         {stats.map(([label, n]) => (
           <div key={label} className="rounded-lg border bg-card p-3">
@@ -48,10 +60,11 @@ export default async function FacilityPage({ params }: { params: Promise<{ id: s
           </div>
         ))}
       </div>
-      {ctx.isAdmin && (
+      {can(ctx, 'settings') && (
         <RoomPanels
           facilityId={id}
           facilities={[{ id, name: facility.name }]}
+          rooms={rooms.map((r) => ({ facilityId: id, floor: r.floor }))}
           amenities={amenities.map((a) => ({ id: a.id, name: a.name }))}
         />
       )}
@@ -66,7 +79,12 @@ export default async function FacilityPage({ params }: { params: Promise<{ id: s
           depositBalance: r.depositBalance,
           leaseEndDate: r.leaseEndDate,
           isActive: r.isActive,
-          ...(ctx.isAdmin && {
+          roomType: r.roomType,
+          areaM2: r.areaM2,
+          beds: r.beds,
+          capacity: r.capacity,
+          listPrice: r.listPrice,
+          ...(can(ctx, 'settings') && {
             manage: {
               floor: r.floor,
               roomType: r.roomType,
@@ -78,6 +96,7 @@ export default async function FacilityPage({ params }: { params: Promise<{ id: s
           }),
         }))}
       />
+      <MaintenanceSection ctx={ctx} facilityId={id} />
     </div>
   )
 }

@@ -1,6 +1,6 @@
 'use client'
 
-import { FileUpload } from '@/modules/platform/ui'
+import { AttachmentPhotos, FileUpload } from '@/modules/platform/ui'
 import { formatVND } from '@/domain/money'
 import { ASSET_CONDITION, ASSET_CONDITIONS } from '@/domain/asset-labels'
 import { MoneyInput } from '@/components/ui/money-input'
@@ -16,22 +16,21 @@ export type ItemState = {
   damaged: boolean
   missing: boolean
   penalty: string
-  photoIds: string[]
 }
 
 /** Một tài sản: nút to dễ bấm trên điện thoại; chọn Hư/Mất thì hiện ô tiền phạt; chụp ảnh gắn theo món. */
 export function AssetConditionRow({
   item,
+  photoIds,
   readOnly,
   checkInCondition,
   onChange,
-  onPhoto,
 }: {
   item: ItemState
+  photoIds: string[]
   readOnly: boolean
   checkInCondition?: string
   onChange: (patch: Partial<ItemState>) => void
-  onPhoto: () => void
 }) {
   const pick = (c: string) => onChange({ condition: c, damaged: c === ASSET_CONDITION.damaged })
   return (
@@ -82,7 +81,7 @@ export function AssetConditionRow({
         placeholder="Ghi chú"
         value={item.note}
         onChange={(e) => onChange({ note: e.target.value })}
-        className="h-10 w-full rounded-lg border px-2 text-sm"
+        className="h-9 w-full rounded-lg border border-input bg-card px-3 text-[13px] outline-none focus:border-ring focus:ring-2 focus:ring-ring/20"
       />
       {(item.damaged || item.missing) && (
         <label className="flex items-center gap-2 text-sm">
@@ -92,17 +91,12 @@ export function AssetConditionRow({
             disabled={readOnly}
             value={item.penalty}
             onValueChange={(penalty) => onChange({ penalty })}
-            className="h-10 w-36 rounded-lg border px-2"
+            className="h-9 w-36 rounded-lg border-input"
           />
         </label>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        {item.photoIds.map((id) => (
-          <a key={id} href={`/api/files/${id}`} target="_blank" rel="noreferrer">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={`/api/files/${id}?thumb=1`} alt="Ảnh" className="size-14 rounded border object-cover" />
-          </a>
-        ))}
+        <AttachmentPhotos photos={photoIds.map((id) => ({ id }))} readOnly={readOnly} />
         {!readOnly && (
           <FileUpload
             ownerType="handover_photo"
@@ -111,7 +105,6 @@ export function AssetConditionRow({
             multiple
             label="Chụp ảnh"
             nameFor={(f) => f.name}
-            onUploaded={onPhoto}
           />
         )}
       </div>

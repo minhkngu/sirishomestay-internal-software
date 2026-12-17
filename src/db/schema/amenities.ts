@@ -7,7 +7,7 @@ export const amenities = pgTable('amenities', {
   name: text('name').notNull(),
   isActive: boolean('is_active').notNull().default(true),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-})
+}).enableRLS()
 
 export const roomAmenities = pgTable(
   'room_amenities',
@@ -20,4 +20,4 @@ export const roomAmenities = pgTable(
       .references(() => amenities.id),
   },
   (t) => [primaryKey({ columns: [t.roomId, t.amenityId] })],
-)
+).enableRLS()

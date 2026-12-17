@@ -8,10 +8,12 @@ describe('fieldGroups', () => {
     expect(g.loops.map((l) => l.key).sort()).toEqual(['nguoi_o', 'phi_dich_vu'])
     expect(g.loops.find((l) => l.key === 'nguoi_o')!.fields.map((f) => f.key)).toEqual(['ho_ten', 'giay_to'])
     expect(g.loops.find((l) => l.key === 'phi_dich_vu')!.fields.map((f) => f.key)).toEqual([
+      'stt',
       'ten',
       'don_vi',
       'so_luong',
       'don_gia',
+      'chi_so_dau',
     ])
   })
   it('chỗ điền thường không chứa khoá của vòng lặp', () => {

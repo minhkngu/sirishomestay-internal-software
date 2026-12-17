@@ -4,9 +4,13 @@ export {
   createAssignmentAction,
   createExtensionAction,
   createOccupantChangeAction,
+  cancelRoomChangeAction,
+  createRoomChangeAction,
   createTerminationAction,
   createTransferAction,
   exportAddendumAction,
+  roomChangeBlockerAction,
+  roomChangeMetersAction,
   previewAddendumAction,
   setAddendumSignStatusAction,
 } from './server/addenda/actions'
@@ -37,6 +41,7 @@ export {
 } from './server/contracts/actions'
 export {
   completeHandoverAction,
+  deleteHandoverAction,
   exportHandoverAction,
   saveHandoverAction,
   startHandoverAction,
@@ -49,6 +54,7 @@ export {
   deleteInvoiceAction,
   listInvoiceableLeasesAction,
   previewBatchAction,
+  previewPaymentRemovalAction,
   saveInvoiceFeeQuantitiesAction,
   savePreviewMeterReadingAction,
   savePreviewOpeningReadingAction,

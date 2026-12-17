@@ -1,3 +1,4 @@
+import '@/modules/registrations'
 import { describe, it, expect, beforeEach } from 'vitest'
 import { and, eq } from 'drizzle-orm'
 import {
@@ -28,19 +29,16 @@ import { leaseData } from '@/modules/leasing/server/invoices/service'
 import { listFeeTypes, updateFeeType, archiveFeeType } from '@/modules/facilities/server/fees/service'
 import { createTenant } from '@/modules/tenants/server/tenants/service'
 import { listRoomsWithStatus } from '@/modules/leasing/server/contracts/room-view'
+import { type LeaseFeeInput } from '@/modules/leasing/server/contracts/lease-types'
 import {
-  type LeaseFeeInput,
   createDepositContract,
   cancelDepositContract,
   listDepositContracts,
   getDepositContract,
-  convertDepositToLease,
-  createLease,
-  getLease,
-  listLeases,
-  setSignStatus,
-  exportContract,
-} from '@/modules/leasing/server/contracts/service'
+} from '@/modules/leasing/server/contracts/deposits'
+import { convertDepositToLease, createLease } from '@/modules/leasing/server/contracts/leases'
+import { getLease, listLeases } from '@/modules/leasing/server/contracts/lease-queries'
+import { setSignStatus, exportContract } from '@/modules/leasing/server/contracts/lifecycle'
 import { MemoryStorage } from '@/modules/platform/server/storage/memory'
 import { FORMAT_EXT } from '@/modules/documents/server/convert'
 import PizZip from 'pizzip'
@@ -51,14 +49,14 @@ import type { AccessContext, Permission } from '@/domain/access'
 import { createTestDb } from '../helpers/db'
 import type { DB } from '@/db/client'
 
-function ctxOf(perms: Permission[], facilityIds: string[] = []): AccessContext {
+function ctxOf(perms: Permission[], facilityIds: string[] = [], isAdmin = false): AccessContext {
   return {
     userId: crypto.randomUUID(),
     email: 'a@x.com',
     fullName: 'A',
     permissions: new Set(perms),
     facilityIds: new Set(facilityIds),
-    isAdmin: perms.includes('settings'),
+    isAdmin,
   }
 }
 
@@ -72,8 +70,8 @@ describe('contracts', () => {
   let tenant1: string
   let tenant2: string
   let feePerson: string
-  const admin = ctxOf(['settings'])
-  const lan = () => ctxOf(['tenants_contracts'], [fa])
+  const admin = ctxOf([], [], true)
+  const lan = () => ctxOf(['tenants', 'contracts'], [fa])
 
   beforeEach(async () => {
     db = await createTestDb()
@@ -146,7 +144,7 @@ describe('contracts', () => {
         confirmedAt: new Date(),
       })
       .returning()
-    const { setSignStatus } = await import('@/modules/leasing/server/contracts/service')
+    const { setSignStatus } = await import('@/modules/leasing/server/contracts/lifecycle')
     await setSignStatus(db, lan(), 'lease', lease.id, 'signed', file.id)
     expect(await db.select().from(invoices).where(eq(invoices.leaseId, lease.id))).toHaveLength(0)
   })
@@ -523,7 +521,7 @@ describe('contracts', () => {
       remove: [{ assetId: a.id, action: 'move', to: { kind: 'room', id: rB } }],
     }
     await expect(
-      createLease(db, ctxOf(['tenants_contracts', 'assets'], [fa]), leaseInput({ handover })),
+      createLease(db, ctxOf(['tenants', 'contracts', 'assets'], [fa]), leaseInput({ handover })),
     ).rejects.toThrow(NotFoundError)
     expect(await db.select().from(leases)).toHaveLength(0)
     expect((await db.select().from(assets).where(eq(assets.id, a.id)))[0]).toMatchObject({
@@ -738,16 +736,26 @@ describe('contracts', () => {
     expect(await db.select().from(leases)).toHaveLength(1)
   })
 
-  it('từ chối thiếu đồng hồ, thiếu chỉ số đầu hoặc chỉ số thấp hơn chỉ số gần nhất; hợp đồng được hoàn tác', async () => {
+  it('từ chối thiếu đồng hồ hoặc thiếu chỉ số đầu; hợp đồng được hoàn tác', async () => {
     await updateFeeType(db, admin, feePerson, { name: 'ABC', quantityFrom: 'meter' })
     const meter = await mkMeter(r301, 500)
     await expect(createLease(db, lan(), snapshot([meterFee(undefined)]))).rejects.toThrow('Chọn đồng hồ cho phí')
-    for (const initialReading of [undefined, -1, 1.5, 100])
+    for (const initialReading of [undefined, -1, 1.5])
       await expect(createLease(db, lan(), snapshot([meterFee(meter.id, { initialReading })]))).rejects.toThrow(
         ValidationError,
       )
     expect(await db.select().from(leases)).toHaveLength(0)
     expect(await db.select().from(meterReadings)).toHaveLength(0)
+  })
+
+  it('chỉ số đầu độc lập với các lần chốt trước: nhập thấp hơn chỉ số thanh lý cũ vẫn nhận', async () => {
+    await updateFeeType(db, admin, feePerson, { name: 'ABC', quantityFrom: 'meter' })
+    const meter = await mkMeter(r301)
+    await db
+      .insert(meterReadings)
+      .values({ meterId: meter.id, period: '2026-09', kind: 'termination', readOn: '2026-09-20', value: 2140 })
+    await createLease(db, lan(), snapshot([meterFee(meter.id, { initialReading: 2130 })]))
+    expect((await db.select().from(leases)).length).toBe(1)
   })
 
   it('ghi nhật ký khi gắn đồng hồ có sẵn cho phí hợp đồng', async () => {
@@ -758,18 +766,22 @@ describe('contracts', () => {
     expect(logs.map((l) => l.summary)).toContain('Dùng lại đồng hồ cho phí hợp đồng')
   })
 
-  it('nhận lại chỉ số bàn giao cùng ngày khi trùng giá trị, từ chối khi khác giá trị', async () => {
+  it('chỉ số bàn giao cùng ngày: trùng giá trị thì nhận lại, khác giá trị thì ghi đè', async () => {
     await updateFeeType(db, admin, feePerson, { name: 'ABC', quantityFrom: 'meter' })
     const meter = await mkMeter(r301)
     await db
       .insert(meterReadings)
       .values({ meterId: meter.id, period: '2026-10', kind: 'handover', readOn: '2026-10-15', value: 500 })
-    await expect(createLease(db, lan(), snapshot([meterFee(meter.id, { initialReading: 520 })]))).rejects.toThrow(
-      ValidationError,
-    )
-    expect(await db.select().from(leases)).toHaveLength(0)
     await createLease(db, lan(), snapshot([meterFee(meter.id, { initialReading: 500 })]))
-    expect(await db.select().from(meterReadings).where(eq(meterReadings.meterId, meter.id))).toHaveLength(1)
+    expect(
+      (await db.select().from(meterReadings).where(eq(meterReadings.meterId, meter.id))).map((r) => r.value),
+    ).toEqual([500])
+    // Khác giá trị: ghi đè chỉ số cũ, vẫn chỉ một dòng chỉ số
+    await db.update(leases).set({ status: 'ended' })
+    await createLease(db, lan(), snapshot([meterFee(meter.id, { initialReading: 520 })]))
+    expect(
+      (await db.select().from(meterReadings).where(eq(meterReadings.meterId, meter.id))).map((r) => r.value),
+    ).toEqual([520])
   })
 
   it('từ chối trùng loại phí không theo đồng hồ dù input khai quantitySource là meter', async () => {
@@ -985,9 +997,9 @@ describe('contracts', () => {
 
   it('người của cơ sở khác → NotFoundError; thiếu nhóm quyền → ForbiddenError', async () => {
     const { lease } = await createLease(db, lan(), leaseInput())
-    await expect(getLease(db, ctxOf(['tenants_contracts'], [fb]), lease.id)).rejects.toThrow(NotFoundError)
-    await expect(getLease(db, ctxOf(['billing'], [fa]), lease.id)).rejects.toThrow(ForbiddenError)
-    await expect(createLease(db, ctxOf(['tenants_contracts'], [fb]), leaseInput({ roomId: r302 }))).rejects.toThrow(
+    await expect(getLease(db, ctxOf(['tenants', 'contracts'], [fb]), lease.id)).rejects.toThrow(NotFoundError)
+    await expect(getLease(db, ctxOf(['invoices'], [fa]), lease.id)).rejects.toThrow(ForbiddenError)
+    await expect(createLease(db, ctxOf(['tenants', 'contracts'], [fb]), leaseInput({ roomId: r302 }))).rejects.toThrow(
       NotFoundError,
     )
     await expect(
@@ -1023,7 +1035,7 @@ describe('contracts', () => {
       tenantName: 'Khách 1',
       facilityId: fa,
     })
-    expect(await listLeases(db, ctxOf(['tenants_contracts'], [fb]), {})).toHaveLength(0)
+    expect(await listLeases(db, ctxOf(['tenants', 'contracts'], [fb]), {})).toHaveLength(0)
   })
 
   it('chuyển trạng thái ký: draft → exported → signed; không lùi về draft', async () => {
@@ -1063,9 +1075,11 @@ describe('contracts', () => {
     })
     const list = await listDepositContracts(db, lan(), { status: 'pending' })
     expect(list.map((c) => [c.id, c.roomCode, c.tenantName])).toEqual([[contract.id, '301', 'Khách 1']])
-    expect(await listDepositContracts(db, ctxOf(['tenants_contracts'], [fb]), {})).toEqual([])
+    expect(await listDepositContracts(db, ctxOf(['tenants', 'contracts'], [fb]), {})).toEqual([])
     const detail = await getDepositContract(db, lan(), contract.id)
     expect(detail.entries).toHaveLength(1)
-    await expect(getDepositContract(db, ctxOf(['tenants_contracts'], [fb]), contract.id)).rejects.toThrow(NotFoundError)
+    await expect(getDepositContract(db, ctxOf(['tenants', 'contracts'], [fb]), contract.id)).rejects.toThrow(
+      NotFoundError,
+    )
   })
 })

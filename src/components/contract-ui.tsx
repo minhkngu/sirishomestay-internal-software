@@ -15,7 +15,7 @@ export function StatusChip({
   return (
     <span
       className={cn(
-        'inline-flex h-6 shrink-0 items-center whitespace-nowrap rounded-full border px-2.5 text-[11px] font-medium',
+        'inline-flex h-6 shrink-0 items-center whitespace-nowrap rounded-full border px-2.5 text-xs font-medium',
         tone === 'positive' && 'border-primary/20 bg-primary/8 text-primary',
         tone === 'warning' && 'border-amber-200/80 bg-amber-50 text-amber-800',
         tone === 'negative' && 'border-destructive/20 bg-destructive/8 text-destructive',
@@ -89,9 +89,7 @@ export function TermBar({
         />
       </div>
       {withLabel && (
-        <p className={cn('text-[11px]', danger ? 'text-amber-800' : 'text-muted-foreground')}>
-          {termLabel(left, ended)}
-        </p>
+        <p className={cn('text-xs', danger ? 'text-amber-800' : 'text-muted-foreground')}>{termLabel(left, ended)}</p>
       )}
     </div>
   )
@@ -114,12 +112,12 @@ export function Stat({
   children?: React.ReactNode
 }) {
   return (
-    <div className="min-w-0 px-4 py-4 sm:px-5">
+    <div className="min-w-0 px-3 py-2.5 sm:px-4 sm:py-3.5">
       <p className="text-xs text-muted-foreground">{label}</p>
       {value !== undefined && (
         <p
           className={cn(
-            'mt-1.5 whitespace-nowrap font-semibold tabular-nums text-foreground',
+            'mt-1.5 flex flex-wrap items-baseline whitespace-nowrap font-semibold tabular-nums text-foreground',
             lead ? 'text-[26px] leading-8 tracking-[-0.02em]' : 'text-lg leading-7',
           )}
         >

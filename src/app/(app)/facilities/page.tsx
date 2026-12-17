@@ -1,3 +1,4 @@
+import { can } from '@/domain/access'
 import { PageHeader } from '@/components/list/page-header'
 import { db } from '@/db/client'
 import { getAccessContext } from '@/modules/platform'
@@ -13,9 +14,9 @@ export default async function FacilitiesPage() {
   )
   return (
     <div className="space-y-5">
-      <PageHeader title="Cơ sở" action={ctx.isAdmin ? <NewFacilityButton /> : null} />
+      <PageHeader title="Cơ sở" action={can(ctx, 'settings') ? <NewFacilityButton /> : null} />
       <FacilityList
-        canManage={ctx.isAdmin}
+        canManage={can(ctx, 'settings')}
         facilities={facs.map((f) => ({
           id: f.id,
           code: f.code,
@@ -23,6 +24,8 @@ export default async function FacilitiesPage() {
           address: f.address,
           roomCount: counts.get(f.id) ?? 0,
           isActive: f.isActive,
+          bankAccount: f.bankAccount ?? null,
+          commonLocations: f.commonLocations ?? [],
         }))}
       />
     </div>

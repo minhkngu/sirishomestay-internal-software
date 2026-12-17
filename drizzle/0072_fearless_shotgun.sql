@@ -1,0 +1,4 @@
+ALTER TABLE "short_term_cash_transactions" ADD COLUMN "advanced_by_employee_id" uuid;--> statement-breakpoint
+ALTER TABLE "short_term_cash_transactions" ADD COLUMN "change_return_staff_employee_id" uuid;--> statement-breakpoint
+ALTER TABLE "short_term_cash_transactions" ADD CONSTRAINT "short_term_cash_transactions_advanced_by_employee_id_hr_employees_id_fk" FOREIGN KEY ("advanced_by_employee_id") REFERENCES "public"."hr_employees"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "short_term_cash_transactions" ADD CONSTRAINT "short_term_cash_transactions_change_return_staff_employee_id_hr_employees_id_fk" FOREIGN KEY ("change_return_staff_employee_id") REFERENCES "public"."hr_employees"("id") ON DELETE restrict ON UPDATE no action;

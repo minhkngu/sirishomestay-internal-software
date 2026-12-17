@@ -34,17 +34,17 @@ describe('đếm tệp hợp đồng chờ dọn', () => {
   })
 
   it('có tenants_contracts + delete_contracts ở A → chỉ đếm tệp của A', async () => {
-    const ctx = context(['tenants_contracts', 'delete_contracts'], a)
+    const ctx = context(['tenants', 'contracts', 'contracts_delete'], a)
     expect(await countPendingContractFiles(db, ctx)).toEqual({ deletes: 1, restores: 1 })
   })
 
   it('chỉ có tenants_contracts ở A → không đếm tệp chờ xoá', async () => {
-    const ctx = context(['tenants_contracts'], a)
+    const ctx = context(['tenants', 'contracts'], a)
     expect(await countPendingContractFiles(db, ctx)).toEqual({ deletes: 0, restores: 1 })
   })
 
   it('admin → đếm mọi cơ sở', async () => {
-    const ctx = context(['settings', 'tenants_contracts', 'delete_contracts'], a, true)
+    const ctx = context(['settings', 'tenants', 'contracts', 'contracts_delete'], a, true)
     expect(await countPendingContractFiles(db, ctx)).toEqual({ deletes: 2, restores: 2 })
   })
 })

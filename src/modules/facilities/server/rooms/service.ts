@@ -1,13 +1,22 @@
 import { and, asc, eq, ilike, inArray } from 'drizzle-orm'
 import { amenities, leases, roomAmenities, rooms } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, can, facilityScope, NotFoundError, type AccessContext } from '@/domain/access'
+import { assertCan, facilityScope, NotFoundError, type AccessContext, canView } from '@/domain/access'
 import { ValidationError } from '@/domain/errors'
 import { todayVN } from '@/domain/dates'
 import { recordAudit } from '@/modules/platform'
 import { deleteCascade } from '../cascade-delete'
 import { getFacility } from '../facilities/service'
-import { bulkInput, roomInput, roomUpdateInput, type BulkInput, type RoomInput } from './schemas'
+import {
+  bulkInput,
+  bulkRoomIdsInput,
+  bulkRoomUpdateInput,
+  roomInput,
+  roomUpdateInput,
+  type BulkInput,
+  type BulkRoomUpdateInput,
+  type RoomInput,
+} from './schemas'
 
 export type Room = typeof rooms.$inferSelect
 
@@ -70,7 +79,7 @@ export async function getRoom(db: DB, ctx: AccessContext, id: string): Promise<R
   if (!r) throw new NotFoundError()
   const scope = facilityScope(ctx)
   if (scope !== 'all' && !scope.includes(r.facilityId)) throw new NotFoundError()
-  return can(ctx, 'tenants_contracts', r.facilityId) || can(ctx, 'billing', r.facilityId)
+  return canView(ctx, 'contracts', r.facilityId) || canView(ctx, 'invoices', r.facilityId)
     ? r
     : { ...r, listPrice: null }
 }
@@ -102,7 +111,7 @@ export async function listRooms(
     .where(and(...conds))
     .orderBy(asc(rooms.code))
   return result.map((r) =>
-    can(ctx, 'tenants_contracts', r.facilityId) || can(ctx, 'billing', r.facilityId) ? r : { ...r, listPrice: null },
+    canView(ctx, 'contracts', r.facilityId) || canView(ctx, 'invoices', r.facilityId) ? r : { ...r, listPrice: null },
   )
 }
 
@@ -120,6 +129,7 @@ export async function countRoomsByFacility(db: DB, facilityIds: string[]): Promi
 export async function createRoom(db: DB, ctx: AccessContext, input: RoomInput): Promise<Room> {
   assertCan(ctx, 'settings')
   const data = roomInput.parse(input)
+  assertCan(ctx, 'settings', data.facilityId)
   await getFacility(db, ctx, data.facilityId)
   const { amenityIds, ...roomData } = data
   return db.transaction(async (tx) => {
@@ -158,6 +168,7 @@ export async function updateRoom(
   return db.transaction(async (tx) => {
     const [before] = await tx.select().from(rooms).where(eq(rooms.id, id))
     if (!before) throw new NotFoundError()
+    assertCan(ctx, 'settings', before.facilityId)
     if (data.code && data.code !== before.code) {
       const [dup] = await tx
         .select({ id: rooms.id })
@@ -194,6 +205,7 @@ export async function setRoomActive(db: DB, ctx: AccessContext, id: string, isAc
   return db.transaction(async (tx) => {
     const [before] = await tx.select().from(rooms).where(eq(rooms.id, id))
     if (!before) throw new NotFoundError()
+    assertCan(ctx, 'settings', before.facilityId)
     if (!isActive) {
       const [busy] = await tx
         .select({ id: leases.id })
@@ -216,12 +228,26 @@ export async function setRoomActive(db: DB, ctx: AccessContext, id: string, isAc
   })
 }
 
+const ROOM_BUSY = 'Phòng đang có hợp đồng hiệu lực. Thanh lý hợp đồng trước khi xoá phòng.'
+
+/** Chặn xoá phòng còn hợp đồng hiệu lực: xoá dây chuyền sẽ mất hợp đồng, hoá đơn, phiếu thu và làm lệch sổ quỹ. */
+async function assertRoomsNotLeased(tx: Pick<DB, 'select'>, roomIds: string[]): Promise<void> {
+  const [busy] = await tx
+    .select({ id: leases.id })
+    .from(leases)
+    .where(and(inArray(leases.roomId, roomIds), eq(leases.status, 'active')))
+    .limit(1)
+  if (busy) throw new ValidationError(ROOM_BUSY)
+}
+
 /** Xoá hẳn phòng và toàn bộ dữ liệu đi kèm (hợp đồng, công tơ, hoá đơn...). Lỗi giữa chừng thì hoàn tác hết. */
 export async function deleteRoom(db: DB, ctx: AccessContext, id: string): Promise<void> {
   assertCan(ctx, 'settings')
   await db.transaction(async (tx) => {
     const [before] = await tx.select().from(rooms).where(eq(rooms.id, id))
     if (!before) throw new NotFoundError()
+    assertCan(ctx, 'settings', before.facilityId)
+    await assertRoomsNotLeased(tx, [id])
     await deleteCascade(tx, 'rooms', 'id', [id])
     await recordAudit(tx, ctx, {
       action: 'delete',
@@ -231,6 +257,122 @@ export async function deleteRoom(db: DB, ctx: AccessContext, id: string): Promis
       facilityId: before.facilityId,
       before,
     })
+  })
+}
+
+/** Sửa nhanh hàng loạt các thuộc tính chung cho nhiều phòng. */
+export async function updateRoomsBulk(db: DB, ctx: AccessContext, input: BulkRoomUpdateInput): Promise<number> {
+  assertCan(ctx, 'settings')
+  const { ids, areaM2, ...rest } = bulkRoomUpdateInput.parse(input)
+  const uniqueIds = [...new Set(ids)]
+  const patch: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(rest)) {
+    if (v !== undefined) patch[k] = v
+  }
+  if (areaM2 !== undefined) patch.areaM2 = areaM2?.toString() ?? null
+  if (Object.keys(patch).length === 0) throw new ValidationError('Nhập ít nhất một thông tin cần sửa')
+
+  return db.transaction(async (tx) => {
+    const found = await tx.select().from(rooms).where(inArray(rooms.id, uniqueIds))
+    if (!found.length) throw new NotFoundError()
+    for (const room of found) assertCan(ctx, 'settings', room.facilityId)
+    const after = await tx
+      .update(rooms)
+      .set({ ...patch, updatedAt: new Date() })
+      .where(
+        inArray(
+          rooms.id,
+          found.map((r) => r.id),
+        ),
+      )
+      .returning()
+    for (const r of after) {
+      await recordAudit(tx, ctx, {
+        action: 'update',
+        entity: 'room',
+        summary: 'Sửa hàng loạt phòng',
+        entityId: r.id,
+        facilityId: r.facilityId,
+        after: r,
+      })
+    }
+    return after.length
+  })
+}
+
+/** Ngừng sử dụng hoặc dùng lại nhiều phòng cùng lúc. */
+export async function setRoomsActiveBulk(
+  db: DB,
+  ctx: AccessContext,
+  ids: string[],
+  isActive: boolean,
+): Promise<number> {
+  assertCan(ctx, 'settings')
+  const parsed = bulkRoomIdsInput.parse({ ids })
+  const uniqueIds = [...new Set(parsed.ids)]
+
+  return db.transaction(async (tx) => {
+    const found = await tx.select().from(rooms).where(inArray(rooms.id, uniqueIds))
+    if (!found.length) throw new NotFoundError()
+    for (const room of found) assertCan(ctx, 'settings', room.facilityId)
+    const foundIds = found.map((r) => r.id)
+    if (!isActive) {
+      const busy = await tx
+        .select({ roomId: leases.roomId })
+        .from(leases)
+        .where(and(inArray(leases.roomId, foundIds), eq(leases.status, 'active')))
+      if (busy.length > 0) {
+        const busySet = new Set(busy.map((b) => b.roomId))
+        const codes = found
+          .filter((r) => busySet.has(r.id))
+          .map((r) => r.code)
+          .join(', ')
+        throw new ValidationError(`Phòng ${codes} đang có hợp đồng thuê hiệu lực, không ngừng sử dụng được`)
+      }
+    }
+    const updated = await tx
+      .update(rooms)
+      .set({ isActive, updatedAt: new Date() })
+      .where(inArray(rooms.id, foundIds))
+      .returning()
+    for (const r of updated) {
+      await recordAudit(tx, ctx, {
+        action: 'update',
+        entity: 'room',
+        summary: isActive ? 'Dùng lại hàng loạt phòng' : 'Ngừng sử dụng hàng loạt phòng',
+        entityId: r.id,
+        facilityId: r.facilityId,
+        after: { isActive },
+      })
+    }
+    return updated.length
+  })
+}
+
+/** Xoá hẳn nhiều phòng và toàn bộ dữ liệu đi kèm trong một transaction. */
+export async function deleteRoomsBulk(db: DB, ctx: AccessContext, ids: string[]): Promise<number> {
+  assertCan(ctx, 'settings')
+  const parsed = bulkRoomIdsInput.parse({ ids })
+  const uniqueIds = [...new Set(parsed.ids)]
+
+  return db.transaction(async (tx) => {
+    const found = await tx.select().from(rooms).where(inArray(rooms.id, uniqueIds))
+    if (!found.length) throw new NotFoundError()
+    for (const room of found) assertCan(ctx, 'settings', room.facilityId)
+    const foundIds = found.map((r) => r.id)
+    await assertRoomsNotLeased(tx, foundIds)
+    await deleteCascade(tx, 'rooms', 'id', foundIds)
+    for (const r of found) {
+      await recordAudit(tx, ctx, {
+        action: 'delete',
+        entity: 'room',
+        summary: 'Xoá hàng loạt phòng và dữ liệu đi kèm',
+        entityId: r.id,
+        facilityId: r.facilityId,
+        before: r,
+      })
+    }
+    return foundIds.length
   })
 }
 

@@ -72,10 +72,12 @@ const MONEY = (key: string, label: string, vnd: number): Field[] => [
   f(`${key}_bang_chu`, `${label} bằng chữ`, numberToVietnameseWords(vnd)),
 ]
 const SERVICE_FEES = loop('phi_dich_vu', 'Danh sách phí dịch vụ', [
+  { key: 'stt', label: 'Số thứ tự', example: '1' },
   { key: 'ten', label: 'Tên phí', example: 'Phí dịch vụ' },
   { key: 'don_vi', label: 'Đơn vị', example: 'người' },
   { key: 'so_luong', label: 'Số lượng', example: '2' },
   { key: 'don_gia', label: 'Đơn giá', example: '200.000' },
+  { key: 'chi_so_dau', label: 'Chỉ số đầu', example: '1.200 (15/10/2026)' },
 ])
 const OCCUPANTS = loop('nguoi_o', 'Danh sách người ở', [
   { key: 'ho_ten', label: 'Họ tên', example: 'John Miller' },
@@ -87,6 +89,29 @@ const INVOICE_LINES = loop('dong', 'Các dòng hoá đơn', [
   { key: 'don_gia', label: 'Đơn giá', example: '9.000.000' },
   { key: 'thanh_tien', label: 'Thành tiền', example: '9.000.000' },
 ])
+/** Bảng khoản thu không gồm giảm giá, thuế (hai khoản đó in thành dòng riêng dưới bảng). */
+const INVOICE_CHARGES = loop('khoan_thu', 'Khoản thu (không gồm giảm giá, thuế)', [
+  { key: 'stt', label: 'Số thứ tự', example: '1' },
+  { key: 'mo_ta', label: 'Mô tả', example: 'Tiền phòng tháng 12/2026' },
+  { key: 'don_gia', label: 'Đơn giá', example: '9.000.000' },
+  { key: 'so_luong', label: 'Số lượng', example: '1 tháng' },
+  { key: 'he_so', label: 'Hệ số', example: '1' },
+  { key: 'thanh_tien', label: 'Thành tiền', example: '9.000.000' },
+])
+const HANDOVER_CHECK_IN: Field[] = [
+  f('ma_hop_dong', 'Mã hợp đồng', 'TD-HĐ-2026-0001'),
+  f('ngay_ban_giao', 'Ngày bàn giao', '15/10/2026'),
+  loop('tai_san', 'Danh sách tài sản', [
+    { key: 'ma', label: 'Mã tài sản', example: 'TS-0101' },
+    { key: 'ten', label: 'Tên tài sản', example: 'Máy lạnh' },
+    { key: 'tinh_trang', label: 'Tình trạng', example: ASSET_CONDITION.good },
+  ]),
+  loop('chi_so', 'Chỉ số điện nước', [
+    { key: 'loai', label: 'Loại (điện/nước)', example: 'Điện' },
+    { key: 'so_dong_ho', label: 'Số đồng hồ', example: 'E-301' },
+    { key: 'chi_so', label: 'Chỉ số', example: '1200' },
+  ]),
+]
 const HANDOVER: Field[] = [
   f('ma_hop_dong', 'Mã hợp đồng', 'TD-HĐ-2026-0001'),
   f('ngay_ban_giao', 'Ngày bàn giao', '15/10/2026'),
@@ -117,7 +142,18 @@ const INVOICE: Field[] = [
   f('ghi_chu', 'Ghi chú của hoá đơn', 'Chuyển khoản trước hạn để được giữ giá'),
   f('da_thanh_toan', 'Đã thanh toán', '0'),
   f('con_lai', 'Còn phải trả', '9.380.000'),
+  f('ket_luan', 'Kết luận thanh toán (ai trả ai)', 'Khách phải thanh toán: 9.380.000 ₫'),
+  f('ket_luan_bang_chu', 'Kết luận bằng chữ', 'Chín triệu ba trăm tám mươi nghìn đồng'),
+  f('tom_tat_thanh_toan', 'Tóm tắt đã thanh toán, còn lại', 'Đã thanh toán: 0 ₫ · Còn phải trả: 9.380.000 ₫'),
   INVOICE_LINES,
+  INVOICE_CHARGES,
+  f('tam_tinh', 'Tạm tính (trước giảm giá, thuế)', '9.380.000'),
+  f('giam_gia', 'Giảm giá', '0'),
+  f('thue', 'Thuế', '0'),
+  f('no_cu', 'Nợ cũ của hợp đồng', '0'),
+  f('tong_cong', 'Tổng cộng gồm nợ cũ', '9.380.000'),
+  f('tong_thanh_toan', 'Tổng phải thanh toán (gồm nợ cũ)', '9.380.000'),
+  f('noi_dung_phong', 'Nội dung chuyển khoản theo cơ sở và phòng', 'Thảo Điền-301'),
 ]
 
 export const TEMPLATE_FIELDS: Record<DocType, Field[]> = {
@@ -138,6 +174,9 @@ export const TEMPLATE_FIELDS: Record<DocType, Field[]> = {
     ...MONEY('tien_coc', 'Tiền cọc', 9_000_000),
     SERVICE_FEES,
     OCCUPANTS,
+    f('so_nguoi_o', 'Số người ở', '2'),
+    f('chi_so_dien', 'Chỉ số điện khi nhận phòng', '1.200'),
+    f('chi_so_nuoc', 'Chỉ số nước khi nhận phòng', '35'),
   ],
   addendum_extension: [
     ...PERSON,
@@ -174,7 +213,7 @@ export const TEMPLATE_FIELDS: Record<DocType, Field[]> = {
     f('tien_hoan_khach', 'Số tiền hoàn cho khách', '11.080.000'),
     f('tien_khach_tra_them', 'Số tiền khách trả thêm', '0'),
   ],
-  handover_check_in: [...PERSON, ...SITE, ...HANDOVER],
+  handover_check_in: [...PERSON, ...SITE, ...HANDOVER_CHECK_IN],
   handover_check_out: [...PERSON, ...SITE, ...HANDOVER],
   invoice_monthly: [...PERSON, ...SITE.filter((x) => x.key !== 'ngay_lap'), ...INVOICE],
   invoice_termination: [
@@ -222,7 +261,17 @@ export type DocEntities = {
   occupants?: { fullName: string; idDocument?: string | null }[]
   facility?: { name: string; address?: string | null }
   room?: { code: string; oldCode?: string }
-  lease?: { code: string; startDate: string; endDate: string; monthlyRent: number; depositAmount: number }
+  lease?: {
+    code: string
+    startDate: string
+    endDate: string
+    monthlyRent: number
+    depositAmount: number
+    occupantCount?: number
+    /** Chỉ số chốt khi giao phòng, đã định dạng; trống khi chưa chốt. */
+    electricReading?: string
+    waterReading?: string
+  }
   deposit?: { depositAmount: number; agreedRent: number; expectedMoveIn: string }
   addendum?: {
     effectiveDate: string
@@ -231,7 +280,7 @@ export type DocEntities = {
     newDepositAmount?: number | null
     newRoomCode?: string | null
   }
-  fees?: { name: string; unit: string; quantity: number; unitPrice: number }[]
+  fees?: { name: string; unit: string; quantity: number; unitPrice: number; initialReading?: string }[]
   invoice?: {
     code: string
     periodStart: string
@@ -240,9 +289,19 @@ export type DocEntities = {
     note?: string
     paid?: number
     bank?: { bankName: string; accountNumber: string; accountName: string } | null
-    lines: { description: string; quantity: number; unitPrice: number; amount: number }[]
+    /** Phần còn thiếu của các hoá đơn kỳ trước cùng hợp đồng. */
+    oldDebt?: number
+    lines: {
+      description: string
+      quantity: number
+      unitPrice: number
+      amount: number
+      unitLabel?: string
+      group?: 'discount' | 'tax'
+      coefficient?: number
+    }[]
   }
-  /** `readings` không còn dùng: biên bản bàn giao đã bỏ chỉ số; mẫu cũ vẫn nhận mảng rỗng. */
+  /** `readings`: chỉ số chốt trong ngày bàn giao (thanh lý); rỗng khi ngày đó không chốt chỉ số. */
   handover?: {
     date: string
     items: { code: string; name: string; condition: string; penalty?: number }[]
@@ -261,6 +320,12 @@ export function buildTemplateData(docType: DocType, e: DocEntities): Record<stri
   const invoiceTotal = e.invoice?.lines.reduce((s, l) => s + l.amount, 0)
   const refund = invoiceTotal != null && invoiceTotal < 0 ? -invoiceTotal : 0
   const penaltyTotal = e.handover?.items.reduce((s, i) => s + (i.penalty ?? 0), 0) ?? 0
+  const lines = e.invoice?.lines ?? []
+  const sumLines = (group?: 'discount' | 'tax') =>
+    e.invoice ? lines.filter((l) => l.group === group).reduce((s, l) => s + l.amount, 0) : null
+  const discount = sumLines('discount')
+  const oldDebt = e.invoice ? (e.invoice.oldDebt ?? 0) : null
+  const grandTotal = invoiceTotal == null ? null : invoiceTotal + (oldDebt ?? 0)
   const data: Record<string, unknown> = {
     ten_khach: (t?.kind === 'company' ? t.companyName : t?.fullName) ?? '',
     loai_khach: t ? TENANT_KIND_LABELS[t.kind] : '',
@@ -281,13 +346,18 @@ export function buildTemplateData(docType: DocType, e: DocEntities): Record<stri
     tien_coc: m(e.lease?.depositAmount ?? e.deposit?.depositAmount),
     tien_coc_bang_chu: w(e.lease?.depositAmount ?? e.deposit?.depositAmount),
     ngay_vao_o_du_kien: d(e.deposit?.expectedMoveIn),
-    phi_dich_vu: (e.fees ?? []).map((x) => ({
+    phi_dich_vu: (e.fees ?? []).map((x, i) => ({
+      stt: i + 1,
       ten: x.name,
       don_vi: x.unit,
       so_luong: x.quantity,
       don_gia: formatVND(x.unitPrice),
+      chi_so_dau: x.initialReading ?? '',
     })),
     nguoi_o: (e.occupants ?? []).map((x) => ({ ho_ten: x.fullName, giay_to: x.idDocument ?? '' })),
+    so_nguoi_o: e.lease ? String(e.lease.occupantCount ?? e.occupants?.length ?? '') : '',
+    chi_so_dien: e.lease?.electricReading ?? '',
+    chi_so_nuoc: e.lease?.waterReading ?? '',
     // phụ lục
     ten_ben_chuyen: e.oldTenant?.name ?? '',
     giay_to_ben_chuyen: e.oldTenant?.idDocument ?? '',
@@ -313,6 +383,22 @@ export function buildTemplateData(docType: DocType, e: DocEntities): Record<stri
     so_tai_khoan: e.invoice?.bank?.accountNumber ?? '',
     chu_tai_khoan: e.invoice?.bank?.accountName ?? '',
     noi_dung_ck: e.invoice?.code ?? '',
+    // Tổng dương: khách trả Siris; tổng âm: Siris hoàn trả khách (đã hoàn thì paid âm)
+    ket_luan:
+      invoiceTotal == null
+        ? ''
+        : invoiceTotal < 0
+          ? `Siris hoàn trả khách: ${m(-invoiceTotal)} ₫`
+          : invoiceTotal > 0
+            ? `Khách phải thanh toán: ${m(invoiceTotal)} ₫`
+            : 'Không phát sinh khoản phải thanh toán',
+    ket_luan_bang_chu: invoiceTotal == null ? '' : w(Math.abs(invoiceTotal)),
+    tom_tat_thanh_toan:
+      invoiceTotal == null
+        ? ''
+        : invoiceTotal < 0
+          ? `Đã hoàn: ${m(-(e.invoice?.paid ?? 0))} ₫ · Còn phải hoàn: ${m(Math.max((e.invoice?.paid ?? 0) - invoiceTotal, 0))} ₫`
+          : `Đã thanh toán: ${m(e.invoice?.paid ?? 0)} ₫ · Còn phải trả: ${m(Math.max(invoiceTotal - (e.invoice?.paid ?? 0), 0))} ₫`,
     da_thanh_toan: m(e.invoice?.paid ?? 0),
     con_lai: m(invoiceTotal == null ? null : invoiceTotal - (e.invoice?.paid ?? 0)),
     tien_hoan_khach: m(refund),
@@ -323,6 +409,23 @@ export function buildTemplateData(docType: DocType, e: DocEntities): Record<stri
       don_gia: formatVND(l.unitPrice),
       thanh_tien: formatVND(l.amount),
     })),
+    khoan_thu: lines
+      .filter((l) => !l.group)
+      .map((l, i) => ({
+        stt: i + 1,
+        mo_ta: l.description,
+        don_gia: formatVND(l.unitPrice),
+        so_luong: l.unitLabel ? `${l.quantity} ${l.unitLabel}` : l.quantity,
+        he_so: (l.coefficient ?? 1).toLocaleString('vi-VN', { maximumFractionDigits: 4 }),
+        thanh_tien: formatVND(l.amount),
+      })),
+    tam_tinh: m(sumLines()),
+    giam_gia: m(discount ? -discount : discount),
+    thue: m(sumLines('tax')),
+    no_cu: m(oldDebt),
+    tong_cong: m(grandTotal),
+    tong_thanh_toan: m(grandTotal == null ? null : grandTotal - (e.invoice?.paid ?? 0)),
+    noi_dung_phong: e.invoice && e.facility && e.room ? `${e.facility.name}-${e.room.code}` : '',
     // bàn giao
     ngay_ban_giao: d(e.handover?.date),
     tai_san: (e.handover?.items ?? []).map((i) => ({

@@ -1,12 +1,9 @@
 'use client'
 
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
-import { Check, HandCoins, Pencil, Trash2, Undo2 } from 'lucide-react'
-import { Button, buttonVariants } from '@/components/ui/button'
-import { cn } from '@/lib/utils'
+import { RowActions, RowDeleteButton, RowEditLink, RowPrimaryButton, RowUndoButton } from '@/components/row-actions'
 import { CollectPaymentDialog } from './collect-payment-dialog'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { approveInvoiceAction, deleteInvoiceAction, unapproveInvoiceAction } from '../../server/invoices/actions'
@@ -16,19 +13,22 @@ export function InvoiceRowActions({
   id,
   code,
   draft,
+  canDelete,
   unapproveBlock,
   collect,
 }: {
   id: string
   code: string
   draft: boolean
+  /** Có quyền Xoá hoá đơn ở cơ sở này không (ẩn nút xoá khi false). */
+  canDelete: boolean
   /** Lý do không bỏ duyệt được (null = bỏ duyệt được). */ unapproveBlock: string | null
-  collect: { leaseId: string; roomCode: string; tenantName: string; debt: number } | null
+  collect: { leaseId: string; roomCode: string; tenantName: string; debt: number; refundInvoiceId?: string } | null
 }) {
   const router = useRouter()
   const [pending, start] = useTransition()
   const [collecting, setCollecting] = useState(false)
-  const [confirm, setConfirm] = useState<'approve' | 'unapprove' | 'delete' | null>(null)
+  const [confirm, setConfirm] = useState<'delete' | null>(null)
   const run = (fn: () => Promise<{ ok: boolean; error?: string }>, ok: string) =>
     start(async () => {
       const r = await fn()
@@ -45,89 +45,45 @@ export function InvoiceRowActions({
       onOpenChange={(o) => {
         if (!o) setConfirm(null)
       }}
-      title={
-        confirm === 'approve'
-          ? `Duyệt hoá đơn ${code}?`
-          : confirm === 'unapprove'
-            ? `Bỏ duyệt hoá đơn ${code}?`
-            : `Xoá hoá đơn ${code}?`
-      }
-      description={
-        confirm === 'unapprove' ? 'Hoá đơn về nháp để sửa.' : confirm === 'delete' ? 'Không thể hoàn tác.' : undefined
-      }
-      confirmLabel={confirm === 'approve' ? 'Duyệt' : confirm === 'unapprove' ? 'Bỏ duyệt' : 'Xoá'}
-      destructive={confirm === 'delete'}
-      onConfirm={() => {
-        if (confirm === 'approve') run(() => approveInvoiceAction(id, {}), 'Đã duyệt hoá đơn')
-        else if (confirm === 'unapprove') run(() => unapproveInvoiceAction(id), 'Đã bỏ duyệt, hoá đơn về nháp')
-        else if (confirm === 'delete') run(() => deleteInvoiceAction(id), 'Đã xoá hoá đơn')
-      }}
+      title={`Xoá hoá đơn ${code}?`}
+      description="Không thể hoàn tác."
+      confirmLabel="Xoá"
+      destructive
+      onConfirm={() => run(() => deleteInvoiceAction(id), 'Đã xoá hoá đơn')}
     />
   )
   if (!draft) {
     return (
-      <div className="flex items-center gap-1">
-        {collect ? (
+      <RowActions className="justify-start">
+        {collect && (
           <>
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              aria-label={`Thu tiền ${code}`}
-              title="Thu tiền"
+            <RowPrimaryButton
+              title={collect.refundInvoiceId ? 'Hoàn tiền cho khách' : 'Thu tiền'}
               onClick={() => setCollecting(true)}
             >
-              <HandCoins className="size-4 text-emerald-700" aria-hidden="true" />
-            </Button>
+              {collect.refundInvoiceId ? 'Hoàn tiền' : 'Thu tiền'}
+            </RowPrimaryButton>
             {collecting && <CollectPaymentDialog open onOpenChange={setCollecting} {...collect} />}
           </>
-        ) : (
-          <span className="size-8" aria-hidden="true" />
         )}
-        <Button
-          size="icon-sm"
-          variant="ghost"
+        <RowUndoButton
+          label={`Bỏ duyệt ${code}`}
+          tooltip={unapproveBlock ?? 'Bỏ duyệt'}
           disabled={pending || unapproveBlock !== null}
-          aria-label={`Bỏ duyệt ${code}`}
-          title={unapproveBlock ?? 'Bỏ duyệt'}
-          onClick={() => setConfirm('unapprove')}
-        >
-          <Undo2 className="size-4" aria-hidden="true" />
-        </Button>
+          onClick={() => run(() => unapproveInvoiceAction(id), 'Đã bỏ duyệt, hoá đơn về nháp')}
+        />
         {dialog}
-      </div>
+      </RowActions>
     )
   }
   return (
-    <div className="flex items-center gap-1">
-      <Button
-        size="icon-sm"
-        variant="ghost"
-        disabled={pending}
-        aria-label={`Duyệt ${code}`}
-        title="Duyệt"
-        onClick={() => setConfirm('approve')}
-      >
-        <Check className="size-4 text-primary" aria-hidden="true" />
-      </Button>
-      <Link
-        href={`/invoices/${id}`}
-        aria-label={`Sửa ${code}`}
-        title="Sửa"
-        className={cn(buttonVariants({ size: 'icon-sm', variant: 'ghost' }))}
-      >
-        <Pencil className="size-4" aria-hidden="true" />
-      </Link>
-      <Button
-        size="icon-sm"
-        variant="ghost"
-        disabled={pending}
-        aria-label={`Xoá ${code}`}
-        title="Xoá"
-        onClick={() => setConfirm('delete')}
-      >
-        <Trash2 className="size-4 text-rose-600" aria-hidden="true" />
-      </Button>
+    <RowActions className="justify-start">
+      <RowPrimaryButton disabled={pending} onClick={() => run(() => approveInvoiceAction(id, {}), 'Đã duyệt hoá đơn')}>
+        Duyệt
+      </RowPrimaryButton>
+      <RowEditLink label={`Sửa ${code}`} href={`/invoices/${id}`} />
+      {canDelete && <RowDeleteButton label={`Xoá ${code}`} disabled={pending} onClick={() => setConfirm('delete')} />}
       {dialog}
-    </div>
+    </RowActions>
   )
 }

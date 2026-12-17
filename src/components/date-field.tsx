@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { CalendarDays } from 'lucide-react'
+import { CalendarDotsIcon as CalendarDays } from '@phosphor-icons/react/ssr'
 import { vi } from 'date-fns/locale'
 import { Button } from '@/components/ui/button'
 import { Calendar } from '@/components/ui/calendar'
@@ -21,30 +21,41 @@ const toIso = (date: Date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}
 export function DateField({
   id,
   label,
+  ariaLabel,
   value,
   onValueChange,
-  placeholder = 'Chọn ngày',
+  placeholder = 'dd/mm/yyyy',
   error,
   hint,
   className,
+  startYear = 1940,
+  endYear = 2040,
+  clearable = false,
 }: {
   id: string
-  label: string
+  label?: string
+  ariaLabel?: string
   value: string
   onValueChange: (value: string) => void
   placeholder?: string
   error?: React.ReactNode
   hint?: React.ReactNode
   className?: string
+  startYear?: number
+  endYear?: number
+  /** Cho phép xoá ngày đã chọn (trường không bắt buộc). */
+  clearable?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const selected = value ? fromIso(value) : undefined
 
   return (
     <div className={cn('space-y-1.5', className)}>
-      <Label htmlFor={id} className="text-[13px] font-medium text-foreground">
-        {label}
-      </Label>
+      {label && (
+        <Label htmlFor={id} className="text-[13px] font-medium text-foreground">
+          {label}
+        </Label>
+      )}
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger
           render={
@@ -52,12 +63,12 @@ export function DateField({
               type="button"
               id={id}
               variant="outline"
-              aria-label={label}
+              aria-label={ariaLabel ?? label}
               className="h-9 w-full justify-between bg-card px-3 text-[13px] font-normal"
             />
           }
         >
-          <span className={value ? 'text-foreground' : 'text-muted-foreground'}>
+          <span className={value ? 'text-foreground tabular-nums' : 'text-muted-foreground'}>
             {value ? formatDateVN(value) : placeholder}
           </span>
           <CalendarDays className="size-4 text-muted-foreground" />
@@ -72,17 +83,60 @@ export function DateField({
               onValueChange(toIso(date))
               setOpen(false)
             }}
-            captionLayout="label"
-            startMonth={new Date(2020, 0)}
-            endMonth={new Date(2036, 11)}
+            captionLayout="dropdown"
+            startMonth={new Date(startYear, 0)}
+            endMonth={new Date(endYear, 11)}
             locale={vi}
             labels={{ labelNext: () => 'Tháng sau', labelPrevious: () => 'Tháng trước' }}
             className="rounded-xl"
           />
+          <div className="flex items-center justify-between border-t border-border/60 px-2 py-1.5">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="text-primary hover:bg-primary/10 hover:text-primary"
+              onClick={() => {
+                onValueChange(toIso(new Date()))
+                setOpen(false)
+              }}
+            >
+              Hôm nay
+            </Button>
+            {clearable && value && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="text-muted-foreground"
+                onClick={() => {
+                  onValueChange('')
+                  setOpen(false)
+                }}
+              >
+                Xoá ngày
+              </Button>
+            )}
+          </div>
         </PopoverContent>
       </Popover>
       {hint && <div className="text-xs text-muted-foreground">{hint}</div>}
       {error}
     </div>
+  )
+}
+
+/** Ô ngày cho form không kiểm soát (FormData): giữ ngày trong state, gửi qua input ẩn `name`. */
+export function FormDateField({
+  name,
+  defaultValue = '',
+  ...props
+}: { name: string; defaultValue?: string } & Omit<React.ComponentProps<typeof DateField>, 'value' | 'onValueChange'>) {
+  const [value, setValue] = useState(defaultValue)
+  return (
+    <>
+      <DateField {...props} value={value} onValueChange={setValue} />
+      <input type="hidden" name={name} value={value} />
+    </>
   )
 }

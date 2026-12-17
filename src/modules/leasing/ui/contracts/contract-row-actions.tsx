@@ -1,40 +1,50 @@
 'use client'
 
+import { DateField } from '@/components/date-field'
 import { useRef, useState, useTransition } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import {
-  ArrowLeftRight,
-  CalendarPlus,
-  FilePenLine,
-  MoreHorizontal,
-  RotateCcw,
-  Trash2,
-  UserRoundPlus,
-  CircleStop,
-} from 'lucide-react'
+  ArrowsLeftRightIcon as ArrowLeftRight,
+  CalendarPlusIcon as CalendarPlus,
+  NotePencilIcon as FilePenLine,
+  DotsThreeIcon as MoreHorizontal,
+  ArrowCounterClockwiseIcon as RotateCcw,
+  TrashIcon as Trash2,
+  UserPlusIcon as UserRoundPlus,
+  StopCircleIcon as CircleStop,
+} from '@phosphor-icons/react/ssr'
+import {
+  DetailDeleteButton,
+  DetailEditButton,
+  RowActions,
+  RowDeleteButton,
+  RowEditButton,
+  RowMoreMenu,
+} from '@/components/row-actions'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
-import { IconTip, IconTipGroup } from '@/components/ui/tooltip'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import {
+  cancelDepositContractAction,
   quickContractDataAction,
   previewContractRestoreAction,
   restoreContractAction,
 } from '../../server/contracts/actions'
-import { createAssignmentAction } from '../../server/addenda/actions'
+import { cancelRoomChangeAction, createAssignmentAction } from '../../server/addenda/actions'
 import { ContractEditActions, type RenderCreateFee, type RenderCreatePerson } from './contract-edit-actions'
 import { ExtensionDialog } from './extension-dialog'
 import { TerminationWizard } from './termination-wizard'
-import { TransferWizard } from './transfer-wizard'
+import { RoomChangeWizard } from './room-change-dialog'
 import { BareSelect } from './contract-form-ui'
 
-type Action = 'edit' | 'delete' | 'termination' | 'assignment' | 'extension' | 'transfer' | 'restore'
+type Action = 'edit' | 'delete' | 'cancel' | 'termination' | 'assignment' | 'extension' | 'transfer' | 'restore'
 type Data = Extract<Awaited<ReturnType<typeof quickContractDataAction>>, { ok: true }>['data']
 type Preview = Extract<Awaited<ReturnType<typeof previewContractRestoreAction>>, { ok: true }>['data']
 const ACTIONS = [
   { key: 'edit', label: 'Sửa hợp đồng', icon: FilePenLine },
   { key: 'delete', label: 'Xóa hợp đồng', icon: Trash2 },
+  { key: 'cancel', label: 'Huỷ hợp đồng cọc', icon: CircleStop },
   { key: 'termination', label: 'Thanh lý hợp đồng', icon: CircleStop },
   { key: 'assignment', label: 'Chuyển nhượng hợp đồng', icon: UserRoundPlus },
   { key: 'extension', label: 'Gia hạn hợp đồng', icon: CalendarPlus },
@@ -48,6 +58,7 @@ export function ContractRowActions({
   active,
   canDelete,
   redirectAfterDelete,
+  canCancelDeposit = false,
   presentation = 'row',
   renderCreatePerson,
   renderCreateFee,
@@ -57,6 +68,8 @@ export function ContractRowActions({
   active: boolean
   canDelete: boolean
   redirectAfterDelete?: string
+  /** Hợp đồng cọc còn chờ thì cho huỷ (mất cọc hoặc hoàn cọc). */
+  canCancelDeposit?: boolean
   /** 'row' xếp mọi thao tác thành một hàng biểu tượng; 'detail' đưa thao tác chính ra nút có nhãn, phần còn lại vào menu. */ presentation?:
     'row' | 'detail'
   /** Các mục sửa kèm theo (phí phát sinh, mẫu hoá đơn, giấy tờ, sổ cọc...) do tầng route cấp vì chúng thuộc nhiều tính năng. */ renderCreatePerson?: RenderCreatePerson
@@ -69,6 +82,7 @@ export function ContractRowActions({
   const [preview, setPreview] = useState<Preview | null>(null)
   const [error, setError] = useState('')
   const [recipient, setRecipient] = useState('')
+  const [cancelOutcome, setCancelOutcome] = useState<'forfeit' | 'refund'>('refund')
   const [date, setDate] = useState('')
   const [pending, start] = useTransition()
   // Nạp dữ liệu từ lúc rê chuột/focus vào biểu tượng để popup có nội dung ngay khi bấm
@@ -97,6 +111,7 @@ export function ContractRowActions({
     setRecipient('')
     setDate('')
     start(async () => {
+      if (next === 'cancel') return
       if (next === 'restore') {
         const result = await previewContractRestoreAction(kind, id)
         if (result.ok) setPreview(result.data)
@@ -113,49 +128,44 @@ export function ContractRowActions({
   }
   const label = ACTIONS.find((item) => item.key === action)?.label ?? ''
   // Menu nổi: cần đục hoàn toàn, không dùng backdrop blur của component dùng chung.
-  const menuClass = 'w-56 border-border/80 bg-popover shadow-lg backdrop-blur-none' // taste-skill-ignore
+  const menuClass =
+    'w-max min-w-56 [&_[role=menuitem]]:whitespace-nowrap border-border/80 bg-popover shadow-lg backdrop-blur-none' // taste-skill-ignore
   const available = ACTIONS.filter(
     (item) =>
       (item.key !== 'delete' || canDelete) &&
+      (item.key !== 'cancel' || (kind === 'deposit' && canCancelDeposit)) &&
+      (item.key !== 'edit' || kind !== 'lease' || active) &&
       (!['termination', 'assignment', 'extension', 'transfer'].includes(item.key) || (kind === 'lease' && active)),
   )
-  const rest = available.filter((item) => item.key !== 'edit')
+  // Sửa và Xoá là nút riêng; menu chỉ giữ các thao tác khác (thanh lý, gia hạn, chuyển phòng…)
+  const others = available.filter((item) => item.key !== 'edit' && item.key !== 'delete')
+  const canEdit = kind !== 'lease' || active
   return (
     <>
       {presentation === 'row' ? (
-        <IconTipGroup>
-          <div className="flex flex-wrap items-center justify-end gap-0.5">
-            {available.map((item) => (
-              <IconTip key={item.key} label={item.label}>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={item.label}
-                  className="text-muted-foreground hover:text-foreground"
-                  onPointerEnter={item.key === 'edit' ? prefetch : undefined}
-                  onFocus={item.key === 'edit' ? prefetch : undefined}
-                  onClick={() => open(item.key)}
-                >
-                  <item.icon className="size-4" />
-                </Button>
-              </IconTip>
-            ))}
-          </div>
-        </IconTipGroup>
+        <RowActions className="justify-start">
+          <RowMoreMenu
+            items={others.map((item) => ({
+              key: item.key,
+              label: item.label,
+              icon: <item.icon className="size-4" />,
+              onSelect: () => open(item.key),
+            }))}
+          />
+          {canEdit && (
+            <RowEditButton
+              label="Sửa hợp đồng"
+              onPointerEnter={prefetch}
+              onFocus={prefetch}
+              onClick={() => open('edit')}
+            />
+          )}
+          {canDelete && <RowDeleteButton label="Xoá hợp đồng" onClick={() => open('delete')} />}
+        </RowActions>
       ) : (
         <div className="flex items-center gap-2">
-          <Button
-            type="button"
-            size="sm"
-            variant={kind === 'lease' ? 'default' : 'outline'}
-            onPointerEnter={prefetch}
-            onFocus={prefetch}
-            onClick={() => open('edit')}
-          >
-            <FilePenLine className="size-3.5" />
-            Sửa hợp đồng
-          </Button>
+          {canEdit && <DetailEditButton onPointerEnter={prefetch} onFocus={prefetch} onClick={() => open('edit')} />}
+          {canDelete && <DetailDeleteButton onClick={() => open('delete')} />}
           <DropdownMenu>
             <DropdownMenuTrigger
               aria-label="Thao tác khác"
@@ -164,17 +174,13 @@ export function ContractRowActions({
               <MoreHorizontal className="size-4" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className={menuClass}>
-              {rest.map((item) => (
-                <DropdownMenuItem
-                  key={item.key}
-                  variant={item.key === 'delete' ? 'destructive' : 'default'}
-                  onClick={() => open(item.key)}
-                >
+              {others.map((item) => (
+                <DropdownMenuItem key={item.key} onClick={() => open(item.key)}>
                   <item.icon className="size-4" />
                   {item.label}
                 </DropdownMenuItem>
               ))}
-              {rest.length === 0 && <DropdownMenuItem disabled>Không có thao tác khác</DropdownMenuItem>}
+              {others.length === 0 && <DropdownMenuItem disabled>Không có thao tác khác</DropdownMenuItem>}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -186,7 +192,7 @@ export function ContractRowActions({
         }}
       >
         <DialogContent
-          className={`max-h-[94vh] overflow-y-auto ${action === 'edit' ? 'sm:max-w-3xl' : 'sm:max-w-2xl'}`}
+          className={`max-h-[94vh] overflow-y-auto ${action === 'edit' || action === 'termination' ? 'sm:max-w-3xl' : 'sm:max-w-2xl'}`}
         >
           <DialogHeader>
             <DialogTitle>{label}</DialogTitle>
@@ -210,7 +216,6 @@ export function ContractRowActions({
               documents={{
                 signedFileId: data.extras?.signedFileId ?? null,
                 entries: data.extras?.depositEntries ?? [],
-                canEditDeposit: data.extras?.billing ?? false,
               }}
               facility={data.facility}
               renderCreatePerson={renderCreatePerson}
@@ -222,6 +227,7 @@ export function ContractRowActions({
               occupants={kind === 'lease' ? data.occupants : undefined}
               people={kind === 'lease' && data.form ? data.people : undefined}
               feeData={kind === 'lease' ? data.feeData : undefined}
+              extensionReference={kind === 'lease' ? data.extensionReference : undefined}
               templates={
                 data.extras
                   ? {
@@ -243,18 +249,27 @@ export function ContractRowActions({
             <ExtensionDialog
               leaseId={id}
               endDate={data.form.endDate}
-              today={data.form.today}
+              finalInvoiceExists={data.form.finalInvoiceExists}
+              monthlyRent={data.form.monthlyRent}
+              depositAmount={data.form.depositAmount}
+              feeData={kind === 'lease' ? data.feeData : undefined}
               defaultOpen
               onCompleted={close}
             />
           )}
           {data?.form && action === 'transfer' && (
-            <TransferWizard
+            <RoomChangeWizard
               leaseId={id}
               currentRoomId={data.form.currentRoomId}
               freeRooms={data.form.freeRooms}
-              meters={data.form.meters}
+              terminationMeters={data.form.terminationMeters}
+              feeData={data.feeData && 'current' in data.feeData ? data.feeData : undefined}
+              assets={data.form.checkoutAssets}
+              depositBalance={data.form.depositBalance}
               today={data.form.today}
+              endDate={data.form.endDate}
+              monthlyRent={data.form.monthlyRent}
+              depositAmount={data.form.depositAmount}
               defaultOpen
               onCompleted={close}
             />
@@ -262,8 +277,10 @@ export function ContractRowActions({
           {data?.form && action === 'termination' && (
             <TerminationWizard
               leaseId={id}
-              meters={data.form.meters.filter((m) => m.roomId === data.form!.currentRoomId)}
+              meters={data.form.terminationMeters}
               today={data.form.today}
+              assets={data.form.checkoutAssets}
+              depositBalance={data.form.depositBalance}
               defaultOpen
               onCompleted={close}
             />
@@ -297,20 +314,64 @@ export function ContractRowActions({
                   placeholder="Chọn người nhận"
                 />
               </div>
-              <label className="grid gap-1">
-                Ngày hiệu lực
-                <input
-                  required
-                  type="date"
-                  value={date}
-                  onChange={(event) => setDate(event.target.value)}
-                  className="h-9 rounded border px-2"
-                />
-              </label>
+              <DateField id="assign-date" label="Ngày hiệu lực" value={date} onValueChange={setDate} />
               <Button disabled={pending} type="submit">
                 Lưu phụ lục
               </Button>
             </form>
+          )}
+          {action === 'cancel' && (
+            <div className="space-y-4">
+              <p>
+                Hợp đồng cọc chuyển sang đã huỷ. Tiền cọc đang giữ được ghi theo lựa chọn bên dưới; không hoàn tác được.
+              </p>
+              <div className="space-y-2" role="radiogroup" aria-label="Xử lý tiền cọc">
+                {(
+                  [
+                    ['refund', 'Hoàn cọc', 'Ghi khoản hoàn cọc chờ trả lại cho khách.'],
+                    ['forfeit', 'Mất cọc', 'Khách mất toàn bộ tiền cọc đang giữ.'],
+                  ] as const
+                ).map(([v, title, hint]) => (
+                  <button
+                    key={v}
+                    type="button"
+                    role="radio"
+                    aria-checked={cancelOutcome === v}
+                    onClick={() => setCancelOutcome(v)}
+                    className={cn(
+                      'flex w-full items-start gap-2.5 rounded-lg border px-3 py-2 text-left transition-colors',
+                      cancelOutcome === v ? 'border-primary bg-primary/5' : 'border-border/70 hover:bg-muted/50',
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        'mt-0.5 size-4 shrink-0 rounded-full border-2',
+                        cancelOutcome === v
+                          ? 'border-primary bg-primary shadow-[inset_0_0_0_2px_var(--background)]'
+                          : 'border-muted-foreground/40',
+                      )}
+                    />
+                    <span>
+                      <span className="block text-sm font-medium">{title}</span>
+                      <span className="block text-xs text-muted-foreground">{hint}</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <Button
+                variant="destructive"
+                disabled={pending}
+                onClick={() =>
+                  start(async () => {
+                    const result = await cancelDepositContractAction(id, cancelOutcome)
+                    if (!result.ok) setError(result.error)
+                    else close()
+                  })
+                }
+              >
+                Xác nhận huỷ hợp đồng cọc
+              </Button>
+            </div>
           )}
           {preview && action === 'restore' && (
             <div className="space-y-3">
@@ -333,6 +394,7 @@ export function ContractRowActions({
                         meter_reading: 'Chỉ số',
                         adjustment: 'Điều chỉnh',
                         invoice_line: 'Dòng hóa đơn',
+                        lease: 'Hợp đồng',
                       } as Record<string, string>
                     )[item.type] ?? item.type}
                     : {item.label}
@@ -350,7 +412,9 @@ export function ContractRowActions({
                 disabled={pending || !!preview.blockedReason}
                 onClick={() =>
                   start(async () => {
-                    const result = await restoreContractAction(kind, id, preview.token)
+                    const result = preview.roomChange
+                      ? await cancelRoomChangeAction(id)
+                      : await restoreContractAction(kind, id, preview.token)
                     if (!result.ok) {
                       setError(result.error)
                       setPreview(null)

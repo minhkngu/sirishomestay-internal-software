@@ -1,4 +1,6 @@
 'use client'
+import { useTableFilter } from '@/components/list/table-filter'
+import { FormDateField } from '@/components/date-field'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { formatDateVN, todayVN } from '@/domain/dates'
@@ -8,6 +10,7 @@ import type { DepositEntryStatus, DepositEntryType } from '@/domain/statuses'
 import { MoneyInput } from '@/components/ui/money-input'
 import { StatusChip } from '@/components/contract-ui'
 import { addDepositEntryAction, markDepositDoneAction } from '../../server/charges/actions'
+import { OptionSelect } from '@/components/option-select'
 
 type Entry = { id: string; date: string; type: DepositEntryType; amount: number; status: DepositEntryStatus }
 
@@ -16,9 +19,23 @@ export function DepositLedger({ entries, canEdit, leaseId }: { entries: Entry[];
   const [amount, setAmount] = useState('')
   const balances = runningDepositBalances(entries)
   const current = balances.at(-1) ?? 0
+  const rows = entries.map((entry, index) => ({ entry, balance: balances[index] }))
+  const { filtered, controls, active } = useTableFilter(rows, [
+    { id: 'date', label: 'Ngày', type: 'date', value: (row) => row.entry.date },
+    { id: 'type', label: 'Nghiệp vụ', value: (row) => DEPOSIT_ENTRY_LABELS[row.entry.type] },
+    { id: 'amount', label: 'Số tiền', type: 'number', value: (row) => row.entry.amount },
+    { id: 'status', label: 'Trạng thái', value: (row) => (row.entry.status === 'done' ? 'Đã xong' : 'Chờ') },
+    { id: 'balance', label: 'Số dư', type: 'number', value: (row) => row.balance },
+  ])
 
   return (
     <div className="space-y-4">
+      {controls}
+      {active && (
+        <p className="text-xs text-muted-foreground">
+          Số dư từng dòng và số dư hiện tại được tính trên toàn bộ sổ cọc.
+        </p>
+      )}
       <div className="hidden overflow-x-auto sm:block">
         <table className="w-full text-[13px]">
           <thead>
@@ -36,7 +53,7 @@ export function DepositLedger({ entries, canEdit, leaseId }: { entries: Entry[];
             </tr>
           </thead>
           <tbody className="divide-y divide-border/60">
-            {entries.map((entry, index) => (
+            {filtered.map(({ entry, balance }) => (
               <tr key={entry.id}>
                 <td className="py-3 pr-4 tabular-nums text-foreground">{formatDateVN(entry.date)}</td>
                 <td className="py-3 pr-4 text-foreground">{DEPOSIT_ENTRY_LABELS[entry.type] ?? entry.type}</td>
@@ -49,7 +66,7 @@ export function DepositLedger({ entries, canEdit, leaseId }: { entries: Entry[];
                   </StatusChip>
                 </td>
                 <td className="py-3 pr-4 text-right font-semibold tabular-nums text-foreground">
-                  {formatVND(balances[index])}
+                  {formatVND(balance)}
                 </td>
                 {canEdit && (
                   <td className="py-3 text-right">
@@ -69,23 +86,24 @@ export function DepositLedger({ entries, canEdit, leaseId }: { entries: Entry[];
                           })
                         }}
                       >
-                        <input
-                          aria-label="Ngày hoàn tất"
-                          type="date"
+                        <FormDateField
+                          id={`deposit-done-${entry.id}`}
+                          ariaLabel="Ngày hoàn tất"
                           name="date"
                           defaultValue={todayVN()}
-                          required
-                          className="h-8 rounded-lg border border-border/80 bg-card px-2 text-xs"
+                          className="w-36"
                         />
-                        <select
-                          aria-label="Hình thức"
+                        <OptionSelect
+                          ariaLabel="Hình thức"
                           name="method"
-                          className="h-8 rounded-lg border border-border/80 bg-card px-2 text-xs"
-                        >
-                          <option value="cash">Tiền mặt</option>
-                          <option value="transfer">Chuyển khoản</option>
-                          <option value="other">Khác</option>
-                        </select>
+                          defaultValue="cash"
+                          className="w-36"
+                          options={[
+                            { value: 'cash', label: 'Tiền mặt' },
+                            { value: 'transfer', label: 'Chuyển khoản' },
+                            { value: 'other', label: 'Khác' },
+                          ]}
+                        />
                         <button
                           disabled={pending}
                           className="h-8 rounded-lg px-2 text-xs font-medium text-primary hover:bg-primary/10"
@@ -98,10 +116,10 @@ export function DepositLedger({ entries, canEdit, leaseId }: { entries: Entry[];
                 )}
               </tr>
             ))}
-            {entries.length === 0 && (
+            {filtered.length === 0 && (
               <tr>
                 <td colSpan={canEdit ? 6 : 5} className="py-8 text-center text-sm text-muted-foreground">
-                  Chưa có dòng ghi sổ cọc nào.
+                  Không có dòng ghi sổ cọc phù hợp.
                 </td>
               </tr>
             )}
@@ -110,7 +128,7 @@ export function DepositLedger({ entries, canEdit, leaseId }: { entries: Entry[];
       </div>
 
       <ul className="divide-y divide-border/60 sm:hidden">
-        {entries.map((entry, index) => (
+        {filtered.map(({ entry, balance }) => (
           <li key={entry.id} className="space-y-1.5 py-3">
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -124,14 +142,13 @@ export function DepositLedger({ entries, canEdit, leaseId }: { entries: Entry[];
                 {entry.status === 'done' ? 'Đã xong' : 'Chờ'}
               </StatusChip>
               <span className="text-muted-foreground">
-                Số dư{' '}
-                <strong className="font-semibold tabular-nums text-foreground">{formatVND(balances[index])}</strong>
+                Số dư <strong className="font-semibold tabular-nums text-foreground">{formatVND(balance)}</strong>
               </span>
             </div>
           </li>
         ))}
-        {entries.length === 0 && (
-          <li className="py-8 text-center text-sm text-muted-foreground">Chưa có dòng ghi sổ cọc nào.</li>
+        {filtered.length === 0 && (
+          <li className="py-8 text-center text-sm text-muted-foreground">Không có dòng ghi sổ cọc phù hợp.</li>
         )}
       </ul>
 
@@ -161,28 +178,18 @@ export function DepositLedger({ entries, canEdit, leaseId }: { entries: Entry[];
             })
           }}
         >
-          <label className="grid gap-1 text-xs text-muted-foreground">
-            Ngày
-            <input
-              type="date"
-              name="date"
-              defaultValue={todayVN()}
-              required
-              className="h-9 rounded-lg border border-border/80 bg-card px-2 text-[13px] text-foreground"
-            />
-          </label>
+          <FormDateField id="deposit-entry-date" name="date" label="Ngày" defaultValue={todayVN()} />
           <label className="grid gap-1 text-xs text-muted-foreground">
             Loại
-            <select
+            <OptionSelect
               name="type"
-              className="h-9 rounded-lg border border-border/80 bg-card px-2 text-[13px] text-foreground"
-            >
-              {(['topup', 'collect', 'deduct', 'refund', 'forfeit'] as const).map((type) => (
-                <option key={type} value={type}>
-                  {DEPOSIT_ENTRY_LABELS[type]}
-                </option>
-              ))}
-            </select>
+              ariaLabel="Loại"
+              defaultValue="topup"
+              options={(['topup', 'collect', 'deduct', 'refund', 'forfeit'] as const).map((type) => ({
+                value: type,
+                label: DEPOSIT_ENTRY_LABELS[type],
+              }))}
+            />
           </label>
           <label className="grid gap-1 text-xs text-muted-foreground">
             Số tiền

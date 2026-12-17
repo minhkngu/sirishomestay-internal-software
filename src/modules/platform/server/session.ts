@@ -22,7 +22,7 @@ export async function loadAccessContext(db: DB, userId: string): Promise<AccessC
     fullName: profile.fullName,
     permissions,
     facilityIds: new Set(facs.map((f) => f.facilityId)),
-    isAdmin: permissions.has('settings'),
+    isAdmin: profile.isAdmin,
   }
 }
 

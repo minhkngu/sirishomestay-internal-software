@@ -10,14 +10,14 @@ import { createTestDb } from '../helpers/db'
 import { roomsWorkbook, tenantsWorkbook, buildXlsx, TENANT_HEADERS } from '../fixtures/build'
 import type { DB } from '@/db/client'
 
-function ctxOf(perms: Permission[]): AccessContext {
+function ctxOf(perms: Permission[], isAdmin = false): AccessContext {
   return {
     userId: crypto.randomUUID(),
     email: 'a@x.com',
     fullName: 'A',
     permissions: new Set(perms),
     facilityIds: new Set(),
-    isAdmin: perms.includes('settings'),
+    isAdmin,
   }
 }
 
@@ -40,7 +40,7 @@ describe('parseWorkbook', () => {
 
 describe('runImport', () => {
   let db: DB
-  const admin = ctxOf(['settings'])
+  const admin = ctxOf([], true)
   beforeEach(async () => {
     db = await createTestDb()
   })
@@ -81,7 +81,7 @@ describe('runImport', () => {
 
   it('ghi một dòng nhật ký action import; chỉ settings được nhập', async () => {
     const { valid } = await load(await roomsWorkbook(), 'rooms')
-    await expect(runImport(db, ctxOf(['tenants_contracts']), 'rooms', valid)).rejects.toThrow(ForbiddenError)
+    await expect(runImport(db, ctxOf(['tenants', 'contracts']), 'rooms', valid)).rejects.toThrow(ForbiddenError)
     await runImport(db, admin, 'rooms', valid)
     const logs = (await db.select().from(auditLogs)).filter((l) => l.action === 'import')
     expect(logs).toHaveLength(1)
@@ -135,7 +135,7 @@ describe('runImport', () => {
       ],
     })
     const { valid } = await load(file, 'tenants')
-    const conflicts = await findImportConflicts(db, valid)
+    const conflicts = await findImportConflicts(db, admin, valid)
     expect(conflicts.map((c) => [c.row, c.field])).toEqual([
       [2, 'phone'],
       [4, 'phone'],
@@ -145,12 +145,12 @@ describe('runImport', () => {
 
 describe('runImport — hợp đồng, cọc, công nợ, chỉ số, tài sản', () => {
   let db: DB
-  const admin = ctxOf(['settings'])
+  const admin = ctxOf([], true)
   const ident = (keys: string[]) => Object.fromEntries(keys.map((k) => [k, k]))
-  async function run(target: Parameters<typeof validateRows>[0], rows: Record<string, unknown>[]) {
+  async function run(target: Parameters<typeof validateRows>[0], rows: Record<string, unknown>[], actor = admin) {
     const { valid, errors } = validateRows(target, rows, ident(Object.keys(rows[0]).filter((k) => !k.startsWith('__'))))
     expect(errors).toEqual([])
-    return runImport(db, admin, target, valid)
+    return runImport(db, actor, target, valid)
   }
   const lease = {
     facilityCode: 'A',
@@ -217,17 +217,23 @@ describe('runImport — hợp đồng, cọc, công nợ, chỉ số, tài sản
     const { valid } = validateRows('debts', [debt], ident(Object.keys(debt)))
     await expect(runImport(db, admin, 'debts', valid)).rejects.toThrow('Công nợ đã có khoản thu')
   })
-  it('chỉ số và tài sản chạy lại không trùng', async () => {
+  it('quyền nhập đủ để ghi chỉ số và tài sản tại cơ sở được giao', async () => {
+    const [facility] = await db.select().from(facilities).where(eq(facilities.code, 'A'))
+    const actor = { ...ctxOf(['import']), facilityIds: new Set([facility.id]) }
     const { meterReadings, assets } = await import('@/db')
     const reading = { facilityCode: 'A', roomCode: '101', utility: 'Điện', period: '11/2026', value: 150 }
-    await run('meter_readings', [reading])
-    await run('meter_readings', [{ ...reading, value: 160 }])
+    await run('meter_readings', [reading], actor)
+    await run('meter_readings', [{ ...reading, value: 160 }], actor)
     const rd = await db.select().from(meterReadings)
     expect(rd).toHaveLength(1)
     expect(rd[0].value).toBe(160)
     const asset = { facilityCode: 'A', code: 'TV1', name: 'Tivi', value: '5.000.000', roomCode: '101' }
-    expect(await run('assets', [asset])).toEqual({ created: 1, updated: 0 })
-    expect(await run('assets', [asset])).toEqual({ created: 0, updated: 0 })
+    expect(await run('assets', [asset], actor)).toEqual({ created: 1, updated: 0 })
+    expect(await run('assets', [asset], actor)).toEqual({ created: 0, updated: 0 })
+    expect(await run('assets', [{ ...asset, name: 'Tivi mới' }], actor)).toEqual({ created: 0, updated: 1 })
+    const outsider = ctxOf(['import'])
+    await expect(run('assets', [asset], outsider)).rejects.toThrow()
+    await expect(run('meter_readings', [reading], outsider)).rejects.toThrow()
     expect(await db.select().from(assets)).toHaveLength(1)
   })
 })

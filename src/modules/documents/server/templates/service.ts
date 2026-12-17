@@ -1,7 +1,7 @@
-import { and, asc, eq, getTableColumns, isNotNull, ne } from 'drizzle-orm'
+import { and, asc, eq, getTableColumns, isNotNull, ne, sql } from 'drizzle-orm'
 import { docTemplates, files, leases } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, type AccessContext } from '@/domain/access'
+import { assertCan, assertCanView, type AccessContext } from '@/domain/access'
 import { NotFoundError, ValidationError } from '@/domain/errors'
 import {
   DOC_TYPES,
@@ -70,7 +70,7 @@ export async function storeTemplatePreview(
 
 /** Bản xem của một mẫu (gọi khi bấm mở mẫu thu gọn): dùng bản đã lưu, chưa có thì dựng và lưu. */
 export async function getTemplatePreview(db: DB, ctx: AccessContext, id: string): Promise<string> {
-  assertCan(ctx, 'settings')
+  assertCanView(ctx, 'templates')
   const previews = await listTemplatePreviews(db, ctx, [id])
   if (!previews[id]) throw new ValidationError('Không dựng được bản xem mẫu')
   return previews[id]
@@ -123,7 +123,7 @@ export async function createTemplate(
   ctx: AccessContext,
   input: { docType: string; name: string; body?: string; style?: TemplateStyle },
 ): Promise<DocTemplate> {
-  assertCan(ctx, 'settings')
+  assertCan(ctx, 'templates')
   if (!isDocType(input.docType)) throw new ValidationError('Loại giấy tờ không hợp lệ')
   const name = input.name.trim()
   if (!name) throw new ValidationError('Nhập tên mẫu', { name: 'Nhập tên mẫu' })
@@ -166,7 +166,7 @@ export async function updateTemplate(
   id: string,
   input: { name?: string; body?: string; style?: TemplateStyle },
 ): Promise<DocTemplate> {
-  assertCan(ctx, 'settings')
+  assertCan(ctx, 'templates')
   const patch: Partial<typeof docTemplates.$inferInsert> = {
     updatedAt: new Date(),
     previewPdf: null,
@@ -216,12 +216,12 @@ export async function attachTemplateFile(
   templateId: string,
   fileId: string,
 ): Promise<DocTemplate> {
-  assertCan(ctx, 'settings')
+  assertCan(ctx, 'templates')
   return db.transaction(async (tx) => {
     const [t] = await tx.select().from(docTemplates).where(eq(docTemplates.id, templateId))
     if (!t) throw new NotFoundError()
     const [f] = await tx.select().from(files).where(eq(files.id, fileId))
-    if (!f || f.ownerType !== 'template' || f.ownerId !== templateId || !f.confirmedAt)
+    if (!f || f.ownerType !== 'template' || f.ownerId !== templateId || !f.confirmedAt || f.deletionRequestedAt)
       throw new ValidationError('Tệp mẫu chưa được tải lên')
     const existing = await tx
       .select()
@@ -245,7 +245,7 @@ export async function attachTemplateFile(
 }
 
 export async function setDefaultTemplate(db: DB, ctx: AccessContext, id: string): Promise<void> {
-  assertCan(ctx, 'settings')
+  assertCan(ctx, 'templates')
   await db.transaction(async (tx) => {
     const [t] = await tx.select().from(docTemplates).where(eq(docTemplates.id, id))
     if (!t) throw new NotFoundError()
@@ -264,7 +264,7 @@ export async function setDefaultTemplate(db: DB, ctx: AccessContext, id: string)
 }
 
 export async function removeTemplate(db: DB, ctx: AccessContext, storage: StorageAdapter, id: string): Promise<void> {
-  assertCan(ctx, 'settings')
+  assertCan(ctx, 'templates')
   const keys: string[] = []
   await db.transaction(async (tx) => {
     const [t] = await tx.select().from(docTemplates).where(eq(docTemplates.id, id))
@@ -303,14 +303,25 @@ export type DocLoader = (
   db: DB,
   ctx: AccessContext,
   entityId: string,
-) => Promise<{ entities: DocEntities; facilityId: string; baseName: string }>
+) => Promise<{
+  identityTenantIds?: Set<string>
+  onField?: (key: string, value: string) => void
+  entities: DocEntities
+  facilityId: string
+  baseName: string
+}>
 const loaders: Partial<Record<DocType, DocLoader>> = {}
 
 export type PdfLoader = (
   db: DB,
   ctx: AccessContext,
   id: string,
-) => Promise<{ facilityId: string; baseName: string; render: () => Promise<Uint8Array> }>
+) => Promise<{
+  identityTenantIds?: Set<string>
+  facilityId: string
+  baseName: string
+  render: () => Promise<Uint8Array>
+}>
 const pdfLoaders: Partial<Record<PdfDocType, PdfLoader>> = {}
 export function registerPdfLoader(docType: PdfDocType, loader: PdfLoader) {
   pdfLoaders[docType] = loader
@@ -321,7 +332,14 @@ export function registerDocLoader(docType: DocType, loader: DocLoader) {
   loaders[docType] = loader
 }
 
-type Produced = { bytes: Uint8Array; facilityId: string; baseName: string; warnings: string[]; format: ExportFormat }
+type Produced = {
+  identityTenantIds: string[]
+  bytes: Uint8Array
+  facilityId: string
+  baseName: string
+  warnings: string[]
+  format: ExportFormat
+}
 
 /** Chọn mẫu để xuất: theo `templateId`, không có thì mẫu mặc định có nội dung, không có nữa thì mẫu có nội dung đầu tiên, vẫn không có thì tạo bộ mẫu mặc định. */
 async function pickTemplate(db: DB, ctx: AccessContext, docType: DocType, templateId?: string): Promise<DocTemplate> {
@@ -350,6 +368,8 @@ async function produceDocument(
   db: DB,
   ctx: AccessContext,
   input: { docType: DocType; entityId: string; templateId?: string; format?: ExportFormat },
+  /** Xem trước chỉ cần quyền Xem; xuất và lưu tệp cần quyền Sửa. */
+  view = false,
 ): Promise<Produced> {
   const isPdf = (PDF_DOC_TYPES as readonly string[]).includes(input.docType)
   const format = input.format ?? (isPdf ? 'pdf' : 'docx')
@@ -358,13 +378,15 @@ async function produceDocument(
     const loader = pdfLoaders[input.docType as PdfDocType]
     if (!loader) throw new ValidationError('Chưa hỗ trợ xuất loại giấy tờ này')
     const loaded = await loader(db, ctx, input.entityId)
-    assertCan(ctx, fileAccessPermission('export', { docType: input.docType }), loaded.facilityId)
+    if (view) assertCanView(ctx, fileAccessPermission('export', { docType: input.docType }), loaded.facilityId)
+    else assertCan(ctx, fileAccessPermission('export', { docType: input.docType }), loaded.facilityId)
     const pdf = await loaded.render()
     const out =
       format === 'png'
         ? await convertPdfToPng(new Blob([new Uint8Array(pdf)]))
         : new Blob([new Uint8Array(pdf)], { type: 'application/pdf' })
     return {
+      identityTenantIds: [...(loaded.identityTenantIds ?? [])],
       bytes: new Uint8Array(await out.arrayBuffer()),
       facilityId: loaded.facilityId,
       baseName: loaded.baseName,
@@ -375,15 +397,27 @@ async function produceDocument(
   const loader = loaders[input.docType]
   if (!loader) throw new ValidationError('Chưa hỗ trợ xuất loại giấy tờ này')
   const loaded = await loader(db, ctx, input.entityId)
-  assertCan(ctx, fileAccessPermission('export', { docType: input.docType }), loaded.facilityId)
+  if (view) assertCanView(ctx, fileAccessPermission('export', { docType: input.docType }), loaded.facilityId)
+  else assertCan(ctx, fileAccessPermission('export', { docType: input.docType }), loaded.facilityId)
   const template = await pickTemplate(db, ctx, input.docType, input.templateId)
   const { buildTemplateData } = await import('@/domain/template-fields')
-  const { doc, warnings } = renderTemplate(template.body!, buildTemplateData(input.docType, loaded.entities))
+  const { doc, warnings } = renderTemplate(
+    template.body!,
+    buildTemplateData(input.docType, loaded.entities),
+    loaded.onField,
+  )
   const bytes =
     format === 'docx'
       ? await (await import('../word/build-docx')).buildDocx(doc, template.style)
       : await (await import('../pdf/template-pdf')).renderTemplatePdf(doc, template.style)
-  return { bytes, facilityId: loaded.facilityId, baseName: loaded.baseName, warnings, format }
+  return {
+    identityTenantIds: [...(loaded.identityTenantIds ?? [])],
+    bytes,
+    facilityId: loaded.facilityId,
+    baseName: loaded.baseName,
+    warnings,
+    format,
+  }
 }
 
 /** Xem trước giấy tờ thật bằng mẫu đã chọn, không lưu tệp. */
@@ -392,7 +426,7 @@ export async function previewDocument(
   ctx: AccessContext,
   input: { docType: DocType; entityId: string; templateId?: string },
 ): Promise<{ bytes: Uint8Array; name: string; warnings: string[] }> {
-  const r = await produceDocument(db, ctx, { ...input, format: 'pdf' })
+  const r = await produceDocument(db, ctx, { ...input, format: 'pdf' }, true)
   return { bytes: r.bytes, name: `${r.baseName}.pdf`, warnings: r.warnings }
 }
 
@@ -408,33 +442,53 @@ export async function exportDocument(
     /** Bản tự tạo khi lưu hợp đồng; được thay bằng bản mới ở lần lưu sau. */ auto?: boolean
   },
 ): Promise<{ fileId: string; warnings: string[] }> {
-  const { bytes, facilityId, baseName, warnings, format } = await produceDocument(db, ctx, input)
+  const { identityTenantIds, bytes, facilityId, baseName, warnings, format } = await produceDocument(db, ctx, input)
   const { ext, mime } = FORMAT_EXT[format]
 
   const id = crypto.randomUUID()
   const key = `export/${input.entityId}/${id}.${ext}`
   await storage.write(key, bytes, mime)
-  await db.transaction(async (tx) => {
-    await tx.insert(files).values({
-      id,
-      storageKey: key,
-      name: `${baseName}.${ext}`,
-      contentType: mime,
-      size: bytes.byteLength,
-      ownerType: 'export',
-      ownerId: input.entityId,
-      facilityId,
-      uploadedBy: ctx.userId,
-      meta: { docType: input.docType, ...(input.auto && { auto: true }) },
-      confirmedAt: new Date(),
+  const name = `${baseName}.${ext}`
+  const older = await db
+    .transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${input.entityId + '/' + name}, 0))`)
+      await tx.insert(files).values({
+        id,
+        storageKey: key,
+        name: `${baseName}.${ext}`,
+        contentType: mime,
+        size: bytes.byteLength,
+        ownerType: 'export',
+        ownerId: input.entityId,
+        facilityId,
+        uploadedBy: ctx.userId,
+        meta: { docType: input.docType, identityTenantIds, ...(input.auto && { auto: true }) },
+        confirmedAt: new Date(),
+      })
+      await recordAudit(tx, ctx, {
+        action: 'create',
+        entity: 'export',
+        entityId: id,
+        facilityId,
+        summary: `Xuất giấy tờ ${baseName}.${ext}`,
+      })
+      return tx
+        .delete(files)
+        .where(
+          and(
+            eq(files.ownerType, 'export'),
+            eq(files.ownerId, input.entityId),
+            eq(files.name, name),
+            ne(files.id, id),
+            sql`coalesce(${files.meta}->>'auto', 'false') = ${String(!!input.auto)}`,
+          ),
+        )
+        .returning()
     })
-    await recordAudit(tx, ctx, {
-      action: 'create',
-      entity: 'export',
-      entityId: id,
-      facilityId,
-      summary: `Xuất giấy tờ ${baseName}.${ext}`,
+    .catch(async (error) => {
+      await storage.delete(key).catch(() => undefined)
+      throw error
     })
-  })
+  for (const old of older) await storage.delete(old.storageKey).catch(() => undefined)
   return { fileId: id, warnings }
 }

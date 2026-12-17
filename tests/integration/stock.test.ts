@@ -7,6 +7,8 @@ import {
   moveStock,
   consumeStock,
   listStock,
+  updateStockItem,
+  deleteStockItem,
 } from '@/modules/assets/server/stock/service'
 import type { AccessContext } from '@/domain/access'
 
@@ -50,4 +52,35 @@ it('nhập, chuyển vật tư trong cơ sở và từ chối chuyển quá số
   ).rejects.toThrow('Bạn không có quyền')
   await consumeStock(db, ctx, item.id, destination, 2, 'Hỏng')
   expect((await listStock(db, ctx, { location: destination }))[0].quantity).toBe(1)
+})
+
+it('sửa vật tư; xoá cần quyền Xoá và hết tồn kho', async () => {
+  const db = await createTestDb()
+  const [facility] = await db.insert(facilities).values({ code: 'BT', name: 'Bình Thạnh' }).returning()
+  const mk = (perms: string[]): AccessContext => ({
+    userId: crypto.randomUUID(),
+    email: 'a@x.com',
+    fullName: 'A',
+    permissions: new Set(perms as never),
+    facilityIds: new Set([facility.id]),
+    isAdmin: false,
+  })
+  const ctx = mk(['assets'])
+  const item = await createStockItem(db, ctx, {
+    facilityId: facility.id,
+    name: 'Bóng đèn',
+    unit: 'cái',
+    category: 'Điện',
+  })
+  const warehouse = { kind: 'warehouse' as const, id: facility.id }
+  await updateStockItem(db, ctx, item.id, { name: 'Bóng LED', unit: 'bóng', category: 'Điện' })
+  expect((await listStock(db, ctx, {}))[0]).toMatchObject({ name: 'Bóng LED', unit: 'bóng' })
+  await expect(updateStockItem(db, ctx, item.id, { name: '', unit: 'cái', category: '' })).rejects.toThrow()
+  await receiveStock(db, ctx, item.id, warehouse, 5, 'Nhập')
+  const canDel = mk(['assets', 'assets_delete'])
+  await expect(deleteStockItem(db, ctx, item.id)).rejects.toThrow('Bạn không có quyền')
+  await expect(deleteStockItem(db, canDel, item.id)).rejects.toThrow('còn tồn kho')
+  await consumeStock(db, ctx, item.id, warehouse, 5, 'Dùng hết')
+  await deleteStockItem(db, canDel, item.id)
+  expect(await listStock(db, ctx, {})).toHaveLength(0)
 })

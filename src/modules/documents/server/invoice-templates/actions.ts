@@ -5,9 +5,11 @@ import '@/modules/registrations'
 import { revalidatePath } from 'next/cache'
 import { db } from '@/db/client'
 import { toActionResult } from '@/lib/action-result'
-import { assertCan } from '@/domain/access'
+import { assertCan, canView } from '@/domain/access'
+import { ForbiddenError } from '@/domain/errors'
 import { getAccessContext } from '@/modules/platform'
 import type { TemplateStyle } from '../../domain/doc-template'
+import type { InvoiceTemplateKind } from '../../domain/invoice-template'
 import { restoreDefaultInvoiceTemplates } from './defaults'
 import {
   createInvoiceTemplate,
@@ -33,7 +35,7 @@ export async function previewInvoiceTemplateAction(config: unknown) {
 }
 export async function saveInvoiceTemplateAction(
   id: string | null,
-  input: { name: string; config?: unknown; body?: string; style?: TemplateStyle },
+  input: { name: string; config?: unknown; body?: string; style?: TemplateStyle; kind?: InvoiceTemplateKind },
 ) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
@@ -58,7 +60,11 @@ export async function deleteInvoiceTemplateAction(id: string) {
     return {}
   })
 }
-export async function previewInvoiceTemplateHtmlAction(input: { body: string; style: TemplateStyle }) {
+export async function previewInvoiceTemplateHtmlAction(input: {
+  body: string
+  style: TemplateStyle
+  kind?: InvoiceTemplateKind
+}) {
   const ctx = await getAccessContext()
   return toActionResult(async () => ({
     base64: Buffer.from(await previewInvoiceTemplateHtml(ctx, input)).toString('base64'),
@@ -66,10 +72,15 @@ export async function previewInvoiceTemplateHtmlAction(input: { body: string; st
 }
 /** Xem nhanh mẫu hoá đơn đã lưu với dữ liệu mẫu (để chọn mẫu cho hợp đồng). */
 export async function previewInvoiceTemplateByIdAction(id: string) {
-  await getAccessContext()
-  return toActionResult(async () => ({
-    base64: Buffer.from(await previewInvoiceTemplateById(db, id)).toString('base64'),
-  }))
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    if (!canView(ctx, 'templates') && !canView(ctx, 'contracts') && !canView(ctx, 'invoices')) {
+      throw new ForbiddenError('Không có quyền xem mẫu hoá đơn')
+    }
+    return {
+      base64: Buffer.from(await previewInvoiceTemplateById(db, id)).toString('base64'),
+    }
+  })
 }
 export async function restoreDefaultInvoiceTemplatesAction() {
   const ctx = await getAccessContext()
@@ -84,7 +95,7 @@ export async function restoreDefaultInvoiceTemplatesAction() {
 export async function getInvoiceTemplatePreviewAction(id: string) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
-    assertCan(ctx, 'settings')
+    assertCan(ctx, 'templates')
     return { base64: await getInvoiceTemplatePreview(db, id) }
   })
 }

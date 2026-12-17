@@ -1,0 +1,1 @@
+ALTER TABLE "short_term_guest_credits" ALTER COLUMN "facility_id" DROP NOT NULL;

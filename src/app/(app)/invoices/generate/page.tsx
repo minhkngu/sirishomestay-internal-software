@@ -6,7 +6,7 @@ import { GenerateInvoices } from './generate-invoices'
 export default async function GenerateInvoicesPage() {
   const ctx = await getAccessContext()
   try {
-    assertCan(ctx, 'billing')
+    assertCan(ctx, 'invoices')
   } catch {
     notFound()
   }

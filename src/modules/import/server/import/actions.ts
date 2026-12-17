@@ -3,6 +3,7 @@
 import '@/modules/registrations'
 
 import { revalidatePath } from 'next/cache'
+import { z } from 'zod'
 import { db } from '@/db/client'
 import { assertCan } from '@/domain/access'
 import { getAccessContext } from '@/modules/platform'
@@ -20,14 +21,14 @@ const MAX_ROWS = 5000
 export async function parseWorkbookAction(formData: FormData) {
   const ctx = await getAccessContext()
   return toActionResult(async (): Promise<{ sheets: ParsedSheet[] }> => {
-    assertCan(ctx, 'settings')
+    assertCan(ctx, 'import')
     const file = formData.get('file')
     if (!(file instanceof File)) throw new ValidationError('Chọn một file .xlsx')
     if (file.size > MAX_FILE_BYTES) throw new ValidationError('File quá lớn (tối đa 10MB)')
     if (!file.name.toLowerCase().endsWith('.xlsx')) throw new ValidationError('Chỉ nhận file .xlsx')
     let parsed
     try {
-      parsed = await parseWorkbook(await file.arrayBuffer())
+      parsed = await parseWorkbook(await file.arrayBuffer(), { maxRows: MAX_ROWS })
     } catch {
       throw new ValidationError('Không đọc được file Excel')
     }
@@ -37,20 +38,29 @@ export async function parseWorkbookAction(formData: FormData) {
   })
 }
 
-type Payload = { target: ImportTarget; rows: Record<string, unknown>[]; mapping: Record<string, string | null> }
+const importPayloadSchema = z.object({
+  target: z.enum(Object.keys(IMPORT_TARGETS) as [ImportTarget, ...ImportTarget[]]),
+  rows: z.array(z.record(z.string(), z.unknown())).max(MAX_ROWS, `Tối đa ${MAX_ROWS} dòng`),
+  mapping: z.record(z.string(), z.string().nullable()),
+})
 
-async function validateServerSide(ctx: Awaited<ReturnType<typeof getAccessContext>>, p: Payload) {
-  assertCan(ctx, 'settings')
-  if (p.rows.length > MAX_ROWS) throw new ValidationError(`Tối đa ${MAX_ROWS} dòng`)
+type Payload = z.infer<typeof importPayloadSchema>
+
+async function validateServerSide(ctx: Awaited<ReturnType<typeof getAccessContext>>, raw: unknown) {
+  assertCan(ctx, 'import')
+  const parsed = importPayloadSchema.safeParse(raw)
+  if (!parsed.success) throw new ValidationError(parsed.error.issues[0].message)
+  const p = parsed.data
   const { valid, errors } = validateRows(p.target, p.rows, p.mapping)
-  const missing = await findMissingFacilities(db, valid)
+  const missing = await findMissingFacilities(db, ctx, valid)
   const missingRows = new Set(missing.map((m) => m.row))
   const present = valid.filter((v) => !missingRows.has(v.row))
   const conflicts = (OPS_TARGETS as string[]).includes(p.target)
     ? (await previewOpsRows(db, ctx, present as Extract<NormalizedRow, { target: OpsTarget }>[])).errors
-    : await findImportConflicts(db, present)
+    : await findImportConflicts(db, ctx, present)
   const badRows = new Set(conflicts.map((m) => m.row))
   return {
+    target: p.target,
     valid: present.filter((v) => !badRows.has(v.row)),
     errors: [...errors, ...missing, ...conflicts].sort((a, b) => a.row - b.row),
   }
@@ -67,8 +77,8 @@ export async function previewImportAction(p: Payload) {
 export async function runImportAction(p: Payload) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
-    const { valid } = await validateServerSide(ctx, p)
-    const r = await runImport(db, ctx, p.target, valid)
+    const { target, valid } = await validateServerSide(ctx, p)
+    const r = await runImport(db, ctx, target, valid)
     revalidatePath('/', 'layout')
     return r
   })
@@ -78,7 +88,7 @@ export async function runImportAction(p: Payload) {
 export async function sampleWorkbookAction(target: ImportTarget) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
-    assertCan(ctx, 'settings')
+    assertCan(ctx, 'import')
     if (!(target in IMPORT_TARGETS)) throw new ValidationError('Loại dữ liệu không hợp lệ')
     const { headers, example } = templateColumns(target)
     const buf = await buildTemplateWorkbook(IMPORT_TARGETS[target].label, headers, example)

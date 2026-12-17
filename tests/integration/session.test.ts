@@ -18,7 +18,7 @@ describe('loadAccessContext', () => {
       { userId: uid, facilityId: fb.id },
     ])
     await db.insert(userPermissions).values([
-      { userId: uid, permission: 'billing' },
+      { userId: uid, permission: 'invoices' },
       { userId: uid, permission: 'meters' },
     ])
   })
@@ -27,14 +27,19 @@ describe('loadAccessContext', () => {
     const ctx = await loadAccessContext(db, uid)
     expect(ctx).not.toBeNull()
     expect(ctx!.fullName).toBe('Người Dùng')
-    expect([...ctx!.permissions].sort()).toEqual(['billing', 'meters'])
+    expect([...ctx!.permissions].sort()).toEqual(['invoices', 'meters'])
     expect(ctx!.facilityIds.size).toBe(2)
     expect(ctx!.isAdmin).toBe(false)
   })
-  it('isAdmin khi có settings', async () => {
+  it('quyền cài đặt không cấp quyền quản trị', async () => {
     await db.insert(userPermissions).values({ userId: uid, permission: 'settings' })
-    expect((await loadAccessContext(db, uid))!.isAdmin).toBe(true)
+    expect((await loadAccessContext(db, uid))!.isAdmin).toBe(false)
     await db.delete(userPermissions).where(eq(userPermissions.permission, 'settings'))
+  })
+  it('quản trị viên không cần quyền lẻ', async () => {
+    const id = crypto.randomUUID()
+    await db.insert(userProfiles).values({ id, email: 'admin@x.com', fullName: 'Admin', isAdmin: true })
+    expect(await loadAccessContext(db, id)).toMatchObject({ isAdmin: true, permissions: new Set() })
   })
   it('null khi tài khoản bị khoá', async () => {
     await db.update(userProfiles).set({ isActive: false }).where(eq(userProfiles.id, uid))

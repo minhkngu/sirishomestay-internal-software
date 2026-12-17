@@ -8,6 +8,7 @@ import type {
 } from '@/domain/statuses'
 import { sql } from 'drizzle-orm'
 import {
+  type AnyPgColumn,
   boolean,
   check,
   date,
@@ -25,6 +26,16 @@ import { feeTypes } from './fees'
 import { tenants } from './tenants'
 import { docTemplates, invoiceTemplates } from './templates'
 
+export type AgreedFee = {
+  feeTypeId: string | null
+  name: string
+  unit: string
+  quantitySource: 'occupants' | 'room' | 'meter' | 'period_input'
+  unitPrice: number
+  quantity: number
+  legacyFixed?: boolean
+}
+
 export const depositContracts = pgTable(
   'deposit_contracts',
   {
@@ -36,7 +47,9 @@ export const depositContracts = pgTable(
       .notNull()
       .references(() => tenants.id),
     depositAmount: integer('deposit_amount').notNull(),
+    agreedDeposit: integer('agreed_deposit'),
     agreedRent: integer('agreed_rent').notNull(),
+    agreedFees: jsonb('agreed_fees').$type<AgreedFee[]>(),
     expectedMoveIn: date('expected_move_in', { mode: 'string' }).notNull(),
     status: text('status').$type<DepositContractStatus>().notNull().default('pending'),
     cancelOutcome: text('cancel_outcome').$type<CancelOutcome>(),
@@ -51,7 +64,7 @@ export const depositContracts = pgTable(
       .on(t.roomId)
       .where(sql`${t.status} = 'pending'`),
   ],
-)
+).enableRLS()
 
 export const leases = pgTable(
   'leases',
@@ -76,6 +89,8 @@ export const leases = pgTable(
     dueRule: jsonb('due_rule'),
     proration: text('proration'),
     fromDepositContractId: uuid('from_deposit_contract_id').references(() => depositContracts.id),
+    /** Hợp đồng cũ khi hợp đồng này sinh ra từ "Chuyển phòng" (thanh lý hợp đồng cũ + tạo hợp đồng mới). */
+    transferFromLeaseId: uuid('transfer_from_lease_id').references((): AnyPgColumn => leases.id),
     status: text('status').$type<LeaseStatus>().notNull().default('active'),
     signStatus: text('sign_status').$type<SignStatus>().notNull().default('draft'),
     signedFileId: uuid('signed_file_id'),
@@ -89,7 +104,7 @@ export const leases = pgTable(
       .where(sql`${t.status} = 'active'`),
     check('leases_billing_cycle_range', sql`${t.billingCycleMonths} between 1 and 12`),
   ],
-)
+).enableRLS()
 
 export const leaseOccupants = pgTable(
   'lease_occupants',
@@ -102,7 +117,7 @@ export const leaseOccupants = pgTable(
       .references(() => tenants.id),
   },
   (t) => [primaryKey({ columns: [t.leaseId, t.tenantId] })],
-)
+).enableRLS()
 
 export const leaseFeeSnapshots = pgTable('lease_fee_snapshots', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -131,7 +146,7 @@ export const depositEntries = pgTable('deposit_entries', {
   isDemo: boolean('is_demo').notNull().default(false),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-})
+}).enableRLS()
 
 export const contractVersions = pgTable(
   'contract_versions',

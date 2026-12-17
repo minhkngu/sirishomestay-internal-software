@@ -3,7 +3,7 @@ import { MAX_MONEY } from '@/domain/money'
 import { z } from 'zod'
 import { depositEntries, invoiceLines, invoices, leases, oneOffCharges, rooms } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, type AccessContext } from '@/domain/access'
+import { assertCan, assertCanDelete, assertCanView, type AccessContext } from '@/domain/access'
 import { NotFoundError, ValidationError } from '@/domain/errors'
 import { recordAudit } from '@/modules/platform'
 
@@ -35,14 +35,20 @@ function parse<T>(schema: z.ZodType<T>, input: unknown): T {
     )
   return result.data
 }
-async function facilityForLease(db: Pick<DB, 'select'>, ctx: AccessContext, leaseId: string): Promise<string> {
+async function facilityForLease(
+  db: Pick<DB, 'select'>,
+  ctx: AccessContext,
+  leaseId: string,
+  view = false,
+): Promise<string> {
   const [row] = await db
     .select({ facilityId: rooms.facilityId })
     .from(leases)
     .innerJoin(rooms, eq(leases.roomId, rooms.id))
     .where(eq(leases.id, leaseId))
   if (!row) throw new NotFoundError()
-  assertCan(ctx, 'billing', row.facilityId)
+  if (view) assertCanView(ctx, 'invoices', row.facilityId)
+  else assertCan(ctx, 'invoices', row.facilityId)
   return row.facilityId
 }
 export async function addOneOff(db: DB, ctx: AccessContext, leaseId: string, input: unknown) {
@@ -65,7 +71,7 @@ export async function addOneOff(db: DB, ctx: AccessContext, leaseId: string, inp
   })
 }
 export async function listOneOffs(db: DB, ctx: AccessContext, leaseId: string) {
-  await facilityForLease(db, ctx, leaseId)
+  await facilityForLease(db, ctx, leaseId, true)
   return db
     .select()
     .from(oneOffCharges)
@@ -77,6 +83,7 @@ export async function removeOneOff(db: DB, ctx: AccessContext, id: string): Prom
     const [row] = await tx.select().from(oneOffCharges).where(eq(oneOffCharges.id, id))
     if (!row) throw new NotFoundError()
     const facilityId = await facilityForLease(tx as unknown as DB, ctx, row.leaseId)
+    assertCanDelete(ctx, 'invoices', facilityId)
     if (row.invoiceId) {
       const [inv] = await tx.select({ status: invoices.status }).from(invoices).where(eq(invoices.id, row.invoiceId))
       if (inv?.status === 'approved') throw new ValidationError('Phí đã được đưa vào hoá đơn đã duyệt')
@@ -97,7 +104,7 @@ export async function removeOneOff(db: DB, ctx: AccessContext, id: string): Prom
   })
 }
 export async function listDepositEntries(db: DB, ctx: AccessContext, leaseId: string) {
-  await facilityForLease(db, ctx, leaseId)
+  await facilityForLease(db, ctx, leaseId, true)
   return db
     .select()
     .from(depositEntries)
@@ -191,6 +198,7 @@ export async function deleteDepositEntry(db: DB, ctx: AccessContext, id: string)
     const tx = tx0 as unknown as DB
     await tx.execute(sql`select id from deposit_entries where id = ${id} for update`)
     const { before, facilityId } = await loadEditableDeposit(tx, ctx, id)
+    assertCanDelete(ctx, 'invoices', facilityId)
     await tx.delete(depositEntries).where(eq(depositEntries.id, id))
     await recordAudit(tx, ctx, {
       action: 'delete',
@@ -207,7 +215,7 @@ export async function deleteDepositEntry(db: DB, ctx: AccessContext, id: string)
 export async function activeLeaseForBilling(db: DB, ctx: AccessContext, roomId: string): Promise<string | null> {
   const [room] = await db.select({ facilityId: rooms.facilityId }).from(rooms).where(eq(rooms.id, roomId))
   if (!room) throw new NotFoundError()
-  assertCan(ctx, 'billing', room.facilityId)
+  assertCan(ctx, 'invoices', room.facilityId)
   const [lease] = await db
     .select({ id: leases.id })
     .from(leases)

@@ -1,11 +1,12 @@
 'use client'
 
 import { useGoToContract } from './go-to-contract'
-import { UserPlus, X } from 'lucide-react'
+import { UserPlusIcon as UserPlus } from '@phosphor-icons/react/ssr'
 import { formatPhoneDisplay } from '@/domain/phone'
 import { PersonPicker } from './person-picker'
 import { DateField } from '@/components/date-field'
 import { useRef, useState, useTransition } from 'react'
+import { RowRemoveButton } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { MoneyInput } from '@/components/ui/money-input'
@@ -31,6 +32,15 @@ type Initial = {
   deposit?: number
   startDate?: string
   receivedDeposit?: number
+  fees?: {
+    feeTypeId: string | null
+    name: string
+    unit: string
+    quantitySource: 'occupants' | 'room' | 'meter' | 'period_input'
+    unitPrice: number
+    quantity: number
+    legacyFixed?: boolean
+  }[]
 }
 type Props = {
   assets: AssetOption[]
@@ -126,27 +136,68 @@ export function LeaseWizard({
   const defaultFees = (facilityId?: string) =>
     feeTypes.filter((f) => (feeDefaults[facilityId ?? ''] ?? []).includes(f.id)).map((f) => makeFee(f, facilityId))
   const [fees, setFees] = useState<FeeDraft[]>(() =>
-    defaultFees(rooms.find((r) => r.id === initial.roomId)?.facilityId),
+    initial.fees?.length
+      ? initial.fees.map((f) => ({
+          key: crypto.randomUUID(),
+          feeTypeId: f.feeTypeId,
+          name: f.name,
+          unit: f.unit,
+          quantitySource: f.quantitySource,
+          legacyFixed: f.legacyFixed,
+          price: String(f.unitPrice),
+          quantity: String(f.quantity),
+          initialReading: '',
+        }))
+      : defaultFees(rooms.find((r) => r.id === initial.roomId)?.facilityId),
   )
   const [overrideProration, setOverrideProration] = useState('')
   const [dayOfMonth, setDayOfMonth] = useState('')
   const [cycle, setCycle] = useState('1')
   const [error, setError] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
-  const fieldError = (name: string) =>
-    fieldErrors[name] ? (
-      <p role="alert" className="text-xs text-destructive">
-        {fieldErrors[name]}
-      </p>
-    ) : null
 
-  // Cảnh báo ngay khi gõ, không đợi bấm tạo
-  const warnBig = (v: string) =>
-    Number(v) > MAX_MONEY ? (
+  // Cảnh báo ngay sau khi điền trường (không đợi bấm tạo)
+  const liveErrors: Record<string, string> = {}
+  if (endDate && startDate && endDate < startDate) liveErrors.endDate = 'Ngày kết thúc phải sau ngày bắt đầu'
+  if (rent.trim() !== '') {
+    if (!Number.isSafeInteger(Number(rent)) || Number(rent) < 0) liveErrors.monthlyRent = 'Nhập giá thuê hợp lệ'
+    else if (Number(rent) > MAX_MONEY) liveErrors.monthlyRent = TOO_BIG
+  }
+  if (deposit.trim() !== '') {
+    if (!Number.isSafeInteger(Number(deposit)) || Number(deposit) < 0) liveErrors.depositAmount = 'Nhập tiền cọc hợp lệ'
+    else if (Number(deposit) > MAX_MONEY) liveErrors.depositAmount = TOO_BIG
+  }
+  if (
+    received.trim() !== '' &&
+    (!Number.isSafeInteger(Number(received)) ||
+      Number(received) < (initial.receivedDeposit ?? 0) ||
+      (deposit.trim() !== '' && Number(received) > Number(deposit)))
+  ) {
+    liveErrors.receivedDeposit = 'Tiền thực nhận phải từ cọc kế thừa đến tiền cọc'
+  }
+  for (const fee of fees) {
+    if (
+      (fee.price.trim() !== '' && (!Number.isSafeInteger(Number(fee.price)) || Number(fee.price) < 0)) ||
+      (fee.legacyFixed &&
+        fee.quantity.trim() !== '' &&
+        (!Number.isSafeInteger(Number(fee.quantity)) || Number(fee.quantity) < 0))
+    ) {
+      liveErrors.fees = `Kiểm tra đơn giá hoặc số lượng phí ${fee.name}`
+    }
+    if (fee.initialReading.trim() !== '' && !/^\d+$/.test(fee.initialReading.trim())) {
+      liveErrors.fees = `Chỉ số đầu phí ${fee.name} phải là số nguyên không âm`
+    }
+  }
+  const hasLiveError = Object.keys(liveErrors).length > 0
+
+  const fieldError = (name: string) => {
+    const msg = liveErrors[name] ?? fieldErrors[name]
+    return msg ? (
       <p role="alert" className="text-xs text-destructive">
-        {TOO_BIG}
+        {msg}
       </p>
     ) : null
+  }
 
   const tenant = tenants.find((t) => t.id === tenantId)
   const room = rooms.find((r) => r.id === roomId)
@@ -396,7 +447,7 @@ export function LeaseWizard({
                 <ul className="divide-y divide-border/50">
                   {occupantPeople.map((person) => (
                     <li key={person.id} className="flex items-center gap-3 px-3 py-2.5">
-                      <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[11px] font-semibold text-primary">
+                      <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
                         {person.name
                           .split(/\s+/)
                           .filter(Boolean)
@@ -409,7 +460,7 @@ export function LeaseWizard({
                         <p className="flex flex-wrap items-center gap-1.5 text-[13px] font-medium text-foreground">
                           <span className="truncate">{person.name}</span>
                           {person.id === tenantId && (
-                            <span className="rounded-full border border-primary/20 bg-primary/8 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+                            <span className="rounded-full border border-primary/20 bg-primary/8 px-2 py-0.5 text-xs font-medium text-primary">
                               Bên ký
                             </span>
                           )}
@@ -422,20 +473,13 @@ export function LeaseWizard({
                         <button
                           type="button"
                           aria-label={`Đặt ${person.name} làm bên ký`}
-                          className="shrink-0 rounded-lg px-1.5 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-primary/5 hover:text-primary"
+                          className="shrink-0 rounded-lg px-1.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-primary/5 hover:text-primary"
                           onClick={() => makeSigner(person.id)}
                         >
                           Đặt làm bên ký
                         </button>
                       )}
-                      <button
-                        type="button"
-                        aria-label={`Bỏ người ở ${person.name}`}
-                        className="flex size-7 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
-                        onClick={() => removeOccupant(person.id)}
-                      >
-                        <X className="size-3.5" />
-                      </button>
+                      <RowRemoveButton label={`Bỏ người ở ${person.name}`} onClick={() => removeOccupant(person.id)} />
                     </li>
                   ))}
                 </ul>
@@ -470,7 +514,7 @@ export function LeaseWizard({
           description="Thời hạn thuê, giá thuê và tiền cọc ghi trong hợp đồng."
           action={
             <span className="flex items-center gap-1.5">
-              <span className="text-[11px] text-muted-foreground">Thời hạn</span>
+              <span className="text-xs text-muted-foreground">Thời hạn</span>
               <BareSelect
                 ariaLabel="Thời hạn hợp đồng"
                 value={termMonths}
@@ -483,7 +527,7 @@ export function LeaseWizard({
                     label: `${months} tháng`,
                   })),
                 ]}
-                className="h-7 w-auto rounded-lg px-2 text-[11px] data-[size=default]:h-7"
+                className="h-9 w-32 rounded-lg text-[13px]"
               />
             </span>
           }
@@ -508,12 +552,12 @@ export function LeaseWizard({
             <Field
               label="Giá thuê tháng (VND)"
               htmlFor="rent"
-              error={fieldError('monthlyRent') ?? warnBig(rent)}
+              error={fieldError('monthlyRent')}
               className="sm:col-span-2"
             >
               <MoneyInput id="rent" value={rent} onValueChange={setRent} />
             </Field>
-            <Field label="Tiền cọc (VND)" htmlFor="deposit" error={fieldError('depositAmount') ?? warnBig(deposit)}>
+            <Field label="Tiền cọc (VND)" htmlFor="deposit" error={fieldError('depositAmount')}>
               <MoneyInput id="deposit" value={deposit} onValueChange={setDeposit} />
             </Field>
             <Field
@@ -733,11 +777,11 @@ export function LeaseWizard({
                 </Button>
               </div>
             ) : (
-              <Button className="w-full" disabled={pending || !!createdId} onClick={submit}>
+              <Button className="w-full" disabled={pending || !!createdId || hasLiveError} onClick={submit}>
                 {pending ? 'Đang tạo…' : 'Tạo hợp đồng thuê'}
               </Button>
             )}
-            <p className="text-[11px] leading-relaxed text-muted-foreground">
+            <p className="text-xs leading-relaxed text-muted-foreground">
               Sau khi tạo, hợp đồng ở trạng thái chưa ký. Tải bản đã ký trong trang chi tiết.
             </p>
           </div>

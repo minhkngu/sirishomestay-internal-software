@@ -13,8 +13,13 @@ Công nghệ: Next.js 16 (App Router), React 19, TypeScript, Tailwind v4 + shadc
 - Hoá đơn tháng cũ và hoá đơn thêm cho kỳ đã có (không cộng tiền phòng); dòng tiền cọc còn thiếu ở hoá đơn đầu.
 - Kỳ hoá đơn đồng bộ theo thời gian dòng tiền phòng đã chỉnh, nên hoá đơn kế tiếp nối đúng. Hệ số theo ngày hiện rõ ở từng dòng và tính lại khi đổi kỳ.
 - Thêm phí ngoài từ hộp thoại chọn phí dùng chung với form hợp đồng; thuế theo %; hạn thanh toán theo quy tắc ("ngày X của tháng hoá đơn" mặc định ngày 5) và sửa được.
-- Dòng tiền phòng, phí hợp đồng không sửa mô tả, đơn giá hoặc xoá tại hoá đơn; chỉ sửa hệ số, chỉ số hoặc số lượng theo kỳ.
-- Xem PDF, tải ảnh hoá đơn ngay trong popup; mẫu hoá đơn HTML.
+- Dòng tiền phòng, phí hợp đồng không sửa mô tả, đơn giá hoặc xoá tại hoá đơn; chỉ sửa hệ số, chỉ số hoặc số lượng theo kỳ. Mô tả dòng tiền phòng chỉ ghi "Tiền phòng", thời gian nằm ở cột Thời gian. Kỳ từ–đến chọn tay tính theo tháng tròn từ ngày bắt đầu, cùng công thức ở bản xem trước và khi lưu.
+- Tổng hoá đơn ghi rõ ai trả ai: dương là "Khách phải thanh toán", âm là "Siris hoàn trả khách" (ô đầu trang hoá đơn, ô tổng và PDF; mẫu mặc định có thêm các trường kết luận thanh toán).
+- Phí theo số người ở thêm vào hoá đơn lấy số người ở hiện có của hợp đồng làm số lượng ban đầu; hoá đơn đã có không tự đổi khi hợp đồng đổi người ở.
+- **Hoá đơn thanh lý**: mã dạng `<cơ sở>-TL-<YYYYMM>-<số>`. Dòng hoàn tiền phòng và phí đã trả trước chỉ có khi thật sự có tiền hoàn. Cọc ghi rõ "Hoàn cọc cho khách (trừ vào hoá đơn)" và "Mất cọc (Siris giữ, không hoàn khách)". Dòng phạt do thanh lý tạo chỉ thuộc hoá đơn đó (bỏ dòng hoặc hoàn tác thì xoá luôn). Dòng điện nước ghi số đầu, số cuối và in vào mô tả trên PDF.
+- Thu tiền hoá đơn có dòng tiền cọc: tiền thu trả cọc trước, phần cọc thu đủ thì dòng thu cọc chờ trong sổ cọc chuyển Đã xong. Hoá đơn đã thu từ trước khi có cách này chạy `npm run db:sync-invoice-deposits` một lần.
+- Xem PDF, tải ảnh hoá đơn ngay trong popup. Danh sách xếp theo ngày tạo mới nhất; chọn nhiều hoá đơn thì thanh nổi ở đáy có Duyệt nháp, Xoá nháp (xoá có hỏi lại). Duyệt, bỏ duyệt và lưu không hỏi xác nhận.
+- **Mẫu hoá đơn theo loại** (trang Mẫu giấy tờ): hoá đơn thường (tháng, kỳ đầu, lập tay), thanh lý, chuyển phòng; mỗi loại có mẫu và mẫu mặc định riêng, xem thử bằng dữ liệu của loại đó. Hoá đơn dùng mẫu chọn riêng, rồi mẫu của hợp đồng (cùng loại), rồi mặc định của loại, rồi mặc định hoá đơn thường. "Khôi phục mẫu mặc định" tạo đủ các mẫu còn thiếu.
 
 **Chỉ số điện nước**
 - Trang **Chỉ số** một danh sách các lần chốt: lọc Toà, Phòng, Loại đồng hồ, Năm → Tháng. Mặc định hiện 15 lần chốt mới nhất; chọn Tất cả hoặc một năm thì xem hết, có phân trang. Sửa, xoá (một hoặc nhiều dòng). Chỉ số ban đầu của hợp đồng hiện cùng danh sách, có nhãn riêng.
@@ -28,10 +33,34 @@ Công nghệ: Next.js 16 (App Router), React 19, TypeScript, Tailwind v4 + shadc
 2. Ràng buộc duy nhất: số đầu không lớn hơn số cuối của cùng lần ghi.
 3. Chỉ số ban đầu ở hợp đồng bắt buộc cho phí theo đồng hồ, chỉ là số gợi ý lúc tạo hoá đơn đầu; không ràng buộc với lần chốt trước, sau hay ngày lắp.
 4. Ngày lắp đồng hồ chỉ dùng khi thay đồng hồ hoặc chuyển phòng giữa kỳ.
+5. Một đồng hồ có thể có nhiều lần chốt; số đầu của lần sau lấy số cuối của lần chốt gần nhất theo ngày (cùng ngày thì số lớn hơn). Chỉ số ban đầu khi tạo hợp đồng mới không bị so với các lần chốt trước.
+6. **Chốt thanh lý** là một lần chốt loại riêng, có nhãn "chốt thanh lý" ở trang Chỉ số; số đầu mặc định là lần chốt gần nhất và sửa được, hiện 3 lần chốt gần nhất để tham khảo (số đầu đổi thì tô đỏ). Không ghi đè chỉ số đầu hợp đồng, hoàn tác thanh lý xoá lần chốt này.
 
-**Hợp đồng:** form tạo và popup sửa dùng chung khối phí; phí theo đồng hồ chọn đồng hồ của phòng và điền chỉ số ban đầu, sửa được; biên bản bàn giao không còn chỉ số đồng hồ. Loại phí: bỏ "Nhập tay", xoá được khi chưa dùng.
+**Chuyển phòng và ví khách**
+- Chuyển phòng hai bước trong một popup: thanh lý hợp đồng phòng cũ (hoá đơn thanh lý nháp để xem, sửa trước khi duyệt) và tạo hợp đồng mới cho phòng mới. Chặn khi hợp đồng cũ còn hoá đơn nháp hoặc còn nợ; đồng hồ phòng mới chọn ngay trong popup. Còn nợ hay dư của hợp đồng cũ chuyển sang hoá đơn đầu của hợp đồng mới; khoản chuyển tính vào cọc đã thu của hợp đồng mới.
+- Mỗi khách một ví dùng được ở mọi cơ sở (khối "Ví khách" ở trang khách và hợp đồng). Tiền dư (thu thừa, chuyển phòng dư, hoàn thu nhầm) vào ví; ví trừ vào hoá đơn hoặc hoàn lại khách. Gỡ khoản thu chọn chuyển vào ví, hoàn khách hoặc nhập nhầm. Chi tiết quy tắc: [docs/architecture.md](docs/architecture.md).
 
-**Thu chi** (`/cashbook`): sổ chung các khoản thực thu, thực chi (thu tiền thuê, thu và hoàn cọc, chi sửa chữa, điện nước, lương, khác) với dải tổng quan Thu, Chi, Chênh lệch, Cọc đang giữ; lọc theo tháng, cơ sở. Mọi khoản đều sửa, xoá được và có nhật ký; sửa thu tiền thuê không vượt phần còn nợ. Khoản chờ thu không hiện; trừ cọc, mất cọc không tính vào thu chi.
+**Hợp đồng:** sửa người ở ngay trong popup sửa hợp đồng, không tạo phụ lục; sổ cọc trong popup sửa chỉ xem; phụ lục có nút Xem trước (popup PDF); ngày thanh lý không bị ràng buộc với ngày bắt đầu; form tạo và popup sửa dùng chung khối phí; phí theo đồng hồ chọn đồng hồ của phòng và điền chỉ số ban đầu, sửa được; biên bản bàn giao không còn chỉ số đồng hồ. Loại phí: bỏ "Nhập tay"; xoá được trừ khi đang dùng trong hợp đồng còn hiệu lực (hoặc gắn đồng hồ), đơn vị tính sửa tên, xoá được ở Cài đặt, phí đã lưu trữ xoá được.
+
+**Tài chính (`Đề nghị chi`, `Giao dịch khách dài hạn`, `Quỹ kế toán`, `Quỹ tiền mặt`):**
+- **Đề nghị chi** (`/payments`): luồng duyệt và chi mọi khoản chi (tạm ứng, hoàn ứng, mua hàng, sửa chữa, chi khác); sửa/huỷ chi tại [Quỹ kế toán](/finance-cash).
+- **Giao dịch khách dài hạn** (`/cashbook`): sổ các khoản thực thu, hoàn cọc từ khách thuê dài hạn (thu tiền thuê, thu và hoàn cọc) với dải tổng quan Thu, Chi, Chênh lệch, Cọc đang giữ; lọc theo tháng, cơ sở. Mọi khoản đều sửa, xoá được và có nhật ký; sửa thu tiền thuê không vượt phần còn nợ. Khoản thu hoá đơn có dòng cọc hiện thành hai dòng riêng: Thu cọc và Thu tiền thuê. Khoản chờ thu không hiện; trừ cọc, mất cọc, dùng ví và gộp vào thanh lý không tính vào đây.
+- **Quỹ kế toán** (`/finance-cash`): quản lý quỹ tiền mặt kế toán dùng để chi đề nghị chi (nạp/rút quỹ, đổi phương thức thanh toán hoặc xoá khoản chi để hoàn quỹ và đưa phiếu về Chờ chi).
+- **Quỹ tiền mặt** (`/short-term-cash`): quỹ tiền mặt vận hành (hộp tiền, nhân viên ứng tiền, tiền dư của khách ngắn hạn).
+
+**Khách ngắn hạn, dọn phòng:** lượt ở có popup xem, sửa, xoá; lịch dọn phòng theo ngày (`/housekeeping`).
+
+**Nhân sự & Của tôi:** hồ sơ nhân viên (`/hr`), lịch & chấm công (`/hr/timesheet`), ngày nghỉ, tăng ca, bảng lương (`/hr/payroll`), thực chi lương, ứng lương, vi phạm; khu vực **Của tôi** (`/my-schedule`, `/my-payroll`, `/my-leaves`, `/my-overtime`, `/my-advances`, `/my-violations`) hỗ trợ chấm công theo vị trí GPS (cả trên web và Telegram Mini App).
+
+**Telegram & Lịch sử chỉnh sửa:** thông báo tự động và hẹn giờ tuỳ chỉnh qua Telegram (`/settings`), chia sẻ nhanh từng dòng qua Telegram (lọc theo nhóm đã duyệt và thành viên có quyền xem) và xem **Lịch sử chỉnh sửa** từng dòng ngay trong menu `⋯` (trừ trang Nhắc việc `/`).
+
+**Liên hệ, Mua hàng, Bảo trì định kỳ:** danh bạ thợ, nhà cung cấp, đối tác gắn vào sự cố, đơn mua và việc định kỳ (mỗi việc có người liên hệ riêng). Mua hàng, bảo trì, liên hệ sửa, xoá ngay trên dòng. Việc bảo trì định kỳ tính hạn theo chu kỳ và hiện ở Nhắc việc.
+
+**Người dùng và quyền:** chỉ quản trị viên được sửa hồ sơ, đặt mật khẩu, nhóm quyền của người khác; quyền xem tách riêng quyền sửa.
+
+**Sửa, xoá đủ ở mọi danh sách:** tài sản, kho, biên bản bàn giao, tiền dư khách, khoản thu tiền mặt (đủ lựa chọn như lúc tạo), huỷ hợp đồng cọc, gỡ phụ lục. Nút thao tác trên dòng đồng bộ qua `src/components/row-actions.tsx`: việc chính, `RowMoreMenu` (`⋯`), Sửa, Xoá, `RowExtrasMenu` (`⋯` cho Lịch sử & Chia sẻ Telegram).
+
+**Bộ lọc toà, phòng & thanh công cụ:** mọi danh sách, tab liên quan tới phòng đều có lọc Toà và lọc Phòng (tham số URL `toa`, `phong`; component `src/components/list/room-filter.tsx`). Thứ tự thanh lọc thống nhất toàn web: **Tìm kiếm → Toà / Phòng → Bộ lọc nhanh → Bộ lọc nâng cao (`Bộ lọc`)**. Phải chọn toà trước rồi mới chọn được phòng; bỏ chọn toà thì phòng của toà đó cũng bỏ theo.
 
 ## Yêu cầu
 
@@ -59,7 +88,7 @@ Công nghệ: Next.js 16 (App Router), React 19, TypeScript, Tailwind v4 + shadc
    npm run dev
    ```
 
-   Mở http://localhost:3000 và đăng nhập. Đặt `NEXT_PUBLIC_DEMO_MODE=1` và `DEMO_PASSWORD` để thấy dải "Môi trường thử" và nút đăng nhập nhanh (Admin, Lan, Minh, Hùng, Vy).
+   Mở http://localhost:3000 và đăng nhập bằng email. `npm run db:seed` tạo các tài khoản mẫu `admin@`, `lan@`, `minh@`, `hung@`, `vy@siris.demo` với mật khẩu là giá trị `DEMO_PASSWORD`.
 
 ## Cấu trúc mã nguồn
 
@@ -85,15 +114,24 @@ src/
 
 | Tầng | Module | Phụ trách |
 |---|---|---|
-| 1 | `platform` | phiên đăng nhập, nhật ký, tệp và lưu trữ, cài đặt chung |
+| 1 | `platform` | phiên đăng nhập, nhật ký, tệp và lưu trữ, cài đặt chung, Telegram (bot, thông báo, chia sẻ nhanh) |
+| 1 | `hr-core` | khoá điều phối dùng chung cho dữ liệu và kỳ lương |
 | 2 | `users` | người dùng, nhóm quyền, cơ sở được cấp |
 | 2 | `tenants` | khách thuê, giấy tờ tuỳ thân |
 | 2 | `facilities` | cơ sở, phòng, tiện ích, loại phí và giá |
+| 2 | `contacts` | danh bạ liên hệ (thợ, nhà cung cấp, đối tác) |
 | 2 | `documents` | mẫu giấy tờ, mẫu hoá đơn, xem sẵn mẫu, dựng PDF/Word/PNG |
+| 2 | `hr` | hồ sơ nhân viên và liên kết tài khoản |
 | 3 | `assets` | tài sản, kho, chuyển tài sản |
 | 3 | `meters` | đồng hồ (mỗi phòng có sẵn điện, nước), loại đồng hồ, chỉ số và lịch sử chỉ số |
+| 3 | `hr-schedule` | phân ca, lịch làm việc và lịch cá nhân |
 | 4 | `leasing` | cọc, hợp đồng, phụ lục, bàn giao, sổ cọc, phí phát sinh, hoá đơn (hàng loạt, hoá đơn lẻ, hoá đơn đầu), thu tiền, sự cố |
-| 5 | `import`, `dashboard`, `cashbook` | nhập Excel; nhắc việc; Thu chi (sổ thực thu, thực chi) |
+| 4 | `maintenance` | việc bảo trì, vệ sinh định kỳ |
+| 4 | `tasks` | công việc quản lý giao cho nhân viên |
+| 4 | `short-term` | khách ngắn hạn, lịch dọn phòng, quỹ tiền mặt ngắn hạn |
+| 4 | `hr-attendance` | điều khoản, lịch chuẩn, ngày lễ và chấm công (kể cả GPS) |
+| 5 | `import`, `dashboard`, `cashbook`, `purchasing`, `hr-payroll` | nhập Excel; nhắc việc; giao dịch khách dài hạn & quỹ kế toán; mua hàng; bảng lương, thực chi, ứng lương, vi phạm |
+| 6 | `payments` | đề nghị chi: lập phiếu, duyệt, chi qua quỹ kế toán |
 
 Quy tắc (ESLint và `tests/unit/architecture` kiểm, CI chặn PR vi phạm):
 - Module chỉ import module ở tầng thấp hơn, và chỉ qua `index.ts` / `actions.ts` / `ui.ts`.
@@ -117,6 +155,10 @@ Quy tắc (ESLint và `tests/unit/architecture` kiểm, CI chặn PR vi phạm):
 | `npm run build` | build production |
 | `npm run db:generate` / `db:migrate` | sinh / chạy migration |
 | `npm run db:seed` | nạp dữ liệu mẫu |
+| `npm run db:regen` | sinh lại toàn bộ migration từ schema, **xoá thư mục `drizzle/`**; chỉ dùng khi chưa triển khai ở đâu |
+| `npm run db:ensure-utility-fees` | bảo đảm loại phí điện, nước có sẵn |
+| `npm run test:e2e` / `test:perf` | Playwright (cần `E2E_BASE_URL`) / đo tốc độ chuyển trang |
+| `npm run db:sync-invoice-deposits` | đồng bộ sổ cọc với các hoá đơn đã thu có dòng cọc (chạy lại an toàn) |
 
 ## Kiểm thử
 
@@ -136,12 +178,14 @@ Bố cục: `tests/unit` (quy tắc thuần ở `src/domain` và `src/modules/<m
 | Sửa phí hợp đồng, chỉ số ban đầu | — | `contract-edit-delete` (không ràng buộc với lần chốt, migration `0043`) | `contract-edit-fees` |
 | Thu chi | `domain/cashbook` | `cashbook` (nguồn, hướng, cọc, quyền, sửa, xoá, nhật ký), `lease-payment` | `cashbook` |
 | Loại phí | — | `fees` | — |
+| Chuyển phòng, ví khách | `domain/transfer-line` | `room-change`, `wallet`, `addenda`, `customer-lifecycle` (vòng đời khách từ cọc đến thanh lý) | `addenda` |
+| Mẫu hoá đơn theo loại | `invoice-template` | `invoice-html-templates`, `invoice-template-preview`, `invoice-templates` | `invoice-templates` |
 
-End-to-end chạy trên một môi trường thử có `NEXT_PUBLIC_DEMO_MODE=1` (bản preview Vercel hoặc `npm run dev` với dữ liệu mẫu):
+End-to-end chạy trên một môi trường thử có dữ liệu mẫu (bản preview Vercel, hoặc `npm run dev` sau `npm run db:seed`). Test đăng nhập bằng tài khoản mẫu nên cần biến `DEMO_PASSWORD` trong shell, và tạo thêm dữ liệu ở môi trường đó:
 
 ```bash
 node scripts/e2e-preflight.mjs
-E2E_BASE_URL=https://<preview> npm run test:e2e
+E2E_BASE_URL=https://<preview> npm run test:e2e   # hoặc http://localhost:3000
 ```
 
 ## Đóng góp
@@ -150,6 +194,7 @@ E2E_BASE_URL=https://<preview> npm run test:e2e
 - CI (`.github/workflows/ci.yml`) chạy định dạng, lint, typecheck, test, kiểm migration, build trên mỗi PR; PR chỉ merge khi xanh.
 - Commit theo Conventional Commits, viết tiếng Việt: `feat:` `fix:` `docs:` `perf:` `refactor:` `test:` `chore:` `ci:`.
 - Quy tắc giao diện: [docs/front-end-design.md](docs/front-end-design.md).
+- Vận hành: [docs/operations/](docs/operations/) (Supabase, sao lưu, tốc độ); checklist review: [docs/review/checklist.md](docs/review/checklist.md).
 - Kiến trúc chi tiết, quy tắc nghiệp vụ, bẫy đã biết: [docs/architecture.md](docs/architecture.md). Đổi cấu trúc thì cập nhật file đó trong cùng PR.
 
 ## Triển khai Vercel

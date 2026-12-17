@@ -6,7 +6,7 @@ import { NewInvoice, type NewInvoiceParams } from './new-invoice'
 export default async function NewInvoicePage({ searchParams }: { searchParams: Promise<NewInvoiceParams> }) {
   const ctx = await getAccessContext()
   try {
-    assertCan(ctx, 'billing')
+    assertCan(ctx, 'invoices')
   } catch {
     notFound()
   }

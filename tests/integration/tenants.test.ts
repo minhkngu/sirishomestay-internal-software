@@ -12,14 +12,14 @@ import { ForbiddenError, NotFoundError, type AccessContext, type Permission } fr
 import { createTestDb } from '../helpers/db'
 import type { DB } from '@/db/client'
 
-function ctxOf(perms: Permission[], facilityIds: string[] = []): AccessContext {
+function ctxOf(perms: Permission[], facilityIds: string[] = [], isAdmin = false): AccessContext {
   return {
     userId: crypto.randomUUID(),
     email: 'a@x.com',
     fullName: 'A',
     permissions: new Set(perms),
     facilityIds: new Set(facilityIds),
-    isAdmin: perms.includes('settings'),
+    isAdmin,
   }
 }
 
@@ -32,7 +32,7 @@ describe('tenants', () => {
     db = await createTestDb()
     fa = (await db.insert(facilities).values({ code: 'A', name: 'A' }).returning())[0].id
     fb = (await db.insert(facilities).values({ code: 'B', name: 'B' }).returning())[0].id
-    admin = ctxOf(['settings'])
+    admin = ctxOf([], [], true)
   })
   const vn = (over: Record<string, unknown> = {}) => ({
     kind: 'vietnamese',
@@ -106,7 +106,7 @@ describe('tenants', () => {
   it('người được giao cơ sở A không thấy khách cơ sở B', async () => {
     const tb = await createTenant(db, admin, vn({ homeFacilityId: fb }))
     await createTenant(db, admin, vn({ idNumber: '012345678903', phone: '0903333333', fullName: 'Khách A' }))
-    const staff = ctxOf(['tenants_contracts'], [fa])
+    const staff = ctxOf(['tenants', 'contracts'], [fa])
     expect((await searchTenants(db, staff, {})).map(displayName)).toEqual(['Khách A'])
     await expect(getTenant(db, staff, tb.id)).rejects.toThrow(NotFoundError)
     await expect(
@@ -115,8 +115,8 @@ describe('tenants', () => {
   })
 
   it('thiếu nhóm quyền tenants_contracts → ForbiddenError', async () => {
-    await expect(createTenant(db, ctxOf(['billing'], [fa]), vn())).rejects.toThrow(ForbiddenError)
-    await expect(searchTenants(db, ctxOf(['billing'], [fa]), {})).rejects.toThrow(ForbiddenError)
+    await expect(createTenant(db, ctxOf(['invoices'], [fa]), vn())).rejects.toThrow(ForbiddenError)
+    await expect(searchTenants(db, ctxOf(['invoices'], [fa]), {})).rejects.toThrow(ForbiddenError)
   })
 
   it('updateTenant cập nhật search_text và vẫn kiểm tra trùng', async () => {
@@ -134,9 +134,9 @@ describe('tenants', () => {
 
   it('maskTenant che số giấy tờ với người không có tenants_contracts', async () => {
     const t = await createTenant(db, admin, vn())
-    const masked = maskTenant(t, ctxOf(['billing'], [fa]))
+    const masked = maskTenant(t, ctxOf(['invoices'], [fa]))
     expect(masked.idNumber).toBe('•••••8901')
-    expect(maskTenant(t, ctxOf(['tenants_contracts'], [fa])).idNumber).toBe('012345678901')
+    expect(maskTenant(t, ctxOf(['tenants', 'contracts'], [fa])).idNumber).toBe('012345678901')
   })
 
   it('danh sách mặc định 50 dòng, limit null lấy hết', async () => {

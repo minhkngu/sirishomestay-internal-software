@@ -2,10 +2,17 @@
 
 import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
+import { CaretDownIcon as ChevronDown, CaretRightIcon as ChevronRight } from '@phosphor-icons/react/ssr'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { PdfInline } from '@/components/pdf-inline'
+import { RowDeleteButton, RowEditButton } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
-import { DEFAULT_INVOICE_HTML } from '../domain/invoice-template-html'
+import { defaultInvoiceTemplateFor } from '../domain/invoice-template-html'
+import {
+  INVOICE_TEMPLATE_KINDS,
+  INVOICE_TEMPLATE_KIND_LABELS,
+  type InvoiceTemplateKind,
+} from '../domain/invoice-template'
 import type { TemplateStyle } from '../domain/doc-template'
 import {
   deleteInvoiceTemplateAction,
@@ -24,15 +31,16 @@ type Tpl = {
   isDefault: boolean
   isSystem: boolean
   hasBody: boolean
+  kind: InvoiceTemplateKind
   style: TemplateStyle
   body: string | null
   preview: string | null
 }
 
-const ops: TemplateOps = {
-  preview: (body, style) => previewInvoiceTemplateHtmlAction({ body, style }),
-  save: (id, input) => saveInvoiceTemplateAction(id, input),
-}
+const opsFor = (kind: InvoiceTemplateKind): TemplateOps => ({
+  preview: (body, style) => previewInvoiceTemplateHtmlAction({ body, style, kind }),
+  save: (id, input) => saveInvoiceTemplateAction(id, { ...input, kind }),
+})
 
 /** Từ số mẫu này trở lên, mỗi mẫu thu thành một mục bấm để mở (toggle). */
 const TOGGLE_FROM = 2
@@ -43,9 +51,8 @@ export function InvoiceTemplatesManager({ templates }: { templates: Tpl[] }) {
   const [pending, start] = useTransition()
   const [error, setError] = useState<string | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
-  const [editing, setEditing] = useState<{ template: Tpl | null } | null>(null)
+  const [editing, setEditing] = useState<{ template: Tpl | null; kind: InvoiceTemplateKind } | null>(null)
   const [open, setOpen] = useState<Set<string>>(() => new Set(templates.filter((t) => t.isDefault).map((t) => t.id)))
-  const collapsible = templates.length >= TOGGLE_FROM
   const { previews, loading, ensure } = useLazyPreview(
     Object.fromEntries(templates.map((t) => [t.id, t.preview])),
     getInvoiceTemplatePreviewAction,
@@ -73,9 +80,6 @@ export function InvoiceTemplatesManager({ templates }: { templates: Tpl[] }) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" onClick={() => setEditing({ template: null })}>
-          Soạn mẫu mới
-        </Button>
         <Button
           size="sm"
           variant="outline"
@@ -97,85 +101,113 @@ export function InvoiceTemplatesManager({ templates }: { templates: Tpl[] }) {
         <span className="text-xs text-muted-foreground">Chỉ tạo mẫu còn thiếu, không ghi đè mẫu đã sửa.</span>
       </div>
       {error && (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="text-[13px] text-destructive">
           {error}
         </p>
       )}
       {msg && (
-        <p role="status" className="text-sm text-green-700">
+        <p role="status" className="text-[13px] text-primary">
           {msg}
         </p>
       )}
-      <section className="space-y-3 rounded-lg border bg-card p-4">
-        <ul className="space-y-3">
-          {templates.map((t) => {
-            const shown = !collapsible || open.has(t.id)
-            return (
-              <li key={t.id} className="space-y-2 rounded-xl border border-border/70 p-3 text-sm">
-                <div className="flex flex-wrap items-center gap-2">
-                  {collapsible ? (
-                    <button
-                      type="button"
-                      aria-expanded={shown}
-                      aria-controls={`preview-${t.id}`}
-                      onClick={() => toggle(t.id)}
-                      className="flex items-center gap-2 font-medium"
-                    >
-                      <span aria-hidden className="text-muted-foreground">
-                        {shown ? '▾' : '▸'}
-                      </span>
-                      {t.name}
-                    </button>
-                  ) : (
-                    <span className="font-medium">{t.name}</span>
-                  )}
-                  {t.hasBody ? (
-                    <span className="rounded bg-muted px-2 py-0.5 text-xs">{STYLE_LABEL[t.style]}</span>
-                  ) : (
-                    <span className="rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-900">
-                      Mẫu cũ, nên soạn lại
-                    </span>
-                  )}
-                  {t.isDefault && (
-                    <span className="rounded bg-emerald-100 px-2 py-0.5 text-xs text-emerald-900">Mặc định</span>
-                  )}
-                  <Button size="sm" variant="outline" onClick={() => setEditing({ template: t })}>
-                    {t.hasBody ? 'Sửa' : 'Soạn lại'}
-                  </Button>
-                  {!t.isDefault && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={pending}
-                      onClick={() => act(() => setDefaultInvoiceTemplateAction(t.id))}
-                    >
-                      Đặt mặc định
-                    </Button>
-                  )}
-                  {!t.isDefault && !t.isSystem && (
-                    <button type="button" className="text-destructive underline" onClick={() => setDeleting(t)}>
-                      Xoá
-                    </button>
-                  )}
-                </div>
-                {shown && (
-                  <div id={`preview-${t.id}`}>
-                    {previews[t.id] ? (
-                      <PdfInline base64={previews[t.id]!} title={t.name} />
-                    ) : loading.has(t.id) ? (
-                      <p className="text-xs text-muted-foreground">Đang tải bản xem…</p>
-                    ) : (
-                      <p className="text-xs text-muted-foreground">
-                        Chưa dựng được bản xem. Bấm “Sửa” rồi lưu lại để dựng lại.
-                      </p>
-                    )}
-                  </div>
+      {INVOICE_TEMPLATE_KINDS.map((kind) => {
+        const group = templates.filter((t) => t.kind === kind)
+        const collapsible = group.length >= TOGGLE_FROM
+        return (
+          <section key={kind} className="space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-sm font-semibold text-foreground">{INVOICE_TEMPLATE_KIND_LABELS[kind]}</h2>
+              <Button size="xs" variant="outline" onClick={() => setEditing({ template: null, kind })}>
+                Soạn mẫu mới
+              </Button>
+            </div>
+            <div className="overflow-hidden rounded-2xl border border-border/80 bg-card">
+              <ul className="divide-y divide-border/60">
+                {group.length === 0 && (
+                  <li className="px-4 py-3 text-xs text-muted-foreground">
+                    Chưa có mẫu. Hoá đơn loại này tạm dùng mẫu mặc định của hoá đơn thường; bấm “Khôi phục mẫu mặc định”
+                    hoặc soạn mẫu mới.
+                  </li>
                 )}
-              </li>
-            )
-          })}
-        </ul>
-      </section>
+                {group.map((t) => {
+                  const shown = !collapsible || open.has(t.id)
+                  return (
+                    <li key={t.id} className="space-y-2.5 px-4 py-2.5 text-[13px]">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {collapsible ? (
+                          <button
+                            type="button"
+                            aria-expanded={shown}
+                            aria-controls={`preview-${t.id}`}
+                            onClick={() => toggle(t.id)}
+                            className="flex items-center gap-1.5 font-medium text-foreground hover:text-primary"
+                          >
+                            {shown ? (
+                              <ChevronDown className="size-3.5 text-muted-foreground" />
+                            ) : (
+                              <ChevronRight className="size-3.5 text-muted-foreground" />
+                            )}
+                            <span>{t.name}</span>
+                          </button>
+                        ) : (
+                          <span className="font-medium text-foreground">{t.name}</span>
+                        )}
+                        {t.hasBody ? (
+                          <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+                            {STYLE_LABEL[t.style]}
+                          </span>
+                        ) : (
+                          <span className="rounded-full border border-amber-200/80 bg-amber-50 px-2 py-0.5 text-xs text-amber-800">
+                            Mẫu cũ, nên soạn lại
+                          </span>
+                        )}
+                        {t.isDefault && (
+                          <span className="rounded-full border border-emerald-200/80 bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-800">
+                            Mặc định
+                          </span>
+                        )}
+                        <div className="ml-auto flex items-center gap-1.5">
+                          {!t.isDefault && (
+                            <Button
+                              size="xs"
+                              variant="ghost"
+                              disabled={pending}
+                              onClick={() => act(() => setDefaultInvoiceTemplateAction(t.id))}
+                            >
+                              Đặt mặc định
+                            </Button>
+                          )}
+                          <RowEditButton
+                            label={`${t.hasBody ? 'Sửa' : 'Soạn lại'} mẫu ${t.name}`}
+                            tooltip={t.hasBody ? 'Sửa' : 'Soạn lại'}
+                            onClick={() => setEditing({ template: t, kind })}
+                          />
+                          {!t.isDefault && !t.isSystem && (
+                            <RowDeleteButton label={`Xoá mẫu ${t.name}`} onClick={() => setDeleting(t)} />
+                          )}
+                        </div>
+                      </div>
+                      {shown && (
+                        <div id={`preview-${t.id}`}>
+                          {previews[t.id] ? (
+                            <PdfInline base64={previews[t.id]!} title={t.name} />
+                          ) : loading.has(t.id) ? (
+                            <p className="text-xs text-muted-foreground">Đang tải bản xem…</p>
+                          ) : (
+                            <p className="text-xs text-muted-foreground">
+                              Chưa dựng được bản xem. Bấm “Sửa” rồi lưu lại để dựng lại.
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </li>
+                  )
+                })}
+              </ul>
+            </div>
+          </section>
+        )
+      })}
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(o) => {
@@ -191,12 +223,12 @@ export function InvoiceTemplatesManager({ templates }: { templates: Tpl[] }) {
       />
       {editing && (
         <TemplateDialog
-          key={editing.template?.id ?? 'new'}
+          key={editing.template?.id ?? `new-${editing.kind}`}
           docType="invoice_termination"
-          label="hoá đơn"
-          starter={DEFAULT_INVOICE_HTML.formal}
+          label={INVOICE_TEMPLATE_KIND_LABELS[editing.kind].toLowerCase()}
+          starter={defaultInvoiceTemplateFor(editing.kind, 'formal').html}
           template={editing.template}
-          ops={ops}
+          ops={opsFor(editing.kind)}
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null)
