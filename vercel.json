@@ -1,5 +1,13 @@
 {
   "regions": ["bom1"],
+  "git": {
+    "deploymentEnabled": {
+      "*": false,
+      "**": false,
+      "main": true,
+      "production": true
+    }
+  },
   "functions": {
     "src/app/api/schedules/telegram-notifications/route.ts": {
       "experimentalTriggers": [{ "type": "schedule/v1beta" }]
