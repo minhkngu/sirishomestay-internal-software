@@ -1,0 +1,55 @@
+name: Cập nhật cấu trúc database thử
+
+# Mỗi lần gộp vào main, chạy migration lên database THỬ (không bao giờ chạm database thật).
+# Chưa có secret TEST_DATABASE_URL thì bỏ qua, không báo đỏ.
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: migrate-test
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TEST_DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
+      # Mã project Supabase của database thật. Nếu secret trỏ vào đây thì dừng.
+      PROD_PROJECT_REF: giwatdbtmctydtiststh
+    steps:
+      - name: Bỏ qua nếu chưa có database thử
+        if: ${{ env.TEST_DATABASE_URL == '' }}
+        run: echo "Chưa có secret TEST_DATABASE_URL, bỏ qua."
+
+      - name: Chốt an toàn, không migrate nhầm database thật
+        if: ${{ env.TEST_DATABASE_URL != '' }}
+        run: |
+          if printf '%s' "$TEST_DATABASE_URL" | grep -q "$PROD_PROJECT_REF"; then
+            echo "::error::TEST_DATABASE_URL đang trỏ vào database THẬT. Dừng lại."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+        if: ${{ env.TEST_DATABASE_URL != '' }}
+
+      - uses: actions/setup-node@v4
+        if: ${{ env.TEST_DATABASE_URL != '' }}
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Cài thư viện
+        if: ${{ env.TEST_DATABASE_URL != '' }}
+        run: npm ci
+
+      - name: Migrate database thử
+        if: ${{ env.TEST_DATABASE_URL != '' }}
+        env:
+          DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
+        run: npm run db:migrate
