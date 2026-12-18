@@ -158,11 +158,11 @@ function PayForm({ target, onClose }: { target: Payable; onClose: () => void }) 
           }`}
         >
           <p>
-            Tổng quỹ tiền mặt: <span className="font-semibold tabular-nums">{formatVND(balance)} ₫</span>
+            Quỹ kế toán hiện có: <span className="font-semibold tabular-nums">{formatVND(balance)} ₫</span>
           </p>
           <p className={short ? '' : 'text-muted-foreground'}>
             {short
-              ? `Thiếu ${formatVND(cashNeeded - balance)} ₫ để chi ${formatVND(cashNeeded)} ₫ tiền mặt. Hãy nạp thêm ở tab Tiền mặt.`
+              ? `Thiếu ${formatVND(cashNeeded - balance)} ₫ để chi ${formatVND(cashNeeded)} ₫ tiền mặt. Hãy nạp thêm ở Quỹ kế toán.`
               : `Sau khi chi còn ${formatVND(balance - cashNeeded)} ₫.`}
           </p>
         </div>

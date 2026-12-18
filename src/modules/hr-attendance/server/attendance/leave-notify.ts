@@ -51,7 +51,7 @@ export async function snapshotLeave(db: DB, id: string): Promise<LeaveSnapshot |
   }
 }
 
-/** Báo vào nhóm Telegram đã cấu hình cho sự kiện leave_changed; lỗi gửi không làm hỏng thao tác chính. */
+/** Báo vào nhóm Telegram đã cấu hình cho sự kiện leave_created hoặc leave_deleted; lỗi gửi không làm hỏng thao tác chính. */
 export async function notifyLeaveChanged(
   db: DB,
   actor: AccessContext,
@@ -65,7 +65,7 @@ export async function notifyLeaveChanged(
     botUsername: getTelegramBotUsername(),
   })
   await dispatchTelegramEvent(db, {
-    eventType: 'leave_changed',
+    eventType: msg.eventType,
     facilityId: null,
     text: msg.text,
     variables: msg.variables,

@@ -6,7 +6,6 @@ import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { PopupLink } from '@/components/popup-link'
-import { TelegramShareButton } from '@/components/telegram/telegram-share-button'
 import { StatusDot } from '@/components/list/status-dot'
 import { RowActions, RowDeleteButton, RowEditButton } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
@@ -112,7 +111,6 @@ export function TenantTable({
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
-                  <TelegramShareButton kind="tenant" id={t.id} fallbackQuery={`kh ${name}`} />
                   <RowActions>
                     <RowEditButton label={`Sửa khách ${name}`} disabled={pending} onClick={() => setEditing(t)} />
                     {mayDelete(t) && (

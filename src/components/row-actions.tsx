@@ -421,7 +421,7 @@ export function DetailDeleteButton({
   )
 }
 
-/** Việc chính của dòng bằng chữ (Thối tiền, Ghi đã làm, Nhận xử lý, Duyệt, Thu tiền…): luôn cùng một kiểu, đứng trước Sửa và Xoá. */
+/** Việc chính của dòng bằng chữ (Thối tiền, Ghi đã làm, Giao xử lý, Duyệt, Thu tiền…): luôn cùng một kiểu, đứng trước Sửa và Xoá. */
 export function RowPrimaryButton({
   children,
   onClick,
@@ -474,7 +474,7 @@ export function RowDoneButton({
   )
 }
 
-/** Việc "bắt đầu làm" của dòng bằng biểu tượng (Nhận xử lý), cùng kiểu với RowDoneButton. */
+/** Việc "bắt đầu làm" của dòng bằng biểu tượng (Giao xử lý, Bắt đầu xử lý), cùng kiểu với RowDoneButton. */
 export function RowStartButton({
   label,
   onClick,

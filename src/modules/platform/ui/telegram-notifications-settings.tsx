@@ -345,9 +345,11 @@ export function TelegramNotificationsSettings({ groups, rules, facilities, botUs
   const botMention = botUsername ? `@${botUsername.replace(/^@/, '')}` : '@sirispms_bot'
   const manualEvents = TELEGRAM_NOTIFICATION_EVENTS.filter((e) => e.mode === 'manual')
   const autoEvents = TELEGRAM_NOTIFICATION_EVENTS.filter((e) => e.mode !== 'manual')
-  const autoRules = rules.filter(
-    (r) => TELEGRAM_EVENT_META[r.eventType as TelegramNotificationEventType]?.mode !== 'manual',
-  )
+  // Quy tắc của loại thông báo đã bỏ (không còn trong danh sách sự kiện) thì không hiện.
+  const autoRules = rules.filter((r) => {
+    const meta = TELEGRAM_EVENT_META[r.eventType as TelegramNotificationEventType]
+    return !!meta && meta.mode !== 'manual'
+  })
 
   function saveManualButtonRule(
     ev: (typeof manualEvents)[number],
@@ -622,7 +624,7 @@ export function TelegramNotificationsSettings({ groups, rules, facilities, botUs
               <h2 className="text-base font-semibold text-foreground">Thông báo tự động &amp; Lịch hẹn giờ</h2>
               <p className="text-xs text-muted-foreground">
                 Chọn loại thông báo báo ngay (Sự cố, Tài chính) hoặc gửi định kỳ theo giờ (Lịch dọn phòng, Tổng kết cuối
-                ngày). Gói Vercel Hobby chạy lịch mỗi 15 phút quanh giờ hẹn.
+                ngày). Tin hẹn giờ được kiểm tra mỗi 5 phút nên có thể đến muộn tối đa khoảng 5 phút so với giờ hẹn.
               </p>
             </div>
             <div className="flex shrink-0 flex-wrap gap-2">

@@ -4,6 +4,19 @@
  */
 const AREA_PREFIX = 'commonArea:'
 
+/** Gợi ý vị trí chi tiết ở khu chung khi cơ sở chưa khai vị trí riêng (ô "Vị trí chi tiết" của sự cố). */
+export const COMMON_AREA_SUGGESTIONS = [
+  'Hầm xe',
+  'Sảnh',
+  'Hành lang',
+  'Thang máy',
+  'Thang bộ',
+  'Sân thượng',
+  'Sân vườn',
+  'Khu để rác',
+  'Phòng kỹ thuật',
+] as const
+
 export const areaValue = (facilityId: string, area: string) => `${AREA_PREFIX}${facilityId}:${area}`
 
 /** Các vị trí đã khai, rồi lựa chọn khu chung để gõ tay (đổi nhãn khi cơ sở đã có vị trí). */

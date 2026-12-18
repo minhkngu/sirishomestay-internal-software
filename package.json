@@ -24,6 +24,7 @@
     "db:regen": "node scripts/db-regen.mjs",
     "db:seed": "tsx scripts/seed/index.ts",
     "db:ensure-utility-fees": "tsx scripts/ensure-utility-fees.ts",
+    "db:setup-telegram-cron": "tsx scripts/setup-telegram-cron.ts",
     "db:sync-invoice-deposits": "tsx scripts/sync-invoice-deposits.ts",
     "files:retry-deletions": "tsx scripts/retry-file-deletions.ts"
   },

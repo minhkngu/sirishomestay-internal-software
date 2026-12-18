@@ -7,11 +7,12 @@ import { FormDialog } from '@/components/form-dialog'
 import { PageHeader } from '@/components/list/page-header'
 import { useInRouteModal } from '@/components/route-modal-context'
 import { Button } from '@/components/ui/button'
+import { RowMoreMenu, type RowMenuItem } from '@/components/row-actions'
 import { useConfirm } from '@/components/use-confirm'
-import { VN_TIME_ZONE } from '@/domain/dates'
+import { formatTimeVN, VN_TIME_ZONE } from '@/domain/dates'
 import { formatVND } from '@/domain/money'
 import { AttachmentPhotos, FileUpload } from '@/modules/platform/ui'
-import { approvePaymentRequestAction, deletePaymentRequestAction } from '../actions'
+import { approvePaymentRequestAction, deletePaymentRequestAction, resendPaymentRequestAction } from '../actions'
 import {
   bankText,
   canAdjustAmount,
@@ -27,7 +28,6 @@ import type { RequestFormData } from '../server/requests/sources'
 import { AdjustDialog } from './adjust-dialog'
 import { DeletePaidDialog, PayDialog, ReturnDialog, useRequestAction } from './request-dialogs'
 import { RequestForm } from './request-form'
-import { ResendButton } from './resend-button'
 import { RequestStatusChip } from './status'
 
 export type RequestAttachment = { id: string; name: string; isImage: boolean }
@@ -75,6 +75,45 @@ export function RequestDetail({
   const images = attachments.filter((a) => a.isImage)
   const documents = attachments.filter((a) => !a.isImage)
 
+  // Giống cột thao tác ở danh sách: một nút việc chính, còn lại gom vào ⋯.
+  const canEdit = allowed.edit && !!formData
+  const resubmit = request.status === 'returned' && canEdit
+  const menuItems: RowMenuItem[] = []
+  if (allowed.resend)
+    menuItems.push({
+      key: 'resend',
+      label: request.resendAt ? `Gửi lại được từ ${formatTimeVN(request.resendAt)}` : 'Gửi duyệt lại',
+      disabled: pending || !!request.resendAt,
+      onSelect: () => run(() => resendPaymentRequestAction(request.id), 'Đã gửi duyệt lại', undefined, true),
+    })
+  if (canEdit && !resubmit)
+    menuItems.push({
+      key: 'edit',
+      label: request.status === 'approved' ? 'Sửa, duyệt lại' : 'Sửa',
+      onSelect: () => open('edit'),
+    })
+  if (allowed.reject) menuItems.push({ key: 'reject', label: 'Từ chối', onSelect: () => open('return') })
+  if (allowed.remove)
+    menuItems.push({
+      key: 'delete',
+      label: 'Xoá',
+      disabled: pending,
+      onSelect: () =>
+        request.status === 'paid'
+          ? setDialog('deletePaid')
+          : ask({
+              title: 'Xoá phiếu này?',
+              description: `${request.code}, ${formatVND(request.amount)} ₫. Chứng từ đính kèm cũng bị xoá.`,
+              onConfirm: () =>
+                run(
+                  () => deletePaymentRequestAction(request.id),
+                  'Đã xoá phiếu',
+                  () => (inModal ? router.back() : router.push('/payments')),
+                  true,
+                ),
+            }),
+    })
+
   return (
     <div className="mx-auto max-w-3xl space-y-4">
       {!inModal && (
@@ -96,44 +135,8 @@ export function RequestDetail({
                 </Button>
               )}
               {allowed.pay && <Button onClick={() => open('pay')}>Đã chi</Button>}
-              {allowed.reject && (
-                <Button variant="outline" onClick={() => open('return')}>
-                  Từ chối
-                </Button>
-              )}
-              {allowed.resend && <ResendButton id={request.id} availableAt={request.resendAt} />}
-              {allowed.edit && formData && (
-                <Button variant="outline" onClick={() => open('edit')}>
-                  {request.status === 'returned'
-                    ? 'Sửa và gửi lại'
-                    : request.status === 'approved'
-                      ? 'Sửa, duyệt lại'
-                      : 'Sửa'}
-                </Button>
-              )}
-              {allowed.remove && (
-                <Button
-                  variant="destructive"
-                  disabled={pending}
-                  onClick={() =>
-                    request.status === 'paid'
-                      ? setDialog('deletePaid')
-                      : ask({
-                          title: 'Xoá phiếu này?',
-                          description: `${request.code}, ${formatVND(request.amount)} ₫. Chứng từ đính kèm cũng bị xoá.`,
-                          onConfirm: () =>
-                            run(
-                              () => deletePaymentRequestAction(request.id),
-                              'Đã xoá phiếu',
-                              () => (inModal ? router.back() : router.push('/payments')),
-                              true,
-                            ),
-                        })
-                  }
-                >
-                  Xoá
-                </Button>
-              )}
+              {resubmit && <Button onClick={() => open('edit')}>Sửa và gửi lại</Button>}
+              {menuItems.length > 0 && <RowMoreMenu label={`Thao tác khác ${request.code}`} items={menuItems} />}
             </>
           ) : undefined
         }

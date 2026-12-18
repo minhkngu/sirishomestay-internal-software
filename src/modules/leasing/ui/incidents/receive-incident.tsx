@@ -24,24 +24,47 @@ type HandlerOptions = {
   currentUserId: string
 }
 
+/** Có người xử lý chưa: nhân viên được giao hoặc thợ, nhà cung cấp đã gắn. */
+export const hasIncidentHandler = (i: { assigneeName: string | null; contacts: unknown[] }) =>
+  !!i.assigneeName || i.contacts.length > 0
+
 /**
- * Chuyển trạng thái sự cố từ danh sách, bảng hoặc popup. "Nhận xử lý" mà sự cố chưa có người xử lý thì
- * mở popup chọn nhân viên hoặc bên ngoài trước; đã có người xử lý hoặc bước khác thì đổi trạng thái luôn.
+ * Nhãn nút chuyển trạng thái: sự cố mới chưa có người xử lý thì "Giao xử lý" (mở hộp thoại chọn người),
+ * đã có người thì "Bắt đầu xử lý" đổi trạng thái luôn. `busy` là lúc đang mở hộp thoại hoặc đang lưu.
+ */
+export function advanceLabel(status: string, hasHandler: boolean, busy = false): string {
+  if (status === 'new') {
+    if (busy) return hasHandler ? 'Đang lưu…' : 'Đang mở…'
+    return hasHandler ? 'Bắt đầu xử lý' : 'Giao xử lý'
+  }
+  return busy ? 'Đang lưu…' : 'Hoàn tất'
+}
+
+/**
+ * Chuyển trạng thái sự cố từ danh sách, bảng hoặc popup. Sự cố mới chưa có người xử lý thì mở popup "Giao xử lý"
+ * chọn nhân viên hoặc bên ngoài trước; đã có người xử lý hoặc bước khác thì đổi trạng thái luôn.
+ * `busyId` là sự cố đang được xử lý (đang mở popup hoặc đang lưu), để nút của đúng dòng đó báo đang làm.
  */
 export function useAdvanceIncident(onDone: () => void) {
   const [pending, start] = useTransition()
   const [receiving, setReceiving] = useState<HandlerOptions | null>(null)
+  const [busyId, setBusyId] = useState<string | null>(null)
 
   function advance(id: string, to: Exclude<IncidentStatus, 'new'>) {
+    setBusyId(id)
     start(async () => {
-      if (to === 'in_progress') {
-        const o = await getIncidentHandlerOptionsAction(id)
-        if (!o.ok) return void toast.error(o.error)
-        if (!o.data.hasHandler && o.data.status === 'new') return void setReceiving(o.data)
+      try {
+        if (to === 'in_progress') {
+          const o = await getIncidentHandlerOptionsAction(id)
+          if (!o.ok) return void toast.error(o.error)
+          if (!o.data.hasHandler && o.data.status === 'new') return void setReceiving(o.data)
+        }
+        const r = await setIncidentStatusAction(id, to)
+        if (!r.ok) return void toast.error(r.error)
+        onDone()
+      } finally {
+        setBusyId(null)
       }
-      const r = await setIncidentStatusAction(id, to)
-      if (!r.ok) return void toast.error(r.error)
-      onDone()
     })
   }
 
@@ -56,7 +79,7 @@ export function useAdvanceIncident(onDone: () => void) {
       }}
     />
   ) : null
-  return { advance, pending, dialog }
+  return { advance, pending, busyId, dialog }
 }
 
 function ReceiveDialog({ data, onClose, onDone }: { data: HandlerOptions; onClose: () => void; onDone: () => void }) {
@@ -69,8 +92,11 @@ function ReceiveDialog({ data, onClose, onDone }: { data: HandlerOptions; onClos
   const [contactIds, setContactIds] = useState<string[]>([])
 
   return (
-    <FormDialog open onOpenChange={(o) => !o && onClose()} title="Nhận xử lý sự cố" description={data.title} size="md">
+    <FormDialog open onOpenChange={(o) => !o && onClose()} title="Giao xử lý sự cố" description={data.title} size="md">
       <div className="space-y-3">
+        <p className="text-sm text-muted-foreground">
+          Ai sẽ xử lý sự cố này? Sau khi giao, sự cố chuyển sang Đang xử lý.
+        </p>
         <HandlerSuggestions
           title={data.title}
           description={data.description}
@@ -129,12 +155,12 @@ function ReceiveDialog({ data, onClose, onDone }: { data: HandlerOptions; onClos
               start(async () => {
                 const r = await acceptIncidentAction(data.id, { assigneeId: assigneeId || null, contactIds })
                 if (!r.ok) return void toast.error(r.error)
-                toast.success('Đã nhận xử lý')
+                toast.success('Đã giao xử lý')
                 onDone()
               })
             }
           >
-            Nhận xử lý
+            Giao xử lý
           </Button>
         </div>
       </div>
