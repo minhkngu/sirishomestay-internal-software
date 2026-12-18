@@ -10,16 +10,15 @@ export type TelegramNotificationEventType =
   | 'incident_updated'
   | 'invoice_payment'
   | 'cashbook_expense'
+  | 'finance_cash'
   | 'short_term_cash'
   | 'short_term_cash_report'
   | 'payroll_disbursed'
   | 'salary_advance_paid'
   | 'payment_request'
   | 'attendance_request'
-  | 'leave_changed'
-  | 'manual_share_incident'
-  | 'manual_share_lease'
-  | 'manual_share_tenant'
+  | 'leave_created'
+  | 'leave_deleted'
   | 'housekeeping_today'
   | 'housekeeping_tomorrow'
   | 'finance_daily_summary'
@@ -30,16 +29,15 @@ export type TelegramRealtimeEventType =
   | 'incident_updated'
   | 'invoice_payment'
   | 'cashbook_expense'
+  | 'finance_cash'
   | 'short_term_cash'
   | 'short_term_cash_report'
   | 'payroll_disbursed'
   | 'salary_advance_paid'
   | 'payment_request'
   | 'attendance_request'
-  | 'leave_changed'
-  | 'manual_share_incident'
-  | 'manual_share_lease'
-  | 'manual_share_tenant'
+  | 'leave_created'
+  | 'leave_deleted'
 
 export type TelegramScheduledEventType =
   'housekeeping_today' | 'housekeeping_tomorrow' | 'finance_daily_summary' | 'custom_scheduled'
@@ -66,8 +64,8 @@ const INCIDENT_VARS: TelegramTemplateVar[] = [
   { key: 'vi_tri', label: 'Cơ sở · Phòng', sample: 'Thảo Điền · P.302' },
   { key: 'trang_thai', label: 'Trạng thái', sample: 'Mới' },
   { key: 'muc_do', label: 'Mức độ', sample: 'Ưu tiên cao' },
-  { key: 'phu_trach', label: 'Người phụ trách', sample: 'Kỹ thuật A' },
-  { key: 'nguoi_thuc_hien', label: 'Người thao tác', sample: 'Lễ tân An' },
+  { key: 'phu_trach', label: 'Người xử lý (nhân viên và người ngoài)', sample: 'Kỹ thuật A, Thợ Hùng (bên ngoài)' },
+  { key: 'nguoi_thuc_hien', label: 'Người bấm báo hoặc cập nhật trong Siris', sample: 'Lễ tân An' },
   { key: 'mo_ta', label: 'Mô tả', sample: 'Nước chảy xuống sàn phòng khách.' },
 ]
 
@@ -99,7 +97,7 @@ export const TELEGRAM_NOTIFICATION_EVENTS: TelegramEventMeta[] = [
     mode: 'realtime',
     category: 'incidents',
     defaultTemplate:
-      '🚨 <b>SỰ CỐ MỚI</b>\n📌 <b>{{tieu_de}}</b>\n🏢 Vị trí: {{vi_tri}}\n📊 Trạng thái: <b>{{trang_thai}}</b> · Mức độ: {{muc_do}}\n🛠 Phụ trách: {{phu_trach}}\n👤 Thực hiện: {{nguoi_thuc_hien}}\n📝 {{mo_ta}}',
+      '🚨 <b>SỰ CỐ MỚI</b>\n📌 <b>{{tieu_de}}</b>\n🏢 Vị trí: {{vi_tri}}\n📊 Trạng thái: <b>{{trang_thai}}</b> · Mức độ: {{muc_do}}\n🛠 Người xử lý: {{phu_trach}}\n👤 Người báo: {{nguoi_thuc_hien}}\n📝 {{mo_ta}}',
     variables: INCIDENT_VARS,
   },
   {
@@ -109,7 +107,7 @@ export const TELEGRAM_NOTIFICATION_EVENTS: TelegramEventMeta[] = [
     mode: 'realtime',
     category: 'incidents',
     defaultTemplate:
-      '🔄 <b>CẬP NHẬT SỰ CỐ</b>\n📌 <b>{{tieu_de}}</b>\n🏢 Vị trí: {{vi_tri}}\n📊 Trạng thái: <b>{{trang_thai}}</b> · Mức độ: {{muc_do}}\n🛠 Phụ trách: {{phu_trach}}\n👤 Thực hiện: {{nguoi_thuc_hien}}\n📝 {{mo_ta}}',
+      '🔄 <b>CẬP NHẬT SỰ CỐ</b>\n📌 <b>{{tieu_de}}</b>\n🏢 Vị trí: {{vi_tri}}\n📊 Trạng thái: <b>{{trang_thai}}</b> · Mức độ: {{muc_do}}\n🛠 Người xử lý: {{phu_trach}}\n👤 Người cập nhật: {{nguoi_thuc_hien}}\n📝 {{mo_ta}}',
     variables: INCIDENT_VARS,
   },
   {
@@ -148,6 +146,23 @@ export const TELEGRAM_NOTIFICATION_EVENTS: TelegramEventMeta[] = [
       { key: 'ngay_chi', label: 'Ngày chi', sample: '07/12/2026' },
       { key: 'nguoi_ghi', label: 'Người ghi', sample: 'Kế toán Lan' },
       { key: 'ghi_chu', label: 'Ghi chú', sample: 'Thay van nước P.302' },
+    ],
+  },
+  {
+    code: 'finance_cash',
+    label: 'Quỹ kế toán',
+    description: 'Báo ngay khi kế toán nạp tiền, rút tiền hoặc xoá dòng nạp, rút trong quỹ kế toán',
+    mode: 'realtime',
+    category: 'finance',
+    defaultTemplate:
+      '🏦 <b>QUỸ KẾ TOÁN · {{loai_giao_dich}}</b>\n💵 Số tiền: <b>{{so_tien}}</b>\n💰 Số dư hiện tại: <b>{{so_du}}</b>\n📅 Ngày: {{ngay}}\n🧑‍💼 Thực hiện: {{nguoi_thuc_hien}}\n📝 {{ghi_chu}}',
+    variables: [
+      { key: 'loai_giao_dich', label: 'Loại giao dịch', sample: 'Nạp tiền vào' },
+      { key: 'so_tien', label: 'Số tiền', sample: '10.000.000 ₫' },
+      { key: 'so_du', label: 'Số dư quỹ sau giao dịch', sample: '28.500.000 ₫' },
+      { key: 'ngay', label: 'Ngày giao dịch', sample: '07/12/2026' },
+      { key: 'nguoi_thuc_hien', label: 'Người thực hiện', sample: 'Kế toán Lan' },
+      { key: 'ghi_chu', label: 'Ghi chú', sample: 'Nạp quỹ đầu tháng' },
     ],
   },
   {
@@ -216,15 +231,31 @@ export const TELEGRAM_NOTIFICATION_EVENTS: TelegramEventMeta[] = [
     ],
   },
   {
-    code: 'leave_changed',
-    label: 'Ngày nghỉ nhân viên (thêm, xoá)',
-    description: 'Báo ngay khi có người thêm hoặc xoá một ngày nghỉ của nhân viên ở trang Ngày nghỉ',
+    code: 'leave_created',
+    label: 'Thêm ngày nghỉ nhân viên',
+    description: 'Báo ngay khi có người thêm một ngày nghỉ của nhân viên ở trang Ngày nghỉ',
     mode: 'realtime',
     category: 'general',
     defaultTemplate:
-      '🏖 <b>{{hanh_dong}} NGÀY NGHỈ</b>\n👤 {{nhan_vien}} · {{loai_nghi}}\n📅 Ngày: <b>{{ngay}}</b>\n🗓 Ca: {{ca}}\n🧑‍💼 Người thực hiện: {{nguoi_thuc_hien}}\n📝 {{ghi_chu}}',
+      '🏖 <b>Đã thêm ngày nghỉ cho {{nhan_vien}}</b>\n📅 Ngày nghỉ: <b>{{ngay}}</b>\n🗓 Ca: {{ca}}\n📌 Loại nghỉ: {{loai_nghi}}\n📝 Ghi chú: {{ghi_chu}}\n✍️ Người ghi: {{nguoi_thuc_hien}}',
     variables: [
-      { key: 'hanh_dong', label: 'Hành động (THÊM hoặc XOÁ)', sample: 'THÊM' },
+      { key: 'nhan_vien', label: 'Nhân viên', sample: 'Nguyễn Thị Lan' },
+      { key: 'loai_nghi', label: 'Loại nghỉ', sample: 'Nghỉ không lương' },
+      { key: 'ngay', label: 'Ngày nghỉ', sample: '12/12/2026' },
+      { key: 'ca', label: 'Ca nghỉ', sample: '08:00–16:00' },
+      { key: 'nguoi_thuc_hien', label: 'Người thực hiện', sample: 'Admin' },
+      { key: 'ghi_chu', label: 'Ghi chú', sample: 'Việc gia đình' },
+    ],
+  },
+  {
+    code: 'leave_deleted',
+    label: 'Xoá ngày nghỉ nhân viên',
+    description: 'Báo ngay khi có người xoá một ngày nghỉ của nhân viên ở trang Ngày nghỉ',
+    mode: 'realtime',
+    category: 'general',
+    defaultTemplate:
+      '↩️ <b>Đã xoá ngày nghỉ của {{nhan_vien}}</b>\n📅 Ngày đã xoá: <b>{{ngay}}</b>\n🗓 Ca: {{ca}}\n📌 Loại nghỉ: {{loai_nghi}}\n✍️ Người xoá: {{nguoi_thuc_hien}}\nNgày này không còn tính là ngày nghỉ.',
+    variables: [
       { key: 'nhan_vien', label: 'Nhân viên', sample: 'Nguyễn Thị Lan' },
       { key: 'loai_nghi', label: 'Loại nghỉ', sample: 'Nghỉ không lương' },
       { key: 'ngay', label: 'Ngày nghỉ', sample: '12/12/2026' },
@@ -283,55 +314,6 @@ export const TELEGRAM_NOTIFICATION_EVENTS: TelegramEventMeta[] = [
       },
       { key: 'nguoi_bao', label: 'Người báo', sample: 'Admin' },
       { key: 'ghi_chu', label: 'Ghi chú', sample: 'Đã chi ứng đợt 1' },
-    ],
-  },
-  {
-    code: 'manual_share_incident',
-    label: 'Nút Gửi nhóm (tab Sự cố)',
-    description: 'Bật nút Gửi nhóm trên từng thẻ sự cố để gửi nhanh vào nhóm đã chọn',
-    mode: 'manual',
-    category: 'incidents',
-    defaultTemplate:
-      '⚠️ <b>{{tieu_de}}</b> ({{phong}})\nTrạng thái: {{trang_thai}} · Mức độ: {{muc_do}}\n<i>👤 Gửi bởi: {{nguoi_gui}}</i>',
-    variables: [
-      { key: 'tieu_de', label: 'Tiêu đề sự cố', sample: 'Hỏng khoá cửa' },
-      { key: 'phong', label: 'Phòng', sample: 'Phòng 302' },
-      { key: 'trang_thai', label: 'Trạng thái', sample: 'Mới' },
-      { key: 'muc_do', label: 'Mức độ', sample: 'Cao' },
-      { key: 'nguoi_gui', label: 'Người gửi', sample: 'Admin' },
-    ],
-  },
-  {
-    code: 'manual_share_lease',
-    label: 'Nút Gửi nhóm (tab Hợp đồng)',
-    description: 'Bật nút Gửi nhóm trên từng hợp đồng để gửi nhanh vào nhóm đã chọn',
-    mode: 'manual',
-    category: 'finance',
-    defaultTemplate:
-      '📄 <b>Hợp đồng {{ma_hop_dong}} · Phòng {{phong}}</b>\nKhách thuê: {{khach_thue}}\nThời hạn: {{thoi_han}} · {{trang_thai_ky}}\n<i>👤 Gửi bởi: {{nguoi_gui}}</i>',
-    variables: [
-      { key: 'ma_hop_dong', label: 'Mã hợp đồng', sample: 'HD-302' },
-      { key: 'phong', label: 'Phòng', sample: '302' },
-      { key: 'khach_thue', label: 'Khách thuê', sample: 'Nguyễn Văn An' },
-      { key: 'thoi_han', label: 'Thời hạn HĐ', sample: '01/01/2026 – 31/12/2026' },
-      { key: 'trang_thai_ky', label: 'Trạng thái ký', sample: 'Đã ký' },
-      { key: 'nguoi_gui', label: 'Người gửi', sample: 'Admin' },
-    ],
-  },
-  {
-    code: 'manual_share_tenant',
-    label: 'Nút Gửi nhóm (tab Khách thuê)',
-    description: 'Bật nút Gửi nhóm trên từng khách thuê để gửi nhanh vào nhóm đã chọn',
-    mode: 'manual',
-    category: 'finance',
-    defaultTemplate:
-      '👤 <b>{{ten_khach}}</b> ({{loai_khach}})\nSĐT: {{sdt}}\nHạn visa: {{han_visa}}\n<i>👤 Gửi bởi: {{nguoi_gui}}</i>',
-    variables: [
-      { key: 'ten_khach', label: 'Tên khách thuê', sample: 'Nguyễn Văn An' },
-      { key: 'loai_khach', label: 'Loại khách', sample: 'Việt Nam' },
-      { key: 'sdt', label: 'Số điện thoại', sample: '0901 234 567' },
-      { key: 'han_visa', label: 'Hạn visa', sample: '15/06/2027' },
-      { key: 'nguoi_gui', label: 'Người gửi', sample: 'Admin' },
     ],
   },
   {
@@ -514,6 +496,9 @@ export function formatIncidentAlertMessage(input: {
   facilityName?: string | null
   roomCode?: string | null
   assigneeName?: string | null
+  /** Người xử lý bên ngoài (thợ, đối tác) chọn từ danh bạ khi nhận xử lý. */
+  contactNames?: string[]
+  /** Người đang dùng Siris bấm báo hoặc cập nhật; không phải người xử lý. */
   actorName?: string | null
   description?: string | null
   botUsername?: string | null
@@ -523,13 +508,18 @@ export function formatIncidentAlertMessage(input: {
   const priorityLabel = INCIDENT_PRIORITY_LABELS[input.priority as IncidentPriority] ?? input.priority
   const place = [input.facilityName, input.roomCode ? `P.${input.roomCode}` : null].filter(Boolean).join(' · ')
   const desc = input.description?.trim() ? truncate(input.description, 280) : ''
+  const handlers = [input.assigneeName?.trim() || null, ...(input.contactNames ?? []).map((n) => `${n} (bên ngoài)`)]
+    .filter((x): x is string => !!x)
+    .join(', ')
   const lines = [
     header,
     `📌 <b>${escapeHtml(input.title)}</b>`,
     place ? `🏢 Vị trí: ${escapeHtml(place)}` : null,
     `📊 Trạng thái: <b>${escapeHtml(statusLabel)}</b> · Mức độ: ${escapeHtml(priorityLabel)}`,
-    input.assigneeName ? `🛠 Phụ trách: ${escapeHtml(input.assigneeName)}` : null,
-    input.actorName ? `👤 Thực hiện: ${escapeHtml(input.actorName)}` : null,
+    handlers ? `🛠 Người xử lý: ${escapeHtml(handlers)}` : null,
+    input.actorName
+      ? `👤 ${input.mode === 'created' ? 'Người báo' : 'Người cập nhật'}: ${escapeHtml(input.actorName)}`
+      : null,
     desc ? `📝 ${escapeHtml(desc)}` : null,
   ].filter(Boolean)
   return {
@@ -539,7 +529,7 @@ export function formatIncidentAlertMessage(input: {
       vi_tri: place || '—',
       trang_thai: statusLabel,
       muc_do: priorityLabel,
-      phu_trach: input.assigneeName || 'Chưa phân công',
+      phu_trach: handlers || 'Chưa phân công',
       nguoi_thuc_hien: input.actorName || '—',
       mo_ta: desc || '—',
     },
@@ -624,6 +614,47 @@ export function formatExpenseAlertMessage(input: {
       so_tien: formatVND(input.amount),
       ngay_chi: formatDateVN(input.spentOn),
       nguoi_ghi: input.actorName || '—',
+      ghi_chu: noteText || '—',
+    },
+  }
+}
+
+/** Tin quỹ kế toán: nạp, rút tiền nhập tay, hoặc xoá một dòng nạp, rút đã ghi nhầm. */
+export function formatFinanceCashMessage(input: {
+  action: 'added' | 'deleted'
+  kind: 'topup' | 'withdraw'
+  amount: number
+  occurredOn: string
+  balance: number
+  actorName?: string | null
+  note?: string | null
+}): { text: string; variables: Record<string, string> } {
+  const topup = input.kind === 'topup'
+  const label =
+    input.action === 'added'
+      ? topup
+        ? 'Nạp tiền vào'
+        : 'Rút tiền ra'
+      : topup
+        ? 'Xoá dòng nạp tiền'
+        : 'Xoá dòng rút tiền'
+  const noteText = input.note?.trim() ? truncate(input.note, 180) : ''
+  const lines = [
+    `🏦 <b>QUỸ KẾ TOÁN · ${escapeHtml(label.toUpperCase())}</b>`,
+    `💵 Số tiền: <b>${escapeHtml(formatVND(input.amount))}</b>`,
+    `💰 Số dư hiện tại: <b>${escapeHtml(formatVND(input.balance))}</b>`,
+    `📅 Ngày: ${escapeHtml(formatDateVN(input.occurredOn))}`,
+    input.actorName ? `🧑‍💼 Thực hiện: ${escapeHtml(input.actorName)}` : null,
+    noteText ? `📝 ${escapeHtml(noteText)}` : null,
+  ].filter(Boolean)
+  return {
+    text: lines.join('\n'),
+    variables: {
+      loai_giao_dich: label,
+      so_tien: formatVND(input.amount),
+      so_du: formatVND(input.balance),
+      ngay: formatDateVN(input.occurredOn),
+      nguoi_thuc_hien: input.actorName || '—',
       ghi_chu: noteText || '—',
     },
   }
@@ -959,22 +990,30 @@ export function formatLeaveChangeMessage(input: {
   note?: string | null
   actorName?: string | null
   botUsername?: string | null
-}): { text: string; variables: Record<string, string>; replyMarkup?: unknown } {
-  const action = input.mode === 'created' ? 'THÊM' : 'XOÁ'
-  const kindLabel = `${LEAVE_KIND_LABELS[input.kind]}${input.noNotice ? ' (không báo trước)' : ''}`
+}): {
+  eventType: 'leave_created' | 'leave_deleted'
+  text: string
+  variables: Record<string, string>
+  replyMarkup?: unknown
+} {
+  const created = input.mode === 'created'
+  const kindLabel = `${LEAVE_KIND_LABELS[input.kind]}${input.noNotice ? ', không báo trước' : ''}`
   const lines: string[] = [
-    `🏖 <b>${action} NGÀY NGHỈ</b>`,
-    `👤 ${escapeHtml(input.employeeName)} · ${escapeHtml(kindLabel)}`,
-    `📅 Ngày: <b>${escapeHtml(formatDateVN(input.day))}</b>`,
+    created
+      ? `🏖 <b>Đã thêm ngày nghỉ cho ${escapeHtml(input.employeeName)}</b>`
+      : `↩️ <b>Đã xoá ngày nghỉ của ${escapeHtml(input.employeeName)}</b>`,
+    `📅 ${created ? 'Ngày nghỉ' : 'Ngày đã xoá'}: <b>${escapeHtml(formatDateVN(input.day))}</b>`,
   ]
   if (input.shiftLabel) lines.push(`🗓 Ca: ${escapeHtml(input.shiftLabel)}`)
-  if (input.actorName) lines.push(`🧑‍💼 Người thực hiện: ${escapeHtml(input.actorName)}`)
-  if (input.note?.trim()) lines.push(`📝 ${escapeHtml(truncate(input.note, 200))}`)
+  lines.push(`📌 Loại nghỉ: ${escapeHtml(kindLabel)}`)
+  if (created && input.note?.trim()) lines.push(`📝 Ghi chú: ${escapeHtml(truncate(input.note, 200))}`)
+  if (input.actorName) lines.push(`✍️ ${created ? 'Người ghi' : 'Người xoá'}: ${escapeHtml(input.actorName)}`)
+  if (!created) lines.push('Ngày này không còn tính là ngày nghỉ.')
   const url = buildTelegramDeepLink(input.botUsername?.trim() || null, 'home')
   return {
+    eventType: created ? 'leave_created' : 'leave_deleted',
     text: lines.join('\n'),
     variables: {
-      hanh_dong: action,
       nhan_vien: input.employeeName,
       loai_nghi: kindLabel,
       ngay: formatDateVN(input.day),

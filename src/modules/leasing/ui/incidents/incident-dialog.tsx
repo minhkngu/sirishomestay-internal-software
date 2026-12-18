@@ -1,7 +1,7 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { useEffect, useState, useTransition } from 'react'
+import { useEffect, useState, useTransition, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { FormDialog } from '@/components/form-dialog'
@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { MoneyInput } from '@/components/ui/money-input'
 import { Textarea } from '@/components/ui/textarea'
+import { cn } from '@/lib/utils'
 import { formatDateVN } from '@/domain/dates'
 import { INCIDENT_PRIORITY_LABELS, INCIDENT_STATUS_LABELS } from '@/domain/incident-labels'
 import { roomOrAreaLabel } from '@/domain/location-areas'
@@ -23,12 +24,12 @@ import {
   deleteIncidentAction,
   getIncidentEditOptionsAction,
   getIncidentPeekAction,
+  setIncidentStatusAction,
   updateIncidentAction,
 } from '../../server/incidents/actions'
 import type { IncidentPayment } from '../../server/incidents/service'
-import { paymentsText } from './incident-payments'
 import { ContactChip, ContactField, type ContactOption } from '@/modules/contacts/ui'
-import { useAdvanceIncident } from './receive-incident'
+import { advanceLabel, hasIncidentHandler, useAdvanceIncident } from './receive-incident'
 import { HandlerKindField, type HandlerKind } from './handler-kind-field'
 import { HandlerSuggestions } from './handler-suggestions'
 import { IncidentPlaceField } from './incident-place-field'
@@ -81,10 +82,12 @@ type EditOptions = {
   contactOptions: ContactOption[]
 }
 
-const NEXT: Record<string, ['in_progress' | 'done', string]> = {
-  new: ['in_progress', 'Nhận xử lý'],
-  in_progress: ['done', 'Hoàn tất'],
+const PRIORITY_CHIP: Record<string, string> = {
+  high: 'border-rose-200 bg-rose-50 text-rose-700',
+  low: 'border-border/80 bg-muted/40 text-muted-foreground',
 }
+
+const NEXT: Record<string, 'in_progress' | 'done'> = { new: 'in_progress', in_progress: 'done' }
 
 const PRIORITIES = [
   { value: 'low', label: 'Thấp' },
@@ -195,17 +198,63 @@ export function IncidentDialog({
   // Loại người xử lý: theo lựa chọn của người dùng, chưa chọn thì suy từ dữ liệu (chỉ có liên hệ → bên ngoài)
   const kind: HandlerKind = kindChoice ?? (contactIds.length > 0 && !assigneeId ? 'external' : 'staff')
   const next = data ? NEXT[data.status] : undefined
-  const rows: [string, string][] = data
+  // Đổi trạng thái theo mọi hướng (mở lại sự cố xong, huỷ, đưa về mới). Từ Mới sang Đang xử lý đi qua "Giao xử lý"
+  // để vẫn bắt chọn người xử lý khi sự cố chưa có ai.
+  function changeStatus(to: string) {
+    if (!data || to === data.status) return
+    if (data.status === 'new' && to === 'in_progress') return void advancing.advance(data.id, 'in_progress')
+    start(async () => {
+      const r = await setIncidentStatusAction(data.id, to as IncidentStatus)
+      if (!r.ok) return void toast.error(r.error)
+      toast.success('Đã cập nhật trạng thái')
+      void load()
+      router.refresh()
+    })
+  }
+  const statusControl = data ? (
+    data.canEdit ? (
+      <OptionSelect
+        id="incident-status"
+        ariaLabel="Đổi trạng thái sự cố"
+        className="w-40 data-[size=default]:h-8 max-md:data-[size=default]:h-10"
+        disabled={pending || advancing.pending}
+        value={data.status}
+        onValueChange={changeStatus}
+        options={(Object.keys(INCIDENT_STATUS_LABELS) as IncidentStatus[]).map((value) => ({
+          value,
+          label: INCIDENT_STATUS_LABELS[value],
+        }))}
+      />
+    ) : (
+      <span className="text-sm font-medium">
+        {INCIDENT_STATUS_LABELS[data.status as IncidentStatus] ?? data.status}
+      </span>
+    )
+  ) : null
+  // Thông tin chính của sự cố; mục không có giá trị (tài sản, chi phí, đã trả) không hiện để popup gọn.
+  const facts: { label: string; value: ReactNode }[] = data
     ? [
-        ['Trạng thái', INCIDENT_STATUS_LABELS[data.status as IncidentStatus] ?? data.status],
-        ['Mức độ', INCIDENT_PRIORITY_LABELS[data.priority as keyof typeof INCIDENT_PRIORITY_LABELS] ?? data.priority],
-        ['Toà', data.facilityName ?? '—'],
-        ['Vị trí', roomOrAreaLabel(data.roomCode, data.locationArea)],
-        ['Tài sản', data.assetLabel ?? '—'],
-        ['Người xử lý', data.assigneeName ?? 'Chưa giao'],
-        ['Báo ngày', formatDateVN(data.createdAt.slice(0, 10))],
-        ['Chi phí', data.cost != null ? `${formatVND(data.cost)} đ` : '—'],
-        ...(data.payments.length ? [['Đã trả', paymentsText(data.payments)] as [string, string]] : []),
+        {
+          label: 'Mức độ',
+          value: (
+            <span
+              className={cn(
+                'inline-block rounded-full border px-2 py-0.5 text-xs',
+                PRIORITY_CHIP[data.priority] ?? 'border-border/80 bg-card',
+              )}
+            >
+              {INCIDENT_PRIORITY_LABELS[data.priority as keyof typeof INCIDENT_PRIORITY_LABELS] ?? data.priority}
+            </span>
+          ),
+        },
+        {
+          label: 'Vị trí',
+          value: [data.facilityName, roomOrAreaLabel(data.roomCode, data.locationArea)].filter(Boolean).join(' · '),
+        },
+        { label: 'Người xử lý', value: data.assigneeName ?? 'Chưa giao' },
+        { label: 'Báo ngày', value: formatDateVN(data.createdAt.slice(0, 10)) },
+        ...(data.assetLabel ? [{ label: 'Tài sản', value: data.assetLabel }] : []),
+        ...(data.cost != null ? [{ label: 'Chi phí', value: `${formatVND(data.cost)} đ` }] : []),
       ]
     : []
 
@@ -486,18 +535,46 @@ export function IncidentDialog({
         )}
         {data && !editing && (
           <div className="space-y-4">
-            <dl className="grid grid-cols-[6.5rem_1fr] gap-x-3 gap-y-1.5 text-sm">
-              {rows.map(([k, v]) => (
-                <div key={k} className="contents">
-                  <dt className="text-muted-foreground">{k}</dt>
-                  <dd className="break-words font-medium whitespace-pre-line">{v}</dd>
+            <dl className="grid gap-x-4 gap-y-3 rounded-xl border border-border/60 bg-muted/30 p-3 sm:grid-cols-2">
+              {facts.map((f) => (
+                <div key={f.label} className="min-w-0">
+                  <dt className="text-xs text-muted-foreground">{f.label}</dt>
+                  <dd className="mt-0.5 break-words text-sm font-medium whitespace-pre-line">{f.value}</dd>
                 </div>
               ))}
             </dl>
+            {data.payments.length > 0 && (
+              <div className="space-y-1.5">
+                <p className="text-xs font-medium text-muted-foreground">Đã trả</p>
+                <div className="overflow-hidden rounded-xl border border-border/60">
+                  <table className="w-full text-sm">
+                    <thead className="bg-muted/40 text-xs text-muted-foreground">
+                      <tr>
+                        <th className="px-3 py-1.5 text-left font-medium">Ngày</th>
+                        <th className="px-3 py-1.5 text-right font-medium">Số tiền</th>
+                        <th className="px-3 py-1.5 text-left font-medium">Nguồn</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border/60">
+                      {data.payments.map((p) => (
+                        <tr key={p.id}>
+                          <td className="px-3 py-1.5 whitespace-nowrap">{formatDateVN(p.occurredOn)}</td>
+                          <td className="px-3 py-1.5 text-right font-medium whitespace-nowrap tabular-nums">
+                            {formatVND(p.amount)} đ
+                          </td>
+                          {/* Cột đã ghi "Nguồn" nên bỏ chữ "Từ" ở đầu */}
+                          <td className="px-3 py-1.5">{p.paidBy.replace(/^Từ /, '')}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
             {data.description && (
               <div className="space-y-1">
-                <p className="text-[13px] font-medium">Mô tả</p>
-                <p className="whitespace-pre-wrap rounded-lg bg-muted/40 p-2.5 text-sm">{data.description}</p>
+                <p className="text-xs font-medium text-muted-foreground">Mô tả</p>
+                <p className="whitespace-pre-wrap text-sm leading-relaxed">{data.description}</p>
               </div>
             )}
             {data.photos.length > 0 && (
@@ -505,7 +582,7 @@ export function IncidentDialog({
             )}
             {data.contacts.length > 0 && (
               <div className="space-y-1">
-                <p className="text-[13px] font-medium">Thợ, nhà cung cấp</p>
+                <p className="text-xs font-medium text-muted-foreground">Thợ, nhà cung cấp</p>
                 <div className="flex flex-wrap gap-1.5">
                   {data.contacts.map((c) => (
                     <ContactChip key={c.id} contact={c} />
@@ -513,11 +590,9 @@ export function IncidentDialog({
                 </div>
               </div>
             )}
-            <div className="space-y-1">
-              <p className="text-[13px] font-medium">Sự cố cũ để tham khảo</p>
-              {data.links.length === 0 ? (
-                <p className="text-sm text-muted-foreground">Chưa gắn sự cố cũ nào.</p>
-              ) : (
+            {data.links.length > 0 && (
+              <div className="space-y-1">
+                <p className="text-xs font-medium text-muted-foreground">Sự cố cũ để tham khảo</p>
                 <ul className="space-y-1">
                   {data.links.map((l) => (
                     <li key={l.id}>
@@ -525,20 +600,27 @@ export function IncidentDialog({
                     </li>
                   ))}
                 </ul>
-              )}
-            </div>
+              </div>
+            )}
             <IncidentThread incidentId={data.id} canPost={data.canEdit} />
-            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border/60 pt-3">
-              <div className="flex flex-wrap gap-2">
+            <div className="sticky bottom-0 -mx-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-border/60 bg-popover px-1 pt-3 pb-1">
+              <div className="flex items-center gap-2">
+                <Label htmlFor="incident-status" className="text-xs text-muted-foreground">
+                  Trạng thái
+                </Label>
+                {statusControl}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
                 {data.canEdit && <DetailEditButton disabled={pending} onClick={() => setEditing(true)} />}
                 {data.canDelete && <DetailDeleteButton disabled={pending} onClick={() => setAsking(true)} />}
                 {data.canEdit && next && (
                   <Button
                     type="button"
+                    size="sm"
                     disabled={pending || advancing.pending}
-                    onClick={() => advancing.advance(data.id, next[0])}
+                    onClick={() => advancing.advance(data.id, next)}
                   >
-                    {next[1]}
+                    {advanceLabel(data.status, hasIncidentHandler(data), advancing.busyId === data.id)}
                   </Button>
                 )}
               </div>

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   formatCustomScheduledMessage,
   formatExpenseAlertMessage,
+  formatFinanceCashMessage,
   formatFinanceDailySummaryMessage,
   formatHousekeepingDigestMessage,
   formatIncidentAlertMessage,
@@ -73,6 +74,33 @@ describe('telegram notifications helpers', () => {
     expect(msg.text).toContain('Rò nước &lt;bồn rửa&gt;')
     expect(msg.text).toContain('P.302')
     expect(JSON.stringify(msg.replyMarkup)).toContain('startapp=inc_inc-1')
+    expect(msg.text).toContain('Người báo: Admin')
+    expect(msg.text).not.toContain('Thực hiện')
+  })
+
+  it('formatIncidentAlertMessage ghi cả người xử lý bên ngoài, người bấm là người cập nhật', () => {
+    const msg = formatIncidentAlertMessage({
+      mode: 'updated',
+      id: 'inc-2',
+      title: 'Hỏng khoá',
+      status: 'in_progress',
+      priority: 'normal',
+      assigneeName: 'Kỹ thuật A',
+      contactNames: ['Thợ Hùng <X>'],
+      actorName: 'Admin',
+    })
+    expect(msg.text).toContain('Người xử lý: Kỹ thuật A, Thợ Hùng &lt;X&gt; (bên ngoài)')
+    expect(msg.text).toContain('Người cập nhật: Admin')
+    expect(msg.variables.phu_trach).toBe('Kỹ thuật A, Thợ Hùng <X> (bên ngoài)')
+    const onlyOutside = formatIncidentAlertMessage({
+      mode: 'updated',
+      id: 'inc-3',
+      title: 'Hỏng khoá',
+      status: 'in_progress',
+      priority: 'normal',
+      contactNames: ['Thợ Hùng'],
+    })
+    expect(onlyOutside.text).toContain('Người xử lý: Thợ Hùng (bên ngoài)')
   })
 
   it('format các thông báo tài chính và lịch dọn phòng gọn rõ', () => {
@@ -240,7 +268,7 @@ describe('telegram notifications helpers', () => {
     expect(renderSamplePreview('salary_advance_paid')).toContain('5.000.000')
   })
 
-  it('formatLeaveChangeMessage báo thêm, xoá ngày nghỉ và escape tên', () => {
+  it('formatLeaveChangeMessage tách tin thêm và tin xoá ngày nghỉ, escape tên', () => {
     const created = formatLeaveChangeMessage({
       mode: 'created',
       employeeName: 'Lan <A>',
@@ -251,11 +279,13 @@ describe('telegram notifications helpers', () => {
       note: 'Việc gia đình',
       actorName: 'Admin',
     })
-    expect(created.text).toContain('THÊM NGÀY NGHỈ')
-    expect(created.text).toContain('Lan &lt;A&gt;')
-    expect(created.text).toContain('Nghỉ không lương (không báo trước)')
+    expect(created.eventType).toBe('leave_created')
+    expect(created.text).toContain('Đã thêm ngày nghỉ cho Lan &lt;A&gt;')
+    expect(created.text).toContain('Ngày nghỉ: <b>12/12/2026</b>')
+    expect(created.text).toContain('Nghỉ không lương, không báo trước')
+    expect(created.text).toContain('Ghi chú: Việc gia đình')
+    expect(created.text).toContain('Người ghi: Admin')
     expect(created.text).toContain('08:00–16:00')
-    expect(created.variables.hanh_dong).toBe('THÊM')
     expect(created.variables.ngay).toBe('12/12/2026')
 
     const deleted = formatLeaveChangeMessage({
@@ -263,11 +293,45 @@ describe('telegram notifications helpers', () => {
       employeeName: 'Lan',
       kind: 'paid_leave',
       day: '2026-12-12',
+      note: 'Không hiện khi xoá',
+      actorName: 'Admin',
     })
-    expect(deleted.text).toContain('XOÁ NGÀY NGHỈ')
+    expect(deleted.eventType).toBe('leave_deleted')
+    expect(deleted.text).toContain('Đã xoá ngày nghỉ của Lan')
+    expect(deleted.text).toContain('Ngày đã xoá: <b>12/12/2026</b>')
     expect(deleted.text).toContain('Nghỉ có lương')
+    expect(deleted.text).toContain('Người xoá: Admin')
+    expect(deleted.text).toContain('không còn tính là ngày nghỉ')
     expect(deleted.text).not.toContain('Ca:')
+    expect(deleted.text).not.toContain('Ghi chú')
     expect(deleted.variables.ca).toBe('—')
-    expect(renderSamplePreview('leave_changed')).toContain('NGÀY NGHỈ')
+
+    expect(renderSamplePreview('leave_created')).toContain('Đã thêm ngày nghỉ cho Nguyễn Thị Lan')
+    expect(renderSamplePreview('leave_deleted')).toContain('Đã xoá ngày nghỉ của Nguyễn Thị Lan')
+  })
+  it('formatFinanceCashMessage báo nạp, rút và xoá dòng của quỹ kế toán', () => {
+    const added = formatFinanceCashMessage({
+      action: 'added',
+      kind: 'topup',
+      amount: 10_000_000,
+      occurredOn: '2026-12-07',
+      balance: 28_500_000,
+      actorName: 'Kế toán Lan',
+      note: 'Nạp quỹ đầu tháng',
+    })
+    expect(added.text).toContain('QUỸ KẾ TOÁN · NẠP TIỀN VÀO')
+    expect(added.text).toContain('10.000.000')
+    expect(added.text).toContain('28.500.000')
+    expect(added.variables.loai_giao_dich).toBe('Nạp tiền vào')
+
+    const removed = formatFinanceCashMessage({
+      action: 'deleted',
+      kind: 'withdraw',
+      amount: 3_000_000,
+      occurredOn: '2026-12-07',
+      balance: 25_500_000,
+    })
+    expect(removed.variables.loai_giao_dich).toBe('Xoá dòng rút tiền')
+    expect(removed.variables.nguoi_thuc_hien).toBe('—')
   })
 })

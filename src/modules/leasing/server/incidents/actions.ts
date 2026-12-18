@@ -7,6 +7,7 @@ import { db } from '@/db/client'
 import { toActionResult } from '@/lib/action-result'
 import { formatIncidentAlertMessage } from '@/lib/telegram/notifications'
 import { runAfterSafe } from '@/lib/telegram/run-after'
+import { listContactLinks } from '@/modules/contacts'
 import { listFacilities, roomCodesByIds } from '@/modules/facilities'
 import { dispatchTelegramEvent, getAccessContext, getTelegramBotUsername } from '@/modules/platform'
 import { userNamesByIds } from '@/modules/users'
@@ -45,10 +46,11 @@ async function notifyIncident(
   ctx: Awaited<ReturnType<typeof getAccessContext>>,
 ) {
   const inc = await getIncident(db, ctx, id)
-  const [facilities, roomCodes, assignees] = await Promise.all([
+  const [facilities, roomCodes, assignees, contactLinks] = await Promise.all([
     listFacilities(db, ctx),
     inc.roomId ? roomCodesByIds(db, ctx, [inc.roomId]) : Promise.resolve(new Map<string, string>()),
     inc.assigneeId ? userNamesByIds(db, ctx, [inc.assigneeId]) : Promise.resolve(new Map<string, string>()),
+    listContactLinks(db, 'incident', [id]),
   ])
   const facilityName = facilities.find((f) => f.id === inc.facilityId)?.name ?? null
   const msg = formatIncidentAlertMessage({
@@ -60,6 +62,7 @@ async function notifyIncident(
     facilityName,
     roomCode: inc.roomId ? (roomCodes.get(inc.roomId) ?? null) : null,
     assigneeName: inc.assigneeId ? (assignees.get(inc.assigneeId) ?? null) : null,
+    contactNames: (contactLinks.get(id) ?? []).map((c) => c.name),
     actorName: ctx.fullName || ctx.email,
     description: inc.description,
     botUsername: getTelegramBotUsername(),

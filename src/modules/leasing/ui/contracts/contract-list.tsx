@@ -5,7 +5,6 @@ import {} from '@/components/list/toolbar-style'
 import { useMemo, useState } from 'react'
 import { MagnifyingGlassIcon as Search } from '@phosphor-icons/react/ssr'
 import { PopupLink } from '@/components/popup-link'
-import { TelegramShareButton } from '@/components/telegram/telegram-share-button'
 import { FacilityFilter } from '@/components/list/facility-filter'
 import { useTableFilter } from '@/components/list/table-filter'
 import { Pager } from '@/components/list/pager'
@@ -220,7 +219,6 @@ export function ContractList({
               <div className="flex items-center justify-between gap-2 border-t border-border/50 pt-2">
                 <span className="text-xs font-semibold tabular-nums text-foreground">{formatVND(l.monthlyRent)}</span>
                 <div className="flex items-center gap-1.5">
-                  <TelegramShareButton kind="lease" id={l.id} fallbackQuery={`hd ${l.code}`} />
                   {renderActions({
                     id: l.id,
                     kind: 'lease',

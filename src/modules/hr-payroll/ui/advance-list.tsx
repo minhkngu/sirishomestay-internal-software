@@ -155,25 +155,34 @@ export function AdvanceList({
                   <TableRow key={row.id}>
                     {canEdit && (
                       <TableCell>
-                        <RowActions className="justify-start">
+                        <RowActions className="justify-start" share={false}>
+                          {/* Cùng một khung cho mọi dòng (chỗ nút Đã chi, ⋯, Sửa, Xoá) để biểu tượng không lệch cột. */}
                           {row.status === 'pending' ? (
                             <RowPrimaryButton onClick={() => openNotify(row.id)}>Đã chi</RowPrimaryButton>
                           ) : (
-                            <RowMoreMenu
-                              items={[
-                                {
-                                  key: 'pending',
-                                  label: 'Chuyển về chờ chi',
-                                  onSelect: () =>
-                                    startChange(async () => {
-                                      const res = await setSalaryAdvanceStatusAction({ id: row.id, status: 'pending' })
-                                      if (!res.ok) toast.error(res.error)
-                                    }),
-                                  disabled: changing,
-                                },
-                              ]}
-                            />
+                            <span aria-hidden className="hidden w-15 shrink-0 md:block" />
                           )}
+                          <RowMoreMenu
+                            items={
+                              row.status === 'pending'
+                                ? []
+                                : [
+                                    {
+                                      key: 'pending',
+                                      label: 'Chuyển về chờ chi',
+                                      onSelect: () =>
+                                        startChange(async () => {
+                                          const res = await setSalaryAdvanceStatusAction({
+                                            id: row.id,
+                                            status: 'pending',
+                                          })
+                                          if (!res.ok) toast.error(res.error)
+                                        }),
+                                      disabled: changing,
+                                    },
+                                  ]
+                            }
+                          />
                           <RowEditButton label="Sửa khoản ứng" onClick={() => setEditingId(row.id)} />
                           <DeleteButton
                             label="Xoá khoản ứng"

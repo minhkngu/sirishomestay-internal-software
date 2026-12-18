@@ -5,13 +5,12 @@ import { IncidentContacts } from './incident-contacts'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { LinkSimpleIcon as Link2 } from '@phosphor-icons/react/ssr'
-import { TelegramShareButton } from '@/components/telegram/telegram-share-button'
 import { IconTipGroup } from '@/components/ui/tooltip'
 import { INCIDENT_PRIORITY_LABELS, INCIDENT_STATUS_LABELS } from '@/domain/incident-labels'
 import { cn } from '@/lib/utils'
 import { LocationChip } from './location-chip'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { useAdvanceIncident } from './receive-incident'
+import { advanceLabel, hasIncidentHandler, useAdvanceIncident } from './receive-incident'
 
 export type BoardItem = {
   id: string
@@ -44,10 +43,7 @@ const COLS = [
   ['done', INCIDENT_STATUS_LABELS.done, 'bg-primary'],
 ] as const
 
-const NEXT: Record<string, ['in_progress' | 'done', string]> = {
-  new: ['in_progress', 'Nhận xử lý'],
-  in_progress: ['done', 'Hoàn tất'],
-}
+const NEXT: Record<string, 'in_progress' | 'done'> = { new: 'in_progress', in_progress: 'done' }
 
 /** Cột Xong chỉ để tra cứu: hiện các việc gần nhất, bấm "Xem thêm" để mở dần việc cũ. */
 const DONE_FIRST = 10
@@ -73,7 +69,7 @@ export function IncidentBoard({
   onDelete?: (id: string, title: string) => void
 }) {
   const router = useRouter()
-  const { advance, pending, dialog } = useAdvanceIncident(() => router.refresh())
+  const { advance, pending, busyId, dialog } = useAdvanceIncident(() => router.refresh())
   const [doneLimit, setDoneLimit] = useState(DONE_FIRST)
   // Điện thoại chỉ xem một trạng thái mỗi lúc; chưa chọn thì mở trạng thái đầu tiên còn việc phải làm.
   const [picked, setPicked] = useState<(typeof COLS)[number][0] | null>(null)
@@ -151,20 +147,20 @@ export function IncidentBoard({
                         >
                           {i.title}
                         </button>
-                        {/* Điện thoại: Sửa, Xoá gom vào `⋯`; máy tính giữ hai nút hiện khi rê chuột. */}
+                        {/* `⋯` có Chia sẻ qua Telegram, Lịch sử như các bản ghi khác; điện thoại gom thêm Sửa, Xoá vào đó. */}
                         <div
                           data-row-actions=""
                           className={cn(
-                            'flex shrink-0 items-center gap-0.5 transition-opacity md:[&>[data-row-extras]]:hidden [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-focus-within/card:opacity-100 [@media(hover:hover)]:group-hover/card:opacity-100',
+                            'flex shrink-0 items-center gap-0.5 transition-opacity [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-focus-within/card:opacity-100 [@media(hover:hover)]:group-hover/card:opacity-100',
                             // Điện thoại: nút `⋯` không làm hàng tiêu đề cao thêm.
                             'max-md:-my-2 max-md:-mr-2',
                           )}
                         >
+                          <RowExtrasMenu mode="inline" />
                           {canEdit && <RowEditButton label={`Sửa ${i.title}`} onClick={() => onOpen(i.id, true)} />}
                           {canDelete && (
                             <RowDeleteButton label={`Xoá ${i.title}`} onClick={() => onDelete(i.id, i.title)} />
                           )}
-                          {(canEdit || canDelete) && <RowExtrasMenu mode="inline" />}
                         </div>
                       </div>
 
@@ -211,10 +207,9 @@ export function IncidentBoard({
                               {i.related.length > 0 && <RelatedBadge items={i.related} onOpen={onOpen} />}
                             </div>
                             <div className="flex items-center gap-1.5 max-md:[&_button]:h-9 max-md:[&_button]:min-h-9">
-                              <TelegramShareButton kind="incident" id={i.id} fallbackQuery={`sc ${i.title}`} />
                               {next && (
-                                <RowPrimaryButton disabled={pending} onClick={() => advance(i.id, next[0])}>
-                                  {next[1]}
+                                <RowPrimaryButton disabled={pending} onClick={() => advance(i.id, next)}>
+                                  {advanceLabel(i.status, hasIncidentHandler(i), busyId === i.id)}
                                 </RowPrimaryButton>
                               )}
                             </div>

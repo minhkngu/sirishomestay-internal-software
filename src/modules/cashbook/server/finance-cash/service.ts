@@ -113,7 +113,7 @@ export async function addFinanceCashEntry(db: DB, ctx: AccessContext, input: unk
 export async function deleteFinanceCashEntry(db: DB, ctx: AccessContext, id: string) {
   assertCan(ctx, PERMISSION)
   if (!z.uuid().safeParse(id).success) throw new ValidationError('Mã dòng sổ tiền mặt không hợp lệ')
-  await db.transaction(async (trx) => {
+  return db.transaction(async (trx) => {
     const tx = trx as unknown as DB
     await lockBook(tx)
     const [row] = await tx.select().from(financeCashEntries).where(eq(financeCashEntries.id, id))
@@ -131,6 +131,7 @@ export async function deleteFinanceCashEntry(db: DB, ctx: AccessContext, id: str
       summary: `Xoá dòng ${row.kind === 'topup' ? 'nạp' : 'rút'} ${formatVND(row.amount)} ₫ khỏi sổ tiền mặt tài chính`,
       before: row,
     })
+    return row
   })
 }
 

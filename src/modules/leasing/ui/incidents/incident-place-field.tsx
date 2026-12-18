@@ -3,7 +3,10 @@ import { useState } from 'react'
 import { OptionSelect } from '@/components/option-select'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { areaValue, commonAreaOptions, parseLocationValue } from '@/domain/location-areas'
+import { areaValue, COMMON_AREA_SUGGESTIONS, commonAreaOptions, parseLocationValue } from '@/domain/location-areas'
+
+const OTHER = '__other'
+const isSuggestion = (area: string) => (COMMON_AREA_SUGGESTIONS as readonly string[]).includes(area)
 
 /** Ô vị trí sự cố: vị trí khu chung của toà, gõ tay vị trí khác, hoặc một phòng. */
 export function IncidentPlaceField({
@@ -29,6 +32,8 @@ export function IncidentPlaceField({
   // Đang gõ tay thì giữ nguyên ô gõ, kể cả khi chữ gõ dở trùng một vị trí đã khai.
   const [typing, setTyping] = useState(false)
   const known = !typing && areas.includes(area)
+  // Vị trí chi tiết: chọn gợi ý có sẵn, hoặc "Khác…" để gõ tay (cũng là trạng thái khi sự cố cũ có vị trí tự gõ).
+  const [other, setOther] = useState(() => area !== '' && !areas.includes(area) && !isSuggestion(area))
   const value = roomId ? `room:${roomId}` : known ? areaValue(facilityId, area) : `common:${facilityId}`
   return (
     <>
@@ -43,6 +48,7 @@ export function IncidentPlaceField({
           onValueChange={(next) => {
             const picked = parseLocationValue(next)
             setTyping(false)
+            setOther(false)
             if (picked.kind === 'room') onChange(picked.id, '')
             else onChange('', picked.area)
           }}
@@ -57,17 +63,41 @@ export function IncidentPlaceField({
           <Label htmlFor={`${id}-area`} className="text-[13px] font-medium">
             Vị trí chi tiết (tuỳ chọn)
           </Label>
-          <Input
+          <OptionSelect
             id={`${id}-area`}
-            maxLength={200}
-            placeholder="Ví dụ: Hầm xe, Hành lang tầng 3"
             disabled={disabled}
-            value={area}
-            onChange={(e) => {
-              setTyping(true)
-              onChange('', e.target.value)
+            value={other ? OTHER : isSuggestion(area) ? area : ''}
+            onValueChange={(next) => {
+              if (next === OTHER) {
+                setOther(true)
+                if (isSuggestion(area)) onChange('', '')
+                return
+              }
+              setOther(false)
+              setTyping(false)
+              onChange('', next)
             }}
+            options={[
+              { value: '', label: 'Không ghi chi tiết' },
+              ...COMMON_AREA_SUGGESTIONS.map((x) => ({ value: x, label: x })),
+              { value: OTHER, label: 'Khác…' },
+            ]}
           />
+          {other && (
+            <Input
+              id={`${id}-area-text`}
+              aria-label="Vị trí chi tiết khác"
+              maxLength={200}
+              placeholder="Ví dụ: Cổng sau, Khu giặt phơi"
+              disabled={disabled}
+              value={area}
+              autoFocus={area === ''}
+              onChange={(e) => {
+                setTyping(true)
+                onChange('', e.target.value)
+              }}
+            />
+          )}
         </div>
       )}
     </>

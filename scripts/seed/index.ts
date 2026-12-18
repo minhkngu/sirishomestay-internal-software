@@ -13,6 +13,7 @@ import { incidentSeed } from './incidents'
 import { cashFundSeed } from './cash-fund'
 import { hrSeed } from './hr'
 import { operationsSeed } from './operations'
+import { paymentsSeed } from './payments'
 import { invoiceSeed } from './invoices'
 import { loadSeedState } from './state'
 import { contractSeed } from './contracts'
@@ -47,6 +48,7 @@ export const SEED_MODULES: SeedModule[] = [
   cashFundSeed,
   hrSeed,
   operationsSeed,
+  paymentsSeed,
 ]
 
 export type SeedOptions = { today?: string; password: string; reset?: boolean; storage?: StorageAdapter }

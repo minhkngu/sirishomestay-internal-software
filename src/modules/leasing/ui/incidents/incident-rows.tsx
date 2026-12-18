@@ -9,7 +9,7 @@ import { INCIDENT_PRIORITY_LABELS, INCIDENT_STATUS_LABELS } from '@/domain/incid
 import { roomOrAreaLabel } from '@/domain/location-areas'
 import { facilityColor } from '@/lib/facility-color'
 import { cn } from '@/lib/utils'
-import { useAdvanceIncident } from './receive-incident'
+import { advanceLabel, hasIncidentHandler, useAdvanceIncident } from './receive-incident'
 import type { BoardItem } from './incident-board'
 import { LocationChip } from './location-chip'
 
@@ -73,9 +73,9 @@ const PRIORITY_CHIP: Record<string, string> = {
   high: 'border-rose-200 bg-rose-50 text-rose-700',
   low: 'border-border/80 bg-muted/40 text-muted-foreground',
 }
-const NEXT: Record<string, ['in_progress' | 'done', string, typeof RowDoneButton]> = {
-  new: ['in_progress', 'Nhận xử lý', RowStartButton],
-  in_progress: ['done', 'Hoàn tất', RowDoneButton],
+const NEXT: Record<string, ['in_progress' | 'done', typeof RowDoneButton]> = {
+  new: ['in_progress', RowStartButton],
+  in_progress: ['done', RowDoneButton],
 }
 
 /** Danh sách sự cố dạng dòng: mỗi dòng đủ thông tin và thao tác nhanh (xem, sửa, đổi trạng thái); xoá nhanh ngay trên dòng. */
@@ -93,7 +93,7 @@ export function IncidentRows({
   onDelete?: (id: string, title: string) => void
 }) {
   const router = useRouter()
-  const { advance, pending, dialog } = useAdvanceIncident(() => router.refresh())
+  const { advance, pending, busyId, dialog } = useAdvanceIncident(() => router.refresh())
   const showAssignee = items.some((i) => i.assigneeName)
   const showAsset = items.some((i) => i.assetLabel)
   const hasExtraContacts = items.some((i) => i.contacts.length > 1)
@@ -128,7 +128,7 @@ export function IncidentRows({
           <ul className="divide-y divide-border/60">
             {items.map((i) => {
               const next = NEXT[i.status]
-              const NextButton = next?.[2]
+              const NextButton = next?.[1]
               // Sự cố cũ gắn kèm không thuộc cột Tài sản nên vẫn nằm dưới tiêu đề.
               const relatedNote = i.relatedCount > 0 ? `${i.relatedCount} sự cố cũ` : null
               const narrowNote = [i.assetLabel, i.assigneeName, relatedNote].filter(Boolean).join(' · ')
@@ -222,7 +222,11 @@ export function IncidentRows({
                   </span>
                   <RowActions className="absolute top-1.5 right-2 gap-0.5 @[53rem]:static @[53rem]:justify-end">
                     {editableIds.includes(i.id) && next && NextButton && (
-                      <NextButton label={next[1]} onClick={() => advance(i.id, next[0])} disabled={pending} />
+                      <NextButton
+                        label={advanceLabel(i.status, hasIncidentHandler(i), busyId === i.id)}
+                        onClick={() => advance(i.id, next[0])}
+                        disabled={pending}
+                      />
                     )}
                     {editableIds.includes(i.id) && (
                       <RowEditButton label={`Sửa ${i.title}`} onClick={() => onOpen(i.id, true)} />
