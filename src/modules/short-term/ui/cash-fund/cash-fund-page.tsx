@@ -21,6 +21,7 @@ import { useTelegramEnabledEvents } from '@/components/telegram/telegram-share-b
 import { Badge } from '@/components/ui/badge'
 import { RowMoreMenu, RowPrimaryButton, type RowMenuItem } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useConfirm } from '@/components/use-confirm'
 import { Msg, useRun } from '@/components/use-run'
@@ -28,6 +29,7 @@ import { formatDateVN } from '@/domain/dates'
 import { formatVND } from '@/domain/money'
 import {
   CASH_TRANSACTION_KIND_LABELS,
+  REIMBURSEMENT_METHOD_LABELS,
   CHANGE_RETURN_METHOD_LABELS,
   type CashTransactionKind,
 } from '../../domain/constants'
@@ -41,7 +43,6 @@ import type {
   GuestCreditItem,
 } from '../../server/cash-fund/service'
 import type { ActiveStayForHousekeeping } from '../../server/housekeeping/service'
-import { AdvancesList } from './advances-list'
 import { CollectBoxDialog } from './collect-box-dialog'
 import { ReimburseDialog } from './reimburse-dialog'
 import { ReturnChangeDialog } from './return-change-dialog'
@@ -75,6 +76,9 @@ function KindChip({ tx }: { tx: Pick<CashTransactionItem, 'kind' | 'reimbursedAt
     </StatusChip>
   )
 }
+
+/** Lọc trạng thái trong Sổ giao dịch; khác "all" thì liệt kê mọi tháng như các tab cũ. */
+type StatusFilter = 'all' | 'pending' | 'advance_pending' | 'advance_done'
 
 function modeForKind(kind: CashTransactionKind): CashDialogMode {
   if (kind === 'cash_in') return 'in'
@@ -151,7 +155,7 @@ export function CashFundPage({
   const selectedPhong = useRoomSelection(useMemo(() => rooms.map((r) => r.id), [rooms]))
   const inPlace = (p: { facilityId: string | null; roomId: string | null }) =>
     matchesPlace(selectedToa, selectedPhong, p)
-  const [advanceFilter, setAdvanceFilter] = useState<'pending' | 'reimbursed'>('pending')
+  const [status, setStatus] = useState<StatusFilter>('all')
   // Ô phòng chỉ hiện khi đã chọn toà; còn phòng đang chọn thì giữ để bộ lọc tự bỏ chọn.
   const showRoomFilter = selectedToa.length > 0 || selectedPhong.length > 0 || facilities.length <= 1
 
@@ -207,17 +211,27 @@ export function CashFundPage({
   }
 
   const scopedTxs = overview.transactions.filter(inPlace)
-
-  const scopedAdvances = overview.advances.filter((a) => {
-    if (!inPlace(a)) return false
-    return advanceFilter === 'pending' ? a.reimbursedAt === null : a.reimbursedAt !== null
-  })
+  const scopedAdvances = overview.advances.filter(inPlace)
+  const scopedBox = overview.pendingBoxOrChange.filter(inPlace)
+  const sourceRows =
+    status === 'pending'
+      ? scopedBox
+      : status === 'advance_pending'
+        ? scopedAdvances.filter((a) => a.reimbursedAt === null)
+        : status === 'advance_done'
+          ? scopedAdvances.filter((a) => a.reimbursedAt !== null)
+          : scopedTxs
+  const statusOptions = [
+    { value: 'all', label: 'Tất cả trạng thái' },
+    { value: 'pending', label: `Chờ xử lý${scopedBox.length > 0 ? ` (${scopedBox.length})` : ''}` },
+    { value: 'advance_pending', label: 'NV ứng chờ hoàn' },
+    { value: 'advance_done', label: 'NV ứng đã hoàn' },
+  ]
 
   const { summary } = overview
   const { data: enabledTelegramEvents = [] } = useTelegramEnabledEvents()
   const canReportShift = enabledTelegramEvents.includes('short_term_cash_report')
   const [shiftReportOpen, setShiftReportOpen] = useState(false)
-  const scopedBox = overview.pendingBoxOrChange.filter(inPlace)
   const fields = [
     { id: 'date', label: 'Ngày', type: 'date' as const, value: (t: CashTransactionItem) => t.occurredOn },
     { id: 'kind', label: 'Loại giao dịch', value: (t: CashTransactionItem) => CASH_TRANSACTION_KIND_LABELS[t.kind] },
@@ -228,10 +242,9 @@ export function CashFundPage({
     { id: 'note', label: 'Ghi chú', value: (t: CashTransactionItem) => t.note },
     { id: 'amount', label: 'Số tiền', type: 'number' as const, value: (t: CashTransactionItem) => t.amount },
   ]
-  const { filtered: visibleTxs, controls: txControls, active: txActive } = useTableFilter(scopedTxs, fields)
-  const { filtered: visibleAdvances, controls: advanceControls } = useTableFilter(scopedAdvances, fields)
-  const { filtered: visibleBox, controls: boxControls } = useTableFilter(scopedBox, fields)
-  const boxOrChangeCount = scopedBox.length
+  const { filtered: visibleTxs, controls: txControls, active: txActive } = useTableFilter(sourceRows, fields)
+  /** Khoản ứng chưa vào thực chi lương mới hoàn được ở quỹ. */
+  const payableAdvances = status === 'advance_pending' ? visibleTxs.filter((a) => !a.payrollDisbursementId) : []
 
   const periodLabel = month === 'all' ? 'Toàn thời gian' : `Tháng ${month.slice(5)}/${month.slice(0, 4)}`
 
@@ -304,6 +317,66 @@ export function CashFundPage({
         ) : (
           // Giữ chỗ để nút chính các dòng thẳng hàng.
           <span className="size-8" />
+        )}
+      </div>
+    )
+  }
+
+  /** Thao tác trên dòng theo trạng thái đang lọc: Hoàn tiền, Huỷ hoàn, Thối tiền, Nộp quỹ hoặc Sửa, Xoá. */
+  function rowActions(t: CashTransactionItem) {
+    if (status === 'pending') return renderRowActions(t, false)
+    if (status === 'advance_pending' || status === 'advance_done') {
+      if (t.payrollDisbursementId) return t.reimbursedAt ? null : <Badge variant="secondary">Chờ chi lương</Badge>
+      if (t.reimbursedAt)
+        return (
+          <RowMoreMenu
+            items={[
+              {
+                key: 'undo',
+                label: 'Huỷ hoàn',
+                disabled: pending,
+                onSelect: () => run(() => undoReimburseStaffAdvanceAction(t.id), 'Đã huỷ hoàn tiền'),
+              },
+            ]}
+          />
+        )
+      return (
+        <RowPrimaryButton onClick={() => openReimburse([t])} disabled={pending}>
+          Hoàn tiền
+        </RowPrimaryButton>
+      )
+    }
+    return renderRowActions(t, true)
+  }
+
+  /** Cột Trạng thái: gom mọi tình trạng của dòng (trong hộp, chưa thối, chờ hoàn, đã hoàn) vào một chỗ. */
+  function renderStatus(t: CashTransactionItem) {
+    const chips: { tone: StatusTone; text: string }[] = []
+    if (t.kind === 'cash_in' && t.fundStatus === 'in_box') chips.push({ tone: 'warn', text: 'Đang trong hộp' })
+    if (t.kind === 'cash_in' && t.changeDueAmount > 0 && !t.changeReturnedAt)
+      chips.push({ tone: 'warn', text: `Chưa thối ${formatVND(t.changeDueAmount)}đ` })
+    if (t.kind === 'staff_advance') {
+      if (t.reimbursedAt)
+        chips.push({
+          tone: 'muted',
+          text: `Đã hoàn${t.reimbursementMethod ? ` · ${REIMBURSEMENT_METHOD_LABELS[t.reimbursementMethod]}` : ''}`,
+        })
+      else chips.push({ tone: 'warn', text: t.payrollDisbursementId ? 'Chờ chi lương' : 'Chờ hoàn' })
+    }
+    const settled = t.kind === 'cash_in' ? settlementNote(t) : null
+    if (chips.length === 0 && !settled) return <span className="text-muted-foreground">—</span>
+    return (
+      <div className="space-y-1">
+        <div className="flex flex-wrap gap-1">
+          {chips.map((c) => (
+            <StatusChip key={c.text} tone={c.tone}>
+              {c.text}
+            </StatusChip>
+          ))}
+        </div>
+        {settled && <div className="text-xs text-muted-foreground tabular-nums">{settled}</div>}
+        {t.kind === 'staff_advance' && t.reimbursedOn && (
+          <div className="text-xs text-muted-foreground tabular-nums">Hoàn ngày {formatDateVN(t.reimbursedOn)}</div>
         )}
       </div>
     )
@@ -384,15 +457,6 @@ export function CashFundPage({
       <Tabs defaultValue="ledger">
         <TabsList className="max-w-full justify-start overflow-x-auto">
           <TabsTrigger value="ledger">Sổ giao dịch</TabsTrigger>
-          <TabsTrigger value="box-change">
-            Chờ xử lý
-            {boxOrChangeCount > 0 && (
-              <Badge variant="secondary" className="ml-1.5">
-                {boxOrChangeCount}
-              </Badge>
-            )}
-          </TabsTrigger>
-          <TabsTrigger value="advances">Nhân viên ứng</TabsTrigger>
           <TabsTrigger value="credits">Tiền dư khách</TabsTrigger>
         </TabsList>
 
@@ -407,8 +471,34 @@ export function CashFundPage({
               className="w-40"
             />
             {placeFilters}
+            <Select value={status} onValueChange={(v) => setStatus(v as StatusFilter)} items={statusOptions}>
+              <SelectTrigger aria-label="Trạng thái" className="min-w-40">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent align="start">
+                {statusOptions.map((o) => (
+                  <SelectItem key={o.value} value={o.value}>
+                    {o.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             {txControls}
+            {payableAdvances.length > 0 && (
+              <Button
+                type="button"
+                size="sm"
+                className="h-9"
+                onClick={() => openReimburse(payableAdvances)}
+                disabled={pending}
+              >
+                Hoàn tất cả ({payableAdvances.length})
+              </Button>
+            )}
           </div>
+          {status !== 'all' && (
+            <p className="-mt-2 text-xs text-muted-foreground">Lọc theo trạng thái hiện các khoản của mọi tháng.</p>
+          )}
 
           {summary.byFacility.length > 0 && (
             <details className="group overflow-hidden rounded-2xl border border-border/70 bg-card max-md:border-0 max-md:bg-transparent max-md:open:border max-md:open:bg-card">
@@ -476,11 +566,19 @@ export function CashFundPage({
           )}
 
           {visibleTxs.length === 0 ? (
-            <EmptyState title="Chưa có giao dịch nào phù hợp bộ lọc" />
+            <EmptyState
+              title={
+                status === 'pending'
+                  ? 'Không có khoản nào đang trong hộp hoặc chưa thối tiền'
+                  : status === 'advance_pending' || status === 'advance_done'
+                    ? 'Không có khoản nhân viên ứng tiền nào trong mục này'
+                    : 'Chưa có giao dịch nào phù hợp bộ lọc'
+              }
+            />
           ) : (
             <div className="overflow-hidden rounded-2xl border border-border/70 bg-card">
               <div className="hidden overflow-x-auto lg:block">
-                <table className="w-full min-w-[960px] text-sm">
+                <table className="w-full min-w-[1240px] text-sm">
                   <thead className="border-b border-border/70 bg-muted/30 text-left text-[13px] text-muted-foreground">
                     <tr>
                       <th className="w-px px-4 py-3 font-medium whitespace-nowrap">Ngày</th>
@@ -489,7 +587,10 @@ export function CashFundPage({
                       <th className="px-4 py-3 font-medium">Ghi chú</th>
                       <th className="px-4 py-3 font-medium whitespace-nowrap">Toà</th>
                       <th className="px-4 py-3 font-medium whitespace-nowrap">Phòng</th>
+                      <th className="px-4 py-3 font-medium whitespace-nowrap">Khách</th>
+                      <th className="px-4 py-3 font-medium whitespace-nowrap">NV ứng</th>
                       <th className="px-4 py-3 font-medium whitespace-nowrap">Người ghi</th>
+                      <th className="min-w-[9rem] px-4 py-3 font-medium">Trạng thái</th>
                       <th className="px-4 py-3 text-right font-medium whitespace-nowrap">Số tiền</th>
                       <th className="px-4 py-3 text-right font-medium whitespace-nowrap">Biến động quỹ</th>
                       <th className="w-px px-4 py-3" />
@@ -504,28 +605,8 @@ export function CashFundPage({
                           <td className="px-4 py-3 whitespace-nowrap">
                             <KindChip tx={t} />
                           </td>
-                          <td className="min-w-[9.5rem] space-y-1 px-4 py-3">
-                            <div className="font-medium">{t.categoryName ?? CASH_TRANSACTION_KIND_LABELS[t.kind]}</div>
-                            {t.kind === 'cash_in' &&
-                              (t.fundStatus === 'in_box' || (t.changeDueAmount > 0 && !t.changeReturnedAt)) && (
-                                <div className="flex flex-wrap items-center gap-x-3 text-xs text-amber-800 tabular-nums">
-                                  {t.fundStatus === 'in_box' && (
-                                    <span className="flex items-center gap-1.5">
-                                      <span className="size-1.5 rounded-full bg-amber-500" />
-                                      Đang trong hộp
-                                    </span>
-                                  )}
-                                  {t.changeDueAmount > 0 && !t.changeReturnedAt && (
-                                    <span className="flex items-center gap-1.5">
-                                      <span className="size-1.5 rounded-full bg-amber-500" />
-                                      Chưa thối {formatVND(t.changeDueAmount)}đ
-                                    </span>
-                                  )}
-                                </div>
-                              )}
-                            {settlementNote(t) && (
-                              <div className="text-xs text-foreground/80 tabular-nums">{settlementNote(t)}</div>
-                            )}
+                          <td className="min-w-[9.5rem] px-4 py-3 font-medium">
+                            {t.categoryName ?? CASH_TRANSACTION_KIND_LABELS[t.kind]}
                           </td>
                           <td className="min-w-[11rem] max-w-[20rem] px-4 py-3 text-xs text-muted-foreground">
                             <div className="flex flex-wrap items-center gap-x-1.5">
@@ -559,9 +640,15 @@ export function CashFundPage({
                           <td className="px-4 py-3 whitespace-nowrap font-medium">{t.facilityCode ?? 'Quỹ chung'}</td>
                           <td className="px-4 py-3 whitespace-nowrap">
                             {t.roomCode ? `P.${t.roomCode}` : <span className="text-muted-foreground">—</span>}
-                            {t.guestName && <div className="text-xs text-muted-foreground">{t.guestName}</div>}
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            {t.guestName ?? <span className="text-muted-foreground">—</span>}
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            {t.advancedByName ?? <span className="text-muted-foreground">—</span>}
                           </td>
                           <td className="px-4 py-3 whitespace-nowrap text-muted-foreground">{t.recordedByName}</td>
+                          <td className="min-w-[9rem] px-4 py-3">{renderStatus(t)}</td>
                           <td className="px-4 py-3 text-right font-medium whitespace-nowrap tabular-nums">
                             {formatVND(t.amount)}đ
                           </td>
@@ -574,7 +661,7 @@ export function CashFundPage({
                               <span className="text-muted-foreground">0đ</span>
                             )}
                           </td>
-                          <td className="px-4 py-3 text-right whitespace-nowrap">{renderRowActions(t, true)}</td>
+                          <td className="px-4 py-3 text-right whitespace-nowrap">{rowActions(t)}</td>
                         </tr>
                       )
                     })}
@@ -635,149 +722,13 @@ export function CashFundPage({
                             <StatusChip tone="warn">Chưa thối {formatVND(t.changeDueAmount)}đ</StatusChip>
                           )}
                         </div>
-                        {renderRowActions(t, true)}
+                        {rowActions(t)}
                       </div>
                     </div>
                   )
                 })}
               </div>
             </div>
-          )}
-        </TabsContent>
-
-        <TabsContent value="box-change" className="space-y-4 pt-2">
-          <div data-filters className="flex flex-wrap items-center gap-2">
-            {placeFilters}
-            {boxControls}
-          </div>
-          {visibleBox.length === 0 ? (
-            <EmptyState title="Không có khoản nào đang trong hộp hoặc chưa thối tiền" />
-          ) : (
-            <div className="overflow-x-auto rounded-2xl border border-border/70 bg-card">
-              <div className="hidden lg:block">
-                <table className="w-full min-w-[960px] text-sm">
-                  <thead className="border-b border-border/70 bg-muted/30 text-left text-[13px] text-muted-foreground">
-                    <tr>
-                      <th className="px-4 py-3 font-medium whitespace-nowrap">Ngày</th>
-                      <th className="px-4 py-3 font-medium whitespace-nowrap">Toà</th>
-                      <th className="px-4 py-3 font-medium whitespace-nowrap">Phòng</th>
-                      <th className="px-4 py-3 font-medium whitespace-nowrap">Khách</th>
-                      <th className="min-w-[9.5rem] px-4 py-3 font-medium">Nội dung</th>
-                      <th className="px-4 py-3 font-medium">Ghi chú</th>
-                      <th className="px-4 py-3 text-right font-medium whitespace-nowrap">Khách đưa</th>
-                      <th className="px-4 py-3 text-right font-medium whitespace-nowrap">Cần thối</th>
-                      <th className="px-4 py-3 font-medium whitespace-nowrap">Tình trạng</th>
-                      <th className="px-4 py-3" />
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border/60">
-                    {visibleBox.map((t) => (
-                      <tr key={t.id} className="align-top hover:bg-muted/20">
-                        <td className="px-4 py-3 whitespace-nowrap tabular-nums">{formatDateVN(t.occurredOn)}</td>
-                        <td className="px-4 py-3 whitespace-nowrap font-medium">{t.facilityCode ?? 'Quỹ chung'}</td>
-                        <td className="px-4 py-3 whitespace-nowrap">
-                          {t.roomCode ? `P.${t.roomCode}` : <span className="text-muted-foreground">—</span>}
-                        </td>
-                        <td className="px-4 py-3">{t.guestName ?? <span className="text-muted-foreground">—</span>}</td>
-                        <td className="min-w-[9.5rem] px-4 py-3 font-medium">{t.categoryName ?? 'Thu tiền mặt'}</td>
-                        <td className="max-w-[20rem] px-4 py-3 text-xs text-muted-foreground">
-                          {t.note || <span aria-hidden>—</span>}
-                        </td>
-                        <td className="px-4 py-3 text-right font-medium whitespace-nowrap tabular-nums">
-                          {formatVND(t.amount)}đ
-                        </td>
-                        <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums">
-                          {t.changeDueAmount > 0 ? `${formatVND(t.changeDueAmount)}đ` : '—'}
-                        </td>
-                        <td className="space-y-1 px-4 py-3">
-                          {t.fundStatus === 'in_box' ? (
-                            <StatusChip tone="warn">Chưa nộp vào quỹ</StatusChip>
-                          ) : (
-                            <StatusChip tone="ok">Đã vào quỹ</StatusChip>
-                          )}
-                          {t.changeDueAmount > 0 && !t.changeReturnedAt && (
-                            <div>
-                              <StatusChip tone="danger">Chưa thối khách</StatusChip>
-                            </div>
-                          )}
-                        </td>
-                        <td className="px-4 py-3 text-right whitespace-nowrap">{renderRowActions(t, false)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              <div className="divide-y divide-border/60 lg:hidden">
-                {visibleBox.map((t) => (
-                  <div key={t.id} className="space-y-2 p-4">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <div className="font-medium">{t.categoryName ?? 'Thu tiền mặt'}</div>
-                        <div className="text-xs text-muted-foreground tabular-nums">
-                          {formatDateVN(t.occurredOn)} ·{' '}
-                          {t.facilityCode ? `${t.facilityCode}${t.roomCode ? ` · P.${t.roomCode}` : ''}` : 'Quỹ chung'}
-                          {t.guestName ? ` · ${t.guestName}` : ''}
-                        </div>
-                      </div>
-                      <div className="text-right tabular-nums">
-                        <div className="font-semibold">{formatVND(t.amount)}đ</div>
-                        {t.changeDueAmount > 0 && (
-                          <div className="text-xs text-muted-foreground">Thối: {formatVND(t.changeDueAmount)}đ</div>
-                        )}
-                      </div>
-                    </div>
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-wrap gap-1">
-                        {t.fundStatus === 'in_box' && <StatusChip tone="warn">Chưa nộp quỹ</StatusChip>}
-                        {t.changeDueAmount > 0 && !t.changeReturnedAt && (
-                          <StatusChip tone="danger">Chưa thối khách</StatusChip>
-                        )}
-                      </div>
-                      {renderRowActions(t, false)}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </TabsContent>
-
-        <TabsContent value="advances" className="space-y-4 pt-2">
-          <div data-filters className="flex flex-wrap items-center gap-2">
-            {placeFilters}
-            {advanceControls}
-            <div role="group" aria-label="Trạng thái hoàn" className="flex gap-1">
-              {(
-                [
-                  ['pending', 'Chờ hoàn'],
-                  ['reimbursed', 'Đã hoàn'],
-                ] as const
-              ).map(([value, label]) => (
-                <Button
-                  key={value}
-                  type="button"
-                  size="sm"
-                  className="h-9"
-                  variant={advanceFilter === value ? 'default' : 'outline'}
-                  aria-pressed={advanceFilter === value}
-                  onClick={() => setAdvanceFilter(value)}
-                >
-                  {label}
-                </Button>
-              ))}
-            </div>
-          </div>
-
-          {visibleAdvances.length === 0 ? (
-            <EmptyState title="Không có khoản nhân viên ứng tiền nào trong mục này" />
-          ) : (
-            <AdvancesList
-              advances={visibleAdvances}
-              pending={pending}
-              onReimburse={openReimburse}
-              onUndo={(id) => run(() => undoReimburseStaffAdvanceAction(id), 'Đã huỷ hoàn tiền')}
-            />
           )}
         </TabsContent>
 

@@ -18,6 +18,7 @@ import { getMyEmployeeId } from '@/modules/hr'
 import { MAX_MONEY } from '@/domain/money'
 import {
   advanceSchema,
+  advanceStatusSchema,
   advanceUpdateSchema,
   allowanceSchema,
   bonusSchema,
@@ -207,7 +208,8 @@ export async function recordSalaryAdvance(db: DB, ctx: AccessContext, input: unk
     await assertAdvanceAllocationUnrecorded(tx, data.employeeId, data.startMonth)
     const [row] = await tx
       .insert(hrSalaryAdvances)
-      .values({ ...data, createdBy: ctx.userId })
+      // Khoản mới chờ nhân sự chi; bấm Đã chi thì chuyển sang đã chi.
+      .values({ ...data, status: 'pending', createdBy: ctx.userId })
       .returning()
     await recordAudit(tx, ctx, {
       action: 'create',
@@ -239,6 +241,31 @@ export async function updateSalaryAdvance(db: DB, ctx: AccessContext, input: unk
       entity: 'hr_advance',
       entityId: id,
       summary: 'Sửa khoản ứng lương',
+      before,
+      after: row,
+    })
+    return row
+  })
+}
+
+/** Đổi trạng thái chi của khoản ứng. Không ảnh hưởng phân bổ lương nên không bị khoá theo kỳ đã ghi thực chi. */
+export async function setSalaryAdvanceStatus(db: DB, ctx: AccessContext, input: unknown) {
+  assertCan(ctx, 'hr_payroll')
+  const { id, status } = parseInput(advanceStatusSchema, input)
+  return db.transaction(async (tx) => {
+    const [before] = await tx.select().from(hrSalaryAdvances).where(eq(hrSalaryAdvances.id, id))
+    if (!before) throw new NotFoundError()
+    if (before.status === status) return before
+    const [row] = await tx
+      .update(hrSalaryAdvances)
+      .set({ status, disbursedAt: status === 'paid' ? new Date() : null })
+      .where(eq(hrSalaryAdvances.id, id))
+      .returning()
+    await recordAudit(tx, ctx, {
+      action: 'update',
+      entity: 'hr_advance',
+      entityId: id,
+      summary: status === 'paid' ? 'Đánh dấu khoản ứng lương đã chi' : 'Chuyển khoản ứng lương về chờ chi',
       before,
       after: row,
     })

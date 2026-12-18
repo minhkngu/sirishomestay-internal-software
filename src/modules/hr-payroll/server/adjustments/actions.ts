@@ -17,6 +17,7 @@ import {
   updateAllowance,
   updateSalaryAdvance,
   updateViolation,
+  setSalaryAdvanceStatus,
 } from './service'
 
 export async function saveViolationRuleAction(input: unknown) {
@@ -137,6 +138,16 @@ export async function deleteViolationRuleAction(id: string) {
   return toActionResult(async () => {
     const result = await deleteViolationRule(db, ctx, id)
     revalidatePayroll()
+    return result
+  })
+}
+
+export async function setSalaryAdvanceStatusAction(input: unknown) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    const result = await setSalaryAdvanceStatus(db, ctx, input)
+    revalidatePath('/hr/advances')
+    revalidatePath('/my-advances')
     return result
   })
 }

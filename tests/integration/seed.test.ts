@@ -22,6 +22,11 @@ import {
   stockItems,
   stockLevels,
   stockMoves,
+  shortTermCashTransactions,
+  hrEmployees,
+  hrEmploymentTerms,
+  hrShifts,
+  hrAttendance,
 } from '@/db'
 import { runSeed, type AuthAdmin } from '../../scripts/seed'
 import { addDays } from '@/domain/dates'
@@ -236,6 +241,44 @@ describe('runSeed', () => {
     expect(await snapshot()).toEqual(original)
     expect(await counts()).toEqual(originalCounts)
     expect((await db.select().from(stockItems)).some((x) => x.facilityId === realFacility.id)).toBe(false)
+  })
+
+  it('quỹ tiền mặt ngắn hạn: có đủ loại giao dịch và quỹ mỗi cơ sở không âm', async () => {
+    const db = await seededDb()
+    const txs = await db.select().from(shortTermCashTransactions)
+    expect(txs.length).toBeGreaterThan(0)
+    const kinds = new Set(txs.map((t) => t.kind))
+    for (const k of ['fund_topup', 'fund_withdraw', 'cash_in', 'cash_out', 'staff_advance'] as const)
+      expect(kinds.has(k)).toBe(true)
+    expect(txs.some((t) => t.kind === 'staff_advance' && t.reimbursedAt)).toBe(true)
+    expect(txs.some((t) => t.kind === 'staff_advance' && !t.reimbursedAt)).toBe(true)
+    expect(txs.some((t) => t.fundStatus === 'in_box' && !t.collectedAt)).toBe(true)
+    const byFacility = new Map<string, number>()
+    for (const t of txs) {
+      const sign =
+        t.kind === 'fund_topup' || (t.kind === 'cash_in' && t.fundStatus === 'in_fund')
+          ? 1
+          : t.kind === 'cash_in'
+            ? 0
+            : -1
+      byFacility.set(t.facilityId!, (byFacility.get(t.facilityId!) ?? 0) + sign * t.amount)
+    }
+    for (const total of byFacility.values()) expect(total).toBeGreaterThan(0)
+  })
+
+  it('nhân sự: đủ hai nhóm, mỗi người có mức lương, ca và chấm công hợp lệ', async () => {
+    const db = await seededDb()
+    const emps = await db.select().from(hrEmployees)
+    expect(emps.filter((e) => e.group === 'customer_service')).toHaveLength(4)
+    expect(emps.filter((e) => e.group === 'housekeeping')).toHaveLength(5)
+    const terms = await db.select().from(hrEmploymentTerms)
+    expect(new Set(terms.map((t) => t.employeeId)).size).toBe(emps.length)
+    expect((await db.select().from(hrShifts)).length).toBeGreaterThan(0)
+    const att = await db.select().from(hrAttendance)
+    expect(att.some((a) => a.kind === 'shift' && a.shiftId)).toBe(true)
+    expect(att.some((a) => a.kind === 'unpaid_leave')).toBe(true)
+    expect(att.some((a) => a.kind === 'paid_leave')).toBe(true)
+    expect(att.some((a) => a.kind === 'overtime')).toBe(true)
   })
 
   it('--reset xoá dữ liệu cũ rồi nạp lại, không nhân đôi', async () => {

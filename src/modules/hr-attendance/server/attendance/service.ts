@@ -402,6 +402,9 @@ export async function saveAttendance(db: DB, ctx: AccessContext, input: unknown)
     const [before] = id ? await tx.select().from(hrAttendance).where(eq(hrAttendance.id, id)).for('update') : []
     if (id && !before) throw new NotFoundError()
     if (before && before.kind !== data.kind) throw new ValidationError('Không thể đổi loại của bản ghi công')
+    // Buồng phòng không có nghỉ có lương. Bản ghi cũ (nếu còn) vẫn sửa được, chỉ chặn thêm mới.
+    if (!before && employee.group === 'housekeeping' && data.kind === 'paid_leave')
+      throw new ValidationError('Buồng phòng không có nghỉ có lương; hãy ghi nghỉ không lương')
     if (before && (before.employeeId !== data.employeeId || before.day !== data.day || before.shiftId !== data.shiftId))
       throw new ValidationError('Không thể đổi nhân viên, ngày hoặc ca của bản ghi công')
     const [shift] = data.shiftId

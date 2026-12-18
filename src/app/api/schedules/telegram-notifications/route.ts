@@ -1,8 +1,5 @@
-import { createHash, timingSafeEqual } from 'node:crypto'
 import '@/modules/registrations'
-import { NextResponse } from 'next/server'
 import { handleSchedule } from '@vercel/schedules'
-import { getServerEnv } from '@/lib/env'
 import { db } from '@/db/client'
 import { VN_TIME_ZONE, todayVN } from '@/domain/dates'
 import { isRuleDueNow, isScheduledEventType } from '@/lib/telegram/notifications'
@@ -21,13 +18,6 @@ function nowTimeVN(now: Date = new Date()): string {
     minute: '2-digit',
     hour12: false,
   }).format(now)
-}
-
-function safeBearerEqual(header: string | null, expected: string): boolean {
-  if (!header?.startsWith('Bearer ')) return false
-  const token = header.slice('Bearer '.length).trim()
-  if (!token) return false
-  return timingSafeEqual(createHash('sha256').update(token).digest(), createHash('sha256').update(expected).digest())
 }
 
 const scheduleHandler = handleSchedule(async () => {
@@ -75,13 +65,9 @@ const scheduleHandler = handleSchedule(async () => {
   }
 })
 
-export async function POST(req: Request) {
-  const { cronSecret } = getServerEnv()
-  if (!cronSecret) {
-    return NextResponse.json({ ok: false, error: 'Chưa cấu hình CRON_SECRET' }, { status: 503 })
-  }
-  if (!safeBearerEqual(req.headers.get('authorization'), cronSecret)) {
-    return NextResponse.json({ ok: false }, { status: 401 })
-  }
-  return scheduleHandler(req)
-}
+/**
+ * Vercel Schedules gọi hàm này qua trigger riêng `schedule/v1beta` (khai báo trong vercel.json): chỉ bộ lập lịch
+ * gọi được, không có địa chỉ công khai và không gửi `Authorization: Bearer CRON_SECRET` như Cron Jobs cũ.
+ * Vì vậy không kiểm CRON_SECRET ở đây; trước đây kiểm nên mọi lượt gọi đều bị từ chối (503 hoặc 401).
+ */
+export const POST = scheduleHandler

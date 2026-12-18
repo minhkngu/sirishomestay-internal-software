@@ -13,8 +13,10 @@ export type TelegramNotificationEventType =
   | 'short_term_cash'
   | 'short_term_cash_report'
   | 'payroll_disbursed'
+  | 'salary_advance_paid'
   | 'payment_request'
   | 'attendance_request'
+  | 'leave_changed'
   | 'manual_share_incident'
   | 'manual_share_lease'
   | 'manual_share_tenant'
@@ -31,8 +33,10 @@ export type TelegramRealtimeEventType =
   | 'short_term_cash'
   | 'short_term_cash_report'
   | 'payroll_disbursed'
+  | 'salary_advance_paid'
   | 'payment_request'
   | 'attendance_request'
+  | 'leave_changed'
   | 'manual_share_incident'
   | 'manual_share_lease'
   | 'manual_share_tenant'
@@ -212,6 +216,24 @@ export const TELEGRAM_NOTIFICATION_EVENTS: TelegramEventMeta[] = [
     ],
   },
   {
+    code: 'leave_changed',
+    label: 'Ngày nghỉ nhân viên (thêm, xoá)',
+    description: 'Báo ngay khi có người thêm hoặc xoá một ngày nghỉ của nhân viên ở trang Ngày nghỉ',
+    mode: 'realtime',
+    category: 'general',
+    defaultTemplate:
+      '🏖 <b>{{hanh_dong}} NGÀY NGHỈ</b>\n👤 {{nhan_vien}} · {{loai_nghi}}\n📅 Ngày: <b>{{ngay}}</b>\n🗓 Ca: {{ca}}\n🧑‍💼 Người thực hiện: {{nguoi_thuc_hien}}\n📝 {{ghi_chu}}',
+    variables: [
+      { key: 'hanh_dong', label: 'Hành động (THÊM hoặc XOÁ)', sample: 'THÊM' },
+      { key: 'nhan_vien', label: 'Nhân viên', sample: 'Nguyễn Thị Lan' },
+      { key: 'loai_nghi', label: 'Loại nghỉ', sample: 'Nghỉ không lương' },
+      { key: 'ngay', label: 'Ngày nghỉ', sample: '12/12/2026' },
+      { key: 'ca', label: 'Ca nghỉ', sample: '08:00–16:00' },
+      { key: 'nguoi_thuc_hien', label: 'Người thực hiện', sample: 'Admin' },
+      { key: 'ghi_chu', label: 'Ghi chú', sample: 'Việc gia đình' },
+    ],
+  },
+  {
     code: 'payroll_disbursed',
     label: 'Nút Báo chi lương (tab Bảng lương)',
     description: 'Bật nút Báo chi lương ở Bảng lương và gửi thông báo vào nhóm đã chọn',
@@ -236,6 +258,31 @@ export const TELEGRAM_NOTIFICATION_EVENTS: TelegramEventMeta[] = [
       },
       { key: 'nguoi_bao', label: 'Người báo', sample: 'Admin' },
       { key: 'ghi_chu', label: 'Ghi chú', sample: 'Đã chuyển khoản lương đợt 1' },
+    ],
+  },
+  {
+    code: 'salary_advance_paid',
+    label: 'Nút Báo ứng lương và Đã chi (trang Ứng lương)',
+    description:
+      'Nút Báo ứng lương và nút Đã chi từng khoản ở trang Ứng lương gửi danh sách khoản ứng đang xem vào nhóm đã chọn ở đây',
+    mode: 'manual',
+    category: 'finance',
+    defaultTemplate:
+      '💸 <b>{{tieu_de}}</b>\n🧾 Số khoản: <b>{{so_khoan}}</b>\n💰 {{nhan_tong}}: <b>{{tong_chi}}</b>\n\n<b>📋 Chi tiết:</b>\n{{chi_tiet}}\n🧑‍💼 Người báo: {{nguoi_bao}}\n📝 {{ghi_chu}}',
+    variables: [
+      { key: 'tieu_de', label: 'Tiêu đề tin', sample: 'ỨNG LƯƠNG THÁNG 12/2026 · CẦN CHI' },
+      { key: 'thang', label: 'Tháng', sample: '12/2026' },
+      { key: 'nhan_tong', label: 'Nhãn tổng tiền', sample: 'Tổng cần chi' },
+      { key: 'so_khoan', label: 'Số khoản ứng', sample: '2' },
+      { key: 'tong_chi', label: 'Tổng tiền các khoản ứng', sample: '5.000.000 ₫' },
+      {
+        key: 'chi_tiet',
+        label: 'Danh sách khoản ứng',
+        sample:
+          '• 05/12/2026 · Trần Thị Mai: 3.000.000 ₫ (Tiền mặt)\n• 08/12/2026 · Lê Thị Hoa: 2.000.000 ₫ (Chuyển khoản)',
+      },
+      { key: 'nguoi_bao', label: 'Người báo', sample: 'Admin' },
+      { key: 'ghi_chu', label: 'Ghi chú', sample: 'Đã chi ứng đợt 1' },
     ],
   },
   {
@@ -843,6 +890,96 @@ export function formatPayrollDisbursementAlertMessage(input: {
       chi_tiet_nhan_vien: memberLines.join('\n') || '—',
       chi_tiet_bo_phan: sectionText.join('\n') || '—',
       nguoi_bao: input.actorName || '—',
+      ghi_chu: input.note?.trim() ? truncate(input.note, 200) : '',
+    },
+    replyMarkup: url ? { inline_keyboard: [[{ text: 'Mở Siris', url }]] } : undefined,
+  }
+}
+
+export function formatSalaryAdvancePaidMessage(input: {
+  /** request: báo nhân sự biết để chi; paid: báo đã chi xong. */
+  kind: 'request' | 'paid'
+  month: string
+  items: Array<{ date: string; fullName: string; amount: number; methodLabel: string }>
+  note?: string | null
+  actorName?: string | null
+  botUsername?: string | null
+}): { text: string; variables: Record<string, string>; replyMarkup?: unknown } {
+  const [y, m] = input.month.split('-')
+  const monthLabel = y && m ? `${m}/${y}` : input.month
+  const total = input.items.reduce((sum, item) => sum + item.amount, 0)
+  const maxItems = 60
+  const detail = input.items
+    .slice(0, maxItems)
+    .map((item) => `• ${formatDateVN(item.date)} · ${item.fullName}: ${formatVND(item.amount)} (${item.methodLabel})`)
+  if (input.items.length > maxItems) detail.push(`… và ${input.items.length - maxItems} khoản khác`)
+  const title =
+    input.kind === 'request' ? `ỨNG LƯƠNG THÁNG ${monthLabel} · CẦN CHI` : `ĐÃ CHI ỨNG LƯƠNG THÁNG ${monthLabel}`
+  const totalLabel = input.kind === 'request' ? 'Tổng cần chi' : 'Tổng đã chi'
+  const lines: string[] = [
+    `💸 <b>${escapeHtml(title)}</b>`,
+    `🧾 Số khoản: <b>${input.items.length}</b>`,
+    `💰 ${totalLabel}: <b>${escapeHtml(formatVND(total))}</b>`,
+    '',
+    '<b>📋 Chi tiết:</b>',
+    ...detail.map((line) => escapeHtml(line)),
+  ]
+  if (input.actorName) lines.push(`🧑‍💼 Người báo: ${escapeHtml(input.actorName)}`)
+  if (input.note?.trim()) lines.push(`📝 ${escapeHtml(truncate(input.note, 200))}`)
+  const url = buildTelegramDeepLink(input.botUsername?.trim() || null, 'home')
+  return {
+    text: lines.join('\n'),
+    variables: {
+      tieu_de: title,
+      thang: monthLabel,
+      nhan_tong: totalLabel,
+      so_khoan: String(input.items.length),
+      tong_chi: formatVND(total),
+      chi_tiet: detail.join('\n') || '—',
+      nguoi_bao: input.actorName || '—',
+      ghi_chu: input.note?.trim() ? truncate(input.note, 200) : '',
+    },
+    replyMarkup: url ? { inline_keyboard: [[{ text: 'Mở Siris', url }]] } : undefined,
+  }
+}
+
+export const LEAVE_KIND_LABELS = {
+  paid_leave: 'Nghỉ có lương',
+  unpaid_leave: 'Nghỉ không lương',
+} as const
+
+export function formatLeaveChangeMessage(input: {
+  mode: 'created' | 'deleted'
+  employeeName: string
+  kind: keyof typeof LEAVE_KIND_LABELS
+  /** Nghỉ không báo trước (chỉ có ở nghỉ không lương). */
+  noNotice?: boolean
+  day: string
+  shiftLabel?: string | null
+  note?: string | null
+  actorName?: string | null
+  botUsername?: string | null
+}): { text: string; variables: Record<string, string>; replyMarkup?: unknown } {
+  const action = input.mode === 'created' ? 'THÊM' : 'XOÁ'
+  const kindLabel = `${LEAVE_KIND_LABELS[input.kind]}${input.noNotice ? ' (không báo trước)' : ''}`
+  const lines: string[] = [
+    `🏖 <b>${action} NGÀY NGHỈ</b>`,
+    `👤 ${escapeHtml(input.employeeName)} · ${escapeHtml(kindLabel)}`,
+    `📅 Ngày: <b>${escapeHtml(formatDateVN(input.day))}</b>`,
+  ]
+  if (input.shiftLabel) lines.push(`🗓 Ca: ${escapeHtml(input.shiftLabel)}`)
+  if (input.actorName) lines.push(`🧑‍💼 Người thực hiện: ${escapeHtml(input.actorName)}`)
+  if (input.note?.trim()) lines.push(`📝 ${escapeHtml(truncate(input.note, 200))}`)
+  const url = buildTelegramDeepLink(input.botUsername?.trim() || null, 'home')
+  return {
+    text: lines.join('\n'),
+    variables: {
+      hanh_dong: action,
+      nhan_vien: input.employeeName,
+      loai_nghi: kindLabel,
+      ngay: formatDateVN(input.day),
+      ca: input.shiftLabel || '—',
+      nguoi_thuc_hien: input.actorName || '—',
       ghi_chu: input.note?.trim() ? truncate(input.note, 200) : '',
     },
     replyMarkup: url ? { inline_keyboard: [[{ text: 'Mở Siris', url }]] } : undefined,
