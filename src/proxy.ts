@@ -36,7 +36,8 @@ export async function proxy(request: NextRequest) {
     isLogin ||
     request.nextUrl.pathname === '/api/auth/telegram' ||
     request.nextUrl.pathname === '/api/telegram/webhook' ||
-    request.nextUrl.pathname === '/api/schedules/telegram-notifications'
+    request.nextUrl.pathname === '/api/schedules/telegram-notifications' ||
+    request.nextUrl.pathname === '/api/telegram/scheduled-run'
   if (!userId && !isPublicAuth) {
     const redirect = NextResponse.redirect(new URL('/login', request.url))
     response.cookies.getAll().forEach((cookie) => redirect.cookies.set(cookie))
