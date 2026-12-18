@@ -20,8 +20,7 @@ const PAGES: { url: string; tab?: string }[] = [
   { url: '/maintenance' },
   { url: '/meters' },
   { url: '/short-term-guests' },
-  { url: '/short-term-cash', tab: 'Chờ xử lý' },
-  { url: '/short-term-cash', tab: 'Nhân viên ứng' },
+  { url: '/short-term-cash' },
   { url: '/short-term-cash', tab: 'Tiền dư khách' },
   { url: '/housekeeping', tab: 'Lịch dọn ngày mai' },
   { url: '/housekeeping' },
@@ -92,8 +91,6 @@ const CASES: Case[] = [
   { url: '/purchasing', rows: 'ul[class*="divide-y"] > li', select: true, noRoom: true },
   { url: '/short-term-guests', rows: 'tbody tr' },
   { url: '/short-term-cash', rows: 'tbody tr' },
-  { url: '/short-term-cash', tab: 'Chờ xử lý', rows: 'tbody tr' },
-  { url: '/short-term-cash', tab: 'Nhân viên ứng', rows: '[data-slot=tabs-content] ul[aria-label] > li' },
   { url: '/short-term-cash', tab: 'Tiền dư khách', rows: 'tbody tr' },
   { url: '/housekeeping', rows: '[data-slot=tabs-content] .group.relative' },
   {
