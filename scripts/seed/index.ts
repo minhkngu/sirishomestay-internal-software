@@ -10,6 +10,8 @@ import { stockSeed } from './stock'
 import { chargesSeed } from './charges'
 import { addendaSeed } from './addenda'
 import { incidentSeed } from './incidents'
+import { cashFundSeed } from './cash-fund'
+import { hrSeed } from './hr'
 import { operationsSeed } from './operations'
 import { invoiceSeed } from './invoices'
 import { loadSeedState } from './state'
@@ -42,6 +44,8 @@ export const SEED_MODULES: SeedModule[] = [
   invoiceSeed,
   addendaSeed,
   incidentSeed,
+  cashFundSeed,
+  hrSeed,
   operationsSeed,
 ]
 
