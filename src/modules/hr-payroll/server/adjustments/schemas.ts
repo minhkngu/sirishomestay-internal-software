@@ -1,3 +1,4 @@
+import { ADVANCE_STATUSES } from '../../domain/advance-status'
 import { z } from 'zod'
 import { MAX_MONEY } from '@/domain/money'
 const amount = z
@@ -54,6 +55,7 @@ export const advanceSchema = z.object({
   method: z.enum(['cash', 'transfer']).default('cash'),
 })
 export const advanceUpdateSchema = advanceSchema.extend({ id: z.string().uuid() })
+export const advanceStatusSchema = z.object({ id: z.string().uuid(), status: z.enum(ADVANCE_STATUSES) })
 export const violationUpdateSchema = violationSchema.extend({ id: z.string().uuid() })
 export const bonusUpdateSchema = bonusSchema.extend({ id: z.string().uuid() })
 export const allowanceUpdateSchema = allowanceSchema.extend({ id: z.string().uuid() })

@@ -14,6 +14,7 @@ export {
   recordBonus,
   updateBonus,
   recordSalaryAdvance,
+  setSalaryAdvanceStatus,
 } from './server/adjustments/service'
 export {
   getPayrollMonth,

@@ -6,9 +6,11 @@ import {
   formatHousekeepingDigestMessage,
   formatIncidentAlertMessage,
   formatInvoicePaymentAlertMessage,
+  formatLeaveChangeMessage,
   formatPayrollDisbursementAlertMessage,
   formatScheduleSummary,
   formatShortTermCashAlertMessage,
+  formatSalaryAdvancePaidMessage,
   formatShortTermCashShiftReportMessage,
   isRuleDueNow,
   isScheduledEventType,
@@ -210,5 +212,62 @@ describe('telegram notifications helpers', () => {
     const over = formatShortTermCashShiftReportMessage({ ...base, drawerCash: 18700000, note: '  Đã khoá két ' })
     expect(over.text).toContain('Thừa so với sổ')
     expect(over.text).toContain('Đã khoá két')
+  })
+
+  it('formatSalaryAdvancePaidMessage: kind request báo cần chi, kind paid báo đã chi', () => {
+    const base = {
+      month: '2026-12',
+      items: [
+        { date: '2026-12-05', fullName: 'Trần <Mai>', amount: 3000000, methodLabel: 'Tiền mặt' },
+        { date: '2026-12-08', fullName: 'Lê Thị Hoa', amount: 2000000, methodLabel: 'Chuyển khoản' },
+      ],
+      note: ' Chi trước ngày 10 ',
+      actorName: 'Admin',
+    }
+    const request = formatSalaryAdvancePaidMessage({ ...base, kind: 'request' })
+    expect(request.text).toContain('ỨNG LƯƠNG THÁNG 12/2026 · CẦN CHI')
+    expect(request.text).toContain('Tổng cần chi')
+    expect(request.text).toContain('Trần &lt;Mai&gt;')
+    expect(request.text).toContain('Chi trước ngày 10')
+    expect(request.variables.so_khoan).toBe('2')
+    expect(request.variables.tong_chi).toContain('5.000.000')
+
+    const paid = formatSalaryAdvancePaidMessage({ ...base, kind: 'paid', items: base.items.slice(0, 1) })
+    expect(paid.text).toContain('ĐÃ CHI ỨNG LƯƠNG THÁNG 12/2026')
+    expect(paid.text).toContain('Tổng đã chi')
+    expect(paid.variables.tong_chi).toContain('3.000.000')
+
+    expect(renderSamplePreview('salary_advance_paid')).toContain('5.000.000')
+  })
+
+  it('formatLeaveChangeMessage báo thêm, xoá ngày nghỉ và escape tên', () => {
+    const created = formatLeaveChangeMessage({
+      mode: 'created',
+      employeeName: 'Lan <A>',
+      kind: 'unpaid_leave',
+      noNotice: true,
+      day: '2026-12-12',
+      shiftLabel: '08:00–16:00',
+      note: 'Việc gia đình',
+      actorName: 'Admin',
+    })
+    expect(created.text).toContain('THÊM NGÀY NGHỈ')
+    expect(created.text).toContain('Lan &lt;A&gt;')
+    expect(created.text).toContain('Nghỉ không lương (không báo trước)')
+    expect(created.text).toContain('08:00–16:00')
+    expect(created.variables.hanh_dong).toBe('THÊM')
+    expect(created.variables.ngay).toBe('12/12/2026')
+
+    const deleted = formatLeaveChangeMessage({
+      mode: 'deleted',
+      employeeName: 'Lan',
+      kind: 'paid_leave',
+      day: '2026-12-12',
+    })
+    expect(deleted.text).toContain('XOÁ NGÀY NGHỈ')
+    expect(deleted.text).toContain('Nghỉ có lương')
+    expect(deleted.text).not.toContain('Ca:')
+    expect(deleted.variables.ca).toBe('—')
+    expect(renderSamplePreview('leave_changed')).toContain('NGÀY NGHỈ')
   })
 })

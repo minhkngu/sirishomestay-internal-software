@@ -334,6 +334,10 @@ export const hrSalaryAdvances = pgTable(
     startMonth: text('start_month').notNull(),
     /** Hình thức chi: cash, transfer. Ảnh biên nhận lưu ở bảng `files` (advance_receipt). */
     method: text('method').notNull().default('cash'),
+    /** Chờ chi (nhân sự chưa chi) hoặc đã chi. Khoản có trước khi thêm cột mặc định là đã chi. */
+    status: text('status').notNull().default('paid'),
+    /** Thời điểm nhân sự bấm Đã chi; trống khi đang chờ chi. */
+    disbursedAt: timestamp('disbursed_at', { withTimezone: true }),
     createdBy: uuid('created_by')
       .notNull()
       .references(() => userProfiles.id),
@@ -342,6 +346,7 @@ export const hrSalaryAdvances = pgTable(
   (t) => [
     check('hr_salary_advance_amount_check', sql`${t.amount} > 0`),
     check('hr_salary_advance_method_check', sql`${t.method} in ('cash','transfer')`),
+    check('hr_salary_advance_status_check', sql`${t.status} in ('pending','paid')`),
   ],
 ).enableRLS()
 export const hrAdvanceRecoveries = pgTable(

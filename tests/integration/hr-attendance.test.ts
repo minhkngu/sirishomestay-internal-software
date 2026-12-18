@@ -178,6 +178,14 @@ describe('điều khoản và chấm công', () => {
       saveAttendance(db, ctx, { employeeId: employee.id, day: '2026-12-02', kind: 'holiday_work' }),
     ).rejects.toThrow('tính tự động')
   })
+  it('buồng phòng không có nghỉ có lương, chỉ ghi được nghỉ không lương', async () => {
+    const employee = await saveEmployee(db, ctx, { fullName: 'Bình', group: 'housekeeping', startDate: '2026-01-01' })
+    await expect(
+      saveAttendance(db, ctx, { employeeId: employee.id, day: '2026-12-02', kind: 'paid_leave' }),
+    ).rejects.toThrow('không có nghỉ có lương')
+    const leave = await saveAttendance(db, ctx, { employeeId: employee.id, day: '2026-12-02', kind: 'unpaid_leave' })
+    expect(leave.kind).toBe('unpaid_leave')
+  })
   it('phát hiện làm lễ qua nửa đêm trùng ngày nghỉ hôm sau', async () => {
     await saveAttendance(db, ctx, { employeeId, day: '2026-12-02', kind: 'unpaid_leave' })
     await expect(

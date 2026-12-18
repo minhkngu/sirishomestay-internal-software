@@ -25,11 +25,12 @@ export default async function MyAdvancesPage({
   const rows = mine.advances
     .filter((advance) => advance.paidOn.startsWith(month))
     .reverse()
-    .map(({ id, employeeId, paidOn, amount, method }) => ({
+    .map(({ id, employeeId, paidOn, amount, method, status }) => ({
       id,
       employeeId,
       paidOn,
       method,
+      status,
       amount: Number(amount),
       receipts: [],
     }))

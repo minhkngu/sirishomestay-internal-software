@@ -278,7 +278,9 @@ export function AttendanceList({
                 options={[
                   ...(!isHousekeeping || kind === 'shift' ? [{ value: 'shift', label: 'Công theo ca' }] : []),
                   { value: 'unpaid_leave', label: 'Nghỉ không lương' },
-                  { value: 'paid_leave', label: 'Nghỉ có lương' },
+                  ...(!isHousekeeping || kind === 'paid_leave'
+                    ? [{ value: 'paid_leave', label: 'Nghỉ có lương' }]
+                    : []),
                   { value: 'overtime', label: 'Tăng ca' },
                   ...(!isHousekeeping || kind === 'holiday_work'
                     ? [{ value: 'holiday_work', label: 'Đi làm lễ' }]

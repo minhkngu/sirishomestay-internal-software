@@ -1,13 +1,19 @@
 'use client'
 import { CardLabels } from '@/components/table-cards'
-import { useState } from 'react'
+import { useState, useTransition } from 'react'
+import { PaperPlaneTiltIcon as Send } from '@phosphor-icons/react/ssr'
+import { toast } from 'sonner'
+import { FormDialog } from '@/components/form-dialog'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
 import { useTableFilter } from '@/components/list/table-filter'
 import { EmptyState } from '@/components/list/empty-state'
 import { YearMonthAccordion } from '@/components/list/year-month-accordion'
 import { PageHeader } from '@/components/list/page-header'
 import { SummaryStrip } from '@/components/list/summary-strip'
 import { DeleteButton } from '@/components/delete-button'
-import { RowActions, RowEditButton } from '@/components/row-actions'
+import { RowActions, RowEditButton, RowMoreMenu, RowPrimaryButton } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatDateVN } from '@/domain/dates'
@@ -15,7 +21,9 @@ import { formatVND } from '@/domain/money'
 import { PAYMENT_METHOD_DISPLAY_LABELS } from '@/domain/payment-labels'
 import type { EmployeeOption } from '@/modules/hr'
 import { AttachmentPhotos } from '@/modules/platform/ui'
-import { deleteSalaryAdvanceAction } from '../actions'
+import { StatusChip } from '@/components/status-chip'
+import { ADVANCE_STATUS_LABELS, type AdvanceStatus } from '../domain/advance-status'
+import { deleteSalaryAdvanceAction, notifySalaryAdvancePaidAction, setSalaryAdvanceStatusAction } from '../actions'
 import { AdjustmentDialog } from './adjustment-dialog'
 
 type AdvanceRow = {
@@ -24,6 +32,8 @@ type AdvanceRow = {
   paidOn: string
   amount: number
   method: string
+  /** pending (chờ chi) hoặc paid (đã chi). */
+  status: string
   receipts: { id: string; name: string }[]
 }
 
@@ -49,6 +59,14 @@ export function AdvanceList({
 }) {
   const [adding, setAdding] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
+  // null: báo cả danh sách đang xem; có id: chỉ báo một khoản.
+  const [notifyOpen, setNotifyOpen] = useState(false)
+  const [notifyRowId, setNotifyRowId] = useState<string | null>(null)
+  const [notifyNote, setNotifyNote] = useState('')
+  // Khi bấm Đã chi: có báo vào nhóm Telegram hay chỉ đổi trạng thái.
+  const [alsoNotify, setAlsoNotify] = useState(true)
+  const [changing, startChange] = useTransition()
+  const [notifying, startNotify] = useTransition()
   // Lấy theo id để ảnh vừa thêm, xoá hiện ngay trong form sửa.
   const editing = rows.find((row) => row.id === editingId)
   const name = (id: string) => employees.find((employee) => employee.id === id)?.fullName ?? ''
@@ -57,31 +75,54 @@ export function AdvanceList({
     { id: 'date', label: 'Ngày ứng', type: 'date', value: (row) => row.paidOn },
     { id: 'amount', label: 'Số tiền', type: 'number', value: (row) => row.amount },
     { id: 'method', label: 'Hình thức chi', value: (row) => PAYMENT_METHOD_DISPLAY_LABELS[row.method] },
+    { id: 'status', label: 'Trạng thái', value: (row) => ADVANCE_STATUS_LABELS[row.status as AdvanceStatus] },
   ])
   // Chỉ có một nhân viên (trang "của tôi"): không cần lọc theo người.
   const single = employees.length <= 1
+  const total = filtered.reduce((sum, r) => sum + r.amount, 0)
+  const pendingRows = filtered.filter((row) => row.status === 'pending')
+  // Bấm Báo ứng lương: chỉ các khoản còn chờ chi. Bấm Đã chi ở dòng: riêng khoản đó.
+  const notifyRows = notifyRowId ? filtered.filter((row) => row.id === notifyRowId) : pendingRows
+  const notifyTotal = notifyRows.reduce((sum, r) => sum + r.amount, 0)
+  const openNotify = (rowId: string | null) => {
+    setNotifyRowId(rowId)
+    setAlsoNotify(true)
+    setNotifyOpen(true)
+  }
   return (
     <div className="space-y-4">
       <PageHeader
         title="Ứng lương"
         action={
           canEdit ? (
-            <Button data-add disabled={employees.length === 0} onClick={() => setAdding(true)}>
-              Ghi ứng lương
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={pendingRows.length === 0}
+                onClick={() => openNotify(null)}
+              >
+                <Send className="mr-1.5 size-4" />
+                Báo ứng lương
+              </Button>
+              <Button data-add disabled={employees.length === 0} onClick={() => setAdding(true)}>
+                Ghi ứng lương
+              </Button>
+            </div>
           ) : undefined
         }
       />
       <YearMonthAccordion basePath={basePath} month={collapsed ? null : month} year={year}>
         <SummaryStrip
           items={[
-            { label: 'Ứng trong tháng', value: formatVND(filtered.reduce((sum, r) => sum + r.amount, 0)), unit: '₫' },
+            { label: 'Ứng trong tháng', value: formatVND(total), unit: '₫' },
             ...(single
               ? []
               : [
                   { label: 'Nhân viên', value: String(new Set(filtered.map((r) => r.employeeId)).size), unit: 'người' },
                 ]),
             { label: 'Số khoản', value: String(filtered.length), unit: 'khoản' },
+            { label: 'Chờ chi', value: String(pendingRows.length), unit: 'khoản' },
           ]}
         />
         {!single && (
@@ -105,6 +146,7 @@ export function AdvanceList({
                   <TableHead>Nhân viên</TableHead>
                   <TableHead className="text-right">Số tiền</TableHead>
                   <TableHead>Hình thức chi</TableHead>
+                  <TableHead>Trạng thái</TableHead>
                   <TableHead>Biên nhận</TableHead>
                 </TableRow>
               </TableHeader>
@@ -114,6 +156,24 @@ export function AdvanceList({
                     {canEdit && (
                       <TableCell>
                         <RowActions className="justify-start">
+                          {row.status === 'pending' ? (
+                            <RowPrimaryButton onClick={() => openNotify(row.id)}>Đã chi</RowPrimaryButton>
+                          ) : (
+                            <RowMoreMenu
+                              items={[
+                                {
+                                  key: 'pending',
+                                  label: 'Chuyển về chờ chi',
+                                  onSelect: () =>
+                                    startChange(async () => {
+                                      const res = await setSalaryAdvanceStatusAction({ id: row.id, status: 'pending' })
+                                      if (!res.ok) toast.error(res.error)
+                                    }),
+                                  disabled: changing,
+                                },
+                              ]}
+                            />
+                          )}
                           <RowEditButton label="Sửa khoản ứng" onClick={() => setEditingId(row.id)} />
                           <DeleteButton
                             label="Xoá khoản ứng"
@@ -129,6 +189,11 @@ export function AdvanceList({
                     <TableCell className="text-right font-semibold">{formatVND(row.amount)}</TableCell>
                     <TableCell>{PAYMENT_METHOD_DISPLAY_LABELS[row.method]}</TableCell>
                     <TableCell>
+                      <StatusChip tone={row.status === 'paid' ? 'ok' : 'warn'}>
+                        {ADVANCE_STATUS_LABELS[row.status as AdvanceStatus] ?? row.status}
+                      </StatusChip>
+                    </TableCell>
+                    <TableCell>
                       {row.receipts.length > 0 ? <AttachmentPhotos photos={row.receipts} readOnly compact /> : '—'}
                     </TableCell>
                   </TableRow>
@@ -139,6 +204,99 @@ export function AdvanceList({
           </div>
         )}
       </YearMonthAccordion>
+      <FormDialog
+        open={notifyOpen}
+        onOpenChange={setNotifyOpen}
+        title={notifyRowId ? 'Xác nhận đã chi khoản ứng' : 'Báo ứng lương cho nhân sự'}
+        description={
+          notifyRowId
+            ? 'Đánh dấu khoản ứng này đã chi, có thể báo luôn vào nhóm Telegram.'
+            : 'Báo vào nhóm Telegram để nhân sự biết các khoản ứng đang chờ chi.'
+        }
+      >
+        <div className="space-y-4">
+          <div className="space-y-1 rounded-xl border border-border/70 bg-muted/30 p-3 text-sm">
+            <p>
+              Số khoản: <strong>{notifyRows.length}</strong>
+            </p>
+            <p>
+              {notifyRowId ? 'Tổng đã chi' : 'Tổng cần chi'}:{' '}
+              <strong className="tabular-nums">{formatVND(notifyTotal)} ₫</strong>
+            </p>
+          </div>
+          {notifyRowId && (
+            <Label className="flex items-center gap-2 font-normal">
+              <Checkbox checked={alsoNotify} onCheckedChange={(checked) => setAlsoNotify(checked === true)} />
+              Báo vào nhóm Telegram
+            </Label>
+          )}
+          {(!notifyRowId || alsoNotify) && (
+            <div className="space-y-1.5">
+              <Label htmlFor="advance-notify-note">Ghi chú (tuỳ chọn)</Label>
+              <Textarea
+                id="advance-notify-note"
+                rows={2}
+                placeholder={notifyRowId ? 'Ví dụ: Đã chuyển khoản' : 'Ví dụ: Chi trước ngày 10'}
+                value={notifyNote}
+                onChange={(e) => setNotifyNote(e.target.value)}
+              />
+            </div>
+          )}
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setNotifyOpen(false)}>
+              Huỷ
+            </Button>
+            <Button
+              type="button"
+              disabled={notifying || notifyRows.length === 0}
+              onClick={() =>
+                startNotify(async () => {
+                  if (notifyRowId) {
+                    const changed = await setSalaryAdvanceStatusAction({ id: notifyRowId, status: 'paid' })
+                    if (!changed.ok) {
+                      toast.error(changed.error)
+                      return
+                    }
+                    if (!alsoNotify) {
+                      toast.success('Đã đánh dấu đã chi')
+                      setNotifyOpen(false)
+                      return
+                    }
+                  }
+                  const res = await notifySalaryAdvancePaidAction({
+                    kind: notifyRowId ? 'paid' : 'request',
+                    month,
+                    items: notifyRows.map((row) => ({
+                      date: row.paidOn,
+                      fullName: name(row.employeeId) || '—',
+                      amount: row.amount,
+                      methodLabel: PAYMENT_METHOD_DISPLAY_LABELS[row.method] ?? row.method,
+                    })),
+                    note: notifyNote.trim() || undefined,
+                  })
+                  if (!res.ok) {
+                    // Khoản đã chuyển sang đã chi; chỉ tin nhắn chưa gửi được.
+                    if (notifyRowId) {
+                      toast.warning(`Đã đánh dấu đã chi, nhưng chưa báo được vào nhóm: ${res.error}`)
+                      setNotifyOpen(false)
+                    } else toast.error(res.error)
+                    return
+                  }
+                  toast.success(
+                    notifyRowId
+                      ? `Đã đánh dấu đã chi và báo ${res.data.sent} nhóm Telegram`
+                      : `Đã gửi tới ${res.data.sent} nhóm Telegram`,
+                  )
+                  setNotifyOpen(false)
+                  setNotifyNote('')
+                })
+              }
+            >
+              {notifyRowId ? 'Xác nhận đã chi' : 'Gửi vào nhóm Telegram'}
+            </Button>
+          </div>
+        </div>
+      </FormDialog>
       {editing && (
         <AdjustmentDialog
           month={month}

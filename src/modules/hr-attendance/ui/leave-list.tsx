@@ -126,7 +126,7 @@ export function LeaveList({
                   <TableHead>Ngày</TableHead>
                   <TableHead>Nhân viên</TableHead>
                   <TableHead>Loại</TableHead>
-                  <TableHead>Hậu quả</TableHead>
+                  <TableHead>Ảnh hưởng lương</TableHead>
                   <TableHead>Ghi chú</TableHead>
                   {canEdit && <TableHead />}
                 </TableRow>

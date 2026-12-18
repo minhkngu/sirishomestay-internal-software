@@ -8,12 +8,14 @@ import { z } from 'zod'
 import { assertCan } from '@/domain/access'
 import { ValidationError } from '@/domain/errors'
 import { buildTemplateWorkbook, parseWorkbook } from '@/lib/excel'
+import { runAfterSafe } from '@/lib/telegram/run-after'
 import { parseInput } from '@/lib/zod-errors'
 import {
   ATTENDANCE_IMPORT_COLUMNS,
   MAX_ATTENDANCE_IMPORT_ROWS,
   parseAttendanceRows,
 } from '../../domain/attendance-import'
+import { notifyLeaveChanged, snapshotLeave } from './leave-notify'
 import { attendanceTemplateRows, previewAttendanceImport, runAttendanceImport } from './import'
 import {
   deleteAttendance,
@@ -66,7 +68,14 @@ export async function saveHolidayAction(input: unknown) {
 export async function saveAttendanceAction(input: unknown) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
+    const isNew = !(input as { id?: unknown } | null)?.id
     const result = await saveAttendance(db, ctx, input)
+    // Chỉ báo khi thêm mới ngày nghỉ; sửa bản ghi cũ không báo.
+    if (isNew && (result.kind === 'paid_leave' || result.kind === 'unpaid_leave'))
+      runAfterSafe(async () => {
+        const leave = await snapshotLeave(db, result.id)
+        if (leave) await notifyLeaveChanged(db, ctx, 'created', leave)
+      })
     revalidatePath('/hr/timesheet')
     revalidatePath('/hr/overtime')
     revalidatePath('/hr/leaves')
@@ -81,7 +90,10 @@ export async function saveAttendanceAction(input: unknown) {
 export async function deleteAttendanceAction(id: string) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
+    // Chụp thông tin trước khi xoá để báo được nội dung ngày nghỉ.
+    const leave = await snapshotLeave(db, id).catch(() => null)
     await deleteAttendance(db, ctx, id)
+    if (leave) runAfterSafe(() => notifyLeaveChanged(db, ctx, 'deleted', leave))
     for (const path of [
       '/hr/timesheet',
       '/hr/overtime',

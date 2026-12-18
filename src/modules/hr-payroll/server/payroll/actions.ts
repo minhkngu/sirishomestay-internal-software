@@ -6,7 +6,7 @@ import { db } from '@/db/client'
 import { assertCan } from '@/domain/access'
 import { ValidationError } from '@/domain/errors'
 import { toActionResult } from '@/lib/action-result'
-import { formatPayrollDisbursementAlertMessage } from '@/lib/telegram/notifications'
+import { formatPayrollDisbursementAlertMessage, formatSalaryAdvancePaidMessage } from '@/lib/telegram/notifications'
 import { dispatchTelegramEvent, getAccessContext, getTelegramBotUsername } from '@/modules/platform'
 import { saveDisbursement } from './disbursement'
 
@@ -85,6 +85,54 @@ export async function notifyPayrollDisbursementAction(rawInput: {
     if (res.matched === 0) {
       throw new ValidationError(
         "Chưa có quy tắc Telegram nào đang bật cho mục 'Báo chi lương'. Vào Cài đặt → Thông báo Telegram để thêm quy tắc.",
+      )
+    }
+    if (res.sent === 0 && res.errors.length > 0) {
+      throw new ValidationError(`Không gửi được thông báo: ${res.errors[0]}`)
+    }
+    return { sent: res.sent }
+  })
+}
+
+const notifyAdvanceSchema = z.object({
+  kind: z.enum(['request', 'paid']),
+  month: z.string().regex(/^\d{4}-\d{2}$/, 'Tháng không hợp lệ'),
+  items: z
+    .array(
+      z.object({
+        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        fullName: z.string().trim().min(1),
+        amount: z.number().finite().positive(),
+        methodLabel: z.string().trim().min(1).max(40),
+      }),
+    )
+    .min(1, 'Không có khoản ứng để báo'),
+  note: z.string().max(1000).optional(),
+})
+
+export async function notifySalaryAdvancePaidAction(rawInput: unknown) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    assertCan(ctx, 'hr_payroll')
+    const parsed = notifyAdvanceSchema.safeParse(rawInput)
+    if (!parsed.success) {
+      throw new ValidationError(parsed.error.issues[0].message)
+    }
+    const msg = formatSalaryAdvancePaidMessage({
+      ...parsed.data,
+      actorName: ctx.fullName || ctx.email,
+      botUsername: getTelegramBotUsername(),
+    })
+    const res = await dispatchTelegramEvent(db, {
+      eventType: 'salary_advance_paid',
+      facilityId: null,
+      text: msg.text,
+      variables: msg.variables,
+      replyMarkup: msg.replyMarkup,
+    })
+    if (res.matched === 0) {
+      throw new ValidationError(
+        "Chưa có quy tắc Telegram nào đang bật cho mục 'Báo ứng lương và Đã chi'. Vào Cài đặt → Thông báo Telegram để thêm quy tắc.",
       )
     }
     if (res.sent === 0 && res.errors.length > 0) {
