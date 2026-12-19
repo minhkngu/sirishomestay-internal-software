@@ -1,11 +1,15 @@
 'use client'
 
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { DateField } from '@/components/date-field'
 import { FormDialog } from '@/components/form-dialog'
 import { OptionSelect } from '@/components/option-select'
+import { RequiredMark } from '@/components/required-mark'
+import type { StatusTone } from '@/components/status-chip'
+import { TimeField } from '@/components/time-field'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -17,8 +21,8 @@ import {
   CORRECTION_KINDS,
   CORRECTION_MAX_PHOTOS,
   CORRECTION_OWNER,
-  CORRECTION_STATUS_LABELS,
   dayTimesText,
+  requestedTimesText,
   type CorrectionKind,
   type CorrectionStatus,
 } from '../domain/correction'
@@ -31,11 +35,11 @@ import {
 import type { CorrectionDay, CorrectionItem } from '../server/corrections/service'
 import { ShiftChoices } from './shift-choices'
 
-const STATUS_TONE: Record<CorrectionStatus, string> = {
-  draft: 'bg-muted text-muted-foreground',
-  pending: 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
-  approved: 'bg-primary/15 text-primary',
-  rejected: 'bg-destructive/10 text-destructive',
+export const STATUS_TONE: Record<CorrectionStatus, StatusTone> = {
+  draft: 'muted',
+  pending: 'warn',
+  approved: 'ok',
+  rejected: 'danger',
 }
 
 const date = (value: string | null) => (value ? new Date(value) : null)
@@ -48,7 +52,8 @@ export function CorrectionSummary({ item }: { item: CorrectionItem }) {
         Đang ghi: {dayTimesText(item.wrongDay, date(item.oldStart), date(item.oldEnd))}
       </p>
       <p className="font-medium">
-        Đề nghị: {dayTimesText(item.day, date(item.actualStart), date(item.actualEnd))} · {item.shiftLabel}
+        Đề nghị: {requestedTimesText(item.kind, item.day, date(item.actualStart), date(item.actualEnd))} ·{' '}
+        {item.shiftLabel}
       </p>
       <p>{item.reason}</p>
       {item.status === 'rejected' && <p className="text-destructive">Lý do từ chối: {item.rejectReason}</p>}
@@ -104,7 +109,8 @@ function CorrectionForm({ onDone }: { onDone: () => void }) {
   const choose = (value: string) => {
     setChoice(value)
     const option = options.find((o) => o.value === value)
-    if (option) {
+    // Thiếu chấm công thì điền sẵn giờ của ca. Sai giờ thì để trống, nhân viên chỉ nhập mốc cần sửa.
+    if (option && kind === 'missing') {
       setStartTime((current) => current || option.start)
       setEndTime((current) => current || option.end)
     }
@@ -115,7 +121,8 @@ function CorrectionForm({ onDone }: { onDone: () => void }) {
       setError('')
       if (kind === 'wrong' && !record) return setError('Chọn bản ghi đang sai')
       if (!picked) return setError('Chọn ca làm')
-      if (!startTime || !endTime) return setError('Nhập giờ vào và giờ ra đúng')
+      if (!startTime && !endTime) return setError('Nhập giờ vào hoặc giờ ra đúng')
+      if (!reason.trim()) return setError('Nhập lý do')
       if (!photos.length) return setError('Đính kèm ít nhất một ảnh')
       const created = await createCorrectionAction({
         kind,
@@ -145,6 +152,12 @@ function CorrectionForm({ onDone }: { onDone: () => void }) {
 
   return (
     <div className="space-y-4">
+      <p className="text-xs text-muted-foreground">
+        <span aria-hidden className="text-destructive">
+          *
+        </span>{' '}
+        là mục bắt buộc
+      </p>
       <div className="grid grid-cols-2 gap-2">
         {CORRECTION_KINDS.map((k) => (
           <Button
@@ -163,6 +176,7 @@ function CorrectionForm({ onDone }: { onDone: () => void }) {
           <DateField
             id="correction-wrong-day"
             label="Ngày đang ghi sai"
+            required
             value={wrongDay}
             onValueChange={(value) => {
               setWrongDay(value)
@@ -197,11 +211,15 @@ function CorrectionForm({ onDone }: { onDone: () => void }) {
       <DateField
         id="correction-day"
         label={kind === 'wrong' ? 'Ngày đúng' : 'Ngày bị thiếu'}
+        required
         value={day}
         onValueChange={changeDay}
       />
       <div className="space-y-2">
-        <Label>Ca làm</Label>
+        <Label>
+          Ca làm
+          <RequiredMark />
+        </Label>
         {target ? (
           <ShiftChoices
             items={options.map((o) => ({
@@ -218,22 +236,46 @@ function CorrectionForm({ onDone }: { onDone: () => void }) {
           <p className="text-sm text-muted-foreground">Đang tải ca…</p>
         )}
       </div>
-      <div className="grid grid-cols-2 gap-3">
-        <div className="space-y-2">
-          <Label htmlFor="correction-start">Giờ vào đúng</Label>
-          <Input id="correction-start" type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} />
+      <div className="space-y-2">
+        <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-2">
+            <Label htmlFor="correction-start">
+              Giờ vào đúng
+              <RequiredMark />
+            </Label>
+            <TimeField id="correction-start" ariaLabel="Giờ vào đúng" value={startTime} onValueChange={setStartTime} />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="correction-end">
+              Giờ ra đúng
+              <RequiredMark />
+            </Label>
+            <TimeField
+              id="correction-end"
+              ariaLabel="Giờ ra đúng"
+              value={endTime}
+              onValueChange={setEndTime}
+              allowEndOfDay
+            />
+          </div>
         </div>
-        <div className="space-y-2">
-          <Label htmlFor="correction-end">Giờ ra đúng</Label>
-          <Input id="correction-end" type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} />
-        </div>
+        <p className="text-xs text-muted-foreground">
+          Cần nhập ít nhất một trong hai (giờ vào hoặc giờ ra).{' '}
+          {kind === 'wrong' ? 'Ô bỏ trống giữ nguyên giờ đang ghi.' : 'Ô bỏ trống thì để trống.'}
+        </p>
       </div>
       <div className="space-y-2">
-        <Label htmlFor="correction-reason">Lý do</Label>
+        <Label htmlFor="correction-reason">
+          Lý do
+          <RequiredMark />
+        </Label>
         <Textarea id="correction-reason" maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
       </div>
       <div className="space-y-2">
-        <Label htmlFor="correction-photos">Ảnh minh chứng (bắt buộc, tối đa {CORRECTION_MAX_PHOTOS})</Label>
+        <Label htmlFor="correction-photos">
+          Ảnh minh chứng (tối đa {CORRECTION_MAX_PHOTOS})
+          <RequiredMark />
+        </Label>
         <Input
           id="correction-photos"
           type="file"
@@ -257,44 +299,23 @@ function CorrectionForm({ onDone }: { onDone: () => void }) {
   )
 }
 
-/** Nút xin sửa chấm công và các yêu cầu gần đây của chính nhân viên. */
-export function CorrectionRequests({ items }: { items: CorrectionItem[] }) {
-  const router = useRouter()
+/** Nút xin sửa chấm công; yêu cầu đã gửi xem ở trang Duyệt, mục Lịch sử. */
+export function CorrectionRequests() {
   const [open, setOpen] = useState(false)
-  const [pending, start] = useTransition()
-  const cancel = (id: string) =>
-    start(async () => {
-      const result = await cancelCorrectionAction(id)
-      if (!result.ok) return void toast.error(result.error)
-      toast.success('Đã rút yêu cầu')
-      router.refresh()
-    })
   return (
-    <section className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        {items.length > 0 && <h2 className="font-semibold">Yêu cầu sửa chấm công</h2>}
-        <Button type="button" size="sm" variant="outline" onClick={() => setOpen(true)}>
-          Yêu cầu sửa, bổ sung
-        </Button>
+    <section className="flex flex-wrap items-center justify-between gap-2">
+      <div className="space-y-0.5">
+        <h2 className="font-semibold">Yêu cầu sửa chấm công</h2>
+        <Link
+          href="/approvals?kind=attendance"
+          className="text-xs text-muted-foreground underline-offset-2 hover:underline"
+        >
+          Các yêu cầu đã gửi xem ở trang Duyệt
+        </Link>
       </div>
-      {items.map((item) => (
-        <article key={item.id} className="space-y-2 rounded-xl border bg-card p-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-sm font-medium">{CORRECTION_KIND_LABELS[item.kind]}</span>
-            <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_TONE[item.status]}`}>
-              {CORRECTION_STATUS_LABELS[item.status]}
-            </span>
-          </div>
-          <CorrectionSummary item={item} />
-          {item.status === 'pending' && (
-            <div className="flex justify-end">
-              <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => cancel(item.id)}>
-                Rút yêu cầu
-              </Button>
-            </div>
-          )}
-        </article>
-      ))}
+      <Button type="button" size="sm" variant="outline" onClick={() => setOpen(true)}>
+        Yêu cầu sửa, bổ sung
+      </Button>
       <FormDialog title="Yêu cầu sửa, bổ sung chấm công" open={open} onOpenChange={setOpen}>
         {open && <CorrectionForm onDone={() => setOpen(false)} />}
       </FormDialog>

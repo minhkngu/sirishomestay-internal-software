@@ -78,7 +78,7 @@ export const NAV_ITEMS: NavItem[] = [
     label: 'Duyệt',
     icon: BadgeCheck,
     section: 'general',
-    requires: ['payments_approve', 'payments_pay', 'hr_attendance', 'hr_payroll'],
+    // Ai cũng thấy: người duyệt xem đơn cần xử lý, nhân viên xem lại các yêu cầu mình đã gửi.
   },
   { href: '/facilities', label: 'Cơ sở', icon: Building2, section: 'general', requires: 'facilities' },
   { href: '/rooms', label: 'Phòng', icon: DoorOpen, section: 'general', requires: 'rooms' },

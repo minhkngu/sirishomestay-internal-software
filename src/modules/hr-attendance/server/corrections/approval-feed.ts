@@ -1,4 +1,4 @@
-import { desc, inArray, ne } from 'drizzle-orm'
+import { and, desc, eq, inArray, ne } from 'drizzle-orm'
 import { hrAttendanceRequests, hrEmployees, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
 import { can, type AccessContext } from '@/domain/access'
@@ -9,13 +9,15 @@ import { canDecideCorrection } from '../../domain/correction'
 const LIMIT = 300
 const KIND_TEXT = { wrong: 'Sai giờ hoặc sai ngày', missing: 'Thiếu chấm công' } as const
 
-/** Yêu cầu sửa chấm công cho trang Duyệt; chỉ người có quyền Chấm công thấy (cùng người duyệt). */
+/** Yêu cầu sửa chấm công cho trang Duyệt: người có quyền Chấm công thấy hết, người khác chỉ thấy yêu cầu mình đã gửi. */
 export async function listCorrectionApprovalFeed(db: DB, ctx: AccessContext): Promise<ApprovalItem[]> {
-  if (!can(ctx, 'hr_attendance')) return []
+  const all = can(ctx, 'hr_attendance')
   const rows = await db
     .select()
     .from(hrAttendanceRequests)
-    .where(ne(hrAttendanceRequests.status, 'draft'))
+    .where(
+      and(ne(hrAttendanceRequests.status, 'draft'), all ? undefined : eq(hrAttendanceRequests.createdBy, ctx.userId)),
+    )
     .orderBy(desc(hrAttendanceRequests.createdAt))
     .limit(LIMIT)
   if (!rows.length) return []

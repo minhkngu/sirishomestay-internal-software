@@ -5,6 +5,7 @@ import { CalendarDotsIcon as CalendarDays } from '@phosphor-icons/react/ssr'
 import { vi } from 'date-fns/locale'
 import { Button } from '@/components/ui/button'
 import { Calendar } from '@/components/ui/calendar'
+import { RequiredMark } from '@/components/required-mark'
 import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { formatDateVN } from '@/domain/dates'
@@ -31,6 +32,7 @@ export function DateField({
   startYear = 1940,
   endYear = 2040,
   clearable = false,
+  required = false,
 }: {
   id: string
   label?: string
@@ -45,6 +47,8 @@ export function DateField({
   endYear?: number
   /** Cho phép xoá ngày đã chọn (trường không bắt buộc). */
   clearable?: boolean
+  /** Đánh dấu * ở nhãn: ngày bắt buộc phải chọn. */
+  required?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const selected = value ? fromIso(value) : undefined
@@ -54,6 +58,7 @@ export function DateField({
       {label && (
         <Label htmlFor={id} className="text-[13px] font-medium text-foreground">
           {label}
+          {required && <RequiredMark />}
         </Label>
       )}
       <Popover open={open} onOpenChange={setOpen}>

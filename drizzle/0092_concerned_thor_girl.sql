@@ -1,0 +1,3 @@
+ALTER TABLE "hr_attendance_requests" ALTER COLUMN "actual_start" DROP NOT NULL;--> statement-breakpoint
+ALTER TABLE "hr_attendance_requests" ALTER COLUMN "actual_end" DROP NOT NULL;--> statement-breakpoint
+ALTER TABLE "hr_attendance_requests" ADD CONSTRAINT "hr_attendance_requests_time_present_check" CHECK ("hr_attendance_requests"."actual_start" is not null or "hr_attendance_requests"."actual_end" is not null);

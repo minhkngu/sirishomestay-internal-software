@@ -36,7 +36,6 @@ export {
   getCorrection,
   getCorrectionDay,
   listCorrectionApprovers,
-  listMyCorrections,
   listPendingCorrections,
   rejectCorrection,
   submitCorrection,

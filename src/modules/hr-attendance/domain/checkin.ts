@@ -191,7 +191,7 @@ export function clockAvailability(
 /** Mẫu ca đã dựng thành giờ cụ thể của một ngày. */
 export type TemplateChoice = ShiftTemplateRow & { startsAt: Date; endsAt: Date }
 
-const clockAt = (day: string, time: string) =>
+export const clockAt = (day: string, time: string) =>
   time === '24:00' ? new Date(`${addDays(day, 1)}T00:00:00+07:00`) : new Date(`${day}T${time}:00+07:00`)
 
 /** Giờ bắt đầu, kết thúc của mẫu ca vào ngày `day`; giờ kết thúc không sau giờ bắt đầu thì ca qua đêm. */

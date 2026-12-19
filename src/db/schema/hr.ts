@@ -207,8 +207,9 @@ export const hrAttendanceRequests = pgTable(
     shiftId: uuid('shift_id'),
     templateId: uuid('template_id'),
     shiftLabel: text('shift_label').notNull().default(''),
-    actualStart: timestamp('actual_start', { withTimezone: true }).notNull(),
-    actualEnd: timestamp('actual_end', { withTimezone: true }).notNull(),
+    /** Giờ đề nghị; bỏ trống mốc nào là giữ nguyên mốc đó. Phải có ít nhất một mốc. */
+    actualStart: timestamp('actual_start', { withTimezone: true }),
+    actualEnd: timestamp('actual_end', { withTimezone: true }),
     reason: text('reason').notNull(),
     /** `draft`: đang tải ảnh, chưa gửi duyệt. */
     status: text('status').$type<'draft' | 'pending' | 'approved' | 'rejected'>().notNull().default('draft'),
@@ -225,6 +226,7 @@ export const hrAttendanceRequests = pgTable(
     check('hr_attendance_requests_kind_check', sql`${t.kind} in ('wrong','missing')`),
     check('hr_attendance_requests_status_check', sql`${t.status} in ('draft','pending','approved','rejected')`),
     check('hr_attendance_requests_time_check', sql`${t.actualEnd} > ${t.actualStart}`),
+    check('hr_attendance_requests_time_present_check', sql`${t.actualStart} is not null or ${t.actualEnd} is not null`),
   ],
 ).enableRLS()
 
