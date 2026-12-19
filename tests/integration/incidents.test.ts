@@ -4,7 +4,8 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { assets, facilities, incidents, leases, oneOffCharges, rooms, tenants } from '@/db'
 import type { DB } from '@/db/client'
 import type { AccessContext, Permission } from '@/domain/access'
-import { ForbiddenError, NotFoundError } from '@/domain/errors'
+import { addDays, todayVN } from '@/domain/dates'
+import { ForbiddenError, NotFoundError, ValidationError } from '@/domain/errors'
 import { assetHistory } from '@/modules/assets/server/assets/service'
 import {
   createIncident,
@@ -88,6 +89,38 @@ describe('sự cố và sửa chữa', () => {
     await db.update(incidents).set({ chargedOneOffId: crypto.randomUUID() }).where(eq(incidents.id, inc.id))
     await expect(updateIncident(db, ctx, inc.id, { cost: 1 })).rejects.toThrow('đã tính phí cho khách')
   })
+  it('ngày báo: bỏ trống là hôm nay, chọn ngày cũ thì lưu ngày đó và sửa lại được', async () => {
+    const ctx = context(['incidents'], facilityId)
+    const today = todayVN()
+    const added = await createIncident(db, ctx, { roomId, title: 'Hôm nay' })
+    expect(todayVN(added.createdAt)).toBe(today)
+
+    const past = addDays(today, -5)
+    const old = await createIncident(db, ctx, { roomId, title: 'Báo bù', reportedOn: past })
+    expect(todayVN(old.createdAt)).toBe(past)
+
+    const earlier = addDays(today, -9)
+    const edited = await updateIncident(db, ctx, old.id, { reportedOn: earlier })
+    expect(todayVN(edited.createdAt)).toBe(earlier)
+    // Không gửi ngày thì giữ nguyên
+    const kept = await updateIncident(db, ctx, old.id, { title: 'Báo bù 2' })
+    expect(todayVN(kept.createdAt)).toBe(earlier)
+  })
+
+  it('ngày báo ở tương lai hoặc không có thật bị từ chối', async () => {
+    const ctx = context(['incidents'], facilityId)
+    await expect(createIncident(db, ctx, { roomId, title: 'X', reportedOn: addDays(todayVN(), 1) })).rejects.toThrow(
+      ValidationError,
+    )
+    await expect(createIncident(db, ctx, { roomId, title: 'X', reportedOn: '2026-02-31' })).rejects.toThrow(
+      ValidationError,
+    )
+    const inc = await createIncident(db, ctx, { roomId, title: 'Y' })
+    await expect(updateIncident(db, ctx, inc.id, { reportedOn: addDays(todayVN(), 2) })).rejects.toThrow(
+      ValidationError,
+    )
+  })
+
   it('lọc sự cố theo phòng', async () => {
     const ctx = context(['incidents'], facilityId)
     const [other] = await db.insert(rooms).values({ facilityId, code: '302' }).returning()

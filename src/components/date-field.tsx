@@ -33,6 +33,7 @@ export function DateField({
   endYear = 2040,
   clearable = false,
   required = false,
+  maxDate,
 }: {
   id: string
   label?: string
@@ -49,6 +50,8 @@ export function DateField({
   clearable?: boolean
   /** Đánh dấu * ở nhãn: ngày bắt buộc phải chọn. */
   required?: boolean
+  /** Ngày muộn nhất chọn được (yyyy-mm-dd); các ngày sau đó bị khoá. */
+  maxDate?: string
 }) {
   const [open, setOpen] = useState(false)
   const selected = value ? fromIso(value) : undefined
@@ -88,6 +91,7 @@ export function DateField({
               onValueChange(toIso(date))
               setOpen(false)
             }}
+            disabled={maxDate ? { after: fromIso(maxDate) } : undefined}
             captionLayout="dropdown"
             startMonth={new Date(startYear, 0)}
             endMonth={new Date(endYear, 11)}

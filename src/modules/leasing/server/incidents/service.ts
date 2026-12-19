@@ -14,6 +14,7 @@ import {
 } from '@/db'
 import type { DB } from '@/db/client'
 import { assertCan, can, facilityScope, type AccessContext, assertCanView, canView } from '@/domain/access'
+import { todayVN, VN_TIME_ZONE } from '@/domain/dates'
 import { ForbiddenError, NotFoundError, ValidationError } from '@/domain/errors'
 import {
   listContactLinks,
@@ -30,6 +31,8 @@ export type Incident = typeof incidents.$inferSelect
 import type { IncidentStatus } from '@/domain/statuses'
 export type { IncidentStatus } from '@/domain/statuses'
 const locationArea = z.string().trim().max(200, 'Vị trí quá dài')
+/** Ngày báo sự cố (YYYY-MM-DD, giờ Việt Nam); bỏ trống là hôm nay. */
+const reportedOn = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Ngày báo không hợp lệ')
 const base = {
   title: z.string().trim().min(1, 'Nhập tiêu đề'),
   description: z.string().default(''),
@@ -44,6 +47,7 @@ const createSchema = z.object({
   /** Vị trí khu chung; bỏ qua khi có phòng. */
   locationArea: locationArea.default(''),
   assetId: z.uuid().nullable().optional(),
+  reportedOn: reportedOn.optional(),
   /** Sự cố cũ gắn vào để tham khảo. */
   relatedIds: z.array(z.uuid()).max(10, 'Gắn tối đa 10 sự cố').default([]),
   /** Người xử lý: thợ, nhà cung cấp từ danh bạ Liên hệ. */
@@ -56,10 +60,31 @@ const updateSchema = z
     roomId: z.uuid().nullable().optional(),
     locationArea: locationArea.optional(),
     assetId: z.uuid().nullable().optional(),
+    reportedOn: reportedOn.optional(),
     relatedIds: z.array(z.uuid()).max(10, 'Gắn tối đa 10 sự cố').optional(),
     contactIds: z.array(z.uuid()).max(20, 'Tối đa 20 liên hệ').optional(),
   })
   .partial()
+/**
+ * Thời điểm báo khi người dùng chọn ngày báo: đổi sang ngày đó, giữ giờ phút của `base` (giờ Việt Nam).
+ * Không cho ngày ở tương lai hay ngày không có thật.
+ */
+function reportedAt(day: string, base: Date): Date {
+  const invalid = () => new ValidationError('Ngày báo không hợp lệ', { reportedOn: 'Ngày báo không hợp lệ' })
+  if (Number.isNaN(Date.parse(`${day}T00:00:00Z`)) || new Date(`${day}T00:00:00Z`).toISOString().slice(0, 10) !== day)
+    throw invalid()
+  if (day > todayVN()) {
+    throw new ValidationError('Ngày báo không được ở tương lai', { reportedOn: 'Ngày báo không được ở tương lai' })
+  }
+  if (day === todayVN(base)) return base
+  const hhmm = new Intl.DateTimeFormat('en-GB', {
+    timeZone: VN_TIME_ZONE,
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(base)
+  return new Date(`${day}T${hhmm}:00+07:00`)
+}
 function parse<T>(schema: z.ZodType<T>, input: unknown): T {
   const r = schema.safeParse(input)
   if (!r.success)
@@ -425,6 +450,7 @@ export async function createIncident(db: DB, ctx: AccessContext, input: unknown)
         assigneeId: data.assigneeId ?? null,
         cost: data.cost ?? null,
         reportedBy: ctx.userId,
+        ...(data.reportedOn ? { createdAt: reportedAt(data.reportedOn, new Date()) } : {}),
       })
       .returning()
     await replaceLinks(tx, ctx, row.id, data.relatedIds)
@@ -452,9 +478,11 @@ export async function updateIncident(db: DB, ctx: AccessContext, id: string, inp
     const before = await load(tx as unknown as DB, ctx, id)
     if (before.chargedOneOffId && data.cost !== undefined)
       throw new ValidationError('Sự cố đã tính phí cho khách, không sửa chi phí')
-    const { relatedIds, contactIds, facilityId: wantFacility, ...fields } = data
+    const { relatedIds, contactIds, facilityId: wantFacility, reportedOn: wantReportedOn, ...fields } = data
     // Đổi vị trí: tính lại toà từ tài sản/phòng như lúc báo mới
     let patch: Partial<typeof incidents.$inferInsert> = { ...fields }
+    if (wantReportedOn && wantReportedOn !== todayVN(before.createdAt))
+      patch.createdAt = reportedAt(wantReportedOn, before.createdAt)
     if (
       wantFacility !== undefined ||
       data.roomId !== undefined ||
