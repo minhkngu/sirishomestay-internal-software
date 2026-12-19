@@ -11,7 +11,7 @@ import { orNotFound } from '@/lib/or-not-found'
 import { listFiles, getAccessContext } from '@/modules/platform'
 import { getIncident, listIncidentPayments, listIncidents, listIncidentLinks } from '@/modules/leasing'
 import { IncidentLinks, IncidentThread, paymentsText } from '@/modules/leasing/ui'
-import { formatDateVN } from '@/domain/dates'
+import { formatDateVN, dayVN } from '@/domain/dates'
 import { listFacilities, roomCodesByIds } from '@/modules/facilities'
 import { userNamesByIds } from '@/modules/users'
 
@@ -54,7 +54,7 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
       place: [
         facilities.find((f) => f.id === i.facilityId)?.name,
         i.roomId ? `Phòng ${roomCodes.get(i.roomId) ?? ''}` : i.locationArea,
-        formatDateVN(i.createdAt.toISOString().slice(0, 10)),
+        formatDateVN(dayVN(i.createdAt)),
       ]
         .filter(Boolean)
         .join(' · '),
@@ -69,7 +69,7 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
         place: [
           facilities.find((f) => f.id === l.facilityId)?.name,
           l.roomId ? `Phòng ${roomCodes.get(l.roomId) ?? ''}` : l.locationArea,
-          formatDateVN(l.createdAt.toISOString().slice(0, 10)),
+          formatDateVN(dayVN(l.createdAt)),
         ]
           .filter(Boolean)
           .join(' · '),

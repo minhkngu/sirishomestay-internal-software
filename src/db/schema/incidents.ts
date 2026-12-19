@@ -1,6 +1,6 @@
 import type { IncidentStatus } from '@/domain/statuses'
 import { sql } from 'drizzle-orm'
-import { boolean, index, integer, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core'
+import { boolean, check, index, integer, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 import { assets } from './assets'
 import { facilities, rooms } from './facilities'
 
@@ -29,6 +29,33 @@ export const incidents = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('incidents_facility_idx').on(t.facilityId), index('incidents_asset_idx').on(t.assetId)],
+).enableRLS()
+
+/**
+ * Các vị trí của một sự cố trong cùng một toà (nhiều phòng, khu chung), mỗi vị trí tick xong riêng.
+ * `incidents.room_id` / `location_area` giữ vị trí đầu tiên để các nơi cũ (lọc, lịch sử phòng) vẫn dùng được.
+ * Xoá sự cố hoặc phòng thì xoá vị trí theo.
+ */
+export const incidentPlaces = pgTable(
+  'incident_places',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    incidentId: uuid('incident_id')
+      .notNull()
+      .references(() => incidents.id, { onDelete: 'cascade' }),
+    roomId: uuid('room_id').references(() => rooms.id, { onDelete: 'cascade' }),
+    /** Vị trí khu chung khi không gắn phòng. */
+    locationArea: text('location_area').notNull().default(''),
+    sortOrder: integer('sort_order').notNull().default(0),
+    doneAt: timestamp('done_at', { withTimezone: true }),
+    doneBy: uuid('done_by'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('incident_places_incident_idx').on(t.incidentId),
+    index('incident_places_room_idx').on(t.roomId),
+    check('incident_places_target_check', sql`${t.roomId} is not null or ${t.locationArea} <> ''`),
+  ],
 ).enableRLS()
 
 /** Sự cố cũ gắn vào một sự cố để tham khảo (không ràng buộc nghiệp vụ). Xoá sự cố nào thì liên kết theo sự cố đó mất. */

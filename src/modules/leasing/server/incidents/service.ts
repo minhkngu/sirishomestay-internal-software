@@ -1,9 +1,10 @@
-import { and, desc, eq, inArray, ne } from 'drizzle-orm'
+import { and, desc, eq, exists, inArray, isNull, ne, or } from 'drizzle-orm'
 import { z } from 'zod'
 import {
   assets,
   facilities,
   incidentLinks,
+  incidentPlaces,
   incidents,
   rooms,
   userFacilities,
@@ -14,7 +15,7 @@ import {
 } from '@/db'
 import type { DB } from '@/db/client'
 import { assertCan, can, facilityScope, type AccessContext, assertCanView, canView } from '@/domain/access'
-import { todayVN, VN_TIME_ZONE } from '@/domain/dates'
+import { todayVN, VN_TIME_ZONE, dayVN } from '@/domain/dates'
 import { ForbiddenError, NotFoundError, ValidationError } from '@/domain/errors'
 import {
   listContactLinks,
@@ -25,6 +26,16 @@ import {
 } from '@/modules/contacts'
 import { listFiles, recordAudit, registerOwnerResolver } from '@/modules/platform'
 import { recordIncidentStatusEvent } from './comments'
+import {
+  legacyPlace,
+  loadPlaces,
+  mirrorOf,
+  normalizePlaces,
+  placesInputSchema,
+  writePlaces,
+  type IncidentPlace,
+} from './places'
+export type { IncidentPlace } from './places'
 import { suggestHandlers, type HandlerSuggestion, type PastHandledIncident } from '../../domain/handler-suggestions'
 
 export type Incident = typeof incidents.$inferSelect
@@ -46,6 +57,8 @@ const createSchema = z.object({
   roomId: z.uuid().nullable().optional(),
   /** Vị trí khu chung; bỏ qua khi có phòng. */
   locationArea: locationArea.default(''),
+  /** Nhiều vị trí trong cùng toà; có thì thay cho roomId/locationArea. */
+  places: placesInputSchema.optional(),
   assetId: z.uuid().nullable().optional(),
   reportedOn: reportedOn.optional(),
   /** Sự cố cũ gắn vào để tham khảo. */
@@ -59,6 +72,7 @@ const updateSchema = z
     facilityId: z.uuid().optional(),
     roomId: z.uuid().nullable().optional(),
     locationArea: locationArea.optional(),
+    places: placesInputSchema.optional(),
     assetId: z.uuid().nullable().optional(),
     reportedOn: reportedOn.optional(),
     relatedIds: z.array(z.uuid()).max(10, 'Gắn tối đa 10 sự cố').optional(),
@@ -134,7 +148,18 @@ export async function listIncidents(
         opts.facilityIds.filter((id) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)),
       ),
     )
-  if (opts.roomId) conds.push(eq(incidents.roomId, opts.roomId))
+  if (opts.roomId)
+    conds.push(
+      or(
+        eq(incidents.roomId, opts.roomId),
+        exists(
+          db
+            .select({ id: incidentPlaces.id })
+            .from(incidentPlaces)
+            .where(and(eq(incidentPlaces.incidentId, incidents.id), eq(incidentPlaces.roomId, opts.roomId))),
+        ),
+      ),
+    )
   if (opts.status) conds.push(eq(incidents.status, opts.status))
   if (opts.assigneeId) conds.push(eq(incidents.assigneeId, opts.assigneeId))
   return db
@@ -247,17 +272,23 @@ export async function listIncidentPayments(db: DB, ctx: AccessContext, id: strin
 
 export async function getIncidentPeek(db: DB, ctx: AccessContext, id: string) {
   const inc = await load(db, ctx, id, true)
-  const [[fac], [room], [asset], [assignee], photos] = await Promise.all([
-    db.select({ name: facilities.name }).from(facilities).where(eq(facilities.id, inc.facilityId)),
-    inc.roomId ? db.select({ code: rooms.code }).from(rooms).where(eq(rooms.id, inc.roomId)) : Promise.resolve([]),
-    inc.assetId
-      ? db.select({ code: assets.code, name: assets.name }).from(assets).where(eq(assets.id, inc.assetId))
-      : Promise.resolve([]),
-    inc.assigneeId
-      ? db.select({ name: userProfiles.fullName }).from(userProfiles).where(eq(userProfiles.id, inc.assigneeId))
-      : Promise.resolve([]),
-    listFiles(db, ctx, 'incident_photo', id),
-  ])
+  const [[fac], [room], [asset], [assignee], photos, assignees, payments, places, links, contactLinks] =
+    await Promise.all([
+      db.select({ name: facilities.name }).from(facilities).where(eq(facilities.id, inc.facilityId)),
+      inc.roomId ? db.select({ code: rooms.code }).from(rooms).where(eq(rooms.id, inc.roomId)) : Promise.resolve([]),
+      inc.assetId
+        ? db.select({ code: assets.code, name: assets.name }).from(assets).where(eq(assets.id, inc.assetId))
+        : Promise.resolve([]),
+      inc.assigneeId
+        ? db.select({ name: userProfiles.fullName }).from(userProfiles).where(eq(userProfiles.id, inc.assigneeId))
+        : Promise.resolve([]),
+      listFiles(db, ctx, 'incident_photo', id),
+      listAssignees(db, ctx, inc.facilityId).catch(() => []),
+      listIncidentPayments(db, ctx, id),
+      loadPlaces(db, [id]),
+      listIncidentLinks(db, ctx, id),
+      listContactLinks(db, 'incident', [id]),
+    ])
   return {
     id: inc.id,
     facilityId: inc.facilityId,
@@ -265,7 +296,7 @@ export async function getIncidentPeek(db: DB, ctx: AccessContext, id: string) {
     locationArea: inc.locationArea,
     assetId: inc.assetId,
     assigneeId: inc.assigneeId,
-    assignees: await listAssignees(db, ctx, inc.facilityId).catch(() => []),
+    assignees,
     canDelete: can(ctx, 'incidents', inc.facilityId) && canDeleteIncident(ctx, inc),
     canEdit: can(ctx, 'incidents', inc.facilityId),
     title: inc.title,
@@ -275,15 +306,16 @@ export async function getIncidentPeek(db: DB, ctx: AccessContext, id: string) {
     cost: inc.cost,
     /** Đã tính phí cho khách thì chi phí không sửa được nữa. */
     costLocked: !!inc.chargedOneOffId,
-    payments: await listIncidentPayments(db, ctx, id),
+    payments,
     createdAt: inc.createdAt.toISOString(),
     facilityName: fac?.name ?? null,
     roomCode: room?.code ?? null,
+    places: places.get(id) ?? [],
     assetLabel: asset ? `${asset.code} · ${asset.name}` : null,
     assigneeName: assignee?.name ?? null,
     photos: photos.map((p) => ({ id: p.id, name: p.name })),
-    links: (await listIncidentLinks(db, ctx, id)).map((l) => ({ id: l.id, title: l.title, status: l.status })),
-    contacts: chipsFor(ctx, await listContactLinks(db, 'incident', [id])).get(id) ?? [],
+    links: links.map((l) => ({ id: l.id, title: l.title, status: l.status })),
+    contacts: chipsFor(ctx, contactLinks).get(id) ?? [],
   }
 }
 
@@ -351,7 +383,7 @@ export async function getIncidentEditOptions(db: DB, ctx: AccessContext, id: str
         place: [
           facName.get(i.facilityId),
           i.roomId ? `Phòng ${roomCode.get(i.roomId) ?? ''}` : i.locationArea,
-          i.createdAt.toISOString().slice(0, 10),
+          dayVN(i.createdAt),
         ]
           .filter(Boolean)
           .join(' · '),
@@ -420,13 +452,21 @@ export async function incidentBoardExtras(db: DB, ctx: AccessContext, rows: Inci
 export async function createIncident(db: DB, ctx: AccessContext, input: unknown): Promise<Incident> {
   const data = parse(createSchema, input)
   return db.transaction(async (tx) => {
+    // Có `places` thì vị trí lấy hoàn toàn từ đó, không suy từ roomId hay tài sản.
+    const placed = data.places !== undefined
     let facilityId = data.facilityId,
-      roomId = data.roomId ?? null
+      roomId = placed ? null : (data.roomId ?? null)
     if (data.assetId) {
       const [a] = await tx.select().from(assets).where(eq(assets.id, data.assetId))
       if (!a) throw new NotFoundError()
       facilityId = a.facilityId
-      if (!roomId && a.locationKind === 'room') roomId = a.locationId
+      if (!placed && !roomId && a.locationKind === 'room') roomId = a.locationId
+    }
+    const firstRoom = data.places?.find((p) => p.roomId)?.roomId
+    if (!facilityId && firstRoom) {
+      const [r] = await tx.select({ facilityId: rooms.facilityId }).from(rooms).where(eq(rooms.id, firstRoom))
+      if (!r) throw new NotFoundError()
+      facilityId = r.facilityId
     }
     if (roomId) {
       const [r] = await tx.select().from(rooms).where(eq(rooms.id, roomId))
@@ -437,12 +477,12 @@ export async function createIncident(db: DB, ctx: AccessContext, input: unknown)
       throw new ValidationError('Chọn cơ sở, phòng hoặc tài sản', { facilityId: 'Chọn cơ sở, phòng hoặc tài sản' })
     assertCan(ctx, 'incidents', facilityId)
     await assigneeOk(tx, facilityId, data.assigneeId)
+    const wanted = await normalizePlaces(tx, facilityId, data.places ?? legacyPlace(roomId, data.locationArea))
     const [row] = await tx
       .insert(incidents)
       .values({
         facilityId,
-        roomId,
-        locationArea: roomId ? '' : data.locationArea,
+        ...mirrorOf(wanted),
         assetId: data.assetId ?? null,
         title: data.title,
         description: data.description,
@@ -453,6 +493,7 @@ export async function createIncident(db: DB, ctx: AccessContext, input: unknown)
         ...(data.reportedOn ? { createdAt: reportedAt(data.reportedOn, new Date()) } : {}),
       })
       .returning()
+    await writePlaces(tx, row.id, wanted)
     await replaceLinks(tx, ctx, row.id, data.relatedIds)
     if (data.contactIds.length)
       await setContactLinks(tx as unknown as DB, ctx, {
@@ -478,25 +519,28 @@ export async function updateIncident(db: DB, ctx: AccessContext, id: string, inp
     const before = await load(tx as unknown as DB, ctx, id)
     if (before.chargedOneOffId && data.cost !== undefined)
       throw new ValidationError('Sự cố đã tính phí cho khách, không sửa chi phí')
-    const { relatedIds, contactIds, facilityId: wantFacility, reportedOn: wantReportedOn, ...fields } = data
+    const { relatedIds, contactIds, facilityId: wantFacility, reportedOn: wantReportedOn, places, ...fields } = data
     // Đổi vị trí: tính lại toà từ tài sản/phòng như lúc báo mới
     let patch: Partial<typeof incidents.$inferInsert> = { ...fields }
     if (wantReportedOn && wantReportedOn !== todayVN(before.createdAt))
       patch.createdAt = reportedAt(wantReportedOn, before.createdAt)
+    let wantedPlaces: Awaited<ReturnType<typeof normalizePlaces>> | null = null
     if (
       wantFacility !== undefined ||
       data.roomId !== undefined ||
       data.assetId !== undefined ||
-      data.locationArea !== undefined
+      data.locationArea !== undefined ||
+      places !== undefined
     ) {
+      const placed = places !== undefined
       let facilityId = wantFacility ?? before.facilityId
-      let roomId = data.roomId !== undefined ? data.roomId : before.roomId
+      let roomId = placed ? null : data.roomId !== undefined ? data.roomId : before.roomId
       const assetId = data.assetId !== undefined ? data.assetId : before.assetId
       if (assetId && data.assetId !== undefined) {
         const [a] = await tx.select().from(assets).where(eq(assets.id, assetId))
         if (!a) throw new NotFoundError()
         facilityId = a.facilityId
-        if (!roomId && a.locationKind === 'room') roomId = a.locationId
+        if (!placed && !roomId && a.locationKind === 'room') roomId = a.locationId
       }
       if (roomId) {
         const [r] = await tx.select().from(rooms).where(eq(rooms.id, roomId))
@@ -506,7 +550,15 @@ export async function updateIncident(db: DB, ctx: AccessContext, id: string, inp
       assertCan(ctx, 'incidents', facilityId)
       // Sang toà khác thì vị trí cũ không còn đúng.
       const area = data.locationArea ?? (facilityId === before.facilityId ? before.locationArea : '')
-      patch = { ...patch, facilityId, roomId, assetId, locationArea: roomId ? '' : area }
+      if (placed) {
+        wantedPlaces = await normalizePlaces(tx, facilityId, places)
+        patch = { ...patch, facilityId, assetId, ...mirrorOf(wantedPlaces) }
+      } else {
+        patch = { ...patch, facilityId, roomId, assetId, locationArea: roomId ? '' : area }
+        // Chỉ ghi lại vị trí khi phòng hoặc khu chung thật sự đổi, để không làm mất các vị trí khác của sự cố.
+        if (roomId !== before.roomId || (roomId ? '' : area) !== before.locationArea)
+          wantedPlaces = await normalizePlaces(tx, facilityId, legacyPlace(roomId, area))
+      }
     }
     if (data.assigneeId !== undefined)
       await assigneeOk(tx, (patch.facilityId as string) ?? before.facilityId, data.assigneeId)
@@ -515,6 +567,7 @@ export async function updateIncident(db: DB, ctx: AccessContext, id: string, inp
       .set({ ...patch, updatedAt: new Date() })
       .where(eq(incidents.id, id))
       .returning()
+    if (wantedPlaces) await writePlaces(tx, id, wantedPlaces)
     if (relatedIds !== undefined) await replaceLinks(tx, ctx, id, relatedIds)
     if (contactIds !== undefined)
       await setContactLinks(tx as unknown as DB, ctx, {
@@ -535,6 +588,38 @@ export async function updateIncident(db: DB, ctx: AccessContext, id: string, inp
     return row
   })
 }
+/** Vị trí của nhiều sự cố (danh sách, bảng thẻ). Chỉ gọi với sự cố người dùng đã xem được. */
+export async function listIncidentPlaces(db: DB, incidentIds: string[]): Promise<Map<string, IncidentPlace[]>> {
+  return loadPlaces(db, incidentIds)
+}
+
+const placeDoneSchema = z.object({ placeId: z.uuid(), done: z.boolean() })
+
+/** Tick xong hoặc bỏ tick một vị trí của sự cố. Không tự đổi trạng thái sự cố. */
+export async function setIncidentPlaceDone(db: DB, ctx: AccessContext, input: unknown): Promise<IncidentPlace> {
+  const { placeId, done } = parse(placeDoneSchema, input)
+  return db.transaction(async (tx) => {
+    const [place] = await tx.select().from(incidentPlaces).where(eq(incidentPlaces.id, placeId))
+    if (!place) throw new NotFoundError()
+    const inc = await load(tx as unknown as DB, ctx, place.incidentId)
+    await tx
+      .update(incidentPlaces)
+      .set({ doneAt: done ? new Date() : null, doneBy: done ? ctx.userId : null })
+      .where(eq(incidentPlaces.id, placeId))
+    await tx.update(incidents).set({ updatedAt: new Date() }).where(eq(incidents.id, inc.id))
+    const updated = (await loadPlaces(tx, [inc.id])).get(inc.id)?.find((p) => p.id === placeId)
+    if (!updated) throw new NotFoundError()
+    await recordAudit(tx, ctx, {
+      action: 'update',
+      entity: 'incident',
+      entityId: inc.id,
+      facilityId: inc.facilityId,
+      summary: `${updated.label} ${done ? 'đã xong' : 'bỏ đánh dấu xong'}: ${inc.title}`,
+    })
+    return updated
+  })
+}
+
 /** Chỉ admin hoặc người đã báo sự cố được xoá; sự cố đã tính phí cho khách thì không xoá (phí đã nằm trong hợp đồng). */
 export const canDeleteIncident = (ctx: AccessContext, row: Pick<Incident, 'reportedBy' | 'chargedOneOffId'>) =>
   !row.chargedOneOffId && (ctx.isAdmin || row.reportedBy === ctx.userId)
@@ -572,6 +657,12 @@ export async function setIncidentStatus(
       .set({ status, updatedAt: new Date() })
       .where(eq(incidents.id, id))
       .returning()
+    // Sự cố hoàn thành thì mọi vị trí chưa tick coi như đã xong; mở lại sự cố thì giữ nguyên các tick.
+    if (status === 'done')
+      await tx
+        .update(incidentPlaces)
+        .set({ doneAt: new Date(), doneBy: ctx.userId })
+        .where(and(eq(incidentPlaces.incidentId, id), isNull(incidentPlaces.doneAt)))
     await recordAudit(tx, ctx, {
       action: 'update',
       entity: 'incident',
@@ -667,7 +758,7 @@ registerContactEntityResolver('incident', async (db, ids, ctx) => {
   return new Map(
     rows
       .filter((r) => canView(ctx, 'incidents', r.facilityId))
-      .map((r) => [r.id, { title: r.title, sub: r.createdAt.toISOString().slice(0, 10), href: `/incidents/${r.id}` }]),
+      .map((r) => [r.id, { title: r.title, sub: dayVN(r.createdAt), href: `/incidents/${r.id}` }]),
   )
 })
 

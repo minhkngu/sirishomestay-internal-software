@@ -1,10 +1,25 @@
 import { describe, it, expect } from 'vitest'
-import { todayVN, parseFlexibleDate, formatDateVN, addDays, addMonths, diffDays, daysInMonth } from '@/domain/dates'
+import {
+  todayVN,
+  dayVN,
+  parseFlexibleDate,
+  formatDateVN,
+  addDays,
+  addMonths,
+  diffDays,
+  daysInMonth,
+} from '@/domain/dates'
 
 describe('dates', () => {
   it('todayVN theo múi giờ Việt Nam', () => {
     expect(todayVN(new Date('2026-11-15T23:30:00Z'))).toBe('2026-11-16')
     expect(todayVN(new Date('2026-11-15T16:59:00Z'))).toBe('2026-11-15')
+  })
+  it('dayVN tính ngày theo giờ Việt Nam, không theo UTC', () => {
+    // 03:00 sáng 20/12 giờ Việt Nam là 20:00 ngày 19/12 theo UTC
+    expect(dayVN(new Date('2026-12-19T20:00:00Z'))).toBe('2026-12-20')
+    expect(dayVN('2026-12-19T20:00:00.000Z')).toBe('2026-12-20')
+    expect(dayVN('2026-12-20T16:59:00.000Z')).toBe('2026-12-20')
   })
   it('parseFlexibleDate hiểu d/m/yyyy, yyyy-mm-dd, số Excel, Date', () => {
     expect(parseFlexibleDate('05/03/2027')).toBe('2027-03-05')

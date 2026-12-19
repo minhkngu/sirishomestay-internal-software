@@ -29,8 +29,9 @@ function SelectTrigger({
     <SelectPrimitive.Trigger
       data-slot="select-trigger"
       data-size={size}
+      // mb-0: ô ẩn của Select đứng sau nút nên nút không phải con cuối; không có mb-0 thì `space-y-*` của khung chứa thêm lề dưới và làm lệch hàng.
       className={cn(
-        "flex w-fit min-w-0 items-center justify-between gap-2 rounded-lg border border-input bg-card py-2 pr-2.5 pl-3 text-[13px] font-normal whitespace-nowrap transition-[border-color,background-color] duration-150 outline-none select-none hover:border-ring/50 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/25 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive data-placeholder:text-muted-foreground data-[size=default]:h-9 data-[size=sm]:h-8 *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-1.5 *:data-[slot=select-value]:truncate dark:bg-input/20 dark:hover:bg-input/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "mb-0 flex w-fit min-w-0 items-center justify-between gap-2 rounded-lg border border-input bg-card py-2 pr-2.5 pl-3 text-[13px] font-normal whitespace-nowrap transition-[border-color,background-color] duration-150 outline-none select-none hover:border-ring/50 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/25 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive data-placeholder:text-muted-foreground data-[size=default]:h-9 data-[size=sm]:h-8 *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-1.5 *:data-[slot=select-value]:truncate dark:bg-input/20 dark:hover:bg-input/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className,
       )}
       {...props}

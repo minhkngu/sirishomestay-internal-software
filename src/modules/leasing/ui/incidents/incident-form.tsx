@@ -17,7 +17,7 @@ import { todayVN } from '@/domain/dates'
 import { createIncidentAction } from '../../server/incidents/actions'
 import { HandlerKindField, type HandlerKind } from './handler-kind-field'
 import { HandlerSuggestions } from './handler-suggestions'
-import { IncidentPlaceField } from './incident-place-field'
+import { IncidentPlacesField, sameRoomIds, type PlaceValue } from './incident-places-field'
 import { IncidentPeek } from './incident-peek'
 
 const PRIORITY_OPTIONS = [
@@ -71,10 +71,11 @@ export function IncidentForm({
   const [error, setError] = useState<string | null>(null)
   const [priority, setPriority] = useState('normal')
   const [facilityId, setFacilityId] = useState(initial.facilityId ?? facilities[0]?.id ?? '')
-  const [roomId, setRoomId] = useState(initial.roomId ?? '')
+  const [places, setPlaces] = useState<PlaceValue[]>(() =>
+    initial.roomId ? [{ roomId: initial.roomId, area: '' }] : [],
+  )
   const [reportedOn, setReportedOn] = useState(() => todayVN())
   const [assetId, setAssetId] = useState(initial.assetId ?? '')
-  const [area, setArea] = useState('')
   const [assigneeId, setAssigneeId] = useState('')
   const [pickingAsset, setPickingAsset] = useState(false)
   const [pickingLinks, setPickingLinks] = useState(false)
@@ -85,8 +86,11 @@ export function IncidentForm({
   const [descText, setDescText] = useState('')
 
   const roomsOfFacility = rooms.filter((r) => r.facilityId === facilityId)
-  // Tài sản của toà; đã chọn phòng thì chỉ hiện tài sản đang ở phòng đó
-  const assetsHere = assets.filter((a) => a.facilityId === facilityId && (!roomId || a.roomId === roomId))
+  const roomIds = sameRoomIds(places)
+  // Tài sản của toà; đã chọn phòng thì chỉ hiện tài sản đang ở các phòng đó
+  const assetsHere = assets.filter(
+    (a) => a.facilityId === facilityId && (!roomIds.length || (a.roomId !== null && roomIds.includes(a.roomId))),
+  )
   const assigneeOptions = [
     { value: '', label: '— Chưa giao —' },
     ...(assigneesByFacility[facilityId] ?? []).map((a) => ({ value: a.id, label: a.name })),
@@ -101,7 +105,13 @@ export function IncidentForm({
   const chosenAsset = assets.find((a) => a.id === assetId)
   // Sự cố cũ: cùng tài sản trước, rồi cùng phòng, rồi cùng toà, rồi còn lại
   const rank = (i: PastIncident) =>
-    assetId && i.assetId === assetId ? 0 : roomId && i.roomId === roomId ? 1 : i.facilityId === facilityId ? 2 : 3
+    assetId && i.assetId === assetId
+      ? 0
+      : i.roomId && roomIds.includes(i.roomId)
+        ? 1
+        : i.facilityId === facilityId
+          ? 2
+          : 3
   const pastItems: PickerItem[] = [...pastIncidents]
     .sort((a, b) => rank(a) - rank(b))
     .map((i) => ({ id: i.id, title: i.title, sub: i.place, tag: i.status }))
@@ -109,20 +119,21 @@ export function IncidentForm({
 
   function changeFacility(id: string) {
     setFacilityId(id)
-    setRoomId('')
-    setArea('')
+    setPlaces([])
     setAssetId('')
     setAssigneeId('')
   }
-  function changeRoom(id: string) {
-    setRoomId(id)
+  function changePlaces(next: PlaceValue[]) {
+    setPlaces(next)
+    const rooms = sameRoomIds(next)
     const asset = assets.find((a) => a.id === assetId)
-    if (asset && id && asset.roomId !== id) setAssetId('')
+    // Tài sản đang ở phòng không còn trong danh sách vị trí thì bỏ chọn tài sản.
+    if (asset && rooms.length && (!asset.roomId || !rooms.includes(asset.roomId))) setAssetId('')
   }
   function changeAsset(id: string) {
     setAssetId(id)
     const asset = assets.find((a) => a.id === id)
-    if (asset?.roomId) setRoomId(asset.roomId)
+    if (asset?.roomId && !roomIds.includes(asset.roomId)) setPlaces((p) => [...p, { roomId: asset.roomId!, area: '' }])
   }
   return (
     <form
@@ -134,8 +145,7 @@ export function IncidentForm({
         start(async () => {
           const r = await createIncidentAction({
             facilityId,
-            roomId: roomId || undefined,
-            locationArea: roomId ? '' : area,
+            places: places.map((p) => ({ roomId: p.roomId || null, area: p.area })),
             assetId: assetId || undefined,
             relatedIds,
             contactIds,
@@ -161,29 +171,21 @@ export function IncidentForm({
         })
       }}
     >
-      <fieldset className="grid gap-3 rounded-xl border border-border/70 p-3 sm:grid-cols-2">
-        <legend className="px-1 text-[13px] font-medium">Vị trí sự cố</legend>
-        <div className="space-y-1.5">
-          <Label htmlFor="inc-facility" className="text-[13px] font-medium">
-            Toà
-          </Label>
-          <OptionSelect id="inc-facility" value={facilityId} onValueChange={changeFacility} options={facilityOptions} />
-        </div>
-        <IncidentPlaceField
-          key={facilityId}
-          id="inc-room"
-          facilityId={facilityId}
-          areas={facilities.find((f) => f.id === facilityId)?.commonLocations}
-          rooms={roomsOfFacility}
-          roomId={roomId}
-          area={area}
-          onChange={(nextRoom, nextArea) => {
-            changeRoom(nextRoom)
-            setArea(nextArea)
-          }}
-        />
-      </fieldset>
-      <div className="space-y-1.5 rounded-xl border border-dashed border-border/70 p-3">
+      <div className="space-y-1.5">
+        <Label htmlFor="inc-facility" className="text-[13px] font-medium">
+          Toà
+        </Label>
+        <OptionSelect id="inc-facility" value={facilityId} onValueChange={changeFacility} options={facilityOptions} />
+      </div>
+      <IncidentPlacesField
+        key={facilityId}
+        id="inc-room"
+        areas={facilities.find((f) => f.id === facilityId)?.commonLocations}
+        rooms={roomsOfFacility}
+        value={places}
+        onChange={changePlaces}
+      />
+      <div className="space-y-1.5">
         <div className="flex items-center justify-between gap-2">
           <Label htmlFor="inc-asset" className="text-[13px] font-medium">
             Tài sản liên quan (tuỳ chọn)
@@ -236,7 +238,7 @@ export function IncidentForm({
           setContactIds((c) => [...c, id])
         }}
       />
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-2 sm:items-end">
         <div className="space-y-1.5">
           <Label htmlFor="inc-priority" className="text-[13px] font-medium">
             Mức độ
@@ -347,7 +349,9 @@ export function IncidentForm({
           onOpenChange={(o) => !o && setPickingAsset(false)}
           title="Chọn tài sản"
           description={
-            roomId ? 'Đang lọc theo phòng đã chọn.' : 'Đang lọc theo toà đã chọn. Chọn phòng ở trên để thu hẹp.'
+            roomIds.length
+              ? 'Đang lọc theo các phòng đã chọn.'
+              : 'Đang lọc theo toà đã chọn. Chọn phòng ở trên để thu hẹp.'
           }
           items={assetItems}
           selected={assetId ? [assetId] : []}

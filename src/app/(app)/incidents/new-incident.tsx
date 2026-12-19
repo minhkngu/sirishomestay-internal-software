@@ -7,7 +7,7 @@ import { listAssignees, listIncidents, getRoomDetail } from '@/modules/leasing'
 import { listAssets } from '@/modules/assets'
 import { getAccessContext } from '@/modules/platform'
 import { listFacilities, listRooms } from '@/modules/facilities'
-import { formatDateVN } from '@/domain/dates'
+import { formatDateVN, dayVN } from '@/domain/dates'
 import { INCIDENT_STATUS_LABELS } from '@/domain/incident-labels'
 import type { IncidentStatus } from '@/domain/statuses'
 
@@ -64,7 +64,7 @@ export async function NewIncident({ sp, showHeading = true }: { sp: NewIncidentS
             place: [
               facilities.find((f) => f.id === i.facilityId)?.name,
               room ? `Phòng ${room.code}` : i.locationArea,
-              formatDateVN(i.createdAt.toISOString().slice(0, 10)),
+              formatDateVN(dayVN(i.createdAt)),
             ]
               .filter(Boolean)
               .join(' · '),
