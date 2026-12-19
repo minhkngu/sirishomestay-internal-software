@@ -1,8 +1,7 @@
 'use client'
 
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useEffect, useState, useTransition } from 'react'
+import { useEffect, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { DateField } from '@/components/date-field'
 import { FormDialog } from '@/components/form-dialog'
@@ -15,7 +14,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { todayVN } from '@/domain/dates'
-import { AttachmentPhotos, uploadOne } from '@/modules/platform/ui'
+import { AttachmentPhotos, MAX_IMAGE_BYTES, uploadOne } from '@/modules/platform/ui'
 import {
   CORRECTION_KIND_LABELS,
   CORRECTION_KINDS,
@@ -41,6 +40,8 @@ export const STATUS_TONE: Record<CorrectionStatus, StatusTone> = {
   approved: 'ok',
   rejected: 'danger',
 }
+
+const MAX_PHOTO_MB = MAX_IMAGE_BYTES / 1024 / 1024
 
 const date = (value: string | null) => (value ? new Date(value) : null)
 
@@ -90,6 +91,7 @@ function CorrectionForm({ onDone }: { onDone: () => void }) {
   const [endTime, setEndTime] = useState('')
   const [reason, setReason] = useState('')
   const [photos, setPhotos] = useState<File[]>([])
+  const photoInput = useRef<HTMLInputElement>(null)
   /**
    * Đọc ảnh vào bộ nhớ ngay lúc chọn: điện thoại hay mất quyền đọc tệp gốc (ảnh chưa tải về từ Google Ảnh, iCloud, ảnh tạm
    * của camera) nên để tới lúc bấm gửi thì lỗi mới hiện, khi yêu cầu đã tạo xong.
@@ -98,7 +100,13 @@ function CorrectionForm({ onDone }: { onDone: () => void }) {
     setError('')
     const kept: File[] = []
     const unreadable: string[] = []
+    const tooBig: string[] = []
     for (const file of chosen.slice(0, CORRECTION_MAX_PHOTOS)) {
+      // Chặn ngay lúc chọn thay vì để tới khi bấm gửi mới báo lỗi.
+      if (file.size > MAX_IMAGE_BYTES) {
+        tooBig.push(file.name || 'ảnh')
+        continue
+      }
       try {
         kept.push(new File([await file.arrayBuffer()], file.name, { type: file.type, lastModified: file.lastModified }))
       } catch {
@@ -106,10 +114,15 @@ function CorrectionForm({ onDone }: { onDone: () => void }) {
       }
     }
     setPhotos(kept)
+    const problems: string[] = []
+    if (tooBig.length) problems.push(`${tooBig.join(', ')} nặng quá ${MAX_PHOTO_MB} MB, hãy chọn ảnh nhẹ hơn.`)
     if (unreadable.length)
-      setError(
+      problems.push(
         `Không đọc được ${unreadable.join(', ')}. Ảnh có thể chưa tải về máy: hãy tải về rồi chọn lại, hoặc chụp mới.`,
       )
+    if (problems.length) setError(problems.join(' '))
+    // Bỏ lựa chọn cũ trong ô chọn tệp để chọn lại cùng ảnh sau khi đã sửa vẫn nhận.
+    if (kept.length !== chosen.length && photoInput.current) photoInput.current.value = ''
   }
 
   const wrong = useDay(kind === 'wrong' ? wrongDay : '')
@@ -294,11 +307,12 @@ function CorrectionForm({ onDone }: { onDone: () => void }) {
       </div>
       <div className="space-y-2">
         <Label htmlFor="correction-photos">
-          Ảnh minh chứng (tối đa {CORRECTION_MAX_PHOTOS})
+          Ảnh minh chứng (tối đa {CORRECTION_MAX_PHOTOS} ảnh, mỗi ảnh không quá {MAX_PHOTO_MB} MB)
           <RequiredMark />
         </Label>
         <Input
           id="correction-photos"
+          ref={photoInput}
           type="file"
           accept="image/*"
           multiple
@@ -324,16 +338,7 @@ function CorrectionForm({ onDone }: { onDone: () => void }) {
 export function CorrectionRequests() {
   const [open, setOpen] = useState(false)
   return (
-    <section className="flex flex-wrap items-center justify-between gap-2">
-      <div className="space-y-0.5">
-        <h2 className="font-semibold">Yêu cầu sửa chấm công</h2>
-        <Link
-          href="/approvals?kind=attendance"
-          className="text-xs text-muted-foreground underline-offset-2 hover:underline"
-        >
-          Các yêu cầu đã gửi xem ở trang Duyệt
-        </Link>
-      </div>
+    <section className="flex justify-end">
       <Button type="button" size="sm" variant="outline" onClick={() => setOpen(true)}>
         Yêu cầu sửa, bổ sung
       </Button>

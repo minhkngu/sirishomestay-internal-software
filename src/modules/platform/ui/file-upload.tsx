@@ -46,9 +46,9 @@ export async function uploadOne(
 ) {
   let main: Blob = file
   let thumb: Blob | null = null
-  if (file.type.startsWith('image/')) ({ main, thumb } = await compressImage(file))
+  if (file.type.startsWith('image/')) ({ main, thumb } = await compressImage(file, MAX_IMAGE_BYTES))
   if (ownerType === 'lease_photo' && (main.size > MAX_IMAGE_BYTES || (thumb && thumb.size > MAX_IMAGE_BYTES)))
-    throw new Error('Ảnh vượt quá 2 MiB')
+    throw new Error(`Ảnh vượt quá ${MAX_IMAGE_BYTES / 1024 / 1024} MB`)
   const contentType = main.type || file.type
   const req = await requestUploadAction({ ownerType, ownerId, contentType, name: name ?? file.name, meta })
   if (!req.ok) throw new Error(req.error)

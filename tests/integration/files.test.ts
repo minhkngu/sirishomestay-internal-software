@@ -13,6 +13,7 @@ import {
   retryPendingFileDeletions,
   fileAccessPermission,
 } from '@/modules/platform/server/files/service'
+import { MAX_IMAGE_BYTES } from '@/modules/platform/domain/upload-limits'
 import { MemoryStorage } from '@/modules/platform/server/storage/memory'
 import { ForbiddenError, NotFoundError, ValidationError } from '@/domain/errors'
 import type { AccessContext, Permission } from '@/domain/access'
@@ -173,7 +174,7 @@ describe('files', () => {
     expect(up.thumbUploadUrl).toBeTruthy()
     expect(await listFiles(db, staffA, 'lease_photo', lease.id)).toHaveLength(0)
     const [stored] = await db.select().from(files).where(eq(files.id, up.fileId))
-    await storage.write(stored.storageKey, new Uint8Array(2 * 1024 * 1024 + 1))
+    await storage.write(stored.storageKey, new Uint8Array(MAX_IMAGE_BYTES + 1))
     await expect(confirmUpload(db, staffA, up.fileId, storage)).rejects.toThrow(ValidationError)
     await storage.write(stored.storageKey, new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0]))
     await storage.write(stored.thumbKey!, new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0]))
