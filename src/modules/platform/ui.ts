@@ -1,6 +1,7 @@
 // Cổng component của module platform.
 export { FileUpload, uploadOne } from './ui/file-upload'
 export { AttachmentPhotos } from './ui/attachment-photos'
+export { MAX_IMAGE_BYTES } from './domain/upload-limits'
 
 export { AuditTable } from './ui/audit-table'
 export { RecordAuditHistory } from './ui/record-audit-history'
