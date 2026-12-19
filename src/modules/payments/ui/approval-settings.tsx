@@ -275,7 +275,7 @@ export function ApprovalSettingsForm({ data }: { data: ApprovalSettingsPage }) {
             <p className="text-xs text-muted-foreground">
               {groupValue === 'rule'
                 ? 'Quy tắc có mẫu riêng thì nhóm nhận theo mẫu đó, trừ khi bạn sửa mẫu ở dưới.'
-                : 'Thêm nhóm, topic ở mục Nhóm & nút gửi thủ công.'}
+                : 'Thêm nhóm, topic ở mục Nhóm nhận tin.'}
             </p>
           </div>
 

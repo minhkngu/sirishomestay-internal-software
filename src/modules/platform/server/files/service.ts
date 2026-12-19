@@ -98,6 +98,8 @@ async function loadFile(
     ownerType === 'tenant_document' ||
     ownerType === 'short_term_guest_document' ||
     ownerType === 'payment_request' ||
+    // Luật riêng theo bản ghi: người gửi tự tải ảnh minh chứng khi chưa có quyền Chấm công.
+    ownerType === 'attendance_request' ||
     (ownerType === 'export' && (!meta?.docType || (!ctx.isAdmin && !Array.isArray(meta.identityTenantIds))))
       ? await resolveOwner(db, ownerType, f.ownerId)
       : null

@@ -228,8 +228,8 @@ function useWideScreen() {
 
 /** Các mục con của Telegram & Duyệt: hiện dọc ngay dưới mục này ở menu bên trái. */
 const TELEGRAM_SUB_TABS = [
-  ['groups', 'Nhóm & nút gửi thủ công'],
-  ['rules', 'Thông báo tự động & hẹn giờ'],
+  ['groups', 'Nhóm nhận tin'],
+  ['rules', 'Thông báo tự động'],
   ['share', 'Nút chia sẻ nhanh'],
   ['approval', 'Duyệt đề nghị chi'],
   ['attendance-approval', 'Duyệt sửa chấm công'],
@@ -333,7 +333,7 @@ export function SettingsTabs({
         {wide && activeTab === 'telegram' && (
           <nav
             aria-label="Telegram & Duyệt"
-            className="mt-0.5 ml-4 flex flex-col gap-0.5 border-l border-border/70 pl-2"
+            className="mt-1 mb-2 ml-5 flex flex-col gap-0.5 border-l border-border/70 pl-2"
           >
             {TELEGRAM_SUB_TABS.map(([value, label]) => (
               <button
@@ -342,8 +342,8 @@ export function SettingsTabs({
                 aria-current={telegramTab === value ? 'page' : undefined}
                 onClick={() => setTelegramTab(value)}
                 className={cn(
-                  'h-8 cursor-pointer rounded-md px-3 text-left text-[13px] font-medium text-muted-foreground transition-colors hover:text-foreground',
-                  telegramTab === value && 'bg-primary/10 font-semibold text-primary',
+                  'min-h-8 cursor-pointer rounded-md px-3 py-1.5 text-left text-[13px] leading-snug font-medium text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground',
+                  telegramTab === value && 'bg-primary/10 font-semibold text-primary hover:bg-primary/10',
                 )}
               >
                 {label}

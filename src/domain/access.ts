@@ -193,7 +193,90 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   housekeeping_delete: 'Xoá lịch dọn phòng',
   short_term_cash_delete: 'Xoá quỹ tiền mặt',
 }
-export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = { ...PERMISSION_LABELS }
+const USE_DESCRIPTIONS: Record<UsePermission, string> = {
+  facilities: 'Sửa thông tin cơ sở được cấp, ngừng hoặc dùng lại cơ sở. Chỉ quản trị viên được tạo hoặc xoá cơ sở.',
+  rooms: 'Thêm, sửa phòng ở các cơ sở được cấp, kể cả sửa nhanh, ngừng hoặc dùng lại nhiều phòng cùng lúc.',
+  hr: 'Thêm, sửa hồ sơ nhân viên: thông tin cá nhân, nhóm, ngày vào và nghỉ việc, tài khoản liên kết, mức lương, lịch chuẩn. Thấy số tài khoản ngân hàng đầy đủ. Hồ sơ đã có dữ liệu không xoá được, chỉ nhập ngày nghỉ việc.',
+  hr_schedule:
+    'Xếp ca và sửa lịch làm việc: thêm ca, kéo ca sang ngày khác, đổi nhân viên của ca (ca đã chấm công thì không đổi được).',
+  hr_attendance:
+    'Sửa bảng chấm công, nhập công từ Excel, quản lý ngày nghỉ và tăng ca. Duyệt yêu cầu sửa chấm công của nhân viên (không tự duyệt yêu cầu của mình, trừ quản trị viên) và xem mọi yêu cầu. Nhân viên tự chấm công và gửi yêu cầu sửa không cần quyền này.',
+  hr_payroll:
+    'Tính và chốt bảng lương, ghi thực chi lương, ứng lương (kèm biên nhận), vi phạm, thưởng và điều chỉnh lương. Thấy số tài khoản ngân hàng đầy đủ của nhân viên.',
+  payments:
+    'Lập, sửa phiếu Đề nghị chi và đính kèm chứng từ ở các cơ sở được cấp, kể cả phiếu của người khác. Không có quyền này vẫn xem được phiếu mình lập và đề nghị hoàn ứng cho chính mình.',
+  payments_approve:
+    'Duyệt hoặc từ chối phiếu Đề nghị chi đang chờ duyệt ở các cơ sở được cấp; thấy số tài khoản đầy đủ trên phiếu. Không tự duyệt phiếu mình lập, trừ quản trị viên.',
+  payments_pay:
+    'Chi tiền các phiếu đã duyệt và dùng Quỹ kế toán: nạp, rút, sửa phương thức hoặc chứng từ khoản đã chi, hoàn phiếu đã chi. Thấy số tài khoản đầy đủ trên phiếu.',
+  tenants:
+    'Thêm, sửa hồ sơ khách thuê và giấy tờ của khách ở các cơ sở được cấp. Chỉ quyền Sửa mới thấy đầy đủ số passport, CCCD và ảnh giấy tờ.',
+  contracts:
+    'Lập, sửa hợp đồng thuê và hợp đồng cọc, phụ lục, biên bản bàn giao (kèm ảnh bàn giao và bản hợp đồng đã ký); xuất ra Word hoặc PDF.',
+  meters: 'Ghi chỉ số điện, nước, quản lý đồng hồ của phòng và sửa chỉ số đã ghi ở các cơ sở được cấp.',
+  invoices: 'Tạo, sửa hoá đơn tháng cho hợp đồng; xuất hoá đơn và phiếu thu ra PDF.',
+  cashbook:
+    'Ghi thu và cọc từ khách dài hạn ở trang Giao dịch khách dài hạn. Trang này không tạo khoản chi trực tiếp (chi đi qua Đề nghị chi).',
+  assets:
+    'Quản lý Tài sản, Danh mục và Mua hàng: thêm, sửa tài sản, món hàng, khoản chi mua hàng. Được chi tiền mặt cho khoản mua tài sản mà không cần quyền Quỹ tiền mặt, nhưng không xem được số dư quỹ.',
+  incidents: 'Ghi nhận, sửa và xử lý sự cố (kèm ảnh sự cố) ở các cơ sở được cấp.',
+  contacts:
+    'Thêm, sửa liên hệ thợ và nhà cung cấp, kể cả số tài khoản ngân hàng. Không có quyền này vẫn thấy tên, số điện thoại trong sự cố nhưng không thấy số tài khoản.',
+  maintenance: 'Lập, sửa các việc bảo trì định kỳ và nhật ký đã làm (kèm ảnh) ở các cơ sở được cấp.',
+  tasks:
+    'Giao việc cho người khác ở trang Công việc. Ai cũng xem và xử lý được việc của mình; chỉ người giao hoặc quản trị viên sửa, xoá việc đã giao.',
+  short_term_guests:
+    'Quản lý khách ngắn hạn: nhận phòng, trả phòng, sửa lượt ở và giấy tờ của khách. Cũng mở được trang Dọn phòng.',
+  housekeeping: 'Xếp, sửa lịch dọn phòng ở các cơ sở được cấp. Người có quyền Khách ngắn hạn cũng mở được trang này.',
+  short_term_cash: 'Xem số dư và ghi thu, chi trong Quỹ tiền mặt của khách ngắn hạn.',
+  users:
+    'Xem danh sách người dùng, tạo và sửa vai trò (mẫu quyền); chỉ cấp được quyền chính mình đang có. Thêm, sửa, khoá người dùng và đặt mật khẩu cho người khác là việc của quản trị viên.',
+  templates: 'Soạn, sửa mẫu hợp đồng, phụ lục, biên bản bằng trình soạn trong ứng dụng.',
+  import:
+    'Nhập từ Excel: cơ sở và phòng, khách thuê, hợp đồng thuê, số dư cọc, công nợ, chỉ số điện nước, tài sản; chỉ nhập vào các cơ sở được cấp.',
+  settings:
+    'Mở trang Cài đặt: Telegram và người duyệt, mẫu ca, ngày lễ, quy chuẩn vi phạm, chấm công theo vị trí, loại phí, tiện ích… Danh mục dùng chung mọi cơ sở chỉ người có phạm vi tất cả cơ sở mới sửa được.',
+  audit:
+    'Xem toàn bộ Nhật ký thay đổi (ai sửa gì, lúc nào). Không có quyền này vẫn xem được lịch sử từng dòng ở các trang mình có quyền.',
+}
+const VIEW_DESCRIPTIONS: Partial<Record<ViewPermission, string>> = {
+  facilities_view: 'Xem thông tin các cơ sở được cấp, không sửa được.',
+  rooms_view: 'Xem danh sách và chi tiết phòng ở các cơ sở được cấp, không sửa được.',
+  hr_view: 'Xem hồ sơ nhân viên, không sửa được; số tài khoản ngân hàng hiện đã che, chỉ còn 4 số cuối.',
+  hr_schedule_view: 'Xem lịch làm việc và ngày nghỉ, không sửa được. Không thấy loại công và giờ chấm công thực tế.',
+  hr_attendance_view: 'Xem bảng chấm công, ngày nghỉ, tăng ca; không sửa, không duyệt yêu cầu sửa chấm công.',
+  hr_payroll_view: 'Xem bảng lương, thực chi, ứng lương, vi phạm; không sửa được.',
+  payments_view: 'Xem mọi phiếu Đề nghị chi ở các cơ sở được cấp, không lập, sửa hay duyệt được.',
+  tenants_view:
+    'Xem hồ sơ khách thuê ở các cơ sở được cấp, không sửa được. Số passport, CCCD hiện đã che và không xem được ảnh giấy tờ.',
+  users_view: 'Xem danh sách người dùng và vai trò, không sửa được.',
+  settings_view: 'Xem trang Cài đặt, không sửa được.',
+}
+const DELETE_DESCRIPTIONS: Record<DeletePermission, string> = {
+  rooms_delete: 'Xoá phòng, kể cả xoá nhiều phòng cùng lúc; xoá kèm dữ liệu gắn với phòng. Cần có quyền Sửa phòng.',
+  tenants_delete: 'Xoá hồ sơ khách thuê. Cần có quyền Sửa khách thuê.',
+  contracts_delete:
+    'Xoá hợp đồng; mỗi lần sửa hay xoá đều được chụp lại để xem lịch sử và khôi phục. Cần có quyền Sửa hợp đồng.',
+  meters_delete: 'Xoá chỉ số đã ghi. Cần có quyền Sửa chỉ số.',
+  invoices_delete: 'Xoá hoá đơn. Cần có quyền Sửa hoá đơn.',
+  cashbook_delete: 'Xoá giao dịch thu, cọc của khách dài hạn. Cần có quyền Sửa thu chi.',
+  assets_delete: 'Xoá khoản chi mua hàng và món hàng. Cần có quyền Sửa tài sản.',
+  contacts_delete: 'Xoá liên hệ. Cần có quyền Sửa liên hệ.',
+  maintenance_delete: 'Xoá việc bảo trì định kỳ. Cần có quyền Sửa bảo trì định kỳ.',
+  short_term_guests_delete: 'Xoá khách ngắn hạn. Cần có quyền Sửa khách ngắn hạn.',
+  housekeeping_delete: 'Xoá lịch dọn phòng. Cần có quyền Sửa dọn phòng.',
+  short_term_cash_delete: 'Xoá khoản ghi trong Quỹ tiền mặt. Cần có quyền Sửa quỹ tiền mặt.',
+}
+/** Mô tả từng quyền, dùng ở bảng phân quyền. Quyền Xem không có mô tả riêng thì dùng câu chung. */
+export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = Object.fromEntries(
+  PERMISSIONS.map((p) => [
+    p,
+    (USE_DESCRIPTIONS as Record<string, string>)[p] ??
+      (DELETE_DESCRIPTIONS as Record<string, string>)[p] ??
+      VIEW_DESCRIPTIONS[p as ViewPermission] ??
+      `${PERMISSION_LABELS[p]}: chỉ xem, không thêm, sửa hay xoá được.`,
+  ]),
+) as Record<Permission, string>
 
 import { ForbiddenError, NotFoundError } from './errors'
 

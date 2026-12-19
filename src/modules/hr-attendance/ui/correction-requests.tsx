@@ -90,6 +90,27 @@ function CorrectionForm({ onDone }: { onDone: () => void }) {
   const [endTime, setEndTime] = useState('')
   const [reason, setReason] = useState('')
   const [photos, setPhotos] = useState<File[]>([])
+  /**
+   * Đọc ảnh vào bộ nhớ ngay lúc chọn: điện thoại hay mất quyền đọc tệp gốc (ảnh chưa tải về từ Google Ảnh, iCloud, ảnh tạm
+   * của camera) nên để tới lúc bấm gửi thì lỗi mới hiện, khi yêu cầu đã tạo xong.
+   */
+  async function pickPhotos(chosen: File[]) {
+    setError('')
+    const kept: File[] = []
+    const unreadable: string[] = []
+    for (const file of chosen.slice(0, CORRECTION_MAX_PHOTOS)) {
+      try {
+        kept.push(new File([await file.arrayBuffer()], file.name, { type: file.type, lastModified: file.lastModified }))
+      } catch {
+        unreadable.push(file.name || 'ảnh')
+      }
+    }
+    setPhotos(kept)
+    if (unreadable.length)
+      setError(
+        `Không đọc được ${unreadable.join(', ')}. Ảnh có thể chưa tải về máy: hãy tải về rồi chọn lại, hoặc chụp mới.`,
+      )
+  }
 
   const wrong = useDay(kind === 'wrong' ? wrongDay : '')
   const target = useDay(day)
@@ -281,7 +302,7 @@ function CorrectionForm({ onDone }: { onDone: () => void }) {
           type="file"
           accept="image/*"
           multiple
-          onChange={(e) => setPhotos(Array.from(e.target.files ?? []).slice(0, CORRECTION_MAX_PHOTOS))}
+          onChange={(e) => void pickPhotos(Array.from(e.target.files ?? []))}
         />
         {photos.length > 0 && <p className="text-sm text-muted-foreground">Đã chọn {photos.length} ảnh</p>}
       </div>

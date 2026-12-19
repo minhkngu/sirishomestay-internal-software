@@ -3,6 +3,7 @@
 import { useTableFilter } from '@/components/list/table-filter'
 import {
   DELETE_PERMISSION_OF,
+  PERMISSION_DESCRIPTIONS,
   PERMISSION_GROUPS,
   PERMISSION_LABELS,
   VIEW_PERMISSION_OF,
@@ -72,12 +73,18 @@ export function PermissionGrid({
                   const view = VIEW_PERMISSION_OF[use as keyof typeof VIEW_PERMISSION_OF]
                   return (
                     <tr key={use} className="border-t border-border/40">
-                      <td className="px-3 py-2">{PERMISSION_LABELS[use]}</td>
+                      <td className="px-3 py-2">
+                        <span className="block">{PERMISSION_LABELS[use]}</span>
+                        <span className="mt-0.5 block max-w-prose text-xs text-muted-foreground">
+                          {PERMISSION_DESCRIPTIONS[use]}
+                        </span>
+                      </td>
                       <td className="px-3 py-2 text-center">
                         {view ? (
                           <input
                             type="checkbox"
                             aria-label={`${PERMISSION_LABELS[use]}: Xem`}
+                            title={view ? PERMISSION_DESCRIPTIONS[view] : undefined}
                             checked={has(view) || has(use)}
                             disabled={locked || value.includes(use)}
                             onChange={(e) => setView(view, e.target.checked)}
@@ -90,6 +97,7 @@ export function PermissionGrid({
                         <input
                           type="checkbox"
                           aria-label={`${PERMISSION_LABELS[use]}: Sửa`}
+                          title={PERMISSION_DESCRIPTIONS[use]}
                           checked={has(use)}
                           disabled={locked}
                           onChange={(e) => setUse(use, e.target.checked)}
@@ -100,6 +108,7 @@ export function PermissionGrid({
                           <input
                             type="checkbox"
                             aria-label={`${PERMISSION_LABELS[use]}: Xoá`}
+                            title={PERMISSION_DESCRIPTIONS[del]}
 
                             checked={has(del)}
                             disabled={locked || !value.includes(use)}

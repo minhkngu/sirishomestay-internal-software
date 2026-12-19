@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { can, type AccessContext } from '@/domain/access'
 import { formatDateVN, VN_TIME_ZONE } from '@/domain/dates'
+import type { CorrectionApproverIds } from './correction-approvers'
 
 export const CORRECTION_KINDS = ['wrong', 'missing'] as const
 export type CorrectionKind = (typeof CORRECTION_KINDS)[number]
@@ -53,9 +54,18 @@ export const correctionRejectInput = z.object({
   reason: z.string().trim().min(1, 'Nhập lý do từ chối').max(500),
 })
 
-/** Người duyệt: có quyền Chấm công; không tự duyệt yêu cầu của mình trừ quản trị viên. */
-export const canDecideCorrection = (ctx: AccessContext, request: { createdBy: string }) =>
-  can(ctx, 'hr_attendance') && (ctx.isAdmin || request.createdBy !== ctx.userId)
+/**
+ * Người duyệt: có quyền Chấm công và được chọn làm người duyệt (chưa chọn ai thì mọi người có quyền đều duyệt được,
+ * quản trị viên cũng phải được chọn khi đã có danh sách). Không tự duyệt yêu cầu của mình trừ quản trị viên.
+ */
+export const canDecideCorrection = (
+  ctx: AccessContext,
+  request: { createdBy: string },
+  approverIds: CorrectionApproverIds,
+) =>
+  can(ctx, 'hr_attendance') &&
+  (approverIds === null || approverIds.has(ctx.userId)) &&
+  (ctx.isAdmin || request.createdBy !== ctx.userId)
 
 const clock = new Intl.DateTimeFormat('en-GB', {
   timeZone: VN_TIME_ZONE,
