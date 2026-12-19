@@ -14,11 +14,24 @@ jobs:
     timeout-minutes: 30
     env:
       BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
-      RCLONE_CONFIG_DRIVE_TYPE: drive
-      RCLONE_CONFIG_DRIVE_SCOPE: drive
-      RCLONE_CONFIG_DRIVE_SERVICE_ACCOUNT_CREDENTIALS: ${{ secrets.GDRIVE_SERVICE_ACCOUNT_JSON }}
-      RCLONE_CONFIG_DRIVE_ROOT_FOLDER_ID: ${{ secrets.GDRIVE_FOLDER_ID }}
+      BACKUP_R2_BUCKET: ${{ secrets.BACKUP_R2_BUCKET }}
+      RCLONE_CONFIG_R2_TYPE: s3
+      RCLONE_CONFIG_R2_PROVIDER: Cloudflare
+      RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${{ secrets.BACKUP_R2_ACCESS_KEY_ID }}
+      RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_R2_SECRET_ACCESS_KEY }}
+      RCLONE_CONFIG_R2_ENDPOINT: https://${{ secrets.BACKUP_R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+      # Khoá chỉ có quyền ghi vào bucket sao lưu, không có quyền tạo bucket.
+      RCLONE_CONFIG_R2_NO_CHECK_BUCKET: 'true'
     steps:
+      - name: Kiểm tra đã có đủ khoá bí mật
+        run: |
+          set -euo pipefail
+          test -n "$BACKUP_DATABASE_URL" || { echo "Thiếu secret BACKUP_DATABASE_URL"; exit 1; }
+          test -n "$BACKUP_R2_BUCKET" || { echo "Thiếu secret BACKUP_R2_BUCKET"; exit 1; }
+          test -n "$RCLONE_CONFIG_R2_ACCESS_KEY_ID" || { echo "Thiếu secret BACKUP_R2_ACCESS_KEY_ID"; exit 1; }
+          test -n "$RCLONE_CONFIG_R2_SECRET_ACCESS_KEY" || { echo "Thiếu secret BACKUP_R2_SECRET_ACCESS_KEY"; exit 1; }
+          test "$RCLONE_CONFIG_R2_ENDPOINT" != "https://.r2.cloudflarestorage.com" || { echo "Thiếu secret BACKUP_R2_ACCOUNT_ID"; exit 1; }
+
       - name: Cài postgresql-client 17 (cùng major version với Supabase)
         run: |
           sudo install -d /usr/share/postgresql-common/pgdg
@@ -40,16 +53,16 @@ jobs:
           test -s "$FILE"
           echo "FILE=$FILE" >> "$GITHUB_ENV"
 
-      - name: Tải lên Google Drive
+      - name: Tải lên R2
         run: |
           set -euo pipefail
-          rclone copyto "$FILE" "drive:$FILE"
-          rclone lsf "drive:$FILE"
+          rclone copyto "$FILE" "r2:$BACKUP_R2_BUCKET/$FILE"
+          rclone lsf "r2:$BACKUP_R2_BUCKET/$FILE"
 
       - name: Giữ 30 bản mới nhất
         run: |
           set -euo pipefail
-          rclone lsf drive: --files-only --include 'siris-backup-*.dump' | sort | head -n -30 | while read -r old; do
+          rclone lsf "r2:$BACKUP_R2_BUCKET" --files-only --include 'siris-backup-*.dump' | sort | head -n -30 | while read -r old; do
             echo "Xoá bản cũ: $old"
-            rclone deletefile "drive:$old"
+            rclone deletefile "r2:$BACKUP_R2_BUCKET/$old"
           done

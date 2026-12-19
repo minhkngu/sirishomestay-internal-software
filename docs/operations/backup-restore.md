@@ -4,7 +4,7 @@
 
 | Thành phần | Nguồn hoặc bản sao | Trạng thái đã kiểm tra ngày 01/12/2026 |
 | --- | --- | --- |
-| PostgreSQL | Workflow `.github/workflows/backup.yml` dùng `pg_dump` 17, xuất schema `public` và `auth` lên Google Drive, giữ 30 bản gần nhất | Có cấu hình workflow; chưa xác minh bản mới nhất hoặc thử phục hồi bản trên Drive trong lần này |
+| PostgreSQL | Workflow `.github/workflows/backup.yml` dùng `pg_dump` 17, xuất schema `public` và `auth` lên bucket R2 riêng tư dành cho sao lưu, giữ 30 bản gần nhất | Có cấu hình workflow (cần các secret `BACKUP_DATABASE_URL`, `BACKUP_R2_ACCOUNT_ID`, `BACKUP_R2_ACCESS_KEY_ID`, `BACKUP_R2_SECRET_ACCESS_KEY`, `BACKUP_R2_BUCKET`); chưa xác minh bản mới nhất hoặc thử phục hồi bản trên R2 |
 | Supabase Storage | Bucket riêng tư `siris`; bản sao object phải được lưu độc lập với database | Production và preview đặt `STORAGE_DRIVER=supabase`; có cấu hình URL và service role. Chưa tìm thấy quy trình sao lưu object trong repo và chưa xác minh được bản sao ngoài repo |
 | R2 | Chỉ dùng khi `STORAGE_DRIVER=r2`; cần bản sao object riêng của bucket tương ứng | Không thấy biến R2 trong cấu hình project Vercel đã kiểm tra; chưa xác minh có bản sao R2 ở nơi khác |
 
