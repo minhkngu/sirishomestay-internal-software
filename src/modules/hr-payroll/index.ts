@@ -25,6 +25,7 @@ export {
   listPayrollVersions,
 } from './server/payroll/service'
 export type { FinalizedPayroll } from './server/payroll/service'
+export { listAdvanceApprovalFeed } from './server/adjustments/approval-feed'
 export { listDisbursements, listRetainedTotals } from './server/payroll/disbursement'
 export type { PayrollDraft } from './domain/payroll'
 

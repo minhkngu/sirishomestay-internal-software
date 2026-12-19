@@ -2,19 +2,21 @@ import { eq } from 'drizzle-orm'
 import { hrAttendanceRequests, hrEmployees } from '@/db'
 import type { DB } from '@/db/client'
 import type { AccessContext } from '@/domain/access'
+import { buildTelegramDeepLink } from '@/lib/telegram/inline'
 import { renderTelegramTemplate, TELEGRAM_EVENT_META } from '@/lib/telegram/notifications'
 import {
   dispatchTelegramEvent,
   editTelegramMessage,
-  getStorage,
+  getTelegramBotUsername,
   getUserTelegramId,
-  listFiles,
   loadAccessContext,
   sendTelegramGroupMessage,
+  readTelegramPhotos,
   sendTelegramPhotos,
-  type TelegramPhoto,
+  telegramPhotoCaption,
 } from '@/modules/platform'
 import { canDecideCorrection, CORRECTION_KIND_LABELS, CORRECTION_OWNER, dayTimesText } from '../../domain/correction'
+import { getCorrectionNotice } from './notice'
 import { listCorrectionApprovers, type CorrectionRow } from './service'
 
 const EVENT = 'attendance_request'
@@ -36,35 +38,21 @@ async function variablesOf(db: DB, row: CorrectionRow) {
   }
 }
 
-async function photosOf(db: DB, ctx: AccessContext, id: string): Promise<TelegramPhoto[]> {
-  const storage = getStorage()
-  const photos: TelegramPhoto[] = []
-  for (const file of await listFiles(db, ctx, CORRECTION_OWNER, id)) {
-    try {
-      photos.push({
-        data: await storage.read(file.storageKey),
-        contentType: file.contentType,
-        name: file.name || 'anh.jpg',
-      })
-    } catch (error) {
-      console.error('Không đọc được ảnh yêu cầu chấm công:', error)
-    }
-  }
-  return photos
-}
-
 /** Tin chờ duyệt: nhóm đã chọn trong Cài đặt và riêng từng người duyệt đã liên kết Telegram. */
 export async function notifyCorrectionSent(db: DB, row: CorrectionRow, actor: AccessContext): Promise<void> {
   const variables = await variablesOf(db, row)
-  const text = renderTelegramTemplate(TELEGRAM_EVENT_META[EVENT].defaultTemplate, variables)
-  const photos = await photosOf(db, actor, row.id)
-  const photoCaption = `Ảnh kèm yêu cầu sửa chấm công của ${variables.nhan_vien}`
+  const { template } = await getCorrectionNotice(db)
+  const text = renderTelegramTemplate(template.trim() || TELEGRAM_EVENT_META[EVENT].defaultTemplate, variables)
+  const { photos, extra } = await readTelegramPhotos(db, actor, CORRECTION_OWNER, row.id)
+  const photoCaption = telegramPhotoCaption(`Ảnh kèm yêu cầu sửa chấm công của ${variables.nhan_vien}`, extra)
+  const openUrl = buildTelegramDeepLink(getTelegramBotUsername(), `ac_${row.id}`)
   const replyMarkup = {
     inline_keyboard: [
       [
         { text: '✅ Duyệt', callback_data: `ac:a:${row.id}` },
         { text: '❌ Từ chối', callback_data: `ac:r:${row.id}` },
       ],
+      ...(openUrl ? [[{ text: 'Mở yêu cầu', url: openUrl }]] : []),
     ],
   }
   const group = await dispatchTelegramEvent(db, {

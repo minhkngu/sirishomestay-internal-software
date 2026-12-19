@@ -1,6 +1,6 @@
 'use client'
 import { CardLabels } from '@/components/table-cards'
-import { useState, useTransition } from 'react'
+import { useState, useTransition, useEffect } from 'react'
 import { PaperPlaneTiltIcon as Send } from '@phosphor-icons/react/ssr'
 import { toast } from 'sonner'
 import { FormDialog } from '@/components/form-dialog'
@@ -45,6 +45,7 @@ export function AdvanceList({
   employees,
   canEdit,
   basePath = '/hr/advances',
+  focusId,
 }: {
   month: string
   /** Năm đang lọc khi thu gọn hết các tháng. */
@@ -56,8 +57,13 @@ export function AdvanceList({
   canEdit: boolean
   /** Đường dẫn trang để chuyển tháng; trang cá nhân của nhân viên dùng đường dẫn riêng. */
   basePath?: string
+  /** Khoản được mở từ trang Duyệt: cuộn tới và làm nổi dòng. */
+  focusId?: string
 }) {
   const [adding, setAdding] = useState(false)
+  useEffect(() => {
+    if (focusId) document.getElementById(`advance-${focusId}`)?.scrollIntoView({ block: 'center' })
+  }, [focusId])
   const [editingId, setEditingId] = useState<string | null>(null)
   // null: báo cả danh sách đang xem; có id: chỉ báo một khoản.
   const [notifyOpen, setNotifyOpen] = useState(false)
@@ -152,7 +158,11 @@ export function AdvanceList({
               </TableHeader>
               <TableBody className="tabular-nums">
                 {filtered.map((row) => (
-                  <TableRow key={row.id}>
+                  <TableRow
+                    key={row.id}
+                    id={`advance-${row.id}`}
+                    className={row.id === focusId ? 'bg-primary/5 ring-2 ring-primary/40 ring-inset' : undefined}
+                  >
                     {canEdit && (
                       <TableCell>
                         <RowActions className="justify-start" share={false}>
@@ -276,6 +286,7 @@ export function AdvanceList({
                     kind: notifyRowId ? 'paid' : 'request',
                     month,
                     items: notifyRows.map((row) => ({
+                      id: row.id,
                       date: row.paidOn,
                       fullName: name(row.employeeId) || '—',
                       amount: row.amount,

@@ -9,7 +9,13 @@ import { formatIncidentAlertMessage } from '@/lib/telegram/notifications'
 import { runAfterSafe } from '@/lib/telegram/run-after'
 import { listContactLinks } from '@/modules/contacts'
 import { listFacilities, roomCodesByIds } from '@/modules/facilities'
-import { dispatchTelegramEvent, getAccessContext, getTelegramBotUsername } from '@/modules/platform'
+import {
+  dispatchTelegramEvent,
+  getAccessContext,
+  getTelegramBotUsername,
+  readTelegramPhotos,
+  telegramPhotoCaption,
+} from '@/modules/platform'
 import { userNamesByIds } from '@/modules/users'
 import {
   addIncidentComment,
@@ -67,12 +73,16 @@ async function notifyIncident(
     description: inc.description,
     botUsername: getTelegramBotUsername(),
   })
+  // Ảnh hiện có của sự cố đi kèm tin; sự cố mới thường chưa có ảnh vì ảnh thêm sau ở trang chi tiết.
+  const { photos, extra } = await readTelegramPhotos(db, ctx, 'incident_photo', id)
   await dispatchTelegramEvent(db, {
     eventType: mode === 'created' ? 'incident_created' : 'incident_updated',
     facilityId: inc.facilityId,
     text: msg.text,
     variables: msg.variables,
     replyMarkup: msg.replyMarkup,
+    photos,
+    photoCaption: telegramPhotoCaption(`Ảnh sự cố: ${inc.title}`, extra),
   })
 }
 

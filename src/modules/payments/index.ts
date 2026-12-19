@@ -10,6 +10,7 @@ export {
   type PaymentRequestItem,
   type PaymentRequestDetail,
 } from './server/requests/service'
+export { listApprovalFeed } from './server/requests/approval-feed'
 export { payRequest } from './server/requests/pay'
 export { resendRequest } from './server/requests/resend'
 export {

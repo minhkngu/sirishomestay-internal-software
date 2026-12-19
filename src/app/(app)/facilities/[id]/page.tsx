@@ -14,7 +14,7 @@ export default async function FacilityPage({ params }: { params: Promise<{ id: s
   const facility = await orNotFound(getFacility(db, ctx, id))
   const [rooms, amenities] = await Promise.all([
     listRoomsWithStatus(db, ctx, { facilityId: id, includeInactive: true }),
-    can(ctx, 'settings') ? listAmenities(db, ctx) : Promise.resolve([]),
+    can(ctx, 'facilities') ? listAmenities(db, ctx) : Promise.resolve([]),
   ])
   const live = rooms.filter((r) => r.isActive)
   const count = (s: RoomStatus) => live.filter((r) => r.status === s).length
@@ -60,7 +60,7 @@ export default async function FacilityPage({ params }: { params: Promise<{ id: s
           </div>
         ))}
       </div>
-      {can(ctx, 'settings') && (
+      {can(ctx, 'facilities') && (
         <RoomPanels
           facilityId={id}
           facilities={[{ id, name: facility.name }]}
@@ -84,7 +84,7 @@ export default async function FacilityPage({ params }: { params: Promise<{ id: s
           beds: r.beds,
           capacity: r.capacity,
           listPrice: r.listPrice,
-          ...(can(ctx, 'settings') && {
+          ...(can(ctx, 'facilities') && {
             manage: {
               floor: r.floor,
               roomType: r.roomType,

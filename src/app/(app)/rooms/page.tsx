@@ -1,4 +1,5 @@
-import { can } from '@/domain/access'
+import { notFound } from 'next/navigation'
+import { can, canView } from '@/domain/access'
 import { PageHeader } from '@/components/list/page-header'
 import { db } from '@/db/client'
 import { getAccessContext } from '@/modules/platform'
@@ -8,11 +9,12 @@ import { RoomGrid, RoomPanels } from '@/modules/facilities/ui'
 
 export default async function RoomsPage() {
   const ctx = await getAccessContext()
+  if (!canView(ctx, 'rooms')) notFound()
   // Nạp mọi phòng trong quyền một lần; lọc theo toà làm ở trình duyệt
   const [facs, rooms, amenities] = await Promise.all([
     listFacilities(db, ctx),
     listRoomsWithStatus(db, ctx, { includeInactive: true }),
-    can(ctx, 'settings') ? listAmenities(db, ctx) : Promise.resolve([]),
+    can(ctx, 'rooms') ? listAmenities(db, ctx) : Promise.resolve([]),
   ])
   const facilities = facs.map((f) => ({ id: f.id, name: f.name }))
   return (
@@ -21,7 +23,7 @@ export default async function RoomsPage() {
         addMenu
         title="Phòng"
         action={
-          can(ctx, 'settings') ? (
+          can(ctx, 'rooms') ? (
             <RoomPanels
               facilities={facilities}
               amenities={amenities.map((a) => ({ id: a.id, name: a.name }))}
@@ -48,7 +50,7 @@ export default async function RoomsPage() {
           beds: r.beds,
           capacity: r.capacity,
           listPrice: r.listPrice,
-          ...(can(ctx, 'settings') && {
+          ...(can(ctx, 'rooms') && {
             manage: {
               floor: r.floor,
               roomType: r.roomType,

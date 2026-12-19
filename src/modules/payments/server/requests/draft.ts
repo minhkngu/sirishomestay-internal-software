@@ -14,6 +14,7 @@ import {
   facilityIdsOf,
   groupLabels,
   oldPriceOf,
+  refundTitle,
   samePayee,
   type Adjustment,
   type Payee,
@@ -83,6 +84,7 @@ async function buildLine(
     sourceId: null,
     roomId: null,
     purchaseKind: null,
+    refundKind: null,
     key: null,
     price: null,
     date: null,
@@ -171,7 +173,16 @@ async function buildLine(
   if (!input.title) throw fail('Khoản nhập tay cần có nội dung')
   const inScope = ctx.isAdmin || ctx.facilityIds.has(input.facilityId)
   const manages = can(ctx, 'payments') && inScope
-  const line = { ...base, facilityId: input.facilityId, title: input.title, amount: amount() }
+  const refund = input.type === 'manual_refund'
+  if (refund && !input.refundKind) throw fail('Chọn lý do hoàn tiền')
+  if (refund && !input.note) throw fail(`${input.title}: nhập ghi chú cho khoản hoàn tiền`)
+  const line = {
+    ...base,
+    facilityId: input.facilityId,
+    title: refund ? refundTitle(input.refundKind!, input.title) : input.title,
+    refundKind: refund ? input.refundKind : null,
+    amount: amount(),
+  }
   if (manages) return line
   // Nhân viên không có quyền lập phiếu chỉ được đề nghị hoàn cho chính mình, tại cơ sở được phân công.
   const me = input.type === 'manual_advance' && inScope ? await lookups.myPayee() : null
@@ -217,13 +228,16 @@ export async function buildDraft(
   for (const [index, raw] of input.lines.entries()) {
     const { key, price, ...built } = await buildLine(db, ctx, raw, lookups)
     if (!built.payee.name) throw fail(`Khoản ${index + 1} (${built.title}): nhập tên người nhận tiền`)
+    if (raw.lineId && lines.some((l) => l.id === raw.lineId)) throw fail('Hai khoản trùng mã, hãy mở lại form')
     if (key) {
       if (sourceKeys.includes(key)) throw fail('Một khoản bị chọn hai lần')
       sourceKeys.push(key)
     }
     const { adjustment, fresh } = adjustmentOf(ctx, { ...built, price }, raw, previousOf(before, raw))
     if (fresh) adjusted.push(adjustmentText(built.title, adjustment!.from, built.amount, adjustment!.reason))
-    lines.push({ ...built, type: raw.type, adjustment })
+    // Mã khoản để gắn ảnh và ghi chú riêng của từng khoản.
+    const extra = { id: raw.lineId ?? crypto.randomUUID(), ...(raw.note ? { note: raw.note } : {}) }
+    lines.push({ ...built, ...extra, type: raw.type, adjustment })
   }
   if (lines.some((l) => groupOf(l.type) !== groupOf(lines[0].type))) throw fail('Mỗi phiếu chỉ một loại khoản chi')
   const other = lines.find((l) => !samePayee(l.payee.name, lines[0].payee.name))

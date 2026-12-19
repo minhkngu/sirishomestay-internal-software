@@ -4,6 +4,7 @@ import {
   auditLogs,
   expenses,
   facilities,
+  files,
   paymentRequestEvents,
   paymentRequests,
   purchaseEvents,
@@ -519,6 +520,95 @@ describe('yêu cầu thanh toán', () => {
   it('mỗi phiếu chỉ một loại khoản chi', async () => {
     const mixed = { lines: [line(), line({ type: 'manual_advance', title: 'Mua bóng đèn' })] }
     await expect(createRequest(db, sender, mixed)).rejects.toThrow('chỉ một loại khoản chi')
+  })
+
+  const refundLine = (over: object = {}) =>
+    line({
+      type: 'manual_refund',
+      refundKind: 'overpaid',
+      title: 'Phòng 301, khách Nam',
+      note: 'Khách chuyển dư 300k tiền phòng',
+      amount: 300000,
+      ...over,
+    })
+  /** Ảnh đã tải lên của một khoản (bản ghi tệp đã xác nhận, gắn theo mã khoản). */
+  const addLinePhoto = async (requestId: string, lineId: string) => {
+    await db.insert(files).values({
+      storageKey: `payment_request/${requestId}/${lineId}.webp`,
+      name: 'anh.webp',
+      contentType: 'image/webp',
+      ownerType: 'payment_request',
+      ownerId: requestId,
+      meta: { lineId },
+      confirmedAt: new Date(),
+    })
+  }
+
+  it('hoàn tiền khách: ghi lý do vào nội dung, có ảnh mới duyệt, chi ra Thu chi nhóm Khác', async () => {
+    const lineId = crypto.randomUUID()
+    const { id } = await createRequest(db, sender, { lines: [refundLine({ lineId })] })
+    const saved = (await getRequest(db, sender, id)).data.lines[0]
+    expect(saved).toMatchObject({
+      id: lineId,
+      refundKind: 'overpaid',
+      note: 'Khách chuyển dư 300k tiền phòng',
+      title: 'Hoàn tiền khách (Chuyển dư): Phòng 301, khách Nam',
+    })
+    await expect(approveRequest(db, approver, { id, revision: 1 })).rejects.toThrow('chưa có hình ảnh')
+    await addLinePhoto(id, lineId)
+    await approveRequest(db, approver, { id, revision: 1 })
+    await payRequest(db, payer, paying(id))
+    const rows = await db.select().from(expenses)
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ category: 'other', amount: 300000, payee: 'Anh Năm' })
+  })
+
+  it('hoàn tiền khách: mỗi khoản cần ảnh riêng, ảnh của khoản khác không tính', async () => {
+    const [a, b] = [crypto.randomUUID(), crypto.randomUUID()]
+    const { id } = await createRequest(db, sender, {
+      lines: [refundLine({ lineId: a }), refundLine({ lineId: b, title: 'Phòng 302' })],
+    })
+    await addLinePhoto(id, a)
+    await expect(approveRequest(db, approver, { id, revision: 1 })).rejects.toThrow('Phòng 302')
+    await addLinePhoto(id, b)
+    await approveRequest(db, approver, { id, revision: 1 })
+    expect((await statusOf(id)).status).toBe('approved')
+  })
+
+  it('khoản thường: có mã và ghi chú riêng, không bắt buộc ảnh để duyệt', async () => {
+    const lineId = crypto.randomUUID()
+    const { id } = await createRequest(db, sender, { lines: [line({ lineId, note: 'Thợ đến ngày 18/12' })] })
+    expect((await getRequest(db, sender, id)).data.lines[0]).toMatchObject({ id: lineId, note: 'Thợ đến ngày 18/12' })
+    await approveRequest(db, approver, { id, revision: 1 })
+    expect((await statusOf(id)).status).toBe('approved')
+  })
+
+  it('hoàn tiền khách phải chọn lý do và có ghi chú riêng', async () => {
+    await expect(createRequest(db, sender, { lines: [refundLine({ refundKind: null })] })).rejects.toThrow(
+      'Chọn lý do hoàn tiền',
+    )
+    await expect(createRequest(db, sender, { lines: [refundLine({ note: '' })] })).rejects.toThrow('nhập ghi chú')
+  })
+
+  it('khoản Khác: nhân viên tự điền nội dung, chi ra Thu chi nhóm Khác', async () => {
+    const other = line({ type: 'manual_other', title: 'Phí gửi xe sự kiện', amount: 120000 })
+    const { id } = await createRequest(db, sender, { lines: [other] })
+    expect((await getRequest(db, sender, id)).data.lines[0]).toMatchObject({
+      type: 'manual_other',
+      title: 'Phí gửi xe sự kiện',
+      refundKind: null,
+    })
+    await approveRequest(db, approver, { id, revision: 1 })
+    await payRequest(db, payer, paying(id))
+    expect((await db.select().from(expenses))[0]).toMatchObject({ category: 'other', amount: 120000 })
+  })
+
+  it('nhân viên không có quyền lập phiếu không tạo được hoàn tiền khách hay khoản Khác', async () => {
+    const worker = await user('Hà', [])
+    for (const type of ['manual_refund', 'manual_other']) {
+      const input = { lines: [line({ type, refundKind: 'misdirected', title: 'Thử', note: 'Thử', amount: 50000 })] }
+      await expect(createRequest(db, worker, input)).rejects.toThrow(ForbiddenError)
+    }
   })
 
   it('khung xem nhanh của bảo trì, mua hàng, khoản ứng có đủ thông tin', async () => {

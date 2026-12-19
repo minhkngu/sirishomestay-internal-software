@@ -33,6 +33,8 @@ export async function resendRequest(db: DB, ctx: AccessContext, input: unknown):
   })
   if (!(await resendApproval(db, row, ctx))) {
     await db.delete(paymentRequestEvents).where(eq(paymentRequestEvents.id, eventId))
-    throw new ValidationError('Chưa gửi được. Kiểm tra mục Duyệt chi và Thông báo Telegram trong Cài đặt')
+    throw new ValidationError(
+      'Chưa gửi được. Kiểm tra mục Duyệt đề nghị chi và Thông báo tự động & hẹn giờ trong Cài đặt, Telegram & Duyệt',
+    )
   }
 }

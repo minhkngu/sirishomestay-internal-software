@@ -12,7 +12,10 @@ import {
   getTelegramBotUsername,
   getUserTelegramId,
   loadAccessContext,
+  readTelegramPhotos,
   sendTelegramGroupMessage,
+  sendTelegramPhotos,
+  telegramPhotoCaption,
 } from '@/modules/platform'
 import { NOTICE_HEADINGS, type NoticeEvent } from '../../domain/approval-settings'
 import { canApprove, canPay, facilityIdsOf, groupLabels, noticeLines } from '../../domain/payment-request'
@@ -92,11 +95,14 @@ async function chosenPeople(db: DB, ids: string[]) {
  * Gửi tin của một lúc đến nhóm và người đã chọn trong Cài đặt, Duyệt chi.
  * `extra` là dòng thêm (ai duyệt, lý do từ chối…), đi cùng phần ghi chú.
  */
-async function deliver(db: DB, row: PaymentRequestRow, event: NoticeEvent, extra = '') {
+async function deliver(db: DB, row: PaymentRequestRow, event: NoticeEvent, extra = '', photoBy?: AccessContext) {
   const rule = (await getApprovalSettings(db)).events[event]
   const base = await variablesOf(db, row, NOTICE_HEADINGS[event])
   const variables = { ...base, ghi_chu: [row.note, extra].filter(Boolean).join('\n') }
   const text = renderTelegramTemplate(rule.template || TELEGRAM_EVENT_META[EVENT].defaultTemplate, variables)
+  // Tin phiếu đang mở (chờ duyệt, chờ chi) đi kèm ảnh chứng từ; tin kết quả thì không, vì người nhận đã xem rồi.
+  const media = photoBy ? await readTelegramPhotos(db, photoBy, 'payment_request', row.id) : { photos: [], extra: 0 }
+  const photoCaption = telegramPhotoCaption(`${row.code} · ${row.title}`, media.extra)
   const decide =
     event === 'pending'
       ? [
@@ -105,11 +111,11 @@ async function deliver(db: DB, row: PaymentRequestRow, event: NoticeEvent, extra
         ]
       : []
   const messages: Message[] = []
-  const send = async (chatId: string, replyMarkup: unknown, messageThreadId?: number | null) => {
+  const send = async (chatId: string, replyMarkup: unknown, messageThreadId?: number | null, protect = true) => {
     const sent = await sendTelegramGroupMessage(db, chatId, text, {
       messageThreadId,
       replyMarkup,
-      protectContent: true,
+      protectContent: protect,
     })
     if (sent.ok && sent.messageId) messages.push({ chatId: sent.chatId, messageId: sent.messageId })
     return sent.ok
@@ -117,7 +123,15 @@ async function deliver(db: DB, row: PaymentRequestRow, event: NoticeEvent, extra
 
   if (rule.topic && rule.groupId) {
     const group = await findTelegramGroup(db, rule.groupId)
-    if (group) await send(group.chatId, markup([decide, openButton(row.id)]), group.messageThreadId)
+    if (group) {
+      if (media.photos.length)
+        await sendTelegramPhotos(group.chatId, media.photos, {
+          messageThreadId: group.messageThreadId,
+          caption: photoCaption,
+          protectContent: !group.allowForward,
+        })
+      await send(group.chatId, markup([decide, openButton(row.id)]), group.messageThreadId, !group.allowForward)
+    }
   } else if (rule.topic) {
     const sent = await dispatchTelegramEvent(db, {
       eventType: EVENT,
@@ -126,38 +140,42 @@ async function deliver(db: DB, row: PaymentRequestRow, event: NoticeEvent, extra
       // Đã có mẫu riêng ở đây thì không để mẫu của quy tắc đè lên.
       variables: rule.template ? undefined : variables,
       replyMarkup: markup([decide, openButton(row.id)]),
+      photos: media.photos,
+      photoCaption,
     })
     messages.push(...sent.messages)
   }
 
-  const recipients = new Map<string, { telegramId: string; buttons: Record<string, string>[][] }>()
+  const recipients = new Map<string, { telegramId: string; buttons: Record<string, string>[][]; photos: boolean }>()
   if (rule.creator) {
     const telegramId = await getUserTelegramId(db, row.createdBy)
-    if (telegramId) recipients.set(row.createdBy, { telegramId, buttons: [openButton(row.id)] })
+    if (telegramId) recipients.set(row.createdBy, { telegramId, buttons: [openButton(row.id)], photos: false })
   }
   const actors = event === 'pending' || event === 'approved' ? await nextActors(db, row) : []
   const people = [...(rule.next ? actors : []), ...(await chosenPeople(db, rule.userIds))]
   for (const { userId, telegramId } of people) {
     // Nút Duyệt, Từ chối chỉ đưa cho người bấm được.
     const mayDecide = actors.some((a) => a.userId === userId)
-    recipients.set(userId, { telegramId, buttons: [mayDecide ? decide : [], openButton(row.id)] })
+    recipients.set(userId, { telegramId, buttons: [mayDecide ? decide : [], openButton(row.id)], photos: true })
   }
   let toldCreator = false
-  for (const [userId, { telegramId, buttons }] of recipients)
+  for (const [userId, { telegramId, buttons, photos }] of recipients) {
+    if (photos && media.photos.length) await sendTelegramPhotos(telegramId, media.photos, { caption: photoCaption })
     if ((await send(telegramId, markup(buttons))) && userId === row.createdBy) toldCreator = true
+  }
   return { rule, messages, toldCreator }
 }
 
 /** Tin của phiếu đang mở. Giữ lại id các tin để sau này sửa thành kết quả. */
-async function announceOpen(db: DB, row: PaymentRequestRow, extra = '') {
-  const { messages } = await deliver(db, row, row.status === 'pending' ? 'pending' : 'approved', extra)
+async function announceOpen(db: DB, row: PaymentRequestRow, photoBy: AccessContext, extra = '') {
+  const { messages } = await deliver(db, row, row.status === 'pending' ? 'pending' : 'approved', extra, photoBy)
   await db.update(paymentRequests).set({ telegramMessages: messages }).where(eq(paymentRequests.id, row.id))
   return messages
 }
 
 /** Gửi lại tin chờ duyệt. Trả false khi không tin nào tới nơi, lúc đó tin cũ giữ nguyên. */
 export async function resendApproval(db: DB, row: PaymentRequestRow, actor: AccessContext): Promise<boolean> {
-  const sent = await announceOpen(db, row)
+  const sent = await announceOpen(db, row, actor)
   if (!sent.length) {
     await db
       .update(paymentRequests)
@@ -175,7 +193,7 @@ export async function notifyAdjusted(db: DB, id: string, actor: AccessContext): 
   if (!found) return
   const row = found as PaymentRequestRow
   await closeMessages(row, `✏️ ${escape(actor.fullName)} đã điều chỉnh giá, xem tin mới bên dưới`)
-  await announceOpen(db, row)
+  await announceOpen(db, row, actor)
 }
 
 /** Báo phiếu bị trả lại. Người gửi không nhận được tin riêng và nhóm cũng không bật thì nhắc tên trong nhóm. */
@@ -207,11 +225,11 @@ export async function notifyRequest(db: DB, id: string, actor: AccessContext): P
   switch (row.status) {
     case 'pending':
       await closeMessages(row, `✏️ ${by} đã sửa, xem tin mới bên dưới`)
-      await announceOpen(db, row)
+      await announceOpen(db, row, actor)
       break
     case 'approved':
       await closeMessages(row, `✅ Đã duyệt bởi ${by}`)
-      await announceOpen(db, row, `Duyệt bởi: ${actor.fullName}`)
+      await announceOpen(db, row, actor, `Duyệt bởi: ${actor.fullName}`)
       break
     case 'returned':
       await closeMessages(row, `↩️ Cần xem lại (${by}): ${escape(row.returnReason)}`)

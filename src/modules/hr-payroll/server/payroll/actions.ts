@@ -7,7 +7,15 @@ import { assertCan } from '@/domain/access'
 import { ValidationError } from '@/domain/errors'
 import { toActionResult } from '@/lib/action-result'
 import { formatPayrollDisbursementAlertMessage, formatSalaryAdvancePaidMessage } from '@/lib/telegram/notifications'
-import { dispatchTelegramEvent, getAccessContext, getTelegramBotUsername } from '@/modules/platform'
+import {
+  dispatchTelegramEvent,
+  getAccessContext,
+  getTelegramBotUsername,
+  readTelegramPhotos,
+  TELEGRAM_MAX_PHOTOS,
+  telegramPhotoCaption,
+  type TelegramPhoto,
+} from '@/modules/platform'
 import { saveDisbursement } from './disbursement'
 
 export async function finalizePayrollAction(month: string) {
@@ -100,6 +108,8 @@ const notifyAdvanceSchema = z.object({
   items: z
     .array(
       z.object({
+        /** Khoản ứng, để lấy ảnh biên nhận gửi kèm tin. */
+        id: z.string().uuid().optional(),
         date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
         fullName: z.string().trim().min(1),
         amount: z.number().finite().positive(),
@@ -123,12 +133,24 @@ export async function notifySalaryAdvancePaidAction(rawInput: unknown) {
       actorName: ctx.fullName || ctx.email,
       botUsername: getTelegramBotUsername(),
     })
+    // Ảnh biên nhận của các khoản đi kèm tin, gộp tối đa một album.
+    const photos: TelegramPhoto[] = []
+    let extra = 0
+    for (const item of parsed.data.items) {
+      if (!item.id) continue
+      const found = await readTelegramPhotos(db, ctx, 'advance_receipt', item.id)
+      const room = TELEGRAM_MAX_PHOTOS - photos.length
+      photos.push(...found.photos.slice(0, room))
+      extra += found.extra + Math.max(0, found.photos.length - room)
+    }
     const res = await dispatchTelegramEvent(db, {
       eventType: 'salary_advance_paid',
       facilityId: null,
       text: msg.text,
       variables: msg.variables,
       replyMarkup: msg.replyMarkup,
+      photos,
+      photoCaption: telegramPhotoCaption('Biên nhận ứng lương', extra),
     })
     if (res.matched === 0) {
       throw new ValidationError(

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { validTelegramTags } from '@/domain/telegram-template'
 
 /** Bốn lúc phiếu có tin Telegram. */
 export const NOTICE_EVENTS = ['pending', 'approved', 'returned', 'paid'] as const
@@ -26,17 +27,6 @@ export const NEXT_ACTOR_LABELS: Partial<Record<NoticeEvent, string>> = {
 
 export const TEMPLATE_MAX = 2000
 
-/** Telegram từ chối cả tin nếu có dấu < lạ, hoặc thẻ mở mà không đóng. */
-function validTags(template: string): boolean {
-  const open: string[] = []
-  const rest = template.replace(/<(\/?)(b|i|u)>/g, (_, closing: string, tag: string) => {
-    if (!closing) open.push(tag)
-    else if (open.pop() !== tag) open.push('?')
-    return ''
-  })
-  return !open.length && !rest.includes('<')
-}
-
 const eventSchema = z.object({
   /** Gửi vào nhóm. */
   topic: z.boolean(),
@@ -52,7 +42,7 @@ const eventSchema = z.object({
   template: z
     .string()
     .max(TEMPLATE_MAX, `Mẫu tin tối đa ${TEMPLATE_MAX} ký tự`)
-    .refine(validTags, 'Mẫu tin chỉ dùng được thẻ <b>, <i>, <u>, và thẻ mở phải có thẻ đóng')
+    .refine(validTelegramTags, 'Mẫu tin chỉ dùng được thẻ <b>, <i>, <u>, và thẻ mở phải có thẻ đóng')
     .default(''),
 })
 export type NoticeRule = z.infer<typeof eventSchema>

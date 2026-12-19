@@ -55,6 +55,8 @@ export function UserForm({ facilities, roles, user, onSaved }: Props) {
 
   const role = roles.find((r) => r.id === roleId)
   const isAdmin = role?.isSystem ?? false
+  /** Ô Tất cả chỉ tích nhanh mọi cơ sở đang có; cơ sở mở sau phải phân thêm. */
+  const allFacilities = facilities.length > 0 && facilities.every((f) => facilityIds.includes(f.id))
   const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v])
 
   function applyRole(id: string) {
@@ -155,16 +157,28 @@ export function UserForm({ facilities, roles, user, onSaved }: Props) {
         {isAdmin ? (
           <p className="text-sm text-muted-foreground">Tất cả cơ sở</p>
         ) : (
-          facilities.map((f) => (
-            <label key={f.id} className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={facilityIds.includes(f.id)}
-                onChange={() => setFacilityIds(toggle(facilityIds, f.id))}
-              />
-              {f.name}
-            </label>
-          ))
+          <>
+            {facilities.length > 0 && (
+              <label className="flex items-center gap-2 border-b border-border/60 pb-2 text-sm font-medium">
+                <input
+                  type="checkbox"
+                  checked={allFacilities}
+                  onChange={() => setFacilityIds(allFacilities ? [] : facilities.map((f) => f.id))}
+                />
+                Tất cả
+              </label>
+            )}
+            {facilities.map((f) => (
+              <label key={f.id} className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={facilityIds.includes(f.id)}
+                  onChange={() => setFacilityIds(toggle(facilityIds, f.id))}
+                />
+                {f.name}
+              </label>
+            ))}
+          </>
         )}
       </fieldset>
       <fieldset className="space-y-2">

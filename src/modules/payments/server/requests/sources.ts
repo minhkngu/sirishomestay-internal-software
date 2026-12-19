@@ -12,6 +12,7 @@ import { listIncidents } from '@/modules/leasing'
 import { listPayableLogs } from '@/modules/maintenance'
 import { getPurchaseOwed, listPurchases, PURCHASE_STATUS_LABELS } from '@/modules/purchasing'
 import { listPaidIncidentIds, listUnreimbursedAdvances, type UnreimbursedAdvance } from '@/modules/short-term'
+import { displayName, searchTenants } from '@/modules/tenants'
 import type { Payee, RequestLine } from '../../domain/payment-request'
 import { advanceDetails, logDetails, purchaseDetails, type SourceDetail } from './source-details'
 
@@ -86,7 +87,7 @@ export async function getRequestFormData(db: DB, ctx: AccessContext, exceptReque
   const manages = can(ctx, 'payments')
   // Database ở xa: mọi thứ không phụ thuộc nhau đều đọc cùng lúc.
   const mePromise = myPayeeOf(db, ctx)
-  const [me, taken, facilities, incidents, logs, purchases, allAdvances, contacts] = await Promise.all([
+  const [me, taken, facilities, incidents, logs, purchases, allAdvances, contacts, tenants] = await Promise.all([
     mePromise,
     takenKeys(db, exceptRequestId),
     listFacilities(db, ctx),
@@ -97,6 +98,8 @@ export async function getRequestFormData(db: DB, ctx: AccessContext, exceptReque
       ? listUnreimbursedAdvances(db, ctx)
       : mePromise.then((mine) => (mine ? listUnreimbursedAdvances(db, ctx) : [])),
     manages && canView(ctx, 'contacts') ? listContacts(db, ctx) : [],
+    // Khách để chọn làm người nhận khi hoàn tiền; không xem được danh sách khách thì nhập tay.
+    manages && canView(ctx, 'tenants') ? searchTenants(db, ctx, { limit: null }) : [],
   ])
   const advances = allAdvances.filter((a) => (manages || a.mine) && !taken.has(`cash:${a.id}`))
   const [incidentContacts, jobContacts, logContacts, roomCodes, employees, paidIncidents] = await Promise.all([
@@ -154,6 +157,12 @@ export async function getRequestFormData(db: DB, ctx: AccessContext, exceptReque
     userName: ctx.fullName,
     myPayee: me,
     facilities: facilities.map((f) => ({ id: f.id, name: f.name })),
+    customers: tenants.map((t) => ({
+      id: t.id,
+      name: displayName(t),
+      phone: t.phone ?? '',
+      facilityId: t.homeFacilityId,
+    })),
     contacts: contacts.map((c) => ({
       id: c.id,
       name: c.name,

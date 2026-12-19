@@ -19,6 +19,7 @@ export type TelegramNotificationRuleRow = typeof telegramNotificationRules.$infe
   groupTitle: string
   groupChatId: string
   groupThreadId: number | null
+  groupAllowForward: boolean
 }
 
 function getBotConfig(): { botToken: string; botUsername: string | null } | null {
@@ -134,7 +135,7 @@ export type TelegramPhoto = { data: ArrayBuffer; contentType: string; name: stri
 export async function sendTelegramPhotos(
   chatId: string,
   photos: TelegramPhoto[],
-  opts?: { messageThreadId?: number | null; caption?: string },
+  opts?: { messageThreadId?: number | null; caption?: string; protectContent?: boolean },
 ): Promise<boolean> {
   const cfg = getBotConfig()
   if (!cfg || !photos.length) return false
@@ -142,7 +143,7 @@ export async function sendTelegramPhotos(
   const post = async (method: string, fill: (form: FormData) => void) => {
     const form = new FormData()
     form.set('chat_id', chatId)
-    form.set('protect_content', 'true')
+    form.set('protect_content', String(opts?.protectContent ?? true))
     if (opts?.messageThreadId) form.set('message_thread_id', String(opts.messageThreadId))
     fill(form)
     const res = await fetch(`https://api.telegram.org/bot${cfg.botToken}/${method}`, { method: 'POST', body: form })
@@ -272,7 +273,14 @@ export async function upsertTelegramGroupFromWebhook(
 export async function upsertTelegramGroup(
   db: DB,
   ctx: AccessContext,
-  input: { id?: string; chatId: string; messageThreadId?: number | null; title: string; chatType?: string },
+  input: {
+    id?: string
+    chatId: string
+    messageThreadId?: number | null
+    title: string
+    chatType?: string
+    allowForward?: boolean
+  },
 ): Promise<TelegramGroupRow> {
   assertGlobalSettings(ctx)
   const title = input.title.trim()
@@ -292,6 +300,7 @@ export async function upsertTelegramGroup(
           chatId,
           messageThreadId: threadId,
           chatType: input.chatType ?? 'supergroup',
+          ...(input.allowForward === undefined ? {} : { allowForward: input.allowForward }),
           updatedAt: now,
         })
         .where(and(eq(telegramGroups.id, input.id), eq(telegramGroups.botUsername, botScope)))
@@ -319,7 +328,12 @@ export async function upsertTelegramGroup(
     if (existing[0]) {
       const [updated] = await tx
         .update(telegramGroups)
-        .set({ title, isActive: true, updatedAt: now })
+        .set({
+          title,
+          isActive: true,
+          ...(input.allowForward === undefined ? {} : { allowForward: input.allowForward }),
+          updatedAt: now,
+        })
         .where(eq(telegramGroups.id, existing[0].id))
         .returning()
       return updated
@@ -334,6 +348,7 @@ export async function upsertTelegramGroup(
         title,
         chatType: input.chatType ?? 'supergroup',
         isActive: true,
+        allowForward: input.allowForward ?? false,
       })
       .returning()
     await recordAudit(tx, ctx, {
@@ -375,7 +390,7 @@ export async function sendTestGroupMessage(db: DB, ctx: AccessContext, groupId: 
     db,
     group.chatId,
     `✅ <b>Kết nối Siris thành công</b>\nNhóm: ${group.title}\nNgười thử: ${ctx.fullName || ctx.email}`,
-    { messageThreadId: group.messageThreadId },
+    { messageThreadId: group.messageThreadId, protectContent: !group.allowForward },
   )
   if (!res.ok) throw new ValidationError(`Không gửi được tin thử: ${res.error}`)
 }
@@ -391,6 +406,7 @@ export async function listNotificationRules(
       groupTitle: telegramGroups.title,
       groupChatId: telegramGroups.chatId,
       groupThreadId: telegramGroups.messageThreadId,
+      groupAllowForward: telegramGroups.allowForward,
     })
     .from(telegramNotificationRules)
     .innerJoin(telegramGroups, eq(telegramGroups.id, telegramNotificationRules.groupId))
@@ -402,6 +418,7 @@ export async function listNotificationRules(
     groupTitle: r.groupTitle,
     groupChatId: r.groupChatId,
     groupThreadId: r.groupThreadId,
+    groupAllowForward: r.groupAllowForward,
   }))
 }
 
@@ -583,6 +600,7 @@ export async function dispatchTelegramEvent(
         rule: telegramNotificationRules,
         chatId: telegramGroups.chatId,
         threadId: telegramGroups.messageThreadId,
+        allowForward: telegramGroups.allowForward,
       })
       .from(telegramNotificationRules)
       .innerJoin(telegramGroups, eq(telegramGroups.id, telegramNotificationRules.groupId))
@@ -603,15 +621,18 @@ export async function dispatchTelegramEvent(
         row.rule.messageTemplate?.trim() && payload.variables
           ? renderTelegramTemplate(row.rule.messageTemplate, payload.variables)
           : payload.text
+      // Nhóm cho phép chuyển tiếp thì bỏ chặn, trừ khi nơi gọi đòi chặn hẳn.
+      const protect = (payload.protectContent ?? true) && !row.allowForward
       if (payload.photos?.length)
         await sendTelegramPhotos(row.chatId, payload.photos, {
           messageThreadId: row.threadId,
           caption: payload.photoCaption,
+          protectContent: protect,
         })
       const res = await sendTelegramGroupMessage(db, row.chatId, finalText, {
         messageThreadId: row.threadId,
         replyMarkup: payload.replyMarkup,
-        protectContent: payload.protectContent ?? true,
+        protectContent: protect,
       })
       if (res.ok) {
         sent += 1
@@ -654,6 +675,7 @@ export async function listActiveScheduledRules(db: Pick<DB, 'select'>) {
       rule: telegramNotificationRules,
       chatId: telegramGroups.chatId,
       threadId: telegramGroups.messageThreadId,
+      allowForward: telegramGroups.allowForward,
     })
     .from(telegramNotificationRules)
     .innerJoin(telegramGroups, eq(telegramGroups.id, telegramNotificationRules.groupId))

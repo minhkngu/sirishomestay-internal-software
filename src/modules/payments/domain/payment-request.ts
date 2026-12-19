@@ -2,16 +2,46 @@ import { can, canView, type AccessContext } from '@/domain/access'
 import { formatDateVN } from '@/domain/dates'
 import { formatVND } from '@/domain/money'
 
-export const LINE_GROUPS = ['repair', 'purchase', 'reimbursement'] as const
+export const LINE_GROUPS = ['repair', 'purchase', 'reimbursement', 'refund', 'other'] as const
 export type LineGroup = (typeof LINE_GROUPS)[number]
 export const LINE_GROUP_LABELS: Record<LineGroup, string> = {
   repair: 'Sửa chữa',
   purchase: 'Mua hàng',
   reimbursement: 'Hoàn ứng',
+  refund: 'Hoàn tiền khách',
+  other: 'Khác',
 }
 
-export const LINE_TYPES = ['incident', 'maintenance', 'manual_repair', 'purchase', 'advance', 'manual_advance'] as const
+export const LINE_TYPES = [
+  'incident',
+  'maintenance',
+  'manual_repair',
+  'purchase',
+  'advance',
+  'manual_advance',
+  'manual_refund',
+  'manual_other',
+] as const
 export type LineType = (typeof LINE_TYPES)[number]
+
+/** Lý do hoàn tiền cho khách. */
+export const REFUND_KINDS = ['misdirected', 'overpaid', 'damage_deposit'] as const
+export type RefundKind = (typeof REFUND_KINDS)[number]
+export const REFUND_KIND_LABELS: Record<RefundKind, string> = {
+  misdirected: 'Chuyển nhầm',
+  overpaid: 'Chuyển dư',
+  damage_deposit: 'Cọc đồ hư, sửa chữa',
+}
+
+/** Khoá trong `files.meta` gắn một ảnh với khoản của phiếu (server đọc bằng `meta->>'lineId'`). */
+export const LINE_FILE_KEY = 'lineId'
+
+const refundPrefix = (kind: RefundKind) => `Hoàn tiền khách (${REFUND_KIND_LABELS[kind]}): `
+/** Nội dung ghi trên phiếu của khoản hoàn tiền khách: lý do đứng đầu để người duyệt thấy ngay. */
+export const refundTitle = (kind: RefundKind, content: string) => `${refundPrefix(kind)}${content}`
+/** Bỏ phần lý do đã ghép ở đầu, còn lại nội dung người lập nhập (dùng khi mở lại phiếu để sửa). */
+export const refundContent = (kind: RefundKind, title: string) =>
+  title.startsWith(refundPrefix(kind)) ? title.slice(refundPrefix(kind).length) : title
 
 const GROUP_OF: Record<LineType, LineGroup> = {
   incident: 'repair',
@@ -20,6 +50,8 @@ const GROUP_OF: Record<LineType, LineGroup> = {
   purchase: 'purchase',
   advance: 'reimbursement',
   manual_advance: 'reimbursement',
+  manual_refund: 'refund',
+  manual_other: 'other',
 }
 export const groupOf = (type: LineType): LineGroup => GROUP_OF[type]
 
@@ -51,6 +83,8 @@ export type Adjustment = {
 }
 
 export type RequestLine = {
+  /** Mã riêng của khoản để gắn ảnh; phiếu lập trước đây không có. */
+  id?: string
   type: LineType
   sourceId: string | null
   facilityId: string | null
@@ -59,6 +93,10 @@ export type RequestLine = {
   amount: number
   /** Chỉ dùng cho khoản mua hàng. */
   purchaseKind: 'deposit' | 'payment' | null
+  /** Chỉ dùng cho khoản hoàn tiền khách; phiếu cũ không có. */
+  refundKind?: RefundKind | null
+  /** Ghi chú riêng của khoản; bắt buộc với khoản hoàn tiền khách. */
+  note?: string
   /** Ngày của khoản gốc (yyyy-mm-dd): báo sự cố, làm bảo trì, ứng tiền, nhận hàng. Không có thì null; phiếu cũ chưa ghi. */
   date?: string | null
   payee: Payee
@@ -158,6 +196,9 @@ export type RequestRule = {
 
 /** Khoản ghi vào Thu chi chọn chuyển khoản/tiền mặt; mua hàng và khoản đã ứng chọn nguồn tiền. */
 export const writesExpense = (type: LineType) => type !== 'purchase' && type !== 'advance'
+/** Nhóm của khoản chi ghi vào Thu chi: chỉ khoản sửa chữa tính là sửa chữa. */
+export const expenseCategoryOf = (type: LineType) =>
+  groupOf(type) === 'repair' ? ('repair' as const) : ('other' as const)
 export const EXPENSE_METHODS = [
   { value: 'transfer', label: 'Chuyển khoản' },
   { value: 'cash', label: 'Tiền mặt' },

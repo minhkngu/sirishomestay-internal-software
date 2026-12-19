@@ -8,6 +8,7 @@ import { saveEmployee } from '@/modules/hr'
 import {
   approveCorrection,
   createCorrection,
+  getCorrection,
   listPendingCorrections,
   rejectCorrection,
   submitCorrection,
@@ -73,6 +74,19 @@ describe('yêu cầu sửa, bổ sung chấm công', () => {
     return id
   }
   const records = () => db.select().from(hrAttendance).where(eq(hrAttendance.employeeId, employeeId))
+
+  it('mở xem một yêu cầu: người gửi và người có quyền Chấm công thấy, người ngoài thì không; bản nháp chỉ người gửi', async () => {
+    const outsider = person('Người ngoài')
+    await db.insert(userProfiles).values({ id: outsider.userId, email: outsider.email, fullName: outsider.fullName })
+    const draft = await createCorrection(db, staff, missing(), now)
+    await expect(getCorrection(db, manager, draft.id)).rejects.toThrow()
+    expect((await getCorrection(db, staff, draft.id)).id).toBe(draft.id)
+
+    const id = await send(missing('2026-12-09'))
+    expect(await getCorrection(db, manager, id)).toMatchObject({ id, status: 'pending', canDecide: true })
+    expect(await getCorrection(db, staff, id)).toMatchObject({ id, canDecide: false })
+    await expect(getCorrection(db, outsider, id)).rejects.toThrow()
+  })
 
   it('phải có ảnh mới gửi được; chưa duyệt thì bảng công không đổi', async () => {
     const { id } = await createCorrection(db, staff, missing(), now)

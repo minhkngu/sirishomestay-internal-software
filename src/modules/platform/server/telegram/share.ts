@@ -286,7 +286,7 @@ export async function shareRecordToTelegram(
     const res = await sendTelegramGroupMessage(db, group.chatId, html, {
       messageThreadId: group.messageThreadId,
       replyMarkup,
-      protectContent: true,
+      protectContent: !group.allowForward,
     })
     if (res.ok) sent += 1
     else {

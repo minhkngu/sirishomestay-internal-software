@@ -28,6 +28,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { todayVN, VN_TIME_ZONE } from '@/domain/dates'
 import {
   TELEGRAM_EVENT_META,
+  TELEGRAM_EVENTS_WITH_OWN_SETTINGS,
   TELEGRAM_NOTIFICATION_EVENTS,
   formatScheduleSummary,
   isScheduledEventType,
@@ -117,6 +118,7 @@ export function TelegramNotificationsSettings({ groups, rules, facilities, botUs
   const [groupTitle, setGroupTitle] = useState('')
   const [groupChatId, setGroupChatId] = useState('')
   const [groupThreadId, setGroupThreadId] = useState('')
+  const [groupAllowForward, setGroupAllowForward] = useState(false)
   const [groupTopicName, setGroupTopicName] = useState('')
   const [groupIsTopic, setGroupIsTopic] = useState(false)
   const [deletingGroup, setDeletingGroup] = useState<TelegramGroupRow | null>(null)
@@ -175,6 +177,7 @@ export function TelegramNotificationsSettings({ groups, rules, facilities, botUs
     setGroupThreadId('')
     setGroupTopicName('')
     setGroupIsTopic(false)
+    setGroupAllowForward(false)
     setGroupModalOpen(true)
   }
 
@@ -185,6 +188,7 @@ export function TelegramNotificationsSettings({ groups, rules, facilities, botUs
     setGroupIsTopic(Boolean(g.messageThreadId))
     setGroupChatId(g.chatId)
     setGroupThreadId(g.messageThreadId ? String(g.messageThreadId) : '')
+    setGroupAllowForward(g.allowForward)
     setGroupModalOpen(true)
   }
 
@@ -200,6 +204,7 @@ export function TelegramNotificationsSettings({ groups, rules, facilities, botUs
         title: groupIsTopic && groupTitle.trim() ? topicTitle(groupTitle.trim(), groupTopicName.trim()) : groupTitle,
         chatId: groupChatId,
         messageThreadId: threadNum,
+        allowForward: groupAllowForward,
       })
       if (!res.ok) {
         toast.error(res.error)
@@ -344,11 +349,13 @@ export function TelegramNotificationsSettings({ groups, rules, facilities, botUs
 
   const botMention = botUsername ? `@${botUsername.replace(/^@/, '')}` : '@sirispms_bot'
   const manualEvents = TELEGRAM_NOTIFICATION_EVENTS.filter((e) => e.mode === 'manual')
-  const autoEvents = TELEGRAM_NOTIFICATION_EVENTS.filter((e) => e.mode !== 'manual')
-  // Quy tắc của loại thông báo đã bỏ (không còn trong danh sách sự kiện) thì không hiện.
+  const autoEvents = TELEGRAM_NOTIFICATION_EVENTS.filter(
+    (e) => e.mode !== 'manual' && !TELEGRAM_EVENTS_WITH_OWN_SETTINGS.includes(e.code),
+  )
+  // Không hiện quy tắc của loại đã bỏ, và loại có trang cấu hình riêng (Duyệt đề nghị chi, Duyệt sửa chấm công).
   const autoRules = rules.filter((r) => {
     const meta = TELEGRAM_EVENT_META[r.eventType as TelegramNotificationEventType]
-    return !!meta && meta.mode !== 'manual'
+    return !!meta && meta.mode !== 'manual' && !TELEGRAM_EVENTS_WITH_OWN_SETTINGS.includes(meta.code)
   })
 
   function saveManualButtonRule(
@@ -485,6 +492,14 @@ export function TelegramNotificationsSettings({ groups, rules, facilities, botUs
                               <span className="min-w-0 truncate text-foreground">
                                 {g.messageThreadId ? topic || `#${g.messageThreadId}` : 'Mục chung'}
                               </span>
+                              {g.allowForward && (
+                                <span
+                                  className="rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-700"
+                                  title="Tin bot gửi vào đây có thể chuyển tiếp, sao chép và lưu"
+                                >
+                                  Cho chuyển tiếp
+                                </span>
+                              )}
                             </div>
                             <div className="flex shrink-0 items-center gap-1.5">
                               <Button
@@ -616,12 +631,12 @@ export function TelegramNotificationsSettings({ groups, rules, facilities, botUs
         </>
       )}
 
-      {/* Khối 3: Thông báo tự động & Lịch hẹn giờ */}
+      {/* Khối 3: Thông báo tự động & hẹn giờ */}
       {showRules && (
         <section className="space-y-3 rounded-2xl border border-border/80 bg-card p-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0 flex-1 space-y-1">
-              <h2 className="text-base font-semibold text-foreground">Thông báo tự động &amp; Lịch hẹn giờ</h2>
+              <h2 className="text-base font-semibold text-foreground">Thông báo tự động &amp; hẹn giờ</h2>
               <p className="text-xs text-muted-foreground">
                 Chọn loại thông báo báo ngay (Sự cố, Tài chính) hoặc gửi định kỳ theo giờ (Lịch dọn phòng, Tổng kết cuối
                 ngày). Tin hẹn giờ được kiểm tra mỗi 5 phút nên có thể đến muộn tối đa khoảng 5 phút so với giờ hẹn.
@@ -819,6 +834,20 @@ export function TelegramNotificationsSettings({ groups, rules, facilities, botUs
               </div>
             </>
           )}
+          <div className="flex items-start justify-between gap-3 rounded-lg border border-border/70 p-3">
+            <div className="space-y-0.5">
+              <p className="text-sm font-medium">Cho phép chuyển tiếp tin</p>
+              <p className="text-xs text-muted-foreground">
+                Tắt (mặc định): thành viên không chuyển tiếp, sao chép hay lưu được tin bot gửi vào đây. Bật thì tin gửi
+                sau đó mới chuyển tiếp được; tin đã gửi vẫn bị chặn.
+              </p>
+            </div>
+            <ToggleSwitch
+              checked={groupAllowForward}
+              label="Cho phép chuyển tiếp tin"
+              onChange={() => setGroupAllowForward((v) => !v)}
+            />
+          </div>
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={() => setGroupModalOpen(false)}>
               Huỷ

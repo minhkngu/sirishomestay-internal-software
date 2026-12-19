@@ -8,7 +8,7 @@ import { addExpense, spendFinanceCash } from '@/modules/cashbook'
 import { recordAudit } from '@/modules/platform'
 import { recordPurchasePayment } from '@/modules/purchasing'
 import { reimburseStaffAdvances } from '@/modules/short-term'
-import { canPay, writesExpense, type RequestLine } from '../../domain/payment-request'
+import { canPay, expenseCategoryOf, writesExpense, type RequestLine } from '../../domain/payment-request'
 import { payInput } from './schemas'
 import { addRequestEvent, assertRevision, lockRequest } from './service'
 import { assertStillOwed } from './sources'
@@ -49,7 +49,7 @@ async function writeLine(
     await addExpense(tx, ctx, {
       facilityId: line.facilityId,
       roomId: line.roomId,
-      category: line.type === 'manual_advance' ? 'other' : 'repair',
+      category: expenseCategoryOf(line.type),
       date: paidOn,
       amount,
       method: expenseMethod,

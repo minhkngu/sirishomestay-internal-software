@@ -65,7 +65,10 @@ export async function runScheduledTelegramRules(now: Date = new Date()): Promise
         })
         continue
       }
-      const res = await sendTelegramGroupMessage(db, row.chatId, digest.text, { messageThreadId: row.threadId })
+      const res = await sendTelegramGroupMessage(db, row.chatId, digest.text, {
+        messageThreadId: row.threadId,
+        protectContent: !row.allowForward,
+      })
       await markScheduledRuleResult(db, rule.id, res.ok, res.ok ? undefined : res.error, {
         disableOnSuccess: Boolean(rule.scheduleDate),
       })

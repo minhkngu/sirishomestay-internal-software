@@ -7,6 +7,7 @@ const PREFIX_MAP: Record<string, string> = {
   room_: '/rooms/',
   ten_: '/tenants/',
   pay_: '/payments/',
+  ac_: '/hr/corrections/',
 }
 
 /**

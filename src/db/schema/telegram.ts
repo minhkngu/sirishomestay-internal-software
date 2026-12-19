@@ -11,6 +11,8 @@ export const telegramGroups = pgTable(
     title: text('title').notNull(),
     chatType: text('chat_type').notNull().default('supergroup'),
     isActive: boolean('is_active').notNull().default(true),
+    /** Cho phép chuyển tiếp, sao chép, lưu tin bot gửi vào nơi này. Mặc định chặn (protect_content). */
+    allowForward: boolean('allow_forward').notNull().default(false),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },

@@ -2,6 +2,7 @@
 export {
   createPaymentRequestAction,
   updatePaymentRequestAction,
+  announcePaymentRequestAction,
   approvePaymentRequestAction,
   returnPaymentRequestAction,
   adjustPaymentLineAction,

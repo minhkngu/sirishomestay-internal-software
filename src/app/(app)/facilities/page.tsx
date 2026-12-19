@@ -1,4 +1,5 @@
-import { can } from '@/domain/access'
+import { notFound } from 'next/navigation'
+import { can, canView } from '@/domain/access'
 import { PageHeader } from '@/components/list/page-header'
 import { db } from '@/db/client'
 import { getAccessContext } from '@/modules/platform'
@@ -7,6 +8,7 @@ import { NewFacilityButton, FacilityList } from '@/modules/facilities/ui'
 
 export default async function FacilitiesPage() {
   const ctx = await getAccessContext()
+  if (!canView(ctx, 'facilities')) notFound()
   const facs = await listFacilities(db, ctx, { includeInactive: true })
   const counts = await countRoomsByFacility(
     db,
@@ -14,9 +16,9 @@ export default async function FacilitiesPage() {
   )
   return (
     <div className="space-y-5">
-      <PageHeader title="Cơ sở" action={can(ctx, 'settings') ? <NewFacilityButton /> : null} />
+      <PageHeader title="Cơ sở" action={can(ctx, 'facilities') ? <NewFacilityButton /> : null} />
       <FacilityList
-        canManage={can(ctx, 'settings')}
+        canManage={can(ctx, 'facilities')}
         facilities={facs.map((f) => ({
           id: f.id,
           code: f.code,

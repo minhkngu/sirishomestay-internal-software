@@ -30,7 +30,8 @@ import { DeletePaidDialog, PayDialog, ReturnDialog, useRequestAction } from './r
 import { RequestForm } from './request-form'
 import { RequestStatusChip } from './status'
 
-export type RequestAttachment = { id: string; name: string; isImage: boolean }
+/** `lineId`: ảnh của một khoản hoàn tiền khách; null là chứng từ chung của phiếu. */
+export type RequestAttachment = { id: string; name: string; isImage: boolean; lineId: string | null }
 
 const when = (date: Date) =>
   new Intl.DateTimeFormat('vi-VN', {
@@ -72,8 +73,11 @@ export function RequestDetail({
   const { allowed } = request
   const open = setDialog
 
-  const images = attachments.filter((a) => a.isImage)
-  const documents = attachments.filter((a) => !a.isImage)
+  const general = attachments.filter((a) => !a.lineId)
+  const images = general.filter((a) => a.isImage)
+  const documents = general.filter((a) => !a.isImage)
+  const linePhotos = (lineId: string | undefined) => (lineId ? attachments.filter((a) => a.lineId === lineId) : [])
+  const photoCounts = Object.fromEntries(lines.flatMap((l) => (l.id ? [[l.id, linePhotos(l.id).length] as const] : [])))
 
   // Giống cột thao tác ở danh sách: một nút việc chính, còn lại gom vào ⋯.
   const canEdit = allowed.edit && !!formData
@@ -214,6 +218,30 @@ export function RequestDetail({
                     </>
                   )}
                 </p>
+                {(line.note || line.id) && (
+                  <div className="space-y-1.5 pt-1">
+                    {line.note && <p className="whitespace-pre-line">Ghi chú: {line.note}</p>}
+                    {linePhotos(line.id).length > 0 ? (
+                      <AttachmentPhotos photos={linePhotos(line.id)} readOnly={!allowed.attach} />
+                    ) : (
+                      line.type === 'manual_refund' && (
+                        <p className="font-medium text-destructive">Chưa có hình ảnh, phiếu chưa duyệt được.</p>
+                      )
+                    )}
+                    {allowed.attach && line.id && (
+                      <FileUpload
+                        ownerType="payment_request"
+                        ownerId={request.id}
+                        meta={{ lineId: line.id }}
+                        accept="image/*"
+                        multiple
+                        variant="outline"
+                        size="sm"
+                        label="Thêm ảnh"
+                      />
+                    )}
+                  </div>
+                )}
                 {allowed.adjust && canAdjustAmount(line.type) && (
                   <Button variant="outline" size="sm" onClick={() => setAdjusting(index)}>
                     Điều chỉnh giá
@@ -239,7 +267,7 @@ export function RequestDetail({
             {d.name || 'Tệp PDF'}
           </a>
         ))}
-        {attachments.length === 0 && <p className="text-[13px] text-muted-foreground">Chưa có chứng từ.</p>}
+        {general.length === 0 && <p className="text-[13px] text-muted-foreground">Chưa có chứng từ.</p>}
         {allowed.attach && (
           <FileUpload
             ownerType="payment_request"
@@ -278,7 +306,9 @@ export function RequestDetail({
 
       {formData && (
         <FormDialog title="Sửa phiếu" open={dialog === 'edit'} onOpenChange={(o) => !o && setDialog(null)}>
-          {dialog === 'edit' && <RequestForm options={formData} editing={request} onDone={() => setDialog(null)} />}
+          {dialog === 'edit' && (
+            <RequestForm options={formData} editing={request} linePhotos={photoCounts} onDone={() => setDialog(null)} />
+          )}
         </FormDialog>
       )}
       <AdjustDialog

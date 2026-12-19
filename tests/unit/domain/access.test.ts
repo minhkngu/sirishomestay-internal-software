@@ -48,6 +48,18 @@ describe('access', () => {
     const group = PERMISSION_GROUPS.find((g) => g.section === 'assets_incidents')
     expect(group?.items).toEqual(expect.arrayContaining(['contacts', 'maintenance']))
   })
+  it('quyền Cơ sở và Phòng có bản Xem; Phòng có thêm Xoá; nằm trong nhóm Cơ sở & phòng', () => {
+    expect(VIEW_PERMISSION_OF.facilities).toBe('facilities_view')
+    expect(VIEW_PERMISSION_OF.rooms).toBe('rooms_view')
+    expect(DELETE_PERMISSION_OF.rooms).toBe('rooms_delete')
+    expect(DELETE_PERMISSION_OF.facilities).toBeUndefined()
+    expect(PERMISSION_GROUPS.find((g) => g.section === 'facilities_rooms')?.items).toEqual(['facilities', 'rooms'])
+    // Quyền Cài đặt không kéo theo quyền Cơ sở, Phòng.
+    expect(canView(ctx(['settings'], [A]), 'rooms', A)).toBe(false)
+    expect(canView(ctx(['rooms_view'], [A]), 'rooms', A)).toBe(true)
+    expect(canDelete(ctx(['rooms'], [A]), 'rooms', A)).toBe(false)
+    expect(canDelete(ctx(['rooms', 'rooms_delete'], [A]), 'rooms', A)).toBe(true)
+  })
   it('can: cần đúng nhóm quyền và đúng cơ sở', () => {
     const c = ctx(['meters'], [A])
     expect(can(c, 'meters', A)).toBe(true)

@@ -27,10 +27,13 @@ export {
   type ClockView,
 } from './domain/checkin'
 export type { EmploymentTerms, Holiday, AttendanceRecord } from './server/attendance/service'
+export { getCorrectionNotice } from './server/corrections/notice'
+export { listCorrectionApprovalFeed } from './server/corrections/approval-feed'
 export {
   approveCorrection,
   cancelCorrection,
   createCorrection,
+  getCorrection,
   getCorrectionDay,
   listCorrectionApprovers,
   listMyCorrections,
