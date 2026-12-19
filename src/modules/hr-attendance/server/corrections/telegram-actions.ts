@@ -6,7 +6,7 @@ import type { AccessContext } from '@/domain/access'
 import { ForbiddenError, NotFoundError, ValidationError } from '@/domain/errors'
 import { canDecideCorrection } from '../../domain/correction'
 import { notifyCorrectionDecided } from './notify'
-import { approveCorrection, rejectCorrection } from './service'
+import { approveCorrection, loadCorrectionApproverIds, rejectCorrection } from './service'
 
 export const CORRECTION_CALLBACK_PREFIX = 'ac:'
 
@@ -40,7 +40,8 @@ export async function handleCorrectionCallback(
     const [row] = await db.select().from(hrAttendanceRequests).where(eq(hrAttendanceRequests.id, id))
     if (!row) return { text: GONE, alert: true }
     if (row.status !== 'pending') return { text: 'Yêu cầu đã được xử lý.', alert: true }
-    if (!canDecideCorrection(ctx, row)) return { text: 'Bạn không được duyệt yêu cầu này.', alert: true }
+    if (!canDecideCorrection(ctx, row, await loadCorrectionApproverIds(db)))
+      return { text: 'Bạn không được duyệt yêu cầu này.', alert: true }
     const messageId = await sendPrompt('yêu cầu sửa chấm công')
     if (!messageId) return { text: 'Không gửi được tin hỏi lý do, hãy từ chối trong ứng dụng.', alert: true }
     await db

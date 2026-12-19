@@ -2,6 +2,7 @@
 import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
+import { DateField } from '@/components/date-field'
 import { OptionSelect } from '@/components/option-select'
 import { PickerDialog, type PickerItem } from '@/components/picker-dialog'
 import { RowRemoveButton } from '@/components/row-actions'
@@ -12,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea'
 import { useInRouteModal } from '@/components/route-modal-context'
 import { ContactField, type ContactOption } from '@/modules/contacts/ui'
+import { todayVN } from '@/domain/dates'
 import { createIncidentAction } from '../../server/incidents/actions'
 import { HandlerKindField, type HandlerKind } from './handler-kind-field'
 import { HandlerSuggestions } from './handler-suggestions'
@@ -70,6 +72,7 @@ export function IncidentForm({
   const [priority, setPriority] = useState('normal')
   const [facilityId, setFacilityId] = useState(initial.facilityId ?? facilities[0]?.id ?? '')
   const [roomId, setRoomId] = useState(initial.roomId ?? '')
+  const [reportedOn, setReportedOn] = useState(() => todayVN())
   const [assetId, setAssetId] = useState(initial.assetId ?? '')
   const [area, setArea] = useState('')
   const [assigneeId, setAssigneeId] = useState('')
@@ -139,6 +142,7 @@ export function IncidentForm({
             title: String(f.get('title')),
             description: String(f.get('description') ?? ''),
             priority,
+            reportedOn: reportedOn || undefined,
             assigneeId: assigneeId || null,
           })
           if (!r.ok) {
@@ -250,6 +254,16 @@ export function IncidentForm({
             </SelectContent>
           </Select>
         </div>
+        <DateField
+          id="inc-reported-on"
+          label="Ngày báo"
+          value={reportedOn}
+          onValueChange={setReportedOn}
+          startYear={new Date().getFullYear() - 3}
+          endYear={new Date().getFullYear()}
+          maxDate={todayVN()}
+          required
+        />
       </div>
       <HandlerKindField
         kind={kind}

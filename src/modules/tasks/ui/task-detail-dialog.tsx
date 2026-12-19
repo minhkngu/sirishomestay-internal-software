@@ -23,16 +23,22 @@ export type TaskRow = {
   description: string
   assignerId: string
   assignerName: string
-  assigneeId: string
-  assigneeName: string
+  assignees: { id: string; name: string }[]
+  followers: { id: string; name: string }[]
   dueOn: string | null
   priority: string
   status: TaskStatus
   facilityId: string | null
   facilityName: string | null
+  roomId: string | null
+  placeLabel: string
+  locationArea: string
+  myRole: string | null
   canEdit: boolean
   canSetStatus: boolean
 }
+
+const names = (list: { name: string }[]) => (list.length === 0 ? '—' : list.map((p) => p.name).join(', '))
 
 /** Chi tiết công việc: thông tin, đổi trạng thái và trao đổi (sửa/xoá nằm ở danh sách). */
 export function TaskDetailDialog({ task, onClose }: { task: TaskRow; onClose: () => void }) {
@@ -55,9 +61,11 @@ export function TaskDetailDialog({ task, onClose }: { task: TaskRow; onClose: ()
       <div className="space-y-4">
         <dl className="grid gap-px overflow-hidden rounded-xl border border-border/70 bg-border/70 text-sm sm:grid-cols-3">
           {[
-            { label: 'Người thực hiện', value: task.assigneeName },
+            { label: 'Người thực hiện', value: names(task.assignees) },
+            { label: 'Người theo dõi', value: names(task.followers) },
             { label: 'Người giao', value: task.assignerName },
             { label: 'Cơ sở', value: task.facilityName ?? '—' },
+            { label: 'Phòng, vị trí', value: task.placeLabel || '—' },
             {
               label: 'Hạn hoàn thành',
               value: task.dueOn ? `${formatDateVN(task.dueOn)}${overdue ? ' · quá hạn' : ''}` : 'Không có hạn',
@@ -71,7 +79,7 @@ export function TaskDetailDialog({ task, onClose }: { task: TaskRow; onClose: ()
           ].map((f) => (
             <div key={f.label} className="bg-card px-3 py-2">
               <dt className="text-xs text-muted-foreground">{f.label}</dt>
-              <dd className={cn('truncate', f.danger && 'font-medium text-destructive')}>{f.value}</dd>
+              <dd className={cn('break-words', f.danger && 'font-medium text-destructive')}>{f.value}</dd>
             </div>
           ))}
         </dl>

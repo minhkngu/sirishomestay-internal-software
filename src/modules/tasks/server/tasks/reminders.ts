@@ -1,5 +1,5 @@
-import { and, desc, eq, or, sql } from 'drizzle-orm'
-import { tasks, userProfiles } from '@/db'
+import { and, desc, eq, inArray, or, sql } from 'drizzle-orm'
+import { taskMembers, tasks, userProfiles } from '@/db'
 import { formatDateVN } from '@/domain/dates'
 import { registerReminderProvider } from '@/modules/platform'
 
@@ -8,10 +8,13 @@ const DONE_NOTICE_DAYS = 3
 
 /**
  * Nhắc việc cho công việc được giao: người thực hiện thấy việc đang làm và việc quá hạn;
- * người giao thấy việc quá hạn của người khác và việc vừa hoàn thành.
+ * người giao thấy việc quá hạn của người khác và việc vừa hoàn thành. Người theo dõi không bị nhắc.
  */
 registerReminderProvider('tasks', async (db, ctx, today) => {
-  const mine = or(eq(tasks.assigneeId, ctx.userId), eq(tasks.assignerId, ctx.userId))
+  const mine = or(
+    eq(tasks.assignerId, ctx.userId),
+    sql`exists (select 1 from ${taskMembers} where ${taskMembers.taskId} = ${tasks.id} and ${taskMembers.userId} = ${ctx.userId} and ${taskMembers.role} = 'assignee')`,
+  )
   const rows = await db
     .select({
       id: tasks.id,
@@ -19,13 +22,10 @@ registerReminderProvider('tasks', async (db, ctx, today) => {
       status: tasks.status,
       dueOn: tasks.dueOn,
       priority: tasks.priority,
-      assigneeId: tasks.assigneeId,
       assignerId: tasks.assignerId,
       completedAt: tasks.completedAt,
-      assigneeName: userProfiles.fullName,
     })
     .from(tasks)
-    .innerJoin(userProfiles, eq(userProfiles.id, tasks.assigneeId))
     .where(
       and(
         mine,
@@ -33,11 +33,38 @@ registerReminderProvider('tasks', async (db, ctx, today) => {
       ),
     )
     .orderBy(desc(tasks.createdAt))
+  const members =
+    rows.length === 0
+      ? []
+      : await db
+          .select({
+            taskId: taskMembers.taskId,
+            userId: taskMembers.userId,
+            role: taskMembers.role,
+            name: userProfiles.fullName,
+          })
+          .from(taskMembers)
+          .innerJoin(userProfiles, eq(userProfiles.id, taskMembers.userId))
+          .where(
+            and(
+              inArray(
+                taskMembers.taskId,
+                rows.map((r) => r.id),
+              ),
+              eq(taskMembers.role, 'assignee'),
+            ),
+          )
+  const doers = (taskId: string) => members.filter((m) => m.taskId === taskId)
+  const iDo = (taskId: string) => doers(taskId).some((m) => m.userId === ctx.userId)
+  const whoDoes = (taskId: string) => {
+    const others = doers(taskId).filter((m) => m.userId !== ctx.userId)
+    return others.length === 0 ? '' : others.map((m) => m.name).join(', ')
+  }
   const open = rows.filter((r) => r.status !== 'done')
   const overdue = open.filter((r) => r.dueOn && r.dueOn < today)
   const overdueIds = new Set(overdue.map((r) => r.id))
-  const assigned = open.filter((r) => r.assigneeId === ctx.userId && !overdueIds.has(r.id))
-  const finished = rows.filter((r) => r.status === 'done' && r.assignerId === ctx.userId && r.assigneeId !== ctx.userId)
+  const assigned = open.filter((r) => iDo(r.id) && !overdueIds.has(r.id))
+  const finished = rows.filter((r) => r.status === 'done' && r.assignerId === ctx.userId && !iDo(r.id))
   const dueText = (d: string | null) => (d ? `hạn ${formatDateVN(d)}` : 'không có hạn')
   return [
     {
@@ -46,7 +73,7 @@ registerReminderProvider('tasks', async (db, ctx, today) => {
       href: '/tasks',
       items: overdue.map((r) => ({
         label: r.title,
-        sub: `${r.assigneeId === ctx.userId ? 'Bạn làm' : `${r.assigneeName} làm`} · ${dueText(r.dueOn)}`,
+        sub: `${iDo(r.id) ? 'Bạn làm' : `${whoDoes(r.id) || 'Chưa có người'} làm`} · ${dueText(r.dueOn)}`,
         href: '/tasks',
         severity: 'danger' as const,
       })),
@@ -68,7 +95,7 @@ registerReminderProvider('tasks', async (db, ctx, today) => {
       href: '/tasks',
       items: finished.map((r) => ({
         label: r.title,
-        sub: `${r.assigneeName} đã hoàn thành`,
+        sub: whoDoes(r.id) ? `${whoDoes(r.id)} đã hoàn thành` : 'Đã hoàn thành',
         href: '/tasks',
         severity: 'info' as const,
       })),

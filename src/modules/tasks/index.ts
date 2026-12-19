@@ -13,6 +13,7 @@ export {
   addTaskComment,
   type TaskItem,
   type TaskAssignee,
+  type TaskPerson,
   type TaskComment,
 } from './server/tasks/service'
 export {
@@ -20,7 +21,10 @@ export {
   TASK_STATUS_LABELS,
   TASK_PRIORITIES,
   TASK_PRIORITY_LABELS,
+  TASK_MEMBER_ROLES,
+  TASK_MEMBER_ROLE_LABELS,
   isOverdue,
   type TaskStatus,
   type TaskPriority,
+  type TaskMemberRole,
 } from './domain/constants'

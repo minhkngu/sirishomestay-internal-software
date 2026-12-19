@@ -652,6 +652,41 @@
       "when": 1797683884734,
       "tag": "0092_concerned_thor_girl",
       "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1797690106014,
+      "tag": "0093_task_members",
+      "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "7",
+      "when": 1797690120570,
+      "tag": "0094_task_members_backfill",
+      "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1797690128881,
+      "tag": "0095_task_drop_assignee",
+      "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1797690658559,
+      "tag": "0096_task_members_merge_manager",
+      "breakpoints": true
+    },
+    {
+      "idx": 97,
+      "version": "7",
+      "when": 1797690659721,
+      "tag": "0097_task_members_role_check",
+      "breakpoints": true
     }
   ]
 }

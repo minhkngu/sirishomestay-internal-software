@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation'
 import { useEffect, useState, useTransition, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
+import { DateField } from '@/components/date-field'
 import { FormDialog } from '@/components/form-dialog'
 import { OptionSelect } from '@/components/option-select'
 import { PickerDialog, type PickerItem } from '@/components/picker-dialog'
@@ -14,7 +15,7 @@ import { Label } from '@/components/ui/label'
 import { MoneyInput } from '@/components/ui/money-input'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
-import { formatDateVN } from '@/domain/dates'
+import { formatDateVN, todayVN } from '@/domain/dates'
 import { INCIDENT_PRIORITY_LABELS, INCIDENT_STATUS_LABELS } from '@/domain/incident-labels'
 import { roomOrAreaLabel } from '@/domain/location-areas'
 import { formatVND } from '@/domain/money'
@@ -126,6 +127,7 @@ export function IncidentDialog({
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [priority, setPriority] = useState('normal')
+  const [reportedOn, setReportedOn] = useState('')
   const [assigneeId, setAssigneeId] = useState('')
   const [cost, setCost] = useState('')
   const [fieldError, setFieldError] = useState<string | null>(null)
@@ -144,6 +146,7 @@ export function IncidentDialog({
     setTitle(d.title)
     setDescription(d.description)
     setPriority(d.priority)
+    setReportedOn(todayVN(new Date(d.createdAt)))
     setAssigneeId(d.assigneeId ?? '')
     setCost(d.cost == null ? '' : String(d.cost))
     setFacilityId(d.facilityId)
@@ -307,6 +310,7 @@ export function IncidentDialog({
         title,
         description,
         priority,
+        reportedOn: reportedOn || undefined,
         assigneeId: assigneeId || null,
         facilityId,
         roomId: roomId || null,
@@ -423,6 +427,16 @@ export function IncidentDialog({
                 <Label htmlFor="ie-priority">Mức độ</Label>
                 <OptionSelect id="ie-priority" value={priority} onValueChange={setPriority} options={PRIORITIES} />
               </div>
+              <DateField
+                id="ie-reported-on"
+                label="Ngày báo"
+                value={reportedOn}
+                onValueChange={setReportedOn}
+                startYear={new Date().getFullYear() - 3}
+                endYear={new Date().getFullYear()}
+                maxDate={todayVN()}
+                required
+              />
               <div className="space-y-1.5">
                 <Label htmlFor="ie-cost">Chi phí (VND)</Label>
                 <MoneyInput

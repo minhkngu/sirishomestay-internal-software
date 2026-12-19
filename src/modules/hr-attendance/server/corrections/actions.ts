@@ -16,6 +16,7 @@ import {
   createCorrection,
   getCorrectionDay,
   rejectCorrection,
+  saveCorrectionApprovers,
   submitCorrection,
 } from './service'
 
@@ -81,5 +82,15 @@ export async function saveCorrectionNoticeAction(input: unknown) {
     const notice = await saveCorrectionNotice(db, ctx, input)
     revalidatePath('/settings')
     return notice
+  })
+}
+
+export async function saveCorrectionApproversAction(input: unknown) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    const userIds = await saveCorrectionApprovers(db, ctx, input)
+    revalidatePath('/settings')
+    revalidatePath('/approvals')
+    return { userIds }
   })
 }

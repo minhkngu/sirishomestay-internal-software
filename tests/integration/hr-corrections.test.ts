@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { eq } from 'drizzle-orm'
-import { files, hrAttendance, hrShiftTemplates, hrShifts, userProfiles } from '@/db'
+import { files, hrAttendance, hrShiftTemplates, hrShifts, userPermissions, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
 import type { AccessContext, Permission } from '@/domain/access'
 import { ForbiddenError, ValidationError } from '@/domain/errors'
@@ -9,10 +9,14 @@ import {
   approveCorrection,
   createCorrection,
   getCorrection,
+  listCorrectionApprovers,
   listPendingCorrections,
   rejectCorrection,
+  saveCorrectionApprovers,
   submitCorrection,
 } from '@/modules/hr-attendance/server/corrections/service'
+import { confirmUpload, listFiles, requestUpload } from '@/modules/platform/server/files/service'
+import type { StorageAdapter } from '@/modules/platform/server/storage/types'
 import { createTestDb } from '../helpers/db'
 
 const person = (fullName: string, permissions: Permission[] = [], isAdmin = false): AccessContext => ({
@@ -74,6 +78,25 @@ describe('yêu cầu sửa, bổ sung chấm công', () => {
     return id
   }
   const records = () => db.select().from(hrAttendance).where(eq(hrAttendance.employeeId, employeeId))
+
+  it('nhân viên không có quyền nào vẫn tải được ảnh minh chứng cho yêu cầu của mình, người khác thì không', async () => {
+    const storage = { createUploadUrl: async (key: string) => `memory:${key}` } as unknown as StorageAdapter
+    const outsider = person('Người ngoài')
+    const { id } = await createCorrection(db, staff, missing(), now)
+    const { fileId } = await requestUpload(db, staff, storage, {
+      ownerType: 'attendance_request',
+      ownerId: id,
+      contentType: 'image/webp',
+    })
+    await confirmUpload(db, staff, fileId)
+    expect(await listFiles(db, staff, 'attendance_request', id)).toHaveLength(1)
+    expect(await listFiles(db, manager, 'attendance_request', id)).toHaveLength(1)
+
+    await expect(
+      requestUpload(db, outsider, storage, { ownerType: 'attendance_request', ownerId: id, contentType: 'image/webp' }),
+    ).rejects.toThrow()
+    await expect(confirmUpload(db, outsider, fileId)).rejects.toThrow()
+  })
 
   it('mở xem một yêu cầu: người gửi và người có quyền Chấm công thấy, người ngoài thì không; bản nháp chỉ người gửi', async () => {
     const outsider = person('Người ngoài')
@@ -187,5 +210,76 @@ describe('yêu cầu sửa, bổ sung chấm công', () => {
     await expect(createCorrection(db, staff, missing('2026-12-12'), now)).rejects.toThrow(ValidationError)
     await send(missing())
     await expect(createCorrection(db, staff, missing(), now)).rejects.toThrow('đang chờ duyệt')
+  })
+
+  describe('chọn người duyệt', () => {
+    const other = person('Quản lý khác', ['hr_attendance'])
+    const settingsAdmin = person('Cài đặt', ['settings'])
+
+    beforeEach(async () => {
+      await db
+        .insert(userProfiles)
+        .values([other, settingsAdmin].map((p) => ({ id: p.userId, email: p.email, fullName: p.fullName })))
+      await db.insert(userPermissions).values([
+        { userId: manager.userId, permission: 'hr_attendance' },
+        { userId: other.userId, permission: 'hr_attendance' },
+      ])
+    })
+
+    it('chưa chọn ai thì mọi người có quyền Chấm công đều duyệt được', async () => {
+      const list = await listCorrectionApprovers(db)
+      expect(
+        list
+          .filter((a) => a.active)
+          .map((a) => a.name)
+          .sort(),
+      ).toEqual(['Quản lý', 'Quản lý khác'])
+      expect(list.every((a) => !a.selected)).toBe(true)
+      const id = await send(missing())
+      await approveCorrection(db, other, id)
+    })
+
+    it('đã chọn thì chỉ người được chọn duyệt được; người còn lại chỉ xem', async () => {
+      await saveCorrectionApprovers(db, boss, { userIds: [manager.userId] })
+      const id = await send(missing())
+      const asOther = (await listPendingCorrections(db, other)).find((r) => r.id === id)
+      expect(asOther?.canDecide).toBe(false)
+      expect((await listPendingCorrections(db, manager)).find((r) => r.id === id)?.canDecide).toBe(true)
+      await expect(approveCorrection(db, other, id)).rejects.toThrow(ForbiddenError)
+      await expect(rejectCorrection(db, other, { id, reason: 'Không được' })).rejects.toThrow(ForbiddenError)
+      const list = await listCorrectionApprovers(db)
+      expect(list.find((a) => a.id === other.userId)).toMatchObject({ selected: false, active: false })
+      expect(list.find((a) => a.id === manager.userId)).toMatchObject({ selected: true, active: true })
+      await approveCorrection(db, manager, id)
+      expect(await records()).toHaveLength(1)
+    })
+
+    it('quản trị viên cũng phải được chọn khi đã có danh sách; được chọn thì duyệt được', async () => {
+      await db.update(userProfiles).set({ isAdmin: true }).where(eq(userProfiles.id, boss.userId))
+      await saveCorrectionApprovers(db, boss, { userIds: [manager.userId] })
+      const id = await send(missing())
+      await expect(rejectCorrection(db, boss, { id, reason: 'Sai giờ' })).rejects.toThrow(ForbiddenError)
+      expect((await listCorrectionApprovers(db)).find((a) => a.id === boss.userId)).toMatchObject({
+        isAdmin: true,
+        selected: false,
+        active: false,
+      })
+      await saveCorrectionApprovers(db, boss, { userIds: [manager.userId, boss.userId] })
+      await rejectCorrection(db, boss, { id, reason: 'Sai giờ' })
+    })
+
+    it('bỏ chọn hết thì quay về mọi người có quyền Chấm công', async () => {
+      await saveCorrectionApprovers(db, boss, { userIds: [manager.userId] })
+      await saveCorrectionApprovers(db, boss, { userIds: [] })
+      const id = await send(missing())
+      await approveCorrection(db, other, id)
+    })
+
+    it('chỉ chọn được người có quyền Chấm công; người không có quyền Cài đặt thì không chọn được', async () => {
+      await expect(saveCorrectionApprovers(db, boss, { userIds: [staff.userId] })).rejects.toThrow(ValidationError)
+      await expect(saveCorrectionApprovers(db, boss, { userIds: ['không-phải-uuid'] })).rejects.toThrow(ValidationError)
+      await expect(saveCorrectionApprovers(db, manager, { userIds: [manager.userId] })).rejects.toThrow(ForbiddenError)
+      await expect(saveCorrectionApprovers(db, settingsAdmin, { userIds: [] })).rejects.toThrow(ForbiddenError)
+    })
   })
 })
