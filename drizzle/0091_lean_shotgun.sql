@@ -1,0 +1,1 @@
+ALTER TABLE "telegram_groups" ADD COLUMN "allow_forward" boolean DEFAULT false NOT NULL;

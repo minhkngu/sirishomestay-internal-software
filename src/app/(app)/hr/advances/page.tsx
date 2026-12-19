@@ -10,7 +10,7 @@ import { getAccessContext, listFiles } from '@/modules/platform'
 export default async function AdvancesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ month?: string; year?: string }>
+  searchParams: Promise<{ month?: string; year?: string; focus?: string }>
 }) {
   const ctx = await getAccessContext()
   if (!canView(ctx, 'hr_payroll')) notFound()
@@ -43,6 +43,7 @@ export default async function AdvancesPage({
       rows={rows}
       employees={employees}
       canEdit={can(ctx, 'hr_payroll')}
+      focusId={params.focus}
     />
   )
 }

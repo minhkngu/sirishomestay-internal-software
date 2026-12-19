@@ -9,6 +9,7 @@ import { runAfterSafe } from '@/lib/telegram/run-after'
 import { parseInput } from '@/lib/zod-errors'
 import { getAccessContext, getStorage } from '@/modules/platform'
 import { notifyCorrectionCancelled, notifyCorrectionDecided, notifyCorrectionSent } from './notify'
+import { saveCorrectionNotice } from './notice'
 import {
   approveCorrection,
   cancelCorrection,
@@ -70,5 +71,14 @@ export async function rejectCorrectionAction(input: unknown) {
     const row = await rejectCorrection(db, ctx, input)
     runAfterSafe(() => notifyCorrectionDecided(db, row, ctx))
     revalidate()
+  })
+}
+
+export async function saveCorrectionNoticeAction(input: unknown) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    const notice = await saveCorrectionNotice(db, ctx, input)
+    revalidatePath('/settings')
+    return notice
   })
 }

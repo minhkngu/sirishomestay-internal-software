@@ -26,6 +26,7 @@ export {
 export { getSettings, readAppSetting, writeAppSetting, type Settings } from './server/settings/service'
 export { bankAccountSchema } from './server/settings/schemas'
 export { getStorage, type StorageAdapter } from './server/storage'
+export { readTelegramPhotos, telegramPhotoCaption, TELEGRAM_MAX_PHOTOS } from './server/telegram-photos'
 export { RequirePermission } from './server/require-permission'
 export {
   findUserByTelegramId,

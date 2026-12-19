@@ -1,4 +1,4 @@
-import { samePayee, type Adjustment, type LineType, type Payee } from '../domain/payment-request'
+import { samePayee, type Adjustment, type LineType, type Payee, type RefundKind } from '../domain/payment-request'
 import type { SourceOption } from '../server/requests/sources'
 
 export type DraftLine = {
@@ -9,6 +9,16 @@ export type DraftLine = {
   title: string
   amount: string
   purchaseKind: 'deposit' | 'payment'
+  /** Lý do hoàn tiền khách; rỗng là chưa chọn (chỉ khoản hoàn tiền khách dùng). */
+  refundKind: RefundKind | ''
+  /** Mã khoản để gắn ảnh. */
+  lineId?: string
+  /** Ghi chú riêng của khoản. */
+  note: string
+  /** Ảnh chọn trong form, tải lên sau khi lưu phiếu. */
+  photos: File[]
+  /** Số ảnh phiếu đang sửa đã có cho khoản này. */
+  savedPhotos: number
   /** Giá ghi ở khoản gốc; null khi không có. */
   sourcePrice: number | null
   reason: string
@@ -26,12 +36,17 @@ export const sourceRow = (type: LineType, option: SourceOption): SourceRow => ({
 
 const lineOf = ({ key, type, option }: SourceRow): DraftLine => ({
   key,
+  lineId: crypto.randomUUID(),
   type,
   sourceId: option.id,
   facilityId: option.facilityId ?? '',
   title: option.title,
   amount: option.amount ? String(option.amount) : '',
   purchaseKind: 'payment',
+  refundKind: '',
+  note: '',
+  photos: [],
+  savedPhotos: 0,
   sourcePrice: option.amount || null,
   reason: '',
 })

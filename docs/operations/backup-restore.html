@@ -85,7 +85,7 @@
   <section class="tldr">
     <ul>
       <li>Workflow <code>backup.yml</code> dùng <code>pg_dump</code> 17, xuất schema <code>public</code> và <code>auth</code> lên bucket R2 riêng tư, giữ 30 bản gần nhất.</li>
-      <li>Cần 5 secret trên GitHub; chưa xác minh bản mới nhất hoặc thử phục hồi từ R2.</li>
+      <li>Cần 5 secret trên GitHub. Chạy tay 19/12/2026 thành công, file đã nằm trên R2; chưa thử phục hồi và chưa kiểm tra lịch tự động.</li>
       <li>Dump DB không khôi phục ảnh; object trong Supabase Storage chưa có quy trình sao lưu.</li>
     </ul>
   </section>
@@ -109,7 +109,7 @@
     <div class="scroll"><table>
       <thead><tr><th>Thành phần</th><th>Bản sao</th></tr></thead>
       <tbody>
-        <tr><td>PostgreSQL</td><td><span class="pill warn">Có workflow, chưa xác minh</span></td></tr>
+        <tr><td>PostgreSQL</td><td><span class="pill ok">Chạy tay 19/12 thành công, chưa thử phục hồi</span></td></tr>
         <tr><td>Supabase Storage</td><td><span class="pill bad">Chưa có quy trình</span></td></tr>
         <tr><td>R2 (khi <code>STORAGE_DRIVER=r2</code>)</td><td><span class="pill bad">Chưa xác minh</span></td></tr>
       </tbody>

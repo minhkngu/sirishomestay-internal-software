@@ -49,7 +49,10 @@ export async function POST(req: Request) {
       )?.text ?? 'Không có dữ liệu hôm nay.')
     : renderSamplePreview(rule.eventType as TelegramNotificationEventType, rule.messageTemplate)
 
-  const res = await sendTelegramGroupMessage(db, rule.groupChatId, text, { messageThreadId: rule.groupThreadId })
+  const res = await sendTelegramGroupMessage(db, rule.groupChatId, text, {
+    messageThreadId: rule.groupThreadId,
+    protectContent: !rule.groupAllowForward,
+  })
   await markScheduledRuleResult(db, rule.id, res.ok, res.ok ? undefined : res.error)
   if (!res.ok) {
     return NextResponse.json({ error: res.error }, { status: 502 })

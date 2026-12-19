@@ -1,4 +1,6 @@
 export const USE_PERMISSIONS = [
+  'facilities',
+  'rooms',
   'hr',
   'hr_schedule',
   'hr_attendance',
@@ -27,6 +29,7 @@ export const USE_PERMISSIONS = [
 ] as const
 export type UsePermission = (typeof USE_PERMISSIONS)[number]
 export const DELETE_PERMISSIONS = [
+  'rooms_delete',
   'tenants_delete',
   'contracts_delete',
   'meters_delete',
@@ -42,6 +45,8 @@ export const DELETE_PERMISSIONS = [
 export type DeletePermission = (typeof DELETE_PERMISSIONS)[number]
 /** Quyền Xem (chỉ xem, lấy thông tin): có quyền Sửa của cùng mục thì đã gồm quyền Xem. */
 export const VIEW_PERMISSIONS = [
+  'facilities_view',
+  'rooms_view',
   'hr_view',
   'hr_schedule_view',
   'hr_attendance_view',
@@ -67,6 +72,7 @@ export type ViewPermission = (typeof VIEW_PERMISSIONS)[number]
 export const PERMISSIONS = [...USE_PERMISSIONS, ...VIEW_PERMISSIONS, ...DELETE_PERMISSIONS] as const
 export type Permission = (typeof PERMISSIONS)[number]
 export const DELETE_PERMISSION_OF: Partial<Record<UsePermission, DeletePermission>> = {
+  rooms: 'rooms_delete',
   tenants: 'tenants_delete',
   contracts: 'contracts_delete',
   meters: 'meters_delete',
@@ -80,6 +86,8 @@ export const DELETE_PERMISSION_OF: Partial<Record<UsePermission, DeletePermissio
   short_term_cash: 'short_term_cash_delete',
 }
 export const VIEW_PERMISSION_OF: Partial<Record<UsePermission, ViewPermission>> = {
+  facilities: 'facilities_view',
+  rooms: 'rooms_view',
   hr: 'hr_view',
   hr_schedule: 'hr_schedule_view',
   hr_attendance: 'hr_attendance_view',
@@ -102,10 +110,11 @@ export const VIEW_PERMISSION_OF: Partial<Record<UsePermission, ViewPermission>> 
   settings: 'settings_view',
 }
 export const PERMISSION_GROUPS: {
-  section: 'long_term' | 'assets_incidents' | 'short_term' | 'hr' | 'finance' | 'system'
+  section: 'facilities_rooms' | 'long_term' | 'assets_incidents' | 'short_term' | 'hr' | 'finance' | 'system'
   label: string
   items: UsePermission[]
 }[] = [
+  { section: 'facilities_rooms', label: 'Cơ sở & phòng', items: ['facilities', 'rooms'] },
   {
     section: 'long_term',
     label: 'Khách dài hạn',
@@ -122,6 +131,11 @@ export const PERMISSION_GROUPS: {
   { section: 'system', label: 'Hệ thống', items: ['users', 'templates', 'import', 'settings', 'audit'] },
 ]
 export const PERMISSION_LABELS: Record<Permission, string> = {
+  facilities: 'Cơ sở',
+  facilities_view: 'Xem cơ sở',
+  rooms: 'Phòng',
+  rooms_view: 'Xem phòng',
+  rooms_delete: 'Xoá phòng',
   hr: 'Hồ sơ nhân viên',
   hr_schedule: 'Lịch làm việc',
   hr_attendance: 'Chấm công',

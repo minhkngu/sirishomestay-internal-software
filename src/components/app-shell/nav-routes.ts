@@ -2,6 +2,7 @@
 export const NAV_ROUTES = [
   { href: '/', label: 'Nhắc việc' },
   { href: '/tasks', label: 'Công việc' },
+  { href: '/approvals', label: 'Duyệt' },
   { href: '/facilities', label: 'Cơ sở' },
   { href: '/rooms', label: 'Phòng' },
   { href: '/payments', label: 'Đề nghị chi' },

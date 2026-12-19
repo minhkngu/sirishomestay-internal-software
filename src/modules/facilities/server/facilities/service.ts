@@ -65,7 +65,7 @@ export async function createFacility(db: DB, ctx: AccessContext, input: Facility
 }
 
 export async function updateFacility(db: DB, ctx: AccessContext, id: string, input: unknown): Promise<Facility> {
-  assertCan(ctx, 'settings', id)
+  assertCan(ctx, 'facilities', id)
   const data = facilityUpdateInput.parse(input)
   return db.transaction(async (tx) => {
     const [before] = await tx.select().from(facilities).where(eq(facilities.id, id))
@@ -101,7 +101,7 @@ export async function updateFacility(db: DB, ctx: AccessContext, id: string, inp
 
 /** Không xoá cứng: ngừng/dùng lại cơ sở. Chỉ ngừng được khi không còn hợp đồng thuê đang hiệu lực. */
 export async function setFacilityActive(db: DB, ctx: AccessContext, id: string, isActive: boolean): Promise<Facility> {
-  assertCan(ctx, 'settings', id)
+  assertCan(ctx, 'facilities', id)
   return db.transaction(async (tx) => {
     const [before] = await tx.select().from(facilities).where(eq(facilities.id, id))
     if (!before) throw new NotFoundError()

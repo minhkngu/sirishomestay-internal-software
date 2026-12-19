@@ -33,10 +33,8 @@ export default async function RoomPage({ params }: { params: Promise<{ id: strin
   const showContracts = canView(ctx, 'contracts', r.facilityId)
   // Các phần không phụ thuộc nhau lấy song song, không chờ nối đuôi
   const [allAmenities, facilityRooms, history, deposit, roomAssets, roomIncidents] = await Promise.all([
-    can(ctx, 'settings') ? listAmenities(db, ctx, { includeArchived: true }) : Promise.resolve([]),
-    can(ctx, 'settings')
-      ? listRooms(db, ctx, { facilityId: r.facilityId, includeInactive: true })
-      : Promise.resolve([]),
+    can(ctx, 'rooms') ? listAmenities(db, ctx, { includeArchived: true }) : Promise.resolve([]),
+    can(ctx, 'rooms') ? listRooms(db, ctx, { facilityId: r.facilityId, includeInactive: true }) : Promise.resolve([]),
     showContracts ? listLeases(db, ctx, { roomId: id }) : Promise.resolve([]),
     showContracts ? getPendingDepositContract(db, ctx, id) : Promise.resolve(null),
     canView(ctx, 'assets', r.facilityId)
@@ -306,7 +304,7 @@ export default async function RoomPage({ params }: { params: Promise<{ id: strin
                 </div>
               )}
             </dl>
-            {can(ctx, 'settings') && (
+            {can(ctx, 'rooms') && (
               <div className="space-y-3 border-t border-border/60 pt-4">
                 <RoomEditForm
                   room={{

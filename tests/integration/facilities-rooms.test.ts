@@ -16,6 +16,8 @@ import {
   updateRoom,
   setRoomActive,
   createRoomsBulk,
+  deleteRoom,
+  deleteRoomsBulk,
 } from '@/modules/facilities/server/rooms/service'
 import { getRoomDetail, listRoomsWithStatus } from '@/modules/leasing/server/contracts/room-view'
 import { createAmenity, updateAmenity } from '@/modules/facilities/server/amenities/service'
@@ -74,7 +76,7 @@ describe('facilities & rooms', () => {
     expect((await getRoom(db, ctxOf(['meters'], [fb]), room.id)).code).toBe('101')
   })
 
-  it('người không có settings không tạo/sửa được cơ sở và phòng', async () => {
+  it('người không có quyền Cơ sở, Phòng không tạo/sửa được cơ sở và phòng', async () => {
     const staff = ctxOf(['tenants', 'contracts'], [fa])
     await expect(createRoom(db, staff, { facilityId: fa, code: '1' })).rejects.toThrow(ForbiddenError)
     await expect(createFacility(db, staff, { code: 'C', name: 'C' })).rejects.toThrow(ForbiddenError)
@@ -82,6 +84,33 @@ describe('facilities & rooms', () => {
     const room = await createRoom(db, admin, { facilityId: fa, code: '1' })
     await expect(updateRoom(db, staff, room.id, { note: 'x' })).rejects.toThrow(ForbiddenError)
     await expect(setRoomActive(db, staff, room.id, false)).rejects.toThrow(ForbiddenError)
+  })
+
+  it('quyền Cài đặt không còn đủ để sửa cơ sở và phòng; cần quyền Cơ sở, Phòng', async () => {
+    const room = await createRoom(db, admin, { facilityId: fa, code: '1' })
+    const settingsOnly = ctxOf(['settings'], [fa])
+    await expect(updateFacility(db, settingsOnly, fa, { name: 'X' })).rejects.toThrow(ForbiddenError)
+    await expect(updateRoom(db, settingsOnly, room.id, { note: 'x' })).rejects.toThrow(ForbiddenError)
+
+    const manager = ctxOf(['facilities', 'rooms'], [fa])
+    expect((await updateFacility(db, manager, fa, { name: 'Tên mới' })).name).toBe('Tên mới')
+    expect((await updateRoom(db, manager, room.id, { note: 'ghi chú' })).note).toBe('ghi chú')
+    // Chỉ sửa trong cơ sở được phân.
+    await expect(updateFacility(db, manager, fb, { name: 'X' })).rejects.toThrow(NotFoundError)
+  })
+
+  it('xoá phòng cần thêm quyền Xoá phòng, tính theo cơ sở được phân', async () => {
+    const room = await createRoom(db, admin, { facilityId: fa, code: '1' })
+    const other = await createRoom(db, admin, { facilityId: fb, code: '2' })
+    const editor = ctxOf(['rooms'], [fa])
+    await expect(deleteRoom(db, editor, room.id)).rejects.toThrow(ForbiddenError)
+    await expect(deleteRoomsBulk(db, editor, [room.id])).rejects.toThrow(ForbiddenError)
+
+    const remover = ctxOf(['rooms', 'rooms_delete'], [fa])
+    await expect(deleteRoom(db, remover, other.id)).rejects.toThrow(NotFoundError)
+    await deleteRoom(db, remover, room.id)
+    expect(await db.select().from(rooms).where(eq(rooms.id, room.id))).toHaveLength(0)
+    expect(await db.select().from(rooms).where(eq(rooms.id, other.id))).toHaveLength(1)
   })
 
   it('trùng mã phòng báo lỗi tiếng Việt; trùng mã cơ sở cũng vậy', async () => {

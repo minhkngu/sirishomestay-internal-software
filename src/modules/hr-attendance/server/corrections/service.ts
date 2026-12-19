@@ -425,6 +425,14 @@ async function withDetails(db: DB, ctx: AccessContext, rows: CorrectionRow[]) {
 }
 export type CorrectionItem = Awaited<ReturnType<typeof withDetails>>[number]
 
+/** Một yêu cầu để mở xem: chỉ người gửi và người có quyền Chấm công thấy; bản nháp chỉ người gửi thấy. */
+export async function getCorrection(db: DB, ctx: AccessContext, id: string): Promise<CorrectionItem> {
+  const [row] = await db.select().from(hrAttendanceRequests).where(eq(hrAttendanceRequests.id, id))
+  const mine = row?.createdBy === ctx.userId
+  if (!row || !(mine || (can(ctx, 'hr_attendance') && row.status !== 'draft'))) throw new NotFoundError()
+  return (await withDetails(db, ctx, [row]))[0]
+}
+
 export async function listMyCorrections(db: DB, ctx: AccessContext): Promise<CorrectionItem[]> {
   const rows = await db
     .select()

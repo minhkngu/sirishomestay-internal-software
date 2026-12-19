@@ -61,21 +61,42 @@ function Tick({
   note,
   checked,
   disabled,
+  inline,
   onChange,
 }: {
   label: string
   note?: string
   checked: boolean
   disabled?: boolean
+  /** Ghi chú nằm cùng hàng, canh phải (dùng cho danh sách người). */
+  inline?: boolean
   onChange: (checked: boolean) => void
 }) {
   return (
-    <label className={cn('flex items-start gap-2 text-sm', disabled && 'text-muted-foreground')}>
-      <Checkbox className="mt-0.5" checked={checked} disabled={disabled} onCheckedChange={onChange} />
-      <span>
-        {label}
-        {note && <span className="block text-xs text-muted-foreground">{note}</span>}
-      </span>
+    <label
+      className={cn(
+        'flex cursor-pointer gap-2 text-sm',
+        inline ? 'items-center rounded-lg px-2 py-1.5 hover:bg-muted/50' : 'items-start',
+        disabled && 'cursor-default text-muted-foreground hover:bg-transparent',
+      )}
+    >
+      <Checkbox
+        className={inline ? undefined : 'mt-0.5'}
+        checked={checked}
+        disabled={disabled}
+        onCheckedChange={onChange}
+      />
+      {inline ? (
+        <>
+          <span className="min-w-0 flex-1 leading-tight">{label}</span>
+          {note && <span className="shrink-0 text-xs text-muted-foreground">{note}</span>}
+        </>
+      ) : (
+        <span>
+          {label}
+          {note && <span className="block text-xs text-muted-foreground">{note}</span>}
+        </span>
+      )}
     </label>
   )
 }
@@ -119,17 +140,15 @@ export function ApprovalSettingsForm({ data }: { data: ApprovalSettingsPage }) {
   if (!groupItems.some((i) => i.value === groupValue))
     groupItems.push({ value: groupValue, label: 'Nhóm đã bị xoá hoặc tắt' })
 
-  /** Dòng tóm tắt nơi nhận trên nút chọn từng lúc. */
-  const summary = (key: NoticeEvent) => {
+  /** Nơi nhận của từng lúc, viết ngắn để hiện thành thẻ nhỏ trên nút chọn. */
+  const targets = (key: NoticeEvent) => {
     const r = settings.events[key]
-    const parts = [
-      r.topic &&
-        (r.groupId ? (data.groups.find((g) => g.id === r.groupId)?.label ?? 'nhóm đã xoá') : 'nhóm theo quy tắc'),
-      r.creator && 'người gửi',
-      r.next && NEXT_ACTOR_LABELS[key]?.toLowerCase(),
-      r.userIds.length > 0 && `${r.userIds.length} người chọn thêm`,
-    ].filter(Boolean)
-    return parts.length ? parts.join(', ') : 'Không gửi'
+    return [
+      r.topic && (r.groupId ? (data.groups.find((g) => g.id === r.groupId)?.label ?? 'Nhóm đã xoá') : 'Nhóm'),
+      r.creator && 'Người gửi',
+      r.next && NEXT_ACTOR_LABELS[key],
+      r.userIds.length > 0 && `+${r.userIds.length} người`,
+    ].filter((x): x is string => Boolean(x))
   }
 
   const insert = (key: string) => {
@@ -209,19 +228,31 @@ export function ApprovalSettingsForm({ data }: { data: ApprovalSettingsPage }) {
               type="button"
               aria-pressed={key === event}
               className={cn(
-                'cursor-pointer rounded-xl border p-2.5 text-left transition-colors',
-                key === event ? 'border-primary bg-primary/5' : 'border-border hover:bg-muted/50',
+                'flex min-h-20 cursor-pointer flex-col gap-2 rounded-xl border p-3 text-left transition-colors',
+                key === event
+                  ? 'border-primary bg-primary/5 ring-1 ring-primary/30'
+                  : 'border-border hover:bg-muted/50',
               )}
               onClick={() => setEvent(key)}
             >
-              <span className="block text-sm font-medium">{NOTICE_LABELS[key]}</span>
-              <span className="block text-xs text-muted-foreground">{summary(key)}</span>
+              <span className="text-sm font-medium leading-tight">{NOTICE_LABELS[key]}</span>
+              <span className="flex flex-wrap gap-1">
+                {targets(key).length ? (
+                  targets(key).map((label) => (
+                    <span key={label} className="rounded-full bg-muted px-2 py-0.5 text-[11px] leading-none">
+                      {label}
+                    </span>
+                  ))
+                ) : (
+                  <span className="text-xs text-muted-foreground">Không gửi</span>
+                )}
+              </span>
             </button>
           ))}
         </div>
 
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div className="space-y-1.5">
+        <div className="grid grid-cols-1 items-start gap-3 md:grid-cols-2">
+          <div className="space-y-2 rounded-xl border border-border p-3">
             <Label htmlFor="approval-group">Gửi vào nhóm</Label>
             <Select
               value={groupValue}
@@ -244,42 +275,55 @@ export function ApprovalSettingsForm({ data }: { data: ApprovalSettingsPage }) {
             <p className="text-xs text-muted-foreground">
               {groupValue === 'rule'
                 ? 'Quy tắc có mẫu riêng thì nhóm nhận theo mẫu đó, trừ khi bạn sửa mẫu ở dưới.'
-                : 'Thêm nhóm, topic ở tab Nhóm & nút gửi.'}
+                : 'Thêm nhóm, topic ở mục Nhóm & nút gửi thủ công.'}
             </p>
           </div>
 
-          <fieldset className="space-y-2">
-            <legend className="mb-1.5 text-sm font-medium">Nhắn riêng cho</legend>
-            <Tick label="Người gửi phiếu" checked={rule.creator} onChange={(creator) => setRule(event, { creator })} />
-            {NEXT_ACTOR_LABELS[event] && (
+          <div role="group" aria-labelledby="notice-private" className="space-y-3 rounded-xl border border-border p-3">
+            <p id="notice-private" className="text-sm font-medium">
+              Nhắn riêng cho
+            </p>
+            <div className="space-y-2">
               <Tick
-                label={NEXT_ACTOR_LABELS[event]}
-                note={actorsOf(event) || 'Chưa chọn ai ở bảng trên'}
-                checked={rule.next}
-                onChange={(next) => setRule(event, { next })}
+                label="Người gửi phiếu"
+                checked={rule.creator}
+                onChange={(creator) => setRule(event, { creator })}
               />
-            )}
-            <p className="pt-1 text-xs font-medium text-muted-foreground">Người cụ thể</p>
-            <div className="max-h-44 space-y-2 overflow-y-auto">
-              {data.people.map((p) => {
-                const checked = rule.userIds.includes(p.id)
-                return (
-                  <Tick
-                    key={p.id}
-                    label={p.name}
-                    note={p.telegram ?? 'Chưa liên kết Telegram'}
-                    checked={checked}
-                    disabled={!p.telegram && !checked}
-                    onChange={(on) =>
-                      setRule(event, {
-                        userIds: on ? [...rule.userIds, p.id] : rule.userIds.filter((id) => id !== p.id),
-                      })
-                    }
-                  />
-                )
-              })}
+              {NEXT_ACTOR_LABELS[event] && (
+                <Tick
+                  label={NEXT_ACTOR_LABELS[event]}
+                  note={actorsOf(event) || 'Chưa chọn ai ở bảng trên'}
+                  checked={rule.next}
+                  onChange={(next) => setRule(event, { next })}
+                />
+              )}
             </div>
-          </fieldset>
+            <div className="space-y-1 border-t border-border/60 pt-2">
+              <p className="px-2 text-xs font-medium text-muted-foreground">
+                Người cụ thể{rule.userIds.length > 0 && ` · đã chọn ${rule.userIds.length}`}
+              </p>
+              <div className="max-h-44 overflow-y-auto">
+                {data.people.map((p) => {
+                  const checked = rule.userIds.includes(p.id)
+                  return (
+                    <Tick
+                      key={p.id}
+                      inline
+                      label={p.name}
+                      note={p.telegram ?? 'Chưa liên kết'}
+                      checked={checked}
+                      disabled={!p.telegram && !checked}
+                      onChange={(on) =>
+                        setRule(event, {
+                          userIds: on ? [...rule.userIds, p.id] : rule.userIds.filter((id) => id !== p.id),
+                        })
+                      }
+                    />
+                  )
+                })}
+              </div>
+            </div>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">

@@ -23,5 +23,6 @@ export {
   createCorrectionAction,
   getCorrectionDayAction,
   rejectCorrectionAction,
+  saveCorrectionNoticeAction,
   submitCorrectionAction,
 } from './server/corrections/actions'

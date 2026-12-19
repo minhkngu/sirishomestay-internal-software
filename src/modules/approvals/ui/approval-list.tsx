@@ -1,0 +1,134 @@
+import Link from 'next/link'
+import { EmptyState } from '@/components/list/empty-state'
+import { FilterChips } from '@/components/list/filter-chips'
+import { PageHeader } from '@/components/list/page-header'
+import { SummaryStrip } from '@/components/list/summary-strip'
+import { StatusChip, type StatusTone } from '@/components/status-chip'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import {
+  APPROVAL_KIND_LABELS,
+  APPROVAL_KINDS,
+  type ApprovalItem,
+  type ApprovalKind,
+  type ApprovalState,
+} from '@/domain/approvals'
+import { formatDateVN, formatTimeVN, todayVN } from '@/domain/dates'
+import { formatVND } from '@/domain/money'
+import type { Approvals } from '../server/service'
+
+export type ApprovalTab = 'waiting' | 'history'
+
+const TONES: Record<ApprovalState, StatusTone> = { waiting: 'warn', done: 'ok', rejected: 'danger' }
+const ACTION_TEXT = { approve: 'Duyệt', pay: 'Chi' } as const
+
+/** Giờ trong ngày 00:00 là mốc thay cho ngày không rõ giờ (khoản ứng cũ): chỉ hiện ngày. */
+const dateText = (iso: string) => {
+  const at = new Date(iso)
+  return formatTimeVN(at).startsWith('00:00 ') ? formatDateVN(todayVN(at)) : formatTimeVN(at)
+}
+
+function href(tab: ApprovalTab, kind: ApprovalKind | 'all') {
+  return `/approvals?tab=${tab}${kind === 'all' ? '' : `&kind=${kind}`}`
+}
+
+/** Trang Duyệt: đơn đang chờ và lịch sử đã duyệt, từ chối, đã chi của mọi loại đơn. */
+export function ApprovalList({
+  approvals,
+  tab,
+  kind,
+}: {
+  approvals: Approvals
+  tab: ApprovalTab
+  kind: ApprovalKind | 'all'
+}) {
+  const source = tab === 'waiting' ? approvals.waiting : approvals.history
+  const rows = kind === 'all' ? source : source.filter((i) => i.kind === kind)
+  const mine = approvals.waiting.filter((i) => i.action !== null).length
+  const history = tab === 'history'
+
+  return (
+    <div className="space-y-4">
+      <PageHeader title="Duyệt" />
+      <SummaryStrip
+        items={[
+          { label: 'Cần xử lý ngay', value: String(mine), unit: 'đơn' },
+          { label: 'Đang chờ', value: String(approvals.waiting.length), unit: 'đơn' },
+          { label: 'Đã xử lý', value: String(approvals.history.length), unit: 'đơn' },
+        ]}
+      />
+      <FilterChips
+        items={(['waiting', 'history'] as const).map((t) => ({
+          label: t === 'waiting' ? 'Cần xử lý' : 'Lịch sử',
+          count: t === 'waiting' ? approvals.waiting.length : approvals.history.length,
+          href: href(t, kind),
+          active: t === tab,
+        }))}
+      />
+      <FilterChips
+        items={(['all', ...APPROVAL_KINDS] as const).map((k) => ({
+          label: k === 'all' ? 'Mọi loại' : APPROVAL_KIND_LABELS[k],
+          count: k === 'all' ? source.length : source.filter((i) => i.kind === k).length,
+          href: href(tab, k),
+          active: k === kind,
+        }))}
+      />
+      {rows.length === 0 ? (
+        <EmptyState title={history ? 'Chưa có đơn nào được xử lý' : 'Không có đơn nào đang chờ'} />
+      ) : (
+        <div className="overflow-x-auto rounded-2xl border border-border/80 bg-card">
+          <Table data-cards className="lg:[&_td]:px-2 lg:[&_th]:px-2">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Loại</TableHead>
+                <TableHead>Nội dung</TableHead>
+                <TableHead>Người gửi</TableHead>
+                <TableHead>Ngày gửi</TableHead>
+                <TableHead className="text-right">Số tiền</TableHead>
+                <TableHead>Trạng thái</TableHead>
+                {history && <TableHead>Người xử lý</TableHead>}
+                <TableHead aria-label="Mở" />
+              </TableRow>
+            </TableHeader>
+            <TableBody className="tabular-nums">
+              {rows.map((item) => (
+                <Row key={item.key} item={item} history={history} />
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function Row({ item, history }: { item: ApprovalItem; history: boolean }) {
+  return (
+    <TableRow>
+      <TableCell>{APPROVAL_KIND_LABELS[item.kind]}</TableCell>
+      <TableCell className="max-w-[28rem] whitespace-normal">
+        <Link href={item.href} className="block font-medium underline-offset-2 hover:underline">
+          {item.title}
+        </Link>
+        {item.detail && <span className="block text-xs text-muted-foreground">{item.detail}</span>}
+        {item.reason && <span className="block text-xs text-destructive">Lý do: {item.reason}</span>}
+      </TableCell>
+      <TableCell>{item.requesterName}</TableCell>
+      <TableCell>{dateText(item.createdAt)}</TableCell>
+      <TableCell className="text-right">{item.amount === null ? '' : `${formatVND(item.amount)} ₫`}</TableCell>
+      <TableCell>
+        <StatusChip tone={TONES[item.state]}>{item.stateLabel}</StatusChip>
+      </TableCell>
+      {history && (
+        <TableCell>
+          {item.decidedByName && <span className="block">{item.decidedByName}</span>}
+          {item.decidedAt && <span className="block text-xs text-muted-foreground">{dateText(item.decidedAt)}</span>}
+        </TableCell>
+      )}
+      <TableCell>
+        <Link href={item.href} className="text-[13px] font-medium text-primary underline-offset-2 hover:underline">
+          {item.action ? ACTION_TEXT[item.action] : 'Mở'}
+        </Link>
+      </TableCell>
+    </TableRow>
+  )
+}

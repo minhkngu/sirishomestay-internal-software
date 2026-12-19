@@ -4,6 +4,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { ContactField } from '@/modules/contacts/ui'
 import type { Payee } from '../domain/payment-request'
+import { CustomerPicker } from './customer-picker'
 import type { RequestFormData } from '../server/requests/sources'
 
 export const BANK_LIST_ID = 'payment-banks'
@@ -13,6 +14,7 @@ export function PayeeFields({
   payee,
   options,
   advance,
+  customer = false,
   onChange,
   onPickContact,
 }: {
@@ -20,6 +22,8 @@ export function PayeeFields({
   options: RequestFormData
   /** Phiếu có khoản hoàn ứng: người nhận là người đã ứng. */
   advance: boolean
+  /** Phiếu hoàn tiền khách: người nhận là khách, không chọn từ Liên hệ (thợ, nhà cung cấp). */
+  customer?: boolean
   onChange: (patch: Partial<Payee>) => void
   onPickContact: (contactId: string) => void
 }) {
@@ -43,9 +47,17 @@ export function PayeeFields({
 
   return (
     <section className="space-y-2">
-      <h3 className="text-sm font-semibold">Người được chi</h3>
+      <h3 className="text-sm font-semibold">{customer ? 'Khách được hoàn tiền' : 'Người được chi'}</h3>
       <div className="space-y-3 rounded-xl border border-border/80 p-3">
-        {options.canPickContact && !advance && !self && (
+        {customer && options.customers.length > 0 && (
+          <CustomerPicker
+            options={options.customers}
+            facilities={options.facilities}
+            selectedName={payee.name}
+            onPick={(c) => onChange({ name: c.name, phone: c.phone })}
+          />
+        )}
+        {options.canPickContact && !advance && !self && !customer && (
           <ContactField
             options={options.contacts}
             value={contactId ? [contactId] : []}
@@ -56,7 +68,10 @@ export function PayeeFields({
           />
         )}
         <div className="grid gap-3 sm:grid-cols-2">
-          {text('name', 'Người nhận tiền', { disabled: advance || self, placeholder: 'Thợ, nhà cung cấp…' })}
+          {text('name', customer ? 'Tên khách nhận tiền' : 'Người nhận tiền', {
+            disabled: advance || self,
+            placeholder: customer ? 'Họ tên khách' : 'Thợ, nhà cung cấp…',
+          })}
           {text('phone', 'Số điện thoại', { inputMode: 'tel' })}
           {text('bankName', 'Ngân hàng', { list: BANK_LIST_ID, disabled: self })}
           {text('bankAccount', 'Số tài khoản', { inputMode: 'numeric', disabled: self })}

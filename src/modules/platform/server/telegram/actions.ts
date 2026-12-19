@@ -23,6 +23,7 @@ export async function saveTelegramGroupAction(input: {
   messageThreadId?: number | null
   title: string
   chatType?: string
+  allowForward?: boolean
 }) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {

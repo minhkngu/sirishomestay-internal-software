@@ -22,7 +22,12 @@ export default async function PaymentRequestPage({ params }: { params: Promise<{
     <RequestDetail
       request={request}
       formData={formData}
-      attachments={files.map((f) => ({ id: f.id, name: f.name, isImage: f.contentType.startsWith('image/') }))}
+      attachments={files.map((f) => ({
+        id: f.id,
+        name: f.name,
+        isImage: f.contentType.startsWith('image/'),
+        lineId: (f.meta as { lineId?: string } | null)?.lineId ?? null,
+      }))}
     />
   )
 }

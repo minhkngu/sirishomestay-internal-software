@@ -1,5 +1,5 @@
-import { asc, desc, eq, inArray, sql } from 'drizzle-orm'
-import { facilities, paymentRequestEvents, paymentRequests, paymentRequestSources, userProfiles } from '@/db'
+import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm'
+import { facilities, files, paymentRequestEvents, paymentRequests, paymentRequestSources, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
 import { type AccessContext } from '@/domain/access'
 import { ForbiddenError, NotFoundError, ValidationError } from '@/domain/errors'
@@ -150,6 +150,26 @@ export async function updateRequest(db: DB, ctx: AccessContext, input: unknown):
   })
 }
 
+/** Mỗi khoản hoàn tiền khách phải có ít nhất một ảnh riêng (ảnh tải lên sau khi lưu phiếu nên chỉ kiểm lúc duyệt). */
+async function assertRefundPhotos(tx: DB, row: PaymentRequestRow) {
+  const refunds = row.data.lines.filter((l) => l.type === 'manual_refund')
+  if (!refunds.length) return
+  const photos = await tx
+    .select({ lineId: sql<string | null>`${files.meta}->>'lineId'` })
+    .from(files)
+    .where(
+      and(
+        eq(files.ownerType, 'payment_request'),
+        eq(files.ownerId, row.id),
+        isNotNull(files.confirmedAt),
+        isNull(files.deletionRequestedAt),
+      ),
+    )
+  const have = new Set(photos.map((p) => p.lineId))
+  const missing = refunds.find((l) => !l.id || !have.has(l.id))
+  if (missing) throw new ValidationError(`${missing.title}: chưa có hình ảnh`)
+}
+
 export async function approveRequest(db: DB, ctx: AccessContext, input: unknown): Promise<void> {
   const data = parseInput(versionInput, input)
   await db.transaction(async (trx) => {
@@ -162,6 +182,7 @@ export async function approveRequest(db: DB, ctx: AccessContext, input: unknown)
       )
     assertRevision(row, data.revision)
     for (const line of row.data.lines) await assertStillOwed(tx, line)
+    await assertRefundPhotos(tx, row)
     await tx
       .update(paymentRequests)
       .set({ status: 'approved', approvedBy: ctx.userId, approvedAt: new Date(), updatedAt: new Date() })

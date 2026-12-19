@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { MAX_MONEY } from '@/domain/money'
-import { LINE_TYPES } from '../../domain/payment-request'
+import { LINE_TYPES, REFUND_KINDS } from '../../domain/payment-request'
 
 const money = z
   .number({ error: 'Nhập số tiền' })
@@ -21,12 +21,18 @@ const payee = z.object({
 
 const line = z.object({
   type: z.enum(LINE_TYPES),
+  /** Mã khoản do form tạo sẵn để tải ảnh theo khoản ngay sau khi lưu phiếu. */
+  lineId: z.uuid().optional(),
+  /** Ghi chú riêng của khoản. */
+  note: text(500),
   sourceId: optionalId,
   /** Chỉ khoản nhập tay mới dùng cơ sở và nội dung gửi lên; khoản có gốc lấy từ gốc. */
   facilityId: optionalId,
   title: text(200),
   amount: money.optional(),
   purchaseKind: z.enum(['deposit', 'payment'], { error: 'Chọn đặt cọc hay thanh toán' }).default('payment'),
+  /** Chỉ khoản hoàn tiền khách. */
+  refundKind: z.enum(REFUND_KINDS, { error: 'Chọn lý do hoàn tiền' }).nullable().default(null),
   payee: payee.prefault({}),
   /** Lý do khi số tiền khác giá cũ. */
   reason: text(500),

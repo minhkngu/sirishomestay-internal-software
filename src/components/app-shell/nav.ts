@@ -23,6 +23,7 @@ import {
   PackageIcon as Package,
   ReceiptIcon as Receipt,
   GearIcon as Settings,
+  SealCheckIcon as BadgeCheck,
   ShieldWarningIcon as ShieldAlert,
   ShoppingCartIcon as ShoppingCart,
   UserCheckIcon as UserCheck,
@@ -72,8 +73,15 @@ export type NavItem = {
 export const NAV_ITEMS: NavItem[] = [
   { href: '/', label: 'Nhắc việc', icon: BellRing, section: 'general' },
   { href: '/tasks', label: 'Công việc', icon: ListChecks, section: 'general' },
-  { href: '/facilities', label: 'Cơ sở', icon: Building2, section: 'general' },
-  { href: '/rooms', label: 'Phòng', icon: DoorOpen, section: 'general' },
+  {
+    href: '/approvals',
+    label: 'Duyệt',
+    icon: BadgeCheck,
+    section: 'general',
+    requires: ['payments_approve', 'payments_pay', 'hr_attendance', 'hr_payroll'],
+  },
+  { href: '/facilities', label: 'Cơ sở', icon: Building2, section: 'general', requires: 'facilities' },
+  { href: '/rooms', label: 'Phòng', icon: DoorOpen, section: 'general', requires: 'rooms' },
 
   // Nhóm Tài chính: tách 4 tab riêng.
   // Ai cũng thấy Đề nghị chi: nhân viên gửi đề nghị ứng lương, hoàn ứng; danh sách tự lọc theo quyền.

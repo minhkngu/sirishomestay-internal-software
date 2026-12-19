@@ -4,6 +4,8 @@ Web nội bộ cho nhân viên Siris quản lý cơ sở, phòng, khách thuê, 
 
 Công nghệ: Next.js 16 (App Router), React 19, TypeScript, Tailwind v4 + shadcn/ui, Drizzle ORM, Supabase (Postgres + Auth), Cloudflare R2 hoặc Supabase Storage, Vercel.
 
+**Mục lục:** [Tính năng](#tính-năng) · [Yêu cầu](#yêu-cầu) · [Cài đặt và chạy](#cài-đặt-và-chạy) · [Cấu trúc mã nguồn](#cấu-trúc-mã-nguồn) · [Lệnh thường dùng](#lệnh-thường-dùng) · [Kiểm thử](#kiểm-thử) · [Đóng góp](#đóng-góp) · [Quy tắc giao diện](#quy-tắc-giao-diện) · [Vận hành](#vận-hành) · [Triển khai Vercel](#triển-khai-vercel) · [Sao lưu](#sao-lưu) · [Lưu trữ tệp](#lưu-trữ-tệp) · [Duyệt chức năng](#duyệt-chức-năng) · [Tài liệu khác](#tài-liệu-khác)
+
 ## Tính năng
 
 **Nền tảng:** cơ sở, phòng, khách thuê, hợp đồng, bàn giao, tài sản, vật tư, phụ lục, sự cố, nhắc việc (visa), nhập từ Excel. Phân quyền theo nhóm quyền và cơ sở. Hợp đồng, phụ lục, biên bản soạn trong app từ mẫu, xuất PDF và Word.
@@ -66,7 +68,7 @@ Công nghệ: Next.js 16 (App Router), React 19, TypeScript, Tailwind v4 + shadc
 
 - Node.js ≥ 20.9 (CI dùng phiên bản trong `.nvmrc`), npm
 - Một project Supabase (Postgres + Auth)
-- Khi chạy thật: một bucket Cloudflare R2 riêng tư (xem mục R2)
+- Một bucket riêng tư để lưu tệp: Supabase Storage `siris` (mặc định, bản thử và bản thật đang dùng) hoặc Cloudflare R2 (xem [Lưu trữ tệp](#lưu-trữ-tệp))
 
 ## Cài đặt và chạy
 
@@ -193,9 +195,43 @@ E2E_BASE_URL=https://siris-test.vercel.app npm run test:e2e   # hoặc http://lo
 - Chỉ có hai nhánh dài hạn: `main` (bản thử) và `production` (bản thật). Không commit thẳng lên `main`; mỗi thay đổi một nhánh làm việc, một PR, và xoá nhánh sau khi gộp. Không ai đẩy thẳng lên `production`, chỉ nút "Phát hành lên bản thật" (xem Triển khai Vercel).
 - CI (`.github/workflows/ci.yml`) chạy định dạng, lint, typecheck, test, kiểm migration, build trên mỗi PR; PR chỉ merge khi xanh.
 - Commit theo Conventional Commits, viết tiếng Việt: `feat:` `fix:` `docs:` `perf:` `refactor:` `test:` `chore:` `ci:`.
-- Quy tắc giao diện: [docs/front-end-design.md](docs/front-end-design.md).
-- Vận hành: [docs/operations/](docs/operations/) (Supabase, sao lưu, tốc độ); checklist review: [docs/review/checklist.md](docs/review/checklist.md).
+- Giao diện theo [Quy tắc giao diện](#quy-tắc-giao-diện) bên dưới; trước khi nhờ người khác duyệt, đi qua [checklist duyệt chức năng](#duyệt-chức-năng).
 - Kiến trúc chi tiết, quy tắc nghiệp vụ, bẫy đã biết: [docs/architecture.md](docs/architecture.md). Đổi cấu trúc thì cập nhật file đó trong cùng PR.
+
+## Quy tắc giao diện
+
+Bản tóm tắt; đầy đủ ở [docs/front-end-design.md](docs/front-end-design.md).
+
+| Chủ đề | Quy tắc chính |
+|---|---|
+| Trang danh sách | Thứ tự: tiêu đề + mô tả → dải tổng quan → tab → một thanh lọc → bảng → phân trang. Mỗi tab một nút chính. Số trong dải tổng quan tính từ dữ liệu đang lọc. |
+| Bộ lọc | Dùng `Select` (`src/components/ui/select.tsx`) hoặc `OptionSelect` trong form, không dùng `<select>` native. Cao 36px. Toà trước, rồi mới tới Phòng/Vị trí; đổi toà thì reset. |
+| Bảng | Card `rounded-2xl border`, không shadow; header chữ thường 13px muted. Cột định danh hai dòng, tiền căn phải `tabular-nums` bằng `formatVND`. Có chọn dòng và thanh thao tác hàng loạt nổi. Dưới `lg` thành dòng hai dòng, không tràn ngang. |
+| Hộp thoại, biểu mẫu | Form thêm/sửa ngắn đặt trong `Dialog`; nhãn trên ô, ô cao 36px, nút chính ở footer, lỗi hiện trong hộp thoại. Thiết kế lại không đổi dữ liệu, quyền hay hành vi nghiệp vụ. |
+| Màu, chữ | Nền `#F6F8F7`, card trắng, viền `border-border/70`; xanh thương hiệu chỉ cho nút chính, tab đang chọn, mục đang chọn và chip trạng thái. Không gradient, không glow. Font Manrope (PDF dùng Be Vietnam Pro), icon Phosphor. |
+| Ban đêm | Bảng màu Tailwind đảo trong `.dark` của `globals.css`; không thêm `dark:` cho lớp màu như `bg-amber-50`; nền khung dùng `bg-card`. |
+| Ô tiền | `src/components/ui/money-input.tsx`, không dùng `type="number"` cho tiền. |
+| Điện thoại | Khung kiểu app dưới `md`, `DialogContent` thành tấm trượt từ đáy; dùng các thuộc tính `data-stats`, `data-filters`, `data-fab`/`data-add`, `data-cards`; nút Sửa, Xoá gom vào menu `⋯`. Mỗi trang chỉ một nút trên thanh trên. |
+
+## Vận hành
+
+Ghi chú vận hành đầy đủ ở [docs/operations/](docs/operations/); đây là phần cần nhớ.
+
+**Supabase** ([supabase.md](docs/operations/supabase.md))
+- Project của web là `siris-pms` (`giwatdbtmctydtiststh`, ap-south-1). Project "Siris" cũ thuộc app khác, không dùng.
+- `DATABASE_URL` của app (máy local và Vercel) dùng **Transaction pooler** cổng 6543, user `postgres.<ref>`. Không dùng Session pooler cho app vì nhiều instance Vercel sẽ hết 15 chỗ (`EMAXCONNSESSION`). Địa chỉ `db.<ref>.supabase.co` chỉ có IPv6.
+- `src/db/client.ts` phải giữ `max_pipeline: 1` và `query_timeout` vì Supavisor treo khi nhận nhiều truy vấn dồn trên một kết nối (test `tests/integration/db-pooler-hang.test.ts`).
+- Role `postgres` có `transaction_timeout = 60s`; migration chạy lâu hơn phải tạm nâng giới hạn này.
+- `NEXT_PUBLIC_SUPABASE_ANON_KEY` và `SUPABASE_SERVICE_ROLE_KEY` nhận cả khoá kiểu mới (`sb_publishable_…`, `sb_secret_…`). Supabase Storage cần bucket riêng tư `siris`; `npm run db:seed` tự tạo nếu chưa có.
+
+**Tệp chờ xoá** ([van-hanh-xoa-tep.md](docs/van-hanh-xoa-tep.md))
+- Yêu cầu xoá hợp lệ đặt `files.deletion_requested_at` và ẩn tệp. App xoá bản gốc rồi thumbnail trên storage; xong cả hai mới xoá bản ghi và ghi audit trong cùng transaction. Storage lỗi thì bản ghi còn lại để chạy lại.
+- Chạy lại: `npm run files:retry-deletions -- <id-quan-tri>` (đúng DB và storage đích). Lệnh dừng với mã lỗi nếu còn tệp chưa dọn được, và không xử lý `pending_contract_delete`, `pending_contract_restore`.
+- Khi triển khai, áp dụng migration trước phiên bản app dùng cột mới. Trước khi quay về bản cũ, xử lý hết bản ghi có `deletion_requested_at` khác null, kẻo bản cũ hiện lại tệp chờ xoá.
+
+**Tốc độ trang** ([toc-do.md](docs/operations/toc-do.md))
+- Đã đo bản production trên máy và bản preview sau tối ưu: trên preview, TTFB khoảng 55 ms ở hầu hết trang, tải xong từ khoảng 0,5 đến 1,8 giây. Chưa có số preview trước tối ưu nên không suy ra được mức cải thiện. Số đo phụ thuộc mạng, máy và dữ liệu; đo lại bằng `npm run test:perf`.
+- Pool mặc định 3 kết nối mỗi tiến trình; chưa có cơ sở để tăng trên pooler dùng chung. Từng ghi nhận một lần hết 15 kết nối Session pooler.
 
 ## Triển khai Vercel
 
@@ -225,14 +261,37 @@ Font PDF được đóng gói qua `outputFileTracingIncludes` trong `next.config
 
 ## Sao lưu
 
-Mỗi đêm GitHub Actions sao lưu cơ sở dữ liệu ra Google Drive (giữ 30 bản). Thiết lập và khôi phục: [docs/operations/backup-restore.md](docs/operations/backup-restore.md).
+Mỗi đêm lúc 02:00 (giờ Việt Nam) workflow `.github/workflows/backup.yml` chạy `pg_dump` 17 cho schema `public` và `auth` của database thật, rồi chép lên bucket R2 riêng tư dành cho sao lưu, giữ 30 bản gần nhất (`siris-backup-YYYY-MM-DD.dump`). Đây là bucket khác với nơi app lưu tệp.
+
+- Secret cần có trên GitHub: `BACKUP_DATABASE_URL` (Session pooler cổng 5432 của `siris-pms`), `BACKUP_R2_ACCOUNT_ID`, `BACKUP_R2_ACCESS_KEY_ID`, `BACKUP_R2_SECRET_ACCESS_KEY`, `BACKUP_R2_BUCKET`. Khoá R2 cần quyền Object Read & Write riêng cho bucket sao lưu vì workflow cũng xoá bản cũ.
+- Chạy tay: GitHub, tab Actions, "Sao lưu cơ sở dữ liệu", Run workflow. Lần chạy tay ngày 19/12/2026 thành công, file đọc lại được trong bucket.
+- Chưa làm: thử phục hồi từ bản trên R2 và kiểm tra lần chạy theo lịch. Dump DB không chứa nội dung ảnh; sao lưu tệp trong Storage chưa có quy trình riêng.
+- Khôi phục vào môi trường trống, kiểm tra bản sao và diễn tập: [docs/operations/backup-restore.md](docs/operations/backup-restore.md), [biên bản 01/12/2026](docs/operations/restore-drill-2026-12-01.md).
 
 ## Lưu trữ tệp
 
-`STORAGE_DRIVER`: `supabase` (mặc định), `r2` (chạy thật) hoặc `memory`. Thiếu `NEXT_PUBLIC_SUPABASE_URL` hoặc `SUPABASE_SERVICE_ROLE_KEY` thì app dùng bộ nhớ trong (chỉ để thử, tệp không được lưu). Với `r2`, thiếu một biến `R2_*` thì app báo lỗi.
+`STORAGE_DRIVER`: `supabase` (mặc định, bản thử và bản thật đang dùng), `r2` hoặc `memory`. Thiếu `NEXT_PUBLIC_SUPABASE_URL` hoặc `SUPABASE_SERVICE_ROLE_KEY` thì app dùng bộ nhớ trong (chỉ để thử, tệp không được lưu). Với `r2`, thiếu một biến `R2_*` thì app báo lỗi.
 
 Cloudflare R2: tạo bucket riêng tư, tạo API token (Object Read & Write), điền `R2_*`. Bucket cần CORS để trình duyệt tải ảnh lên bằng URL ký:
 
 ```json
 [{ "AllowedOrigins": ["http://localhost:3000", "https://<tên-miền-app>"], "AllowedMethods": ["PUT"], "AllowedHeaders": ["Content-Type"], "MaxAgeSeconds": 3600 }]
 ```
+
+## Duyệt chức năng
+
+Checklist đầy đủ 14 mục ở [docs/review/checklist.md](docs/review/checklist.md). Dùng **môi trường thử với dữ liệu giả**, làm theo các bước và để ý điều ghi sau dấu →.
+
+- Tài khoản mẫu `<tên>@siris.demo`, mật khẩu là `DEMO_PASSWORD`: **Admin** (mọi cơ sở, Cài đặt), **Lan** (quản lý Thảo Điền), **Minh** (kế toán), **Hùng** (kỹ thuật Bình Thạnh), **Vy** (lễ tân Thảo Điền).
+- Thứ tự mục: Nhắc việc, Khách thuê, Cọc, Hợp đồng thuê, Bàn giao, Điện nước, Hoá đơn và thu tiền, Phụ lục (gia hạn, chuyển phòng, thanh lý, đổi người ở), Tài sản và vật tư, Sự cố, Người dùng và phân quyền, Mẫu Word/PDF/ảnh, Nhập Excel, Cài đặt.
+
+## Tài liệu khác
+
+| Tài liệu | Nội dung |
+|---|---|
+| [docs/architecture.md](docs/architecture.md) | Bản đồ module, tầng phụ thuộc, quy tắc nghiệp vụ, bẫy đã biết |
+| [docs/front-end-design.md](docs/front-end-design.md) | Quy tắc giao diện đầy đủ, kèm các rà soát cũ |
+| [docs/operations/backup-restore.md](docs/operations/backup-restore.md) | Sao lưu, khôi phục vào môi trường trống |
+| [docs/operations/restore-drill-2026-12-01.md](docs/operations/restore-drill-2026-12-01.md) | Biên bản diễn tập phục hồi cục bộ 01/12/2026 |
+| [docs/review/checklist.md](docs/review/checklist.md) | Checklist duyệt chức năng |
+| [docs/index.html](docs/index.html) | Mục lục bản tóm tắt dễ đọc của các thiết kế và kế hoạch |

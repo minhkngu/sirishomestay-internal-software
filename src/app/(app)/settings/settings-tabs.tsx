@@ -19,7 +19,13 @@ import { updateSettingsAction } from '@/modules/platform/actions'
 import type { Settings, TelegramGroupRow, TelegramNotificationRuleRow, TelegramShareSettings } from '@/modules/platform'
 import { TelegramNotificationsSettings, TelegramShareSettingsCard } from '@/modules/platform/ui'
 import type { CheckinSettings, Holiday } from '@/modules/hr-attendance'
-import { CheckinSettingsForm, CorrectionApprovers, type CorrectionApprover } from '@/modules/hr-attendance/ui'
+import {
+  CheckinSettingsForm,
+  CorrectionApprovers,
+  CorrectionNoticeEditor,
+  type CorrectionApprover,
+  type CorrectionNotice,
+} from '@/modules/hr-attendance/ui'
 import type { ApprovalSettingsPage } from '@/modules/payments'
 import { ApprovalSettingsForm } from '@/modules/payments/ui'
 import { HrSettings } from './hr-settings'
@@ -61,6 +67,7 @@ type Props = {
   canEditHrSettings: boolean
   checkinSettings: CheckinSettings
   correctionApprovers: CorrectionApprover[]
+  correctionNotice: CorrectionNotice
   shiftTemplates: ShiftTemplateSetting[]
   telegramGroups: TelegramGroupRow[]
   telegramRules: TelegramNotificationRuleRow[]
@@ -219,6 +226,15 @@ function useWideScreen() {
   )
 }
 
+/** Các mục con của Telegram & Duyệt: hiện dọc ngay dưới mục này ở menu bên trái. */
+const TELEGRAM_SUB_TABS = [
+  ['groups', 'Nhóm & nút gửi thủ công'],
+  ['rules', 'Thông báo tự động & hẹn giờ'],
+  ['share', 'Nút chia sẻ nhanh'],
+  ['approval', 'Duyệt đề nghị chi'],
+  ['attendance-approval', 'Duyệt sửa chấm công'],
+] as const
+
 export function SettingsTabs({
   settings,
   facilities,
@@ -235,6 +251,7 @@ export function SettingsTabs({
   canEditHrSettings,
   checkinSettings,
   correctionApprovers,
+  correctionNotice,
   shiftTemplates,
   telegramGroups,
   telegramRules,
@@ -262,6 +279,8 @@ export function SettingsTabs({
   const rawTab = searchParams.get('tab')
   const tabParam = rawTab === 'approval' ? 'telegram' : rawTab
   const [activeTab, setActiveTab] = useState(tabParam && validTabs.has(tabParam) ? tabParam : 'general')
+
+  const [telegramTab, setTelegramTab] = useState<string>(rawTab === 'approval' ? 'approval' : 'groups')
 
   const handleTabChange = (nextTab: string) => {
     setActiveTab(nextTab)
@@ -308,21 +327,44 @@ export function SettingsTabs({
             Nhân sự
           </TabsTrigger>
           <TabsTrigger value="telegram" className={tab}>
-            Telegram &amp; Duyệt chi
+            Telegram &amp; Duyệt
           </TabsTrigger>
         </TabsList>
+        {wide && activeTab === 'telegram' && (
+          <nav
+            aria-label="Telegram & Duyệt"
+            className="mt-0.5 ml-4 flex flex-col gap-0.5 border-l border-border/70 pl-2"
+          >
+            {TELEGRAM_SUB_TABS.map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                aria-current={telegramTab === value ? 'page' : undefined}
+                onClick={() => setTelegramTab(value)}
+                className={cn(
+                  'h-8 cursor-pointer rounded-md px-3 text-left text-[13px] font-medium text-muted-foreground transition-colors hover:text-foreground',
+                  telegramTab === value && 'bg-primary/10 font-semibold text-primary',
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </nav>
+        )}
       </div>
       <div className="min-w-0 flex-1">
         <TabsContent value="telegram">
-          <Tabs defaultValue={rawTab === 'approval' ? 'approval' : 'groups'} className="max-w-4xl space-y-4">
-            <div className="overflow-x-auto">
-              <TabsList className="w-full sm:w-fit">
-                <TabsTrigger value="groups">Nhóm &amp; nút gửi</TabsTrigger>
-                <TabsTrigger value="rules">Thông báo &amp; lịch gửi</TabsTrigger>
-                <TabsTrigger value="share">Chia sẻ nhanh</TabsTrigger>
-                <TabsTrigger value="approval">Duyệt chi</TabsTrigger>
+          <Tabs value={telegramTab} onValueChange={setTelegramTab} className="max-w-4xl space-y-4">
+            {/* Màn hình rộng: mục con nằm ở menu bên trái. Hẹp thì tab xuống hàng, không dùng thanh cuộn ngang. */}
+            {!wide && (
+              <TabsList className="w-full flex-wrap justify-start gap-1 data-[orientation=horizontal]:h-auto data-[orientation=horizontal]:overflow-x-visible sm:w-fit">
+                {TELEGRAM_SUB_TABS.map(([value, label]) => (
+                  <TabsTrigger key={value} value={value} className="h-8 flex-none">
+                    {label}
+                  </TabsTrigger>
+                ))}
               </TabsList>
-            </div>
+            )}
             <TabsContent value="groups">
               <TelegramNotificationsSettings
                 section="groups"
@@ -347,6 +389,10 @@ export function SettingsTabs({
             <TabsContent value="approval">
               <ApprovalSettingsForm data={approval} />
             </TabsContent>
+            <TabsContent value="attendance-approval" className="space-y-4">
+              <CorrectionApprovers approvers={correctionApprovers} />
+              <CorrectionNoticeEditor initial={correctionNotice} canEdit={canEditHrSettings} />
+            </TabsContent>
           </Tabs>
         </TabsContent>
         <TabsContent value="hr">
@@ -362,9 +408,8 @@ export function SettingsTabs({
             <TabsContent value="shifts">
               <ShiftTemplateSettings templates={shiftTemplates} canEdit={canEditHrSettings} />
             </TabsContent>
-            <TabsContent value="checkin" className="space-y-4">
+            <TabsContent value="checkin">
               <CheckinSettingsForm settings={checkinSettings} canEdit={canEditHrSettings} />
-              <CorrectionApprovers approvers={correctionApprovers} />
             </TabsContent>
             <TabsContent value="holidays">
               <HrSettings section="holidays" holidays={holidays} rules={violationRules} canEdit={canEditHrSettings} />

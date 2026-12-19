@@ -207,7 +207,7 @@ export const TELEGRAM_NOTIFICATION_EVENTS: TelegramEventMeta[] = [
     code: 'payment_request',
     label: 'Yêu cầu thanh toán',
     description:
-      'Đợt thanh toán sửa chữa, mua hàng, hoàn ứng. Người nhận và mẫu tin từng lúc chỉnh ở Cài đặt, Duyệt chi',
+      'Đợt thanh toán sửa chữa, mua hàng, hoàn ứng. Người nhận và mẫu tin từng lúc chỉnh ở Cài đặt, Telegram & Duyệt, Duyệt đề nghị chi',
     mode: 'realtime',
     category: 'finance',
     defaultTemplate: PAYMENT_REQUEST_TEMPLATE,
@@ -392,6 +392,15 @@ export const TELEGRAM_NOTIFICATION_EVENTS: TelegramEventMeta[] = [
       { key: 'gio', label: 'Giờ hẹn gửi', sample: '09:00' },
     ],
   },
+]
+
+/**
+ * Loại tin có trang cấu hình riêng (nhóm nhận, người nhận, mẫu tin) ở Cài đặt, Telegram & Duyệt:
+ * không hiện ở danh sách quy tắc chung để khỏi có hai nơi chỉnh cùng một loại tin.
+ */
+export const TELEGRAM_EVENTS_WITH_OWN_SETTINGS: readonly TelegramNotificationEventType[] = [
+  'payment_request',
+  'attendance_request',
 ]
 
 export const TELEGRAM_EVENT_META = Object.fromEntries(TELEGRAM_NOTIFICATION_EVENTS.map((e) => [e.code, e])) as Record<

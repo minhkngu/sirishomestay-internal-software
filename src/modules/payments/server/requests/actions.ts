@@ -26,23 +26,37 @@ function revalidatePayments() {
 
 const idOf = (input: unknown) => versionInput.pick({ id: true }).parse(input).id
 
-export async function createPaymentRequestAction(input: unknown) {
+/**
+ * `notify: false` khi form còn ảnh phải tải lên: tin Telegram gửi sau, bằng `announcePaymentRequestAction`,
+ * để ảnh đi kèm tin (ảnh chỉ tải được sau khi có phiếu).
+ */
+export async function createPaymentRequestAction(input: unknown, opts?: { notify?: boolean }) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
     const result = await createRequest(db, ctx, input)
-    runAfterSafe(() => notifyRequest(db, result.id, ctx))
+    if (opts?.notify !== false) runAfterSafe(() => notifyRequest(db, result.id, ctx))
     revalidatePayments()
     return result
   })
 }
 
-export async function updatePaymentRequestAction(input: unknown) {
+export async function updatePaymentRequestAction(input: unknown, opts?: { notify?: boolean }) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
     const result = await updateRequest(db, ctx, input)
-    runAfterSafe(() => notifyRequest(db, result.id, ctx))
+    if (opts?.notify !== false) runAfterSafe(() => notifyRequest(db, result.id, ctx))
     revalidatePayments()
     return result
+  })
+}
+
+/** Gửi tin Telegram của phiếu sau khi ảnh đã tải xong. Chỉ người lập phiếu gọi được, để không ai báo thay phiếu người khác. */
+export async function announcePaymentRequestAction(id: string) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    const request = await getRequest(db, ctx, idOf({ id }))
+    if (request.createdBy !== ctx.userId) throw new ForbiddenError('Chỉ người lập phiếu gửi được tin này')
+    await notifyRequest(db, id, ctx)
   })
 }
 
