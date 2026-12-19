@@ -1,0 +1,2 @@
+ALTER TABLE "task_members" DROP CONSTRAINT "task_members_role_check";--> statement-breakpoint
+ALTER TABLE "task_members" ADD CONSTRAINT "task_members_role_check" CHECK ("task_members"."role" in ('assignee','follower'));

@@ -22,7 +22,7 @@ import {
 } from '../domain/constants'
 import { deleteTaskAction } from '../server/tasks/actions'
 import { TaskDetailDialog, type TaskRow } from './task-detail-dialog'
-import { TaskFormDialog } from './task-form-dialog'
+import { TaskFormDialog, type TaskFacilityOption, type TaskRoomOption } from './task-form-dialog'
 
 // Điện thoại: tiêu đề một hàng, các thông tin còn lại xuống dòng; từ lg thành cột.
 const GRID =
@@ -30,7 +30,7 @@ const GRID =
 
 const ACTIONS_W = 'relative z-10 shrink-0 max-lg:pr-2 lg:w-32 lg:pl-3'
 
-type Tab = 'mine' | 'assigned' | 'all'
+type Tab = 'mine' | 'following' | 'assigned' | 'all'
 
 const STATUS_BADGE: Record<string, 'secondary' | 'default' | 'outline'> = {
   todo: 'secondary',
@@ -38,24 +38,39 @@ const STATUS_BADGE: Record<string, 'secondary' | 'default' | 'outline'> = {
   done: 'outline',
 }
 
-/** Danh sách công việc: Giao cho tôi / Tôi đã giao / Tất cả (admin), lọc theo trạng thái, người và chữ. */
+const doesIt = (t: TaskRow, userId: string) => t.assignees.some((p) => p.id === userId)
+const follows = (t: TaskRow, userId: string) => t.followers.some((p) => p.id === userId)
+const whoLabel = (list: { id: string; name: string }[], userId: string) =>
+  list.length === 0 ? '—' : list.map((p) => (p.id === userId ? 'Bạn' : p.name)).join(', ')
+
+/** Danh sách công việc: Giao cho tôi / Tôi theo dõi / Tôi đã giao / Tất cả (admin), lọc theo trạng thái, người và chữ. */
 export function TaskList({
   items,
   userId,
   isAdmin,
   canAssign,
-  assignees,
+  people,
   facilities,
+  rooms,
 }: {
   items: TaskRow[]
   userId: string
   isAdmin: boolean
   canAssign: boolean
-  assignees: { id: string; name: string }[]
-  facilities: { id: string; name: string }[]
+  people: { id: string; name: string }[]
+  facilities: TaskFacilityOption[]
+  rooms: TaskRoomOption[]
 }) {
   const today = todayVN()
-  const [tab, setTab] = useState<Tab>(canAssign && !items.some((t) => t.assigneeId === userId) ? 'assigned' : 'mine')
+  const [tab, setTab] = useState<Tab>(
+    items.some((t) => doesIt(t, userId))
+      ? 'mine'
+      : canAssign
+        ? 'assigned'
+        : items.some((t) => follows(t, userId))
+          ? 'following'
+          : 'mine',
+  )
   const [status, setStatus] = useState('open')
   const [person, setPerson] = useState('')
   const [query, setQuery] = useState('')
@@ -78,8 +93,17 @@ export function TaskList({
     {
       value: 'mine',
       label: 'Giao cho tôi',
-      count: items.filter((t) => t.assigneeId === userId && t.status !== 'done').length,
+      count: items.filter((t) => doesIt(t, userId) && t.status !== 'done').length,
     },
+    ...(items.some((t) => follows(t, userId))
+      ? [
+          {
+            value: 'following' as Tab,
+            label: 'Tôi theo dõi',
+            count: items.filter((t) => follows(t, userId) && t.status !== 'done').length,
+          },
+        ]
+      : []),
     ...(canAssign
       ? [
           {
@@ -95,9 +119,17 @@ export function TaskList({
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase()
     return items
-      .filter((t) => (tab === 'mine' ? t.assigneeId === userId : tab === 'assigned' ? t.assignerId === userId : true))
+      .filter((t) =>
+        tab === 'mine'
+          ? doesIt(t, userId)
+          : tab === 'following'
+            ? follows(t, userId)
+            : tab === 'assigned'
+              ? t.assignerId === userId
+              : true,
+      )
       .filter((t) => (status === 'open' ? t.status !== 'done' : status === 'all' ? true : t.status === status))
-      .filter((t) => !person || t.assigneeId === person)
+      .filter((t) => !person || t.assignees.some((p) => p.id === person))
       .filter((t) => !q || t.title.toLowerCase().includes(q))
       .sort((a, b) => {
         const ao = isOverdue(a, today) ? 0 : 1
@@ -107,7 +139,7 @@ export function TaskList({
   }, [items, tab, status, person, query, userId, today])
 
   const open = items.find((t) => t.id === openId) ?? null
-  const people = [...new Map(items.map((t) => [t.assigneeId, t.assigneeName])).entries()]
+  const doers = [...new Map(items.flatMap((t) => t.assignees.map((p) => [p.id, p.name] as const))).entries()]
 
   return (
     <div className="space-y-4">
@@ -159,7 +191,7 @@ export function TaskList({
               ...TASK_STATUSES.map((s) => ({ value: s, label: TASK_STATUS_LABELS[s] })),
             ]}
           />
-          {tab !== 'mine' && people.length > 1 && (
+          {tab !== 'mine' && doers.length > 1 && (
             <OptionSelect
               ariaLabel="Lọc người thực hiện"
               value={person}
@@ -167,7 +199,7 @@ export function TaskList({
               className="w-48"
               options={[
                 { value: '', label: 'Mọi người thực hiện' },
-                ...people.map(([id, name]) => ({ value: id, label: name })),
+                ...doers.map(([id, name]) => ({ value: id, label: name })),
               ]}
             />
           )}
@@ -234,9 +266,14 @@ export function TaskList({
                         <span className="block truncate text-xs text-muted-foreground">{t.description}</span>
                       )}
                     </span>
-                    <span className="truncate text-muted-foreground">{t.facilityName ?? '—'}</span>
+                    <span className="truncate text-muted-foreground">
+                      {t.facilityName ?? '—'}
+                      {t.placeLabel && <span className="block truncate text-xs">{t.placeLabel}</span>}
+                    </span>
                     <span className="truncate max-lg:hidden">{t.assignerId === userId ? 'Bạn' : t.assignerName}</span>
-                    <span className="truncate">{t.assigneeId === userId ? 'Bạn' : t.assigneeName}</span>
+                    <span className="truncate" title={t.assignees.map((p) => p.name).join(', ')}>
+                      {whoLabel(t.assignees, userId)}
+                    </span>
                     <span
                       className={cn(
                         'tabular-nums',
@@ -271,12 +308,19 @@ export function TaskList({
         destructive
         onConfirm={() => deleting && remove(deleting)}
       />
-      {creating && <TaskFormDialog assignees={assignees} facilities={facilities} open onOpenChange={setCreating} />}
+      {creating && (
+        <TaskFormDialog people={people} facilities={facilities} rooms={rooms} open onOpenChange={setCreating} />
+      )}
       {editing && (
         <TaskFormDialog
-          task={editing}
-          assignees={assignees}
+          task={{
+            ...editing,
+            assigneeIds: editing.assignees.map((p) => p.id),
+            followerIds: editing.followers.map((p) => p.id),
+          }}
+          people={people}
           facilities={facilities}
+          rooms={rooms}
           open
           onOpenChange={(o) => !o && setEditing(null)}
         />
