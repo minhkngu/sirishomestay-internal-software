@@ -97,6 +97,7 @@ export function MonthCalendar({
   }
   const selectedShifts = shiftsOn(activeDay)
   const selectedLeaves = leaves.filter((leave) => leave.day === activeDay)
+  const selectedActuals = actuals.filter((item) => item.day === activeDay)
   const outsideEmployment =
     employment && (activeDay < employment.startDate || (!!employment.endDate && activeDay > employment.endDate))
   const path = personal ? '/my-schedule' : '/hr/schedule'
@@ -234,57 +235,63 @@ export function MonthCalendar({
           })}
         </div>
       </div>
-      {!personal && (
-        <section className="rounded-2xl border border-border/70 bg-card p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="font-semibold">Ngày {formatDateVN(activeDay)}</h2>
-              <p className="text-sm text-muted-foreground">
-                {housekeeping && outsideEmployment
-                  ? 'Ngoài thời gian làm việc'
-                  : housekeeping && selectedLeaves.length === 0
-                    ? 'Mặc định đi làm'
-                    : `${selectedShifts.length} ca · ${selectedLeaves.length} ngày nghỉ`}
-              </p>
-            </div>
-            {canEdit && employees.length > 0 && (
-              <Button variant="outline" onClick={() => setDialog({ day: activeDay })}>
-                <Plus /> Thêm ca
-              </Button>
-            )}
-          </div>
-          {selectedLeaves.map((leave) => (
-            <p key={leave.id} className="pt-3 text-sm">
-              {leave.name ? `${leave.name}: ` : ''}
-              {leaveText(leave, housekeeping)}
+      {/* Lịch cá nhân trên máy tính đã hiện đủ trong ô ngày; điện thoại chỉ có chấm nhỏ nên cần khung này. */}
+      <section className={cn('rounded-2xl border border-border/70 bg-card p-4', personal && 'md:hidden')}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-semibold">Ngày {formatDateVN(activeDay)}</h2>
+            <p className="text-sm text-muted-foreground">
+              {housekeeping && outsideEmployment
+                ? 'Ngoài thời gian làm việc'
+                : housekeeping && selectedLeaves.length === 0
+                  ? 'Mặc định đi làm'
+                  : `${selectedShifts.length} ca · ${selectedLeaves.length} ngày nghỉ`}
             </p>
-          ))}
-          {selectedShifts.length === 0 && selectedLeaves.length === 0 && !housekeeping ? (
-            <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
-              <CalendarDays className="size-4" /> Chưa có ca nào trong ngày này.
-            </div>
-          ) : selectedShifts.length > 0 ? (
-            <div className="mt-3 divide-y divide-border/70">
-              {selectedShifts.map((shift) => (
-                <div key={shift.id} className="flex items-center justify-between gap-3 py-3 text-sm">
-                  <div>
-                    <p className="font-medium">{shift.employeeName || 'Ca làm việc'}</p>
-                    <p className="text-muted-foreground">
-                      {shiftTime(shift)}
-                      {shift.note && ` · ${shift.note}`}
-                    </p>
-                  </div>
-                  {canEdit && (
-                    <Button variant="ghost" size="sm" onClick={() => edit(activeDay, shift)}>
-                      Sửa
-                    </Button>
-                  )}
+          </div>
+          {canEdit && employees.length > 0 && (
+            <Button variant="outline" onClick={() => setDialog({ day: activeDay })}>
+              <Plus /> Thêm ca
+            </Button>
+          )}
+        </div>
+        {selectedLeaves.map((leave) => (
+          <p key={leave.id} className="pt-3 text-sm">
+            {leave.name ? `${leave.name}: ` : ''}
+            {leaveText(leave, housekeeping)}
+          </p>
+        ))}
+        {selectedActuals.map((item) => (
+          <p key={item.id} className="pt-3 text-sm">
+            <span className="font-medium">Chấm công: </span>
+            {item.actualStart ? clock.format(new Date(item.actualStart)) : '--:--'} –{' '}
+            {item.actualEnd ? clock.format(new Date(item.actualEnd)) : '--:--'}
+          </p>
+        ))}
+        {selectedShifts.length === 0 && selectedLeaves.length === 0 && selectedActuals.length === 0 && !housekeeping ? (
+          <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
+            <CalendarDays className="size-4" /> Chưa có ca nào trong ngày này.
+          </div>
+        ) : selectedShifts.length > 0 ? (
+          <div className="mt-3 divide-y divide-border/70">
+            {selectedShifts.map((shift) => (
+              <div key={shift.id} className="flex items-center justify-between gap-3 py-3 text-sm">
+                <div>
+                  <p className="font-medium">{shift.employeeName || 'Ca làm việc'}</p>
+                  <p className="text-muted-foreground">
+                    {shiftTime(shift)}
+                    {shift.note && ` · ${shift.note}`}
+                  </p>
                 </div>
-              ))}
-            </div>
-          ) : null}
-        </section>
-      )}
+                {canEdit && (
+                  <Button variant="ghost" size="sm" onClick={() => edit(activeDay, shift)}>
+                    Sửa
+                  </Button>
+                )}
+              </div>
+            ))}
+          </div>
+        ) : null}
+      </section>
       {dialog && (
         <ShiftDialog day={dialog.day} shift={dialog.shift} employees={employees} onClose={() => setDialog(null)} />
       )}

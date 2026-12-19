@@ -7,18 +7,18 @@ const MAIN = { maxSide: 1600, quality: 0.75 }
 const THUMB = { maxSide: 300, quality: 0.7 }
 
 async function toBlob(file: File, maxSide: number, quality: number): Promise<Blob> {
-  const opts = {
-    maxWidthOrHeight: maxSide,
-    initialQuality: quality,
-    useWebWorker: true,
-    fileType: 'image/webp' as const,
-  }
+  const run = (fileType: 'image/webp' | 'image/jpeg') =>
+    imageCompression(file, { maxWidthOrHeight: maxSide, initialQuality: quality, useWebWorker: true, fileType })
+  let out: Blob | null = null
   try {
-    return await imageCompression(file, opts)
+    out = await run('image/webp')
   } catch {
-    // Trình duyệt không xuất được WebP: dùng JPEG
-    return imageCompression(file, { ...opts, fileType: 'image/jpeg' })
+    // Trình duyệt không xuất được WebP: dùng JPEG bên dưới
   }
+  // Safari và WebView trên iPhone không xuất được WebP từ canvas mà lặng lẽ trả PNG. PNG nặng hơn ảnh gốc nên thư viện
+  // trả lại nguyên ảnh gốc chưa nén (ảnh nặng bị máy chủ từ chối vì quá dung lượng): gặp vậy thì nén lại bằng JPEG.
+  if (!out || out.type !== 'image/webp') out = await run('image/jpeg')
+  return out
 }
 
 type Decoded = { source: CanvasImageSource; width: number; height: number; release: () => void }
@@ -135,13 +135,17 @@ async function compressFallback(file: File): Promise<{ main: Blob; thumb: Blob }
   }
 }
 
-/** Nén ảnh trên trình duyệt: cạnh dài 1600px / chất lượng ~0.75, kèm thumbnail 300px. */
-export async function compressImage(file: File): Promise<{ main: Blob; thumb: Blob }> {
+/**
+ * Nén ảnh trên trình duyệt: cạnh dài 1600px / chất lượng ~0.75, kèm thumbnail 300px.
+ * `maxBytes`: nếu ảnh nén xong vẫn nặng hơn mức này thì nén lại bằng cách tự vẽ (không trả ảnh gốc quá nặng).
+ */
+export async function compressImage(file: File, maxBytes = Infinity): Promise<{ main: Blob; thumb: Blob }> {
   try {
     const [main, thumb] = await Promise.all([
       toBlob(file, MAIN.maxSide, MAIN.quality),
       toBlob(file, THUMB.maxSide, THUMB.quality),
     ])
+    if (main.size > maxBytes || thumb.size > maxBytes) return compressFallback(file)
     return { main, thumb }
   } catch {
     // Ảnh quá lớn hoặc trình duyệt nhúng không giải mã nổi: thử các cách đọc khác, vẫn nén như thường.
