@@ -4,13 +4,14 @@ import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { FormDialog } from '@/components/form-dialog'
+import { StatusChip } from '@/components/status-chip'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import type { ActionResult } from '@/lib/action-result'
-import { CORRECTION_KIND_LABELS } from '../domain/correction'
-import { approveCorrectionAction, rejectCorrectionAction } from '../server/corrections/actions'
+import { CORRECTION_KIND_LABELS, CORRECTION_STATUS_LABELS } from '../domain/correction'
+import { approveCorrectionAction, cancelCorrectionAction, rejectCorrectionAction } from '../server/corrections/actions'
 import type { CorrectionItem } from '../server/corrections/service'
-import { CorrectionSummary } from './correction-requests'
+import { CorrectionSummary, STATUS_TONE } from './correction-requests'
 
 /** Yêu cầu sửa chấm công đang chờ duyệt, đặt trên bảng công của quản lý. */
 export function CorrectionInbox({ items, heading }: { items: CorrectionItem[]; heading?: string }) {
@@ -18,14 +19,16 @@ export function CorrectionInbox({ items, heading }: { items: CorrectionItem[]; h
   const [pending, start] = useTransition()
   const [rejecting, setRejecting] = useState<string | null>(null)
   const [reason, setReason] = useState('')
-  const run = (action: () => Promise<ActionResult<unknown>>, done: string) =>
+  const run = (action: () => Promise<ActionResult<unknown>>, done: string, leaveTo?: string) =>
     start(async () => {
       const result = await action()
       if (!result.ok) return void toast.error(result.error)
       toast.success(done)
       setRejecting(null)
       setReason('')
-      router.refresh()
+      // Yêu cầu đã rút thì không còn để xem, về trang Duyệt.
+      if (leaveTo) router.replace(leaveTo)
+      else router.refresh()
     })
   if (!items.length) return null
   return (
@@ -34,11 +37,31 @@ export function CorrectionInbox({ items, heading }: { items: CorrectionItem[]; h
       <div className="grid gap-3 lg:grid-cols-2">
         {items.map((item) => (
           <article key={item.id} className="space-y-2 rounded-xl border bg-card p-3">
-            <p className="text-sm font-semibold">
-              {item.employeeName} · {CORRECTION_KIND_LABELS[item.kind]}
-            </p>
+            <div className="flex items-start justify-between gap-2">
+              <p className="text-sm font-semibold">
+                {item.employeeName} · {CORRECTION_KIND_LABELS[item.kind]}
+              </p>
+              <StatusChip tone={STATUS_TONE[item.status]}>{CORRECTION_STATUS_LABELS[item.status]}</StatusChip>
+            </div>
             <CorrectionSummary item={item} />
-            {item.status === 'approved' && <p className="text-sm font-medium text-primary">Đã duyệt</p>}
+            {item.decidedByName && (
+              <p className="text-xs text-muted-foreground">
+                {item.status === 'approved' ? 'Duyệt' : 'Xử lý'} bởi {item.decidedByName}
+              </p>
+            )}
+            {item.canCancel && (
+              <div className="flex justify-end">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={pending}
+                  onClick={() => run(() => cancelCorrectionAction(item.id), 'Đã rút yêu cầu', '/approvals')}
+                >
+                  Rút yêu cầu
+                </Button>
+              </div>
+            )}
             {item.canDecide && (
               <div className="flex justify-end gap-2">
                 <Button type="button" size="sm" variant="outline" onClick={() => setRejecting(item.id)}>

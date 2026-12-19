@@ -22,6 +22,7 @@ export function OptionSelect({
   placeholder,
   disabled,
   className,
+  menuClassName,
 }: {
   id?: string
   name?: string
@@ -33,6 +34,8 @@ export function OptionSelect({
   placeholder?: string
   disabled?: boolean
   className?: string
+  /** Lớp thêm cho danh sách mở ra, ví dụ giới hạn chiều cao khi có nhiều mục. */
+  menuClassName?: string
 }) {
   const [inner, setInner] = useState(defaultValue)
   const current = value ?? inner
@@ -53,7 +56,7 @@ export function OptionSelect({
         <SelectTrigger id={id} aria-label={ariaLabel} className={cn('h-9 w-full justify-between', className)}>
           <SelectValue placeholder={placeholder} />
         </SelectTrigger>
-        <SelectContent>
+        <SelectContent className={menuClassName}>
           {options.length === 0 ? (
             <SelectItem value="__none__" disabled>
               {placeholder || 'Không có lựa chọn'}

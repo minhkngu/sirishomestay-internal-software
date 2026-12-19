@@ -130,6 +130,51 @@ describe('yêu cầu sửa, bổ sung chấm công', () => {
     expect((await db.select().from(hrShifts)).filter((s) => !s.deletedAt)).toMatchObject([{ templateId }])
   })
 
+  it('sai giờ chỉ nhập giờ vào: giờ ra giữ nguyên; người xử lý được ghi lại', async () => {
+    await approveCorrection(db, manager, await send(missing()))
+    const [wrong] = await records()
+    const id = await send({
+      kind: 'wrong',
+      attendanceId: wrong.id,
+      day: wrong.day,
+      shiftId: wrong.shiftId,
+      startTime: '07:45',
+      endTime: '',
+      reason: 'Vào sớm hơn',
+    })
+    const pending = await getCorrection(db, staff, id)
+    expect(pending).toMatchObject({ actualEnd: null, decidedByName: null })
+    await approveCorrection(db, manager, id)
+    const [row] = await records()
+    expect(row.actualStart?.toISOString()).toBe(iso('2026-12-08', '07:45'))
+    expect(row.actualEnd?.toISOString()).toBe(iso('2026-12-08', '16:00'))
+    expect(await getCorrection(db, staff, id)).toMatchObject({ decidedByName: 'Quản lý' })
+  })
+
+  it('thiếu chấm công chỉ nhập giờ ra, và giờ ra chọn được 24:00', async () => {
+    const id = await send({ ...missing(), startTime: '', endTime: '24:00' })
+    await approveCorrection(db, manager, id)
+    const [row] = await records()
+    expect(row.actualStart).toBeNull()
+    expect(row.actualEnd?.toISOString()).toBe(iso('2026-12-09', '00:00'))
+  })
+
+  it('phải có ít nhất một mốc giờ; đổi ngày thì phải nhập đủ hai mốc', async () => {
+    await expect(createCorrection(db, staff, { ...missing(), startTime: '', endTime: '' }, now)).rejects.toThrow(
+      'giờ vào hoặc giờ ra',
+    )
+    await approveCorrection(db, manager, await send(missing('2026-12-07')))
+    const [wrong] = await records()
+    await expect(
+      createCorrection(
+        db,
+        staff,
+        { ...missing('2026-12-08'), kind: 'wrong', attendanceId: wrong.id, endTime: '' },
+        now,
+      ),
+    ).rejects.toThrow('đủ giờ vào và giờ ra')
+  })
+
   it('không tự duyệt; người không có quyền Chấm công không duyệt được; từ chối không đổi bảng công', async () => {
     const id = await send(missing())
     await expect(approveCorrection(db, staff, id)).rejects.toThrow(ForbiddenError)

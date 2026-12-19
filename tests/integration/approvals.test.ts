@@ -116,6 +116,20 @@ describe('trang Duyệt', () => {
     expect(await kindsOf(outsider)).toEqual([])
   })
 
+  it('nhân viên thấy yêu cầu sửa chấm công mình đã gửi, kể cả sau khi duyệt, không thấy của người khác', async () => {
+    const id = await correction()
+    const mine = await getApprovals(db, staff)
+    expect(mine.waiting).toHaveLength(1)
+    expect(mine.waiting[0]).toMatchObject({ kind: 'attendance', id, action: null, stateLabel: 'Chờ duyệt' })
+    expect((await getApprovals(db, outsider)).waiting).toHaveLength(0)
+
+    await approveCorrection(db, hr, id)
+    const after = await getApprovals(db, staff)
+    expect(after.waiting).toHaveLength(0)
+    expect(after.history[0]).toMatchObject({ id, state: 'done', decidedByName: 'Hà' })
+    expect((await getApprovals(db, outsider)).history).toHaveLength(0)
+  })
+
   it('đề nghị chi: người duyệt có nút Duyệt, người gửi chỉ xem; duyệt xong chờ chi rồi vào Lịch sử', async () => {
     const { id } = await payment()
     expect((await getApprovals(db, approver)).waiting[0]).toMatchObject({

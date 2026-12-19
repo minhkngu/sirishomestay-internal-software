@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, inArray, isNull, lt, ne } from 'drizzle-orm'
+import { and, asc, eq, gt, inArray, isNull, lt } from 'drizzle-orm'
 import { hrAttendance, hrAttendanceRequests, hrEmployees, hrShiftTemplates, hrShifts, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
 import { can, ForbiddenError, NotFoundError, type AccessContext } from '@/domain/access'
@@ -15,7 +15,7 @@ import {
   registerOwnerResolver,
   type StorageAdapter,
 } from '@/modules/platform'
-import { SELF_PICKED_NOTE, templateShift } from '../../domain/checkin'
+import { clockAt, SELF_PICKED_NOTE, templateShift } from '../../domain/checkin'
 import {
   canDecideCorrection,
   clockText,
@@ -108,8 +108,6 @@ export async function createCorrection(
 ): Promise<CorrectionRow> {
   const data = parseInput(correctionInput, input)
   const employee = await myEmployee(db, ctx)
-  const { startsAt, endsAt } = templateShift(data, data.day)
-  if (endsAt > now) throw new ValidationError('Chỉ sửa được thời gian đã qua')
   if (data.day < employee.startDate || (employee.endDate && data.day > employee.endDate))
     throw new ValidationError('Ngày này ngoài thời gian làm việc')
   return db.transaction(async (trx) => {
@@ -129,10 +127,13 @@ export async function createCorrection(
     }
 
     let shiftLabel: string
+    /** Giờ bắt đầu của ca, để đặt giờ ra đúng ngày khi chỉ nhập giờ ra (ca qua đêm). */
+    let shiftStart: Date
     if (data.shiftId) {
       const found = (await shiftsOfDay(tx, employee.id, data.day)).find((r) => r.shift.id === data.shiftId)
       if (!found) throw new ValidationError('Ca đã chọn không thuộc ngày này')
       shiftLabel = shiftText(found.name, found.shift.startsAt, found.shift.endsAt)
+      shiftStart = found.shift.startsAt
       if (data.kind === 'missing') {
         const [done] = await tx.select().from(hrAttendance).where(eq(hrAttendance.shiftId, data.shiftId))
         if (done?.actualStart && done.actualEnd)
@@ -147,8 +148,25 @@ export async function createCorrection(
       // Người duyệt thấy rõ khi nhân viên khai khác ca được phân.
       const differs = (await shiftsOfDay(tx, employee.id, data.day)).length > 0
       shiftLabel = shiftLabelOf(template.name, template.startTime, template.endTime)
+      shiftStart = templateShift(template, data.day).startsAt
       if (differs) shiftLabel += ' (khác ca đã phân)'
     }
+
+    // Chỉ nhập một mốc giờ thì mốc kia giữ nguyên ở bản ghi cũ, nên phải là cùng ngày và cùng ca.
+    if (
+      data.kind === 'wrong' &&
+      old &&
+      (!data.startTime || !data.endTime) &&
+      (old.day !== data.day || (old.shiftId ?? null) !== (data.shiftId ?? null))
+    )
+      throw new ValidationError('Đổi ngày hoặc ca thì nhập đủ giờ vào và giờ ra')
+
+    const startsAt = data.startTime ? clockAt(data.day, data.startTime) : null
+    let endsAt = data.endTime ? clockAt(data.day, data.endTime) : null
+    // Giờ ra không sau giờ vào (hoặc giờ bắt đầu ca khi chỉ nhập giờ ra) thì ca qua đêm.
+    if (data.endTime && endsAt && endsAt <= (startsAt ?? shiftStart))
+      endsAt = clockAt(addDays(data.day, 1), data.endTime)
+    if (((endsAt ?? startsAt) as Date) > now) throw new ValidationError('Chỉ sửa được thời gian đã qua')
 
     const open = await tx
       .select()
@@ -329,6 +347,10 @@ export async function approveCorrection(db: DB, ctx: AccessContext, id: string):
           .set({ deletedAt: new Date(), updatedAt: new Date() })
           .where(and(eq(hrShifts.id, old.shiftId), eq(hrShifts.note, SELF_PICKED_NOTE)))
     }
+    // Mốc giờ nhân viên không nhập thì giữ nguyên ở bản ghi trên chính ca này.
+    const start = request.actualStart ?? target?.actualStart ?? null
+    const end = request.actualEnd ?? target?.actualEnd ?? null
+    if (!start && !end) throw new ValidationError('Bản ghi đã đổi, không còn giờ nào để ghi')
     const note = target?.note.includes(CORRECTION_NOTE)
       ? target.note
       : [target?.note, CORRECTION_NOTE].filter(Boolean).join(' · ')
@@ -338,8 +360,8 @@ export async function approveCorrection(db: DB, ctx: AccessContext, id: string):
       shiftId: shift.id,
       day: target?.day ?? todayVN(shift.startsAt),
       kind: WORK_KIND,
-      actualStart: request.actualStart.toISOString(),
-      actualEnd: request.actualEnd.toISOString(),
+      actualStart: start?.toISOString() ?? null,
+      actualEnd: end?.toISOString() ?? null,
       unpaidBreaks: target?.unpaidBreaks ?? [],
       paidMinutes: target?.paidMinutes ?? null,
       note,
@@ -403,6 +425,14 @@ async function withDetails(db: DB, ctx: AccessContext, rows: CorrectionRow[]) {
           ),
         )
     : []
+  const deciderIds = [...new Set(rows.flatMap((r) => (r.decidedBy ? [r.decidedBy] : [])))]
+  const deciders = deciderIds.length
+    ? await db
+        .select({ id: userProfiles.id, name: userProfiles.fullName })
+        .from(userProfiles)
+        .where(inArray(userProfiles.id, deciderIds))
+    : []
+  const names = new Map(deciders.map((d) => [d.id, d.name]))
   return Promise.all(
     rows.map(async (r) => ({
       id: r.id,
@@ -414,11 +444,14 @@ async function withDetails(db: DB, ctx: AccessContext, rows: CorrectionRow[]) {
       oldEnd: r.oldEnd?.toISOString() ?? null,
       day: r.day,
       shiftLabel: r.shiftLabel,
-      actualStart: r.actualStart.toISOString(),
-      actualEnd: r.actualEnd.toISOString(),
+      actualStart: r.actualStart?.toISOString() ?? null,
+      actualEnd: r.actualEnd?.toISOString() ?? null,
+      decidedByName: names.get(r.decidedBy ?? '') ?? null,
+      decidedAt: r.decidedAt?.toISOString() ?? null,
       reason: r.reason,
       rejectReason: r.rejectReason,
       canDecide: r.status === 'pending' && canDecideCorrection(ctx, r),
+      canCancel: r.status === 'pending' && (r.createdBy === ctx.userId || ctx.isAdmin),
       photoIds: (await listFiles(db, ctx, CORRECTION_OWNER, r.id)).map((f) => f.id),
     })),
   )
@@ -431,16 +464,6 @@ export async function getCorrection(db: DB, ctx: AccessContext, id: string): Pro
   const mine = row?.createdBy === ctx.userId
   if (!row || !(mine || (can(ctx, 'hr_attendance') && row.status !== 'draft'))) throw new NotFoundError()
   return (await withDetails(db, ctx, [row]))[0]
-}
-
-export async function listMyCorrections(db: DB, ctx: AccessContext): Promise<CorrectionItem[]> {
-  const rows = await db
-    .select()
-    .from(hrAttendanceRequests)
-    .where(and(eq(hrAttendanceRequests.createdBy, ctx.userId), ne(hrAttendanceRequests.status, 'draft')))
-    .orderBy(desc(hrAttendanceRequests.createdAt))
-    .limit(10)
-  return withDetails(db, ctx, rows)
 }
 
 export async function listPendingCorrections(db: DB, ctx: AccessContext): Promise<CorrectionItem[]> {

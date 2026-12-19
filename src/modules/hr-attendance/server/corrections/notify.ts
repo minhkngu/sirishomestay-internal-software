@@ -15,7 +15,13 @@ import {
   sendTelegramPhotos,
   telegramPhotoCaption,
 } from '@/modules/platform'
-import { canDecideCorrection, CORRECTION_KIND_LABELS, CORRECTION_OWNER, dayTimesText } from '../../domain/correction'
+import {
+  canDecideCorrection,
+  CORRECTION_KIND_LABELS,
+  CORRECTION_OWNER,
+  dayTimesText,
+  requestedTimesText,
+} from '../../domain/correction'
 import { getCorrectionNotice } from './notice'
 import { listCorrectionApprovers, type CorrectionRow } from './service'
 
@@ -32,7 +38,7 @@ async function variablesOf(db: DB, row: CorrectionRow) {
     nhan_vien: employee?.name ?? '',
     loai: CORRECTION_KIND_LABELS[row.kind],
     ngay_gio_sai: dayTimesText(row.wrongDay, row.oldStart, row.oldEnd),
-    ngay_gio_dung: dayTimesText(row.day, row.actualStart, row.actualEnd),
+    ngay_gio_dung: requestedTimesText(row.kind, row.day, row.actualStart, row.actualEnd),
     ca: row.shiftLabel,
     ly_do: row.reason,
   }

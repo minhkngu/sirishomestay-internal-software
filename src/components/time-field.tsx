@@ -6,6 +6,8 @@ import { cn } from '@/lib/utils'
 const pad = (value: number) => String(value).padStart(2, '0')
 const HOURS = Array.from({ length: 24 }, (_, i) => ({ value: pad(i), label: pad(i) }))
 const MINUTES = Array.from({ length: 60 }, (_, i) => ({ value: pad(i), label: pad(i) }))
+/** Danh sách giờ, phút dài tới 24, 60 mục: chỉ cao khoảng 7 dòng rồi cuộn, mở ngay dưới ô thay vì phủ cả màn hình. */
+const MENU = 'max-h-56 min-w-20'
 
 /**
  * Ô giờ (HH:mm, 24 giờ) gồm hai menu chọn giờ và phút của app, thay `<input type="time">` theo hệ điều hành.
@@ -38,6 +40,7 @@ export function TimeField({
         id={id}
         ariaLabel={`${ariaLabel} (giờ)`}
         className="min-w-0 flex-1 tabular-nums"
+        menuClassName={MENU}
         disabled={disabled}
         value={hour}
         options={hours}
@@ -49,6 +52,7 @@ export function TimeField({
       <OptionSelect
         ariaLabel={`${ariaLabel} (phút)`}
         className="min-w-0 flex-1 tabular-nums"
+        menuClassName={MENU}
         disabled={disabled || hour === '24'}
         value={minute}
         options={MINUTES}

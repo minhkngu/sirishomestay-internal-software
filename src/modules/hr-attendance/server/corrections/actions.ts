@@ -23,6 +23,7 @@ const idOf = (id: unknown) => parseInput(z.uuid(), id)
 
 function revalidate() {
   revalidatePath('/my-schedule')
+  revalidatePath('/approvals')
   revalidatePath('/hr/attendance')
   revalidatePath('/hr/timesheet')
 }
