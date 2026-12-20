@@ -34,6 +34,7 @@ import {
   getIncidentHandlerOptions,
   getIncidentPeek,
   setIncidentLinks,
+  setIncidentPlaceDone,
   setIncidentStatus,
   suggestIncidentHandlers,
   updateIncident,
@@ -110,6 +111,16 @@ export async function setIncidentStatusAction(id: string, status: IncidentStatus
     refresh()
     runAfterSafe(() => notifyIncident('updated', id, ctx))
     return {}
+  })
+}
+/** Tick xong hoặc bỏ tick một vị trí của sự cố. */
+export async function setIncidentPlaceDoneAction(placeId: string, done: boolean) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    const place = await setIncidentPlaceDone(db, ctx, { placeId, done })
+    // Chỉ làm mới danh sách sự cố (tiến độ trên thẻ); không làm mới cả các nhóm trang để tick nhanh.
+    revalidatePath('/incidents')
+    return place
   })
 }
 export async function setIncidentLinksAction(id: string, ids: unknown) {

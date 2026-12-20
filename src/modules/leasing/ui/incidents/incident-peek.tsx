@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useState } from 'react'
 import { roomOrAreaLabel } from '@/domain/location-areas'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { formatDateVN } from '@/domain/dates'
+import { formatDateVN, dayVN } from '@/domain/dates'
 import { INCIDENT_PRIORITY_LABELS, INCIDENT_STATUS_LABELS } from '@/domain/incident-labels'
 import type { IncidentStatus } from '@/domain/statuses'
 import { formatVND } from '@/domain/money'
@@ -23,6 +23,7 @@ type Peek = {
   facilityName: string | null
   roomCode: string | null
   locationArea: string
+  places: { label: string; done: boolean }[]
   assetLabel: string | null
   assigneeName: string | null
   photos: { id: string; name: string }[]
@@ -65,7 +66,12 @@ export function IncidentPeek({
         ['Trạng thái', INCIDENT_STATUS_LABELS[data.status as IncidentStatus] ?? data.status],
         ['Mức độ', INCIDENT_PRIORITY_LABELS[data.priority as keyof typeof INCIDENT_PRIORITY_LABELS] ?? data.priority],
         ['Toà', data.facilityName ?? '—'],
-        ['Vị trí', roomOrAreaLabel(data.roomCode, data.locationArea)],
+        [
+          'Vị trí',
+          data.places.length > 1
+            ? data.places.map((p) => `${p.done ? '✓' : '○'} ${p.label}`).join('\n')
+            : roomOrAreaLabel(data.roomCode, data.locationArea),
+        ],
         ['Tài sản', data.assetLabel ?? '—'],
         [
           'Người xử lý',
@@ -73,7 +79,7 @@ export function IncidentPeek({
             .filter(Boolean)
             .join(', ') || 'Chưa giao',
         ],
-        ['Báo ngày', formatDateVN(data.createdAt.slice(0, 10))],
+        ['Báo ngày', formatDateVN(dayVN(data.createdAt))],
         ['Chi phí', data.cost != null ? `${formatVND(data.cost)} đ` : '—'],
         ...(data.payments.length ? [['Đã trả', paymentsText(data.payments)] as [string, string]] : []),
         ...(data.links.length ? [['Sự cố cũ', data.links.map((l) => l.title).join(', ')] as [string, string]] : []),

@@ -180,6 +180,7 @@ export function IncidentRows({
                       facilityName={i.facilityName}
                       roomCode={i.roomCode}
                       area={i.locationArea}
+                      places={i.places}
                     />
                     <IncidentContacts items={i.contacts} />
                     <span className="ml-auto text-xs whitespace-nowrap text-muted-foreground tabular-nums">
@@ -194,7 +195,14 @@ export function IncidentRows({
                     </span>
                   )}
                   <span className="hidden min-w-0 @[53rem]:block">
-                    <RoomCell label={i.roomCode ?? roomOrAreaLabel(null, i.locationArea)} facilityId={i.facilityId} />
+                    <RoomCell
+                      label={
+                        i.places && i.places.length > 1
+                          ? i.places.map((p) => p.label).join(', ')
+                          : (i.roomCode ?? roomOrAreaLabel(null, i.locationArea))
+                      }
+                      facilityId={i.facilityId}
+                    />
                   </span>
                   <span className="hidden truncate text-sm text-muted-foreground @[53rem]:block">{i.facilityName}</span>
                   <span className="hidden min-w-0 @[53rem]:block">
@@ -221,6 +229,13 @@ export function IncidentRows({
                     {i.reportedOn}
                   </span>
                   <RowActions className="absolute top-1.5 right-2 gap-0.5 @[53rem]:static @[53rem]:justify-end">
+                    {editableIds.includes(i.id) && i.status === 'new' && (
+                      <RowDoneButton
+                        label={busyId === i.id ? 'Đang lưu…' : 'Hoàn tất'}
+                        onClick={() => advance(i.id, 'done')}
+                        disabled={pending}
+                      />
+                    )}
                     {editableIds.includes(i.id) && next && NextButton && (
                       <NextButton
                         label={advanceLabel(i.status, hasIncidentHandler(i), busyId === i.id)}

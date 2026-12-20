@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { formatDateVN } from '@/domain/dates'
+import { formatDateVN, dayVN } from '@/domain/dates'
 import { INCIDENT_PRIORITY_LABELS, INCIDENT_STATUS_LABELS, type IncidentPriority } from '@/domain/incident-labels'
 import { formatVND } from '@/domain/money'
 
@@ -104,7 +104,7 @@ export function RoomIncidentList({ items }: { items: RoomIncidentRow[] }) {
                 {INCIDENT_PRIORITY_LABELS[i.priority as IncidentPriority] ?? i.priority}
               </span>
               <span className="w-32 truncate text-muted-foreground">{i.assigneeName ?? 'Chưa giao'}</span>
-              <span className="w-24 tabular-nums text-muted-foreground">{formatDateVN(i.createdAt.slice(0, 10))}</span>
+              <span className="w-24 tabular-nums text-muted-foreground">{formatDateVN(dayVN(i.createdAt))}</span>
               <span className="w-24 text-right tabular-nums text-foreground">
                 {i.cost != null ? formatVND(i.cost) : '—'}
               </span>

@@ -15,7 +15,7 @@ import { Label } from '@/components/ui/label'
 import { MoneyInput } from '@/components/ui/money-input'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
-import { formatDateVN, todayVN } from '@/domain/dates'
+import { formatDateVN, todayVN, dayVN } from '@/domain/dates'
 import { INCIDENT_PRIORITY_LABELS, INCIDENT_STATUS_LABELS } from '@/domain/incident-labels'
 import { roomOrAreaLabel } from '@/domain/location-areas'
 import { formatVND } from '@/domain/money'
@@ -28,12 +28,13 @@ import {
   setIncidentStatusAction,
   updateIncidentAction,
 } from '../../server/incidents/actions'
-import type { IncidentPayment } from '../../server/incidents/service'
+import type { IncidentPayment, IncidentPlace } from '../../server/incidents/service'
 import { ContactChip, ContactField, type ContactOption } from '@/modules/contacts/ui'
 import { advanceLabel, hasIncidentHandler, useAdvanceIncident } from './receive-incident'
 import { HandlerKindField, type HandlerKind } from './handler-kind-field'
 import { HandlerSuggestions } from './handler-suggestions'
-import { IncidentPlaceField } from './incident-place-field'
+import { IncidentPlacesField, sameRoomIds, type PlaceValue } from './incident-places-field'
+import { IncidentPlacesChecklist } from './incident-places-checklist'
 import { IncidentPeek } from './incident-peek'
 import { IncidentThread } from './incident-thread'
 
@@ -57,6 +58,7 @@ type Data = {
   facilityName: string | null
   roomCode: string | null
   locationArea: string
+  places: IncidentPlace[]
   assetLabel: string | null
   assigneeName: string | null
   photos: { id: string; name: string }[]
@@ -133,8 +135,7 @@ export function IncidentDialog({
   const [fieldError, setFieldError] = useState<string | null>(null)
   const [opts, setOpts] = useState<EditOptions | null>(null)
   const [facilityId, setFacilityId] = useState('')
-  const [roomId, setRoomId] = useState('')
-  const [area, setArea] = useState('')
+  const [places, setPlaces] = useState<PlaceValue[]>([])
   const [assetId, setAssetId] = useState('')
   const [relatedIds, setRelatedIds] = useState<string[]>([])
   const [contactIds, setContactIds] = useState<string[]>([])
@@ -150,8 +151,7 @@ export function IncidentDialog({
     setAssigneeId(d.assigneeId ?? '')
     setCost(d.cost == null ? '' : String(d.cost))
     setFacilityId(d.facilityId)
-    setRoomId(d.roomId ?? '')
-    setArea(d.locationArea)
+    setPlaces(d.places.map((p) => ({ roomId: p.roomId ?? '', area: p.area })))
     setAssetId(d.assetId ?? '')
   }
 
@@ -251,18 +251,28 @@ export function IncidentDialog({
           ),
         },
         {
-          label: 'Vị trí',
-          value: [data.facilityName, roomOrAreaLabel(data.roomCode, data.locationArea)].filter(Boolean).join(' · '),
+          // Nhiều vị trí thì liệt kê ở danh sách tick bên dưới, ở đây chỉ ghi toà cho khỏi lặp.
+          label: data.places.length > 1 ? 'Toà' : 'Vị trí',
+          value:
+            data.places.length > 1
+              ? (data.facilityName ?? '')
+              : [data.facilityName, data.places[0]?.label ?? roomOrAreaLabel(data.roomCode, data.locationArea)]
+                  .filter(Boolean)
+                  .join(' · '),
         },
         { label: 'Người xử lý', value: data.assigneeName ?? 'Chưa giao' },
-        { label: 'Báo ngày', value: formatDateVN(data.createdAt.slice(0, 10)) },
+        { label: 'Báo ngày', value: formatDateVN(dayVN(data.createdAt)) },
         ...(data.assetLabel ? [{ label: 'Tài sản', value: data.assetLabel }] : []),
         ...(data.cost != null ? [{ label: 'Chi phí', value: `${formatVND(data.cost)} đ` }] : []),
       ]
     : []
 
   const roomsHere = opts?.rooms.filter((r) => r.facilityId === facilityId) ?? []
-  const assetsHere = opts?.assets.filter((a) => a.facilityId === facilityId && (!roomId || a.roomId === roomId)) ?? []
+  const roomIds = sameRoomIds(places)
+  const assetsHere =
+    opts?.assets.filter(
+      (a) => a.facilityId === facilityId && (!roomIds.length || (a.roomId !== null && roomIds.includes(a.roomId))),
+    ) ?? []
   const chosenAsset = opts?.assets.find((a) => a.id === assetId)
   const assetItems: PickerItem[] = assetsHere.map((a) => ({
     id: a.id,
@@ -271,7 +281,13 @@ export function IncidentDialog({
     tag: a.category || undefined,
   }))
   const rank = (i: EditOptions['pastIncidents'][number]) =>
-    assetId && i.assetId === assetId ? 0 : roomId && i.roomId === roomId ? 1 : i.facilityId === facilityId ? 2 : 3
+    assetId && i.assetId === assetId
+      ? 0
+      : i.roomId && roomIds.includes(i.roomId)
+        ? 1
+        : i.facilityId === facilityId
+          ? 2
+          : 3
   const pastItems: PickerItem[] = [...(opts?.pastIncidents ?? [])]
     .sort((a, b) => rank(a) - rank(b))
     .map((i) => ({
@@ -286,20 +302,21 @@ export function IncidentDialog({
 
   function changeFacility(v: string) {
     setFacilityId(v)
-    setRoomId('')
-    setArea('')
+    setPlaces([])
     setAssetId('')
     setAssigneeId('')
   }
-  function changeRoom(v: string) {
-    setRoomId(v)
+  function changePlaces(next: PlaceValue[]) {
+    setPlaces(next)
+    const rooms = sameRoomIds(next)
     const a = opts?.assets.find((x) => x.id === assetId)
-    if (a && v && a.roomId !== v) setAssetId('')
+    // Tài sản ở phòng không còn trong danh sách vị trí thì bỏ chọn tài sản.
+    if (a && rooms.length && (!a.roomId || !rooms.includes(a.roomId))) setAssetId('')
   }
   function changeAsset(v: string) {
     setAssetId(v)
     const a = opts?.assets.find((x) => x.id === v)
-    if (a?.roomId) setRoomId(a.roomId)
+    if (a?.roomId && !roomIds.includes(a.roomId)) setPlaces((cur) => [...cur, { roomId: a.roomId!, area: '' }])
   }
 
   function save() {
@@ -313,8 +330,7 @@ export function IncidentDialog({
         reportedOn: reportedOn || undefined,
         assigneeId: assigneeId || null,
         facilityId,
-        roomId: roomId || null,
-        locationArea: roomId ? '' : area,
+        places: places.map((p) => ({ roomId: p.roomId || null, area: p.area })),
         assetId: assetId || null,
         relatedIds,
         ...(opts && opts.contactOptions.length + contactIds.length > 0 ? { contactIds } : {}),
@@ -343,38 +359,34 @@ export function IncidentDialog({
         {error && <p className="text-sm text-destructive">{error}</p>}
         {data && editing && (
           <div className="space-y-3.5">
-            <fieldset className="grid gap-3 rounded-xl border border-border/70 p-3 sm:grid-cols-2">
-              <legend className="px-1 text-[13px] font-medium">Vị trí sự cố</legend>
-              <div className="space-y-1.5">
-                <Label htmlFor="ie-facility">Toà</Label>
-                <OptionSelect
-                  id="ie-facility"
-                  value={facilityId}
-                  onValueChange={changeFacility}
-                  disabled={!opts}
-                  options={(opts?.facilities ?? [{ id: data.facilityId, name: data.facilityName ?? '' }]).map((f) => ({
-                    value: f.id,
-                    label: f.name,
-                  }))}
-                />
-              </div>
-              <IncidentPlaceField
-                key={facilityId}
-                id="ie-room"
-                facilityId={facilityId}
-                areas={opts?.facilities.find((f) => f.id === facilityId)?.commonLocations}
-                rooms={roomsHere}
-                roomId={roomId}
-                area={area}
+            <div className="space-y-1.5">
+              <Label htmlFor="ie-facility" className="text-[13px] font-medium">
+                Toà
+              </Label>
+              <OptionSelect
+                id="ie-facility"
+                value={facilityId}
+                onValueChange={changeFacility}
                 disabled={!opts}
-                onChange={(nextRoom, nextArea) => {
-                  changeRoom(nextRoom)
-                  setArea(nextArea)
-                }}
+                options={(opts?.facilities ?? [{ id: data.facilityId, name: data.facilityName ?? '' }]).map((f) => ({
+                  value: f.id,
+                  label: f.name,
+                }))}
               />
-            </fieldset>
-            <div className="space-y-1.5 rounded-xl border border-dashed border-border/70 p-3">
-              <Label htmlFor="ie-asset">Tài sản liên quan (tuỳ chọn)</Label>
+            </div>
+            <IncidentPlacesField
+              key={facilityId}
+              id="ie-room"
+              areas={opts?.facilities.find((f) => f.id === facilityId)?.commonLocations}
+              rooms={roomsHere}
+              value={places}
+              disabled={!opts}
+              onChange={changePlaces}
+            />
+            <div className="space-y-1.5">
+              <Label htmlFor="ie-asset" className="text-[13px] font-medium">
+                Tài sản liên quan (tuỳ chọn)
+              </Label>
               <div className="flex gap-1.5">
                 <Button
                   id="ie-asset"
@@ -395,11 +407,15 @@ export function IncidentDialog({
               </div>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="ie-title">Tiêu đề</Label>
+              <Label htmlFor="ie-title" className="text-[13px] font-medium">
+                Tiêu đề
+              </Label>
               <Input id="ie-title" value={title} onChange={(e) => setTitle(e.target.value)} />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="ie-desc">Mô tả</Label>
+              <Label htmlFor="ie-desc" className="text-[13px] font-medium">
+                Mô tả
+              </Label>
               <Textarea id="ie-desc" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} />
             </div>
             {!done && (
@@ -422,9 +438,11 @@ export function IncidentDialog({
                 }}
               />
             )}
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-3 sm:grid-cols-2 sm:items-end">
               <div className="space-y-1.5">
-                <Label htmlFor="ie-priority">Mức độ</Label>
+                <Label htmlFor="ie-priority" className="text-[13px] font-medium">
+                  Mức độ
+                </Label>
                 <OptionSelect id="ie-priority" value={priority} onValueChange={setPriority} options={PRIORITIES} />
               </div>
               <DateField
@@ -438,7 +456,9 @@ export function IncidentDialog({
                 required
               />
               <div className="space-y-1.5">
-                <Label htmlFor="ie-cost">Chi phí (VND)</Label>
+                <Label htmlFor="ie-cost" className="text-[13px] font-medium">
+                  Chi phí (VND)
+                </Label>
                 <MoneyInput
                   id="ie-cost"
                   placeholder="0"
@@ -585,6 +605,7 @@ export function IncidentDialog({
                 </div>
               </div>
             )}
+            <IncidentPlacesChecklist places={data.places} canEdit={data.canEdit} onChanged={load} />
             {data.description && (
               <div className="space-y-1">
                 <p className="text-xs font-medium text-muted-foreground">Mô tả</p>
@@ -648,7 +669,7 @@ export function IncidentDialog({
           open
           onOpenChange={(o) => !o && setPickingAsset(false)}
           title="Chọn tài sản"
-          description={roomId ? 'Đang lọc theo phòng đã chọn.' : 'Đang lọc theo toà đã chọn.'}
+          description={roomIds.length ? 'Đang lọc theo các phòng đã chọn.' : 'Đang lọc theo toà đã chọn.'}
           items={assetItems}
           selected={assetId ? [assetId] : []}
           searchPlaceholder="Tìm theo mã hoặc tên tài sản"

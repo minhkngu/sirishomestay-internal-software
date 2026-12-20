@@ -21,6 +21,7 @@ export {
   listIncidentLinks,
   incidentBoardExtras,
   canDeleteIncident,
+  listIncidentPlaces,
 } from './server/incidents/service'
 export {
   addIncidentComment,

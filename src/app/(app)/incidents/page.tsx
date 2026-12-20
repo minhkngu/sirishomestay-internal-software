@@ -5,8 +5,8 @@ import { buttonVariants } from '@/components/ui/button'
 import { db } from '@/db/client'
 import { assertCanView, can } from '@/domain/access'
 import { IncidentList } from '@/modules/leasing/ui'
-import { canDeleteIncident, incidentBoardExtras, listIncidents } from '@/modules/leasing'
-import { formatDateVN } from '@/domain/dates'
+import { canDeleteIncident, incidentBoardExtras, listIncidentPlaces, listIncidents } from '@/modules/leasing'
+import { formatDateVN, dayVN } from '@/domain/dates'
 import { getAccessContext } from '@/modules/platform'
 import { listFacilities, listRooms, roomCodesByIds } from '@/modules/facilities'
 import { userNamesByIds } from '@/modules/users'
@@ -33,6 +33,10 @@ export default async function IncidentsPage() {
   const facilities = await listFacilities(db, ctx)
   const allRooms = await listRooms(db, ctx, {})
   const extras = await incidentBoardExtras(db, ctx, list)
+  const placesOf = await listIncidentPlaces(
+    db,
+    list.map((i) => i.id),
+  )
   return (
     <div className="space-y-5">
       <div className="space-y-1">
@@ -71,10 +75,11 @@ export default async function IncidentsPage() {
             roomCode: i.roomId ? (roomCodes.get(i.roomId) ?? null) : null,
             roomId: i.roomId,
             locationArea: i.locationArea,
+            places: (placesOf.get(i.id) ?? []).map((p) => ({ label: p.label, done: p.done })),
             facilityId: i.facilityId,
             assigneeId: i.assigneeId,
             assetLabel: (i.assetId ? extras.assetLabels.get(i.assetId) : undefined) ?? null,
-            reportedOn: formatDateVN(i.createdAt.toISOString().slice(0, 10)),
+            reportedOn: formatDateVN(dayVN(i.createdAt)),
             related: extras.related.get(i.id) ?? [],
             contacts: extras.contacts.get(i.id) ?? [],
             relatedCount: extras.related.get(i.id)?.length ?? 0,

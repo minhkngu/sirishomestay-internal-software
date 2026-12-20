@@ -24,6 +24,8 @@ export type BoardItem = {
   roomCode: string | null
   locationArea?: string
   roomId?: string | null
+  /** Các vị trí trong toà, theo thứ tự đã chọn. */
+  places?: { label: string; done: boolean }[]
   assigneeName: string | null
   /** Tài sản liên quan, nếu có. */
   assetLabel: string | null
@@ -172,6 +174,7 @@ export function IncidentBoard({
                             facilityName={i.facilityName}
                             roomCode={i.roomCode}
                             area={i.locationArea}
+                            places={i.places}
                           />
                           {prio && i.priority !== 'normal' && (
                             <span
@@ -207,6 +210,12 @@ export function IncidentBoard({
                               {i.related.length > 0 && <RelatedBadge items={i.related} onOpen={onOpen} />}
                             </div>
                             <div className="flex items-center gap-1.5 max-md:[&_button]:h-9 max-md:[&_button]:min-h-9">
+                              {/* Sự cố mới đã xử lý xong ngay thì hoàn tất luôn, không qua "Đang xử lý". */}
+                              {next && i.status === 'new' && (
+                                <RowPrimaryButton disabled={pending} onClick={() => advance(i.id, 'done')}>
+                                  {busyId === i.id ? 'Đang lưu…' : 'Hoàn tất'}
+                                </RowPrimaryButton>
+                              )}
                               {next && (
                                 <RowPrimaryButton disabled={pending} onClick={() => advance(i.id, next)}>
                                   {advanceLabel(i.status, hasIncidentHandler(i), busyId === i.id)}

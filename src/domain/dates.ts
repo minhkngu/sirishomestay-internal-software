@@ -22,6 +22,11 @@ export function todayVN(now: Date = new Date()): string {
 }
 
 /** Giờ hiện tại (0–23) theo múi giờ Việt Nam. */
+/** Ngày (yyyy-mm-dd) của một thời điểm theo giờ Việt Nam; khác `toISOString().slice(0, 10)` (giờ UTC) với mốc 0h–7h sáng. */
+export function dayVN(at: Date | string): string {
+  return todayVN(typeof at === 'string' ? new Date(at) : at)
+}
+
 export function hourVN(now: Date = new Date()): number {
   return Number(
     new Intl.DateTimeFormat('en-GB', {

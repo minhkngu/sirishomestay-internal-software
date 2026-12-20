@@ -1,10 +1,10 @@
 import '@/modules/registrations'
 import { eq } from 'drizzle-orm'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { assets, facilities, incidents, leases, oneOffCharges, rooms, tenants } from '@/db'
+import { assets, facilities, incidentPlaces, incidents, leases, oneOffCharges, rooms, tenants } from '@/db'
 import type { DB } from '@/db/client'
 import type { AccessContext, Permission } from '@/domain/access'
-import { addDays, todayVN } from '@/domain/dates'
+import { addDays, dayVN, todayVN } from '@/domain/dates'
 import { ForbiddenError, NotFoundError, ValidationError } from '@/domain/errors'
 import { assetHistory } from '@/modules/assets/server/assets/service'
 import {
@@ -12,6 +12,8 @@ import {
   incidentsForAsset,
   listIncidents,
   listIncidentLinks,
+  listIncidentPlaces,
+  setIncidentPlaceDone,
   getIncidentPeek,
   setIncidentStatus,
   updateIncident,
@@ -89,6 +91,14 @@ describe('sự cố và sửa chữa', () => {
     await db.update(incidents).set({ chargedOneOffId: crypto.randomUUID() }).where(eq(incidents.id, inc.id))
     await expect(updateIncident(db, ctx, inc.id, { cost: 1 })).rejects.toThrow('đã tính phí cho khách')
   })
+  it('sự cố mới hoàn tất thẳng, không cần qua đang xử lý', async () => {
+    const ctx = context(['incidents'], facilityId)
+    const inc = await createIncident(db, ctx, { roomId, title: 'Sửa ngay' })
+    expect(inc.status).toBe('new')
+    const done = await setIncidentStatus(db, ctx, inc.id, 'done')
+    expect(done.status).toBe('done')
+  })
+
   it('ngày báo: bỏ trống là hôm nay, chọn ngày cũ thì lưu ngày đó và sửa lại được', async () => {
     const ctx = context(['incidents'], facilityId)
     const today = todayVN()
@@ -97,7 +107,7 @@ describe('sự cố và sửa chữa', () => {
 
     const past = addDays(today, -5)
     const old = await createIncident(db, ctx, { roomId, title: 'Báo bù', reportedOn: past })
-    expect(todayVN(old.createdAt)).toBe(past)
+    expect(dayVN(old.createdAt)).toBe(past)
 
     const earlier = addDays(today, -9)
     const edited = await updateIncident(db, ctx, old.id, { reportedOn: earlier })
@@ -105,6 +115,82 @@ describe('sự cố và sửa chữa', () => {
     // Không gửi ngày thì giữ nguyên
     const kept = await updateIncident(db, ctx, old.id, { title: 'Báo bù 2' })
     expect(todayVN(kept.createdAt)).toBe(earlier)
+  })
+
+  it('một sự cố nhiều vị trí trong cùng toà, tick xong từng vị trí', async () => {
+    const ctx = context(['incidents'], facilityId)
+    const [r2] = await db.insert(rooms).values({ facilityId, code: '302' }).returning()
+    const inc = await createIncident(db, ctx, {
+      title: 'Dột trần',
+      facilityId,
+      places: [{ roomId }, { roomId: r2.id }, { area: 'Hành lang' }, { roomId }, { area: '  ' }],
+    })
+    // Vị trí đầu chép sang cột cũ; trùng và trống bị bỏ
+    expect(inc.roomId).toBe(roomId)
+    const places = (await listIncidentPlaces(db, [inc.id])).get(inc.id) ?? []
+    expect(places.map((p) => p.label)).toEqual(['Phòng 301', 'Phòng 302', 'Hành lang'])
+    expect(places.every((p) => !p.done)).toBe(true)
+    // Lọc theo phòng thấy cả phòng không phải vị trí đầu
+    expect((await listIncidents(db, ctx, { roomId: r2.id })).map((i) => i.id)).toEqual([inc.id])
+
+    const ticked = await setIncidentPlaceDone(db, ctx, { placeId: places[1].id, done: true })
+    expect(ticked).toMatchObject({ label: 'Phòng 302', done: true })
+    const after = (await listIncidentPlaces(db, [inc.id])).get(inc.id) ?? []
+    expect(after.map((p) => p.done)).toEqual([false, true, false])
+    // Sửa danh sách vị trí giữ nguyên trạng thái xong của vị trí còn lại
+    await updateIncident(db, ctx, inc.id, { places: [{ roomId: r2.id }, { area: 'Sân thượng' }] })
+    const edited = (await listIncidentPlaces(db, [inc.id])).get(inc.id) ?? []
+    expect(edited.map((p) => [p.label, p.done])).toEqual([
+      ['Phòng 302', true],
+      ['Sân thượng', false],
+    ])
+    expect((await db.select().from(incidents).where(eq(incidents.id, inc.id)))[0].roomId).toBe(r2.id)
+    await setIncidentPlaceDone(db, ctx, { placeId: edited[1].id, done: true })
+    await setIncidentPlaceDone(db, ctx, { placeId: edited[1].id, done: false })
+    expect((await listIncidentPlaces(db, [inc.id])).get(inc.id)?.[1].done).toBe(false)
+  })
+
+  it('hoàn thành sự cố thì mọi vị trí chưa tick tự xong, mở lại thì giữ tick', async () => {
+    const ctx = context(['incidents'], facilityId)
+    const [r2] = await db.insert(rooms).values({ facilityId, code: '302' }).returning()
+    const inc = await createIncident(db, ctx, {
+      title: 'Nhiều phòng',
+      facilityId,
+      places: [{ roomId }, { roomId: r2.id }],
+    })
+    const [first] = (await listIncidentPlaces(db, [inc.id])).get(inc.id) ?? []
+    await setIncidentPlaceDone(db, ctx, { placeId: first.id, done: true })
+    await setIncidentStatus(db, ctx, inc.id, 'done')
+    expect(((await listIncidentPlaces(db, [inc.id])).get(inc.id) ?? []).map((p) => p.done)).toEqual([true, true])
+    await setIncidentStatus(db, ctx, inc.id, 'in_progress')
+    expect(((await listIncidentPlaces(db, [inc.id])).get(inc.id) ?? []).map((p) => p.done)).toEqual([true, true])
+  })
+
+  it('vị trí phải thuộc toà của sự cố và người không đủ quyền không tick được', async () => {
+    const ctx = context(['incidents'], facilityId)
+    const [other] = await db.insert(facilities).values({ code: 'Q7', name: 'Quận 7' }).returning()
+    const [far] = await db.insert(rooms).values({ facilityId: other.id, code: '901' }).returning()
+    await expect(createIncident(db, ctx, { title: 'X', facilityId, places: [{ roomId: far.id }] })).rejects.toThrow(
+      ValidationError,
+    )
+    const inc = await createIncident(db, ctx, { title: 'Y', facilityId, places: [{ roomId }] })
+    const [p] = (await listIncidentPlaces(db, [inc.id])).get(inc.id) ?? []
+    await expect(
+      setIncidentPlaceDone(db, context(['incidents_view'], facilityId), { placeId: p.id, done: true }),
+    ).rejects.toThrow(ForbiddenError)
+    await expect(
+      setIncidentPlaceDone(db, context(['incidents'], crypto.randomUUID()), { placeId: p.id, done: true }),
+    ).rejects.toThrow(NotFoundError)
+  })
+
+  it('sự cố cũ gắn một phòng hoặc khu chung vẫn có một vị trí, đổi phòng thì vị trí đổi theo', async () => {
+    const ctx = context(['incidents'], facilityId)
+    const inc = await createIncident(db, ctx, { roomId, title: 'Hỏng đèn' })
+    expect((await listIncidentPlaces(db, [inc.id])).get(inc.id)?.map((p) => p.label)).toEqual(['Phòng 301'])
+    await updateIncident(db, ctx, inc.id, { roomId: null, locationArea: 'Hầm xe' })
+    expect((await listIncidentPlaces(db, [inc.id])).get(inc.id)?.map((p) => p.label)).toEqual(['Hầm xe'])
+    await db.delete(incidents).where(eq(incidents.id, inc.id))
+    expect(await db.select().from(incidentPlaces).where(eq(incidentPlaces.incidentId, inc.id))).toEqual([])
   })
 
   it('ngày báo ở tương lai hoặc không có thật bị từ chối', async () => {
