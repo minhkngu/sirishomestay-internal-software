@@ -25,7 +25,7 @@ describe('nhắc việc từ module đăng ký (mua hàng, lương, chấm công
   let employeeId: string
   beforeEach(async () => {
     db = await createTestDb()
-    ctx = ctxOf(['assets', 'hr', 'hr_schedule', 'hr_attendance', 'hr_payroll'])
+    ctx = ctxOf(['purchasing', 'hr', 'hr_schedule', 'hr_attendance', 'hr_payroll'])
     await db.insert(userProfiles).values({ id: ctx.userId, email: ctx.email, fullName: ctx.fullName })
     employeeId = (await saveEmployee(db, ctx, { fullName: 'An', group: 'customer_service', startDate: '2026-01-01' }))
       .id

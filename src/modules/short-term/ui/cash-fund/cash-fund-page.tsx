@@ -121,7 +121,7 @@ export function CashFundPage({
   deleteFacilityIds: string[]
   /** Quyền Xoá cho khoản không gắn cơ sở nào. */
   canDeleteGlobal: boolean
-  /** Có quyền Tài sản: mở được món hàng ở màn Mua hàng. */
+  /** Có quyền Mua hàng: mở được món hàng ở màn Mua hàng. */
   canViewPurchases?: boolean
   /** Sự cố và món hàng có thể gắn vào khoản chi Sửa chữa, Mua sắm (trang nạp từ module sở hữu). */
   incidents?: CashIncidentOption[]

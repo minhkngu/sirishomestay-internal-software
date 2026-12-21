@@ -103,7 +103,7 @@ export function MobileMenu({
                       // Các mục vào lần lượt theo thứ tự đọc, tổng cộng không quá 400ms.
                       style={{ animationDelay: `${Math.min(items.indexOf(item) * 60, 400)}ms` }}
                       className={cn(
-                        'flex min-h-20 animate-in flex-col items-center justify-center gap-2 rounded-2xl px-1 text-center text-xs font-semibold duration-500 ease-base fill-mode-backwards fade-in-0 slide-in-from-bottom-6 active:bg-muted',
+                        'flex min-h-20 animate-in flex-col items-center justify-start gap-2 rounded-2xl px-1 pt-3 pb-2 text-center text-xs font-semibold duration-500 ease-base fill-mode-backwards fade-in-0 slide-in-from-bottom-6 active:bg-muted',
                         active && 'bg-primary text-primary-foreground active:bg-primary',
                       )}
                     >

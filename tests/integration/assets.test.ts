@@ -165,6 +165,18 @@ describe('assets', () => {
     expect(u).toMatchObject({ condition: 'Trầy xước', value: 7_000_000 })
   })
 
+  it('ghi chú tài sản: lưu được, sửa thông tin khác không làm mất, quá dài bị từ chối', async () => {
+    const a = await mk('NOTE-01')
+    expect(a.note).toBe('')
+    const withNote = await updateAsset(db, hung(), a.id, { note: '  Đã thay gas tháng 10  ' })
+    expect(withNote.note).toBe('Đã thay gas tháng 10')
+    const other = await updateAsset(db, hung(), a.id, { value: 5_000_000 })
+    expect(other.note).toBe('Đã thay gas tháng 10')
+    const cleared = await updateAsset(db, hung(), a.id, { note: '' })
+    expect(cleared.note).toBe('')
+    await expect(updateAsset(db, hung(), a.id, { note: 'x'.repeat(2001) })).rejects.toThrow(ValidationError)
+  })
+
   it('xoá tài sản cần quyền Xoá; tài sản đã có lịch sử thì chặn', async () => {
     const a = await mk('DEL-01')
     await expect(deleteAsset(db, hung(), a.id)).rejects.toThrow(ForbiddenError)

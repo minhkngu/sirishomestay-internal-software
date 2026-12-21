@@ -135,31 +135,35 @@ export function TaskFormDialog({
             onChange={(e) => setDescription(e.target.value)}
           />
         </div>
-        <div className="space-y-1.5">
-          <Label>
-            Người thực hiện <RequiredMark />
-          </Label>
-          <TaskPeopleField
-            label="Chọn người thực hiện"
-            options={people}
-            value={assigneeIds}
-            taken={followerIds}
-            onChange={setAssigneeIds}
-          />
-          <p className="text-xs text-muted-foreground">
-            Làm việc, đổi trạng thái; sửa, xoá việc và đổi người như admin.
-          </p>
-        </div>
-        <div className="space-y-1.5">
-          <Label>Người theo dõi</Label>
-          <TaskPeopleField
-            label="Chọn người theo dõi"
-            options={people}
-            value={followerIds}
-            taken={assigneeIds}
-            onChange={setFollowerIds}
-          />
-          <p className="text-xs text-muted-foreground">Chỉ xem việc và bình luận, không sửa hay đổi trạng thái được.</p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label>
+              Người thực hiện <RequiredMark />
+            </Label>
+            <TaskPeopleField
+              label="Chọn người thực hiện"
+              options={people}
+              value={assigneeIds}
+              taken={followerIds}
+              onChange={setAssigneeIds}
+            />
+            <p className="text-xs text-muted-foreground">
+              Làm việc, đổi trạng thái; sửa, xoá việc và đổi người như admin.
+            </p>
+          </div>
+          <div className="space-y-1.5">
+            <Label>Người theo dõi</Label>
+            <TaskPeopleField
+              label="Chọn người theo dõi"
+              options={people}
+              value={followerIds}
+              taken={assigneeIds}
+              onChange={setFollowerIds}
+            />
+            <p className="text-xs text-muted-foreground">
+              Chỉ xem việc và bình luận, không sửa hay đổi trạng thái được.
+            </p>
+          </div>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <DateField id="task-due" label="Hạn hoàn thành" value={dueOn} onValueChange={setDueOn} clearable />

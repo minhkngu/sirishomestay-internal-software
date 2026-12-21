@@ -145,7 +145,7 @@ export function DashboardTasks({
                     href={t.href}
                     className="grid grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-3.5 py-3 transition-colors hover:bg-muted/40 lg:grid-cols-[1rem_minmax(0,2fr)_minmax(0,3fr)_6.5rem_0.75rem]"
                   >
-                    <Icon className="size-4 self-start text-muted-foreground lg:self-center" />
+                    <Icon className="mt-0.5 size-4 self-start text-muted-foreground lg:mt-0 lg:self-center" />
                     <span className="min-w-0">
                       <span className="block text-[13px] font-semibold text-foreground">{t.label}</span>
                       <span className="block truncate text-xs text-muted-foreground">{t.categoryTitle}</span>

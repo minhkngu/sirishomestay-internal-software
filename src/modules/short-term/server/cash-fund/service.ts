@@ -171,9 +171,9 @@ export async function listCashFundStaff(db: DB, ctx: AccessContext): Promise<Cas
   return activeStaff(db)
 }
 
-/** Người có thể ứng tiền mua hàng: người ghi chỉ cần quyền Tài sản. */
+/** Người có thể ứng tiền mua hàng: người ghi chỉ cần quyền Mua hàng. */
 export async function listPurchaseAdvancers(db: DB, ctx: AccessContext): Promise<{ id: string; fullName: string }[]> {
-  assertCan(ctx, 'assets')
+  assertCan(ctx, 'purchasing')
   return (await activeStaff(db)).map(({ id, fullName }) => ({ id, fullName }))
 }
 

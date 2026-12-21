@@ -1,0 +1,2 @@
+ALTER TABLE "telegram_notification_rules" ALTER COLUMN "group_id" DROP NOT NULL;--> statement-breakpoint
+ALTER TABLE "telegram_notification_rules" ADD COLUMN "user_ids" jsonb DEFAULT '[]'::jsonb NOT NULL;

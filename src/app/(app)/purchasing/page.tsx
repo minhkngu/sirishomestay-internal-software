@@ -12,7 +12,7 @@ import { PurchaseList } from '@/modules/purchasing/ui'
 export default async function PurchasingPage({ searchParams }: { searchParams: Promise<{ open?: string }> }) {
   const ctx = await getAccessContext()
   try {
-    assertCanView(ctx, 'assets')
+    assertCanView(ctx, 'purchasing')
   } catch {
     notFound()
   }
@@ -70,8 +70,8 @@ export default async function PurchasingPage({ searchParams }: { searchParams: P
           category: s.category,
           facilityId: s.facilityId,
         }))}
-        canEdit={can(ctx, 'assets')}
-        canDelete={canDelete(ctx, 'assets')}
+        canEdit={can(ctx, 'purchasing')}
+        canDelete={canDelete(ctx, 'purchasing')}
         initialOpenId={openPurchaseId}
       />
     </div>

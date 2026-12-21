@@ -202,6 +202,15 @@ describe('giao việc', () => {
       expect(await listTasks(db, manager)).toEqual([])
     })
 
+    it('người thực hiện không có quyền Giao việc vẫn lấy được danh sách người để sửa việc; người theo dõi thì không', async () => {
+      await expect(listTaskAssignees(db, worker)).rejects.toBeInstanceOf(ForbiddenError)
+      await createTask(db, manager, full())
+      expect((await listTaskAssignees(db, worker)).map((p) => p.name)).toContain('Nhân viên')
+      await expect(listTaskAssignees(db, watcherCtx)).rejects.toBeInstanceOf(ForbiddenError)
+      // Người thực hiện cũng tạo việc mới không được khi chưa có quyền Giao việc.
+      await expect(createTask(db, worker, input())).rejects.toBeInstanceOf(ForbiddenError)
+    })
+
     it('mỗi người chỉ giữ một vai trò và phải là tài khoản đang hoạt động', async () => {
       await expect(createTask(db, manager, full({ followerIds: [staff] }))).rejects.toBeInstanceOf(ValidationError)
       await expect(createTask(db, manager, full({ assigneeIds: [crypto.randomUUID()] }))).rejects.toBeInstanceOf(

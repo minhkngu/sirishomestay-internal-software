@@ -30,8 +30,8 @@ describe('asset-catalog', () => {
   let db: DB
   let fa: string
   const settingsCtx = () => ctxOf(['settings'], [], true)
-  const assetCtx = () => ctxOf(['assets'], [fa])
-  const assetDelCtx = () => ctxOf(['assets', 'assets_delete'], [fa])
+  const assetCtx = () => ctxOf(['catalog'], [fa])
+  const assetDelCtx = () => ctxOf(['catalog', 'catalog_delete'], [fa])
   const assetViewCtx = () => ctxOf(['assets_view'], [fa])
 
   beforeEach(async () => {
@@ -156,5 +156,34 @@ describe('asset-catalog', () => {
       createdBy: crypto.randomUUID(),
     })
     await expect(deleteAssetModel(db, assetDelCtx(), model3.id)).rejects.toThrow(ValidationError)
+  })
+
+  it('quyền Danh mục tách khỏi Tài sản và Mua hàng: chỉ Danh mục sửa, xoá mẫu; Tài sản, Mua hàng vẫn xem để chọn', async () => {
+    const cat = await createAssetCategory(db, settingsCtx(), { name: 'Camera', group: 'asset', codePrefix: 'CAM' })
+    const assetsOnly = ctxOf(['assets', 'assets_delete'], [fa])
+    const buyer = ctxOf(['purchasing'], [fa])
+    const nobody = ctxOf(['meters'], [fa])
+    const model = await createAssetModel(db, assetCtx(), { categoryId: cat.id, name: 'Camera Ezviz' })
+
+    // Tài sản không sửa, xoá, đồng bộ danh mục; chỉ xem.
+    await expect(updateAssetModel(db, assetsOnly, model.id, { name: 'Đổi tên' })).rejects.toThrow(ForbiddenError)
+    await expect(deleteAssetModel(db, assetsOnly, model.id)).rejects.toThrow(ForbiddenError)
+    await expect(createAssetModel(db, assetsOnly, { categoryId: cat.id, name: 'Mẫu mới' })).rejects.toThrow(
+      ForbiddenError,
+    )
+    expect((await listAssetModels(db, assetsOnly)).map((m) => m.id)).toContain(model.id)
+    expect((await listAssetCategories(db, assetsOnly)).map((c) => c.id)).toContain(cat.id)
+
+    // Mua hàng thêm được sản phẩm mới khi lập lô, nhưng không sửa hay xoá mẫu có sẵn.
+    const added = await createAssetModel(db, buyer, { categoryId: cat.id, name: 'Camera thêm khi mua' })
+    expect(added.name).toBe('Camera thêm khi mua')
+    await expect(updateAssetModel(db, buyer, model.id, { name: 'Đổi tên' })).rejects.toThrow(ForbiddenError)
+    expect((await listAssetModels(db, buyer)).length).toBeGreaterThan(0)
+
+    // Quyền Xem danh mục chỉ xem; người không liên quan không xem được.
+    const viewer = ctxOf(['catalog_view'], [fa])
+    expect((await listAssetModels(db, viewer)).map((m) => m.id)).toContain(model.id)
+    await expect(updateAssetModel(db, viewer, model.id, { name: 'Đổi tên' })).rejects.toThrow(ForbiddenError)
+    await expect(listAssetModels(db, nobody)).rejects.toThrow(ForbiddenError)
   })
 })

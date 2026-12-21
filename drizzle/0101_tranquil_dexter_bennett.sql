@@ -1,0 +1,1 @@
+ALTER TABLE "assets" ADD COLUMN "note" text DEFAULT '' NOT NULL;

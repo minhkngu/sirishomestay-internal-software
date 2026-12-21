@@ -14,6 +14,7 @@ describe('resolveTelegramStartParam', () => {
     expect(resolveTelegramStartParam(`ac_${UUID}`)).toBe(`/hr/corrections/${UUID}`)
     expect(resolveTelegramStartParam('meters')).toBe('/meters')
     expect(resolveTelegramStartParam('home')).toBe('/')
+    expect(resolveTelegramStartParam('tasks')).toBe('/tasks')
   })
 
   it('chặn open redirect, path traversal và tham số sai định dạng về /', () => {

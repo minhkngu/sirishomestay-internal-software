@@ -6,7 +6,7 @@ import { RequirePermission, getAccessContext } from '@/modules/platform'
 
 export default async function CatalogPage() {
   return (
-    <RequirePermission perm="assets">
+    <RequirePermission perm="catalog">
       <Catalog />
     </RequirePermission>
   )

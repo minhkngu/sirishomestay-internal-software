@@ -27,9 +27,10 @@ export const telegramNotificationRules = pgTable(
     id: uuid('id').primaryKey().defaultRandom(),
     name: text('name').notNull(),
     eventType: text('event_type').notNull(),
-    groupId: uuid('group_id')
-      .notNull()
-      .references(() => telegramGroups.id, { onDelete: 'cascade' }),
+    /** Nhóm hoặc topic nhận tin; để trống khi quy tắc chỉ gửi cho người (`userIds`). */
+    groupId: uuid('group_id').references(() => telegramGroups.id, { onDelete: 'cascade' }),
+    /** Người nhận tin riêng (đã liên kết Telegram), gửi thêm hoặc thay cho nhóm. */
+    userIds: jsonb('user_ids').$type<string[]>().notNull().default([]),
     facilityIds: jsonb('facility_ids').$type<string[]>().notNull().default([]),
     enabled: boolean('enabled').notNull().default(true),
     scheduleTime: text('schedule_time'),

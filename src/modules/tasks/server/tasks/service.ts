@@ -228,10 +228,25 @@ export async function getTask(db: DB, ctx: AccessContext, id: string): Promise<T
   return (await toItems(db, ctx, [task]))[0]
 }
 
+/** Có ít nhất một việc mà người này là người giao hoặc người thực hiện (sửa được dù không có quyền Giao việc). */
+async function managesAnyTask(db: Pick<DB, 'select'>, ctx: AccessContext): Promise<boolean> {
+  const [row] = await db
+    .select({ id: tasks.id })
+    .from(tasks)
+    .where(
+      or(
+        eq(tasks.assignerId, ctx.userId),
+        sql`exists (select 1 from ${taskMembers} where ${taskMembers.taskId} = ${tasks.id} and ${taskMembers.userId} = ${ctx.userId} and ${taskMembers.role} = 'assignee')`,
+      ),
+    )
+    .limit(1)
+  return !!row
+}
+
 export type TaskAssignee = TaskPerson
-/** Người có thể đưa vào việc: mọi tài khoản đang hoạt động. Chỉ người giao việc mới cần danh sách này. */
+/** Người có thể đưa vào việc: mọi tài khoản đang hoạt động. Chỉ người sửa được việc (giao việc, người giao, người thực hiện) mới cần danh sách này. */
 export async function listTaskAssignees(db: DB, ctx: AccessContext): Promise<TaskAssignee[]> {
-  if (!canAssignTasks(ctx)) throw new ForbiddenError()
+  if (!canAssignTasks(ctx) && !(await managesAnyTask(db, ctx))) throw new ForbiddenError()
   const rows = await db
     .select({ id: userProfiles.id, name: userProfiles.fullName })
     .from(userProfiles)

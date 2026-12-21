@@ -3,7 +3,7 @@ import { NewUser } from '../../../users/new-user'
 
 export default function InterceptedNewUser() {
   return (
-    <RouteModal title="Thêm người dùng" size="md">
+    <RouteModal title="Thêm người dùng" size="xl">
       <NewUser showHeading={false} />
     </RouteModal>
   )

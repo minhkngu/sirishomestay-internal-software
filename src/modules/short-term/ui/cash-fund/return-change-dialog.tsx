@@ -74,7 +74,7 @@ export function ReturnChangeDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Xác nhận thối tiền thừa cho khách</DialogTitle>
           <DialogDescription>

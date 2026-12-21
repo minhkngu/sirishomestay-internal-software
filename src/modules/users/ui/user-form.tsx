@@ -107,19 +107,34 @@ export function UserForm({ facilities, roles, user, onSaved }: Props) {
     })
   }
   return (
-    <div className="max-w-xl space-y-5">
-      <div className="space-y-1.5">
-        <Label htmlFor="email">Email</Label>
-        <Input id="email" value={email} onChange={(e) => setEmail(e.target.value)} disabled={!!user} />
-        {fieldErrors.email && <p className="text-sm text-destructive">{fieldErrors.email}</p>}
-      </div>
-      <div className="space-y-1.5">
-        <Label htmlFor="fullName">Họ tên</Label>
-        <Input id="fullName" value={fullName} onChange={(e) => setFullName(e.target.value)} />
-        {fieldErrors.fullName && <p className="text-sm text-destructive">{fieldErrors.fullName}</p>}
+    <div className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div className="space-y-1.5">
+          <Label htmlFor="email">Email</Label>
+          <Input id="email" value={email} onChange={(e) => setEmail(e.target.value)} disabled={!!user} />
+          {fieldErrors.email && <p className="text-sm text-destructive">{fieldErrors.email}</p>}
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="fullName">Họ tên</Label>
+          <Input id="fullName" value={fullName} onChange={(e) => setFullName(e.target.value)} />
+          {fieldErrors.fullName && <p className="text-sm text-destructive">{fieldErrors.fullName}</p>}
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="role">Vai trò</Label>
+          <OptionSelect
+            id="role"
+            value={roleId}
+            onValueChange={chooseRole}
+            options={[
+              { value: NO_ROLE, label: 'Không vai trò' },
+              ...roles.map((r) => ({ value: r.id, label: r.name })),
+            ]}
+          />
+          {fieldErrors.roleId && <p className="text-sm text-destructive">{fieldErrors.roleId}</p>}
+        </div>
       </div>
       {!user && (
-        <div className="space-y-1.5">
+        <div className="space-y-1.5 sm:max-w-md">
           <Label htmlFor="password">Mật khẩu</Label>
           <div className="flex gap-2">
             <Input
@@ -142,24 +157,14 @@ export function UserForm({ facilities, roles, user, onSaved }: Props) {
           {fieldErrors.password && <p className="text-sm text-destructive">{fieldErrors.password}</p>}
         </div>
       )}
-      <div className="space-y-1.5">
-        <Label htmlFor="role">Vai trò</Label>
-        <OptionSelect
-          id="role"
-          value={roleId}
-          onValueChange={chooseRole}
-          options={[{ value: NO_ROLE, label: 'Không vai trò' }, ...roles.map((r) => ({ value: r.id, label: r.name }))]}
-        />
-        {fieldErrors.roleId && <p className="text-sm text-destructive">{fieldErrors.roleId}</p>}
-      </div>
-      <fieldset className="space-y-2">
+      <fieldset className="space-y-1.5">
         <legend className="text-sm font-medium">Cơ sở được truy cập</legend>
         {isAdmin ? (
           <p className="text-sm text-muted-foreground">Tất cả cơ sở</p>
         ) : (
-          <>
+          <div className="flex flex-wrap gap-x-5 gap-y-1.5">
             {facilities.length > 0 && (
-              <label className="flex items-center gap-2 border-b border-border/60 pb-2 text-sm font-medium">
+              <label className="flex items-center gap-2 text-sm font-medium">
                 <input
                   type="checkbox"
                   checked={allFacilities}
@@ -178,7 +183,7 @@ export function UserForm({ facilities, roles, user, onSaved }: Props) {
                 {f.name}
               </label>
             ))}
-          </>
+          </div>
         )}
       </fieldset>
       <fieldset className="space-y-2">

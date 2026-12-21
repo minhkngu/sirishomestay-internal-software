@@ -14,7 +14,7 @@ import { FormDialog } from '@/components/form-dialog'
 import { Button, buttonVariants } from '@/components/ui/button'
 import type { EmployeeOption } from '@/modules/hr'
 import type { ShiftTemplateOption, ShiftView } from '@/modules/hr-schedule'
-import { ShiftForm } from '@/modules/hr-schedule/ui'
+import { ScheduleNoticeButton, ShiftForm } from '@/modules/hr-schedule/ui'
 import { moveShiftAction } from '@/modules/hr-schedule/actions'
 import { buildTimesheet, type TimesheetInput } from '../domain/timesheet'
 import type { AttendanceRecord } from '../index'
@@ -140,6 +140,13 @@ export function TimesheetBoard({
                 <Button variant="outline" onClick={() => setShiftDay(today.startsWith(month) ? today : `${month}-01`)}>
                   Thêm ca làm việc
                 </Button>
+              )}
+              {canEditSchedule && (
+                <ScheduleNoticeButton
+                  month={month}
+                  employeeCount={new Set(shifts.map((shift) => shift.employeeId)).size}
+                  shiftCount={shifts.length}
+                />
               )}
               {canEditAttendance && <AttendanceImportDialog />}
               <Button onClick={() => setAdding('add')}>Thêm lịch chấm công</Button>

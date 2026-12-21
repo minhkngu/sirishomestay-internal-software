@@ -18,3 +18,4 @@ export {
 export type { ShiftTemplate } from './server/templates/service'
 export { templateDateTimes } from './domain/shift-template'
 export type { ShiftTemplateOption } from './domain/shift-template'
+export { notifySchedulePublished } from './server/schedule/notice'

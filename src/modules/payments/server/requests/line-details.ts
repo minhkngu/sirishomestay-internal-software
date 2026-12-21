@@ -37,7 +37,7 @@ export async function getRequestLineDetails(db: DB, ctx: AccessContext, id: stri
   const [facilities, logs, purchases, advances] = await Promise.all([
     listFacilities(db, ctx),
     idsOf('maintenance').length && canView(ctx, 'maintenance') ? listPayableLogs(db, ctx) : [],
-    idsOf('purchase').length && canView(ctx, 'assets') ? listPurchases(db, ctx, {}) : [],
+    idsOf('purchase').length && canView(ctx, 'purchasing') ? listPurchases(db, ctx, {}) : [],
     listAdvancesByIds(db, ctx, idsOf('advance')),
   ])
   const usedLogs = logs.filter((l) => idsOf('maintenance').includes(l.id))

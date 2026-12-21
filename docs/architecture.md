@@ -153,7 +153,7 @@ Luật:
 
 ## Liên hệ, mua hàng, bảo trì định kỳ (bẫy đã biết)
 - Khoản chi mua hàng là dòng `cash_out` trong `short_term_cash_transactions` có `purchase_id` (hoặc `asset_id` cũ) và `purchase_kind` (CHECK: ít nhất một trường liên kết có mặt cùng `purchase_kind`). Chỉ sửa, xoá ở màn Mua hàng (`updateAssetPurchaseCash`, `deleteAssetPurchaseCash`); màn Quỹ tiền mặt chung chặn sửa, xoá dòng có `asset_id` hoặc `purchase_id`. `purchase_id` và `asset_id` không có khoá ngoại vì `short-term` (tầng 4) không phụ thuộc `assets` (tầng 3) hoặc `purchasing` (tầng 5).
-- Người chỉ có quyền Tài sản chi được qua `recordAssetPurchaseCash` (kiểm quyền Tài sản tại cơ sở, không cần Quỹ tiền mặt) và không đọc được số dư quỹ.
+- Người chỉ có quyền Mua hàng chi được qua `recordAssetPurchaseCash` (kiểm quyền Mua hàng tại cơ sở, không cần Quỹ tiền mặt) và không đọc được số dư quỹ.
 - Liên kết liên hệ là bảng đa hình `contact_links` (không khoá ngoại tới thực thể); module sở hữu thực thể gọi `setContactLinks` khi xoá thực thể và đăng ký `registerContactEntityResolver` để hồ sơ liên hệ dựng được tiêu đề.
 - Ràng buộc CHECK quyền trong `src/db/schema/users.ts` là danh sách viết tay: thêm quyền mới ở `src/domain/access.ts` thì phải thêm vào đó (có test so khớp) và sinh migration.
 - Việc định kỳ lưu `next_due_on` tính sẵn; đổi quy tắc, ghi hoặc xoá lần làm thì tính lại bằng `nextDueOn` (`domain/due-date.ts`). Lịch cố định không dồn nợ khi làm trễ.

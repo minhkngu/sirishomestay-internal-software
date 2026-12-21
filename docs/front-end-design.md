@@ -20,6 +20,7 @@
 - Không lặp cột "Toà" nếu đã nằm trong cột vị trí; không hiện cột rỗng ở mọi dòng.
 - Có checkbox chọn dòng; header có checkbox "chọn tất cả" (indeterminate khi chọn một phần). Thanh thao tác hàng loạt là overlay cố định, không đẩy layout bảng.
 - Dưới `lg`, bảng chuyển thành dòng 2 dòng, không tràn ngang; vẫn đủ trường, không cắt số.
+- Từ `lg` trở lên, bảng có `data-cards` không cho tiêu đề cột và ô số (`tabular-nums`) xuống dòng (`globals.css`). Ô nhãn ngắn (vai trò, trạng thái, email, Telegram) thêm `whitespace-nowrap`; chỉ tên, ghi chú dài mới được xuống dòng. Khung nội dung chính lề `md:px-6`, `2xl:px-8`; thanh menu `w-56`, từ `xl` là `w-60`.
 - Phân trang dùng `Pager` chung; ô "Số dòng" dùng `Select` của app.
 
 ### Hộp thoại và biểu mẫu

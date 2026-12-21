@@ -277,7 +277,7 @@ function AssetDialogForm({
   }
 
   return (
-    <DialogContent className="sm:max-w-lg">
+    <DialogContent className="sm:max-w-2xl">
       <DialogHeader>
         <DialogTitle>Thêm tài sản</DialogTitle>
       </DialogHeader>

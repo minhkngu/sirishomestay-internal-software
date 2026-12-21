@@ -122,8 +122,8 @@ export function UserTable({
                     <span className="block font-medium hover:underline">{u.fullName}</span>
                   </button>
                 </td>
-                <td className="px-3.5 py-2.5 text-muted-foreground">{u.email}</td>
-                <td className="px-3.5 py-2.5">
+                <td className="whitespace-nowrap px-3.5 py-2.5 text-muted-foreground">{u.email}</td>
+                <td className="whitespace-nowrap px-3.5 py-2.5">
                   {u.roleName ? (
                     <Badge variant="secondary">{u.roleName}</Badge>
                   ) : (
@@ -135,10 +135,10 @@ export function UserTable({
                   {u.isAdmin ? 'Tất cả' : u.facilityNames.join(', ') || '—'}
                 </td>
                 <td className="px-3.5 py-2.5 tabular-nums">{u.isAdmin ? 'Tất cả' : u.permissions.length}</td>
-                <td className="px-3.5 py-2.5 text-xs text-muted-foreground">
+                <td className="whitespace-nowrap px-3.5 py-2.5 text-xs text-muted-foreground">
                   {u.telegramUserId ? (u.telegramUsername ? `@${u.telegramUsername}` : `ID: ${u.telegramUserId}`) : '—'}
                 </td>
-                <td className="px-3.5 py-2.5">
+                <td className="whitespace-nowrap px-3.5 py-2.5">
                   <span className="inline-flex items-center gap-1.5">
                     <span
                       aria-hidden
@@ -147,7 +147,7 @@ export function UserTable({
                     {u.isActive ? 'Đang hoạt động' : 'Đã khoá'}
                   </span>
                 </td>
-                <td className="w-24 px-3.5 py-2.5">
+                <td className="w-px whitespace-nowrap px-3.5 py-2.5">
                   {canManage && (
                     <RowActions>
                       <RowEditButton label={`Sửa ${u.fullName}`} onClick={() => setEditing(u)} />
@@ -167,6 +167,7 @@ export function UserTable({
         <FormDialog
           title="Chỉnh sửa người dùng"
           description={editing.email}
+          size="xl"
           open
           onOpenChange={(o) => !o && setEditing(null)}
         >
@@ -183,6 +184,7 @@ export function UserTable({
         <FormDialog
           title={viewing.fullName}
           description={`${viewing.email} · ${viewing.roleName ?? 'Không vai trò'}`}
+          size="xl"
           open
           onOpenChange={(o) => !o && setViewing(null)}
         >

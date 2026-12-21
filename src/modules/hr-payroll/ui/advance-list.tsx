@@ -20,7 +20,7 @@ import { formatDateVN } from '@/domain/dates'
 import { formatVND } from '@/domain/money'
 import { PAYMENT_METHOD_DISPLAY_LABELS } from '@/domain/payment-labels'
 import type { EmployeeOption } from '@/modules/hr'
-import { AttachmentPhotos } from '@/modules/platform/ui'
+import { AttachmentPhotos, PhotoPicker, uploadOne } from '@/modules/platform/ui'
 import { StatusChip } from '@/components/status-chip'
 import { ADVANCE_STATUS_LABELS, type AdvanceStatus } from '../domain/advance-status'
 import { deleteSalaryAdvanceAction, notifySalaryAdvancePaidAction, setSalaryAdvanceStatusAction } from '../actions'
@@ -71,6 +71,8 @@ export function AdvanceList({
   const [notifyNote, setNotifyNote] = useState('')
   // Khi bấm Đã chi: có báo vào nhóm Telegram hay chỉ đổi trạng thái.
   const [alsoNotify, setAlsoNotify] = useState(true)
+  // Ảnh biên nhận chọn trong hộp thoại Đã chi, tải lên khi xác nhận để đi kèm tin Telegram.
+  const [receiptFiles, setReceiptFiles] = useState<File[]>([])
   const [changing, startChange] = useTransition()
   const [notifying, startNotify] = useTransition()
   // Lấy theo id để ảnh vừa thêm, xoá hiện ngay trong form sửa.
@@ -90,9 +92,11 @@ export function AdvanceList({
   // Bấm Báo ứng lương: chỉ các khoản còn chờ chi. Bấm Đã chi ở dòng: riêng khoản đó.
   const notifyRows = notifyRowId ? filtered.filter((row) => row.id === notifyRowId) : pendingRows
   const notifyTotal = notifyRows.reduce((sum, r) => sum + r.amount, 0)
+  const savedReceipts = notifyRowId ? (notifyRows[0]?.receipts.length ?? 0) : 0
   const openNotify = (rowId: string | null) => {
     setNotifyRowId(rowId)
     setAlsoNotify(true)
+    setReceiptFiles([])
     setNotifyOpen(true)
   }
   return (
@@ -249,6 +253,25 @@ export function AdvanceList({
               Báo vào nhóm Telegram
             </Label>
           )}
+          {notifyRowId && (
+            <>
+              {savedReceipts > 0 && (
+                <p className="text-sm text-muted-foreground">Khoản này đã có {savedReceipts} ảnh biên nhận.</p>
+              )}
+              <PhotoPicker
+                id="advance-paid-receipt"
+                label="Ảnh biên nhận"
+                files={receiptFiles}
+                onChange={setReceiptFiles}
+                disabled={notifying}
+                hint={
+                  alsoNotify
+                    ? 'Ảnh biên nhận (cũ và mới) được gửi kèm tin vào nhóm Telegram.'
+                    : 'Ảnh được lưu vào khoản ứng; không gửi Telegram vì đang tắt báo vào nhóm.'
+                }
+              />
+            </>
+          )}
           {(!notifyRowId || alsoNotify) && (
             <div className="space-y-1.5">
               <Label htmlFor="advance-notify-note">Ghi chú (tuỳ chọn)</Label>
@@ -271,6 +294,14 @@ export function AdvanceList({
               onClick={() =>
                 startNotify(async () => {
                   if (notifyRowId) {
+                    // Ảnh lên trước để tin Telegram gửi ngay sau đó đã có ảnh biên nhận.
+                    try {
+                      for (const file of receiptFiles) await uploadOne(file, 'advance_receipt', notifyRowId)
+                    } catch (error) {
+                      toast.error(error instanceof Error ? error.message : 'Không tải được ảnh biên nhận')
+                      return
+                    }
+                    setReceiptFiles([])
                     const changed = await setSalaryAdvanceStatusAction({ id: notifyRowId, status: 'paid' })
                     if (!changed.ok) {
                       toast.error(changed.error)

@@ -68,7 +68,7 @@ describe('runSeed', () => {
         .filter((p) => p.userId === hung.id)
         .map((p) => p.permission)
         .sort(),
-    ).toEqual(['assets', 'incidents', 'meters'])
+    ).toEqual(['assets', 'catalog', 'incidents', 'meters', 'purchasing'])
     const bt = facs.find((f) => f.code === 'BT')!
     expect(
       (await db.select().from(userFacilities)).filter((u) => u.userId === hung.id).map((u) => u.facilityId),

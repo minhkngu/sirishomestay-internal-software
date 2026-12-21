@@ -1,5 +1,5 @@
 import { db } from '@/db/client'
-import { canDelete } from '@/domain/access'
+import { canDelete, canView } from '@/domain/access'
 import { RequirePermission, getAccessContext } from '@/modules/platform'
 import { listFacilities, listRooms } from '@/modules/facilities'
 import { listAssetCategories, listAssetModels, listAssets, listStock } from '@/modules/assets'
@@ -30,7 +30,8 @@ async function Assets() {
     listStock(db, ctx, {}),
     listAssetCategories(db, ctx, { includeInactive: true }),
     listAssetModels(db, ctx, { includeInactive: true }),
-    listPurchases(db, ctx, {}),
+    // Lô mua chờ nhập kho chỉ hiện cho người có quyền Mua hàng.
+    canView(ctx, 'purchasing') ? listPurchases(db, ctx, {}) : Promise.resolve([]),
   ])
   const pendingPurchases = purchasesList
     .filter(
@@ -47,11 +48,13 @@ async function Assets() {
       assetCount: p.assetCount,
       unit: p.unit,
     }))
-  const purchaseMap = await listPurchaseHoverMap(
-    db,
-    ctx,
-    list.map((a) => a.purchaseId).filter((x): x is string => !!x),
-  )
+  const purchaseMap = canView(ctx, 'purchasing')
+    ? await listPurchaseHoverMap(
+        db,
+        ctx,
+        list.map((a) => a.purchaseId).filter((x): x is string => !!x),
+      )
+    : {}
 
   return (
     <AssetsView
@@ -91,6 +94,7 @@ async function Assets() {
         categoryId: a.categoryId,
         modelId: a.modelId,
         locationNote: a.locationNote,
+        note: a.note,
         value: a.value,
         condition: a.condition,
         status: a.status,

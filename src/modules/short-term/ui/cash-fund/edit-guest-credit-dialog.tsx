@@ -24,7 +24,7 @@ export function EditGuestCreditDialog({ credit, onClose }: { credit: GuestCredit
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Sửa khoản tiền dư</DialogTitle>
         </DialogHeader>

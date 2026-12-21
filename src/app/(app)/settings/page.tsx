@@ -10,6 +10,7 @@ import {
   getTelegramBotUsername,
   getTelegramShareSettings,
   listNotificationRules,
+  listTelegramRecipients,
   listTelegramGroups,
 } from '@/modules/platform'
 import {
@@ -52,6 +53,7 @@ async function Settings({ ctx }: { ctx: Awaited<ReturnType<typeof getAccessConte
     shiftTemplates,
     telegramGroups,
     telegramRules,
+    telegramRecipients,
     telegramShareSettings,
     approval,
     checkinSettings,
@@ -71,6 +73,7 @@ async function Settings({ ctx }: { ctx: Awaited<ReturnType<typeof getAccessConte
     listShiftTemplatesForSettings(db, ctx),
     listTelegramGroups(db, ctx),
     listNotificationRules(db, ctx),
+    listTelegramRecipients(db, ctx),
     getTelegramShareSettings(db),
     getApprovalSettingsPage(db, ctx),
     getCheckinSettings(db),
@@ -116,6 +119,7 @@ async function Settings({ ctx }: { ctx: Awaited<ReturnType<typeof getAccessConte
         checkinSettings={checkinSettings}
         telegramGroups={telegramGroups}
         telegramRules={telegramRules}
+        telegramRecipients={telegramRecipients}
         telegramShareSettings={telegramShareSettings}
         approval={approval}
         telegramBotUsername={getTelegramBotUsername()}

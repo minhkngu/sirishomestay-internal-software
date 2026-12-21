@@ -311,3 +311,6 @@ export function maskBank(data: RequestData): RequestData {
     })),
   }
 }
+
+/** Ảnh biên nhận người chi đính vào phiếu lúc bấm Đã chi (khác chứng từ lúc lập phiếu); đi kèm tin Telegram "Đã chi". */
+export const PAID_RECEIPT_KIND = 'receipt'

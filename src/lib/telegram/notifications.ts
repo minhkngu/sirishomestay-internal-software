@@ -14,6 +14,7 @@ export type TelegramNotificationEventType =
   | 'short_term_cash'
   | 'short_term_cash_report'
   | 'payroll_disbursed'
+  | 'schedule_published'
   | 'salary_advance_paid'
   | 'payment_request'
   | 'attendance_request'
@@ -23,6 +24,7 @@ export type TelegramNotificationEventType =
   | 'housekeeping_tomorrow'
   | 'finance_daily_summary'
   | 'custom_scheduled'
+  | 'custom_button'
 
 export type TelegramRealtimeEventType =
   | 'incident_created'
@@ -33,6 +35,7 @@ export type TelegramRealtimeEventType =
   | 'short_term_cash'
   | 'short_term_cash_report'
   | 'payroll_disbursed'
+  | 'schedule_published'
   | 'salary_advance_paid'
   | 'payment_request'
   | 'attendance_request'
@@ -317,6 +320,24 @@ export const TELEGRAM_NOTIFICATION_EVENTS: TelegramEventMeta[] = [
     ],
   },
   {
+    code: 'schedule_published',
+    label: 'Nút Báo lịch (trang Lịch & chấm công)',
+    description:
+      'Bật nút Báo lịch ở Lịch & chấm công: báo lịch làm việc của tháng đang xem đã xếp xong vào nhóm đã chọn',
+    mode: 'manual',
+    category: 'general',
+    defaultTemplate:
+      '📅 <b>LỊCH LÀM VIỆC THÁNG {{thang}} ĐÃ XẾP XONG</b>\n👥 Nhân sự có ca: <b>{{so_nhan_su}}</b> người · <b>{{so_ca}}</b> ca\n\n{{danh_sach}}\n🧑‍💼 Người báo: {{nguoi_bao}}\n📝 {{ghi_chu}}',
+    variables: [
+      { key: 'thang', label: 'Tháng', sample: '12/2026' },
+      { key: 'so_nhan_su', label: 'Số nhân sự có ca', sample: '8' },
+      { key: 'so_ca', label: 'Tổng số ca', sample: '184' },
+      { key: 'danh_sach', label: 'Số ca từng người', sample: '• Nguyễn Thị Lan: 26 ca\n• Phạm Thị Mai: 24 ca' },
+      { key: 'nguoi_bao', label: 'Người báo', sample: 'Admin' },
+      { key: 'ghi_chu', label: 'Ghi chú', sample: 'Cần đổi ca thì báo quản lý' },
+    ],
+  },
+  {
     code: 'housekeeping_today',
     label: 'Nhắc lịch dọn phòng hôm nay',
     description: 'Tổng hợp danh sách phòng cần dọn trong ngày theo giờ hẹn',
@@ -392,7 +413,29 @@ export const TELEGRAM_NOTIFICATION_EVENTS: TelegramEventMeta[] = [
       { key: 'gio', label: 'Giờ hẹn gửi', sample: '09:00' },
     ],
   },
+  {
+    code: 'custom_button',
+    label: 'Nút gửi tay do bạn tạo',
+    description:
+      'Nút tạo ở Cài đặt, Telegram & Duyệt, Nhóm nhận tin: soạn sẵn nội dung và nơi nhận, khi cần thì bấm Gửi',
+    mode: 'manual',
+    category: 'general',
+    defaultTemplate: '📢 <b>THÔNG BÁO</b> ({{ngay}})\n\nNhập nội dung thông báo...',
+    variables: [
+      { key: 'ngay', label: 'Ngày bấm gửi (dd/mm/yyyy)', sample: '10/12/2026' },
+      { key: 'thu', label: 'Thứ trong tuần', sample: 'Thứ Năm' },
+      { key: 'gio', label: 'Giờ bấm gửi', sample: '09:00' },
+    ],
+  },
 ]
+
+/** Nút gửi tay do người dùng tự tạo ở Cài đặt: mỗi nút là một quy tắc riêng, có tên, nội dung và nơi nhận. */
+export const TELEGRAM_CUSTOM_BUTTON_EVENT = 'custom_button' as const
+
+/** Loại tin mà người dùng tự soạn nội dung (bắt buộc có mẫu tin, không theo cơ sở). */
+export function isCustomMessageEvent(eventType: string): boolean {
+  return eventType === 'custom_scheduled' || eventType === TELEGRAM_CUSTOM_BUTTON_EVENT
+}
 
 /**
  * Loại tin có trang cấu hình riêng (nhóm nhận, người nhận, mẫu tin) ở Cài đặt, Telegram & Duyệt:
@@ -931,6 +974,45 @@ export function formatPayrollDisbursementAlertMessage(input: {
       chi_tiet_bo_phan: sectionText.join('\n') || '—',
       nguoi_bao: input.actorName || '—',
       ghi_chu: input.note?.trim() ? truncate(input.note, 200) : '',
+    },
+    replyMarkup: url ? { inline_keyboard: [[{ text: 'Mở Siris', url }]] } : undefined,
+  }
+}
+
+export function formatSchedulePublishedMessage(input: {
+  month: string
+  employees: Array<{ fullName: string; shiftCount: number }>
+  note?: string | null
+  actorName?: string | null
+  botUsername?: string | null
+}): { text: string; variables: Record<string, string>; replyMarkup?: unknown } {
+  const [y, m] = input.month.split('-')
+  const monthLabel = y && m ? `${m}/${y}` : input.month
+  const totalShifts = input.employees.reduce((sum, e) => sum + e.shiftCount, 0)
+  const maxShown = 60
+  const lines = input.employees.slice(0, maxShown).map((e) => `• ${e.fullName}: ${e.shiftCount} ca`)
+  if (input.employees.length > maxShown) lines.push(`… và ${input.employees.length - maxShown} nhân sự khác`)
+  const note = input.note?.trim() ? truncate(input.note, 200) : ''
+  const url = buildTelegramDeepLink(input.botUsername?.trim() || null, 'home')
+  const text = [
+    `📅 <b>LỊCH LÀM VIỆC THÁNG ${escapeHtml(monthLabel)} ĐÃ XẾP XONG</b>`,
+    `👥 Nhân sự có ca: <b>${input.employees.length}</b> người · <b>${totalShifts}</b> ca`,
+    '',
+    ...lines.map(escapeHtml),
+    input.actorName ? `🧑‍💼 Người báo: ${escapeHtml(input.actorName)}` : null,
+    note ? `📝 ${escapeHtml(note)}` : null,
+  ]
+    .filter((l) => l !== null)
+    .join('\n')
+  return {
+    text,
+    variables: {
+      thang: monthLabel,
+      so_nhan_su: String(input.employees.length),
+      so_ca: String(totalShifts),
+      danh_sach: lines.join('\n') || '—',
+      nguoi_bao: input.actorName || '—',
+      ghi_chu: note,
     },
     replyMarkup: url ? { inline_keyboard: [[{ text: 'Mở Siris', url }]] } : undefined,
   }

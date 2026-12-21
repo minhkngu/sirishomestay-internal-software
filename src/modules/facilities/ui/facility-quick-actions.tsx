@@ -119,7 +119,7 @@ export function FacilityQuickActions({ facility }: { facility: Facility }) {
         </p>
       )}
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>Sửa cơ sở</DialogTitle>
           </DialogHeader>

@@ -6,7 +6,6 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
 import { Msg, useRun } from '@/components/use-run'
 import { renderTelegramTemplate, TELEGRAM_EVENT_META } from '@/lib/telegram/notifications'
@@ -22,8 +21,6 @@ import {
 } from '../domain/approval-settings'
 import { saveApprovalSettingsAction } from '../server/settings/actions'
 import type { ApprovalSettingsPage } from '../server/settings/service'
-
-type Person = ApprovalSettingsPage['people'][number]
 
 const META = TELEGRAM_EVENT_META.payment_request
 const SAMPLE = Object.fromEntries(META.variables.map((v) => [v.key, v.sample]))
@@ -110,15 +107,9 @@ export function ApprovalSettingsForm({ data }: { data: ApprovalSettingsPage }) {
         NOTICE_EVENTS.map((e) => [e, data.settings.events[e].template || defaultTemplate(e)]),
       ) as Record<NoticeEvent, string>,
   )
-  const [rights, setRights] = useState<Record<string, { approve: boolean; pay: boolean }>>({})
   const [event, setEvent] = useState<NoticeEvent>('pending')
   const templateRef = useRef<HTMLTextAreaElement>(null)
 
-  const rightsOf = (p: Person) => rights[p.id] ?? { approve: p.approve, pay: p.pay }
-  const changed = data.people
-    .map((p) => ({ userId: p.id, ...rightsOf(p), old: p }))
-    .filter((p) => p.approve !== p.old.approve || p.pay !== p.old.pay)
-    .map(({ userId, approve, pay }) => ({ userId, approve, pay }))
   const setRule = (key: NoticeEvent, patch: Partial<NoticeRule>) =>
     setSettings((s) => ({ ...s, events: { ...s.events, [key]: { ...s.events[key], ...patch } } }))
 
@@ -127,7 +118,7 @@ export function ApprovalSettingsForm({ data }: { data: ApprovalSettingsPage }) {
   const setDraft = (text: string) => setDrafts((d) => ({ ...d, [event]: text }))
   const actorsOf = (key: NoticeEvent) =>
     data.people
-      .filter((p) => (key === 'pending' ? rightsOf(p).approve : rightsOf(p).pay))
+      .filter((p) => (key === 'pending' ? p.approve : p.pay))
       .map((p) => (p.telegram ? p.name : `${p.name} (chưa có Telegram)`))
       .join(', ')
 
@@ -171,55 +162,11 @@ export function ApprovalSettingsForm({ data }: { data: ApprovalSettingsPage }) {
         return [key, { ...settings.events[key], template }]
       }),
     )
-    run(() => saveApprovalSettingsAction({ settings: { ...settings, events }, people: changed }))
+    run(() => saveApprovalSettingsAction({ settings: { ...settings, events } }))
   }
 
   return (
     <div className="max-w-4xl space-y-4">
-      <Section title="Người duyệt và người chi">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Nhân viên</TableHead>
-              <TableHead className="text-center">Duyệt chi</TableHead>
-              <TableHead className="text-center">Chi tiền</TableHead>
-              <TableHead>Telegram</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {data.people.map((p) => (
-              <TableRow key={p.id}>
-                <TableCell className="whitespace-normal">
-                  <div className="font-medium">{p.name}</div>
-                  <div className="text-xs text-muted-foreground">{p.facilities || 'Chưa gán cơ sở'}</div>
-                </TableCell>
-                {(['approve', 'pay'] as const).map((key) => (
-                  <TableCell key={key} className="text-center">
-                    <Checkbox
-                      className="mx-auto"
-                      aria-label={`${p.name}: ${key === 'approve' ? 'Duyệt chi' : 'Chi tiền'}`}
-                      checked={rightsOf(p)[key]}
-                      disabled={p.isAdmin || !data.canManagePeople}
-                      onCheckedChange={(checked) =>
-                        setRights((r) => ({ ...r, [p.id]: { ...rightsOf(p), [key]: checked } }))
-                      }
-                    />
-                  </TableCell>
-                ))}
-                <TableCell className={cn(!p.telegram && 'text-muted-foreground')}>
-                  {p.telegram ?? 'Chưa liên kết'}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-        <p className="text-xs text-muted-foreground">
-          {data.canManagePeople
-            ? 'Quản trị viên luôn có cả hai quyền. Người khác chỉ duyệt, chi được phiếu thuộc cơ sở được gán.'
-            : 'Chỉ quản trị viên đổi được người duyệt, người chi.'}
-        </p>
-      </Section>
-
       <Section title="Tin Telegram">
         <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
           {NOTICE_EVENTS.map((key) => (
@@ -292,7 +239,7 @@ export function ApprovalSettingsForm({ data }: { data: ApprovalSettingsPage }) {
               {NEXT_ACTOR_LABELS[event] && (
                 <Tick
                   label={NEXT_ACTOR_LABELS[event]}
-                  note={actorsOf(event) || 'Chưa chọn ai ở bảng trên'}
+                  note={actorsOf(event) || 'Chưa ai có quyền này (đặt ở Người dùng → Quyền)'}
                   checked={rule.next}
                   onChange={(next) => setRule(event, { next })}
                 />
