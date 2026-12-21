@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { roomOrAreaLabel } from '@/domain/location-areas'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { formatDateVN, dayVN } from '@/domain/dates'
@@ -40,9 +40,15 @@ export function IncidentPeek({
   openOnHover,
   side = 'right',
   newTab,
+  children,
+  label,
 }: {
   id: string
   title: string
+  /** Thay chữ tiêu đề trên nút mở (vd. biểu tượng). */
+  children?: ReactNode
+  /** Tên đọc cho trình đọc màn hình khi nút mở không có chữ. */
+  label?: string
   className?: string
   /** Rê chuột là hiện, không cần bấm. */
   openOnHover?: boolean
@@ -91,9 +97,9 @@ export function IncidentPeek({
       <PopoverTrigger
         openOnHover={openOnHover}
         delay={150}
-        render={<button type="button" className={className ?? 'text-left text-sm underline'} />}
+        render={<button type="button" aria-label={label} className={className ?? 'text-left text-sm underline'} />}
       >
-        {title}
+        {children ?? title}
       </PopoverTrigger>
       <PopoverContent
         side={side}

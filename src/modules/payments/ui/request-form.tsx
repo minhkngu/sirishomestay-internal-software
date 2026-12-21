@@ -33,7 +33,7 @@ import {
 import type { RequestFormData } from '../server/requests/sources'
 import { LineCard } from './line-card'
 import { BANK_LIST_ID, PayeeFields } from './payee-fields'
-import { applyPicked, mergePayee, sourceRow, type DraftLine, type SourceRow } from './pick-lines'
+import { applyPicked, manualLineReady, mergePayee, sourceRow, type DraftLine, type SourceRow } from './pick-lines'
 import { SourceField } from './source-field'
 
 const GROUP_ICONS: Record<LineGroup, typeof Wrench> = {
@@ -119,6 +119,8 @@ export function RequestForm({
     return toDraft(editing, linePhotos).map((l) => ({ ...l, sourcePrice: prices.get(l.key) ?? null }))
   })
   /** Loại đang mở ô chọn. */
+  /** Khoá các khoản nhập tay đang thu gọn thành dòng tóm tắt. */
+  const [folded, setFolded] = useState<string[]>([])
   const [group, setGroup] = useState<LineGroup | null>(() => {
     if (groups.length === 1) return groups[0]
     return editing?.data.lines.length ? groupOf(editing.data.lines[0].type) : null
@@ -177,6 +179,13 @@ export function RequestForm({
       const mine = options.myPayee
       setPayee((current) => mergePayee(current, mine))
     }
+    // Thêm khoản mới thì các khoản nhập tay đã điền đủ tự thu gọn, chỉ còn khoản đang điền mở.
+    setFolded((current) => [
+      ...new Set([
+        ...current,
+        ...lines.filter((l) => l.type.startsWith('manual_') && manualLineReady(l)).map((l) => l.key),
+      ]),
+    ])
     const key = crypto.randomUUID()
     setLines((current) => [
       ...current,
@@ -212,6 +221,9 @@ export function RequestForm({
   const submit = () =>
     start(async () => {
       setError('')
+      // Khoản nhập tay còn thiếu ô thì mở ra để thấy ngay ô cần điền.
+      const unfinished = lines.filter((l) => l.type.startsWith('manual_') && !manualLineReady(l)).map((l) => l.key)
+      if (unfinished.length > 0) setFolded((current) => current.filter((k) => !unfinished.includes(k)))
       const noPhoto = lines.find((l) => l.type === 'manual_refund' && !l.photos.length && !l.savedPhotos)
       if (noPhoto) {
         setError(`${noPhoto.title || 'Khoản hoàn tiền'}: cần ít nhất một hình ảnh`)
@@ -322,7 +334,6 @@ export function RequestForm({
           lines={lines.filter((l) => groupOf(l.type) === group)}
           payeeName={payee.name}
           onToggle={(key) => toggle(group, key)}
-          onRemove={remove}
           onManual={
             group === 'purchase' ? undefined : () => addManual(group === 'repair' ? 'manual_repair' : 'manual_advance')
           }
@@ -331,7 +342,20 @@ export function RequestForm({
 
       {lines.length > 0 && (
         <section className="space-y-2">
-          <h3 className="text-sm font-semibold">Khoản trong đợt này</h3>
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold">Khoản trong đợt này</h3>
+            {lines.length > 1 && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-7 px-2 text-xs text-muted-foreground hover:text-destructive"
+                onClick={() => keep([])}
+              >
+                Xoá hết
+              </Button>
+            )}
+          </div>
           <ul className="space-y-2">
             {lines.map((line) => (
               <LineCard
@@ -340,6 +364,10 @@ export function RequestForm({
                 options={options}
                 onChange={(change) => patch(line.key, change)}
                 onRemove={() => remove(line.key)}
+                folded={folded.includes(line.key)}
+                onFoldChange={(next) =>
+                  setFolded((current) => (next ? [...current, line.key] : current.filter((k) => k !== line.key)))
+                }
               />
             ))}
           </ul>

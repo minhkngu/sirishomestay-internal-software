@@ -8,7 +8,7 @@ import { INCIDENT_STATUS_LABELS } from '@/domain/incident-labels'
 import { listContactLinks, listContacts, type ContactChipData } from '@/modules/contacts'
 import { listFacilities, roomCodesByIds } from '@/modules/facilities'
 import { getMyEmployee, listEmployeeBankInfo, type EmployeeBankInfo } from '@/modules/hr'
-import { listIncidents } from '@/modules/leasing'
+import { listIncidentPlaces, listIncidents } from '@/modules/leasing'
 import { listPayableLogs } from '@/modules/maintenance'
 import { getPurchaseOwed, listPurchases, PURCHASE_STATUS_LABELS } from '@/modules/purchasing'
 import { listPaidIncidentIds, listUnreimbursedAdvances, type UnreimbursedAdvance } from '@/modules/short-term'
@@ -73,6 +73,8 @@ export type SourceOption = {
   date: string
   /** Trạng thái của khoản gốc, rỗng khi không có. */
   state: string
+  /** Vị trí ngắn gọn để nhận ra khoản: "Phòng 301, 302", tên khu chung, "Cả toà"; rỗng khi khoản không gắn vị trí. */
+  where: string
   /** Thông tin hiện khi rê chuột vào khoản; rỗng với sự cố vì ô xem nhanh tự tải. */
   details: SourceDetail[]
 }
@@ -102,27 +104,32 @@ export async function getRequestFormData(db: DB, ctx: AccessContext, exceptReque
     manages && canView(ctx, 'tenants') ? searchTenants(db, ctx, { limit: null }) : [],
   ])
   const advances = allAdvances.filter((a) => (manages || a.mine) && !taken.has(`cash:${a.id}`))
-  const [incidentContacts, jobContacts, logContacts, roomCodes, employees, paidIncidents] = await Promise.all([
-    listContactLinks(
-      db,
-      'incident',
-      incidents.map((i) => i.id),
-    ),
-    listContactLinks(db, 'maintenance_job', [...new Set(logs.map((l) => l.jobId))]),
-    listContactLinks(
-      db,
-      'maintenance_log',
-      logs.map((l) => l.id),
-    ),
-    roomCodesByIds(db, ctx, [
-      ...new Set([...logs.flatMap((l) => l.roomIds), ...advances.flatMap((a) => (a.roomId ? [a.roomId] : []))]),
-    ]),
-    bankInfoFor(db, advances),
-    listPaidIncidentIds(
-      db,
-      incidents.map((i) => i.id),
-    ),
-  ])
+  const [incidentContacts, jobContacts, logContacts, roomCodes, employees, paidIncidents, incidentPlaces] =
+    await Promise.all([
+      listContactLinks(
+        db,
+        'incident',
+        incidents.map((i) => i.id),
+      ),
+      listContactLinks(db, 'maintenance_job', [...new Set(logs.map((l) => l.jobId))]),
+      listContactLinks(
+        db,
+        'maintenance_log',
+        logs.map((l) => l.id),
+      ),
+      roomCodesByIds(db, ctx, [
+        ...new Set([...logs.flatMap((l) => l.roomIds), ...advances.flatMap((a) => (a.roomId ? [a.roomId] : []))]),
+      ]),
+      bankInfoFor(db, advances),
+      listPaidIncidentIds(
+        db,
+        incidents.map((i) => i.id),
+      ),
+      listIncidentPlaces(
+        db,
+        incidents.map((i) => i.id),
+      ),
+    ])
 
   const contactPayee = (linked: ContactChipData[] | undefined): Payee => {
     const first = linked?.[0]
@@ -182,6 +189,7 @@ export async function getRequestFormData(db: DB, ctx: AccessContext, exceptReque
         payee: contactPayee(incidentContacts.get(i.id)),
         date: todayVN(i.createdAt),
         state: INCIDENT_STATUS_LABELS[i.status],
+        where: (incidentPlaces.get(i.id) ?? []).map((p) => p.label).join(', '),
         details: [],
       })),
     logs: logs
@@ -194,6 +202,7 @@ export async function getRequestFormData(db: DB, ctx: AccessContext, exceptReque
         payee: contactPayee(jobContacts.get(l.jobId)),
         date: l.doneOn,
         state: '',
+        where: l.roomIds.length ? `Phòng ${codes(l.roomIds)}` : 'Cả toà',
         details: logDetails(l, {
           facility: facilityName(l.facilityId),
           rooms: codes(l.roomIds),
@@ -211,6 +220,7 @@ export async function getRequestFormData(db: DB, ctx: AccessContext, exceptReque
         payee: contactPayee(p.contacts),
         date: p.receivedOn ?? '',
         state: PURCHASE_STATUS_LABELS[p.status],
+        where: '',
         details: purchaseDetails(p, facilityName(p.facilityId)),
       })),
     advances: advances.map((a): SourceOption => ({
@@ -221,6 +231,7 @@ export async function getRequestFormData(db: DB, ctx: AccessContext, exceptReque
       payee: visibleBank(a),
       date: a.occurredOn,
       state: '',
+      where: a.roomId ? `Phòng ${codes([a.roomId])}` : '',
       details: advanceDetails(a, { facility: facilityName(a.facilityId), room: codes(a.roomId ? [a.roomId] : []) }),
     })),
   }
