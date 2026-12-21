@@ -17,6 +17,15 @@ import type { AssetModelItem } from './model-list'
 import type { StockRow } from './stock-table'
 import { OptionSelect } from '@/components/option-select'
 
+const locationOptions = (facility: TreeFacility | undefined) =>
+  facility
+    ? [
+        { value: `warehouse:${facility.id}`, label: 'Kho' },
+        { value: `common:${facility.id}`, label: 'Khu chung' },
+        ...facility.rooms.map((r) => ({ value: `room:${r.id}`, label: `Phòng ${r.code}` })),
+      ]
+    : []
+
 const toLocation = (value: string): Location => {
   const [kind, id] = value.split(':')
   return { kind: kind as Location['kind'], id }
@@ -226,6 +235,8 @@ function StockMoveBody({
   const [itemId, setItemId] = useState(initialRow?.itemId ?? '')
   const [from, setFrom] = useState('')
   const [to, setTo] = useState(initialLoc)
+  // Toà đến khi chuyển; rỗng = cùng toà với vật tư
+  const [toFacilityId, setToFacilityId] = useState('')
   const [quantity, setQuantity] = useState('1')
   const [reason, setReason] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -233,13 +244,9 @@ function StockMoveBody({
   const items = Array.from(new Map(rows.map((r) => [r.itemId, r])).values())
   const selected = items.find((r) => r.itemId === itemId)
   const facility = facilities.find((f) => f.id === selected?.facilityId)
-  const locations = facility
-    ? [
-        { value: `warehouse:${facility.id}`, label: 'Kho' },
-        { value: `common:${facility.id}`, label: 'Khu chung' },
-        ...facility.rooms.map((r) => ({ value: `room:${r.id}`, label: `Phòng ${r.code}` })),
-      ]
-    : []
+  const locations = locationOptions(facility)
+  const toFacility = mode === 'move' ? (facilities.find((f) => f.id === toFacilityId) ?? facility) : facility
+  const toLocations = locationOptions(toFacility)
 
   const validQuantity = Number.isSafeInteger(Number(quantity)) && Number(quantity) > 0
   const canSubmit =
@@ -282,6 +289,7 @@ function StockMoveBody({
                 setMode(m.value)
                 setFrom(m.value === 'receive' ? '' : initialLoc)
                 setTo(m.value === 'receive' ? initialLoc : '')
+                setToFacilityId('')
               }}
               className={cn(
                 'h-8 rounded-lg text-xs font-medium transition-colors',
@@ -305,6 +313,7 @@ function StockMoveBody({
               setItemId(next)
               setFrom('')
               setTo('')
+              setToFacilityId('')
             }}
             options={[
               { value: '', label: '— chọn vật tư —' },
@@ -329,6 +338,21 @@ function StockMoveBody({
               />
             </div>
           )}
+          {mode === 'move' && (
+            <div className="grid gap-1.5">
+              <Label htmlFor="stock-to-facility">Đến toà</Label>
+              <OptionSelect
+                id="stock-to-facility"
+                ariaLabel="Đến toà"
+                value={toFacility?.id ?? ''}
+                onValueChange={(next) => {
+                  setToFacilityId(next)
+                  setTo('')
+                }}
+                options={facilities.map((f) => ({ value: f.id, label: f.name }))}
+              />
+            </div>
+          )}
           {mode !== 'consume' && (
             <div className="grid gap-1.5">
               <Label htmlFor="stock-to">Đến vị trí</Label>
@@ -337,7 +361,7 @@ function StockMoveBody({
                 ariaLabel="Đến vị trí"
                 value={to}
                 onValueChange={setTo}
-                options={[{ value: '', label: '— chọn đích —' }, ...locations]}
+                options={[{ value: '', label: '— chọn đích —' }, ...(mode === 'move' ? toLocations : locations)]}
               />
             </div>
           )}

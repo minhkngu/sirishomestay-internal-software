@@ -214,6 +214,12 @@ function InventoryUpdateBody({
                     setDest('')
                     setLocNote('')
                   }
+                  // Vật tư: chỉ "Di chuyển" mới đổi được toà; "Nhập thêm" cộng vào đúng toà hiện tại
+                  if (!isAsset) {
+                    setDestFacId(facilityId)
+                    setDest('')
+                    setLocNote('')
+                  }
                 }}
                 className={cn(
                   'h-8 rounded-lg text-xs font-medium transition-colors',
@@ -246,7 +252,7 @@ function InventoryUpdateBody({
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="grid gap-1.5">
               <Label htmlFor="inv-fac">Toà</Label>
-              {isAsset ? (
+              {isAsset || purpose === 'move' ? (
                 <OptionSelect
                   id="inv-fac"
                   ariaLabel="Toà"

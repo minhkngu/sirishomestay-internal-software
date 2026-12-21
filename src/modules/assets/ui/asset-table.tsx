@@ -223,12 +223,20 @@ export function AssetTable({
     return true
   })
   const { pageRows, pager } = usePager(shown, 'assets', `${facilityId}|${location}|${group}|${state}|${q}|${filterKey}`)
-  const visibleIds = new Set(shown.flatMap((row) => (row.asset ? [row.asset.id] : [])))
-  const chosen = assets.filter((a) => checked.includes(a.id) && visibleIds.has(a.id))
+  // Khoá chọn: tài sản theo id, vật tư theo dòng (một vật tư có thể nằm ở nhiều vị trí). Vật tư hết hàng hoặc chưa có vị trí thì không có gì để chuyển.
+  const pickKey = (row: (typeof shown)[number]) =>
+    row.asset ? row.asset.id : row.stock && (row.stock.quantity ?? 0) > 0 && row.stock.locationKind ? row.key : null
+  const shownKeys = new Set(shown.flatMap((row) => pickKey(row) ?? []))
+  const chosen = assets.filter((a) => checked.includes(a.id) && shownKeys.has(a.id))
   const chosenIds = chosen.map((item) => item.id)
-  const oneFacility = new Set(chosen.map((a) => a.facilityId)).size === 1
+  const chosenStock = shown.flatMap((row) =>
+    row.stock && checked.includes(row.key) && shownKeys.has(row.key) ? [row.stock] : [],
+  )
+  const chosenCount = chosen.length + chosenStock.length
+  const facilityIds = new Set([...chosen.map((a) => a.facilityId), ...chosenStock.map((s) => s.facilityId)])
+  const oneFacility = facilityIds.size === 1
   const toggle = (id: string) => setChecked(checked.includes(id) ? checked.filter((x) => x !== id) : [...checked, id])
-  const pageIds = pageRows.map((r) => r.asset?.id).filter((id): id is string => !!id)
+  const pageIds = pageRows.map(pickKey).filter((id): id is string => !!id)
   const allOnPage = pageIds.length > 0 && pageIds.every((id) => checked.includes(id))
   const someOnPage = pageIds.some((id) => checked.includes(id))
   const toggleAllOnPage = () =>
@@ -308,23 +316,18 @@ export function AssetTable({
       </div>
 
       <div className="space-y-3">
-        {chosen.length > 0 && !moving && (
+        {chosenCount > 0 && !moving && (
           <div className="fixed inset-x-4 bottom-4 z-40 mx-auto flex max-w-lg items-center justify-between gap-3 rounded-2xl border border-border/80 bg-card px-4 py-3 ring-1 ring-foreground/10 md:left-auto md:right-6 md:mx-0 md:w-[26rem]">
             <span className="whitespace-nowrap text-sm">
-              Đã chọn <strong className="tabular-nums">{chosen.length}</strong> tài sản
+              Đã chọn <strong className="tabular-nums">{chosenCount}</strong> mục
             </span>
             <div className="flex gap-2">
               <Button variant="ghost" size="sm" onClick={() => setChecked([])}>
                 Bỏ chọn
               </Button>
-              <Button
-                size="sm"
-                disabled={!oneFacility}
-                title={oneFacility ? '' : 'Chỉ chuyển được các món cùng cơ sở'}
-                onClick={() => setMoving(true)}
-              >
-                Chuyển {chosen.length}
-                <span className="hidden sm:inline"> tài sản</span>
+              <Button size="sm" onClick={() => setMoving(true)}>
+                Chuyển {chosenCount}
+                <span className="hidden sm:inline"> mục</span>
               </Button>
             </div>
           </div>
@@ -337,7 +340,8 @@ export function AssetTable({
                 <th className="w-10 px-3 py-2.5">
                   <input
                     type="checkbox"
-                    aria-label="Chọn tất cả tài sản"
+                    className="block"
+                    aria-label="Chọn tất cả"
                     checked={allOnPage}
                     ref={(el) => {
                       if (el) el.indeterminate = someOnPage && !allOnPage
@@ -364,13 +368,14 @@ export function AssetTable({
                   key={row.key}
                   className="relative grid grid-cols-[1.5rem_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 border-b border-border/50 px-3 py-2.5 last:border-0 hover:bg-muted/25 lg:table-row lg:px-0 lg:py-0"
                 >
-                  <td className="col-start-1 row-span-2 row-start-1 pt-0.5 lg:col-auto lg:row-span-1 lg:row-auto lg:w-10 lg:px-3 lg:py-3">
-                    {row.asset && (
+                  <td className="col-start-1 row-span-2 row-start-1 self-center lg:col-auto lg:row-span-1 lg:row-auto lg:w-10 lg:px-3 lg:py-3 lg:align-middle">
+                    {pickKey(row) && (
                       <input
                         type="checkbox"
-                        aria-label={`Chọn ${row.code}`}
-                        checked={checked.includes(row.asset.id)}
-                        onChange={() => toggle(row.asset!.id)}
+                        className="block"
+                        aria-label={`Chọn ${row.asset ? row.code : row.name}`}
+                        checked={checked.includes(pickKey(row)!)}
+                        onChange={() => toggle(pickKey(row)!)}
                       />
                     )}
                   </td>
@@ -555,11 +560,12 @@ export function AssetTable({
           router.refresh()
         }}
       />
-      {moving && oneFacility && (
+      {moving && (
         <MoveDialog
-          facility={facilities.find((f) => f.id === chosen[0].facilityId)!}
-          count={chosen.length}
+          facilities={facilities}
+          defaultFacilityId={oneFacility ? [...facilityIds][0] : ''}
           assetIds={chosenIds}
+          stockRows={chosenStock}
           onCancel={() => setMoving(false)}
           onDone={() => {
             setMoving(false)
