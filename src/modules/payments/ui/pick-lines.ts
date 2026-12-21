@@ -26,6 +26,22 @@ export type DraftLine = {
   saved?: { index: number; amount: number; adjustment: Adjustment | null }
 }
 
+/** Tên các ô bắt buộc của khoản nhập tay còn thiếu; rỗng là đã đủ. */
+export function manualLineMissing(line: DraftLine): string[] {
+  const missing: string[] = []
+  if (line.type === 'manual_refund' && !line.refundKind) missing.push('lý do hoàn tiền')
+  if (!line.title.trim()) missing.push(line.type === 'manual_refund' ? 'nội dung hoàn' : 'nội dung chi')
+  if (!line.facilityId) missing.push('cơ sở')
+  if (line.type === 'manual_refund' && !line.photos.length && !line.savedPhotos) missing.push('hình ảnh')
+  return missing
+}
+
+/**
+ * Khoản nhập tay đã điền đủ các ô bắt buộc (nội dung, cơ sở; hoàn tiền khách thêm lý do và ảnh) thì mới thu gọn được,
+ * để dòng tóm tắt không che mất ô còn thiếu.
+ */
+export const manualLineReady = (line: DraftLine) => manualLineMissing(line).length === 0
+
 export type SourceRow = { key: string; type: LineType; option: SourceOption }
 
 export const sourceRow = (type: LineType, option: SourceOption): SourceRow => ({

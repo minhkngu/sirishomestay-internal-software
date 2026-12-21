@@ -106,3 +106,46 @@ test('Cài đặt: dòng phí có ⋯, Sửa, Xoá đúng thứ tự', async ({ 
   expect(issues).toEqual([])
   expect(controls).toBeGreaterThan(10)
 })
+
+test('Tài sản: menu ⋯ của dòng có "Sao chép link" ra link riêng của dòng', async ({ page }) => {
+  await signIn(page)
+  await expect(page.getByRole('heading', { name: 'Nhắc việc' })).toBeVisible()
+  await page.goto('/assets')
+  await page.waitForLoadState('networkidle')
+  await page.evaluate(() => {
+    const w = window as unknown as { __copied?: string }
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: async (t: string) => void (w.__copied = t) },
+      configurable: true,
+    })
+  })
+  await page.getByRole('button', { name: 'Thao tác khác' }).first().click()
+  await page.getByRole('menuitem', { name: 'Sao chép link' }).click()
+  const copied = await page.evaluate(() => (window as unknown as { __copied?: string }).__copied)
+  expect(copied).toMatch(/\/assets\/[0-9a-f-]{36}$/)
+})
+
+test('Dòng không có trang chi tiết: link riêng #dong= mở ra cuộn tới và nháy sáng đúng dòng đó', async ({ page }) => {
+  await signIn(page)
+  await expect(page.getByRole('heading', { name: 'Nhắc việc' })).toBeVisible()
+  await page.goto('/meters')
+  await page.waitForLoadState('networkidle')
+  await page.evaluate(() => {
+    const w = window as unknown as { __copied?: string }
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: async (t: string) => void (w.__copied = t) },
+      configurable: true,
+    })
+  })
+  const row = page.locator('main tbody tr').nth(2)
+  const text = (await row.innerText()).replace(/\s+/g, ' ').trim()
+  await row.getByRole('button', { name: 'Thao tác khác' }).click()
+  await page.getByRole('menuitem', { name: 'Sao chép link' }).click()
+  const copied = await page.evaluate(() => (window as unknown as { __copied?: string }).__copied)
+  expect(copied).toMatch(/\/meters#dong=[\w.]+$/)
+
+  await page.goto(copied!)
+  const flashed = page.locator('main tbody tr.outline-primary\\/50')
+  await expect(flashed).toHaveCount(1)
+  expect((await flashed.innerText()).replace(/\s+/g, ' ').trim()).toBe(text)
+})

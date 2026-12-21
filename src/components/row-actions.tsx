@@ -5,6 +5,7 @@ import Link from 'next/link'
 import {
   CheckCircleIcon as CircleCheck,
   ClockCounterClockwiseIcon as History,
+  CopyIcon as Copy,
   DotsThreeIcon as MoreHorizontal,
   PackageIcon as PackagePlus,
   PaperPlaneTiltIcon as PaperPlane,
@@ -93,13 +94,33 @@ function hasRowRecordId(el: HTMLElement | null): boolean {
   return false
 }
 
-function readRowExtrasState(trigger: HTMLElement | null): { canShare: boolean; canHistory: boolean } {
+type RowExtrasState = { canShare: boolean; canHistory: boolean; canCopy: boolean }
+const NO_EXTRAS: RowExtrasState = { canShare: false, canHistory: false, canCopy: false }
+
+function readRowExtrasState(trigger: HTMLElement | null): RowExtrasState {
   if (!trigger || trigger.closest('[role="dialog"]') || document.documentElement.dataset.rowExtras === 'off') {
-    return { canShare: false, canHistory: false }
+    return NO_EXTRAS
   }
   const canShare = document.documentElement.dataset.telegramShare !== 'off'
   const canHistory = document.documentElement.dataset.rowHistory !== 'off' && hasRowRecordId(resolveRowElement(trigger))
-  return { canShare, canHistory }
+  // Sao chép link luôn có, kể cả khi chia sẻ Telegram bị tắt hoặc chưa có nơi nhận
+  return { canShare, canHistory, canCopy: true }
+}
+
+/** Mục "Sao chép link" của dòng; việc chép do `TelegramRecordShare` xử lý qua sự kiện `siris:copy-link`. */
+function CopyLinkItem({ triggerRef }: { triggerRef: { current: HTMLElement | null } }) {
+  return (
+    <DropdownMenuItem
+      onClick={(e) => {
+        e.stopPropagation()
+        const el = triggerRef.current ? resolveRowElement(triggerRef.current) : null
+        if (el) window.dispatchEvent(new CustomEvent('siris:copy-link', { detail: { el } }))
+      }}
+    >
+      <Copy className="size-4" />
+      Sao chép link
+    </DropdownMenuItem>
+  )
 }
 
 type RowIcon = { element: HTMLElement; label: string; kind: string; disabled: boolean }
@@ -148,7 +169,7 @@ export function RowExtrasMenu({
   mode?: 'standalone' | 'inline'
 }) {
   const triggerRef = useRef<HTMLButtonElement>(null)
-  const [extras, setExtras] = useState({ canShare: false, canHistory: false })
+  const [extras, setExtras] = useState(NO_EXTRAS)
   const [icons, setIcons] = useState<RowIcon[]>([])
 
   return (
@@ -198,7 +219,8 @@ export function RowExtrasMenu({
             Chia sẻ qua Telegram
           </DropdownMenuItem>
         )}
-        {!extras.canHistory && !extras.canShare && icons.length === 0 && (
+        {extras.canCopy && <CopyLinkItem triggerRef={triggerRef} />}
+        {!extras.canHistory && !extras.canShare && !extras.canCopy && icons.length === 0 && (
           <DropdownMenuItem disabled>Không có thao tác khác</DropdownMenuItem>
         )}
       </DropdownMenuContent>
@@ -505,7 +527,7 @@ export type RowMenuItem = { key: string; label: string; icon?: ReactNode; onSele
 /** Các việc phụ của dòng gom vào một menu "⋯" (đứng sau việc chính, trước Sửa và Xoá). */
 export function RowMoreMenu({ label = 'Thao tác khác', items }: { label?: string; items: RowMenuItem[] }) {
   const triggerRef = useRef<HTMLButtonElement>(null)
-  const [extras, setExtras] = useState({ canShare: false, canHistory: false })
+  const [extras, setExtras] = useState(NO_EXTRAS)
   const [icons, setIcons] = useState<RowIcon[]>([])
 
   return (
@@ -537,7 +559,7 @@ export function RowMoreMenu({ label = 'Thao tác khác', items }: { label?: stri
           </DropdownMenuItem>
         ))}
         <RowIconItems items={icons} />
-        {(extras.canHistory || extras.canShare) && (
+        {(extras.canHistory || extras.canShare || extras.canCopy) && (
           <>
             {items.length + icons.length > 0 && <DropdownMenuSeparator />}
             {extras.canHistory && (
@@ -564,9 +586,10 @@ export function RowMoreMenu({ label = 'Thao tác khác', items }: { label?: stri
                 Chia sẻ qua Telegram
               </DropdownMenuItem>
             )}
+            {extras.canCopy && <CopyLinkItem triggerRef={triggerRef} />}
           </>
         )}
-        {items.length + icons.length === 0 && !extras.canHistory && !extras.canShare && (
+        {items.length + icons.length === 0 && !extras.canHistory && !extras.canShare && !extras.canCopy && (
           <DropdownMenuItem disabled>Không có thao tác khác</DropdownMenuItem>
         )}
       </DropdownMenuContent>

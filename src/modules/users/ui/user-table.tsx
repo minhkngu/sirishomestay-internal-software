@@ -116,7 +116,11 @@ export function UserTable({
           </thead>
           <tbody>
             {filtered.map((u) => (
-              <tr key={u.id} className="border-t transition-colors hover:bg-muted/30">
+              <tr
+                key={u.id}
+                data-record-href={`/users/${u.id}`}
+                className="border-t transition-colors hover:bg-muted/30"
+              >
                 <td className="px-3.5 py-2.5">
                   <button type="button" className="block text-left" onClick={() => setViewing(u)}>
                     <span className="block font-medium hover:underline">{u.fullName}</span>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { comparablePrice, oldPriceOf } from '@/modules/payments/domain/payment-request'
-import { applyPicked, mergePayee, sourceRow } from '@/modules/payments/ui/pick-lines'
+import { applyPicked, manualLineReady, mergePayee, sourceRow, type DraftLine } from '@/modules/payments/ui/pick-lines'
 
 const payee = { name: 'Anh Năm', phone: '', bankName: '', bankAccount: '', bankAccountName: '' }
 const option = (id: string, amount: number) => ({
@@ -11,6 +11,7 @@ const option = (id: string, amount: number) => ({
   payee,
   date: '',
   state: '',
+  where: '',
   details: [],
 })
 
@@ -62,5 +63,39 @@ describe('một phiếu một người nhận', () => {
     const bank = { ...payee, name: ' anh  năm ', bankAccount: '123' }
     expect(mergePayee(payee, bank)).toEqual({ ...payee, bankAccount: '123' })
     expect(mergePayee(payee, { ...bank, name: 'Chị Hoa' })).toEqual(payee)
+  })
+})
+
+describe('khoản nhập tay đủ điều kiện thu gọn', () => {
+  const line = (patch: Partial<DraftLine>): DraftLine => ({
+    key: 'k',
+    type: 'manual_other',
+    sourceId: null,
+    facilityId: '',
+    title: '',
+    amount: '',
+    purchaseKind: 'payment',
+    refundKind: '',
+    note: '',
+    photos: [],
+    savedPhotos: 0,
+    sourcePrice: null,
+    reason: '',
+    ...patch,
+  })
+
+  it('cần nội dung và cơ sở', () => {
+    expect(manualLineReady(line({}))).toBe(false)
+    expect(manualLineReady(line({ title: '  ', facilityId: 'f1' }))).toBe(false)
+    expect(manualLineReady(line({ title: 'Mua sơn', facilityId: '' }))).toBe(false)
+    expect(manualLineReady(line({ title: 'Mua sơn', facilityId: 'f1' }))).toBe(true)
+  })
+
+  it('hoàn tiền khách cần thêm lý do và ít nhất một ảnh (mới hoặc đã lưu)', () => {
+    const refund = line({ type: 'manual_refund', title: 'P301', facilityId: 'f1' })
+    expect(manualLineReady(refund)).toBe(false)
+    expect(manualLineReady({ ...refund, refundKind: 'overpaid' })).toBe(false)
+    expect(manualLineReady({ ...refund, refundKind: 'overpaid', savedPhotos: 1 })).toBe(true)
+    expect(manualLineReady({ ...refund, refundKind: 'overpaid', photos: [new File([], 'a.png')] })).toBe(true)
   })
 })

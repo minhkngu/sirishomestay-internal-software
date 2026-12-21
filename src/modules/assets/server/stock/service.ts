@@ -34,6 +34,127 @@ async function assertLocationInFacility(tx: Pick<DB, 'select'>, facilityId: stri
   if (!found) throw new NotFoundError()
 }
 
+/** Cơ sở của một vị trí (phòng → cơ sở của phòng; kho/khu chung → chính cơ sở đó). */
+async function locationFacilityId(tx: Pick<DB, 'select'>, loc: Location): Promise<string> {
+  if (!['room', 'common', 'warehouse'].includes(loc.kind)) throw new ValidationError('Vị trí không hợp lệ')
+  const [found] =
+    loc.kind === 'room'
+      ? await tx.select({ id: rooms.facilityId }).from(rooms).where(eq(rooms.id, loc.id))
+      : await tx.select({ id: facilities.id }).from(facilities).where(eq(facilities.id, loc.id))
+  if (!found) throw new NotFoundError()
+  return found.id
+}
+
+/** Chuyển vật tư sang vị trí thuộc cơ sở khác: trừ tồn ở cơ sở đi, cộng vào vật tư cùng loại ở cơ sở đến (chưa có thì tạo). */
+async function moveStockAcrossFacilities(
+  tx: DB,
+  ctx: AccessContext,
+  item: typeof stockItems.$inferSelect,
+  destFacilityId: string,
+  from: Location,
+  to: Location,
+  quantity: number,
+  reason: string,
+) {
+  assertCan(ctx, 'assets', destFacilityId)
+  await assertLocationInFacility(tx, item.facilityId, from)
+  // Cùng khoá với nhập kho từ lô mua để không tạo trùng vật tư ở cơ sở đến
+  await tx.execute(sql`select pg_advisory_xact_lock(71003)`)
+
+  const rows = await tx
+    .update(stockLevels)
+    .set({ quantity: sql`${stockLevels.quantity} - ${quantity}`, updatedAt: new Date() })
+    .where(
+      and(
+        eq(stockLevels.itemId, item.id),
+        eq(stockLevels.locationKind, from.kind),
+        eq(stockLevels.locationId, from.id),
+        gte(stockLevels.quantity, quantity),
+      ),
+    )
+    .returning()
+  if (!rows.length) throw new ValidationError('Không đủ số lượng tại vị trí nguồn')
+
+  let [destItem] = item.modelId
+    ? await tx
+        .select()
+        .from(stockItems)
+        .where(and(eq(stockItems.facilityId, destFacilityId), eq(stockItems.modelId, item.modelId)))
+    : await tx
+        .select()
+        .from(stockItems)
+        .where(and(eq(stockItems.facilityId, destFacilityId), eq(stockItems.name, item.name)))
+  if (!destItem) {
+    ;[destItem] = await tx
+      .insert(stockItems)
+      .values({
+        facilityId: destFacilityId,
+        name: item.name,
+        unit: item.unit,
+        category: item.category,
+        categoryId: item.categoryId,
+        modelId: item.modelId,
+      })
+      .returning()
+  }
+  await tx
+    .insert(stockLevels)
+    .values({ itemId: destItem.id, locationKind: to.kind, locationId: to.id, quantity })
+    .onConflictDoUpdate({
+      target: [stockLevels.itemId, stockLevels.locationKind, stockLevels.locationId],
+      set: { quantity: sql`${stockLevels.quantity} + ${quantity}`, updatedAt: new Date() },
+    })
+
+  const facilityRows = await tx
+    .select({ id: facilities.id, name: facilities.name })
+    .from(facilities)
+    .where(inArray(facilities.id, [item.facilityId, destFacilityId]))
+  const nameOf = (id: string) => facilityRows.find((f) => f.id === id)?.name ?? ''
+  const note = reason.trim()
+  const [outMove] = await tx
+    .insert(stockMoves)
+    .values({
+      itemId: item.id,
+      fromKind: from.kind,
+      fromId: from.id,
+      toKind: to.kind,
+      toId: to.id,
+      quantity,
+      reason: `Chuyển sang ${nameOf(destFacilityId)}${note ? `: ${note}` : ''}`,
+      movedBy: ctx.userId,
+    })
+    .returning()
+  const [inMove] = await tx
+    .insert(stockMoves)
+    .values({
+      itemId: destItem.id,
+      fromKind: from.kind,
+      fromId: from.id,
+      toKind: to.kind,
+      toId: to.id,
+      quantity,
+      reason: `Nhận từ ${nameOf(item.facilityId)}${note ? `: ${note}` : ''}`,
+      movedBy: ctx.userId,
+    })
+    .returning()
+  await recordAudit(tx, ctx, {
+    action: 'create',
+    entity: 'stock_move',
+    entityId: outMove.id,
+    facilityId: item.facilityId,
+    summary: `Chuyển vật tư ${item.name} sang ${nameOf(destFacilityId)}`,
+    after: outMove,
+  })
+  await recordAudit(tx, ctx, {
+    action: 'create',
+    entity: 'stock_move',
+    entityId: inMove.id,
+    facilityId: destFacilityId,
+    summary: `Nhận vật tư ${item.name} từ ${nameOf(item.facilityId)}`,
+    after: inMove,
+  })
+}
+
 export async function createStockItem(db: DB, ctx: AccessContext, input: unknown) {
   const parsed = itemInput.safeParse(input)
   if (!parsed.success) throw new ValidationError('Thông tin vật tư chưa hợp lệ')
@@ -227,6 +348,14 @@ async function change(
     const [item] = await tx.select().from(stockItems).where(eq(stockItems.id, itemId))
     if (!item) throw new NotFoundError()
     assertCan(ctx, 'assets', item.facilityId)
+    // Chuyển giữa hai vị trí: nơi đến có thể ở toà khác
+    if (from && to) {
+      const destFacilityId = await locationFacilityId(tx, to)
+      if (destFacilityId !== item.facilityId) {
+        await moveStockAcrossFacilities(tx as unknown as DB, ctx, item, destFacilityId, from, to, quantity, reason)
+        return
+      }
+    }
     for (const loc of [from, to]) {
       if (!loc) continue
       await assertLocationInFacility(tx, item.facilityId, loc)

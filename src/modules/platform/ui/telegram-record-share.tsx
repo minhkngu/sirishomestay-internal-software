@@ -3,6 +3,7 @@
 import {
   CheckIcon as Check,
   ClockCounterClockwiseIcon as History,
+  CopyIcon as Copy,
   LinkSimpleIcon as LinkIcon,
   MagnifyingGlassIcon as Search,
   PaperPlaneTiltIcon as PaperPlane,
@@ -147,12 +148,88 @@ function cleanCellText(cell: Element): string {
   return (clone.textContent ?? '').replace(/\s+/g, ' ').trim()
 }
 
+/** Link đầy đủ của dòng: link riêng của dòng nếu có, không thì địa chỉ trang đang mở. */
+function absoluteRowLink(href: string | undefined): string {
+  return `${window.location.origin}${href ?? `${window.location.pathname}${window.location.search}`}`
+}
+
+/** Sao chép link; trình duyệt không cho ghi clipboard (vd. trang http) thì hiện hộp để tự chép. */
+async function copyLink(url: string) {
+  try {
+    if (!navigator.clipboard) throw new Error('no clipboard')
+    await navigator.clipboard.writeText(url)
+    toast.success('Đã sao chép link')
+  } catch {
+    window.prompt('Sao chép link này:', url)
+  }
+}
+
+const ROW_SELECTOR = 'table > tbody > tr, ul.divide-y > li, [data-record-id]'
+const ROW_HASH_KEY = 'dong'
+
+function hashText(text: string): string {
+  let h = 5381
+  for (const ch of text) h = ((h << 5) + h + (ch.codePointAt(0) ?? 0)) | 0
+  return (h >>> 0).toString(36)
+}
+
+/** Các dòng dữ liệu của trang (cùng cách chọn với nút `⋯` tự gắn), kèm mã nhận diện của từng dòng. */
+function listRowTokens(main: Element): Map<HTMLElement, string> {
+  const tokens = new Map<HTMLElement, string>()
+  const seen = new Map<string, number>()
+  for (const row of main.querySelectorAll<HTMLElement>(ROW_SELECTOR)) {
+    if (row.closest('[role="dialog"], thead') || row.closest('td, th')) continue
+    const id = row.getAttribute('data-record-id')?.trim()
+    const text = cleanCellText(row)
+    if (!id && !text) continue
+    const base = id && UUID_RE.test(id) ? id : hashText(text)
+    // Hai dòng giống hệt nhau thì đánh số theo thứ tự xuất hiện
+    const n = seen.get(base) ?? 0
+    seen.set(base, n + 1)
+    tokens.set(row, n ? `${base}.${n}` : base)
+  }
+  return tokens
+}
+
+/**
+ * Link riêng của dòng:
+ * 1. `data-record-href` trên dòng (nơi nào cần link cố định thì tự gắn);
+ * 2. đường dẫn có mã bản ghi trong dòng (trang chi tiết);
+ * 3. còn lại: địa chỉ trang đang mở kèm `#dong=<mã dòng>`, mở ra sẽ cuộn tới và nháy sáng đúng dòng đó.
+ */
+function rowOwnLink(el: HTMLElement): string {
+  const explicit = (el.matches('[data-record-href]') ? el : el.querySelector<HTMLElement>('[data-record-href]'))
+    ?.getAttribute('data-record-href')
+    ?.trim()
+  if (explicit?.startsWith('/') && !explicit.startsWith('//')) return explicit.slice(0, 300)
+  for (const a of el.querySelectorAll<HTMLAnchorElement>('a[href^="/"]')) {
+    const href = a.getAttribute('href') ?? ''
+    if (!href.startsWith('//') && UUID_RE.test(href)) return href.slice(0, 300)
+  }
+  const page = `${window.location.pathname}${window.location.search}`
+  const main = document.querySelector('main')
+  const token = main ? listRowTokens(main).get(el) : undefined
+  return token ? `${page}#${ROW_HASH_KEY}=${token}` : page
+}
+
 function extractRowRecord(el: HTMLElement): ShareDraft {
   const title = (document.querySelector('main h1')?.textContent?.trim() || 'Siris').slice(0, 120)
-  const firstLink = el.querySelector<HTMLAnchorElement>('a[href^="/"]')
-  const rawHref = firstLink?.getAttribute('href') ?? `${window.location.pathname}${window.location.search}`
-  const href = rawHref.startsWith('/') && !rawHref.startsWith('//') ? rawHref.slice(0, 300) : undefined
-  return { path: window.location.pathname, title, href }
+  return { path: window.location.pathname, title, href: rowOwnLink(el) }
+}
+
+/** Cuộn tới và nháy sáng dòng có mã `token`; trả về false nếu chưa thấy dòng đó. */
+function revealRow(token: string): boolean {
+  const main = document.querySelector('main')
+  if (!main) return false
+  for (const [row, t] of listRowTokens(main)) {
+    if (t !== token) continue
+    row.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    const flash = ['bg-primary/10', 'outline', 'outline-2', 'outline-primary/50', '-outline-offset-2']
+    row.classList.add(...flash)
+    window.setTimeout(() => row.classList.remove(...flash), 3500)
+    return true
+  }
+  return false
 }
 
 type RowExtrasMenuState = {
@@ -238,7 +315,6 @@ export function TelegramRecordShare({ enabled = true }: { enabled?: boolean }) {
       if (!detail?.el || !detail.rect || isExcludedPath) return
       const canHistory = document.documentElement.dataset.rowHistory !== 'off' && hasRowRecordId(detail.el)
       const canShare = enabled
-      if (!canHistory && !canShare) return
       const left = Math.min(Math.max(8, detail.rect.right - 208), window.innerWidth - 216)
       const top = Math.min(detail.rect.bottom + 6, window.innerHeight - 110)
       setExtrasMenu({ path: pathname, el: detail.el, top, left, canHistory, canShare })
@@ -246,6 +322,39 @@ export function TelegramRecordShare({ enabled = true }: { enabled?: boolean }) {
     window.addEventListener('siris:row-extras-menu', onMenu)
     return () => window.removeEventListener('siris:row-extras-menu', onMenu)
   }, [enabled, isExcludedPath, pathname])
+
+  // Mở link riêng của dòng (`#dong=...`): chờ dòng hiện ra rồi cuộn tới, nháy sáng
+  useEffect(() => {
+    let timer = 0
+    const open = () => {
+      window.clearInterval(timer)
+      const token = new URLSearchParams(window.location.hash.slice(1)).get(ROW_HASH_KEY)
+      if (!token) return
+      let tries = 0
+      timer = window.setInterval(() => {
+        if (revealRow(token)) return window.clearInterval(timer)
+        if (++tries >= 20) {
+          window.clearInterval(timer)
+          toast.info('Không thấy dòng này ở trang đang mở. Có thể nó đã đổi, hoặc nằm ở trang khác của danh sách.')
+        }
+      }, 500)
+    }
+    open()
+    window.addEventListener('hashchange', open)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('hashchange', open)
+    }
+  }, [pathname])
+
+  useEffect(() => {
+    const onCopyEvent = (e: Event) => {
+      const el = (e as CustomEvent<{ el?: HTMLElement }>).detail?.el
+      if (el) void copyLink(absoluteRowLink(extractRowRecord(el).href))
+    }
+    window.addEventListener('siris:copy-link', onCopyEvent)
+    return () => window.removeEventListener('siris:copy-link', onCopyEvent)
+  }, [])
 
   useEffect(() => {
     if (!activeMenu) return
@@ -270,7 +379,7 @@ export function TelegramRecordShare({ enabled = true }: { enabled?: boolean }) {
 
   const openShare = (el: HTMLElement) => {
     const extracted = extractRowRecord(el)
-    const targetPath = extracted.href || pathname
+    const targetPath = (extracted.href || pathname).split('#')[0]
     setDraft(extracted)
     setGroupIds([])
     setUserIds([])
@@ -301,7 +410,7 @@ export function TelegramRecordShare({ enabled = true }: { enabled?: boolean }) {
   }
 
   const q = query.trim().toLowerCase()
-  const activeDest = destinations?.path === (activeDraft?.href || pathname) ? destinations.data : null
+  const activeDest = destinations?.path === (activeDraft?.href || pathname).split('#')[0] ? destinations.data : null
   const filteredGroups = useMemo(
     () => (activeDest?.groups ?? []).filter((g) => !q || g.title.toLowerCase().includes(q)),
     [activeDest, q],
@@ -379,6 +488,19 @@ export function TelegramRecordShare({ enabled = true }: { enabled?: boolean }) {
               Chia sẻ qua Telegram
             </button>
           )}
+          <button
+            type="button"
+            role="menuitem"
+            className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] hover:bg-accent hover:text-accent-foreground"
+            onClick={() => {
+              const el = activeMenu.el
+              setExtrasMenu(null)
+              void copyLink(absoluteRowLink(extractRowRecord(el).href))
+            }}
+          >
+            <Copy className="size-4 text-muted-foreground" />
+            Sao chép link
+          </button>
         </div>
       )}
       <FormDialog
@@ -392,14 +514,10 @@ export function TelegramRecordShare({ enabled = true }: { enabled?: boolean }) {
           <div className="space-y-4">
             <div className="space-y-1.5 rounded-xl border border-border/70 bg-muted/25 p-3.5">
               <div className="text-sm font-semibold text-foreground">{activeDraft.title}</div>
-              {activeDraft.href && (
-                <div className="flex items-center gap-1.5 text-xs text-primary">
-                  <LinkIcon className="size-3.5 shrink-0" />
-                  <span className="truncate">
-                    {typeof window !== 'undefined' ? `${window.location.origin}${activeDraft.href}` : activeDraft.href}
-                  </span>
-                </div>
-              )}
+              <div className="flex items-center gap-1.5 text-xs text-primary">
+                <LinkIcon className="size-3.5 shrink-0" />
+                <span className="truncate">{absoluteRowLink(activeDraft.href)}</span>
+              </div>
             </div>
 
             <div className="space-y-2">
@@ -424,6 +542,11 @@ export function TelegramRecordShare({ enabled = true }: { enabled?: boolean }) {
                   />
                 </div>
 
+                {!loadingDest && activeDest && activeDest.groups.length === 0 && activeDest.users.length === 0 && (
+                  <p className="border-b border-border/60 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                    Chưa có nhóm hoặc người nhận Telegram nào. Bấm &quot;Sao chép link&quot; rồi gửi tay.
+                  </p>
+                )}
                 {loadingDest ? (
                   <p className="px-3 py-4 text-center text-xs text-muted-foreground">
                     Đang tải danh sách nhóm và thành viên…
@@ -558,6 +681,14 @@ export function TelegramRecordShare({ enabled = true }: { enabled?: boolean }) {
                 {totalSelected > 0 ? `Sẽ gửi tới ${totalSelected} nơi nhận` : 'Chọn ít nhất 1 nơi nhận'}
               </span>
               <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => void copyLink(absoluteRowLink(activeDraft.href))}
+                >
+                  <Copy className="mr-1.5 size-4" />
+                  Sao chép link
+                </Button>
                 <Button type="button" variant="outline" onClick={() => setDraft(null)}>
                   Đóng
                 </Button>

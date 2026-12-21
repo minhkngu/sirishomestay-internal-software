@@ -1,5 +1,5 @@
 import { it, expect } from 'vitest'
-import { facilities, rooms, stockMoves } from '@/db'
+import { auditLogs, facilities, rooms, stockItems, stockMoves } from '@/db'
 import { createTestDb } from '../helpers/db'
 import {
   createStockItem,
@@ -12,7 +12,7 @@ import {
 } from '@/modules/assets/server/stock/service'
 import type { AccessContext } from '@/domain/access'
 
-it('nhập, chuyển vật tư trong cơ sở và từ chối chuyển quá số lượng hoặc khác cơ sở', async () => {
+it('nhập, chuyển vật tư trong cơ sở và từ chối chuyển quá số lượng hoặc thiếu quyền', async () => {
   const db = await createTestDb()
   const [facility] = await db.insert(facilities).values({ code: 'BT', name: 'Bình Thạnh' }).returning()
   const [room] = await db.insert(rooms).values({ facilityId: facility.id, code: '301' }).returning()
@@ -52,6 +52,51 @@ it('nhập, chuyển vật tư trong cơ sở và từ chối chuyển quá số
   ).rejects.toThrow('Bạn không có quyền')
   await consumeStock(db, ctx, item.id, destination, 2, 'Hỏng')
   expect((await listStock(db, ctx, { location: destination }))[0].quantity).toBe(1)
+})
+
+it('chuyển vật tư sang toà khác: trừ ở toà đi, cộng vào vật tư cùng loại ở toà đến, ghi nhật ký cả hai toà', async () => {
+  const db = await createTestDb()
+  const [fa] = await db.insert(facilities).values({ code: 'BT', name: 'Bình Thạnh' }).returning()
+  const [fb] = await db.insert(facilities).values({ code: 'TD', name: 'Thảo Điền' }).returning()
+  const [roomB] = await db.insert(rooms).values({ facilityId: fb.id, code: '201' }).returning()
+  const mk = (facilityIds: string[]): AccessContext => ({
+    userId: crypto.randomUUID(),
+    email: 'a@x.com',
+    fullName: 'A',
+    permissions: new Set(['assets']),
+    facilityIds: new Set(facilityIds),
+    isAdmin: false,
+  })
+  const ctx = mk([fa.id, fb.id])
+  const khoA = { kind: 'warehouse' as const, id: fa.id }
+  const phongB = { kind: 'room' as const, id: roomB.id }
+  const item = await createStockItem(db, ctx, { facilityId: fa.id, name: 'Bóng đèn', unit: 'cái', category: 'Điện' })
+  await receiveStock(db, ctx, item.id, khoA, 10, 'Nhập')
+
+  // Thiếu quyền ở toà đến → từ chối, không đổi gì
+  await expect(moveStock(db, mk([fa.id]), item.id, khoA, phongB, 4, 'x')).rejects.toThrow('Không tìm thấy')
+  // Quá tồn → từ chối
+  await expect(moveStock(db, ctx, item.id, khoA, phongB, 11, 'x')).rejects.toThrow('Không đủ số lượng tại vị trí nguồn')
+
+  await moveStock(db, ctx, item.id, khoA, phongB, 4, 'Điều sang')
+  // Lần hai cộng dồn vào cùng vật tư ở toà đến, không tạo trùng
+  await moveStock(db, ctx, item.id, khoA, phongB, 1, 'Thêm')
+
+  const itemsB = (await db.select().from(stockItems)).filter((i) => i.facilityId === fb.id)
+  expect(itemsB).toHaveLength(1)
+  expect(itemsB[0]).toMatchObject({ name: 'Bóng đèn', unit: 'cái', category: 'Điện' })
+  expect((await listStock(db, ctx, { facilityId: fa.id })).find((x) => x.locationKind === 'warehouse')?.quantity).toBe(
+    5,
+  )
+  expect((await listStock(db, ctx, { facilityId: fb.id }))[0]).toMatchObject({
+    locationKind: 'room',
+    locationId: roomB.id,
+    quantity: 5,
+  })
+  const logs = (await db.select().from(auditLogs)).filter(
+    (l) => l.entity === 'stock_move' && l.summary.includes('Bóng đèn'),
+  )
+  expect(new Set(logs.map((l) => l.facilityId))).toEqual(new Set([fa.id, fb.id]))
 })
 
 it('sửa vật tư; xoá cần quyền Xoá và hết tồn kho', async () => {

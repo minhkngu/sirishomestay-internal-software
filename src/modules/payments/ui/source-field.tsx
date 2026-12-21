@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { CheckIcon as Check, PlusIcon as Plus, MagnifyingGlassIcon as Search } from '@phosphor-icons/react/ssr'
 import { useTableFilter } from '@/components/list/table-filter'
 import { PickerField } from '@/components/picker-field'
-import { RowRemoveButton } from '@/components/row-actions'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent } from '@/components/ui/popover'
 import { formatDateVN } from '@/domain/dates'
@@ -12,12 +12,15 @@ import { formatVND } from '@/domain/money'
 import { removeDiacritics } from '@/domain/text'
 import { cn } from '@/lib/utils'
 import { samePayee } from '../domain/payment-request'
+import { LineSourceInfo } from './line-source-info'
 import type { DraftLine, SourceRow } from './pick-lines'
 
 const fold = (text: string) => removeDiacritics(text).toLowerCase().trim()
 
 /**
- * Ô liên kết kiểu Lark Base: bấm ô thì danh sách xổ ngay dưới, tìm, lọc và tích; khoản đã chọn hiện thành thẻ trong ô.
+ * Ô liên kết kiểu Lark Base: bấm ô thì danh sách xổ ngay dưới, tìm, lọc và tích nhiều khoản liền, bấm "Xong" là đóng.
+ * Mỗi dòng ghi đủ toà, phòng, người nhận, ngày, trạng thái, số tiền; nút ⓘ xem nhanh chi tiết mà không đổi lựa chọn.
+ * Ô chỉ ghi "Đã chọn N khoản"; từng khoản đã chọn nằm ở danh sách bên dưới form, bỏ ở đó.
  */
 export function SourceField({
   label,
@@ -28,7 +31,6 @@ export function SourceField({
   payeeName,
   onToggle,
   onManual,
-  onRemove,
 }: {
   label: string
   placeholder: string
@@ -41,7 +43,6 @@ export function SourceField({
   onToggle: (key: string) => void
   /** Có thì hiện nút nhập tay. */
   onManual?: () => void
-  onRemove: (key: string) => void
 }) {
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
@@ -49,6 +50,7 @@ export function SourceField({
   const { filtered, controls } = useTableFilter(rows, [
     { id: 'title', label: 'Nội dung', value: (r) => r.option.title },
     { id: 'facility', label: 'Cơ sở', value: (r) => facilityName(r.option.facilityId) },
+    { id: 'where', label: 'Vị trí', value: (r) => r.option.where },
     { id: 'payee', label: 'Người nhận', value: (r) => r.option.payee.name },
     { id: 'state', label: 'Trạng thái', value: (r) => r.option.state },
     { id: 'date', label: 'Ngày', type: 'date', value: (r) => r.option.date },
@@ -57,7 +59,10 @@ export function SourceField({
   const query = fold(search)
   const shown = filtered.filter(
     (r) =>
-      !query || fold(`${r.option.title} ${facilityName(r.option.facilityId)} ${r.option.payee.name}`).includes(query),
+      !query ||
+      fold(`${r.option.title} ${facilityName(r.option.facilityId)} ${r.option.where} ${r.option.payee.name}`).includes(
+        query,
+      ),
   )
 
   return (
@@ -72,23 +77,18 @@ export function SourceField({
       >
         <PickerField label={placeholder} open={open}>
           {lines.length > 0 ? (
-            lines.map((line) => {
-              const name = line.title || 'Khoản nhập tay'
-              return (
-                <span
-                  key={line.key}
-                  className="inline-flex max-w-full items-center gap-0.5 rounded-md bg-muted py-0.5 pr-0.5 pl-2 text-xs font-medium"
-                >
-                  <span className="truncate">{name}</span>
-                  <RowRemoveButton label={`Bỏ ${name}`} onClick={() => onRemove(line.key)} />
-                </span>
-              )
-            })
+            <span className="min-w-0 truncate">
+              <span className="font-medium">Đã chọn {lines.length} khoản</span>
+              <span className="text-muted-foreground">
+                {' · '}
+                {lines.map((line) => line.title || 'Khoản nhập tay').join(', ')}
+              </span>
+            </span>
           ) : (
             <span className="truncate text-muted-foreground">{placeholder}</span>
           )}
         </PickerField>
-        <PopoverContent align="start" className="w-[min(92vw,32rem)] gap-1.5 p-2">
+        <PopoverContent align="start" className="w-[min(92vw,36rem)] gap-1.5 p-2">
           <div className="flex items-center gap-1.5">
             <div className="relative min-w-0 flex-1">
               <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -105,39 +105,49 @@ export function SourceField({
             </div>
             {controls}
           </div>
-          <div role="listbox" aria-label={label} aria-multiselectable className="max-h-60 overflow-y-auto">
-            {shown.map(({ key, option }) => {
+          <div role="listbox" aria-label={label} aria-multiselectable className="max-h-72 overflow-y-auto">
+            {shown.map(({ key, type, option }) => {
               const on = lines.some((l) => l.key === key)
               const other = !on && !!option.payee.name && !!payeeName.trim() && !samePayee(option.payee.name, payeeName)
-              const sub = [
-                facilityName(option.facilityId),
+              const place = [facilityName(option.facilityId), option.where].filter(Boolean).join(' · ')
+              const meta = [
                 option.payee.name,
                 formatDateVN(option.date),
                 option.state,
                 other && 'khác người nhận',
               ].filter(Boolean)
               return (
-                <button
+                <div
                   key={key}
-                  type="button"
-                  role="option"
-                  aria-selected={on}
-                  disabled={other}
-                  onClick={() => onToggle(key)}
+                  role="presentation"
                   className={cn(
-                    'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] hover:bg-accent disabled:opacity-50 disabled:hover:bg-transparent',
+                    'flex items-center rounded-md hover:bg-accent',
                     on && 'bg-accent/70',
+                    other && 'opacity-50',
                   )}
                 >
-                  <Check className={cn('size-3.5 shrink-0 text-primary', !on && 'invisible')} />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium">{option.title}</span>
-                    <span className="block truncate text-xs text-muted-foreground">{sub.join(', ')}</span>
-                  </span>
-                  <span className="shrink-0 font-semibold tabular-nums">
-                    {option.amount ? formatVND(option.amount) : 'Chưa có giá'}
-                  </span>
-                </button>
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={on}
+                    disabled={other}
+                    onClick={() => onToggle(key)}
+                    className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] disabled:cursor-not-allowed"
+                  >
+                    <Check className={cn('size-3.5 shrink-0 text-primary', !on && 'invisible')} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-medium">{option.title}</span>
+                      {place && <span className="block truncate text-xs text-foreground/80">{place}</span>}
+                      {meta.length > 0 && (
+                        <span className="block truncate text-xs text-muted-foreground">{meta.join(' · ')}</span>
+                      )}
+                    </span>
+                    <span className="shrink-0 font-semibold tabular-nums">
+                      {option.amount ? formatVND(option.amount) : 'Chưa có giá'}
+                    </span>
+                  </button>
+                  <LineSourceInfo type={type} source={option} icon />
+                </div>
               )
             })}
             {shown.length === 0 && (
@@ -146,18 +156,26 @@ export function SourceField({
               </p>
             )}
           </div>
-          {onManual && (
-            <button
-              type="button"
-              onClick={() => {
-                setOpen(false)
-                onManual()
-              }}
-              className="flex w-full items-center gap-1.5 rounded-md border-t border-border/60 px-2 pt-2 pb-1 text-left text-xs font-medium text-primary hover:bg-accent"
-            >
-              <Plus className="size-3.5 shrink-0" /> Nhập tay
-            </button>
-          )}
+          <div className="flex items-center justify-between gap-2 border-t border-border/60 pt-2">
+            {onManual ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false)
+                  onManual()
+                }}
+                className="flex items-center gap-1.5 rounded-md px-2 py-1 text-left text-xs font-medium text-primary hover:bg-accent"
+              >
+                <Plus className="size-3.5 shrink-0" /> Nhập tay
+              </button>
+            ) : (
+              <span />
+            )}
+            <span className="ml-auto text-xs text-muted-foreground tabular-nums">Đã chọn {lines.length}</span>
+            <Button type="button" size="sm" onClick={() => setOpen(false)}>
+              Xong
+            </Button>
+          </div>
         </PopoverContent>
       </Popover>
     </div>
