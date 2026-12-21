@@ -140,6 +140,7 @@ export function IncidentRows({
               return (
                 <li
                   key={i.id}
+                  data-record-href={`/incidents/${i.id}`}
                   aria-label={i.title}
                   className={cn(
                     'relative flex flex-col gap-1.5 px-4 py-2.5 hover:bg-muted/30 @[53rem]:grid @[53rem]:items-center @[53rem]:py-3',

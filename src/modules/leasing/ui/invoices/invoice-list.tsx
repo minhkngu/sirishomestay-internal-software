@@ -379,7 +379,7 @@ export function InvoiceList({
           </thead>
           <tbody className="divide-y divide-border/50">
             {pageRows.map((i) => (
-              <tr key={i.id} className="transition-colors hover:bg-muted/30">
+              <tr key={i.id} data-record-href={`/invoices/${i.id}`} className="transition-colors hover:bg-muted/30">
                 <td className="px-1.5 py-2.5">
                   <Checkbox
                     aria-label={`Chọn ${i.code}`}
