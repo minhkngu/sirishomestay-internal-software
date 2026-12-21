@@ -41,7 +41,7 @@ export default async function ShortTermCashPage({ searchParams }: { searchParams
     listActiveStaysForHousekeeping(db, ctx),
     listCashFundStaff(db, ctx),
     canView(ctx, 'incidents') ? listIncidents(db, ctx, {}) : Promise.resolve([]),
-    canView(ctx, 'assets')
+    canView(ctx, 'purchasing')
       ? // Phần khoản chi mua hàng lỗi thì chỉ mất liên kết mua hàng, quỹ tiền mặt vẫn dùng được.
         listPurchases(db, ctx, {}).catch((e) => {
           console.error('[short-term-cash] không tải được danh sách mua hàng', e)
@@ -89,9 +89,9 @@ export default async function ShortTermCashPage({ searchParams }: { searchParams
       currentUserId={ctx.userId}
       deleteFacilityIds={facs.filter((f) => canDelete(ctx, 'short_term_cash', f.id)).map((f) => f.id)}
       canDeleteGlobal={ctx.isAdmin || canDelete(ctx, 'short_term_cash')}
-      canViewPurchases={canView(ctx, 'assets')}
-      canEditPurchases={can(ctx, 'assets')}
-      canDeletePurchases={canDelete(ctx, 'assets')}
+      canViewPurchases={canView(ctx, 'purchasing')}
+      canEditPurchases={can(ctx, 'purchasing')}
+      canDeletePurchases={canDelete(ctx, 'purchasing')}
       incidents={incidentOptions}
       purchases={purchaseOptions}
       linkHistory={linkHistory}

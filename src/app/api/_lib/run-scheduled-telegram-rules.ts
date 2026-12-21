@@ -7,7 +7,7 @@ import {
   claimScheduledRule,
   listActiveScheduledRules,
   markScheduledRuleResult,
-  sendTelegramGroupMessage,
+  sendToRuleTargets,
 } from '@/modules/platform'
 
 function nowTimeVN(now: Date = new Date()): string {
@@ -37,7 +37,7 @@ export async function runScheduledTelegramRules(now: Date = new Date()): Promise
   const rules = await listActiveScheduledRules(db)
 
   for (const row of rules) {
-    const { rule } = row
+    const { rule, target } = row
     if (!isScheduledEventType(rule.eventType)) continue
     if (
       !isRuleDueNow(rule.scheduleTime, rule.lastSentDate, today, time, {
@@ -65,11 +65,10 @@ export async function runScheduledTelegramRules(now: Date = new Date()): Promise
         })
         continue
       }
-      const res = await sendTelegramGroupMessage(db, row.chatId, digest.text, {
-        messageThreadId: row.threadId,
-        protectContent: !row.allowForward,
-      })
-      await markScheduledRuleResult(db, rule.id, res.ok, res.ok ? undefined : res.error, {
+      const res = await sendToRuleTargets(db, target, { text: digest.text })
+      // Có ít nhất một nơi nhận được tin thì tính là đã gửi.
+      const ok = res.sent > 0
+      await markScheduledRuleResult(db, rule.id, ok, ok ? undefined : res.errors[0], {
         disableOnSuccess: Boolean(rule.scheduleDate),
       })
     } catch (e) {

@@ -12,6 +12,9 @@ import {
 } from '@/db'
 import type { AccessContext } from '@/domain/access'
 import { readTelegramPhotos } from '@/modules/platform'
+import { requestUpload } from '@/modules/platform/server/files/service'
+import type { StorageAdapter } from '@/modules/platform/server/storage/types'
+import { PAID_RECEIPT_KIND } from '@/modules/payments/domain/payment-request'
 import { saveEmployee } from '@/modules/hr'
 import { notifyCorrectionSent } from '@/modules/hr-attendance/server/corrections/notify'
 import { createCorrection, submitCorrection } from '@/modules/hr-attendance/server/corrections/service'
@@ -69,8 +72,9 @@ async function setup() {
       },
     ],
   })
-  const attach = (name: string, contentType = 'image/webp') =>
+  const attach = (name: string, contentType = 'image/webp', meta?: Record<string, unknown>) =>
     db.insert(files).values({
+      meta,
       storageKey: `test/${name}`,
       name,
       contentType,
@@ -124,7 +128,6 @@ describe('ảnh đính kèm tin Telegram', () => {
     const { settings } = await getApprovalSettingsPage(db, admin)
     await saveApprovalSettings(db, admin, {
       settings: { ...settings, events: { ...settings.events, pending: { ...settings.events.pending, next: true } } },
-      people: [],
     })
     const sent: { method: string; chat: string }[] = []
     vi.stubGlobal('fetch', async (url: string, init: { body: string | FormData }) => {
@@ -157,7 +160,6 @@ describe('ảnh đính kèm tin Telegram', () => {
     const { settings } = await getApprovalSettingsPage(db, admin)
     await saveApprovalSettings(db, admin, {
       settings: { ...settings, events: { ...settings.events, pending: { ...settings.events.pending, next: true } } },
-      people: [],
     })
     const protectByChat = async () => {
       const seen: Record<string, boolean> = {}
@@ -179,7 +181,7 @@ describe('ảnh đính kèm tin Telegram', () => {
     expect(await protectByChat()).toEqual({ '-100': false, '555': true })
   })
 
-  it('phiếu đã chi: tin kết quả không gửi lại ảnh', async () => {
+  it('phiếu đã chi: tin kết quả không gửi lại ảnh chứng từ cũ', async () => {
     const { db, creator, id, attach } = await setup()
     await attach('a.webp')
     await db.update(paymentRequests).set({ status: 'paid' })
@@ -191,6 +193,43 @@ describe('ảnh đính kèm tin Telegram', () => {
     await notifyRequest(db, id, creator)
     expect(methods.length).toBeGreaterThan(0)
     expect(methods.every((m) => m === 'sendMessage')).toBe(true)
+  })
+
+  it('phiếu đã chi: ảnh biên nhận người chi đính kèm đi trước tin Đã chi, chứng từ cũ thì không', async () => {
+    const { db, creator, id, attach } = await setup()
+    await attach('chung-tu.webp')
+    await attach('bien-nhan.webp', 'image/webp', { kind: PAID_RECEIPT_KIND })
+    await db.update(paymentRequests).set({ status: 'paid' })
+    const sent: { method: string; names: string[] }[] = []
+    vi.stubGlobal('fetch', async (url: string, init: { body: string | FormData }) => {
+      const body = init.body
+      const names =
+        typeof body === 'string'
+          ? []
+          : [...body.entries()].flatMap(([, v]) => (v instanceof Blob && 'name' in v ? [String(v.name)] : []))
+      sent.push({ method: url.split('/').pop()!, names })
+      return Response.json({ ok: true, result: { message_id: sent.length } })
+    })
+    await notifyRequest(db, id, creator)
+    // Một ảnh thì Telegram nhận bằng sendPhoto; chỉ có biên nhận, không có chứng từ cũ.
+    expect(sent.map((s) => s.method)).toEqual(['sendPhoto', 'sendMessage'])
+    expect(sent[0].names).toEqual(['bien-nhan.webp'])
+  })
+
+  it('người chi tải được biên nhận lên phiếu đã duyệt; người không có quyền chi thì không', async () => {
+    const { db, creator, id } = await setup()
+    await db.update(paymentRequests).set({ status: 'approved' })
+    const storage = { createUploadUrl: async (key: string) => `memory:${key}` } as unknown as StorageAdapter
+    const payer: AccessContext = { ...creator, userId: crypto.randomUUID(), permissions: new Set(['payments_pay']) }
+    const upload = (ctx: AccessContext) =>
+      requestUpload(db, ctx, storage, {
+        ownerType: 'payment_request',
+        ownerId: id,
+        contentType: 'image/jpeg',
+        meta: { kind: PAID_RECEIPT_KIND },
+      })
+    await expect(upload(payer)).resolves.toHaveProperty('fileId')
+    await expect(upload({ ...payer, permissions: new Set() })).rejects.toThrow()
   })
 
   it('yêu cầu sửa chấm công có ảnh: người duyệt nhận ảnh rồi tin có nút Duyệt, Từ chối, Mở yêu cầu', async () => {

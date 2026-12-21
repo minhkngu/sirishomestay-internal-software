@@ -129,7 +129,7 @@ describe('chia sẻ nhanh bản ghi qua Telegram', () => {
         isAdmin: true,
       },
     ])
-    await db.insert(userPermissions).values({ userId: viewerId, permission: 'assets_view' })
+    await db.insert(userPermissions).values({ userId: viewerId, permission: 'catalog_view' })
 
     const dest = await listShareDestinations(db, staff, '/catalog')
     expect(dest.users.map((u) => u.fullName)).toEqual(['Nhân viên Kho', 'Quản trị'])
@@ -209,12 +209,12 @@ describe('chia sẻ nhanh bản ghi qua Telegram', () => {
       fullName: 'Người xem tài sản',
       isActive: true,
     })
-    await db.insert(userPermissions).values({ userId: viewerId, permission: 'assets_view' })
+    await db.insert(userPermissions).values({ userId: viewerId, permission: 'catalog_view' })
     const viewerCtx: AccessContext = {
       userId: viewerId,
       email: 'asset-viewer@test.invalid',
       fullName: 'Người xem tài sản',
-      permissions: new Set(['assets_view']),
+      permissions: new Set(['catalog_view']),
       facilityIds: new Set(),
       isAdmin: false,
     }

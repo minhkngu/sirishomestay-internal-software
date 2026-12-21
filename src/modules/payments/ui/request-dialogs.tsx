@@ -13,6 +13,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { formatDateVN, todayVN } from '@/domain/dates'
 import { formatVND } from '@/domain/money'
 import type { ActionResult } from '@/lib/action-result'
+import { PhotoPicker, uploadOne } from '@/modules/platform/ui'
 import {
   deletePaymentRequestAction,
   getCashBalanceAction,
@@ -21,7 +22,13 @@ import {
   payPaymentRequestAction,
   returnPaymentRequestAction,
 } from '../actions'
-import { EXPENSE_METHODS, SOURCE_METHODS, writesExpense, type RequestData } from '../domain/payment-request'
+import {
+  EXPENSE_METHODS,
+  PAID_RECEIPT_KIND,
+  SOURCE_METHODS,
+  writesExpense,
+  type RequestData,
+} from '../domain/payment-request'
 import type { RequestFormData } from '../server/requests/sources'
 import { RequestForm, type EditingRequest } from './request-form'
 
@@ -102,6 +109,7 @@ function PayForm({ target, onClose }: { target: Payable; onClose: () => void }) 
   const [expenseMethod, setExpenseMethod] = useState('transfer')
   const [sourceMethod, setSourceMethod] = useState('external')
   const [note, setNote] = useState('')
+  const [receipts, setReceipts] = useState<File[]>([])
   const needsExpense = target.data.lines.some((l) => writesExpense(l.type))
   const needsSource = target.data.lines.some((l) => !writesExpense(l.type))
   const { id, revision } = target
@@ -167,6 +175,14 @@ function PayForm({ target, onClose }: { target: Payable; onClose: () => void }) 
           </p>
         </div>
       )}
+      <PhotoPicker
+        id="pay-receipt"
+        label="Ảnh biên nhận"
+        files={receipts}
+        onChange={setReceipts}
+        disabled={pending}
+        hint="Ảnh biên nhận, chuyển khoản được gửi kèm tin Telegram “Đã chi” và lưu trong phần Chứng từ của phiếu."
+      />
       <div className="space-y-1.5">
         <Label htmlFor="pay-note">Ghi chú</Label>
         <Textarea id="pay-note" value={note} onChange={(e) => setNote(e.target.value)} />
@@ -180,15 +196,23 @@ function PayForm({ target, onClose }: { target: Payable; onClose: () => void }) 
           disabled={pending || short}
           onClick={() =>
             run(
-              () =>
-                payPaymentRequestAction({
+              async () => {
+                // Ảnh lên trước khi chi để tin Telegram "Đã chi" (gửi ngay sau khi chi) có ảnh đi kèm.
+                try {
+                  for (const file of receipts)
+                    await uploadOne(file, 'payment_request', id, undefined, { kind: PAID_RECEIPT_KIND })
+                } catch (error) {
+                  return { ok: false, error: error instanceof Error ? error.message : 'Không tải được ảnh biên nhận' }
+                }
+                return payPaymentRequestAction({
                   id,
                   revision,
                   paidOn,
                   expenseMethod: needsExpense ? expenseMethod : undefined,
                   sourceMethod: needsSource ? sourceMethod : undefined,
                   note,
-                }),
+                })
+              },
               'Đã ghi nhận chi',
               onClose,
             )

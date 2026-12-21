@@ -39,7 +39,7 @@ const noteOf = (label: string, note: string) =>
 
 /**
  * Ghi một khoản chi mua hàng (cọc hoặc thanh toán) vào Quỹ tiền mặt: trừ thẳng quỹ, hoặc là khoản nhân viên ứng.
- * Chỉ cần quyền Tài sản tại cơ sở, không cần quyền Quỹ tiền mặt.
+ * Chỉ cần quyền Mua hàng tại cơ sở, không cần quyền Quỹ tiền mặt.
  * Nơi gọi (module purchasing) đã kiểm tài sản tồn tại và thuộc cơ sở này.
  */
 export async function recordAssetPurchaseCash(
@@ -48,7 +48,7 @@ export async function recordAssetPurchaseCash(
   input: unknown,
 ): Promise<AssetPurchaseCashRow> {
   const data = parseInput(spendSchema, input)
-  assertCan(ctx, 'assets', data.facilityId ?? undefined)
+  assertCan(ctx, 'purchasing', data.facilityId ?? undefined)
   return db.transaction(async (tx) => {
     const [found] = await tx
       .select({ id: shortTermCashCategories.id })
@@ -104,7 +104,7 @@ export async function recordAssetPurchaseCash(
 async function loadPurchaseTx(tx: Pick<DB, 'select'>, ctx: AccessContext, id: string): Promise<AssetPurchaseCashRow> {
   const [row] = await tx.select().from(shortTermCashTransactions).where(eq(shortTermCashTransactions.id, id))
   if (!row || (!row.purchaseId && !row.assetId) || !row.facilityId) throw new NotFoundError()
-  assertCan(ctx, 'assets', row.facilityId)
+  assertCan(ctx, 'purchasing', row.facilityId)
   if (row.payrollDisbursementId) throw new ValidationError('Khoản ứng đã trả vào lương, không sửa hoặc xoá được')
   if (row.reimbursedAt)
     throw new ValidationError('Khoản ứng đã hoàn cho nhân viên. Huỷ hoàn ở Quỹ tiền mặt trước khi sửa hoặc xoá')
@@ -148,7 +148,7 @@ export async function updateAssetPurchaseCash(
 export async function deleteAssetPurchaseCash(db: DB, ctx: AccessContext, txId: string): Promise<void> {
   await db.transaction(async (tx) => {
     const before = await loadPurchaseTx(tx, ctx, txId)
-    assertCanDelete(ctx, 'assets', before.facilityId ?? undefined)
+    assertCanDelete(ctx, 'purchasing', before.facilityId ?? undefined)
     await tx.delete(shortTermCashTransactions).where(eq(shortTermCashTransactions.id, txId))
     await recordAudit(tx, ctx, {
       action: 'delete',
@@ -161,7 +161,7 @@ export async function deleteAssetPurchaseCash(db: DB, ctx: AccessContext, txId: 
   })
 }
 
-/** Các khoản chi mua hàng của những tài sản đã cho, chỉ ở cơ sở người dùng có quyền Tài sản. */
+/** Các khoản chi mua hàng của những tài sản đã cho, chỉ ở cơ sở người dùng có quyền Mua hàng. */
 export async function listAssetPurchaseCash(
   db: DB,
   ctx: AccessContext,
@@ -174,7 +174,7 @@ export async function listAssetPurchaseCash(
     .where(or(inArray(shortTermCashTransactions.purchaseId, ids), inArray(shortTermCashTransactions.assetId, ids)))
     .orderBy(shortTermCashTransactions.occurredOn, shortTermCashTransactions.createdAt)
   return rows.filter(
-    (r) => r.facilityId && (ctx.isAdmin || ctx.facilityIds.has(r.facilityId)) && canView(ctx, 'assets'),
+    (r) => r.facilityId && (ctx.isAdmin || ctx.facilityIds.has(r.facilityId)) && canView(ctx, 'purchasing'),
   )
 }
 

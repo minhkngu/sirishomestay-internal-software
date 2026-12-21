@@ -65,7 +65,7 @@ export function GuestCreditDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Ghi nhận tiền dư của khách</DialogTitle>
           <DialogDescription>

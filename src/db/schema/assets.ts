@@ -51,6 +51,8 @@ export const assets = pgTable('assets', {
   locationKind: text('location_kind').notNull(), // room | common | warehouse | unassigned
   locationId: uuid('location_id').notNull(), // room: id phòng; common/warehouse/unassigned: id cơ sở
   locationNote: text('location_note').notNull().default(''),
+  /** Ghi chú tự do của nhân viên về tài sản (tình trạng, lưu ý sử dụng, bảo hành…). */
+  note: text('note').notNull().default(''),
   facilityId: uuid('facility_id')
     .notNull()
     .references(() => facilities.id),

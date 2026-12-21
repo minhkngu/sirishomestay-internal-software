@@ -23,7 +23,7 @@ export async function AssetDetail({ id, embedded = false }: { id: string; embedd
     [
       assetHistory(db, ctx, id),
       canView(ctx, 'incidents') ? incidentsForAsset(db, ctx, id) : Promise.resolve([]),
-      getPurchaseForAsset(db, ctx, id).catch(() => null),
+      canView(ctx, 'purchasing') ? getPurchaseForAsset(db, ctx, id).catch(() => null) : Promise.resolve(null),
       getAssetReplacementHistory(db, ctx, id),
       listMaintenanceForAsset(db, ctx, id).catch(() => []),
       listFacilities(db, ctx),
@@ -86,6 +86,12 @@ export async function AssetDetail({ id, embedded = false }: { id: string; embedd
           {locLabel}
           {a.locationNote ? ` (${a.locationNote})` : ''}
         </dd>
+        {a.note && (
+          <>
+            <dt className="text-muted-foreground">Ghi chú</dt>
+            <dd className="whitespace-pre-wrap">{a.note}</dd>
+          </>
+        )}
       </dl>
 
       <div className="grid gap-4 lg:grid-cols-2">
@@ -139,7 +145,11 @@ export async function AssetDetail({ id, embedded = false }: { id: string; embedd
               <PurchaseTimeline events={purchaseDetail.events} canEdit={false} onEdit={() => {}} onDelete={() => {}} />
             </div>
           ) : (
-            <p className="text-sm text-muted-foreground">Tài sản có sẵn (không thuộc lô mua hàng).</p>
+            <p className="text-sm text-muted-foreground">
+              {a.purchaseId && !canView(ctx, 'purchasing')
+                ? 'Tài sản thuộc một lô mua hàng. Bạn không có quyền xem lô mua hàng.'
+                : 'Tài sản có sẵn (không thuộc lô mua hàng).'}
+            </p>
           )}
         </section>
 

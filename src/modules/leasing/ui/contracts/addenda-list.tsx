@@ -189,7 +189,7 @@ export function AddendaList({
         ))}
       </ul>
       <Dialog open={!!removal} onOpenChange={(open) => !open && setRemoval(null)}>
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent className="sm:max-w-2xl">
           <DialogTitle>Gỡ phụ lục này?</DialogTitle>
           <p className="text-sm text-muted-foreground">
             Hợp đồng được khôi phục về trước lần thay đổi gần nhất. Các mục sau bị xoá hoặc đưa về trạng thái trước:

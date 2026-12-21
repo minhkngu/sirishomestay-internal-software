@@ -117,7 +117,7 @@ const labelOf = (p: { code: string; name: string }) => `${p.code} · ${p.name}`
 async function loadPurchase(tx: Pick<DB, 'select'>, ctx: AccessContext, purchaseId: string, view = false) {
   const [row] = await tx.select().from(purchases).where(eq(purchases.id, purchaseId))
   if (!row) throw new NotFoundError()
-  ;(view ? assertCanView : assertCan)(ctx, 'assets', row.facilityId ?? undefined)
+  ;(view ? assertCanView : assertCan)(ctx, 'purchasing', row.facilityId ?? undefined)
   return row
 }
 
@@ -159,7 +159,7 @@ async function addEvent(
 /** Tạo lô mua hàng 1-N: chọn từ mẫu chuẩn, gắn tài sản lẻ sẵn có, hoặc nhập tên thủ công. */
 export async function createPurchase(db: DB, ctx: AccessContext, input: unknown): Promise<{ purchaseId: string }> {
   const data = parseInput(createPurchaseSchema, input)
-  assertCan(ctx, 'assets', data.facilityId ?? undefined)
+  assertCan(ctx, 'purchasing', data.facilityId ?? undefined)
   return db.transaction(async (tx) => {
     let facilityId = data.facilityId ?? null
     if (facilityId) {
@@ -176,7 +176,7 @@ export async function createPurchase(db: DB, ctx: AccessContext, input: unknown)
     if (data.assetId) {
       const [found] = await tx.select().from(assets).where(eq(assets.id, data.assetId))
       if (!found) throw new NotFoundError()
-      assertCan(ctx, 'assets', found.facilityId)
+      assertCan(ctx, 'purchasing', found.facilityId)
       if (facilityId && found.facilityId !== facilityId) throw new ValidationError('Tài sản không thuộc cơ sở đã chọn')
       if (!facilityId) facilityId = found.facilityId
       if (found.purchaseId) throw new ValidationError('Tài sản này đã gắn lô mua hàng')
@@ -465,6 +465,8 @@ export async function receivePurchase(db: DB, ctx: AccessContext, input: unknown
     if (!locked) throw new NotFoundError()
     const targetFacilityId = locked.facilityId ?? data.facilityId
     if (!targetFacilityId) throw new ValidationError('Chọn cơ sở nhận hàng')
+    // Nhận hàng sinh tài sản hoặc cộng kho vật tư nên cần cả quyền Sửa tài sản.
+    assertCan(ctx, 'purchasing', targetFacilityId)
     assertCan(ctx, 'assets', targetFacilityId)
     if (locked.state !== 'ordered') throw new ValidationError('Lô hàng đã nhận')
 
@@ -576,6 +578,7 @@ export async function revertPurchaseReceive(db: DB, ctx: AccessContext, purchase
   await db.transaction(async (tx) => {
     const [locked] = await tx.select().from(purchases).where(eq(purchases.id, purchaseId)).for('update')
     if (!locked) throw new NotFoundError()
+    assertCan(ctx, 'purchasing', locked.facilityId ?? undefined)
     assertCan(ctx, 'assets', locked.facilityId ?? undefined)
     if (locked.state !== 'received') throw new ValidationError('Lô hàng chưa ở trạng thái đã nhận')
 
@@ -653,7 +656,7 @@ export async function allocatePurchaseAssets(db: DB, ctx: AccessContext, input: 
 }
 
 export async function listPurchases(db: DB, ctx: AccessContext, filter: unknown = {}): Promise<PurchaseItem[]> {
-  assertCanView(ctx, 'assets')
+  assertCanView(ctx, 'purchasing')
   const f = parseInput(purchaseFilterSchema, filter)
   const scope = facilityScope(ctx)
   const conds: (SQL | undefined)[] = []
@@ -820,7 +823,7 @@ export async function getPurchaseForAsset(
   ctx: AccessContext,
   assetId: string,
 ): Promise<PurchaseDetailData | null> {
-  assertCanView(ctx, 'assets')
+  assertCanView(ctx, 'purchasing')
   const [a] = await db.select({ purchaseId: assets.purchaseId }).from(assets).where(eq(assets.id, assetId))
   if (!a?.purchaseId) return null
   return getPurchaseDetail(db, ctx, a.purchaseId)
@@ -846,7 +849,7 @@ export async function listPurchaseHoverMap(
   ctx: AccessContext,
   purchaseIds: string[],
 ): Promise<Record<string, PurchaseHoverInfo>> {
-  assertCanView(ctx, 'assets')
+  assertCanView(ctx, 'purchasing')
   const uniqueIds = [...new Set(purchaseIds.filter(Boolean))]
   if (uniqueIds.length === 0) return {}
 
@@ -922,7 +925,7 @@ export async function listPurchaseHoverMap(
 export async function deletePurchase(db: DB, ctx: AccessContext, purchaseId: string): Promise<void> {
   await db.transaction(async (tx) => {
     const p = await loadPurchase(tx, ctx, purchaseId)
-    assertCanDelete(ctx, 'assets', p.facilityId ?? undefined)
+    assertCanDelete(ctx, 'purchasing', p.facilityId ?? undefined)
     if (p.state === 'received') throw new ValidationError('Lô hàng đã nhận, không xoá được')
     const [spent] = await tx
       .select({ id: purchaseEvents.id })
@@ -955,7 +958,7 @@ registerContactEntityResolver('asset_purchase', async (db, ids, ctx) => {
     .where(inArray(purchases.id, ids))
   return new Map(
     rows
-      .filter((r) => canView(ctx, 'assets', r.facilityId ?? undefined))
+      .filter((r) => canView(ctx, 'purchasing', r.facilityId ?? undefined))
       .map((r) => [r.id, { title: r.name, sub: r.code, href: `/purchasing?open=${r.id}` }]),
   )
 })

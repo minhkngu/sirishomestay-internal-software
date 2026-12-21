@@ -410,6 +410,14 @@ html[data-tg='1'] body {
   }
 }
 
+/* Bảng danh sách từ lg trở lên: tiêu đề cột, ô số và ô nhãn trạng thái không xuống dòng (tên, ghi chú dài vẫn tự xuống). */
+@media (min-width: 1024px) {
+  table[data-cards] th,
+  table[data-cards] td.tabular-nums {
+    white-space: nowrap;
+  }
+}
+
 /* table-cards: bảng có data-cards chuyển thành thẻ dưới lg, không phải kéo ngang (nhãn do TableCards gắn). */
 @media (max-width: 1023px) {
   table[data-cards],

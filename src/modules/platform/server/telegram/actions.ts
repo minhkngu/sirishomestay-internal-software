@@ -54,7 +54,8 @@ export async function saveTelegramRuleAction(input: {
   id?: string
   name: string
   eventType: TelegramNotificationEventType
-  groupId: string
+  groupId?: string | null
+  userIds?: string[]
   facilityIds?: string[]
   enabled?: boolean
   scheduleTime?: string | null

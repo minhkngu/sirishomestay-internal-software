@@ -3,7 +3,7 @@ import { NewIncident, type NewIncidentSP } from '../../../incidents/new-incident
 
 export default async function InterceptedNewIncident({ searchParams }: { searchParams: Promise<NewIncidentSP> }) {
   return (
-    <RouteModal title="Báo sự cố" size="md">
+    <RouteModal title="Báo sự cố" size="lg">
       <NewIncident sp={await searchParams} showHeading={false} />
     </RouteModal>
   )

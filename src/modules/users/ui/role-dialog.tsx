@@ -44,6 +44,7 @@ export function RoleDialog({
     <FormDialog
       title={role ? (readOnly ? 'Vai trò hệ thống' : 'Sửa vai trò') : 'Thêm vai trò'}
       description={readOnly ? 'Vai trò hệ thống chỉ xem, không sửa được.' : undefined}
+      size="xl"
       open={open}
       onOpenChange={onOpenChange}
     >

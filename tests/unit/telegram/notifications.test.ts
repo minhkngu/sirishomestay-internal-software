@@ -9,6 +9,7 @@ import {
   formatInvoicePaymentAlertMessage,
   formatLeaveChangeMessage,
   formatPayrollDisbursementAlertMessage,
+  formatSchedulePublishedMessage,
   formatScheduleSummary,
   formatShortTermCashAlertMessage,
   formatSalaryAdvancePaidMessage,
@@ -266,6 +267,30 @@ describe('telegram notifications helpers', () => {
     expect(paid.variables.tong_chi).toContain('3.000.000')
 
     expect(renderSamplePreview('salary_advance_paid')).toContain('5.000.000')
+  })
+
+  it('formatSchedulePublishedMessage tóm tắt số ca từng người, escape tên và cắt danh sách dài', () => {
+    const msg = formatSchedulePublishedMessage({
+      month: '2026-12',
+      employees: [
+        { fullName: 'An <A>', shiftCount: 26 },
+        { fullName: 'Bình', shiftCount: 24 },
+      ],
+      note: 'Đổi ca báo trước 25',
+      actorName: 'Admin',
+    })
+    expect(msg.text).toContain('LỊCH LÀM VIỆC THÁNG 12/2026 ĐÃ XẾP XONG')
+    expect(msg.text).toContain('<b>2</b> người · <b>50</b> ca')
+    expect(msg.text).toContain('• An &lt;A&gt;: 26 ca')
+    expect(msg.variables).toMatchObject({ thang: '12/2026', so_nhan_su: '2', so_ca: '50', nguoi_bao: 'Admin' })
+    expect(msg.variables.danh_sach).toContain('An <A>: 26 ca')
+
+    const many = formatSchedulePublishedMessage({
+      month: '2026-12',
+      employees: Array.from({ length: 65 }, (_, i) => ({ fullName: `NV ${i}`, shiftCount: 1 })),
+    })
+    expect(many.text).toContain('… và 5 nhân sự khác')
+    expect(renderSamplePreview('schedule_published')).toContain('LỊCH LÀM VIỆC THÁNG 12/2026')
   })
 
   it('formatLeaveChangeMessage tách tin thêm và tin xoá ngày nghỉ, escape tên', () => {

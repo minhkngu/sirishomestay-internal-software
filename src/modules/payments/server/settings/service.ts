@@ -2,11 +2,10 @@ import { asc, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { facilities, userFacilities, userPermissions, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, assertGlobalSettings, ForbiddenError, type AccessContext } from '@/domain/access'
+import { assertCan, assertGlobalSettings, type AccessContext } from '@/domain/access'
 import { ValidationError } from '@/domain/errors'
 import { destinationLabel } from '@/lib/telegram/destination'
 import { listNotificationRules, listTelegramGroups, readAppSetting, writeAppSetting } from '@/modules/platform'
-import { setUserPermission } from '@/modules/users'
 import { APPROVAL_DEFAULTS, approvalSettingsSchema, type ApprovalSettings } from '../../domain/approval-settings'
 
 const KEY = 'paymentApproval'
@@ -39,7 +38,6 @@ export async function getApprovalSettingsPage(db: DB, ctx: AccessContext) {
     permissions.some((p) => p.userId === userId && p.permission === permission)
   return {
     settings,
-    canManagePeople: ctx.isAdmin,
     people: users
       .map((u) => ({
         id: u.id,
@@ -59,29 +57,18 @@ export async function getApprovalSettingsPage(db: DB, ctx: AccessContext) {
     groups: groups.filter((g) => g.isActive).map((g) => ({ id: g.id, label: destinationLabel(g) })),
     /** Nơi quy tắc Telegram "Yêu cầu thanh toán" đang gửi; rỗng khi chưa có quy tắc đang bật. */
     ruleTargets: rules
-      .filter((r) => r.enabled)
-      .map((r) => destinationLabel({ title: r.groupTitle, messageThreadId: r.groupThreadId }))
+      .filter((r) => r.enabled && r.groupTitle)
+      .map((r) => destinationLabel({ title: r.groupTitle ?? '', messageThreadId: r.groupThreadId }))
       .join(', '),
   }
 }
 export type ApprovalSettingsPage = Awaited<ReturnType<typeof getApprovalSettingsPage>>
 
-const saveInput = z.object({
-  settings: approvalSettingsSchema,
-  /** Chỉ những người vừa đổi quyền. */
-  people: z.array(z.object({ userId: z.uuid(), approve: z.boolean(), pay: z.boolean() })),
-})
+const saveInput = z.object({ settings: approvalSettingsSchema })
 
 export async function saveApprovalSettings(db: DB, ctx: AccessContext, rawInput: unknown): Promise<void> {
   assertGlobalSettings(ctx)
   const parsed = saveInput.safeParse(rawInput)
   if (!parsed.success) throw new ValidationError(parsed.error.issues[0].message)
-  const { settings, people } = parsed.data
-  if (people.length && !ctx.isAdmin) throw new ForbiddenError('Chỉ quản trị viên đổi được người duyệt, người chi')
-
-  await writeAppSetting(db, ctx, KEY, settings, 'Sửa cài đặt duyệt chi')
-  for (const person of people) {
-    await setUserPermission(db, ctx, person.userId, 'payments_approve', person.approve)
-    await setUserPermission(db, ctx, person.userId, 'payments_pay', person.pay)
-  }
+  await writeAppSetting(db, ctx, KEY, parsed.data.settings, 'Sửa cài đặt duyệt chi')
 }

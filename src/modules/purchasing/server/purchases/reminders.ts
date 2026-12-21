@@ -8,7 +8,7 @@ const WAIT_DANGER_DAYS = 14
 
 /** Lô mua hàng đã đặt mà chưa nhận: quá 14 ngày chưa nhận thì báo đỏ. */
 registerReminderProvider('purchasing', async (db, ctx, today) => {
-  if (!can(ctx, 'assets')) return []
+  if (!can(ctx, 'purchasing')) return []
   const rows = await db
     .select({
       id: purchases.id,
@@ -21,7 +21,7 @@ registerReminderProvider('purchasing', async (db, ctx, today) => {
     .from(purchases)
     .where(and(eq(purchases.state, 'ordered')))
   const items = rows
-    .filter((r) => can(ctx, 'assets', r.facilityId ?? undefined))
+    .filter((r) => can(ctx, 'purchasing', r.facilityId ?? undefined))
     .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
     .map((r) => {
       const orderedOn = r.createdAt.toISOString().slice(0, 10)

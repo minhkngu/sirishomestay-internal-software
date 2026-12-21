@@ -24,16 +24,16 @@ export function LocationChip({
     <span
       tabIndex={many ? 0 : undefined}
       className={cn(
-        'inline-flex max-w-full shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-xs leading-4 font-medium',
+        'inline-flex max-w-full shrink-0 items-start gap-1 rounded-full border px-2 py-0.5 text-xs leading-4 font-medium',
         facilityColor(facilityId),
       )}
     >
-      <MapPin className="size-3 shrink-0 opacity-75" />
-      <span className="font-semibold">
+      <MapPin className="mt-0.5 size-3 shrink-0 opacity-75" />
+      <span className="font-semibold whitespace-nowrap">
         {many ? `${many[0].label} +${many.length - 1}` : (places?.[0]?.label ?? roomOrAreaLabel(roomCode, area))}
       </span>
       {many && (
-        <span className="opacity-80">
+        <span className="whitespace-nowrap opacity-80">
           {many.filter((p) => p.done).length}/{many.length} xong
         </span>
       )}

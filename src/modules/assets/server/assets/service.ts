@@ -14,7 +14,15 @@ import {
   rooms,
 } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, assertCanDelete, can, facilityScope, type AccessContext, assertCanView } from '@/domain/access'
+import {
+  assertCan,
+  assertCanDelete,
+  assertCanView,
+  can,
+  canView,
+  facilityScope,
+  type AccessContext,
+} from '@/domain/access'
 import { NotFoundError, ValidationError } from '@/domain/errors'
 import { buildSearchText, removeDiacritics } from '@/domain/text'
 import { recordAudit } from '@/modules/platform'
@@ -36,6 +44,8 @@ const createInput = z.object({
   categoryName: z.string().trim().optional(),
   modelId: z.string().uuid().nullable().optional(),
   locationNote: z.string().trim().default(''),
+  // Không đặt mặc định: sửa tài sản không gửi ghi chú thì giữ nguyên ghi chú cũ.
+  note: z.string().trim().max(2000, 'Ghi chú tối đa 2000 ký tự').optional(),
   purchaseId: z.string().uuid().nullable().optional(),
   value: z.number().int().min(0, 'Giá trị không hợp lệ').default(0),
   condition: z.string().trim().default(ASSET_CONDITION.good),
@@ -684,9 +694,9 @@ export async function createAssetsBatchInTransaction(
   return rows
 }
 
-/** Danh sách tài sản sinh ra từ một lô mua hàng. */
+/** Danh sách tài sản sinh ra từ một lô mua hàng: người xem được tài sản hoặc xem được mua hàng đều đọc được. */
 export async function listAssetsByPurchase(db: DB, ctx: AccessContext, purchaseId: string): Promise<Asset[]> {
-  assertCanView(ctx, 'assets')
+  if (!canView(ctx, 'assets')) assertCanView(ctx, 'purchasing')
   const scope = facilityScope(ctx)
   const conds = [eq(assets.purchaseId, purchaseId)]
   if (scope !== 'all') {

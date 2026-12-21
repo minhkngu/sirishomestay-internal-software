@@ -19,6 +19,7 @@ export function resolveTelegramStartParam(startParam?: string | null): string {
   const value = startParam.trim()
   if (value === 'meters') return '/meters'
   if (value === 'home') return '/'
+  if (value === 'tasks') return '/tasks'
 
   for (const [prefix, basePath] of Object.entries(PREFIX_MAP)) {
     if (value.startsWith(prefix)) {

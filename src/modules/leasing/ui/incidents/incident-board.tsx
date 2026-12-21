@@ -156,6 +156,8 @@ export function IncidentBoard({
                             'flex shrink-0 items-center gap-0.5 transition-opacity [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-focus-within/card:opacity-100 [@media(hover:hover)]:group-hover/card:opacity-100',
                             // Điện thoại: nút `⋯` không làm hàng tiêu đề cao thêm.
                             'max-md:-my-2 max-md:-mr-2',
+                            // Máy có chuột: nút nổi lên góc thẻ khi rê chuột, không chiếm chỗ của tiêu đề trong cột hẹp.
+                            '[@media(hover:hover)]:absolute [@media(hover:hover)]:top-2 [@media(hover:hover)]:right-2 [@media(hover:hover)]:z-10 [@media(hover:hover)]:rounded-lg [@media(hover:hover)]:bg-card/95 [@media(hover:hover)]:shadow-sm',
                           )}
                         >
                           <RowExtrasMenu mode="inline" />
@@ -202,14 +204,14 @@ export function IncidentBoard({
 
                       {!compact && (
                         <>
-                          <div className="flex min-h-8 items-center justify-between gap-2 pt-0.5 max-md:pt-0">
+                          <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-2 gap-y-1.5 pt-0.5 max-md:pt-0">
                             <div className="flex items-center gap-2">
                               <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
                                 {i.reportedOn}
                               </span>
                               {i.related.length > 0 && <RelatedBadge items={i.related} onOpen={onOpen} />}
                             </div>
-                            <div className="flex items-center gap-1.5 max-md:[&_button]:h-9 max-md:[&_button]:min-h-9">
+                            <div className="ml-auto flex items-center gap-1.5 max-md:[&_button]:h-9 max-md:[&_button]:min-h-9">
                               {/* Sự cố mới đã xử lý xong ngay thì hoàn tất luôn, không qua "Đang xử lý". */}
                               {next && i.status === 'new' && (
                                 <RowPrimaryButton disabled={pending} onClick={() => advance(i.id, 'done')}>

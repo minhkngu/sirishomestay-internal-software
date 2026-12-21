@@ -93,7 +93,7 @@ export async function getRequestFormData(db: DB, ctx: AccessContext, exceptReque
     listFacilities(db, ctx),
     manages && canView(ctx, 'incidents') ? listIncidents(db, ctx, {}) : [],
     manages && canView(ctx, 'maintenance') ? listPayableLogs(db, ctx) : [],
-    manages && canView(ctx, 'assets') ? listPurchases(db, ctx, {}) : [],
+    manages && canView(ctx, 'purchasing') ? listPurchases(db, ctx, {}) : [],
     manages
       ? listUnreimbursedAdvances(db, ctx)
       : mePromise.then((mine) => (mine ? listUnreimbursedAdvances(db, ctx) : [])),

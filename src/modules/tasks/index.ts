@@ -16,6 +16,7 @@ export {
   type TaskPerson,
   type TaskComment,
 } from './server/tasks/service'
+export { notifyTaskComment } from './server/tasks/notify'
 export {
   TASK_STATUSES,
   TASK_STATUS_LABELS,

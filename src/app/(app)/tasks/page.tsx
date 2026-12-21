@@ -8,11 +8,13 @@ import { getAccessContext } from '@/modules/platform'
 export default async function TasksPage() {
   const ctx = await getAccessContext()
   const canAssign = canAssignTasks(ctx)
-  const [items, people, facilities, rooms] = await Promise.all([
-    listTasks(db, ctx),
-    canAssign ? listTaskAssignees(db, ctx) : Promise.resolve([]),
-    canAssign ? listFacilities(db, ctx) : Promise.resolve([]),
-    canAssign ? listRooms(db, ctx, {}) : Promise.resolve([]),
+  const items = await listTasks(db, ctx)
+  // Người thực hiện không có quyền Giao việc vẫn sửa được việc của mình nên cần các danh sách chọn.
+  const canPick = canAssign || items.some((t) => t.canEdit)
+  const [people, facilities, rooms] = await Promise.all([
+    canPick ? listTaskAssignees(db, ctx) : Promise.resolve([]),
+    canPick ? listFacilities(db, ctx) : Promise.resolve([]),
+    canPick ? listRooms(db, ctx, {}) : Promise.resolve([]),
   ])
   return (
     <div className="space-y-5">

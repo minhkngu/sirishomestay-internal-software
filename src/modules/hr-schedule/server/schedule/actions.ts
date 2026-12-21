@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { db } from '@/db/client'
 import { toActionResult } from '@/lib/action-result'
 import { getAccessContext } from '@/modules/platform'
+import { notifySchedulePublished } from './notice'
 import { deleteShift, listAttendanceMonthShifts, moveShift, saveShift } from './service'
 
 /** Ca của một tháng khác tháng đang xem, cho biểu mẫu chọn ngày bất kỳ. */
@@ -49,4 +50,10 @@ export async function deleteShiftAction(id: string) {
     revalidatePath('/hr/payroll')
     return { id }
   })
+}
+
+/** Nút Báo lịch: báo vào nhóm Telegram đã cấu hình rằng lịch làm việc của tháng đã xếp xong. */
+export async function notifySchedulePublishedAction(input: unknown) {
+  const ctx = await getAccessContext()
+  return toActionResult(() => notifySchedulePublished(db, ctx, input))
 }

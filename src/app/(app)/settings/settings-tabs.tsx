@@ -16,7 +16,13 @@ import type { CashCategoryRow } from '@/modules/short-term'
 import { CashCategorySettings } from '@/modules/short-term/ui'
 import { Msg, useRun } from '@/components/use-run'
 import { updateSettingsAction } from '@/modules/platform/actions'
-import type { Settings, TelegramGroupRow, TelegramNotificationRuleRow, TelegramShareSettings } from '@/modules/platform'
+import type {
+  Settings,
+  TelegramGroupRow,
+  TelegramNotificationRuleRow,
+  TelegramRecipient,
+  TelegramShareSettings,
+} from '@/modules/platform'
 import { TelegramNotificationsSettings, TelegramShareSettingsCard } from '@/modules/platform/ui'
 import type { CheckinSettings, Holiday } from '@/modules/hr-attendance'
 import {
@@ -71,6 +77,7 @@ type Props = {
   shiftTemplates: ShiftTemplateSetting[]
   telegramGroups: TelegramGroupRow[]
   telegramRules: TelegramNotificationRuleRow[]
+  telegramRecipients: TelegramRecipient[]
   telegramShareSettings: TelegramShareSettings
   telegramBotUsername: string | null
   approval: ApprovalSettingsPage
@@ -255,6 +262,7 @@ export function SettingsTabs({
   shiftTemplates,
   telegramGroups,
   telegramRules,
+  telegramRecipients,
   telegramShareSettings,
   telegramBotUsername,
   approval,
@@ -370,6 +378,7 @@ export function SettingsTabs({
                 section="groups"
                 groups={telegramGroups}
                 rules={telegramRules}
+                people={telegramRecipients}
                 facilities={facilities}
                 botUsername={telegramBotUsername}
               />
@@ -379,6 +388,7 @@ export function SettingsTabs({
                 section="rules"
                 groups={telegramGroups}
                 rules={telegramRules}
+                people={telegramRecipients}
                 facilities={facilities}
                 botUsername={telegramBotUsername}
               />

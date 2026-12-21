@@ -86,7 +86,7 @@ function AddStockItemBody({
   }
 
   return (
-    <DialogContent className="sm:max-w-md">
+    <DialogContent className="sm:max-w-lg">
       <DialogHeader>
         <DialogTitle>Nhập vật tư có sẵn</DialogTitle>
       </DialogHeader>
@@ -268,7 +268,7 @@ function StockMoveBody({
   }
 
   return (
-    <DialogContent className="sm:max-w-lg">
+    <DialogContent className="sm:max-w-2xl">
       <DialogHeader>
         <DialogTitle>Cập nhật kho</DialogTitle>
       </DialogHeader>
@@ -419,7 +419,7 @@ export function EditStockItemDialog({
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Sửa vật tư</DialogTitle>
         </DialogHeader>

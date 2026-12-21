@@ -158,7 +158,7 @@ export function LinkPickerField({
             }
           }}
         >
-          <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
+          <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
             <DialogHeader>
               <DialogTitle>{title}</DialogTitle>
               <DialogDescription>Mỗi mục kèm toàn bộ các lần chi đã gắn.</DialogDescription>

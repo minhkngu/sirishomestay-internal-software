@@ -2,7 +2,15 @@ import { and, asc, eq, inArray, isNull, ne } from 'drizzle-orm'
 import { z } from 'zod'
 import { assetCategories, assetModels, assets, purchases, stockItems } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, assertCanDelete, assertCanView, facilityScope, type AccessContext } from '@/domain/access'
+import {
+  assertCan,
+  assertCanDelete,
+  can,
+  canView,
+  facilityScope,
+  ForbiddenError,
+  type AccessContext,
+} from '@/domain/access'
 import type { AssetGroup } from '@/domain/asset-labels'
 import { NotFoundError, ValidationError } from '@/domain/errors'
 import { parseInput } from '@/lib/zod-errors'
@@ -36,7 +44,8 @@ export async function listAssetModels(
   ctx: AccessContext,
   opts: { includeInactive?: boolean; categoryId?: string; group?: AssetGroup } = {},
 ): Promise<AssetModelRow[]> {
-  assertCanView(ctx, 'assets')
+  // Danh mục là nơi chọn mẫu: người xem Tài sản hoặc Mua hàng cũng cần đọc.
+  if (!canView(ctx, 'catalog') && !canView(ctx, 'assets') && !canView(ctx, 'purchasing')) throw new ForbiddenError()
   const conds = []
   if (!opts.includeInactive) conds.push(eq(assetModels.isActive, true))
   if (opts.categoryId) conds.push(eq(assetModels.categoryId, opts.categoryId))
@@ -61,7 +70,8 @@ export async function listAssetModels(
 }
 
 export async function createAssetModel(db: DB, ctx: AccessContext, input: unknown): Promise<AssetModel> {
-  assertCan(ctx, 'assets')
+  // Phiếu mua hàng được thêm sản phẩm mới ngay khi lập lô, nên Mua hàng cũng tạo được mẫu.
+  if (!can(ctx, 'catalog') && !can(ctx, 'purchasing')) throw new ForbiddenError()
   const data = parseInput(modelInput, input)
   return db.transaction(async (tx) => {
     let categoryId = data.categoryId
@@ -102,7 +112,7 @@ export async function createAssetModel(db: DB, ctx: AccessContext, input: unknow
 }
 
 export async function updateAssetModel(db: DB, ctx: AccessContext, id: string, input: unknown): Promise<AssetModel> {
-  assertCan(ctx, 'assets')
+  assertCan(ctx, 'catalog')
   const data = parseInput(modelPatch, input)
   return db.transaction(async (tx) => {
     const [before] = await tx.select().from(assetModels).where(eq(assetModels.id, id))
@@ -146,7 +156,7 @@ export async function updateAssetModel(db: DB, ctx: AccessContext, id: string, i
 }
 
 export async function deleteAssetModel(db: DB, ctx: AccessContext, id: string): Promise<void> {
-  assertCanDelete(ctx, 'assets')
+  assertCanDelete(ctx, 'catalog')
   await db.transaction(async (tx) => {
     const [before] = await tx.select().from(assetModels).where(eq(assetModels.id, id))
     if (!before) throw new NotFoundError()
@@ -174,7 +184,7 @@ export async function syncAssetsToCatalog(
   db: DB,
   ctx: AccessContext,
 ): Promise<{ modelsCreated: number; assetsLinked: number; stockLinked: number }> {
-  assertCan(ctx, 'assets')
+  assertCan(ctx, 'catalog')
   const scope = facilityScope(ctx)
   if (scope !== 'all' && scope.length === 0) return { modelsCreated: 0, assetsLinked: 0, stockLinked: 0 }
 

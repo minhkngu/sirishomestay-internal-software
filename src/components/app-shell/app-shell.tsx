@@ -62,7 +62,7 @@ export function AppShell({ children, hrefs, userName, logoutAction }: Props) {
         </Topbar>
       </div>
       <div className="flex flex-1">
-        <aside className="hidden w-60 shrink-0 border-r border-border/70 bg-sidebar md:sticky md:top-12 md:block md:h-[calc(100vh-3rem)]">
+        <aside className="hidden w-56 shrink-0 xl:w-60 border-r border-border/70 bg-sidebar md:sticky md:top-12 md:block md:h-[calc(100vh-3rem)]">
           <Sidebar items={items} />
         </aside>
         {open && (
@@ -76,7 +76,7 @@ export function AppShell({ children, hrefs, userName, logoutAction }: Props) {
         )}
         <main
           className={cn(
-            'min-w-0 flex-1 p-4 pb-[calc(6.5rem+var(--tg-safe-bottom,0px)+env(safe-area-inset-bottom))] md:px-8 md:py-6',
+            'min-w-0 flex-1 p-4 pb-[calc(6.5rem+var(--tg-safe-bottom,0px)+env(safe-area-inset-bottom))] md:px-6 md:py-6 2xl:px-8',
             isTelegram && 'pt-[calc(0.75rem+var(--tg-safe-top,0px))] md:pt-6',
           )}
         >

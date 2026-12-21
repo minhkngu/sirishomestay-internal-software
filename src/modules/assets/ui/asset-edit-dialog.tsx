@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { MoneyInput } from '@/components/ui/money-input'
+import { Textarea } from '@/components/ui/textarea'
 import { ASSET_STATE_OPTIONS, getAssetUnifiedState, type AssetUnifiedState } from '@/domain/asset-labels'
 import type { AssetStatus } from '@/domain/statuses'
 import { updateAssetAction } from '../server/assets/actions'
@@ -41,6 +42,7 @@ export function AssetEditDialog({
     categoryId: asset.categoryId ?? '',
     categoryName: asset.category,
     value: String(asset.value),
+    note: asset.note,
     state: getAssetUnifiedState(asset.condition, asset.status as AssetStatus) as AssetUnifiedState,
   })
 
@@ -56,6 +58,7 @@ export function AssetEditDialog({
         categoryName: v.categoryId ? undefined : v.categoryName,
         category: v.categoryName,
         value: Number(v.value) || 0,
+        note: v.note,
         state: v.state,
       })
       if (!r.ok) return void setError(r.fieldErrors?.code ?? r.error)
@@ -67,7 +70,7 @@ export function AssetEditDialog({
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Sửa tài sản · {asset.code}</DialogTitle>
         </DialogHeader>
@@ -110,6 +113,17 @@ export function AssetEditDialog({
               value={v.state}
               onValueChange={(next) => setV({ ...v, state: next as AssetUnifiedState })}
               options={ASSET_STATE_OPTIONS.map((s) => ({ value: s, label: s }))}
+            />
+          </div>
+          <div className="grid gap-1.5 sm:col-span-2">
+            <Label htmlFor="ae-note">Ghi chú</Label>
+            <Textarea
+              id="ae-note"
+              rows={3}
+              maxLength={2000}
+              placeholder="Ví dụ: Đã thay gas tháng 10, bảo hành đến 12/2027"
+              value={v.note}
+              onChange={(e) => setV({ ...v, note: e.target.value })}
             />
           </div>
           {error && (

@@ -7,10 +7,10 @@ import { cn } from '@/lib/utils'
 export type FormDialogSize = 'sm' | 'md' | 'lg' | 'xl' | 'full'
 
 const SIZE: Record<FormDialogSize, string> = {
-  sm: 'sm:max-w-md',
-  md: 'sm:max-w-xl',
-  lg: 'sm:max-w-3xl',
-  xl: 'sm:max-w-5xl',
+  sm: 'sm:max-w-lg',
+  md: 'sm:max-w-3xl',
+  lg: 'sm:max-w-5xl',
+  xl: 'sm:max-w-6xl',
   full: 'h-[94vh] w-[96vw] max-w-none sm:max-w-none',
 }
 

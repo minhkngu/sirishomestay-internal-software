@@ -189,7 +189,7 @@ function InventoryUpdateBody({
     : `${target.stock.name} · Hiện có ${target.stock.quantity ?? 0} ${target.stock.unit}${facility ? ` (${facility.name})` : ''}`
 
   return (
-    <DialogContent className="flex w-full flex-col sm:max-w-lg">
+    <DialogContent className="flex w-full flex-col sm:max-w-2xl">
       <DialogHeader>
         <DialogTitle>Cập nhật kho</DialogTitle>
         <DialogDescription>{subtitle}</DialogDescription>

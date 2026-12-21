@@ -98,7 +98,7 @@ export function FeeFacilitiesDialog({ fee, facilities, selected, prices, onSelec
           if (!saving) setOpen(next)
         }}
       >
-        <DialogContent className="sm:max-w-2xl">
+        <DialogContent className="sm:max-w-3xl">
           <DialogHeader>
             <DialogTitle>Áp dụng {fee.name} theo toà</DialogTitle>
           </DialogHeader>

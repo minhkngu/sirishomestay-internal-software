@@ -49,6 +49,7 @@ export type AssetRow = {
   categoryId: string | null
   modelId: string | null
   locationNote: string
+  note: string
   value: number
   condition: string
   status: string

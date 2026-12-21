@@ -18,7 +18,14 @@ import {
   telegramPhotoCaption,
 } from '@/modules/platform'
 import { NOTICE_HEADINGS, type NoticeEvent } from '../../domain/approval-settings'
-import { canApprove, canPay, facilityIdsOf, groupLabels, noticeLines } from '../../domain/payment-request'
+import {
+  canApprove,
+  canPay,
+  facilityIdsOf,
+  groupLabels,
+  noticeLines,
+  PAID_RECEIPT_KIND,
+} from '../../domain/payment-request'
 import { getApprovalSettings } from '../settings/service'
 import type { PaymentRequestRow } from './service'
 
@@ -101,8 +108,18 @@ async function deliver(db: DB, row: PaymentRequestRow, event: NoticeEvent, extra
   const variables = { ...base, ghi_chu: [row.note, extra].filter(Boolean).join('\n') }
   const text = renderTelegramTemplate(rule.template || TELEGRAM_EVENT_META[EVENT].defaultTemplate, variables)
   // Tin phiếu đang mở (chờ duyệt, chờ chi) đi kèm ảnh chứng từ; tin kết quả thì không, vì người nhận đã xem rồi.
-  const media = photoBy ? await readTelegramPhotos(db, photoBy, 'payment_request', row.id) : { photos: [], extra: 0 }
-  const photoCaption = telegramPhotoCaption(`${row.code} · ${row.title}`, media.extra)
+  // Riêng tin Đã chi đi kèm ảnh biên nhận mà người chi vừa đính, để nhóm thấy bằng chứng đã chi.
+  const receipts = event === 'paid'
+  const media = photoBy
+    ? await readTelegramPhotos(
+        db,
+        photoBy,
+        'payment_request',
+        row.id,
+        receipts ? (file) => (file.meta as { kind?: string } | null)?.kind === PAID_RECEIPT_KIND : undefined,
+      )
+    : { photos: [], extra: 0 }
+  const photoCaption = telegramPhotoCaption(`${receipts ? 'Biên nhận ' : ''}${row.code} · ${row.title}`, media.extra)
   const decide =
     event === 'pending'
       ? [
@@ -149,7 +166,7 @@ async function deliver(db: DB, row: PaymentRequestRow, event: NoticeEvent, extra
   const recipients = new Map<string, { telegramId: string; buttons: Record<string, string>[][]; photos: boolean }>()
   if (rule.creator) {
     const telegramId = await getUserTelegramId(db, row.createdBy)
-    if (telegramId) recipients.set(row.createdBy, { telegramId, buttons: [openButton(row.id)], photos: false })
+    if (telegramId) recipients.set(row.createdBy, { telegramId, buttons: [openButton(row.id)], photos: receipts })
   }
   const actors = event === 'pending' || event === 'approved' ? await nextActors(db, row) : []
   const people = [...(rule.next ? actors : []), ...(await chosenPeople(db, rule.userIds))]
@@ -238,7 +255,7 @@ export async function notifyRequest(db: DB, id: string, actor: AccessContext): P
       break
     case 'paid':
       await forget()
-      await deliver(db, row, 'paid', `Chi bởi: ${actor.fullName}`)
+      await deliver(db, row, 'paid', `Chi bởi: ${actor.fullName}`, actor)
       break
   }
 }

@@ -5,6 +5,7 @@ import '@/modules/registrations'
 import { revalidatePath } from 'next/cache'
 import { db } from '@/db/client'
 import { toActionResult } from '@/lib/action-result'
+import { runAfterSafe } from '@/lib/telegram/run-after'
 import { getAccessContext } from '@/modules/platform'
 import {
   addTaskComment,
@@ -15,6 +16,7 @@ import {
   setTaskStatus,
   updateTask,
 } from './service'
+import { notifyTaskComment } from './notify'
 
 const refresh = () => {
   revalidatePath('/tasks', 'layout')
@@ -64,6 +66,7 @@ export async function addTaskCommentAction(taskId: string, input: unknown) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
     const r = await addTaskComment(db, ctx, taskId, input)
+    runAfterSafe(async () => void (await notifyTaskComment(db, r.id)))
     revalidatePath('/')
     return r
   })

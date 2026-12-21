@@ -50,7 +50,7 @@ export function Sidebar({
                   onClick={onNavigate}
                   aria-current={active ? 'page' : undefined}
                   className={cn(
-                    'group flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[13px] font-medium transition-colors duration-150',
+                    'group flex items-start gap-2.5 rounded-lg px-2.5 py-1.5 text-[13px] leading-5 font-medium transition-colors duration-150',
                     active
                       ? 'bg-primary/10 font-semibold text-primary'
                       : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground',
@@ -58,7 +58,7 @@ export function Sidebar({
                 >
                   <Icon
                     className={cn(
-                      'size-4 shrink-0 transition-colors',
+                      'mt-0.5 size-4 shrink-0 transition-colors',
                       active ? 'text-primary' : 'text-muted-foreground/80 group-hover:text-foreground',
                     )}
                   />

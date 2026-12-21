@@ -17,7 +17,7 @@ export function TenantEditButton({
     <>
       <DetailEditButton onClick={() => setOpen(true)} />
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-h-[90vh] sm:max-w-2xl overflow-y-auto">
+        <DialogContent className="max-h-[90vh] sm:max-w-3xl overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Chỉnh sửa thông tin khách</DialogTitle>
           </DialogHeader>

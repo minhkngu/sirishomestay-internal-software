@@ -56,8 +56,8 @@ describe('chi mua hàng từ quỹ tiền mặt', () => {
   const categoryOf = async (linkType: 'incident' | 'purchase') =>
     (await db.select().from(shortTermCashCategories).where(eq(shortTermCashCategories.linkType, linkType)))[0]
 
-  it('người chỉ có quyền Tài sản chi được và số dư quỹ giảm đúng', async () => {
-    const buyer = ctxOf(['assets'], [fa])
+  it('người chỉ có quyền Mua hàng chi được và số dư quỹ giảm đúng', async () => {
+    const buyer = ctxOf(['purchasing'], [fa])
     const before = (await listCashFundOverview(db, ctxOf(['short_term_cash'], [fa]))).summary.currentBalance
     const row = await spend(buyer)
     expect(row.kind).toBe('cash_out')
@@ -69,15 +69,15 @@ describe('chi mua hàng từ quỹ tiền mặt', () => {
   })
 
   it('cơ sở ngoài phạm vi bị chặn', async () => {
-    await expect(spend(ctxOf(['assets'], [fa]), fb)).rejects.toThrow(NotFoundError)
+    await expect(spend(ctxOf(['purchasing'], [fa]), fb)).rejects.toThrow(NotFoundError)
   })
 
   it('số tiền không dương bị từ chối', async () => {
-    await expect(spend(ctxOf(['assets'], [fa]), fa, 0)).rejects.toThrow(ValidationError)
+    await expect(spend(ctxOf(['purchasing'], [fa]), fa, 0)).rejects.toThrow(ValidationError)
   })
 
   it('màn quỹ chung không sửa hay xoá được khoản chi mua hàng', async () => {
-    const row = await spend(ctxOf(['assets'], [fa]))
+    const row = await spend(ctxOf(['purchasing'], [fa]))
     const cash = ctxOf(['short_term_cash', 'short_term_cash_delete'], [fa])
     await expect(deleteCashTransaction(db, cash, row.id)).rejects.toThrow(ValidationError)
     await expect(
@@ -95,17 +95,17 @@ describe('chi mua hàng từ quỹ tiền mặt', () => {
     ).toHaveLength(1)
   })
 
-  it('xoá khoản chi cần quyền Xoá Tài sản và trả lại số dư', async () => {
-    const row = await spend(ctxOf(['assets'], [fa]))
-    await expect(deleteAssetPurchaseCash(db, ctxOf(['assets'], [fa]), row.id)).rejects.toThrow(ForbiddenError)
+  it('xoá khoản chi cần quyền Xoá Mua hàng và trả lại số dư', async () => {
+    const row = await spend(ctxOf(['purchasing'], [fa]))
+    await expect(deleteAssetPurchaseCash(db, ctxOf(['purchasing'], [fa]), row.id)).rejects.toThrow(ForbiddenError)
     const before = (await listCashFundOverview(db, ctxOf(['short_term_cash'], [fa]))).summary.currentBalance
-    await deleteAssetPurchaseCash(db, ctxOf(['assets', 'assets_delete'], [fa]), row.id)
+    await deleteAssetPurchaseCash(db, ctxOf(['purchasing', 'purchasing_delete'], [fa]), row.id)
     const after = (await listCashFundOverview(db, ctxOf(['short_term_cash'], [fa]))).summary.currentBalance
     expect(after - before).toBe(5_000_000)
   })
 
   it('nhân viên ứng mua hàng: không trừ quỹ, hoàn rồi thì không sửa hay xoá được', async () => {
-    const buyer = ctxOf(['assets', 'assets_delete'], [fa])
+    const buyer = ctxOf(['purchasing', 'purchasing_delete'], [fa])
     const cash = ctxOf(['short_term_cash'], [fa])
     const before = (await listCashFundOverview(db, cash)).summary.currentBalance
     const row = await recordAssetPurchaseCash(db, buyer, {
@@ -144,7 +144,7 @@ describe('chi mua hàng từ quỹ tiền mặt', () => {
   })
 
   it('sửa số tiền và loại ở màn mua hàng', async () => {
-    const buyer = ctxOf(['assets'], [fa])
+    const buyer = ctxOf(['purchasing'], [fa])
     const row = await spend(buyer)
     const upd = await updateAssetPurchaseCash(db, buyer, row.id, {
       purchaseKind: 'payment',
@@ -199,7 +199,7 @@ describe('chi mua hàng từ quỹ tiền mặt', () => {
   })
 
   it('lịch sử chi theo món hàng lấy đủ mọi tháng', async () => {
-    const buyer = ctxOf(['assets'], [fa])
+    const buyer = ctxOf(['purchasing'], [fa])
     await spend(buyer)
     await recordAssetPurchaseCash(db, buyer, {
       purchaseId,

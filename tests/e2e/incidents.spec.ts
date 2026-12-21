@@ -105,3 +105,28 @@ test('báo sự cố từ trang phòng, chuyển sang Xong', async ({ page }) =>
       .getByText(title),
   ).toBeVisible()
 })
+
+test('đính ảnh ngay lúc báo sự cố, xem trước, bỏ bớt và ảnh còn lại nằm ở chi tiết', async ({ page }) => {
+  await signIn(page)
+  await page.goto('/incidents/new')
+  const title = `Báo kèm ảnh ${Date.now()}`
+  await page.getByLabel('Tiêu đề').fill(title)
+  const png = await page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 200
+    canvas.height = 160
+    canvas.getContext('2d')!.fillRect(0, 0, 200, 160)
+    return canvas.toDataURL('image/png').split(',')[1]
+  })
+  const file = (name: string) => ({ name, mimeType: 'image/png', buffer: Buffer.from(png, 'base64') })
+  await page.getByLabel('Chọn ảnh sự cố').setInputFiles([file('hong-1.png'), file('hong-2.png')])
+  await expect(page.getByRole('img', { name: 'hong-1.png', exact: true })).toBeVisible()
+  await expect(page.getByText('· 2/10')).toBeVisible()
+  await page.getByRole('button', { name: 'Bỏ ảnh hong-2.png' }).click()
+  await expect(page.getByText('· 1/10')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Báo sự cố', exact: true }).click()
+  await page.getByRole('button', { name: 'Xem', exact: true }).click()
+  await expect(page.getByRole('img', { name: 'hong-1.png', exact: true })).toBeVisible()
+  await expect(page.getByRole('img', { name: 'hong-2.png', exact: true })).toHaveCount(0)
+})

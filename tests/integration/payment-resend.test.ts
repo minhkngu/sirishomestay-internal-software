@@ -125,7 +125,6 @@ describe('gửi duyệt lại qua Telegram', () => {
         ...settings,
         events: { ...settings.events, paid: { ...settings.events.paid, topic: false, creator: false } },
       },
-      people: [],
     })
     await notifyRequest(db, id, admin)
     expect(sent).toEqual([])
@@ -141,7 +140,6 @@ describe('gửi duyệt lại qua Telegram', () => {
       .values({ id: chosen, email: 'binh@test.invalid', fullName: 'Bình', telegramUserId: '777' })
     const withPaid = (patch: object) => ({
       settings: { ...settings, events: { ...settings.events, paid: { ...settings.events.paid, ...patch } } },
-      people: [],
     })
     await saveApprovalSettings(
       db,
