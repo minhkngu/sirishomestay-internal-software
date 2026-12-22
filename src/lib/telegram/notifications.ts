@@ -18,6 +18,7 @@ export type TelegramNotificationEventType =
   | 'salary_advance_paid'
   | 'payment_request'
   | 'attendance_request'
+  | 'salary_advance_request'
   | 'leave_created'
   | 'leave_deleted'
   | 'housekeeping_today'
@@ -39,6 +40,7 @@ export type TelegramRealtimeEventType =
   | 'salary_advance_paid'
   | 'payment_request'
   | 'attendance_request'
+  | 'salary_advance_request'
   | 'leave_created'
   | 'leave_deleted'
 
@@ -231,6 +233,22 @@ export const TELEGRAM_NOTIFICATION_EVENTS: TelegramEventMeta[] = [
       { key: 'ngay_gio_dung', label: 'Ngày giờ đúng', sample: '08/12/2026 · 08:00 – 16:00' },
       { key: 'ca', label: 'Ca', sample: 'Sáng 08:00–16:00' },
       { key: 'ly_do', label: 'Lý do', sample: 'Quên bấm Ra ca' },
+    ],
+  },
+  {
+    code: 'salary_advance_request',
+    label: 'Yêu cầu ứng lương',
+    description: 'Nhân viên gửi yêu cầu ứng lương, kèm nút Duyệt, Từ chối cho người duyệt',
+    mode: 'realtime',
+    category: 'finance',
+    defaultTemplate:
+      '💸 <b>YÊU CẦU ỨNG LƯƠNG</b>\n👤 {{nhan_vien}}\n💰 <b>{{so_tien}}</b> · {{hinh_thuc}}\n📅 Cần ngày: {{ngay_can}}\n📝 {{ly_do}}',
+    variables: [
+      { key: 'nhan_vien', label: 'Nhân viên', sample: 'Nguyễn Thị Lan' },
+      { key: 'so_tien', label: 'Số tiền', sample: '2.000.000 ₫' },
+      { key: 'hinh_thuc', label: 'Hình thức nhận', sample: 'Chuyển khoản' },
+      { key: 'ngay_can', label: 'Ngày cần', sample: '24/12/2026' },
+      { key: 'ly_do', label: 'Lý do', sample: 'Việc gia đình' },
     ],
   },
   {

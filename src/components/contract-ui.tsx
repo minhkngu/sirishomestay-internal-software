@@ -1,4 +1,5 @@
 import { cn } from '@/lib/utils'
+import { TAG_SIZE } from '@/components/status-chip'
 import { diffDays } from '@/domain/dates'
 import { SIGN_STATUS_LABELS, signStatusLabel } from '@/domain/sign-labels'
 
@@ -15,7 +16,8 @@ export function StatusChip({
   return (
     <span
       className={cn(
-        'inline-flex h-6 shrink-0 items-center whitespace-nowrap rounded-full border px-2.5 text-xs font-medium',
+        TAG_SIZE,
+        'shrink-0',
         tone === 'positive' && 'border-primary/20 bg-primary/8 text-primary',
         tone === 'warning' && 'border-amber-200/80 bg-amber-50 text-amber-800',
         tone === 'negative' && 'border-destructive/20 bg-destructive/8 text-destructive',

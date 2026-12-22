@@ -221,8 +221,8 @@ export function CheckinSettingsForm({ settings, canEdit }: { settings: CheckinSe
                       <span
                         className={
                           loc.active
-                            ? 'rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700'
-                            : 'rounded-full border border-border/80 bg-muted/60 px-2 py-0.5 text-[11px] font-medium text-muted-foreground'
+                            ? 'inline-flex items-center whitespace-nowrap rounded-full border border-emerald-200 bg-emerald-50 h-5.5 px-2 text-xs leading-none font-medium text-emerald-700'
+                            : 'inline-flex items-center whitespace-nowrap rounded-full border border-border/80 bg-muted/60 h-5.5 px-2 text-xs leading-none font-medium text-muted-foreground'
                         }
                       >
                         {loc.active ? 'Đang bật' : 'Đã tắt'}

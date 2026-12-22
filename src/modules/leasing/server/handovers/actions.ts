@@ -7,6 +7,7 @@ import { revalidatePath } from 'next/cache'
 import { after } from 'next/server'
 import { handovers } from '@/db'
 import { db } from '@/db/client'
+import { inSandboxRuntime } from '@/lib/action-runner'
 import { toActionResult } from '@/lib/action-result'
 import { getAccessContext, getStorage } from '@/modules/platform'
 import {
@@ -41,16 +42,17 @@ export async function completeHandoverAction(id: string) {
     await completeHandover(db, ctx, id)
     revalidatePath(`/handovers/${id}`)
     // Biên bản hoàn tất: cập nhật bản PDF trong "Văn bản đã lưu" của hợp đồng
-    after(async () => {
-      try {
-        const [h] = await db.select({ leaseId: handovers.leaseId }).from(handovers).where(eq(handovers.id, id))
-        if (!h?.leaseId) return
-        const { syncContractDocuments } = await import('../contracts/documents')
-        await syncContractDocuments(db, ctx, getStorage(), h.leaseId)
-      } catch {
-        /* tạo lại ở lần lưu sau */
-      }
-    })
+    if (!inSandboxRuntime())
+      after(async () => {
+        try {
+          const [h] = await db.select({ leaseId: handovers.leaseId }).from(handovers).where(eq(handovers.id, id))
+          if (!h?.leaseId) return
+          const { syncContractDocuments } = await import('../contracts/documents')
+          await syncContractDocuments(db, ctx, getStorage(), h.leaseId)
+        } catch {
+          /* tạo lại ở lần lưu sau */
+        }
+      })
     return {}
   })
 }

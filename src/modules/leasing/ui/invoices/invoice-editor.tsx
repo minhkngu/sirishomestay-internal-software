@@ -526,7 +526,7 @@ export function InvoiceEditor(p: Props) {
           <div className="flex items-center gap-2">
             <Layers className="size-4 text-primary" />
             <h2 className="text-sm font-semibold tracking-tight text-foreground">Các dòng</h2>
-            <span className="rounded-full border border-border/70 bg-muted/50 px-2 py-0.5 text-xs font-medium text-muted-foreground">
+            <span className="inline-flex items-center whitespace-nowrap rounded-full border border-border/70 bg-muted/50 h-5.5 px-2 text-xs leading-none font-medium text-muted-foreground">
               {lines.filter((l) => !extraKind(l)).length} mục
             </span>
           </div>

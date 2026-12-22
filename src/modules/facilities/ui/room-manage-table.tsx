@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { TAG_SIZE } from '@/components/status-chip'
 import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
@@ -201,12 +202,7 @@ export function RoomManageTable({
                   </td>
                   <td className="px-3.5 py-2.5 whitespace-nowrap">
                     <div className="flex items-center gap-2">
-                      <span
-                        className={cn(
-                          'inline-flex h-6 items-center rounded-full border px-2.5 text-xs font-medium whitespace-nowrap',
-                          statusChipClass(r.status, isActive),
-                        )}
-                      >
+                      <span className={cn(TAG_SIZE, statusChipClass(r.status, isActive))}>
                         {!isActive ? 'Ngừng sử dụng' : ROOM_STATUS_LABELS[r.status]}
                       </span>
                       {r.tenantName && <span className="max-w-44 truncate text-foreground">{r.tenantName}</span>}

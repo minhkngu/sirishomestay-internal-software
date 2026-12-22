@@ -42,6 +42,7 @@ export function LineCard({
   onRemove,
   folded = false,
   onFoldChange,
+  hideAmount = false,
 }: {
   line: DraftLine
   options: RequestFormData
@@ -50,6 +51,8 @@ export function LineCard({
   /** Khoản nhập tay đang thu gọn thành một dòng tóm tắt. */
   folded?: boolean
   onFoldChange?: (folded: boolean) => void
+  /** Phiếu chỉ có tổng: khoản không nhập số tiền, giá cũ hay lý do điều chỉnh. */
+  hideAmount?: boolean
 }) {
   const manual = line.type.startsWith('manual_')
   const refund = line.type === 'manual_refund'
@@ -67,7 +70,7 @@ export function LineCard({
   }
   const source = sources[line.type].find((s) => s.id === line.sourceId)
   const oldPrice =
-    line.amount && canAdjustAmount(line.type)
+    !hideAmount && line.amount && canAdjustAmount(line.type)
       ? oldPriceOf(
           Number(line.amount),
           comparablePrice(line.type, line.purchaseKind, line.sourcePrice),
@@ -79,7 +82,9 @@ export function LineCard({
   // Khoản nhập tay (phải điền nội dung, cơ sở) và khoản đã sửa giá (phải ghi lý do) luôn mở sẵn.
   const [more, setMore] = useState(false)
   const forced = manual || oldPrice !== null
-  const missing = manual ? manualLineMissing(line) : []
+  // Khoản Khác bỏ trống cơ sở được khi người lập xem được tất cả toà (khoản chung).
+  const facilityOptional = line.type === 'manual_other' && options.canCommon
+  const missing = manual ? manualLineMissing(line, options.canCommon) : []
   const expanded = !folded && (forced || more)
   const summary = [
     refund && line.refundKind ? REFUND_KIND_LABELS[line.refundKind] : '',
@@ -119,15 +124,17 @@ export function LineCard({
               ]}
             />
           )}
-          <MoneyInput
-            id={id('amount')}
-            aria-label={`Số tiền ${name}`}
-            placeholder="Số tiền"
-            className="h-8 w-32 text-right tabular-nums"
-            value={line.amount}
-            disabled={advance}
-            onValueChange={(amount) => onChange({ amount })}
-          />
+          {!hideAmount && (
+            <MoneyInput
+              id={id('amount')}
+              aria-label={`Số tiền ${name}`}
+              placeholder="Số tiền"
+              className="h-8 w-32 text-right tabular-nums"
+              value={line.amount}
+              disabled={advance}
+              onValueChange={(amount) => onChange({ amount })}
+            />
+          )}
           {manual && onFoldChange && (
             <Button
               type="button"
@@ -183,13 +190,16 @@ export function LineCard({
                   onChange={(e) => onChange({ title: e.target.value })}
                 />
               </Field>
-              <Field id={id('facility')} label="Cơ sở">
+              <Field id={id('facility')} label={facilityOptional ? 'Cơ sở (tuỳ chọn)' : 'Cơ sở'}>
                 <OptionSelect
                   id={id('facility')}
                   ariaLabel="Cơ sở"
                   value={line.facilityId}
                   onValueChange={(facilityId) => onChange({ facilityId })}
-                  options={options.facilities.map((f) => ({ value: f.id, label: f.name }))}
+                  options={[
+                    ...(facilityOptional ? [{ value: '', label: 'Chung, không theo cơ sở' }] : []),
+                    ...options.facilities.map((f) => ({ value: f.id, label: f.name })),
+                  ]}
                   placeholder="Chọn cơ sở"
                 />
               </Field>

@@ -302,7 +302,7 @@ export function MeterReadingsPanel({
               <span className="flex w-full items-center justify-between gap-3 whitespace-nowrap">
                 <span>{o.label}</span>
                 {o.latest && (
-                  <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
+                  <span className="inline-flex items-center whitespace-nowrap rounded-full border border-transparent bg-primary/10 h-5.5 px-2 text-xs leading-none font-medium text-primary">
                     Mới nhất
                   </span>
                 )}

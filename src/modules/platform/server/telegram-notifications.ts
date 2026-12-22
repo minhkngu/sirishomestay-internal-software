@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray, isNotNull, isNull, ne, or } from 'drizzle-orm'
 import { appSettings, telegramGroups, telegramNotificationRules, userFacilities, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
+import { inSandbox } from '@/db/sandbox-tx'
 import { assertGlobalSettings, type AccessContext } from '@/domain/access'
 import { ValidationError } from '@/domain/errors'
 import { getServerEnv } from '@/lib/env'
@@ -57,6 +58,7 @@ async function callSendMessage(
   text: string,
   opts?: SendOptions,
 ): Promise<{ ok: true; chatId: string; messageId?: number } | { ok: false; error: string; migrateToChatId?: string }> {
+  if (inSandbox()) return { ok: true, chatId } // xem thử: không gửi thật
   const cfg = getBotConfig()
   if (!cfg) return { ok: false, error: 'Chưa cấu hình TELEGRAM_BOT_TOKEN' }
   try {
@@ -148,6 +150,7 @@ export async function sendTelegramPhotos(
   photos: TelegramPhoto[],
   opts?: { messageThreadId?: number | null; caption?: string; protectContent?: boolean },
 ): Promise<boolean> {
+  if (inSandbox() && photos.length) return true // xem thử: không gửi thật
   const cfg = getBotConfig()
   if (!cfg || !photos.length) return false
   const blob = (p: TelegramPhoto) => new Blob([p.data], { type: p.contentType })
@@ -193,6 +196,7 @@ export async function sendTelegramPhotos(
 }
 
 export async function editTelegramMessage(chatId: string, messageId: number, text: string): Promise<void> {
+  if (inSandbox()) return // xem thử: không sửa tin thật
   const cfg = getBotConfig()
   if (!cfg) return
   try {

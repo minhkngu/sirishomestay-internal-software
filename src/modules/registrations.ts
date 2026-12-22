@@ -16,5 +16,6 @@ import '@/modules/hr-attendance/server/attendance/reminders'
 import '@/modules/hr-attendance/server/corrections/service'
 import '@/modules/purchasing/server/purchases/reminders'
 import '@/modules/payments/server/requests/service'
+import '@/modules/platform/server/sandbox/runner'
 
 registerIncidentFileOwner()

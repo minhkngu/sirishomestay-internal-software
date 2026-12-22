@@ -1,4 +1,4 @@
-import { can, canView, type AccessContext } from '@/domain/access'
+import { can, canView, seesAllFacilities, type AccessContext } from '@/domain/access'
 import { formatDateVN } from '@/domain/dates'
 import { formatVND } from '@/domain/money'
 
@@ -126,6 +126,37 @@ export function oldPriceOf(amount: number, sourcePrice: number | null, previous:
 export const totalBeforeAdjustment = (lines: RequestLine[]) =>
   lines.reduce((sum, l) => sum + (l.adjustment?.from ?? l.amount), 0)
 
+/** Chỉ sửa chữa và khác lập được bằng một tổng; mua hàng, hoàn ứng, hoàn tiền khách cần số từng khoản. */
+export const canBeLump = (type: LineType) => groupOf(type) === 'repair' || groupOf(type) === 'other'
+
+/** Phiếu chỉ có tổng: các khoản chỉ liệt kê (`amount` 0), số tiền nằm ở `lumpSum`. */
+export const isLump = (data: RequestData): boolean => data.lumpSum !== undefined
+
+/** Tổng của phiếu: số đã nhập nếu chỉ có tổng, ngược lại cộng các khoản. */
+export const requestTotal = (data: RequestData): number =>
+  data.lumpSum !== undefined ? data.lumpSum : data.lines.reduce((sum, l) => sum + l.amount, 0)
+
+/** Tổng trước các lần điều chỉnh giá. */
+export const requestTotalBeforeAdjustment = (data: RequestData): number =>
+  data.lumpSum !== undefined ? (data.lumpAdjustment?.from ?? data.lumpSum) : totalBeforeAdjustment(data.lines)
+
+/** Dòng Thu chi duy nhất của phiếu chỉ có tổng đã chi; null khi phiếu nhập từng khoản. */
+export function lumpExpenseOf(data: RequestData): { facilityId: string | null; amount: number } | null {
+  return data.lumpSum === undefined ? null : { facilityId: lumpFacilityIdOf(data.lines), amount: data.lumpSum }
+}
+
+/** Cơ sở ghi dòng Thu chi của phiếu chỉ tổng: cơ sở chung của mọi khoản; không có hoặc khác nhau thì chung (null). */
+export function lumpFacilityIdOf(lines: RequestLine[]): string | null {
+  const first = lines[0]?.facilityId ?? null
+  return first !== null && lines.every((l) => l.facilityId === first) ? first : null
+}
+
+/** Phòng ghi dòng Thu chi: chỉ khi mọi khoản cùng một phòng. */
+export function lumpRoomIdOf(lines: RequestLine[]): string | null {
+  const first = lines[0]?.roomId ?? null
+  return first !== null && lines.every((l) => l.roomId === first) ? first : null
+}
+
 export const adjustmentText = (title: string, from: number, to: number, reason: string) =>
   `${title}: ${formatVND(from)} → ${formatVND(to)} ₫. Lý do: ${reason}`
 
@@ -136,11 +167,11 @@ const TRAILING_DATE = / \(\d{2}\/\d{2}\/\d{4}\)$/
  * Từng khoản của phiếu cho tin Telegram: nội dung, ngày, số tiền (kèm giá cũ nếu đã điều chỉnh).
  * Chỉ liệt kê `limit` khoản đầu; số tài khoản không bao giờ đưa vào đây.
  */
-export function noticeLines(lines: RequestLine[], limit: number): string {
+export function noticeLines(lines: RequestLine[], limit: number, lump = false): string {
   const shown = lines.slice(0, limit).flatMap((line, index) => {
     const title = line.date ? line.title.replace(TRAILING_DATE, '') : line.title
-    const facts = [line.date ? `📅 ${formatDateVN(line.date)}` : '', `💰 ${formatVND(line.amount)} ₫`]
-    const rows = [`${index + 1}. ${title}`, facts.filter(Boolean).join(' · ')]
+    const facts = [line.date ? `📅 ${formatDateVN(line.date)}` : '', lump ? '' : `💰 ${formatVND(line.amount)} ₫`]
+    const rows = [`${index + 1}. ${title}`, facts.filter(Boolean).join(' · ')].filter(Boolean)
     if (line.adjustment) rows.push(`✏️ Giá cũ ${formatVND(line.adjustment.from)} ₫: ${line.adjustment.reason}`)
     return rows
   })
@@ -148,7 +179,15 @@ export function noticeLines(lines: RequestLine[], limit: number): string {
   return shown.join('\n')
 }
 
-export type RequestData = { lines: RequestLine[] }
+export type RequestData = {
+  lines: RequestLine[]
+  /** Có giá trị là phiếu chỉ có tổng: khoản không mang tiền, `amount` của phiếu bằng số này. */
+  lumpSum?: number
+  /** Lần điều chỉnh gần nhất của tổng (phiếu chỉ có tổng). */
+  lumpAdjustment?: Adjustment | null
+  /** Phiếu nội bộ (vd. chi lương, thanh toán bên ngoài): chỉ người lập, quản trị và người có quyền Tài chính nội bộ thấy, duyệt, chi. */
+  internal?: boolean
+}
 
 export const facilityIdsOf = (data: RequestData) => [
   ...new Set(data.lines.map((l) => l.facilityId).filter((id): id is string => !!id)),
@@ -209,15 +248,24 @@ export const SOURCE_METHODS = [
 ]
 
 /** Phải có quyền ở mọi cơ sở có trong đợt. */
-const inFacility = (ctx: AccessContext, r: RequestRule) =>
-  ctx.isAdmin || facilityIdsOf(r.data).every((id) => ctx.facilityIds.has(id))
+const inFacility = (ctx: AccessContext, r: RequestRule) => {
+  if (ctx.isAdmin) return true
+  const ids = facilityIdsOf(r.data)
+  // Phiếu chỉ tổng không khoản nào có cơ sở là phiếu chung; phiếu cũ không đổi.
+  if (ids.length === 0) return !isLump(r.data) || seesAllFacilities(ctx)
+  return ids.every((id) => ctx.facilityIds.has(id))
+}
+/** Phiếu nội bộ chỉ quản trị viên và người có quyền Tài chính nội bộ xử lý; người lập vẫn xem phiếu của mình. */
+export const canHandleInternal = (ctx: AccessContext) => ctx.isAdmin || can(ctx, 'finance_internal')
+const internalOk = (ctx: AccessContext, r: RequestRule) => !r.data.internal || canHandleInternal(ctx)
+
 /** Người duyệt chỉnh giá khi chờ duyệt; người chi chỉnh khi chờ chi. */
 export const canAdjustPrice = (ctx: AccessContext, r: RequestRule) => canApprove(ctx, r) || canPay(ctx, r)
 const isOpenForEdit = (r: RequestRule) => r.status === 'pending' || r.status === 'returned'
 
 export function canSeeRequest(ctx: AccessContext, r: RequestRule): boolean {
   if (ctx.isAdmin || r.createdBy === ctx.userId) return true
-  if (!inFacility(ctx, r)) return false
+  if (!inFacility(ctx, r) || !internalOk(ctx, r)) return false
   return canView(ctx, 'payments') || can(ctx, 'payments_approve') || can(ctx, 'payments_pay')
 }
 
@@ -226,18 +274,19 @@ export function canApprove(ctx: AccessContext, r: RequestRule): boolean {
   return (
     r.status === 'pending' &&
     inFacility(ctx, r) &&
+    internalOk(ctx, r) &&
     can(ctx, 'payments_approve') &&
     (ctx.isAdmin || r.createdBy !== ctx.userId)
   )
 }
 
 export function canPay(ctx: AccessContext, r: RequestRule): boolean {
-  return r.status === 'approved' && inFacility(ctx, r) && can(ctx, 'payments_pay')
+  return r.status === 'approved' && inFacility(ctx, r) && internalOk(ctx, r) && can(ctx, 'payments_pay')
 }
 
 /** Người có quyền Chi tiền (ở cơ sở của phiếu) được sửa phương thức/chứng từ hoặc hoàn phiếu đã chi ở Quỹ kế toán. */
 export function canManagePaidPayout(ctx: AccessContext, r: RequestRule): boolean {
-  return r.status === 'paid' && inFacility(ctx, r) && can(ctx, 'payments_pay')
+  return r.status === 'paid' && inFacility(ctx, r) && internalOk(ctx, r) && can(ctx, 'payments_pay')
 }
 
 /**
@@ -255,7 +304,7 @@ export function canEditRequest(ctx: AccessContext, r: RequestRule): boolean {
   if (r.status === 'approved') return ctx.isAdmin
   if (!isOpenForEdit(r)) return false
   if (ctx.isAdmin || r.createdBy === ctx.userId) return true
-  return inFacility(ctx, r) && can(ctx, 'payments')
+  return inFacility(ctx, r) && internalOk(ctx, r) && can(ctx, 'payments')
 }
 
 /** Đã chi hoặc đã duyệt chỉ quản trị viên xoá được (xoá phiếu đã chi thì hoàn tác các khoản đã ghi); còn lại người gửi hoặc quản trị viên. */
@@ -293,18 +342,24 @@ export function resendAvailableAt(
 /** Chứng từ: người lập, sửa đính kèm trước khi duyệt; người chi đính kèm từ lúc chờ chi. */
 export function canAttach(ctx: AccessContext, r: RequestRule): boolean {
   if (canEditRequest(ctx, r)) return true
-  return (r.status === 'approved' || r.status === 'paid') && inFacility(ctx, r) && can(ctx, 'payments_pay')
+  return (
+    (r.status === 'approved' || r.status === 'paid') &&
+    inFacility(ctx, r) &&
+    internalOk(ctx, r) &&
+    can(ctx, 'payments_pay')
+  )
 }
 
 /** Số tài khoản đầy đủ chỉ cho người lập, người sửa, người duyệt và người chi. */
 export function canSeeBank(ctx: AccessContext, r: RequestRule): boolean {
   if (ctx.isAdmin || r.createdBy === ctx.userId || canEditRequest(ctx, r)) return true
-  return inFacility(ctx, r) && (can(ctx, 'payments_approve') || can(ctx, 'payments_pay'))
+  return inFacility(ctx, r) && internalOk(ctx, r) && (can(ctx, 'payments_approve') || can(ctx, 'payments_pay'))
 }
 
 /** Che số tài khoản, chừa 4 số cuối. */
 export function maskBank(data: RequestData): RequestData {
   return {
+    ...data,
     lines: data.lines.map((l) => ({
       ...l,
       payee: { ...l.payee, bankAccount: l.payee.bankAccount && `••••${l.payee.bankAccount.slice(-4)}` },

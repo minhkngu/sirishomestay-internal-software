@@ -466,7 +466,7 @@ export function InvoiceList({
                 <td className="px-1.5 py-2.5 text-muted-foreground whitespace-nowrap">
                   <span>{i.dueDate ? formatDateVN(i.dueDate) : '—'}</span>
                   {i.state === 'overdue' && (
-                    <span className="ml-1.5 rounded-full bg-destructive/10 px-1.5 py-0.5 text-[11px] font-medium text-destructive">
+                    <span className="ml-1.5 inline-flex items-center whitespace-nowrap rounded-full border border-transparent bg-destructive/10 h-5.5 px-2 text-xs leading-none font-medium text-destructive">
                       Quá hạn
                     </span>
                   )}

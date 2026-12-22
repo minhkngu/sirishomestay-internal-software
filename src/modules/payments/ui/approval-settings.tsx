@@ -186,7 +186,10 @@ export function ApprovalSettingsForm({ data }: { data: ApprovalSettingsPage }) {
               <span className="flex flex-wrap gap-1">
                 {targets(key).length ? (
                   targets(key).map((label) => (
-                    <span key={label} className="rounded-full bg-muted px-2 py-0.5 text-[11px] leading-none">
+                    <span
+                      key={label}
+                      className="inline-flex items-center whitespace-nowrap rounded-full border border-transparent bg-muted h-5.5 px-2 text-xs font-medium leading-none"
+                    >
                       {label}
                     </span>
                   ))

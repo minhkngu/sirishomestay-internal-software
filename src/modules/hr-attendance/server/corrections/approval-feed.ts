@@ -51,11 +51,14 @@ export async function listCorrectionApprovalFeed(db: DB, ctx: AccessContext): Pr
       kind: 'attendance' as const,
       id: r.id,
       href: `/hr/corrections/${r.id}`,
+      code: '',
       title: `${employeeName(r.employeeId)} · sửa chấm công ngày ${formatDateVN(r.day)}`,
+      places: '',
       detail: [KIND_TEXT[r.kind], r.reason].filter(Boolean).join(' · '),
       amount: null,
       requesterName: personName(r.createdBy),
       createdAt: r.createdAt.toISOString(),
+      revision: null,
     }
     if (r.status === 'pending')
       return {

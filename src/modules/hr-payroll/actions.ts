@@ -12,6 +12,11 @@ export {
   updateBonusAction,
   recordSalaryAdvanceAction,
   setSalaryAdvanceStatusAction,
+  requestSalaryAdvanceAction,
+  cancelSalaryAdvanceRequestAction,
+  approveSalaryAdvanceAction,
+  rejectSalaryAdvanceAction,
+  saveAdvanceApproversAction,
 } from './server/adjustments/actions'
 export {
   finalizePayrollAction,

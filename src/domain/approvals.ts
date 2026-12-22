@@ -20,8 +20,13 @@ export type ApprovalItem = {
   id: string
   /** Trang xử lý của đơn. */
   href: string
+  /** Mã đơn (vd. YC-0004); rỗng khi loại đơn không có mã. */
+  code: string
+  /** Nội dung đơn, không kèm mã. */
   title: string
-  /** Dòng phụ: cơ sở, ngày, lý do… */
+  /** Tên cơ sở liên quan, cách nhau dấu phẩy; rỗng khi không theo cơ sở. */
+  places: string
+  /** Thông tin thêm của đơn: người nhận, hình thức, lý do… */
   detail: string
   /** Số tiền (₫); null khi đơn không có tiền. */
   amount: number | null
@@ -38,6 +43,8 @@ export type ApprovalItem = {
   decidedAt: string | null
   /** Lý do từ chối. */
   reason: string
+  /** Số phiên bản của đề nghị chi để duyệt hoặc từ chối đúng bản đang xem; các loại khác không có. */
+  revision: number | null
 }
 
 /** Đơn chờ xử lý: đơn người xem làm được ngay lên trước, rồi theo ngày gửi cũ nhất. */

@@ -460,7 +460,7 @@ export function LeaseWizard({
                         <p className="flex flex-wrap items-center gap-1.5 text-[13px] font-medium text-foreground">
                           <span className="truncate">{person.name}</span>
                           {person.id === tenantId && (
-                            <span className="rounded-full border border-primary/20 bg-primary/8 px-2 py-0.5 text-xs font-medium text-primary">
+                            <span className="inline-flex items-center whitespace-nowrap rounded-full border border-primary/20 bg-primary/8 h-5.5 px-2 text-xs leading-none font-medium text-primary">
                               Bên ký
                             </span>
                           )}

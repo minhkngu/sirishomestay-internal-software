@@ -19,6 +19,7 @@ import {
   revertPurchaseReceive,
   setPurchaseContacts,
   spendOnPurchase,
+  unallocatePurchaseAssets,
   updatePurchase,
   updatePurchaseSpend,
 } from './service'
@@ -101,6 +102,15 @@ export async function revertPurchaseReceiveAction(purchaseId: string) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
     await revertPurchaseReceive(db, ctx, purchaseId)
+    refresh()
+    return {}
+  })
+}
+
+export async function unallocatePurchaseAssetsAction(purchaseId: string) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    await unallocatePurchaseAssets(db, ctx, purchaseId)
     refresh()
     return {}
   })

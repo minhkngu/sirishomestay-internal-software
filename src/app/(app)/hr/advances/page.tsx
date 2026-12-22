@@ -24,12 +24,14 @@ export default async function AdvancesPage({
     (collapsed ? [] : advances)
       .filter((advance) => advance.paidOn.startsWith(month))
       .reverse()
-      .map(async ({ id, employeeId, paidOn, amount, method, status }) => ({
+      .map(async ({ id, employeeId, paidOn, amount, method, status, reason, rejectReason }) => ({
         id,
         employeeId,
         paidOn,
         method,
         status,
+        reason,
+        rejectReason,
         amount: Number(amount),
         receipts: (await listFiles(db, ctx, 'advance_receipt', id)).map((file) => ({ id: file.id, name: file.name })),
       })),

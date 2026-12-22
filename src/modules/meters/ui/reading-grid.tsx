@@ -304,7 +304,7 @@ export function ReadingGrid({
     (cell.abnormal || cell.replaced) && (
       <div className="mt-0.5 flex items-center justify-end gap-1 text-xs">
         {cell.abnormal && (
-          <span className="rounded-full border border-amber-200/80 bg-amber-50 px-1.5 py-0.5 font-medium text-amber-800">
+          <span className="inline-flex items-center whitespace-nowrap rounded-full border border-amber-200/80 bg-amber-50 h-5.5 px-2 text-xs leading-none font-medium text-amber-800">
             Bất thường
           </span>
         )}

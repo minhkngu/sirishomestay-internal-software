@@ -71,9 +71,11 @@ const KIND_TONES: Record<CashTransactionKind, StatusTone> = {
 function KindChip({ tx }: { tx: Pick<CashTransactionItem, 'kind' | 'reimbursedAt'> }) {
   const tone = tx.kind === 'staff_advance' && tx.reimbursedAt ? 'muted' : KIND_TONES[tx.kind]
   return (
-    <StatusChip tone={tone} className="font-semibold">
-      {CASH_TRANSACTION_KIND_LABELS[tx.kind]}
-    </StatusChip>
+    <div className="flex items-center">
+      <StatusChip tone={tone} className="font-semibold">
+        {CASH_TRANSACTION_KIND_LABELS[tx.kind]}
+      </StatusChip>
+    </div>
   )
 }
 

@@ -55,6 +55,17 @@ export const advanceSchema = z.object({
   method: z.enum(['cash', 'transfer']).default('cash'),
 })
 export const advanceUpdateSchema = advanceSchema.extend({ id: z.string().uuid() })
+/** Nhân viên gửi yêu cầu ứng: số tiền, ngày cần, hình thức nhận và lý do. */
+export const advanceRequestSchema = z.object({
+  amount: advanceSchema.shape.amount,
+  method: advanceSchema.shape.method,
+  paidOn: z.iso.date('Chọn ngày cần'),
+  reason: z.string().trim().min(1, 'Nhập lý do ứng').max(500, 'Tối đa 500 ký tự'),
+})
+export const advanceRejectSchema = z.object({
+  id: z.uuid(),
+  reason: z.string().trim().min(1, 'Nhập lý do từ chối').max(500, 'Tối đa 500 ký tự'),
+})
 export const advanceStatusSchema = z.object({ id: z.string().uuid(), status: z.enum(ADVANCE_STATUSES) })
 export const violationUpdateSchema = violationSchema.extend({ id: z.string().uuid() })
 export const bonusUpdateSchema = bonusSchema.extend({ id: z.string().uuid() })

@@ -85,7 +85,7 @@ export function ContactProfileDialog({
       <FormDialog title={contact.name} open={open} onOpenChange={onOpenChange} size="md">
         <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full border border-border/70 bg-muted/60 px-2 py-0.5 text-xs">
+            <span className="inline-flex items-center whitespace-nowrap rounded-full border border-border/70 bg-muted/60 h-5.5 px-2 text-xs leading-none font-medium">
               {contactGroupLabel(contact.group)}
             </span>
             {!isActive && <span className="text-xs text-muted-foreground">Đã lưu trữ</span>}
@@ -130,7 +130,7 @@ export function ContactProfileDialog({
                       <span className="w-16 shrink-0 text-xs text-muted-foreground tabular-nums">
                         {formatDateVN(h.createdAt.slice(0, 10))}
                       </span>
-                      <span className="shrink-0 rounded-full border border-border/70 bg-muted/60 px-2 py-0.5 text-xs">
+                      <span className="shrink-0 inline-flex items-center whitespace-nowrap rounded-full border border-border/70 bg-muted/60 h-5.5 px-2 text-xs leading-none font-medium">
                         {CONTACT_LINK_ENTITY_LABELS[h.entityType]}
                       </span>
                       <span className="min-w-0 flex-1 truncate">

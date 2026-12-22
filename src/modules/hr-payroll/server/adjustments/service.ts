@@ -16,6 +16,7 @@ import { recordAudit, registerOwnerResolver, deleteFile, listFiles, type Storage
 import { lockPayroll } from '@/modules/hr-core'
 import { getMyEmployeeId } from '@/modules/hr'
 import { MAX_MONEY } from '@/domain/money'
+import { COUNTED_ADVANCE_STATUSES } from '../../domain/advance-status'
 import {
   advanceSchema,
   advanceStatusSchema,
@@ -184,8 +185,14 @@ registerOwnerResolver('advance_receipt', async (db, id) => {
 /** Thu hồi bắt đầu từ kỳ lương của tháng ứng. */
 const withStartMonth = <T extends { paidOn: string }>(data: T) => ({ ...data, startMonth: data.paidOn.slice(0, 7) })
 
+/** Yêu cầu đang chờ duyệt (hoặc đã đóng) chỉ người duyệt xử lý được; nhân sự không sửa, xoá, chi. */
+function assertCounted(row: { status: string }) {
+  if (!(COUNTED_ADVANCE_STATUSES as readonly string[]).includes(row.status))
+    throw new ValidationError('Khoản ứng đang chờ duyệt hoặc đã đóng, chỉ người duyệt xử lý được')
+}
+
 /** Không thay đổi khoản ứng khi đã ghi phân bổ của tháng đó hoặc tháng sau. */
-async function assertAdvanceAllocationUnrecorded(tx: Pick<DB, 'select'>, employeeId: string, month: string) {
+export async function assertAdvanceAllocationUnrecorded(tx: Pick<DB, 'select'>, employeeId: string, month: string) {
   const [recorded] = await tx
     .select({ id: hrPayrollDisbursements.id })
     .from(hrPayrollDisbursements)
@@ -232,6 +239,7 @@ export async function updateSalaryAdvance(db: DB, ctx: AccessContext, input: unk
     await lockPayroll(tx)
     const [before] = await tx.select().from(hrSalaryAdvances).where(eq(hrSalaryAdvances.id, id))
     if (!before) throw new NotFoundError()
+    assertCounted(before)
     await lockPayroll(tx, before.startMonth < data.startMonth ? before.startMonth : data.startMonth)
     await assertAdvanceAllocationUnrecorded(tx, before.employeeId, before.startMonth)
     await assertAdvanceAllocationUnrecorded(tx, data.employeeId, data.startMonth)
@@ -255,6 +263,7 @@ export async function setSalaryAdvanceStatus(db: DB, ctx: AccessContext, input: 
   return db.transaction(async (tx) => {
     const [before] = await tx.select().from(hrSalaryAdvances).where(eq(hrSalaryAdvances.id, id))
     if (!before) throw new NotFoundError()
+    assertCounted(before)
     if (before.status === status) return before
     const [row] = await tx
       .update(hrSalaryAdvances)
@@ -377,6 +386,7 @@ export async function deleteSalaryAdvance(db: DB, ctx: AccessContext, storage: S
     await lockPayroll(tx)
     const [row] = await tx.select().from(hrSalaryAdvances).where(eq(hrSalaryAdvances.id, id))
     if (!row) throw new NotFoundError()
+    assertCounted(row)
     await lockPayroll(tx, row.startMonth)
     await assertAdvanceAllocationUnrecorded(tx, row.employeeId, row.startMonth)
     return row

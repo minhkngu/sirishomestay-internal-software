@@ -5,7 +5,7 @@ import { facilities } from './facilities'
 // Danh sách SQL dùng chung cho hai ràng buộc quyền.
 const allowedPermissions = sql`array[
   'facilities','facilities_view','rooms','rooms_view','rooms_delete',
-  'hr','hr_view','hr_schedule','hr_schedule_view','hr_attendance','hr_attendance_view','hr_payroll','hr_payroll_view','payments','payments_view','payments_approve','payments_pay','tenants','contracts','meters','invoices','cashbook','assets','catalog','purchasing','incidents','contacts','maintenance','tasks',
+  'hr','hr_view','hr_schedule','hr_schedule_view','hr_attendance','hr_attendance_view','hr_payroll','hr_payroll_view','payments','payments_view','payments_approve','payments_pay','finance_internal','tenants','contracts','meters','invoices','cashbook','assets','catalog','purchasing','incidents','contacts','maintenance','tasks',
   'short_term_guests','housekeeping','short_term_cash','users','templates','import','settings',
   'audit','tenants_delete','contracts_delete','meters_delete','invoices_delete','cashbook_delete',
   'assets_delete','catalog_delete','purchasing_delete','contacts_delete','maintenance_delete',

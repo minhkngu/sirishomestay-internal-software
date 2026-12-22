@@ -1,0 +1,1 @@
+ALTER TABLE "expenses" ALTER COLUMN "facility_id" DROP NOT NULL;

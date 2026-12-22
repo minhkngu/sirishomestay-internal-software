@@ -6,7 +6,9 @@ const item = (id: string, over: Partial<ApprovalItem> = {}): ApprovalItem => ({
   kind: 'payment',
   id,
   href: `/payments/${id}`,
+  code: '',
   title: id,
+  places: '',
   detail: '',
   amount: null,
   requesterName: 'An',
@@ -17,6 +19,7 @@ const item = (id: string, over: Partial<ApprovalItem> = {}): ApprovalItem => ({
   decidedByName: '',
   decidedAt: null,
   reason: '',
+  revision: null,
   ...over,
 })
 

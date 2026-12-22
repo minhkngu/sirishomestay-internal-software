@@ -159,7 +159,7 @@ export function TomorrowTab({
                         {item.staleRoomChangeWarning && (
                           <span
                             title={`Khách đã đổi sang P.${item.staleRoomChangeWarning.newRoomCode}`}
-                            className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-xs font-medium text-rose-700"
+                            className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-rose-200 bg-rose-50 h-5.5 px-2 text-xs leading-none font-medium text-rose-700"
                           >
                             <AlertTriangle className="size-3" />
                             Đổi sang P.{item.staleRoomChangeWarning.newRoomCode}
@@ -227,7 +227,7 @@ export function TomorrowTab({
                       <span className="text-sm font-semibold">P.{item.roomCode}</span>
                       <VisitTags task={item} />
                       {item.staleRoomChangeWarning && (
-                        <span className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-xs font-medium text-rose-700">
+                        <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-rose-200 bg-rose-50 h-5.5 px-2 text-xs leading-none font-medium text-rose-700">
                           <AlertTriangle className="size-3" />
                           Đổi P.{item.staleRoomChangeWarning.newRoomCode}
                         </span>

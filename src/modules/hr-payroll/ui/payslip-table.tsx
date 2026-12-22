@@ -117,22 +117,22 @@ function SectionRows({
           <td className={cell}>
             <span className="font-medium tabular-nums">{row.label}</span>
             {!!row.late && (
-              <span className="ml-2 inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">
+              <span className="ml-2 inline-flex items-center whitespace-nowrap rounded-full border border-transparent bg-amber-100 h-5.5 px-2 text-xs leading-none font-medium text-amber-900">
                 Đi trễ {row.late} phút
               </span>
             )}
             {!!row.early && (
-              <span className="ml-2 inline-flex items-center rounded-full bg-rose-100 px-2 py-0.5 text-xs font-medium text-rose-900">
+              <span className="ml-2 inline-flex items-center whitespace-nowrap rounded-full border border-transparent bg-rose-100 h-5.5 px-2 text-xs leading-none font-medium text-rose-900">
                 Về sớm {row.early} phút
               </span>
             )}
             {!!row.holiday && (
-              <span className="ml-2 inline-flex items-center rounded-full bg-violet-100 px-2 py-0.5 text-xs font-medium text-violet-900">
+              <span className="ml-2 inline-flex items-center whitespace-nowrap rounded-full border border-transparent bg-violet-100 h-5.5 px-2 text-xs leading-none font-medium text-violet-900">
                 Ngày lễ {row.holiday}
               </span>
             )}
             {row.night && (
-              <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-medium text-indigo-800">
+              <span className="ml-2 inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-transparent bg-indigo-100 h-5.5 px-2 text-xs leading-none font-medium text-indigo-800">
                 <Moon className="size-3" aria-hidden />
                 Ca đêm
               </span>

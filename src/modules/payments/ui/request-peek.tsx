@@ -4,7 +4,7 @@ import { Fragment, useState } from 'react'
 import Link from 'next/link'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { formatVND } from '@/domain/money'
-import { groupLabels, sourceHref, type LineType } from '../domain/payment-request'
+import { groupLabels, isLump, sourceHref, type LineType } from '../domain/payment-request'
 import { getPaymentLineDetailsAction } from '../server/requests/actions'
 import type { PaymentRequestItem } from '../server/requests/service'
 import type { SourceDetail } from '../server/requests/source-details'
@@ -34,6 +34,7 @@ export function RequestPeek({ request }: { request: PaymentRequestItem }) {
   const [details, setDetails] = useState<SourceDetail[][] | null>(null)
   const [error, setError] = useState('')
   const { lines } = request.data
+  const lump = isLump(request.data)
   const footer = [
     ['Ghi chú', request.note],
     ['Lý do trả lại', request.status === 'returned' ? request.returnReason : ''],
@@ -72,7 +73,7 @@ export function RequestPeek({ request }: { request: PaymentRequestItem }) {
             <section key={i} className="space-y-1.5 p-3">
               <div className="flex items-start justify-between gap-3">
                 <p className="min-w-0 break-words font-semibold">{line.title}</p>
-                <span className="shrink-0 font-semibold tabular-nums">{formatVND(line.amount)} ₫</span>
+                {!lump && <span className="shrink-0 font-semibold tabular-nums">{formatVND(line.amount)} ₫</span>}
               </div>
               {line.adjustment && (
                 <p className="text-xs text-muted-foreground">
@@ -88,6 +89,12 @@ export function RequestPeek({ request }: { request: PaymentRequestItem }) {
             </section>
           )
         })}
+        {lump && (
+          <div className="flex items-start justify-between gap-3 p-3 font-semibold">
+            <span>Tổng</span>
+            <span className="tabular-nums">{formatVND(request.amount)} ₫</span>
+          </div>
+        )}
         {!details && !error && <p className="p-3 text-muted-foreground">Đang tải chi tiết…</p>}
         {error && <p className="p-3 text-destructive">{error}</p>}
         {footer.length > 0 && (

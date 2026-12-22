@@ -743,6 +743,27 @@
       "when": 1797816647418,
       "tag": "0105_cap_quyen_danh_muc",
       "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "7",
+      "when": 1797923938221,
+      "tag": "0106_chi_chung_khong_co_so",
+      "breakpoints": true
+    },
+    {
+      "idx": 107,
+      "version": "7",
+      "when": 1797924435203,
+      "tag": "0107_ung_luong_yeu_cau",
+      "breakpoints": true
+    },
+    {
+      "idx": 108,
+      "version": "7",
+      "when": 1797926246617,
+      "tag": "0108_quyen_tai_chinh_noi_bo",
+      "breakpoints": true
     }
   ]
 }

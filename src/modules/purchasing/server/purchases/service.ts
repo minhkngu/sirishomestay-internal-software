@@ -1,4 +1,4 @@
-import { and, desc, eq, ilike, inArray, isNull, like, or, sql, type SQL } from 'drizzle-orm'
+import { and, desc, eq, ilike, inArray, isNull, like, ne, or, sql, type SQL } from 'drizzle-orm'
 import { assetCategories, assetModels, assets, facilities, purchaseEvents, purchases } from '@/db'
 import type { DB } from '@/db/client'
 import {
@@ -594,7 +594,7 @@ export async function revertPurchaseReceive(db: DB, ctx: AccessContext, purchase
     } else {
       const linked = await tx.select().from(assets).where(eq(assets.purchaseId, locked.id))
       if (linked.some((a) => a.locationKind !== 'unassigned')) {
-        throw new ValidationError('Có tài sản trong lô đã được phân bổ, hãy chuyển về chưa xếp hoặc gỡ khỏi lô trước')
+        throw new ValidationError('Có tài sản trong lô đã được phân bổ, hãy mở chi tiết lô và bấm Hoàn phân bổ trước')
       }
       if (linked.length) {
         await tx.update(assets).set({ purchaseId: null }).where(eq(assets.purchaseId, locked.id))
@@ -617,6 +617,43 @@ export async function revertPurchaseReceive(db: DB, ctx: AccessContext, purchase
       entityId: locked.id,
       facilityId: locked.facilityId ?? undefined,
       summary: `Chuyển lô ${labelOf(locked)} về trạng thái Đã đặt`,
+    })
+  })
+}
+
+/** Hoàn phân bổ: đưa mọi tài sản đã xếp của lô về lại 'chưa xếp' của cơ sở hiện tại, để sửa lô hoặc phân bổ lại. */
+export async function unallocatePurchaseAssets(db: DB, ctx: AccessContext, purchaseId: string): Promise<void> {
+  await db.transaction(async (tx) => {
+    const purchase = await loadPurchase(tx, ctx, purchaseId)
+    if (purchase.state !== 'received') throw new ValidationError('Lô chưa nhận hàng nên chưa có gì để hoàn phân bổ')
+    if (purchase.trackingGroup === 'stock') throw new ValidationError('Lô vật tư đã nhập thẳng vào kho Vật tư')
+
+    const placed = await tx
+      .select({ id: assets.id, facilityId: assets.facilityId })
+      .from(assets)
+      .where(and(eq(assets.purchaseId, purchase.id), ne(assets.locationKind, 'unassigned')))
+    if (!placed.length) throw new ValidationError('Lô không có tài sản nào đã phân bổ')
+
+    // Mỗi tài sản về 'chưa xếp' của cơ sở nó đang ở.
+    const byFacility = new Map<string, string[]>()
+    for (const a of placed) byFacility.set(a.facilityId, [...(byFacility.get(a.facilityId) ?? []), a.id])
+    for (const [facilityId, ids] of byFacility)
+      await moveAssetsInTransaction(
+        tx as unknown as DB,
+        ctx,
+        ids,
+        { kind: 'unassigned', id: facilityId },
+        `Hoàn phân bổ lô ${purchase.code}`,
+      )
+    await tx
+      .delete(purchaseEvents)
+      .where(and(eq(purchaseEvents.purchaseId, purchase.id), eq(purchaseEvents.type, 'allocated')))
+    await recordAudit(tx, ctx, {
+      action: 'update',
+      entity: 'purchase',
+      entityId: purchase.id,
+      facilityId: purchase.facilityId ?? undefined,
+      summary: `Hoàn phân bổ ${placed.length} món của lô ${labelOf(purchase)}`,
     })
   })
 }

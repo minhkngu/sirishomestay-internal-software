@@ -155,12 +155,12 @@ export function ReadingHistory({
       <div className="text-foreground">
         {r.meterName}
         {r.kind === 'handover' && (
-          <span className="ml-1.5 rounded-full bg-muted px-2 py-0.5 text-xs font-normal text-muted-foreground">
+          <span className="ml-1.5 inline-flex items-center whitespace-nowrap rounded-full border border-transparent bg-muted h-5.5 px-2 text-xs leading-none font-normal text-muted-foreground">
             chỉ số bàn giao
           </span>
         )}
         {r.kind === 'termination' && (
-          <span className="ml-1.5 rounded-full bg-muted px-2 py-0.5 text-xs font-normal text-muted-foreground">
+          <span className="ml-1.5 inline-flex items-center whitespace-nowrap rounded-full border border-transparent bg-muted h-5.5 px-2 text-xs leading-none font-normal text-muted-foreground">
             chốt thanh lý
           </span>
         )}

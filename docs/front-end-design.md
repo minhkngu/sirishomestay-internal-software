@@ -432,6 +432,7 @@ Mọi danh sách dùng chung một kiểu (`src/components/row-actions.tsx`), kh
 
 - **Màu trạng thái:** dùng `StatusChip tone="ok|warn|danger|muted"` (`src/components/status-chip.tsx`), màu lấy từ biến `--status-*` trong `globals.css`. ok = tốt, đã thu đủ, còn xa; warn = sắp hạn, nợ một phần; danger = quá hạn, khẩn cấp, hỏng; muted = nháp, đã tắt, đã thanh lý. Chỗ mới không viết cứng `rose/amber/emerald`; chỗ cũ chuyển dần.
 - **Cỡ chữ:** tối thiểu 12px (`text-xs`), kể cả chip và dòng phụ.
+- **Thẻ (tag) trong bảng:** mọi thẻ cùng một cỡ `TAG_SIZE` (`status-chip.tsx`): bo tròn, cao 22px, `h-5.5 px-2 text-xs leading-none font-medium`, luôn có viền (không viền thì `border-transparent`), không xuống dòng. Trạng thái dùng `StatusChip tone="ok|warn|danger|muted|info"`; nhãn phân loại không có nghĩa trạng thái (loại đơn, vị trí, liên hệ) dùng `tone="plain"`. Thẻ là nút bấm (đổi trạng thái) lấy `TAG_SIZE` và `TAG_TONE`. Mỗi cột một ý: không ghép cơ sở vào vị trí, không ghép mã vào nội dung; thẻ chỉ chứa một giá trị. Chỗ mới không tự viết `rounded-* px-* py-0.5`.
 - **Đầu trang:** `PageHeader` (`src/components/page-header.tsx`): tiêu đề, một dòng mô tả, một nút chính đặc. Thứ tự cả trang: đầu trang, dải tổng quan, tab, bộ lọc, bảng.
 - **Bảng thành thẻ dưới `lg`:** thêm thuộc tính `data-cards` vào `<table>`; `TableCards` gắn nhãn từ tiêu đề cột và CSS trong `globals.css` đổi mỗi dòng thành thẻ 2 cột. Ô không có tiêu đề (thao tác, ô chọn) chiếm cả hàng.
 - **Ô lọc Phòng:** chỉ hiện sau khi đã chọn toà.

@@ -9,7 +9,15 @@ import {
   submitCorrection,
   approveCorrection,
 } from '@/modules/hr-attendance/server/corrections/service'
-import { recordSalaryAdvance, setSalaryAdvanceStatus } from '@/modules/hr-payroll'
+import {
+  approveSalaryAdvance,
+  cancelSalaryAdvanceRequest,
+  recordSalaryAdvance,
+  rejectSalaryAdvance,
+  requestSalaryAdvance,
+  setSalaryAdvanceStatus,
+} from '@/modules/hr-payroll'
+import { addDays, todayVN } from '@/domain/dates'
 import '@/modules/registrations'
 import { approveRequest, createRequest, returnRequest } from '@/modules/payments/server/requests/service'
 import { createTestDb } from '../helpers/db'
@@ -188,5 +196,74 @@ describe('trang Duyệt', () => {
     const { waiting, history } = await getApprovals(db, hr)
     expect(waiting).toHaveLength(0)
     expect(history[0]).toMatchObject({ id, state: 'done', stateLabel: 'Đã chi' })
+  })
+
+  describe('yêu cầu ứng lương của nhân viên', () => {
+    const boss = () => user('Quản trị', [], true)
+    const ask = (who: AccessContext = staff) =>
+      requestSalaryAdvance(db, who, {
+        amount: '2000000',
+        paidOn: addDays(todayVN(), 2),
+        method: 'transfer',
+        reason: 'Việc gia đình',
+      })
+    const payApprover = () => user('Duyệt ứng', ['payments_approve'])
+
+    it('nhân viên chỉ thấy yêu cầu của mình, không có nút; người ngoài không thấy gì', async () => {
+      const { id } = await ask()
+      const mine = (await getApprovals(db, staff)).waiting.find((i) => i.id === id)
+      expect(mine).toMatchObject({ kind: 'advance', stateLabel: 'Chờ duyệt', action: null, amount: 2000000 })
+      expect(mine?.href).toBe('/my-advances')
+      expect((await getApprovals(db, outsider)).waiting).toHaveLength(0)
+    })
+
+    it('người duyệt thấy mọi yêu cầu chờ duyệt và có nút Duyệt; quyền Bảng lương thấy nhưng không có nút', async () => {
+      const { id } = await ask()
+      const reviewer = await payApprover()
+      expect((await getApprovals(db, reviewer)).waiting.find((i) => i.id === id)).toMatchObject({ action: 'approve' })
+      expect((await getApprovals(db, hr)).waiting.find((i) => i.id === id)).toMatchObject({
+        stateLabel: 'Chờ duyệt',
+        action: null,
+      })
+    })
+
+    it('duyệt xong chờ chi: nhân sự có nút Chi, người duyệt không; chi xong vào Lịch sử', async () => {
+      const { id } = await ask()
+      const reviewer = await payApprover()
+      await approveSalaryAdvance(db, reviewer, id)
+      expect((await getApprovals(db, hr)).waiting.find((i) => i.id === id)).toMatchObject({
+        stateLabel: 'Chờ chi',
+        action: 'pay',
+        decidedByName: 'Duyệt ứng',
+      })
+      // Người duyệt không phải xử lý khoản đang chờ chi; chi xong thì thấy trong Lịch sử việc mình đã duyệt
+      expect((await getApprovals(db, reviewer)).waiting.find((i) => i.id === id)).toBeUndefined()
+      await setSalaryAdvanceStatus(db, hr, { id, status: 'paid' })
+      expect((await getApprovals(db, hr)).history.find((i) => i.id === id)).toMatchObject({ state: 'done' })
+      expect((await getApprovals(db, reviewer)).history.find((i) => i.id === id)).toMatchObject({ state: 'done' })
+    })
+
+    it('bị từ chối vào Lịch sử kèm lý do và người từ chối; đã rút thì không hiện', async () => {
+      const first = await ask()
+      const reviewer = await payApprover()
+      await rejectSalaryAdvance(db, reviewer, { id: first.id, reason: 'Vượt hạn mức' })
+      expect((await getApprovals(db, staff)).history.find((i) => i.id === first.id)).toMatchObject({
+        state: 'rejected',
+        reason: 'Vượt hạn mức',
+        decidedByName: 'Duyệt ứng',
+      })
+      const second = await ask()
+      await cancelSalaryAdvanceRequest(db, staff, second.id)
+      const all = await getApprovals(db, await boss())
+      expect([...all.waiting, ...all.history].some((i) => i.id === second.id)).toBe(false)
+    })
+
+    it('đề nghị chi có revision để duyệt đúng bản; mục khác có revision null', async () => {
+      const { id } = await payment()
+      await correction()
+      const { waiting } = await getApprovals(db, await boss())
+      expect(waiting.find((i) => i.id === id)?.revision).toBe(1)
+      expect(waiting.find((i) => i.kind === 'attendance')?.revision).toBeNull()
+    })
   })
 })

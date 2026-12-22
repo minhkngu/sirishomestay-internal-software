@@ -32,6 +32,7 @@ import {
   type CorrectionApprover,
   type CorrectionNotice,
 } from '@/modules/hr-attendance/ui'
+import { AdvanceApprovers, type AdvanceApprover } from '@/modules/hr-payroll/ui'
 import type { ApprovalSettingsPage } from '@/modules/payments'
 import { ApprovalSettingsForm } from '@/modules/payments/ui'
 import { HrSettings } from './hr-settings'
@@ -73,6 +74,7 @@ type Props = {
   canEditHrSettings: boolean
   checkinSettings: CheckinSettings
   correctionApprovers: CorrectionApprover[]
+  advanceApprovers: AdvanceApprover[]
   correctionNotice: CorrectionNotice
   shiftTemplates: ShiftTemplateSetting[]
   telegramGroups: TelegramGroupRow[]
@@ -240,6 +242,7 @@ const TELEGRAM_SUB_TABS = [
   ['share', 'Nút chia sẻ nhanh'],
   ['approval', 'Duyệt đề nghị chi'],
   ['attendance-approval', 'Duyệt sửa chấm công'],
+  ['advance-approval', 'Duyệt ứng lương'],
 ] as const
 
 export function SettingsTabs({
@@ -258,6 +261,7 @@ export function SettingsTabs({
   canEditHrSettings,
   checkinSettings,
   correctionApprovers,
+  advanceApprovers,
   correctionNotice,
   shiftTemplates,
   telegramGroups,
@@ -402,6 +406,9 @@ export function SettingsTabs({
             <TabsContent value="attendance-approval" className="space-y-4">
               <CorrectionApprovers approvers={correctionApprovers} />
               <CorrectionNoticeEditor initial={correctionNotice} canEdit={canEditHrSettings} />
+            </TabsContent>
+            <TabsContent value="advance-approval" className="space-y-4">
+              <AdvanceApprovers approvers={advanceApprovers} />
             </TabsContent>
           </Tabs>
         </TabsContent>

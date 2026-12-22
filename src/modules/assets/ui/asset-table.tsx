@@ -1,6 +1,7 @@
 'use client'
 
 import { toolbarSelect } from '@/components/list/toolbar-style'
+import { TAG_SIZE } from '@/components/status-chip'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useMemo, useState } from 'react'
@@ -243,16 +244,7 @@ export function AssetTable({
     setChecked(allOnPage ? checked.filter((id) => !pageIds.includes(id)) : [...new Set([...checked, ...pageIds])])
 
   const stateChip = (label: string) => {
-    return (
-      <span
-        className={cn(
-          'inline-flex h-6 items-center rounded-full border px-2.5 text-xs font-medium whitespace-nowrap',
-          stateTone(label),
-        )}
-      >
-        {label}
-      </span>
-    )
+    return <span className={cn(TAG_SIZE, stateTone(label))}>{label}</span>
   }
 
   return (
@@ -407,7 +399,7 @@ export function AssetTable({
                   <td className="hidden whitespace-nowrap lg:table-cell lg:px-3 lg:py-3">
                     <span
                       className={cn(
-                        'inline-flex h-6 items-center rounded-full border px-2 text-xs font-medium',
+                        TAG_SIZE,
                         row.kind === 'asset'
                           ? 'border-border/80 bg-muted/40 text-foreground'
                           : 'border-sky-200/80 bg-sky-50 text-sky-800',

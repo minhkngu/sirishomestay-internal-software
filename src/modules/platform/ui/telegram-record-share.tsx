@@ -524,7 +524,7 @@ export function TelegramRecordShare({ enabled = true }: { enabled?: boolean }) {
               <div className="flex items-center justify-between">
                 <Label>Gửi đến</Label>
                 {totalSelected > 0 && (
-                  <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
+                  <span className="inline-flex items-center whitespace-nowrap rounded-full border border-transparent bg-primary/10 h-5.5 px-2 text-xs leading-none font-medium text-primary">
                     Đã chọn {totalSelected}
                   </span>
                 )}

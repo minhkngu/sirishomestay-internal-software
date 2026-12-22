@@ -1,8 +1,10 @@
 'use server'
 import '@/modules/registrations'
 import { revalidatePath } from 'next/cache'
+import { z } from 'zod'
 import { db } from '@/db/client'
 import { toActionResult } from '@/lib/action-result'
+import { parseInput } from '@/lib/zod-errors'
 import { getAccessContext, getStorage } from '@/modules/platform'
 import {
   deleteAdjustment,
@@ -19,6 +21,15 @@ import {
   updateViolation,
   setSalaryAdvanceStatus,
 } from './service'
+import { runAfterSafe } from '@/lib/telegram/run-after'
+import { notifyAdvanceCancelled, notifyAdvanceDecided, notifyAdvanceRequested } from './notify'
+import {
+  approveSalaryAdvance,
+  cancelSalaryAdvanceRequest,
+  rejectSalaryAdvance,
+  requestSalaryAdvance,
+  saveAdvanceApprovers,
+} from './requests'
 
 export async function saveViolationRuleAction(input: unknown) {
   const ctx = await getAccessContext()
@@ -149,5 +160,61 @@ export async function setSalaryAdvanceStatusAction(input: unknown) {
     revalidatePath('/hr/advances')
     revalidatePath('/my-advances')
     return result
+  })
+}
+
+const idOf = (id: unknown) => parseInput(z.uuid(), id)
+
+function revalidateRequests() {
+  revalidatePath('/my-advances')
+  revalidatePath('/hr/advances')
+  revalidatePath('/hr/payroll')
+  revalidatePath('/approvals')
+}
+
+export async function requestSalaryAdvanceAction(input: unknown) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    const row = await requestSalaryAdvance(db, ctx, input)
+    runAfterSafe(() => notifyAdvanceRequested(db, row))
+    revalidateRequests()
+    return { id: row.id }
+  })
+}
+
+export async function cancelSalaryAdvanceRequestAction(id: string) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    const row = await cancelSalaryAdvanceRequest(db, ctx, idOf(id))
+    runAfterSafe(() => notifyAdvanceCancelled(row))
+    revalidateRequests()
+  })
+}
+
+export async function approveSalaryAdvanceAction(id: string) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    const row = await approveSalaryAdvance(db, ctx, idOf(id))
+    runAfterSafe(() => notifyAdvanceDecided(db, row, ctx))
+    revalidateRequests()
+  })
+}
+
+export async function rejectSalaryAdvanceAction(input: unknown) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    const row = await rejectSalaryAdvance(db, ctx, input)
+    runAfterSafe(() => notifyAdvanceDecided(db, row, ctx))
+    revalidateRequests()
+  })
+}
+
+export async function saveAdvanceApproversAction(input: unknown) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    const userIds = await saveAdvanceApprovers(db, ctx, input)
+    revalidatePath('/settings')
+    revalidatePath('/approvals')
+    return { userIds }
   })
 }

@@ -1,33 +1,14 @@
 import { cache } from 'react'
 import { readUserId } from '@/lib/supabase/auth-user'
-import { eq } from 'drizzle-orm'
-import { userProfiles, userFacilities, userPermissions } from '@/db'
-import type { DB } from '@/db/client'
-import { PERMISSIONS, type AccessContext, type Permission } from '@/domain/access'
+import type { AccessContext } from '@/domain/access'
+import { loadAccessContext } from './load-context'
+import { resolveSandbox } from './sandbox/resolve'
+import { SANDBOX_COOKIE } from './sandbox/state'
 
-/** Đọc profile, cơ sở và nhóm quyền của người dùng; null nếu không có profile hoặc đã bị khoá. */
-export async function loadAccessContext(db: DB, userId: string): Promise<AccessContext | null> {
-  const [[profile], perms, facs] = await Promise.all([
-    db.select().from(userProfiles).where(eq(userProfiles.id, userId)),
-    db.select().from(userPermissions).where(eq(userPermissions.userId, userId)),
-    db.select().from(userFacilities).where(eq(userFacilities.userId, userId)),
-  ])
-  if (!profile || !profile.isActive) return null
-  const permissions = new Set(
-    perms.map((p) => p.permission).filter((p): p is Permission => (PERMISSIONS as readonly string[]).includes(p)),
-  )
-  return {
-    userId,
-    email: profile.email,
-    fullName: profile.fullName,
-    permissions,
-    facilityIds: new Set(facs.map((f) => f.facilityId)),
-    isAdmin: profile.isAdmin,
-  }
-}
+export { loadAccessContext }
 
-/** Người dùng đang đăng nhập (từ Supabase Auth); chuyển về /login nếu chưa đăng nhập hoặc bị khoá. */
-export const getAccessContext = cache(async (): Promise<AccessContext> => {
+/** Người dùng thật đang đăng nhập (từ Supabase Auth); chuyển về /login nếu chưa đăng nhập hoặc bị khoá. Bỏ qua chế độ xem thử. */
+export const getRealAccessContext = cache(async (): Promise<AccessContext> => {
   const { redirect } = await import('next/navigation')
   const { createSupabaseServerClient } = await import('@/lib/supabase/server')
   const { db } = await import('@/db/client')
@@ -37,4 +18,30 @@ export const getAccessContext = cache(async (): Promise<AccessContext> => {
   const ctx = await loadAccessContext(db, userId)
   if (!ctx) return redirect('/login')
   return ctx
+})
+
+/**
+ * Ngữ cảnh xem thử của quản trị viên đang đăng nhập, hoặc null. Không có cookie thì trả null mà không đụng DB;
+ * không bao giờ chuyển hướng (chạy được cả ở thao tác chưa đăng nhập).
+ */
+export const getSandboxContext = cache(async (): Promise<AccessContext | null> => {
+  let raw: string | undefined
+  try {
+    const { cookies } = await import('next/headers')
+    raw = (await cookies()).get(SANDBOX_COOKIE)?.value
+  } catch {
+    return null // ngoài một request (test, tác vụ nền)
+  }
+  if (!raw) return null
+  const { createSupabaseServerClient } = await import('@/lib/supabase/server')
+  const { db } = await import('@/db/client')
+  const userId = await readUserId(await createSupabaseServerClient())
+  if (!userId) return null
+  const real = await loadAccessContext(db, userId)
+  return real ? resolveSandbox(db, real, raw) : null
+})
+
+/** Người dùng đang thao tác: tài khoản đang xem thử nếu quản trị viên bật chế độ xem thử, không thì người đăng nhập thật. */
+export const getAccessContext = cache(async (): Promise<AccessContext> => {
+  return (await getSandboxContext()) ?? (await getRealAccessContext())
 })

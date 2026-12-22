@@ -21,9 +21,15 @@ import { formatVND } from '@/domain/money'
 import { PAYMENT_METHOD_DISPLAY_LABELS } from '@/domain/payment-labels'
 import type { EmployeeOption } from '@/modules/hr'
 import { AttachmentPhotos, PhotoPicker, uploadOne } from '@/modules/platform/ui'
-import { StatusChip } from '@/components/status-chip'
-import { ADVANCE_STATUS_LABELS, type AdvanceStatus } from '../domain/advance-status'
-import { deleteSalaryAdvanceAction, notifySalaryAdvancePaidAction, setSalaryAdvanceStatusAction } from '../actions'
+import { StatusChip, type StatusTone } from '@/components/status-chip'
+import { advanceStatusLabel } from '../domain/advance-status'
+import {
+  cancelSalaryAdvanceRequestAction,
+  deleteSalaryAdvanceAction,
+  notifySalaryAdvancePaidAction,
+  setSalaryAdvanceStatusAction,
+} from '../actions'
+import { AdvanceRequestDialog } from './advance-request-dialog'
 import { AdjustmentDialog } from './adjustment-dialog'
 
 type AdvanceRow = {
@@ -32,9 +38,22 @@ type AdvanceRow = {
   paidOn: string
   amount: number
   method: string
-  /** pending (chờ chi) hoặc paid (đã chi). */
+  /** requested (chờ duyệt), pending (chờ chi), paid (đã chi), rejected hoặc cancelled. */
   status: string
   receipts: { id: string; name: string }[]
+  /** Yêu cầu do nhân viên gửi: lý do ứng và lý do bị từ chối. */
+  reason?: string
+  rejectReason?: string
+}
+
+/** Khoản ứng thật (nhân sự ghi hoặc đã duyệt); yêu cầu chưa duyệt, bị từ chối, đã rút chỉ người duyệt xử lý được. */
+const isReal = (status: string) => status === 'pending' || status === 'paid'
+const STATUS_TONE: Record<string, StatusTone> = {
+  paid: 'ok',
+  pending: 'warn',
+  requested: 'warn',
+  rejected: 'danger',
+  cancelled: 'muted',
 }
 
 export function AdvanceList({
@@ -46,6 +65,7 @@ export function AdvanceList({
   canEdit,
   basePath = '/hr/advances',
   focusId,
+  canRequest = false,
 }: {
   month: string
   /** Năm đang lọc khi thu gọn hết các tháng. */
@@ -59,6 +79,8 @@ export function AdvanceList({
   basePath?: string
   /** Khoản được mở từ trang Duyệt: cuộn tới và làm nổi dòng. */
   focusId?: string
+  /** Trang cá nhân: nhân viên được gửi yêu cầu ứng và rút yêu cầu còn chờ duyệt. */
+  canRequest?: boolean
 }) {
   const [adding, setAdding] = useState(false)
   useEffect(() => {
@@ -83,7 +105,7 @@ export function AdvanceList({
     { id: 'date', label: 'Ngày ứng', type: 'date', value: (row) => row.paidOn },
     { id: 'amount', label: 'Số tiền', type: 'number', value: (row) => row.amount },
     { id: 'method', label: 'Hình thức chi', value: (row) => PAYMENT_METHOD_DISPLAY_LABELS[row.method] },
-    { id: 'status', label: 'Trạng thái', value: (row) => ADVANCE_STATUS_LABELS[row.status as AdvanceStatus] },
+    { id: 'status', label: 'Trạng thái', value: (row) => advanceStatusLabel(row.status) },
   ])
   // Chỉ có một nhân viên (trang "của tôi"): không cần lọc theo người.
   const single = employees.length <= 1
@@ -104,7 +126,9 @@ export function AdvanceList({
       <PageHeader
         title="Ứng lương"
         action={
-          canEdit ? (
+          canRequest ? (
+            <AdvanceRequestDialog />
+          ) : canEdit ? (
             <div className="flex flex-wrap items-center gap-2">
               <Button
                 type="button"
@@ -147,7 +171,7 @@ export function AdvanceList({
             <Table data-cards>
               <TableHeader>
                 <TableRow>
-                  {canEdit && (
+                  {(canEdit || canRequest) && (
                     <TableHead>
                       <span className="sr-only">Thao tác</span>
                     </TableHead>
@@ -167,44 +191,67 @@ export function AdvanceList({
                     id={`advance-${row.id}`}
                     className={row.id === focusId ? 'bg-primary/5 ring-2 ring-primary/40 ring-inset' : undefined}
                   >
+                    {canRequest && (
+                      <TableCell>
+                        {row.status === 'requested' && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={changing}
+                            onClick={() =>
+                              startChange(async () => {
+                                const res = await cancelSalaryAdvanceRequestAction(row.id)
+                                if (!res.ok) return void toast.error(res.error)
+                                toast.success('Đã rút yêu cầu')
+                              })
+                            }
+                          >
+                            Rút
+                          </Button>
+                        )}
+                      </TableCell>
+                    )}
                     {canEdit && (
                       <TableCell>
-                        <RowActions className="justify-start" share={false}>
-                          {/* Cùng một khung cho mọi dòng (chỗ nút Đã chi, ⋯, Sửa, Xoá) để biểu tượng không lệch cột. */}
-                          {row.status === 'pending' ? (
-                            <RowPrimaryButton onClick={() => openNotify(row.id)}>Đã chi</RowPrimaryButton>
-                          ) : (
-                            <span aria-hidden className="hidden w-15 shrink-0 md:block" />
-                          )}
-                          <RowMoreMenu
-                            items={
-                              row.status === 'pending'
-                                ? []
-                                : [
-                                    {
-                                      key: 'pending',
-                                      label: 'Chuyển về chờ chi',
-                                      onSelect: () =>
-                                        startChange(async () => {
-                                          const res = await setSalaryAdvanceStatusAction({
-                                            id: row.id,
-                                            status: 'pending',
-                                          })
-                                          if (!res.ok) toast.error(res.error)
-                                        }),
-                                      disabled: changing,
-                                    },
-                                  ]
-                            }
-                          />
-                          <RowEditButton label="Sửa khoản ứng" onClick={() => setEditingId(row.id)} />
-                          <DeleteButton
-                            label="Xoá khoản ứng"
-                            title="Xoá khoản ứng này?"
-                            description={`${name(row.employeeId)}, ngày ${formatDateVN(row.paidOn)}, ${formatVND(row.amount)} ₫. Ảnh biên nhận cũng bị xoá.`}
-                            action={() => deleteSalaryAdvanceAction(row.id)}
-                          />
-                        </RowActions>
+                        {isReal(row.status) && (
+                          <RowActions className="justify-start" share={false}>
+                            {/* Cùng một khung cho mọi dòng (chỗ nút Đã chi, ⋯, Sửa, Xoá) để biểu tượng không lệch cột. */}
+                            {row.status === 'pending' ? (
+                              <RowPrimaryButton onClick={() => openNotify(row.id)}>Đã chi</RowPrimaryButton>
+                            ) : (
+                              <span aria-hidden className="hidden w-15 shrink-0 md:block" />
+                            )}
+                            <RowMoreMenu
+                              items={
+                                row.status === 'pending'
+                                  ? []
+                                  : [
+                                      {
+                                        key: 'pending',
+                                        label: 'Chuyển về chờ chi',
+                                        onSelect: () =>
+                                          startChange(async () => {
+                                            const res = await setSalaryAdvanceStatusAction({
+                                              id: row.id,
+                                              status: 'pending',
+                                            })
+                                            if (!res.ok) toast.error(res.error)
+                                          }),
+                                        disabled: changing,
+                                      },
+                                    ]
+                              }
+                            />
+                            <RowEditButton label="Sửa khoản ứng" onClick={() => setEditingId(row.id)} />
+                            <DeleteButton
+                              label="Xoá khoản ứng"
+                              title="Xoá khoản ứng này?"
+                              description={`${name(row.employeeId)}, ngày ${formatDateVN(row.paidOn)}, ${formatVND(row.amount)} ₫. Ảnh biên nhận cũng bị xoá.`}
+                              action={() => deleteSalaryAdvanceAction(row.id)}
+                            />
+                          </RowActions>
+                        )}
                       </TableCell>
                     )}
                     <TableCell>{formatDateVN(row.paidOn)}</TableCell>
@@ -212,9 +259,13 @@ export function AdvanceList({
                     <TableCell className="text-right font-semibold">{formatVND(row.amount)}</TableCell>
                     <TableCell>{PAYMENT_METHOD_DISPLAY_LABELS[row.method]}</TableCell>
                     <TableCell>
-                      <StatusChip tone={row.status === 'paid' ? 'ok' : 'warn'}>
-                        {ADVANCE_STATUS_LABELS[row.status as AdvanceStatus] ?? row.status}
-                      </StatusChip>
+                      <StatusChip tone={STATUS_TONE[row.status] ?? 'warn'}>{advanceStatusLabel(row.status)}</StatusChip>
+                      {row.reason && row.status === 'requested' && (
+                        <span className="block text-xs text-muted-foreground">{row.reason}</span>
+                      )}
+                      {row.rejectReason && row.status === 'rejected' && (
+                        <span className="block text-xs text-destructive">Lý do: {row.rejectReason}</span>
+                      )}
                     </TableCell>
                     <TableCell>
                       {row.receipts.length > 0 ? <AttachmentPhotos photos={row.receipts} readOnly compact /> : '—'}

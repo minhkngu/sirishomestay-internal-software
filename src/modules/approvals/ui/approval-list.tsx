@@ -15,11 +15,11 @@ import {
 import { formatDateVN, formatTimeVN, todayVN } from '@/domain/dates'
 import { formatVND } from '@/domain/money'
 import type { Approvals } from '../server/service'
+import { ApprovalActions } from './approval-actions'
 
 export type ApprovalTab = 'waiting' | 'history'
 
 const TONES: Record<ApprovalState, StatusTone> = { waiting: 'warn', done: 'ok', rejected: 'danger' }
-const ACTION_TEXT = { approve: 'Duyệt', pay: 'Chi' } as const
 
 /** Giờ trong ngày 00:00 là mốc thay cho ngày không rõ giờ (khoản ứng cũ): chỉ hiện ngày. */
 const dateText = (iso: string) => {
@@ -79,14 +79,19 @@ export function ApprovalList({
           <Table data-cards className="lg:[&_td]:px-2 lg:[&_th]:px-2">
             <TableHeader>
               <TableRow>
+                <TableHead>Thao tác</TableHead>
+                <TableHead>Mã đơn</TableHead>
                 <TableHead>Loại</TableHead>
                 <TableHead>Nội dung</TableHead>
+                <TableHead>Trạng thái</TableHead>
+                <TableHead>Cơ sở</TableHead>
+                <TableHead>Chi tiết</TableHead>
+                <TableHead className="text-right">Số tiền</TableHead>
                 <TableHead>Người gửi</TableHead>
                 <TableHead>Ngày gửi</TableHead>
-                <TableHead className="text-right">Số tiền</TableHead>
-                <TableHead>Trạng thái</TableHead>
                 {history && <TableHead>Người xử lý</TableHead>}
-                <TableHead aria-label="Mở" />
+                {history && <TableHead>Ngày xử lý</TableHead>}
+                {history && <TableHead>Lý do từ chối</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody className="tabular-nums">
@@ -101,34 +106,36 @@ export function ApprovalList({
   )
 }
 
+const DASH = <span className="text-muted-foreground">—</span>
+
 function Row({ item, history }: { item: ApprovalItem; history: boolean }) {
   return (
     <TableRow>
-      <TableCell>{APPROVAL_KIND_LABELS[item.kind]}</TableCell>
-      <TableCell className="max-w-[28rem] whitespace-normal">
-        <Link href={item.href} className="block font-medium underline-offset-2 hover:underline">
+      <TableCell>
+        <ApprovalActions item={item} />
+      </TableCell>
+      <TableCell className="text-muted-foreground">{item.code || DASH}</TableCell>
+      <TableCell>
+        <StatusChip tone="plain">{APPROVAL_KIND_LABELS[item.kind]}</StatusChip>
+      </TableCell>
+      <TableCell className="min-w-[13rem] max-w-[22rem] whitespace-normal">
+        <Link href={item.href} className="font-medium underline-offset-2 hover:underline">
           {item.title}
         </Link>
-        {item.detail && <span className="block text-xs text-muted-foreground">{item.detail}</span>}
-        {item.reason && <span className="block text-xs text-destructive">Lý do: {item.reason}</span>}
       </TableCell>
-      <TableCell>{item.requesterName}</TableCell>
-      <TableCell>{dateText(item.createdAt)}</TableCell>
-      <TableCell className="text-right">{item.amount === null ? '' : `${formatVND(item.amount)} ₫`}</TableCell>
       <TableCell>
         <StatusChip tone={TONES[item.state]}>{item.stateLabel}</StatusChip>
       </TableCell>
+      <TableCell>{item.places || DASH}</TableCell>
+      <TableCell className="min-w-[12rem] max-w-[18rem] whitespace-normal">{item.detail || DASH}</TableCell>
+      <TableCell className="text-right">{item.amount === null ? DASH : `${formatVND(item.amount)} ₫`}</TableCell>
+      <TableCell>{item.requesterName || DASH}</TableCell>
+      <TableCell>{dateText(item.createdAt)}</TableCell>
+      {history && <TableCell>{item.decidedByName || DASH}</TableCell>}
+      {history && <TableCell>{item.decidedAt ? dateText(item.decidedAt) : DASH}</TableCell>}
       {history && (
-        <TableCell>
-          {item.decidedByName && <span className="block">{item.decidedByName}</span>}
-          {item.decidedAt && <span className="block text-xs text-muted-foreground">{dateText(item.decidedAt)}</span>}
-        </TableCell>
+        <TableCell className="max-w-[16rem] whitespace-normal text-destructive">{item.reason || DASH}</TableCell>
       )}
-      <TableCell>
-        <Link href={item.href} className="text-[13px] font-medium text-primary underline-offset-2 hover:underline">
-          {item.action ? ACTION_TEXT[item.action] : 'Mở'}
-        </Link>
-      </TableCell>
     </TableRow>
   )
 }

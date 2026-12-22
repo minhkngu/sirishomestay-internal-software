@@ -242,7 +242,7 @@ export function IncidentDialog({
           value: (
             <span
               className={cn(
-                'inline-block rounded-full border px-2 py-0.5 text-xs',
+                'inline-block whitespace-nowrap rounded-full border h-5.5 px-2 text-xs leading-none font-medium',
                 PRIORITY_CHIP[data.priority] ?? 'border-border/80 bg-card',
               )}
             >

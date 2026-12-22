@@ -15,7 +15,13 @@ import { writesExpense, type RequestLine } from '../../domain/payment-request'
 export async function undoPaidRequest(
   tx: DB,
   ctx: AccessContext,
-  request: { id: string; code: string; lines: RequestLine[] },
+  request: {
+    id: string
+    code: string
+    lines: RequestLine[]
+    /** Phiếu chỉ có tổng: dòng Thu chi duy nhất đã ghi lúc chi. */
+    lump?: { facilityId: string | null; amount: number } | null
+  },
   refund: boolean,
   options?: { skipExpensePermission?: boolean },
 ) {
@@ -23,7 +29,7 @@ export async function undoPaidRequest(
     await removeRequestExpenses(tx, ctx, {
       requestId: request.id,
       code: request.code,
-      lines: request.lines.filter((l) => writesExpense(l.type)),
+      lines: request.lump ? [request.lump] : request.lines.filter((l) => writesExpense(l.type)),
       skipPermission: options?.skipExpensePermission,
     })
     for (const line of request.lines) {

@@ -18,6 +18,7 @@ import {
   deletePurchaseSpendAction,
   getPurchaseDetailAction,
   revertPurchaseReceiveAction,
+  unallocatePurchaseAssetsAction,
 } from '../server/purchases/actions'
 import type { PurchaseDetailData } from '../server/purchases/service'
 import { AllocateDialog } from './allocate-dialog'
@@ -62,6 +63,7 @@ export function PurchaseDetailDialog({
   const [deletingItem, setDeletingItem] = useState(false)
   const [editingItem, setEditingItem] = useState(false)
   const [reverting, setReverting] = useState(false)
+  const [unallocating, setUnallocating] = useState(false)
   const [removingSpend, setRemovingSpend] = useState<string | null>(null)
   const [pending, start] = useTransition()
 
@@ -162,11 +164,11 @@ export function PurchaseDetailDialog({
                 />
               </div>
             ) : (
-              <span className="rounded-full border border-border/70 bg-muted/60 px-2 py-0.5 text-xs">
+              <span className="inline-flex items-center whitespace-nowrap rounded-full border border-border/70 bg-muted/60 h-5.5 px-2 text-xs leading-none font-medium">
                 {item.state === 'ordered' ? 'Đã đặt' : 'Đã nhận'}
               </span>
             )}
-            <span className="rounded-full border border-border/70 px-2 py-0.5 text-xs text-muted-foreground">
+            <span className="inline-flex items-center whitespace-nowrap rounded-full border border-border/70 h-5.5 px-2 text-xs leading-none font-medium text-muted-foreground">
               {ASSET_GROUP_LABELS[item.trackingGroup]}
             </span>
             {item.contacts.map((c) => (
@@ -177,6 +179,11 @@ export function PurchaseDetailDialog({
                 {item.state === 'ordered' && (
                   <Button variant="outline" onClick={() => setReceiving(true)}>
                     Hàng đã về
+                  </Button>
+                )}
+                {item.state === 'received' && item.trackingGroup !== 'stock' && item.allocatedCount > 0 && (
+                  <Button variant="outline" onClick={() => setUnallocating(true)}>
+                    Hoàn phân bổ
                   </Button>
                 )}
                 {item.state === 'received' && unassignedAssets.length > 0 && (
@@ -371,6 +378,25 @@ export function PurchaseDetailDialog({
           onDone={done}
         />
       )}
+
+      <ConfirmDialog
+        open={unallocating}
+        onOpenChange={setUnallocating}
+        title="Hoàn phân bổ cả lô?"
+        description={`${item.allocatedCount} món đã xếp vào phòng, kho hoặc khu chung sẽ về lại "chưa xếp" để bạn sửa lô hoặc phân bổ lại. Lịch sử di chuyển của tài sản vẫn được giữ.`}
+        confirmLabel="Hoàn phân bổ"
+        destructive
+        onConfirm={() => {
+          if (pending) return
+          start(async () => {
+            const r = await unallocatePurchaseAssetsAction(purchaseId)
+            if (!r.ok) return void toast.error(r.error)
+            toast.success('Đã hoàn phân bổ, các món về lại chưa xếp')
+            setUnallocating(false)
+            done()
+          })
+        }}
+      />
 
       <ConfirmDialog
         open={reverting}

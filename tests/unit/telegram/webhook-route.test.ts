@@ -55,6 +55,11 @@ vi.mock('@/modules/hr-attendance', () => ({
   handleCorrectionCallback: vi.fn(),
   handleCorrectionReply: vi.fn(async () => null),
 }))
+vi.mock('@/modules/hr-payroll', () => ({
+  ADVANCE_CALLBACK_PREFIX: 'ad:',
+  handleAdvanceCallback: vi.fn(),
+  handleAdvanceReply: vi.fn(async () => null),
+}))
 vi.mock('@/modules/payments', () => ({
   PAYMENT_CALLBACK_PREFIX: 'pr:',
   handlePaymentCallback: vi.fn(),

@@ -1,7 +1,7 @@
 import { inArray, ne } from 'drizzle-orm'
 import { paymentRequestSources, shortTermCashTransactions } from '@/db'
 import type { DB } from '@/db/client'
-import { can, canView, type AccessContext } from '@/domain/access'
+import { can, canView, seesAllFacilities, type AccessContext } from '@/domain/access'
 import { formatDateVN, todayVN } from '@/domain/dates'
 import { ValidationError } from '@/domain/errors'
 import { INCIDENT_STATUS_LABELS } from '@/domain/incident-labels'
@@ -13,7 +13,7 @@ import { listPayableLogs } from '@/modules/maintenance'
 import { getPurchaseOwed, listPurchases, PURCHASE_STATUS_LABELS } from '@/modules/purchasing'
 import { listPaidIncidentIds, listUnreimbursedAdvances, type UnreimbursedAdvance } from '@/modules/short-term'
 import { displayName, searchTenants } from '@/modules/tenants'
-import type { Payee, RequestLine } from '../../domain/payment-request'
+import { canHandleInternal, type Payee, type RequestLine } from '../../domain/payment-request'
 import { advanceDetails, logDetails, purchaseDetails, type SourceDetail } from './source-details'
 
 /** Khoản gốc đã nằm trong một phiếu (trừ phiếu đang sửa). */
@@ -159,6 +159,10 @@ export async function getRequestFormData(db: DB, ctx: AccessContext, exceptReque
 
   return {
     manages,
+    /** Lập được khoản Khác không thuộc cơ sở nào (chung). */
+    canCommon: manages && seesAllFacilities(ctx),
+    /** Đánh dấu được phiếu nội bộ (quyền Tài chính nội bộ). */
+    canInternal: manages && canHandleInternal(ctx),
     canPickContact: manages && canView(ctx, 'contacts'),
     canCreate: manages || !!me,
     userName: ctx.fullName,

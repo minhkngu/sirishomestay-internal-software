@@ -85,7 +85,7 @@ export function ContactChip({ contact, className }: { contact: ContactChipValue;
       href={`tel:${contact.phone.replace(/\s/g, '')}`}
       onClick={(e) => e.stopPropagation()}
       className={cn(
-        'inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-lg border border-border/70 bg-muted/40 px-2.5 py-1 text-xs text-foreground hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none',
+        'inline-flex max-w-full min-w-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-border/70 bg-muted/50 h-5.5 px-2 text-xs leading-none text-foreground hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none',
         className,
       )}
     >

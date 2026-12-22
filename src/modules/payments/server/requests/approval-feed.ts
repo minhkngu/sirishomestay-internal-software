@@ -40,12 +40,15 @@ export async function listApprovalFeed(db: DB, ctx: AccessContext): Promise<Appr
       kind: 'payment' as const,
       id: r.id,
       href: `/payments/${r.id}`,
-      title: `${r.code} · ${r.title}`,
-      detail: [placeOf(r.data), r.payee].filter(Boolean).join(' · '),
+      code: r.code,
+      title: r.title,
+      places: placeOf(r.data),
+      detail: r.payee ? `Người nhận: ${r.payee}` : '',
       amount: r.amount,
       requesterName: nameOf(r.createdBy),
       createdAt: r.createdAt.toISOString(),
       reason: '',
+      revision: r.revision,
     }
     if (r.status === 'pending')
       return {

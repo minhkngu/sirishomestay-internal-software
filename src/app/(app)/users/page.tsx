@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils'
 import { getAccessContext } from '@/modules/platform'
 import { listFacilities } from '@/modules/facilities'
 import { listRoles, listUsers } from '@/modules/users'
-import { RoleTable, UserTable } from '@/modules/users/ui'
+import { RoleTable, SandboxEnterButton, UserTable } from '@/modules/users/ui'
 
 export default async function UsersPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const ctx = await getAccessContext()
@@ -23,6 +23,8 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
     listRoles(db, ctx),
     listFacilities(db, ctx, { includeInactive: true, orderBy: 'name' }),
   ])
+  /** Tài khoản mặc định khi vào xem thử: người đầu danh sách đang hoạt động, trừ chính quản trị viên. */
+  const sandboxTarget = users.find((u) => u.isActive && u.id !== ctx.userId)
   const tabClass = (on: boolean) =>
     cn(
       'border-b-2 px-3 py-2 text-sm font-medium',
@@ -32,11 +34,16 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-semibold">Người dùng</h1>
-        {!isRoles && ctx.isAdmin && (
-          <Link data-fab href="/users/new" className={buttonVariants()}>
-            Thêm người dùng
-          </Link>
-        )}
+        <div className="flex items-center gap-2">
+          {ctx.isAdmin && !ctx.sandbox && sandboxTarget && (
+            <SandboxEnterButton targetUserId={sandboxTarget.id} className={buttonVariants({ variant: 'outline' })} />
+          )}
+          {!isRoles && ctx.isAdmin && (
+            <Link data-fab href="/users/new" className={buttonVariants()}>
+              Thêm người dùng
+            </Link>
+          )}
+        </div>
       </div>
       <nav className="flex gap-1 border-b border-border/70" aria-label="Mục">
         <Link href="/users" className={tabClass(!isRoles)}>

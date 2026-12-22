@@ -63,7 +63,7 @@ export function FacilityList({ facilities, canManage = false }: { facilities: Fa
                     {f.name}
                   </Link>
                   {!f.isActive && (
-                    <span className="ml-2 rounded-full border border-dashed px-2 py-0.5 text-xs font-medium text-muted-foreground">
+                    <span className="ml-2 inline-flex h-5.5 items-center rounded-full border border-dashed px-2 text-xs leading-none font-medium whitespace-nowrap text-muted-foreground">
                       Ngừng sử dụng
                     </span>
                   )}
@@ -108,7 +108,10 @@ function LocationCell({ locations }: { locations: string[] }) {
     >
       <span className="inline-flex cursor-default flex-wrap items-center gap-1 whitespace-nowrap lg:flex-nowrap">
         {locations.slice(0, SHOWN_LOCATIONS).map((loc) => (
-          <span key={loc} className="rounded-md bg-muted px-1.5 py-0.5 text-xs">
+          <span
+            key={loc}
+            className="inline-flex items-center whitespace-nowrap rounded-full border border-transparent bg-muted h-5.5 px-2 text-xs leading-none font-medium"
+          >
             {loc}
           </span>
         ))}

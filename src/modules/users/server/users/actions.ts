@@ -4,7 +4,7 @@ import '@/modules/registrations'
 
 import { revalidatePath } from 'next/cache'
 import { db } from '@/db/client'
-import { getAccessContext, recordAudit, unlinkTelegramAccount } from '@/modules/platform'
+import { assertNotSandbox, getAccessContext, recordAudit, unlinkTelegramAccount } from '@/modules/platform'
 import { ForbiddenError } from '@/domain/access'
 import { toActionResult, type ActionResult } from '@/lib/action-result'
 import { ValidationError } from '@/domain/errors'
@@ -28,6 +28,7 @@ function fieldErrorsOf(error: import('zod').ZodError): Record<string, string> {
 export async function createUser(input: unknown): Promise<ActionResult<{ id: string }>> {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
+    assertNotSandbox(ctx) // tạo tài khoản đăng nhập là việc thật, rollback không huỷ được
     // Kiểm trước khi tạo tài khoản đăng nhập để người không phải admin không để lại tài khoản mồ côi
     if (!ctx.isAdmin) throw new ForbiddenError()
     const parsed = userInput.safeParse(input)
@@ -93,6 +94,7 @@ export async function setUserActive(id: string, active: boolean): Promise<Action
 export async function setUserPassword(id: string, input: unknown): Promise<ActionResult> {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
+    assertNotSandbox(ctx)
     await assertCanSetPassword(db, ctx, id)
     const parsed = passwordInput.safeParse(input)
     if (!parsed.success) throw new ValidationError('Thông tin chưa hợp lệ', fieldErrorsOf(parsed.error))
@@ -112,6 +114,7 @@ export async function setUserPassword(id: string, input: unknown): Promise<Actio
 export async function deleteUser(id: string): Promise<ActionResult> {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
+    assertNotSandbox(ctx)
     await deleteUserProfile(db, ctx, id)
     const { error } = await supabaseAdmin().auth.admin.deleteUser(id)
     if (error) throw new ValidationError('Đã xoá hồ sơ nhưng chưa xoá được tài khoản đăng nhập')

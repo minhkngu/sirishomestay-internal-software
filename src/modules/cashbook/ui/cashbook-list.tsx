@@ -22,7 +22,7 @@ import {
 import { RowDeleteButton, RowEditButton, RowExtrasMenu } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { summarize, type LedgerRow } from '@/domain/cashbook'
+import { summarize, type FacilityLedgerRow } from '@/domain/cashbook'
 import { formatDateVN } from '@/domain/dates'
 import { formatVND } from '@/domain/money'
 import { PAYMENT_METHOD_DISPLAY_LABELS } from '@/domain/payment-labels'
@@ -66,7 +66,7 @@ export function CashbookList({
   month,
   deleteDepositFacilityIds,
 }: {
-  rows: LedgerRow[]
+  rows: FacilityLedgerRow[]
   depositHeld: number
   facilities: Facility[]
   rooms: RoomOption[]
@@ -84,8 +84,8 @@ export function CashbookList({
   const roomOf = useMemo(() => roomIdLookup(rooms), [rooms])
   const [q, setQ] = useState('')
   const [dialog, setDialog] = useState<null | 'rent' | 'deposit'>(null)
-  const [editingEntry, setEditingEntry] = useState<LedgerRow | null>(null)
-  const [removing, setRemoving] = useState<LedgerRow | null>(null)
+  const [editingEntry, setEditingEntry] = useState<FacilityLedgerRow | null>(null)
+  const [removing, setRemoving] = useState<FacilityLedgerRow | null>(null)
   const names = useMemo(() => Object.fromEntries(facilities.map((f) => [f.id, f.name])), [facilities])
 
   const scoped = useMemo(
@@ -125,7 +125,7 @@ export function CashbookList({
     `${kind}|${month}|${text}|${selected.join(',')}|${selectedRooms.join(',')}|${filterKey}`,
   )
 
-  const remove = async (row: LedgerRow) => {
+  const remove = async (row: FacilityLedgerRow) => {
     const r = await deleteDepositEntryAction(row.id)
     if (!r.ok) {
       toast.error(r.error)
@@ -135,7 +135,7 @@ export function CashbookList({
     router.refresh()
   }
 
-  const actions = (r: LedgerRow) =>
+  const actions = (r: FacilityLedgerRow) =>
     r.source === 'wallet' || r.source === 'expense' ? (
       <div className="flex justify-start gap-1">
         <RowExtrasMenu mode="inline" />
@@ -156,7 +156,7 @@ export function CashbookList({
         <RowExtrasMenu mode="inline" />
       </div>
     )
-  const amountCell = (r: LedgerRow) => (
+  const amountCell = (r: FacilityLedgerRow) => (
     <span
       className={cn(
         'font-semibold tabular-nums',
@@ -168,7 +168,7 @@ export function CashbookList({
     </span>
   )
   const showFacility = facilities.length > 1
-  const where = (r: LedgerRow) =>
+  const where = (r: FacilityLedgerRow) =>
     [r.roomCode ? `Phòng ${r.roomCode}` : null, showFacility ? names[r.facilityId] : null]
       .filter(Boolean)
       .join(' · ') || '—'

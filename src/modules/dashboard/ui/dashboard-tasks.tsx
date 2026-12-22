@@ -154,7 +154,7 @@ export function DashboardTasks({
                       {shownOf(t)}
                     </span>
                     <span
-                      className={`col-start-3 row-start-1 inline-flex items-center gap-1.5 justify-self-end rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap lg:col-start-4 lg:justify-self-start ${sev.badge}`}
+                      className={`col-start-3 row-start-1 inline-flex items-center gap-1.5 justify-self-end rounded-full border border-transparent h-5.5 px-2 text-xs leading-none font-medium whitespace-nowrap lg:col-start-4 lg:justify-self-start ${sev.badge}`}
                     >
                       <span className={`size-1.5 rounded-full ${sev.dot}`} />
                       {sev.label}

@@ -17,7 +17,8 @@ import {
   bankText,
   canAdjustAmount,
   groupLabels,
-  totalBeforeAdjustment,
+  isLump,
+  requestTotalBeforeAdjustment,
   groupOf,
   LINE_GROUP_LABELS,
   REQUEST_EVENT_LABELS,
@@ -28,6 +29,7 @@ import type { RequestFormData } from '../server/requests/sources'
 import { AdjustDialog } from './adjust-dialog'
 import { DeletePaidDialog, PayDialog, ReturnDialog, useRequestAction } from './request-dialogs'
 import { RequestForm } from './request-form'
+import { StatusChip } from '@/components/status-chip'
 import { RequestStatusChip } from './status'
 
 /** `lineId`: ảnh của một khoản hoàn tiền khách; null là chứng từ chung của phiếu. */
@@ -65,8 +67,9 @@ export function RequestDetail({
   const router = useRouter()
   const inModal = useInRouteModal()
   const [dialog, setDialog] = useState<'return' | 'pay' | 'edit' | 'deletePaid' | null>(null)
-  const [adjusting, setAdjusting] = useState<number | null>(null)
+  const [adjusting, setAdjusting] = useState<number | 'total' | null>(null)
   const { lines } = request.data
+  const lump = isLump(request.data)
   const { pending, run } = useRequestAction()
   const { ask, dialog: confirmDialog } = useConfirm()
   const version = { id: request.id, revision: request.revision }
@@ -158,9 +161,9 @@ export function RequestDetail({
       <section className="rounded-2xl border border-border/80 bg-card px-4 py-1">
         <dl>
           <Row label="Số tiền">
-            {totalBeforeAdjustment(lines) !== request.amount && (
+            {requestTotalBeforeAdjustment(request.data) !== request.amount && (
               <s className="mr-2 font-normal text-muted-foreground tabular-nums">
-                {formatVND(totalBeforeAdjustment(lines))}
+                {formatVND(requestTotalBeforeAdjustment(request.data))}
               </s>
             )}
             <span className="text-base tabular-nums">{formatVND(request.amount)} ₫</span>
@@ -169,6 +172,11 @@ export function RequestDetail({
             <RequestStatusChip status={request.status} />
           </Row>
           <Row label="Loại">{groupLabels(lines)}</Row>
+          {request.data.internal && (
+            <Row label="Phạm vi">
+              <StatusChip tone="muted">Nội bộ</StatusChip>
+            </Row>
+          )}
           {request.facilityName && <Row label="Cơ sở">{request.facilityName}</Row>}
           <Row label="Người nhận">
             {request.payee}
@@ -191,12 +199,14 @@ export function RequestDetail({
               <li key={index} className="space-y-1 border-b border-border/50 py-3 text-[13px] last:border-0">
                 <div className="flex justify-between gap-4">
                   <p className="min-w-0 font-medium">{line.title}</p>
-                  <p className="shrink-0 font-semibold tabular-nums">
-                    {line.adjustment && (
-                      <s className="mr-2 font-normal text-muted-foreground">{formatVND(line.adjustment.from)}</s>
-                    )}
-                    {formatVND(line.amount)}
-                  </p>
+                  {!lump && (
+                    <p className="shrink-0 font-semibold tabular-nums">
+                      {line.adjustment && (
+                        <s className="mr-2 font-normal text-muted-foreground">{formatVND(line.adjustment.from)}</s>
+                      )}
+                      {formatVND(line.amount)}
+                    </p>
+                  )}
                 </div>
                 {line.adjustment && (
                   <p>
@@ -242,7 +252,7 @@ export function RequestDetail({
                     )}
                   </div>
                 )}
-                {allowed.adjust && canAdjustAmount(line.type) && (
+                {allowed.adjust && !lump && canAdjustAmount(line.type) && (
                   <Button variant="outline" size="sm" onClick={() => setAdjusting(index)}>
                     Điều chỉnh giá
                   </Button>
@@ -251,6 +261,35 @@ export function RequestDetail({
             )
           })}
         </ul>
+        {lump && (
+          <div className="space-y-1 rounded-2xl border border-border/80 bg-card px-4 py-3 text-[13px]">
+            <div className="flex items-center justify-between gap-4">
+              <p className="font-medium">Tổng</p>
+              <p className="font-semibold tabular-nums">
+                {request.data.lumpAdjustment && (
+                  <s className="mr-2 font-normal text-muted-foreground">
+                    {formatVND(request.data.lumpAdjustment.from)}
+                  </s>
+                )}
+                {formatVND(request.amount)} ₫
+              </p>
+            </div>
+            {request.data.lumpAdjustment && (
+              <p>
+                Lý do điều chỉnh: <span className="font-medium">{request.data.lumpAdjustment.reason}</span>
+                <span className="text-muted-foreground">
+                  {' '}
+                  ({request.data.lumpAdjustment.byName}, {when(new Date(request.data.lumpAdjustment.at))})
+                </span>
+              </p>
+            )}
+            {allowed.adjust && (
+              <Button variant="outline" size="sm" onClick={() => setAdjusting('total')}>
+                Điều chỉnh tổng
+              </Button>
+            )}
+          </div>
+        )}
       </section>
 
       <section className="space-y-2">
@@ -315,7 +354,9 @@ export function RequestDetail({
         target={
           adjusting === null
             ? null
-            : { ...version, index: adjusting, title: lines[adjusting].title, amount: lines[adjusting].amount }
+            : adjusting === 'total'
+              ? { ...version, title: 'Tổng của phiếu', amount: request.amount }
+              : { ...version, index: adjusting, title: lines[adjusting].title, amount: lines[adjusting].amount }
         }
         onClose={() => setAdjusting(null)}
       />

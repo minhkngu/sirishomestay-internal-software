@@ -157,7 +157,12 @@ export function ContactList({
                   <span className="text-right text-sm tabular-nums lg:text-left">{c.phone}</span>
                   <span className="text-xs lg:text-sm">
                     {c.facilityId ? (
-                      <span className={cn('rounded-full border px-2 py-0.5', facilityColor(c.facilityId))}>
+                      <span
+                        className={cn(
+                          'inline-flex items-center whitespace-nowrap rounded-full border h-5.5 px-2 text-xs leading-none font-medium',
+                          facilityColor(c.facilityId),
+                        )}
+                      >
                         {facilityName(c.facilityId) ?? '—'}
                       </span>
                     ) : (

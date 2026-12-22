@@ -1,5 +1,7 @@
 export { MonthlyPayroll } from './ui/monthly-payroll'
 export { DisbursementList } from './ui/disbursement-list'
 export { AdvanceList } from './ui/advance-list'
+export { AdvanceRequestDialog } from './ui/advance-request-dialog'
+export { AdvanceApprovers, type AdvanceApprover } from './ui/advance-approvers'
 export { ViolationList } from './ui/violation-list'
 export { MyPayslip } from './ui/my-payslip'

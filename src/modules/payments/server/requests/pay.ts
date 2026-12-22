@@ -8,7 +8,16 @@ import { addExpense, spendFinanceCash } from '@/modules/cashbook'
 import { recordAudit } from '@/modules/platform'
 import { recordPurchasePayment } from '@/modules/purchasing'
 import { reimburseStaffAdvances } from '@/modules/short-term'
-import { canPay, expenseCategoryOf, writesExpense, type RequestLine } from '../../domain/payment-request'
+import {
+  canPay,
+  expenseCategoryOf,
+  isLump,
+  lumpFacilityIdOf,
+  lumpRoomIdOf,
+  writesExpense,
+  type RequestData,
+  type RequestLine,
+} from '../../domain/payment-request'
 import { payInput } from './schemas'
 import { addRequestEvent, assertRevision, lockRequest } from './service'
 import { assertStillOwed } from './sources'
@@ -19,8 +28,8 @@ type Payment = ReturnType<typeof payInput.parse>
 async function spendCash(
   tx: DB,
   ctx: AccessContext,
-  request: { id: string; code: string },
-  line: RequestLine,
+  request: { id: string; code: string; data: { internal?: boolean } },
+  line: { amount: number; title: string; payee: { name: string } },
   payment: Payment,
 ) {
   await spendFinanceCash(tx, ctx, {
@@ -28,7 +37,8 @@ async function spendCash(
     occurredOn: payment.paidOn,
     requestId: request.id,
     requestCode: request.code,
-    note: `${line.title} · ${line.payee.name}`.slice(0, 500),
+    // Quỹ kế toán do người có quyền Chi tiền xem: phiếu nội bộ không để lộ nội dung và người nhận.
+    note: request.data.internal ? 'Phiếu nội bộ' : `${line.title} · ${line.payee.name}`.slice(0, 500),
   })
 }
 
@@ -36,7 +46,7 @@ async function spendCash(
 async function writeLine(
   tx: DB,
   ctx: AccessContext,
-  request: { id: string; code: string },
+  request: { id: string; code: string; data: { internal?: boolean } },
   line: RequestLine,
   note: string,
   payment: Payment,
@@ -84,6 +94,44 @@ async function writeLine(
   if (sourceMethod === 'cash') await spendCash(tx, ctx, request, line, payment)
 }
 
+/**
+ * Phiếu chỉ có tổng: chi một lần theo tổng, ghi đúng một dòng Thu chi
+ * (cơ sở và phòng chỉ ghi khi mọi khoản cùng một nơi, ngược lại là khoản chung).
+ */
+async function writeLump(
+  tx: DB,
+  ctx: AccessContext,
+  request: { id: string; code: string; data: { internal?: boolean } },
+  data: RequestData,
+  note: string,
+  payment: Payment,
+) {
+  const lumpSum = data.lumpSum!
+  for (const line of data.lines) {
+    try {
+      await assertStillOwed(tx, line)
+    } catch (error) {
+      if (error instanceof ValidationError) throw new ValidationError(`${line.title}: ${error.message}`)
+      throw error
+    }
+  }
+  const titles = data.lines.map((l) => l.title).join('; ')
+  const payee = data.lines[0].payee.name
+  await addExpense(tx, ctx, {
+    facilityId: lumpFacilityIdOf(data.lines),
+    roomId: lumpRoomIdOf(data.lines),
+    category: expenseCategoryOf(data.lines[0].type),
+    date: payment.paidOn,
+    amount: lumpSum,
+    method: payment.expenseMethod,
+    payee,
+    note: `${note} · ${titles}`.slice(0, 500),
+    paymentRequestId: request.id,
+  })
+  if (payment.expenseMethod === 'cash')
+    await spendCash(tx, ctx, request, { amount: lumpSum, title: titles, payee: { name: payee } }, payment)
+}
+
 /** Đánh dấu đã chi: ghi từng khoản vào màn gốc và đổi trạng thái trong cùng một transaction. */
 export async function payRequest(db: DB, ctx: AccessContext, input: unknown): Promise<void> {
   const data = parseInput(payInput, input)
@@ -102,15 +150,17 @@ export async function payRequest(db: DB, ctx: AccessContext, input: unknown): Pr
       throw new ValidationError('Chọn nguồn tiền', { sourceMethod: 'Chọn nguồn tiền' })
 
     const note = [row.code, data.note].filter(Boolean).join(' · ')
-    for (const line of lines) {
-      try {
-        await writeLine(tx, ctx, { id: row.id, code: row.code }, line, note, data)
-      } catch (error) {
-        // Một khoản lỗi thì cả đợt không được ghi; nói rõ khoản nào.
-        if (error instanceof ValidationError) throw new ValidationError(`${line.title}: ${error.message}`)
-        throw error
+    if (isLump(row.data)) await writeLump(tx, ctx, { id: row.id, code: row.code, data: row.data }, row.data, note, data)
+    else
+      for (const line of lines) {
+        try {
+          await writeLine(tx, ctx, { id: row.id, code: row.code, data: row.data }, line, note, data)
+        } catch (error) {
+          // Một khoản lỗi thì cả đợt không được ghi; nói rõ khoản nào.
+          if (error instanceof ValidationError) throw new ValidationError(`${line.title}: ${error.message}`)
+          throw error
+        }
       }
-    }
 
     await tx
       .update(paymentRequests)

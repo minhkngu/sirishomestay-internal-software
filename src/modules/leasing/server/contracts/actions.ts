@@ -5,6 +5,7 @@ import '@/modules/registrations'
 import { revalidatePath } from 'next/cache'
 import { after } from 'next/server'
 import { db } from '@/db/client'
+import { inSandboxRuntime } from '@/lib/action-runner'
 import { toActionResult } from '@/lib/action-result'
 import { getAccessContext, getStorage } from '@/modules/platform'
 import { cancelDepositContract, createDepositContract, updateDepositContract, type DepositInput } from './deposits'
@@ -46,6 +47,7 @@ export async function refreshContractDocumentsAction(leaseId: string) {
 }
 /** Sau khi trả lời xong, tạo bản PDF cho hợp đồng vừa lưu (không làm chậm thao tác). */
 function syncAfterResponse(leaseId: string) {
+  if (inSandboxRuntime()) return // xem thử: không tạo tệp thật
   after(async () => {
     try {
       const ctx = await getAccessContext()

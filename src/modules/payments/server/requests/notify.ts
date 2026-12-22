@@ -21,8 +21,10 @@ import { NOTICE_HEADINGS, type NoticeEvent } from '../../domain/approval-setting
 import {
   canApprove,
   canPay,
+  canSeeRequest,
   facilityIdsOf,
   groupLabels,
+  isLump,
   noticeLines,
   PAID_RECEIPT_KIND,
 } from '../../domain/payment-request'
@@ -63,7 +65,12 @@ async function variablesOf(db: DB, row: PaymentRequestRow, heading: string) {
     noi_dung: row.title,
     loai: groupLabels(row.data.lines),
     co_so: places.map((p) => p.name).join(', ') || 'Không theo cơ sở',
-    cac_khoan: noticeLines(row.data.lines, LISTED),
+    cac_khoan: [
+      noticeLines(row.data.lines, LISTED, isLump(row.data)),
+      isLump(row.data) ? `💰 Tổng: ${formatVND(row.amount)} ₫` : '',
+    ]
+      .filter(Boolean)
+      .join('\n'),
     nguoi_nhan: row.payee,
     so_tien: `${formatVND(row.amount)} ₫`,
     nguoi_gui: creator?.name ?? '',
@@ -138,7 +145,9 @@ async function deliver(db: DB, row: PaymentRequestRow, event: NoticeEvent, extra
     return sent.ok
   }
 
-  if (rule.topic && rule.groupId) {
+  // Phiếu nội bộ không đăng vào nhóm (trong nhóm có người không được xem); chỉ gửi riêng cho người được xem.
+  const internal = !!row.data.internal
+  if (!internal && rule.topic && rule.groupId) {
     const group = await findTelegramGroup(db, rule.groupId)
     if (group) {
       if (media.photos.length)
@@ -149,7 +158,7 @@ async function deliver(db: DB, row: PaymentRequestRow, event: NoticeEvent, extra
         })
       await send(group.chatId, markup([decide, openButton(row.id)]), group.messageThreadId, !group.allowForward)
     }
-  } else if (rule.topic) {
+  } else if (!internal && rule.topic) {
     const sent = await dispatchTelegramEvent(db, {
       eventType: EVENT,
       facilityId: row.facilityId,
@@ -169,7 +178,16 @@ async function deliver(db: DB, row: PaymentRequestRow, event: NoticeEvent, extra
     if (telegramId) recipients.set(row.createdBy, { telegramId, buttons: [openButton(row.id)], photos: receipts })
   }
   const actors = event === 'pending' || event === 'approved' ? await nextActors(db, row) : []
-  const people = [...(rule.next ? actors : []), ...(await chosenPeople(db, rule.userIds))]
+  const chosen = await chosenPeople(db, rule.userIds)
+  const allowedChosen = []
+  for (const person of chosen) {
+    if (!internal) allowedChosen.push(person)
+    else {
+      const ctx = await loadAccessContext(db, person.userId)
+      if (ctx && canSeeRequest(ctx, row)) allowedChosen.push(person)
+    }
+  }
+  const people = [...(rule.next ? actors : []), ...allowedChosen]
   for (const { userId, telegramId } of people) {
     // Nút Duyệt, Từ chối chỉ đưa cho người bấm được.
     const mayDecide = actors.some((a) => a.userId === userId)
@@ -216,7 +234,7 @@ export async function notifyAdjusted(db: DB, id: string, actor: AccessContext): 
 /** Báo phiếu bị trả lại. Người gửi không nhận được tin riêng và nhóm cũng không bật thì nhắc tên trong nhóm. */
 async function tellReturned(db: DB, row: PaymentRequestRow, actor: AccessContext) {
   const { rule, toldCreator } = await deliver(db, row, 'returned', `Lý do (${actor.fullName}): ${row.returnReason}`)
-  if (!rule.creator || toldCreator || rule.topic) return
+  if (!rule.creator || toldCreator || rule.topic || row.data.internal) return
   const telegramId = await getUserTelegramId(db, row.createdBy)
   const [creator] = await db
     .select({ name: userProfiles.fullName })

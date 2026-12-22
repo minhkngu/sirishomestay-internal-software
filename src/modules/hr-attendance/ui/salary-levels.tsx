@@ -50,10 +50,14 @@ export function SalaryLevels({
                 />
                 <span className="tabular-nums">{period}</span>
                 {term.id === currentId && (
-                  <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs text-primary">Đang áp dụng</span>
+                  <span className="inline-flex items-center whitespace-nowrap rounded-full border border-transparent bg-primary/10 h-5.5 px-2 text-xs leading-none font-medium text-primary">
+                    Đang áp dụng
+                  </span>
                 )}
                 {term.effectiveDate > today && (
-                  <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">Sắp áp dụng</span>
+                  <span className="inline-flex items-center whitespace-nowrap rounded-full border border-transparent bg-muted h-5.5 px-2 text-xs leading-none font-medium text-muted-foreground">
+                    Sắp áp dụng
+                  </span>
                 )}
                 <span className="ml-auto font-semibold tabular-nums">
                   {term.monthlySalary ? `${formatVND(Number(term.monthlySalary))} ₫/tháng` : '—'}

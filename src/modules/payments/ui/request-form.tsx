@@ -13,7 +13,9 @@ import {
 } from '@phosphor-icons/react/ssr'
 import { useInRouteModal } from '@/components/route-modal-context'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
+import { MoneyInput } from '@/components/ui/money-input'
 import { Textarea } from '@/components/ui/textarea'
 import { VN_BANKS } from '@/domain/banks'
 import { formatVND } from '@/domain/money'
@@ -21,6 +23,7 @@ import { cn } from '@/lib/utils'
 import { uploadOne } from '@/modules/platform/ui'
 import { announcePaymentRequestAction, createPaymentRequestAction, updatePaymentRequestAction } from '../actions'
 import {
+  canBeLump,
   groupOf,
   LINE_GROUP_LABELS,
   LINE_GROUPS,
@@ -126,6 +129,10 @@ export function RequestForm({
     return editing?.data.lines.length ? groupOf(editing.data.lines[0].type) : null
   })
   const [note, setNote] = useState(editing?.note ?? '')
+  /** Phiếu chỉ có tổng (khoản sửa chữa, khác): nhập một tổng thay cho số tiền từng khoản. */
+  const [lump, setLump] = useState(editing?.data.lumpSum !== undefined)
+  const [internal, setInternal] = useState(editing?.data.internal === true)
+  const [lumpTotal, setLumpTotal] = useState(editing?.data.lumpSum !== undefined ? String(editing.data.lumpSum) : '')
   const [error, setError] = useState('')
   const [pending, start] = useTransition()
   const [payee, setPayee] = useState<Payee>(() => ({ ...(editing?.data.lines[0]?.payee ?? noPayee) }))
@@ -183,7 +190,7 @@ export function RequestForm({
     setFolded((current) => [
       ...new Set([
         ...current,
-        ...lines.filter((l) => l.type.startsWith('manual_') && manualLineReady(l)).map((l) => l.key),
+        ...lines.filter((l) => l.type.startsWith('manual_') && manualLineReady(l, options.canCommon)).map((l) => l.key),
       ]),
     ])
     const key = crypto.randomUUID()
@@ -215,6 +222,15 @@ export function RequestForm({
   }
 
   const total = lines.reduce((sum, l) => sum + Number(l.amount || 0), 0)
+  /** Công tắc chỉ nhập tổng hiện khi mọi khoản là sửa chữa hoặc khác. */
+  const lumpAllowed = lines.length > 0 && lines.every((l) => canBeLump(l.type))
+  const lumpOn = lump && lumpAllowed
+  const toggleLump = (on: boolean) => {
+    setLump(on)
+    // Bật: lấy tổng đang cộng làm số ban đầu; tắt: bỏ các ô tiền để nhập lại từng khoản.
+    if (on) setLumpTotal(total > 0 ? String(total) : lumpTotal)
+    else setLines((current) => current.map((l) => ({ ...l, amount: '' })))
+  }
   /** Mỗi phiếu một loại: đã có khoản thì khoá hai loại còn lại. */
   const locked = lines.length > 0 ? groupOf(lines[0].type) : null
 
@@ -222,7 +238,9 @@ export function RequestForm({
     start(async () => {
       setError('')
       // Khoản nhập tay còn thiếu ô thì mở ra để thấy ngay ô cần điền.
-      const unfinished = lines.filter((l) => l.type.startsWith('manual_') && !manualLineReady(l)).map((l) => l.key)
+      const unfinished = lines
+        .filter((l) => l.type.startsWith('manual_') && !manualLineReady(l, options.canCommon))
+        .map((l) => l.key)
       if (unfinished.length > 0) setFolded((current) => current.filter((k) => !unfinished.includes(k)))
       const noPhoto = lines.find((l) => l.type === 'manual_refund' && !l.photos.length && !l.savedPhotos)
       if (noPhoto) {
@@ -231,6 +249,8 @@ export function RequestForm({
       }
       const payload = {
         note,
+        ...(lumpOn ? { lumpSum: Number(lumpTotal) } : {}),
+        ...(options.canInternal || internal ? { internal } : {}),
         lines: lines.map((l) => ({
           reason: l.reason,
           savedIndex: l.saved?.index,
@@ -238,7 +258,7 @@ export function RequestForm({
           sourceId: l.sourceId,
           facilityId: l.facilityId || null,
           title: l.title,
-          amount: l.amount ? Number(l.amount) : undefined,
+          amount: !lumpOn && l.amount ? Number(l.amount) : undefined,
           purchaseKind: l.purchaseKind,
           refundKind: l.refundKind || null,
           lineId: l.lineId,
@@ -356,12 +376,40 @@ export function RequestForm({
               </Button>
             )}
           </div>
+          {(options.canInternal || internal) && (
+            <label className="flex cursor-pointer items-start gap-2 text-[13px] font-medium">
+              <Checkbox
+                aria-label="Phiếu nội bộ"
+                checked={internal}
+                disabled={!options.canInternal}
+                onCheckedChange={(checked) => setInternal(checked === true)}
+                className="mt-0.5"
+              />
+              <span>
+                Phiếu nội bộ
+                <span className="block text-xs font-normal text-muted-foreground">
+                  Chỉ người lập, quản trị viên và người có quyền Tài chính nội bộ thấy, duyệt và chi.
+                </span>
+              </span>
+            </label>
+          )}
+          {lumpAllowed && (
+            <label className="flex cursor-pointer items-center gap-2 text-[13px] font-medium">
+              <Checkbox
+                aria-label="Chỉ nhập tổng"
+                checked={lumpOn}
+                onCheckedChange={(checked) => toggleLump(checked === true)}
+              />
+              Chỉ nhập tổng, không nhập từng khoản
+            </label>
+          )}
           <ul className="space-y-2">
             {lines.map((line) => (
               <LineCard
                 key={line.key}
                 line={line}
                 options={options}
+                hideAmount={lumpOn}
                 onChange={(change) => patch(line.key, change)}
                 onRemove={() => remove(line.key)}
                 folded={folded.includes(line.key)}
@@ -407,17 +455,41 @@ export function RequestForm({
         </p>
       )}
       <div className="flex items-center justify-between gap-3 border-t border-border/60 pt-3">
-        <p className="min-w-0 text-[13px] text-muted-foreground" aria-live="polite">
-          {lines.length === 0 ? (
-            'Chưa chọn khoản nào'
-          ) : (
-            <>
-              {lines.length} khoản
-              <span className="block text-base font-semibold text-foreground tabular-nums">{formatVND(total)} ₫</span>
-            </>
-          )}
-        </p>
-        <Button type="button" onClick={submit} disabled={pending || lines.length === 0}>
+        {lines.length > 0 && lumpOn ? (
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <Label htmlFor="request-lump-total" className="shrink-0 text-[13px] text-muted-foreground">
+              Tổng ({lines.length} khoản)
+            </Label>
+            <div className="flex min-w-0 items-center gap-1.5">
+              <MoneyInput
+                id="request-lump-total"
+                aria-label="Tổng số tiền"
+                placeholder="Nhập tổng"
+                className="h-9 w-36 text-right text-base font-semibold tabular-nums sm:w-44"
+                value={lumpTotal}
+                onValueChange={setLumpTotal}
+              />
+              <span className="text-base font-semibold text-muted-foreground">₫</span>
+            </div>
+          </div>
+        ) : (
+          <p className="min-w-0 text-[13px] text-muted-foreground" aria-live="polite">
+            {lines.length === 0 ? (
+              'Chưa chọn khoản nào'
+            ) : (
+              <>
+                {lines.length} khoản
+                <span className="block text-base font-semibold text-foreground tabular-nums">{formatVND(total)} ₫</span>
+              </>
+            )}
+          </p>
+        )}
+        <Button
+          className="shrink-0"
+          type="button"
+          onClick={submit}
+          disabled={pending || lines.length === 0 || (lumpOn && !lumpTotal)}
+        >
           {pending ? 'Đang gửi…' : editing ? 'Lưu và gửi lại' : 'Gửi duyệt'}
         </Button>
       </div>

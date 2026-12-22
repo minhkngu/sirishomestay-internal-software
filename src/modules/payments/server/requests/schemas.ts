@@ -43,6 +43,10 @@ export type LineInput = z.output<typeof line>
 
 export const requestInput = z.object({
   lines: z.array(line).min(1, 'Chọn ít nhất một khoản').max(50, 'Tối đa 50 khoản một đợt'),
+  /** Có giá trị là phiếu chỉ có tổng (chỉ khoản sửa chữa, khác): các khoản không mang số tiền. */
+  lumpSum: money.optional(),
+  /** Phiếu nội bộ: cần quyền Tài chính nội bộ để đặt hoặc đổi. */
+  internal: z.boolean().optional(),
   note,
 })
 
@@ -51,7 +55,8 @@ export const returnInput = versionInput.extend({
   reason: z.string().trim().min(1, 'Nhập lý do từ chối').max(500, 'Tối đa 500 ký tự'),
 })
 export const adjustInput = versionInput.extend({
-  index: z.number().int().min(0),
+  /** Vị trí khoản cần chỉnh; không có là chỉnh tổng của phiếu chỉ có tổng. */
+  index: z.number().int().min(0).optional(),
   amount: money,
   reason: z.string().trim().min(1, 'Nhập lý do điều chỉnh').max(500, 'Tối đa 500 ký tự'),
 })

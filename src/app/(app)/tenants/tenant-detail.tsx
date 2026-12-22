@@ -71,11 +71,11 @@ export default async function TenantDetail({ id, embedded = false }: { id: strin
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-xl font-bold tracking-tight text-foreground">{displayName}</h1>
-                <span className="rounded-full border border-border/80 bg-muted/60 px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+                <span className="inline-flex items-center whitespace-nowrap rounded-full border border-border/80 bg-muted/60 h-5.5 px-2 text-xs leading-none font-medium text-muted-foreground">
                   {TENANT_KIND_LABELS[tenant.kind]}
                 </span>
                 {tenant.nationality && (
-                  <span className="rounded-full border border-border/80 bg-muted/40 px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+                  <span className="inline-flex items-center whitespace-nowrap rounded-full border border-border/80 bg-muted/40 h-5.5 px-2 text-xs leading-none font-medium text-muted-foreground">
                     {tenant.nationality}
                   </span>
                 )}
@@ -209,7 +209,7 @@ export default async function TenantDetail({ id, embedded = false }: { id: strin
                         >
                           {c.code}
                         </PopupLink>
-                        <span className="rounded-full border border-border/80 bg-muted/60 px-2 py-0.5 text-xs font-medium text-foreground">
+                        <span className="inline-flex items-center whitespace-nowrap rounded-full border border-border/80 bg-muted/60 h-5.5 px-2 text-xs leading-none font-medium text-foreground">
                           Phòng {c.roomCode}
                         </span>
                       </div>
@@ -222,7 +222,7 @@ export default async function TenantDetail({ id, embedded = false }: { id: strin
                   <div className="flex items-center gap-3">
                     <span
                       className={cn(
-                        'inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium',
+                        'inline-flex items-center whitespace-nowrap rounded-full border border-transparent h-5.5 px-2 text-xs leading-none font-medium',
                         isActive
                           ? 'border border-emerald-200/80 bg-emerald-50 text-emerald-700'
                           : 'border border-border/80 bg-muted/60 text-muted-foreground',

@@ -18,6 +18,7 @@ import {
   canSeeBank,
   canSeeRequest,
   facilityIdsOf,
+  lumpExpenseOf,
   maskBank,
   type RequestData,
   type RequestStatus,
@@ -117,7 +118,7 @@ export async function updateRequest(db: DB, ctx: AccessContext, input: unknown):
       )
     assertRevision(before, version.revision)
     await tx.delete(paymentRequestSources).where(eq(paymentRequestSources.requestId, before.id))
-    const draft = await buildDraft(tx, ctx, data, before.data.lines)
+    const draft = await buildDraft(tx, ctx, data, before.data)
     const wasApproved = before.status === 'approved'
     const [after] = await tx
       .update(paymentRequests)
@@ -249,7 +250,12 @@ export async function deleteRequest(
             : 'Chỉ người gửi xoá được phiếu',
       )
     if (row.status === 'paid') {
-      await undoPaidRequest(tx, ctx, { id: row.id, code: row.code, lines: row.data.lines }, refund)
+      await undoPaidRequest(
+        tx,
+        ctx,
+        { id: row.id, code: row.code, lines: row.data.lines, lump: lumpExpenseOf(row.data) },
+        refund,
+      )
     }
     if (row.status !== 'paid' || refund) {
       await tx.delete(paymentRequestSources).where(eq(paymentRequestSources.requestId, row.id))
@@ -349,7 +355,10 @@ export async function getRequest(db: DB, ctx: AccessContext, id: string) {
   const data = canSeeBank(ctx, row) ? row.data : maskBank(row.data)
   return {
     ...row,
-    data: { lines: data.lines.map((l) => ({ ...l, facilityName: facilityById.get(l.facilityId ?? '') ?? '' })) },
+    data: {
+      ...data,
+      lines: data.lines.map((l) => ({ ...l, facilityName: facilityById.get(l.facilityId ?? '') ?? '' })),
+    },
     facilityName: facilityText(row.data, facilityById),
     creatorName: names.get(row.createdBy) ?? '',
     events: events.map((e) => ({ ...e, actorName: names.get(e.actorId) ?? '' })),

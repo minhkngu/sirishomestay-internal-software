@@ -32,7 +32,7 @@ export default async function FacilityPage({ params }: { params: Promise<{ id: s
         <h1 className="text-xl font-semibold">
           {facility.name} <span className="text-sm text-muted-foreground">({facility.code})</span>
           {!facility.isActive && (
-            <span className="ml-2 rounded-full border border-dashed px-2 py-0.5 text-xs font-medium text-muted-foreground">
+            <span className="ml-2 inline-flex h-5.5 items-center rounded-full border border-dashed px-2 text-xs leading-none font-medium whitespace-nowrap text-muted-foreground">
               Ngừng sử dụng
             </span>
           )}
@@ -44,7 +44,7 @@ export default async function FacilityPage({ params }: { params: Promise<{ id: s
             {facility.commonLocations.map((loc) => (
               <span
                 key={loc}
-                className="rounded-full border border-border/80 bg-muted/50 px-2.5 py-0.5 text-xs font-medium text-foreground"
+                className="inline-flex items-center whitespace-nowrap rounded-full border border-border/80 bg-muted/50 h-5.5 px-2 text-xs leading-none font-medium text-foreground"
               >
                 {loc}
               </span>

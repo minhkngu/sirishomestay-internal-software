@@ -8,6 +8,7 @@ export const USE_PERMISSIONS = [
   'payments',
   'payments_approve',
   'payments_pay',
+  'finance_internal',
   'tenants',
   'contracts',
   'meters',
@@ -137,7 +138,11 @@ export const PERMISSION_GROUPS: {
   },
   { section: 'short_term', label: 'Khách ngắn hạn', items: ['short_term_guests', 'housekeeping', 'short_term_cash'] },
   { section: 'hr', label: 'Nhân sự', items: ['hr', 'hr_schedule', 'hr_attendance', 'hr_payroll'] },
-  { section: 'finance', label: 'Tài chính, kế toán', items: ['payments', 'payments_approve', 'payments_pay'] },
+  {
+    section: 'finance',
+    label: 'Tài chính, kế toán',
+    items: ['payments', 'payments_approve', 'payments_pay', 'finance_internal'],
+  },
   { section: 'system', label: 'Hệ thống', items: ['users', 'templates', 'import', 'settings', 'audit'] },
 ]
 export const PERMISSION_LABELS: Record<Permission, string> = {
@@ -154,6 +159,7 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   payments_view: 'Xem yêu cầu thanh toán',
   payments_approve: 'Duyệt chi',
   payments_pay: 'Chi tiền',
+  finance_internal: 'Tài chính nội bộ',
   hr_schedule_view: 'Xem lịch làm việc',
   hr_attendance_view: 'Xem chấm công',
   hr_payroll_view: 'Xem bảng lương',
@@ -225,6 +231,8 @@ const USE_DESCRIPTIONS: Record<UsePermission, string> = {
     'Duyệt hoặc từ chối phiếu Đề nghị chi đang chờ duyệt ở các cơ sở được cấp; thấy số tài khoản đầy đủ trên phiếu. Không tự duyệt phiếu mình lập, trừ quản trị viên.',
   payments_pay:
     'Chi tiền các phiếu đã duyệt và dùng Quỹ kế toán: nạp, rút, sửa phương thức hoặc chứng từ khoản đã chi, hoàn phiếu đã chi. Thấy số tài khoản đầy đủ trên phiếu.',
+  finance_internal:
+    'Thấy, duyệt và chi các phiếu Đề nghị chi đánh dấu "nội bộ" (vd. chi lương, thanh toán bên ngoài), và được đánh dấu phiếu mình lập là nội bộ. Người không có quyền này (kể cả có Duyệt chi, Chi tiền) không thấy phiếu nội bộ của người khác. Quản trị viên luôn thấy.',
   tenants:
     'Thêm, sửa hồ sơ khách thuê và giấy tờ của khách ở các cơ sở được cấp. Chỉ quyền Sửa mới thấy đầy đủ số passport, CCCD và ảnh giấy tờ.',
   contracts:
@@ -309,8 +317,12 @@ export type AccessContext = {
   fullName: string
   permissions: Set<Permission>
   facilityIds: Set<string>
+  /** Tổng số cơ sở trong hệ thống lúc nạp quyền; thiếu thì không biết ai thấy tất cả toà. */
+  facilityCount?: number
   /** Quyền quản trị toàn hệ thống. */
   isAdmin: boolean
+  /** Có giá trị khi quản trị viên đang xem thử như tài khoản khác (mọi thay đổi bị huỷ, không lưu). */
+  sandbox?: { realUserId: string; realName: string }
 }
 
 function inScope(ctx: AccessContext, facilityId: string): boolean {
@@ -320,6 +332,12 @@ function inScope(ctx: AccessContext, facilityId: string): boolean {
 /** Khách thuê mất cơ sở (cơ sở bị xoá) không thuộc phạm vi cơ sở nào: chỉ admin thấy. Dùng làm id cơ sở khi kiểm quyền. */
 export const NO_FACILITY = '00000000-0000-0000-0000-000000000000'
 export const facilityKey = (facilityId: string | null): string => facilityId ?? NO_FACILITY
+
+/** Quản trị viên, hoặc người được gán đủ mọi cơ sở đang có: được thấy và thao tác khoản chung (không thuộc cơ sở nào). */
+export function seesAllFacilities(ctx: AccessContext): boolean {
+  if (ctx.isAdmin) return true
+  return ctx.facilityCount !== undefined && ctx.facilityCount > 0 && ctx.facilityIds.size >= ctx.facilityCount
+}
 
 export function can(ctx: AccessContext, perm: Permission, facilityId?: string): boolean {
   if (ctx.isAdmin) return true

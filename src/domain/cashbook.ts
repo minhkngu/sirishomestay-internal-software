@@ -15,7 +15,8 @@ export type LedgerRow = {
   amount: number
   /** false = hiện trong sổ nhưng không cộng Thu/Chi (chờ thu, bù trừ nội bộ). */
   counted: boolean
-  facilityId: string
+  /** Null là khoản chi chung, không thuộc cơ sở nào. */
+  facilityId: string | null
   roomCode: string | null
   party: string
   method: string | null
@@ -30,6 +31,10 @@ export type LedgerRow = {
   /** ISO của thời điểm ghi nhận, dùng để xếp trong cùng một ngày. */
   at: string
 }
+
+/** Dòng sổ quỹ chắc chắn thuộc một cơ sở (mọi dòng trừ khoản chi chung). */
+export type FacilityLedgerRow = LedgerRow & { facilityId: string }
+export const hasFacility = (row: LedgerRow): row is FacilityLedgerRow => row.facilityId !== null
 
 export const EXPENSE_CATEGORIES = [
   { value: 'repair', label: 'Sửa chữa' },

@@ -81,7 +81,7 @@ export function PersonPicker({
                     </span>
                   </span>
                   {person.kind === 'company' && (
-                    <span className="shrink-0 rounded-full border border-border/80 bg-muted/60 px-2 py-0.5 text-xs text-muted-foreground">
+                    <span className="shrink-0 inline-flex items-center whitespace-nowrap rounded-full border border-border/80 bg-muted/60 h-5.5 px-2 text-xs leading-none font-medium text-muted-foreground">
                       Công ty
                     </span>
                   )}

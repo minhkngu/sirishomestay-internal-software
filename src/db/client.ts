@@ -2,6 +2,7 @@ import { drizzle, type PostgresJsDatabase } from 'drizzle-orm/postgres-js'
 import type { PgliteDatabase } from 'drizzle-orm/pglite'
 import postgres from 'postgres'
 import * as schema from './index'
+import { scopedDb } from './sandbox-tx'
 
 export type DB = PostgresJsDatabase<typeof schema> | PgliteDatabase<typeof schema>
 
@@ -28,13 +29,13 @@ function connect() {
   )
 }
 
-/** Kết nối Drizzle dùng chung (khởi tạo khi dùng lần đầu). */
-export const db = new Proxy({} as PostgresJsDatabase<typeof schema>, {
-  get(_t, prop, receiver) {
-    if (!_db) {
-      _db = connect()
-      if (process.env.NODE_ENV === 'development') devGlobal.__sirisDevDb = _db
-    }
-    return Reflect.get(_db, prop, receiver)
-  },
-})
+function getBase(): PostgresJsDatabase<typeof schema> {
+  if (!_db) {
+    _db = connect()
+    if (process.env.NODE_ENV === 'development') devGlobal.__sirisDevDb = _db
+  }
+  return _db
+}
+
+/** Kết nối Drizzle dùng chung (khởi tạo khi dùng lần đầu). Đang ở chế độ xem thử thì đi vào giao dịch sắp bị huỷ. */
+export const db = scopedDb(getBase)

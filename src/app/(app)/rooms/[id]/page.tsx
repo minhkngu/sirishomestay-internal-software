@@ -342,7 +342,7 @@ export default async function RoomPage({ params }: { params: Promise<{ id: strin
                         </Link>
                         <span className="block truncate text-xs text-muted-foreground">{a.name}</span>
                       </span>
-                      <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+                      <span className="shrink-0 inline-flex items-center whitespace-nowrap rounded-full border border-transparent bg-muted h-5.5 px-2 text-xs leading-none font-medium text-muted-foreground">
                         {a.condition}
                       </span>
                     </li>

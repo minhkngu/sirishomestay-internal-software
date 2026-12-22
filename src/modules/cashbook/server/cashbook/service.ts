@@ -1,11 +1,11 @@
 import { and, asc, eq, inArray, isNull, notInArray, or, sql, type SQL } from 'drizzle-orm'
 import { depositEntries, expenses, invoiceLines, invoices, leases, payments, rooms, tenants } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, assertCanDelete, can, type AccessContext } from '@/domain/access'
+import { assertCan, assertCanDelete, can, seesAllFacilities, type AccessContext } from '@/domain/access'
 import { depositHeld, depositMovement, expenseLabel, type LedgerRow } from '@/domain/cashbook'
 import { splitPaymentsDepositFirst, transferCredit } from '@/domain/deposit'
 import { VN_TIME_ZONE } from '@/domain/dates'
-import { NotFoundError, ValidationError } from '@/domain/errors'
+import { ForbiddenError, NotFoundError, ValidationError } from '@/domain/errors'
 import { listWalletCashEntries, WALLET_ENTRY_LABELS, readInvoiceAmounts } from '@/modules/leasing'
 import { displayName } from '@/modules/tenants'
 import { recordAudit } from '@/modules/platform'
@@ -27,6 +27,24 @@ function scopeOf(ctx: AccessContext, facilityId?: string): string[] | null {
 }
 const inScope = (column: Parameters<typeof inArray>[0], scope: string[] | null) =>
   scope ? inArray(column, scope.length ? scope : NONE) : undefined
+
+/**
+ * Điều kiện phạm vi cho bảng chi: người xem được tất cả toà thấy thêm khoản chung (cơ sở trống);
+ * `scope` là null (quản trị viên) thì không lọc gì cả.
+ */
+const expenseInScope = (scope: string[] | null, includeCommon: boolean): SQL | undefined => {
+  if (!scope) return undefined
+  const own = inScope(expenses.facilityId, scope)
+  return includeCommon ? or(own, isNull(expenses.facilityId)) : own
+}
+
+/** Khoản chi chung (không cơ sở) chỉ quản trị viên và người xem được tất cả toà thao tác được. */
+function assertCashFacility(ctx: AccessContext, facilityId: string | null): void {
+  if (facilityId !== null) return assertCan(ctx, 'cashbook', facilityId)
+  assertCan(ctx, 'cashbook')
+  if (!seesAllFacilities(ctx))
+    throw new ForbiddenError('Khoản chi chung chỉ quản trị viên và người xem được tất cả toà thao tác được')
+}
 
 const hhmm = (at: Date) =>
   new Intl.DateTimeFormat('en-GB', {
@@ -87,7 +105,7 @@ export async function listCashbook(
       .select({ x: expenses, roomCode: rooms.code })
       .from(expenses)
       .leftJoin(rooms, eq(rooms.id, expenses.roomId))
-      .where(and(inScope(expenses.facilityId, scope), inMonth(expenses.date, month))),
+      .where(and(expenseInScope(scope, !input.facilityId && seesAllFacilities(ctx)), inMonth(expenses.date, month))),
     db
       .select({ type: depositEntries.type, status: depositEntries.status, amount: depositEntries.amount })
       .from(depositEntries)
@@ -264,7 +282,7 @@ export async function addExpense(db: DB, ctx: AccessContext, input: unknown) {
       Object.fromEntries(parsed.error.issues.map((i) => [String(i.path[0] ?? '_'), i.message])),
     )
   const data = parsed.data
-  assertCan(ctx, 'cashbook', data.facilityId)
+  assertCashFacility(ctx, data.facilityId)
   await assertRoomInFacility(db, data.roomId ?? null, data.facilityId)
   return db.transaction(async (tx) => {
     const [row] = await tx
@@ -275,7 +293,7 @@ export async function addExpense(db: DB, ctx: AccessContext, input: unknown) {
       action: 'create',
       entity: 'expense',
       entityId: row.id,
-      facilityId: row.facilityId,
+      facilityId: row.facilityId ?? undefined,
       summary: `Thêm khoản chi ${expenseLabel(row.category).toLowerCase()}`,
       after: row,
     })
@@ -293,8 +311,8 @@ export async function updateExpense(db: DB, ctx: AccessContext, id: string, inpu
   return db.transaction(async (tx) => {
     const [before] = await tx.select().from(expenses).where(eq(expenses.id, id))
     if (!before) throw new NotFoundError()
-    assertCan(ctx, 'cashbook', before.facilityId)
-    assertCan(ctx, 'cashbook', data.facilityId)
+    assertCashFacility(ctx, before.facilityId)
+    assertCashFacility(ctx, data.facilityId)
     await assertRoomInFacility(tx as unknown as DB, data.roomId ?? null, data.facilityId)
     const [after] = await tx
       .update(expenses)
@@ -305,7 +323,7 @@ export async function updateExpense(db: DB, ctx: AccessContext, id: string, inpu
       action: 'update',
       entity: 'expense',
       entityId: id,
-      facilityId: after.facilityId,
+      facilityId: after.facilityId ?? undefined,
       summary: 'Sửa khoản chi',
       before,
       after,
@@ -317,14 +335,14 @@ export async function deleteExpense(db: DB, ctx: AccessContext, id: string): Pro
   await db.transaction(async (tx) => {
     const [before] = await tx.select().from(expenses).where(eq(expenses.id, id))
     if (!before) throw new NotFoundError()
-    assertCan(ctx, 'cashbook', before.facilityId)
-    assertCanDelete(ctx, 'cashbook', before.facilityId)
+    assertCashFacility(ctx, before.facilityId)
+    assertCanDelete(ctx, 'cashbook', before.facilityId ?? undefined)
     await tx.delete(expenses).where(eq(expenses.id, id))
     await recordAudit(tx, ctx, {
       action: 'delete',
       entity: 'expense',
       entityId: id,
-      facilityId: before.facilityId,
+      facilityId: before.facilityId ?? undefined,
       summary: 'Xoá khoản chi',
       before,
     })
@@ -357,15 +375,15 @@ export async function removeRequestExpenses(
     if (!row) continue
     taken.add(row.id)
     if (!input.skipPermission) {
-      assertCan(ctx, 'cashbook', row.facilityId)
-      assertCanDelete(ctx, 'cashbook', row.facilityId)
+      assertCashFacility(ctx, row.facilityId)
+      assertCanDelete(ctx, 'cashbook', row.facilityId ?? undefined)
     }
     await tx.delete(expenses).where(eq(expenses.id, row.id))
     await recordAudit(tx, ctx, {
       action: 'delete',
       entity: 'expense',
       entityId: row.id,
-      facilityId: row.facilityId,
+      facilityId: row.facilityId ?? undefined,
       summary: `Xoá khoản chi do xoá phiếu thanh toán ${input.code}`,
       before: row,
     })
@@ -373,8 +391,9 @@ export async function removeRequestExpenses(
   return taken.size
 }
 
-async function assertRoomInFacility(db: Pick<DB, 'select'>, roomId: string | null, facilityId: string) {
+async function assertRoomInFacility(db: Pick<DB, 'select'>, roomId: string | null, facilityId: string | null) {
   if (!roomId) return
+  if (!facilityId) throw new ValidationError('Khoản chi chung không chọn phòng được, hãy chọn cơ sở trước')
   const [room] = await db.select({ facilityId: rooms.facilityId }).from(rooms).where(eq(rooms.id, roomId))
   if (!room || room.facilityId !== facilityId) throw new ValidationError('Phòng không thuộc cơ sở đã chọn')
 }
@@ -435,7 +454,7 @@ export async function listExpenseDetails(db: DB, ctx: AccessContext, month?: str
     .from(expenses)
     .where(
       and(
-        inScope(expenses.facilityId, scope),
+        expenseInScope(scope, seesAllFacilities(ctx)),
         month && /^\d{4}-\d{2}$/.test(month) ? inMonth(expenses.date, month) : undefined,
       ),
     )

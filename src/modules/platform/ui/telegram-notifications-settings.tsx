@@ -551,7 +551,7 @@ export function TelegramNotificationsSettings({
                           >
                             <div className="flex min-w-0 flex-wrap items-center gap-2">
                               <span
-                                className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                                className={`inline-flex items-center whitespace-nowrap rounded-full border border-transparent h-5.5 px-2 text-xs leading-none font-medium ${
                                   g.messageThreadId ? 'bg-sky-500/15 text-sky-700' : 'bg-primary/10 text-primary'
                                 }`}
                               >
@@ -562,7 +562,7 @@ export function TelegramNotificationsSettings({
                               </span>
                               {g.allowForward && (
                                 <span
-                                  className="rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-700"
+                                  className="inline-flex items-center whitespace-nowrap rounded-full border border-transparent bg-amber-500/15 h-5.5 px-2 text-xs leading-none font-medium text-amber-700"
                                   title="Tin bot gửi vào đây có thể chuyển tiếp, sao chép và lưu"
                                 >
                                   Cho chuyển tiếp
@@ -618,7 +618,7 @@ export function TelegramNotificationsSettings({
                         <MousePointerClick className="size-4 shrink-0 text-sky-600" />
                         <span className="font-semibold text-foreground">{ev.label}</span>
                         {rule?.messageTemplate?.trim() && (
-                          <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
+                          <span className="shrink-0 inline-flex items-center whitespace-nowrap rounded-full border border-transparent bg-primary/10 h-5.5 px-2 text-xs leading-none font-medium text-primary">
                             Mẫu riêng
                           </span>
                         )}
@@ -821,12 +821,12 @@ export function TelegramNotificationsSettings({
                         <Bell className="size-3.5 shrink-0 text-primary" />
                         <span className="font-semibold text-foreground">{r.name}</span>
                         {r.messageTemplate?.trim() && (
-                          <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
+                          <span className="inline-flex items-center whitespace-nowrap rounded-full border border-transparent bg-primary/10 h-5.5 px-2 text-xs leading-none font-medium text-primary">
                             Mẫu riêng
                           </span>
                         )}
                         {scheduled ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-700">
+                          <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-transparent bg-amber-500/10 h-5.5 px-2 text-xs leading-none font-medium text-amber-700">
                             <Clock className="size-3" />
                             {formatScheduleSummary({
                               scheduleTime: r.scheduleTime || meta?.defaultScheduleTime,
@@ -835,12 +835,12 @@ export function TelegramNotificationsSettings({
                             })}
                           </span>
                         ) : meta?.mode === 'manual' ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/10 px-2 py-0.5 text-xs font-medium text-sky-700">
+                          <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-transparent bg-sky-500/10 h-5.5 px-2 text-xs leading-none font-medium text-sky-700">
                             <MousePointerClick className="size-3" />
                             Nút trên tab
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-xs font-medium text-emerald-700">
+                          <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-transparent bg-emerald-500/10 h-5.5 px-2 text-xs leading-none font-medium text-emerald-700">
                             <Zap className="size-3" />
                             Báo ngay
                           </span>

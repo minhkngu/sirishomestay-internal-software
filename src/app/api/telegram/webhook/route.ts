@@ -33,6 +33,7 @@ import {
   listRoomsWithStatus,
 } from '@/modules/leasing'
 import { CORRECTION_CALLBACK_PREFIX, handleCorrectionCallback, handleCorrectionReply } from '@/modules/hr-attendance'
+import { ADVANCE_CALLBACK_PREFIX, handleAdvanceCallback, handleAdvanceReply } from '@/modules/hr-payroll'
 import { handlePaymentCallback, handlePaymentReply, PAYMENT_CALLBACK_PREFIX } from '@/modules/payments'
 import {
   findUserByTelegramId,
@@ -437,6 +438,18 @@ async function handleCallbackQuery(
     return
   }
 
+  if (data.startsWith(ADVANCE_CALLBACK_PREFIX)) {
+    const result = await handleAdvanceCallback(db, ctx, data, String(chatId), (subject) =>
+      sendReasonPrompt(botToken, cb, subject),
+    )
+    await callTelegram(botToken, 'answerCallbackQuery', {
+      callback_query_id: cb.id,
+      text: result.text,
+      show_alert: result.alert,
+    })
+    return
+  }
+
   const origin = getPublicOrigin(req)
   const isHttps = origin.startsWith('https://')
 
@@ -762,7 +775,8 @@ export async function POST(req: Request) {
       const ctx = profile && profile.isActive ? await loadAccessContext(db, profile.id) : null
       const answer = ctx
         ? ((await handlePaymentReply(db, ctx, String(chat.id), repliedTo, text)) ??
-          (await handleCorrectionReply(db, ctx, String(chat.id), repliedTo, text)))
+          (await handleCorrectionReply(db, ctx, String(chat.id), repliedTo, text)) ??
+          (await handleAdvanceReply(db, ctx, String(chat.id), repliedTo, text)))
         : null
       if (answer) {
         await callTelegram(botToken, 'sendMessage', {

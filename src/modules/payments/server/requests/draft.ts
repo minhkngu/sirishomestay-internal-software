@@ -1,5 +1,5 @@
 import type { DB } from '@/db/client'
-import { assertCan, can, type AccessContext } from '@/domain/access'
+import { assertCan, can, seesAllFacilities, type AccessContext } from '@/domain/access'
 import { formatDateVN, todayVN } from '@/domain/dates'
 import { ForbiddenError, ValidationError } from '@/domain/errors'
 import { getMyEmployee } from '@/modules/hr'
@@ -8,6 +8,8 @@ import { listPayableLogs } from '@/modules/maintenance'
 import { listPurchases } from '@/modules/purchasing'
 import { listPaidIncidentIds, listUnreimbursedAdvances } from '@/modules/short-term'
 import {
+  canBeLump,
+  canHandleInternal,
   groupOf,
   adjustmentText,
   comparablePrice,
@@ -79,6 +81,7 @@ async function buildLine(
   ctx: AccessContext,
   input: LineInput,
   lookups: ReturnType<typeof lookupsFor>,
+  lump: boolean,
 ): Promise<Built> {
   const base = {
     sourceId: null,
@@ -91,6 +94,8 @@ async function buildLine(
     payee: input.payee,
   }
   const amount = () => {
+    // Phiếu chỉ có tổng: khoản chỉ liệt kê, tiền nằm ở tổng của phiếu.
+    if (lump) return 0
     if (!input.amount) throw fail('Mỗi khoản cần có số tiền')
     return input.amount
   }
@@ -169,9 +174,10 @@ async function buildLine(
     }
   }
 
-  if (!input.facilityId) throw fail('Khoản nhập tay cần chọn cơ sở')
+  // Chỉ khoản Khác được bỏ trống cơ sở (khoản chung); các loại khác vẫn gắn với một cơ sở.
+  if (!input.facilityId && input.type !== 'manual_other') throw fail('Khoản nhập tay cần chọn cơ sở')
   if (!input.title) throw fail('Khoản nhập tay cần có nội dung')
-  const inScope = ctx.isAdmin || ctx.facilityIds.has(input.facilityId)
+  const inScope = input.facilityId ? ctx.isAdmin || ctx.facilityIds.has(input.facilityId) : seesAllFacilities(ctx)
   const manages = can(ctx, 'payments') && inScope
   const refund = input.type === 'manual_refund'
   if (refund && !input.refundKind) throw fail('Chọn lý do hoàn tiền')
@@ -186,7 +192,10 @@ async function buildLine(
   if (manages) return line
   // Nhân viên không có quyền lập phiếu chỉ được đề nghị hoàn cho chính mình, tại cơ sở được phân công.
   const me = input.type === 'manual_advance' && inScope ? await lookups.myPayee() : null
-  if (!me) throw new ForbiddenError()
+  if (!me)
+    throw new ForbiddenError(
+      input.facilityId ? undefined : 'Khoản chung chỉ quản trị viên và người xem được tất cả toà lập được',
+    )
   return { ...line, payee: { ...me, phone: input.payee.phone } }
 }
 
@@ -214,26 +223,39 @@ function adjustmentOf(
   return { adjustment, fresh: true }
 }
 
-/** Kiểm từng khoản rồi gộp thành một đợt thanh toán. */
+/** Kiểm từng khoản rồi gộp thành một đợt thanh toán. `before` là dữ liệu phiếu đang sửa. */
 export async function buildDraft(
   db: DB,
   ctx: AccessContext,
   input: Parsed,
-  before: RequestLine[] = [],
+  before: RequestData | null = null,
 ): Promise<RequestDraft> {
+  const lump = input.lumpSum !== undefined
+  // Đặt hoặc bỏ dấu nội bộ cần quyền Tài chính nội bộ; không đổi thì ai sửa được phiếu cũng giữ nguyên.
+  const internal = input.internal ?? before?.internal ?? false
+  if (internal !== (before?.internal ?? false) && !canHandleInternal(ctx))
+    throw new ForbiddenError('Bạn không có quyền đặt hoặc bỏ dấu phiếu nội bộ')
+  if (lump) {
+    for (const raw of input.lines) {
+      if (!canBeLump(raw.type)) throw fail('Phiếu chỉ có tổng chỉ dùng cho khoản sửa chữa và khoản khác')
+      if (raw.amount) throw fail('Phiếu chỉ có tổng thì không nhập số tiền từng khoản')
+    }
+  }
   const lines: RequestLine[] = []
   const adjusted: string[] = []
   const sourceKeys: string[] = []
   const lookups = lookupsFor(db, ctx)
   for (const [index, raw] of input.lines.entries()) {
-    const { key, price, ...built } = await buildLine(db, ctx, raw, lookups)
+    const { key, price, ...built } = await buildLine(db, ctx, raw, lookups, lump)
     if (!built.payee.name) throw fail(`Khoản ${index + 1} (${built.title}): nhập tên người nhận tiền`)
     if (raw.lineId && lines.some((l) => l.id === raw.lineId)) throw fail('Hai khoản trùng mã, hãy mở lại form')
     if (key) {
       if (sourceKeys.includes(key)) throw fail('Một khoản bị chọn hai lần')
       sourceKeys.push(key)
     }
-    const { adjustment, fresh } = adjustmentOf(ctx, { ...built, price }, raw, previousOf(before, raw))
+    const { adjustment, fresh } = lump
+      ? { adjustment: null, fresh: false }
+      : adjustmentOf(ctx, { ...built, price }, raw, previousOf(before?.lines ?? [], raw))
     if (fresh) adjusted.push(adjustmentText(built.title, adjustment!.from, built.amount, adjustment!.reason))
     // Mã khoản để gắn ảnh và ghi chú riêng của từng khoản.
     const extra = { id: raw.lineId ?? crypto.randomUUID(), ...(raw.note ? { note: raw.note } : {}) }
@@ -244,14 +266,20 @@ export async function buildDraft(
   if (other) throw fail(`Mỗi phiếu chỉ một người nhận, đang có ${lines[0].payee.name} và ${other.payee.name}`)
   // Khoản ứng lấy số tài khoản từ hồ sơ nhân viên nên cả phiếu dùng theo khoản đó.
   const { payee } = lines.find((l) => l.type === 'advance') ?? lines[0]
-  const data = { lines: lines.map((l) => ({ ...l, payee })) }
+  // Giữ lần điều chỉnh tổng khi người sửa phiếu không đổi tổng.
+  const lumpAdjustment = before && before.lumpSum === input.lumpSum ? (before.lumpAdjustment ?? null) : null
+  const data: RequestData = {
+    lines: lines.map((l) => ({ ...l, payee })),
+    ...(lump ? { lumpSum: input.lumpSum, lumpAdjustment } : {}),
+    ...(internal ? { internal: true } : {}),
+  }
   const facilityIds = facilityIdsOf(data)
   return {
     // Chỉ ghi cơ sở ở cấp phiếu khi cả đợt cùng một cơ sở.
     facilityId: facilityIds.length === 1 && lines.every((l) => l.facilityId) ? facilityIds[0] : null,
     title: lines.length === 1 ? lines[0].title : `Đợt ${lines.length} khoản: ${groupLabels(lines)}`,
     note: input.note,
-    amount: lines.reduce((sum, l) => sum + l.amount, 0),
+    amount: input.lumpSum ?? lines.reduce((sum, l) => sum + l.amount, 0),
     payee: payee.name,
     data,
     sourceKeys,

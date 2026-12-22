@@ -7,9 +7,8 @@ export const expenses = pgTable(
   'expenses',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    facilityId: uuid('facility_id')
-      .notNull()
-      .references(() => facilities.id, { onDelete: 'cascade' }),
+    /** Trống là khoản chi chung, không thuộc cơ sở nào: chỉ quản trị viên và người xem được tất cả toà thấy. */
+    facilityId: uuid('facility_id').references(() => facilities.id, { onDelete: 'cascade' }),
     roomId: uuid('room_id').references(() => rooms.id, { onDelete: 'set null' }),
     category: text('category').notNull(), // repair | utility | salary | other
     date: date('date', { mode: 'string' }).notNull(),

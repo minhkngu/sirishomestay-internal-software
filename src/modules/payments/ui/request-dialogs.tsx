@@ -26,6 +26,7 @@ import {
   EXPENSE_METHODS,
   PAID_RECEIPT_KIND,
   SOURCE_METHODS,
+  isLump,
   writesExpense,
   type RequestData,
 } from '../domain/payment-request'
@@ -115,9 +116,14 @@ function PayForm({ target, onClose }: { target: Payable; onClose: () => void }) 
   const { id, revision } = target
   // Số dư sổ tiền mặt của tài chính: chỉ tải khi có khoản chi bằng tiền mặt.
   const [balance, setBalance] = useState<number | null>(null)
-  const cashNeeded = target.data.lines
-    .filter((l) => (writesExpense(l.type) ? expenseMethod === 'cash' : sourceMethod === 'cash'))
-    .reduce((sum, l) => sum + l.amount, 0)
+  // Phiếu chỉ có tổng: các khoản không mang tiền, số cần chi là tổng.
+  const cashNeeded = isLump(target.data)
+    ? expenseMethod === 'cash'
+      ? target.data.lumpSum!
+      : 0
+    : target.data.lines
+        .filter((l) => (writesExpense(l.type) ? expenseMethod === 'cash' : sourceMethod === 'cash'))
+        .reduce((sum, l) => sum + l.amount, 0)
   const usesCash = cashNeeded > 0
   useEffect(() => {
     if (!usesCash || balance !== null) return

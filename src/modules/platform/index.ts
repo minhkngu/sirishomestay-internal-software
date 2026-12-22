@@ -1,5 +1,14 @@
 // Cổng phía server của module platform: chỉ những gì nơi ngoài module đang dùng.
-export { getAccessContext, loadAccessContext } from './server/session'
+export { getAccessContext, getRealAccessContext, getSandboxContext, loadAccessContext } from './server/session'
+export { resolveSandbox } from './server/sandbox/resolve'
+export { assertNotSandbox } from './server/sandbox/guards'
+export {
+  SANDBOX_COOKIE,
+  SANDBOX_MAX_AGE_SEC,
+  encodeSandboxCookie,
+  parseSandboxCookie,
+  type SandboxCookie,
+} from './server/sandbox/state'
 export {
   recordAudit,
   recordAuditBatch,

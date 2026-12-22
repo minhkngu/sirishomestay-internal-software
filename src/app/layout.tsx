@@ -11,7 +11,7 @@ const manrope = Manrope({
 })
 
 export const metadata: Metadata = {
-  title: 'Siris Residences',
+  title: 'Siris PMS',
   description: 'Quản lý khách thuê dài hạn',
 }
 
