@@ -5,7 +5,6 @@ export type ActionResult<T = void> =
   { ok: true; data: T } | { ok: false; error: string; fieldErrors?: Record<string, string> }
 
 const UNIQUE_MESSAGES: Record<string, { message: string; field?: string }> = {
-  tenants_phone_unique: { message: 'Số điện thoại đã thuộc về khách khác', field: 'phone' },
   tenants_passport_unique: { message: 'Số passport đã tồn tại', field: 'passportNumber' },
   tenants_id_number_unique: { message: 'Số CCCD đã tồn tại', field: 'idNumber' },
   tenants_tax_code_unique: { message: 'Mã số thuế đã tồn tại', field: 'taxCode' },

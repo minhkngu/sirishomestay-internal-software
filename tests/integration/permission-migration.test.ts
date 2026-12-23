@@ -10,6 +10,7 @@ const AFTER_MIGRATION = (p: string) =>
   p === 'hr' ||
   p.startsWith('hr_') ||
   p.startsWith('payments') ||
+  p.startsWith('finance_') ||
   [
     'contacts',
     'maintenance',

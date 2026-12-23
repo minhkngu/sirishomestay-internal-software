@@ -8,7 +8,6 @@ const pgUnique = (constraint: string) =>
 
 describe('toActionResult', () => {
   it.each([
-    ['tenants_phone_unique', 'Số điện thoại đã thuộc về khách khác'],
     ['tenants_passport_unique', 'Số passport đã tồn tại'],
     ['tenants_id_number_unique', 'Số CCCD đã tồn tại'],
     ['tenants_tax_code_unique', 'Mã số thuế đã tồn tại'],

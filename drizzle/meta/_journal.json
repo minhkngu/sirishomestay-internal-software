@@ -764,6 +764,55 @@
       "when": 1797926246617,
       "tag": "0108_quyen_tai_chinh_noi_bo",
       "breakpoints": true
+    },
+    {
+      "idx": 109,
+      "version": "7",
+      "when": 1797934341129,
+      "tag": "0109_vai_tro_song_va_quyen_duyet_nhan_su",
+      "breakpoints": true
+    },
+    {
+      "idx": 110,
+      "version": "7",
+      "when": 1797934362712,
+      "tag": "0110_chuyen_quyen_vai_tro_song",
+      "breakpoints": true
+    },
+    {
+      "idx": 111,
+      "version": "7",
+      "when": 1797934604350,
+      "tag": "0111_bo_ban_sao_quyen_cua_vai_tro",
+      "breakpoints": true
+    },
+    {
+      "idx": 112,
+      "version": "7",
+      "when": 1797960816198,
+      "tag": "0112_khach_chua_phan_loai",
+      "breakpoints": true
+    },
+    {
+      "idx": 113,
+      "version": "7",
+      "when": 1797961454703,
+      "tag": "0113_ho_so_khach_dung_chung",
+      "breakpoints": true
+    },
+    {
+      "idx": 114,
+      "version": "7",
+      "when": 1797996451204,
+      "tag": "0114_ho_so_khach_hang_cho_va_dong_trung",
+      "breakpoints": true
+    },
+    {
+      "idx": 115,
+      "version": "7",
+      "when": 1797996457198,
+      "tag": "0115_dong_trung_cung_luot_khoa_ngoai",
+      "breakpoints": true
     }
   ]
 }

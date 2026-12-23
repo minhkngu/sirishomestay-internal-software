@@ -6,3 +6,5 @@ export {
   deleteTenantsAction,
   updateTenantAction,
 } from './server/tenants/actions'
+
+export { decideReviewAction, mergeCustomersAction, revertMergeAction } from './server/customers/actions'

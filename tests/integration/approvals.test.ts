@@ -46,9 +46,9 @@ describe('trang Duyệt', () => {
     const [facility] = await db.insert(facilities).values({ code: 'TD', name: 'Thảo Điền' }).returning()
     facilityId = facility.id
     sender = await user('An', ['payments'])
-    approver = await user('Bình', ['payments_approve'])
+    approver = await user('Bình', ['payments_approve', 'hr_advance_approve'])
     payer = await user('Chi', ['payments_pay', 'cashbook'])
-    hr = await user('Hà', ['hr', 'hr_attendance', 'hr_payroll'])
+    hr = await user('Hà', ['hr', 'hr_attendance', 'hr_attendance_approve', 'hr_payroll'])
     staff = await user('Nhân viên', [])
     outsider = await user('Người ngoài', [])
     employeeId = (
@@ -207,7 +207,7 @@ describe('trang Duyệt', () => {
         method: 'transfer',
         reason: 'Việc gia đình',
       })
-    const payApprover = () => user('Duyệt ứng', ['payments_approve'])
+    const payApprover = () => user('Duyệt ứng', ['payments_approve', 'hr_advance_approve'])
 
     it('nhân viên chỉ thấy yêu cầu của mình, không có nút; người ngoài không thấy gì', async () => {
       const { id } = await ask()

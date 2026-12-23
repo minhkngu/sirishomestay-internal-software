@@ -55,17 +55,15 @@ export const correctionRejectInput = z.object({
 })
 
 /**
- * Người duyệt: có quyền Chấm công và được chọn làm người duyệt (chưa chọn ai thì mọi người có quyền đều duyệt được,
- * quản trị viên cũng phải được chọn khi đã có danh sách). Không tự duyệt yêu cầu của mình trừ quản trị viên.
+ * Người duyệt: có quyền Duyệt sửa chấm công. Không tự duyệt yêu cầu của mình trừ quản trị viên.
+ * Danh sách chọn người ở Cài đặt chỉ quyết định ai nhận tin (`receivesCorrectionNotice`), không chặn người đủ quyền.
  */
-export const canDecideCorrection = (
-  ctx: AccessContext,
-  request: { createdBy: string },
-  approverIds: CorrectionApproverIds,
-) =>
-  can(ctx, 'hr_attendance') &&
-  (approverIds === null || approverIds.has(ctx.userId)) &&
-  (ctx.isAdmin || request.createdBy !== ctx.userId)
+export const canDecideCorrection = (ctx: AccessContext, request: { createdBy: string }) =>
+  can(ctx, 'hr_attendance_approve') && (ctx.isAdmin || request.createdBy !== ctx.userId)
+
+/** Có nhận tin Telegram khi có yêu cầu mới: chưa chọn ai thì mọi người duyệt được nhận, đã chọn thì chỉ người được chọn. */
+export const receivesCorrectionNotice = (userId: string, approverIds: CorrectionApproverIds) =>
+  approverIds === null || approverIds.has(userId)
 
 const clock = new Intl.DateTimeFormat('en-GB', {
   timeZone: VN_TIME_ZONE,

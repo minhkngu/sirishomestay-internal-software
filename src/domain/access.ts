@@ -9,6 +9,8 @@ export const USE_PERMISSIONS = [
   'payments_approve',
   'payments_pay',
   'finance_internal',
+  'hr_attendance_approve',
+  'hr_advance_approve',
   'tenants',
   'contracts',
   'meters',
@@ -137,7 +139,11 @@ export const PERMISSION_GROUPS: {
     items: ['assets', 'catalog', 'purchasing', 'incidents', 'contacts', 'maintenance', 'tasks'],
   },
   { section: 'short_term', label: 'Khách ngắn hạn', items: ['short_term_guests', 'housekeeping', 'short_term_cash'] },
-  { section: 'hr', label: 'Nhân sự', items: ['hr', 'hr_schedule', 'hr_attendance', 'hr_payroll'] },
+  {
+    section: 'hr',
+    label: 'Nhân sự',
+    items: ['hr', 'hr_schedule', 'hr_attendance', 'hr_payroll', 'hr_attendance_approve', 'hr_advance_approve'],
+  },
   {
     section: 'finance',
     label: 'Tài chính, kế toán',
@@ -160,6 +166,8 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   payments_approve: 'Duyệt chi',
   payments_pay: 'Chi tiền',
   finance_internal: 'Tài chính nội bộ',
+  hr_attendance_approve: 'Duyệt sửa chấm công',
+  hr_advance_approve: 'Duyệt ứng lương',
   hr_schedule_view: 'Xem lịch làm việc',
   hr_attendance_view: 'Xem chấm công',
   hr_payroll_view: 'Xem bảng lương',
@@ -233,6 +241,10 @@ const USE_DESCRIPTIONS: Record<UsePermission, string> = {
     'Chi tiền các phiếu đã duyệt và dùng Quỹ kế toán: nạp, rút, sửa phương thức hoặc chứng từ khoản đã chi, hoàn phiếu đã chi. Thấy số tài khoản đầy đủ trên phiếu.',
   finance_internal:
     'Thấy, duyệt và chi các phiếu Đề nghị chi đánh dấu "nội bộ" (vd. chi lương, thanh toán bên ngoài), và được đánh dấu phiếu mình lập là nội bộ. Người không có quyền này (kể cả có Duyệt chi, Chi tiền) không thấy phiếu nội bộ của người khác. Quản trị viên luôn thấy.',
+  hr_attendance_approve:
+    'Duyệt hoặc từ chối yêu cầu sửa chấm công của nhân viên, trên web và trên Telegram. Không tự duyệt yêu cầu của mình, trừ quản trị viên. Cài đặt nhận tin Telegram chỉ chọn người nhận trong những người có quyền này.',
+  hr_advance_approve:
+    'Duyệt hoặc từ chối yêu cầu ứng lương của nhân viên, trên web và trên Telegram. Không tự duyệt yêu cầu của mình, trừ quản trị viên. Chi tiền ứng vẫn cần quyền Chi tiền.',
   tenants:
     'Thêm, sửa hồ sơ khách thuê và giấy tờ của khách ở các cơ sở được cấp. Chỉ quyền Sửa mới thấy đầy đủ số passport, CCCD và ảnh giấy tờ.',
   contracts:
@@ -319,6 +331,13 @@ export type AccessContext = {
   facilityIds: Set<string>
   /** Tổng số cơ sở trong hệ thống lúc nạp quyền; thiếu thì không biết ai thấy tất cả toà. */
   facilityCount?: number
+  /**
+   * Được gán "tất cả cơ sở", kể cả cơ sở mở sau này. Chưa bật cho ai khi chưa chốt cách cấp phạm vi tương lai:
+   * thiếu thì dùng quy tắc cũ (số toà được gán ≥ số toà đang có).
+   */
+  allFacilities?: boolean
+  /** Nơi cấp từng quyền (cấp riêng, vai trò nào) để hiện trên thẻ quyền hiệu lực; không có khi quyền được chỉnh tạm. */
+  permissionSources?: ReadonlyMap<Permission, string[]>
   /** Quyền quản trị toàn hệ thống. */
   isAdmin: boolean
   /** Có giá trị khi quản trị viên đang xem thử như tài khoản khác (mọi thay đổi bị huỷ, không lưu). */
@@ -335,7 +354,7 @@ export const facilityKey = (facilityId: string | null): string => facilityId ?? 
 
 /** Quản trị viên, hoặc người được gán đủ mọi cơ sở đang có: được thấy và thao tác khoản chung (không thuộc cơ sở nào). */
 export function seesAllFacilities(ctx: AccessContext): boolean {
-  if (ctx.isAdmin) return true
+  if (ctx.isAdmin || ctx.allFacilities) return true
   return ctx.facilityCount !== undefined && ctx.facilityCount > 0 && ctx.facilityIds.size >= ctx.facilityCount
 }
 
@@ -407,3 +426,173 @@ export function missingUsePermissions(perms: Permission[]): UsePermission[] {
     return deletePermission !== undefined && perms.includes(deletePermission) && !perms.includes(perm)
   })
 }
+
+// ---------------------------------------------------------------------------
+// Danh mục quyền theo nhóm dữ liệu và hành động (kế hoạch đề án, đầu việc 02)
+// ---------------------------------------------------------------------------
+
+/** Bốn mức trên ma trận phân quyền: Không có, Chỉ xem, Sửa, Sửa & xoá. */
+export type PageAccessLevel = 'none' | 'view' | 'edit' | 'delete'
+
+const LEVEL_ORDER: PageAccessLevel[] = ['none', 'view', 'edit', 'delete']
+
+export type CatalogItem = {
+  /** Mã quyền "Sửa" (hoặc quyền hành động) của mục. */
+  id: UsePermission
+  /** `data`: nhóm dữ liệu có bốn mức; `action`: công tắc riêng; `compat`: giữ lại để tương thích, không hiện trên ma trận. */
+  kind: 'data' | 'action' | 'compat'
+  section: (typeof PERMISSION_GROUPS)[number]['section']
+  label: string
+  /** Mức cao nhất mà nghiệp vụ hỗ trợ: có quyền Xoá thì tới `delete`, có quyền Xem thì tới `edit`. */
+  maxLevel: PageAccessLevel
+  viewPermission?: ViewPermission
+  deletePermission?: DeletePermission
+}
+
+/** Mười một mục không có trong danh sách quyền Xem: hành động thuần và nhóm tương thích. */
+const ACTION_IDS: readonly UsePermission[] = [
+  'payments_approve',
+  'payments_pay',
+  'finance_internal',
+  'hr_advance_approve',
+  'hr_attendance_approve',
+  'tasks',
+  'import',
+  'audit',
+]
+/** Quyền Danh mục không còn là mục menu riêng nhưng vẫn cấp được: người chỉ quản lý mẫu giữ nguyên phạm vi. */
+const COMPAT_IDS: readonly UsePermission[] = ['catalog']
+
+/** Người dùng thường tối đa Chỉ xem; thêm, sửa tài khoản và vai trò là việc của quản trị viên (chuyển dần, xem kế hoạch). */
+const MAX_LEVEL_OVERRIDE: Partial<Record<UsePermission, PageAccessLevel>> = { users: 'view' }
+
+export const PERMISSION_CATALOG: readonly CatalogItem[] = PERMISSION_GROUPS.flatMap((g) =>
+  g.items.map((id): CatalogItem => {
+    const viewPermission = VIEW_PERMISSION_OF[id]
+    const deletePermission = DELETE_PERMISSION_OF[id]
+    const kind = ACTION_IDS.includes(id) ? 'action' : COMPAT_IDS.includes(id) ? 'compat' : 'data'
+    const supported: PageAccessLevel = deletePermission ? 'delete' : 'edit'
+    return {
+      id,
+      kind,
+      section: g.section,
+      label: PERMISSION_LABELS[id],
+      maxLevel: MAX_LEVEL_OVERRIDE[id] ?? (kind === 'action' ? 'edit' : supported),
+      viewPermission,
+      deletePermission,
+    }
+  }),
+)
+
+export const DATA_PERMISSIONS: readonly UsePermission[] = PERMISSION_CATALOG.filter((i) => i.kind === 'data').map(
+  (i) => i.id,
+)
+export const ACTION_PERMISSIONS: readonly UsePermission[] = PERMISSION_CATALOG.filter((i) => i.kind === 'action').map(
+  (i) => i.id,
+)
+
+function catalogItem(page: UsePermission): CatalogItem {
+  const item = PERMISSION_CATALOG.find((i) => i.id === page)
+  if (!item) throw new Error(`Không có trong danh mục quyền: ${page}`)
+  return item
+}
+
+/** Mức hiện có của một mục trong tập quyền: Sửa & xoá > Sửa > Xem > Không có. Quyền Sửa đã gồm Xem. */
+export function pageLevelOf(perms: ReadonlySet<Permission>, page: UsePermission): PageAccessLevel {
+  const item = catalogItem(page)
+  if (item.deletePermission && perms.has(item.deletePermission) && perms.has(page)) return 'delete'
+  if (perms.has(page)) return 'edit'
+  if (item.viewPermission && perms.has(item.viewPermission)) return 'view'
+  return 'none'
+}
+
+/**
+ * Đặt mức của một mục, trả tập quyền mới (không sửa tập gốc). Mức vượt trần của mục bị hạ về trần;
+ * mức Chỉ xem của mục không có quyền Xem riêng (hành động thuần) hạ về Không có.
+ */
+export function applyPageLevel(
+  perms: ReadonlySet<Permission>,
+  page: UsePermission,
+  level: PageAccessLevel,
+): Set<Permission> {
+  const item = catalogItem(page)
+  const next = new Set(perms)
+  next.delete(page)
+  if (item.viewPermission) next.delete(item.viewPermission)
+  if (item.deletePermission) next.delete(item.deletePermission)
+  let want = LEVEL_ORDER.indexOf(level) > LEVEL_ORDER.indexOf(item.maxLevel) ? item.maxLevel : level
+  if (want === 'view' && !item.viewPermission) want = 'none'
+  if (want === 'view' && item.viewPermission) next.add(item.viewPermission)
+  if (want === 'edit' || want === 'delete') next.add(page)
+  if (want === 'delete' && item.deletePermission) next.add(item.deletePermission)
+  return next
+}
+
+// ---------------------------------------------------------------------------
+// Quyết định theo bản ghi, có chính sách tường minh cho bản ghi không thuộc cơ sở nào
+// ---------------------------------------------------------------------------
+
+/**
+ * Bản ghi không có cơ sở (khoản Chung, hồ sơ mất cơ sở):
+ * - `all_facilities`: cần quyền hành động và phạm vi tất cả cơ sở;
+ * - `admin_only`: chỉ quản trị viên.
+ */
+export type NullFacilityPolicy = 'all_facilities' | 'admin_only'
+
+function recordInScope(ctx: AccessContext, facilityId: string | null, nullPolicy: NullFacilityPolicy): boolean {
+  if (ctx.isAdmin) return true
+  if (facilityId === null) return nullPolicy === 'all_facilities' && seesAllFacilities(ctx)
+  return ctx.facilityIds.has(facilityId)
+}
+
+export function canOnRecord(
+  ctx: AccessContext,
+  perm: Permission,
+  facilityId: string | null,
+  nullPolicy: NullFacilityPolicy,
+): boolean {
+  return recordInScope(ctx, facilityId, nullPolicy) && can(ctx, perm)
+}
+
+export function canViewOnRecord(
+  ctx: AccessContext,
+  perm: UsePermission,
+  facilityId: string | null,
+  nullPolicy: NullFacilityPolicy,
+): boolean {
+  return recordInScope(ctx, facilityId, nullPolicy) && canView(ctx, perm)
+}
+
+export function canDeleteOnRecord(
+  ctx: AccessContext,
+  perm: UsePermission,
+  facilityId: string | null,
+  nullPolicy: NullFacilityPolicy,
+): boolean {
+  return recordInScope(ctx, facilityId, nullPolicy) && canDelete(ctx, perm)
+}
+
+/** Ngoài phạm vi thì ném NotFoundError (không lộ sự tồn tại), thiếu quyền thì ForbiddenError. */
+export function assertCanOnRecord(
+  ctx: AccessContext,
+  perm: Permission,
+  facilityId: string | null,
+  nullPolicy: NullFacilityPolicy,
+): void {
+  if (!recordInScope(ctx, facilityId, nullPolicy)) throw new NotFoundError()
+  if (!can(ctx, perm)) throw new ForbiddenError()
+}
+
+export function assertCanDeleteOnRecord(
+  ctx: AccessContext,
+  perm: UsePermission,
+  facilityId: string | null,
+  nullPolicy: NullFacilityPolicy,
+): void {
+  if (!recordInScope(ctx, facilityId, nullPolicy)) throw new NotFoundError()
+  if (!canDelete(ctx, perm)) throw new ForbiddenError()
+}
+
+/** Nhãn nguồn của quyền cấp riêng trên thẻ quyền hiệu lực. */
+export const OWN_PERMISSION_SOURCE = 'Cấp riêng'
+export const roleSourceLabel = (roleName: string) => `Vai trò ${roleName}`

@@ -26,7 +26,8 @@
     "db:ensure-utility-fees": "tsx scripts/ensure-utility-fees.ts",
     "db:setup-telegram-cron": "tsx scripts/setup-telegram-cron.ts",
     "db:sync-invoice-deposits": "tsx scripts/sync-invoice-deposits.ts",
-    "files:retry-deletions": "tsx scripts/retry-file-deletions.ts"
+    "files:retry-deletions": "tsx scripts/retry-file-deletions.ts",
+    "customers:backfill": "tsx scripts/backfill-shared-customers.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1169.0",

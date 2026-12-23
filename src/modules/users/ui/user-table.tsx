@@ -55,7 +55,7 @@ export function UserTable({
     return users.filter(
       (u) =>
         (!text || u.fullName.toLowerCase().includes(text) || u.email.toLowerCase().includes(text)) &&
-        (!role || (role === '__none' ? !u.roleName : u.roleName === role)) &&
+        (!role || (role === '__none' ? !u.roleNames.length : u.roleNames.includes(role))) &&
         (!status || (status === 'active') === u.isActive),
     )
   }, [users, q, role, status])
@@ -128,12 +128,17 @@ export function UserTable({
                 </td>
                 <td className="whitespace-nowrap px-3.5 py-2.5 text-muted-foreground">{u.email}</td>
                 <td className="whitespace-nowrap px-3.5 py-2.5">
-                  {u.roleName ? (
-                    <Badge variant="secondary">{u.roleName}</Badge>
+                  {u.roleNames.length ? (
+                    <span className="flex flex-wrap gap-1">
+                      {u.roleNames.map((n) => (
+                        <Badge key={n} variant="secondary">
+                          {n}
+                        </Badge>
+                      ))}
+                    </span>
                   ) : (
                     <span className="text-muted-foreground">Không vai trò</span>
                   )}
-                  {u.roleModified && <span className="ml-1.5 text-xs text-muted-foreground">đã chỉnh</span>}
                 </td>
                 <td className="max-w-[16rem] truncate px-3.5 py-2.5" title={u.facilityNames.join(', ')}>
                   {u.isAdmin ? 'Tất cả' : u.facilityNames.join(', ') || '—'}
@@ -198,6 +203,7 @@ export function UserTable({
             </p>
             <PermissionGrid
               value={viewing.permissions}
+              inherited={viewing.permissionSources}
               disabled={viewing.isAdmin}
               readOnly={!viewing.isAdmin}
               onChange={() => {}}

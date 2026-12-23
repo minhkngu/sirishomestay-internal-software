@@ -1,5 +1,5 @@
 import { and, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm'
-import { addenda, depositContracts, files, leaseOccupants, leases, tenants } from '@/db'
+import { addenda, depositContracts, files, leaseOccupants, leases, shortTermGuests, tenants } from '@/db'
 import type { DB } from '@/db/client'
 import {
   assertCan,
@@ -34,6 +34,8 @@ export function parseTenantInput(input: unknown): TenantInput {
 export function toTenantRow(d: TenantInput) {
   const row = {
     kind: d.kind,
+    /** Lưu qua biểu mẫu đầy đủ nghĩa là hồ sơ đã đủ để ký. */
+    profileStatus: 'complete' as const,
     homeFacilityId: d.homeFacilityId,
     phone: d.phone,
     email: d.email,
@@ -100,7 +102,6 @@ export function toTenantRow(d: TenantInput) {
 type Row = ReturnType<typeof toTenantRow>
 
 const DUP_MESSAGES = {
-  phone: 'Số điện thoại đã thuộc về khách khác',
   passportNumber: 'Số passport đã tồn tại',
   idNumber: 'Số CCCD đã tồn tại',
   taxCode: 'Mã số thuế đã tồn tại',
@@ -113,7 +114,6 @@ export async function findDuplicateField(
   exceptId?: string,
 ): Promise<keyof typeof DUP_MESSAGES | null> {
   const checks: [keyof typeof DUP_MESSAGES, ReturnType<typeof eq>][] = []
-  if (row.phone) checks.push(['phone', eq(tenants.phone, row.phone)])
   if (row.kind === 'foreign' && row.passportNumber)
     checks.push(['passportNumber', and(eq(tenants.kind, 'foreign'), eq(tenants.passportNumber, row.passportNumber))!])
   if (row.kind === 'vietnamese' && row.idNumber)
@@ -273,7 +273,7 @@ export async function deleteTenants(db: DB, ctx: AccessContext, ids: string[]): 
     }
     const foundIds = found.map((t) => t.id)
 
-    const [usedLease, usedDeposit, usedOcc, usedAddendum] = await Promise.all([
+    const [usedLease, usedDeposit, usedOcc, usedAddendum, usedStay] = await Promise.all([
       tx.select({ tenantId: leases.tenantId }).from(leases).where(inArray(leases.tenantId, foundIds)),
       tx
         .select({ tenantId: depositContracts.tenantId })
@@ -287,12 +287,17 @@ export async function deleteTenants(db: DB, ctx: AccessContext, ids: string[]): 
         .select({ oldId: addenda.oldTenantId, newId: addenda.newTenantId })
         .from(addenda)
         .where(or(inArray(addenda.oldTenantId, foundIds), inArray(addenda.newTenantId, foundIds))),
+      tx
+        .select({ tenantId: shortTermGuests.tenantId })
+        .from(shortTermGuests)
+        .where(inArray(shortTermGuests.tenantId, foundIds)),
     ])
 
     const blockedIds = new Set<string>([
       ...usedLease.map((r) => r.tenantId),
       ...usedDeposit.map((r) => r.tenantId),
       ...usedOcc.map((r) => r.tenantId),
+      ...usedStay.flatMap((r) => (r.tenantId ? [r.tenantId] : [])),
       ...usedAddendum.flatMap((r) => [r.oldId, r.newId].filter((x): x is string => Boolean(x))),
     ])
     if (blockedIds.size > 0) {
@@ -300,7 +305,7 @@ export async function deleteTenants(db: DB, ctx: AccessContext, ids: string[]): 
         .filter((t) => blockedIds.has(t.id))
         .map((t) => displayName(t))
         .join(', ')
-      throw new ValidationError(`Không thể xoá khách ${names} vì đang gắn với hợp đồng, cọc hoặc phụ lục`)
+      throw new ValidationError(`Không thể xoá khách ${names} vì đang gắn với hợp đồng, cọc, phụ lục hoặc lượt ở`)
     }
 
     await tx.delete(files).where(and(eq(files.ownerType, 'tenant_document'), inArray(files.ownerId, foundIds)))

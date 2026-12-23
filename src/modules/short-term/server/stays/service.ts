@@ -1,16 +1,43 @@
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, or } from 'drizzle-orm'
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, ne, or } from 'drizzle-orm'
 import { z } from 'zod'
-import { facilities, files, housekeepingTasks, rooms, shortTermGuests, shortTermStays, userProfiles } from '@/db'
+import {
+  facilities,
+  files,
+  housekeepingTasks,
+  rooms,
+  shortTermGuests,
+  shortTermStays,
+  tenants,
+  userProfiles,
+} from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, assertCanDelete, facilityScope, type AccessContext, assertCanView } from '@/domain/access'
+import {
+  assertCan,
+  assertCanDelete,
+  canView,
+  facilityScope,
+  ForbiddenError,
+  type AccessContext,
+  assertCanView,
+} from '@/domain/access'
+import { normalizePhone } from '@/domain/phone'
 import { todayVN } from '@/domain/dates'
 import { NotFoundError, ValidationError } from '@/domain/errors'
-import { recordAudit, registerOwnerResolver } from '@/modules/platform'
+import { readAppSetting, recordAudit, registerOwnerResolver } from '@/modules/platform'
+import {
+  closeReviewsForSource,
+  fillBlankCustomerFields,
+  isSharedCustomersEnabled,
+  PENDING_VERIFICATION_MESSAGE,
+  resolveCustomer,
+  SHARED_CUSTOMERS_KEY,
+} from '@/modules/tenants'
 import {
   cancelStaySchema,
   changeStayRoomSchema,
   checkoutStaySchema,
   createStaySchema,
+  guestInputSchema,
   deleteStaySchema,
   parseWithValidation,
   removeGuestSchema,
@@ -44,6 +71,92 @@ export type ShortTermStayListItem = {
   primaryGuestName: string
   guestCount: number
   note: string
+}
+
+type GuestInput = z.output<typeof guestInputSchema>
+type Tx = Parameters<Parameters<DB['transaction']>[0]>[0]
+
+async function isSharedCustomers(db: Pick<DB, 'select'>, facilityId: string | null) {
+  return isSharedCustomersEnabled(await readAppSetting(db, SHARED_CUSTOMERS_KEY), facilityId)
+}
+
+type GuestRow = typeof shortTermGuests.$inferSelect
+
+/**
+ * Nối một dòng người ở đã lưu vào hồ sơ khách chung: chọn theo mã khách hoặc tìm/tạo theo giấy tờ.
+ * Hồ sơ ngoài phạm vi hoặc chưa đủ căn cứ: dòng giữ dữ liệu người nhập, chuyển trạng thái chờ, không gắn mã.
+ * Một khách chỉ vào một lượt một lần: trùng thì báo đúng dòng (`field`).
+ */
+async function linkGuestRow(
+  tx: Tx,
+  ctx: AccessContext,
+  stay: { id: string; facilityId: string | null },
+  row: GuestRow,
+  g: GuestInput,
+  field: string,
+): Promise<'linked' | 'pending'> {
+  const phone = g.phone && normalizePhone(g.phone) ? g.phone : ''
+  const resolved = await resolveCustomer(tx, ctx, {
+    purpose: 'stay',
+    facilityId: stay.facilityId,
+    pickId: g.tenantId,
+    source: { id: row.id, stayId: stay.id },
+    draft: g.tenantId
+      ? undefined
+      : {
+          fullName: g.fullName,
+          nationality: g.nationality,
+          phone,
+          email: g.email,
+          idType: g.idType,
+          idNumber: g.idNumber,
+          isVisaFree: g.isVisaFree,
+          visaExpiry: g.visaExpiry,
+        },
+  })
+  if (resolved.status === 'pending') {
+    await tx.update(shortTermGuests).set({ tenantId: null, linkState: 'pending' }).where(eq(shortTermGuests.id, row.id))
+    return 'pending'
+  }
+  const [dup] = await tx
+    .select({ id: shortTermGuests.id })
+    .from(shortTermGuests)
+    .where(
+      and(
+        eq(shortTermGuests.stayId, stay.id),
+        eq(shortTermGuests.tenantId, resolved.tenantId),
+        ne(shortTermGuests.id, row.id),
+      ),
+    )
+  if (dup) throw new ValidationError('Khách này đã có trong lượt', { [field]: 'Khách này đã có trong lượt' })
+  await tx
+    .update(shortTermGuests)
+    .set({ tenantId: resolved.tenantId, linkState: 'normal' })
+    .where(eq(shortTermGuests.id, row.id))
+  await closeReviewsForSource(tx, row.id, 'linked', 'Tự nối sau khi nhập lại thông tin')
+  if (!resolved.created) await fillGuestBlanks(tx, ctx, stay.facilityId, resolved.tenantId, g)
+  return 'linked'
+}
+
+/** Điền chỗ trống của hồ sơ từ thông tin vừa nhập; hồ sơ ngoài quyền của người nhập thì bỏ qua, không làm hỏng check-in. */
+async function fillGuestBlanks(tx: Tx, ctx: AccessContext, facilityId: string | null, tenantId: string, g: GuestInput) {
+  try {
+    await fillBlankCustomerFields(
+      tx,
+      ctx,
+      tenantId,
+      {
+        nationality: g.nationality,
+        phone: g.phone && normalizePhone(g.phone) ? g.phone : undefined,
+        email: g.email,
+        isVisaFree: g.isVisaFree,
+        visaExpiry: g.isVisaFree ? undefined : g.visaExpiry,
+      },
+      { purpose: 'stay', facilityId },
+    )
+  } catch (e) {
+    if (!(e instanceof NotFoundError) && !(e instanceof ForbiddenError)) throw e
+  }
 }
 
 export async function listShortTermStays(db: DB, ctx: AccessContext, rawFilter?: unknown) {
@@ -210,9 +323,41 @@ export async function getShortTermStayDetail(db: DB, ctx: AccessContext, stayId:
     filesByGuest.set(f.ownerId, arr)
   }
 
+  // Người đã nối hồ sơ chung: giá trị hiện hành đọc từ hồ sơ theo quyền người xem.
+  // Có quyền Khách thuê tại cơ sở nhà của hồ sơ thì đủ các trường; không thì chỉ tên và quốc tịch, còn lại là bản ghi lúc ở.
+  const linkedIds = [...new Set(guests.map((g) => g.tenantId).filter((id): id is string => id !== null))]
+  const profiles = new Map(
+    (linkedIds.length > 0 ? await db.select().from(tenants).where(inArray(tenants.id, linkedIds)) : []).map((t) => [
+      t.id,
+      t,
+    ]),
+  )
   return {
     stay,
-    guests: guests.map((g) => ({ ...g, files: filesByGuest.get(g.id) ?? [] })),
+    guests: guests.map((g) => {
+      const p = g.tenantId ? profiles.get(g.tenantId) : undefined
+      const fullAccess = p ? canView(ctx, 'tenants', p.homeFacilityId ?? undefined) : false
+      const minimal = p
+        ? { fullName: p.fullName ?? p.companyName ?? g.fullName, nationality: p.nationality ?? g.nationality }
+        : {}
+      const full =
+        p && fullAccess
+          ? {
+              phone: p.phone ?? g.phone,
+              email: p.email ?? g.email,
+              idNumber: p.passportNumber ?? p.idNumber ?? g.idNumber,
+              isVisaFree: p.isVisaFree,
+              visaExpiry: p.visaExpiry ?? g.visaExpiry,
+            }
+          : {}
+      return {
+        ...g,
+        ...minimal,
+        ...full,
+        profileStatus: p?.profileStatus ?? null,
+        files: filesByGuest.get(g.id) ?? [],
+      }
+    }),
     tasks,
   }
 }
@@ -240,6 +385,7 @@ export async function createShortTermStay(db: DB, ctx: AccessContext, rawInput: 
     roomCode = room.code
   }
 
+  const shared = await isSharedCustomers(db, resolvedFacilityId)
   return db.transaction(async (tx) => {
     const [stay] = await tx
       .insert(shortTermStays)
@@ -256,7 +402,7 @@ export async function createShortTermStay(db: DB, ctx: AccessContext, rawInput: 
       .returning()
 
     const hasPrimary = input.guests.some((g) => g.isPrimary)
-    const insertedGuests = await tx
+    let insertedGuests = await tx
       .insert(shortTermGuests)
       .values(
         input.guests.map((g, idx) => ({
@@ -274,6 +420,16 @@ export async function createShortTermStay(db: DB, ctx: AccessContext, rawInput: 
         })),
       )
       .returning()
+    let pending = 0
+    if (shared) {
+      const fresh: GuestRow[] = []
+      for (const [idx, row] of insertedGuests.entries()) {
+        const state = await linkGuestRow(tx, ctx, stay, row, input.guests[idx], `guests.${idx}.idNumber`)
+        if (state === 'pending') pending++
+        fresh.push((await tx.select().from(shortTermGuests).where(eq(shortTermGuests.id, row.id)))[0])
+      }
+      insertedGuests = fresh
+    }
 
     await recordAudit(tx, ctx, {
       action: 'create',
@@ -285,7 +441,7 @@ export async function createShortTermStay(db: DB, ctx: AccessContext, rawInput: 
         : `Thêm hồ sơ khách ngắn hạn (${insertedGuests[0]?.fullName ?? ''})`,
     })
 
-    return { ...stay, guests: insertedGuests }
+    return { ...stay, guests: insertedGuests, verificationMessage: pending > 0 ? PENDING_VERIFICATION_MESSAGE : null }
   })
 }
 
@@ -480,30 +636,54 @@ export async function upsertShortTermGuest(db: DB, ctx: AccessContext, rawInput:
     updatedAt: new Date(),
   }
 
+  const shared = await isSharedCustomers(db, stay.facilityId)
   return db.transaction(async (tx) => {
+    const [current] = input.id
+      ? await tx
+          .select()
+          .from(shortTermGuests)
+          .where(and(eq(shortTermGuests.id, input.id), eq(shortTermGuests.stayId, stay.id)))
+      : []
+    if (input.id && !current) throw new NotFoundError()
+    if (current?.tenantId && input.tenantId && current.tenantId !== input.tenantId) {
+      throw new ValidationError('Không đổi người của một dòng đã nối, hãy thêm người mới', {
+        tenantId: 'Đã nối khách khác',
+      })
+    }
     if (input.isPrimary) {
       await tx.update(shortTermGuests).set({ isPrimary: false }).where(eq(shortTermGuests.stayId, stay.id))
     }
 
-    if (input.id) {
+    let row: GuestRow
+    if (current) {
       const [updated] = await tx
         .update(shortTermGuests)
         .set({ ...payload, ...(input.isPrimary !== undefined ? { isPrimary: input.isPrimary } : {}) })
-        .where(and(eq(shortTermGuests.id, input.id), eq(shortTermGuests.stayId, stay.id)))
+        .where(eq(shortTermGuests.id, current.id))
         .returning()
-      if (!updated) throw new NotFoundError()
-      return updated
+      row = updated
+    } else {
+      const [created] = await tx
+        .insert(shortTermGuests)
+        .values({ stayId: stay.id, isPrimary: Boolean(input.isPrimary), ...payload })
+        .returning()
+      row = created
     }
 
-    const [created] = await tx
-      .insert(shortTermGuests)
-      .values({
-        stayId: stay.id,
-        isPrimary: Boolean(input.isPrimary),
-        ...payload,
-      })
-      .returning()
-    return created
+    let pending = false
+    if (shared && row.linkState !== 'duplicate_confirmed') {
+      if (row.tenantId) await fillGuestBlanks(tx, ctx, stay.facilityId, row.tenantId, input)
+      else pending = (await linkGuestRow(tx, ctx, stay, row, input, 'idNumber')) === 'pending'
+      row = (await tx.select().from(shortTermGuests).where(eq(shortTermGuests.id, row.id)))[0]
+    }
+
+    if (input.isPrimary !== undefined) {
+      const rows = await tx.select().from(shortTermGuests).where(eq(shortTermGuests.stayId, stay.id))
+      const primaries = rows.filter((r) => r.isPrimary && r.linkState !== 'duplicate_confirmed')
+      if (primaries.length !== 1)
+        throw new ValidationError('Mỗi lượt cần đúng một người chính', { isPrimary: 'Chọn một người chính' })
+    }
+    return Object.assign(row, { verificationMessage: pending ? PENDING_VERIFICATION_MESSAGE : null })
   })
 }
 
@@ -516,12 +696,20 @@ export async function removeShortTermGuest(db: DB, ctx: AccessContext, rawInput:
   assertCanDelete(ctx, 'short_term_guests', stay.facilityId ?? undefined)
 
   const existing = await db
-    .select({ id: shortTermGuests.id, isPrimary: shortTermGuests.isPrimary })
+    .select({
+      id: shortTermGuests.id,
+      isPrimary: shortTermGuests.isPrimary,
+      linkState: shortTermGuests.linkState,
+      duplicateOf: shortTermGuests.duplicateOfGuestId,
+    })
     .from(shortTermGuests)
     .where(eq(shortTermGuests.stayId, stay.id))
 
-  if (existing.length <= 1) {
+  if (existing.filter((g) => g.linkState !== 'duplicate_confirmed').length <= 1) {
     throw new ValidationError('Mỗi lượt lưu trú cần ít nhất 1 khách')
+  }
+  if (existing.some((g) => g.duplicateOf === input.guestId)) {
+    throw new ValidationError('Dòng này đang có dòng trùng phụ thuộc, hãy đối chiếu trước khi gỡ')
   }
 
   await db.transaction(async (tx) => {
@@ -530,9 +718,10 @@ export async function removeShortTermGuest(db: DB, ctx: AccessContext, rawInput:
       .where(and(eq(shortTermGuests.id, input.guestId), eq(shortTermGuests.stayId, stay.id)))
       .returning()
     if (deleted.length === 0) throw new NotFoundError()
+    await closeReviewsForSource(tx, input.guestId, 'rejected', 'Dòng người ở đã bị gỡ khỏi lượt')
 
     if (deleted[0].isPrimary) {
-      const remaining = existing.find((g) => g.id !== input.guestId)
+      const remaining = existing.find((g) => g.id !== input.guestId && g.linkState !== 'duplicate_confirmed')
       if (remaining) {
         await tx.update(shortTermGuests).set({ isPrimary: true }).where(eq(shortTermGuests.id, remaining.id))
       }

@@ -1,0 +1,1 @@
+ALTER TABLE "short_term_guests" ADD CONSTRAINT "short_term_guests_duplicate_of_fk" FOREIGN KEY ("stay_id","duplicate_of_guest_id") REFERENCES "public"."short_term_guests"("stay_id","id") ON DELETE restrict ON UPDATE no action;

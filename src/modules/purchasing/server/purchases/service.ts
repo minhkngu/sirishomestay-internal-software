@@ -1,13 +1,14 @@
 import { and, desc, eq, ilike, inArray, isNull, like, ne, or, sql, type SQL } from 'drizzle-orm'
-import { assetCategories, assetModels, assets, facilities, purchaseEvents, purchases } from '@/db'
+import { assetCategories, assetModels, assetMoves, assets, facilities, purchaseEvents, purchases } from '@/db'
 import type { DB } from '@/db/client'
 import {
   assertCan,
-  assertCanDelete,
   assertCanView,
   can,
   canView,
   facilityScope,
+  assertCanOnRecord,
+  assertCanDeleteOnRecord,
   NotFoundError,
   type AccessContext,
 } from '@/domain/access'
@@ -117,7 +118,9 @@ const labelOf = (p: { code: string; name: string }) => `${p.code} · ${p.name}`
 async function loadPurchase(tx: Pick<DB, 'select'>, ctx: AccessContext, purchaseId: string, view = false) {
   const [row] = await tx.select().from(purchases).where(eq(purchases.id, purchaseId))
   if (!row) throw new NotFoundError()
-  ;(view ? assertCanView : assertCan)(ctx, 'purchasing', row.facilityId ?? undefined)
+  // Lô không thuộc cơ sở nào (Chung): xem như trước, nhưng chỉ người có phạm vi tất cả cơ sở mới sửa được.
+  if (view) assertCanView(ctx, 'purchasing', row.facilityId ?? undefined)
+  else assertCanOnRecord(ctx, 'purchasing', row.facilityId, 'all_facilities')
   return row
 }
 
@@ -159,7 +162,7 @@ async function addEvent(
 /** Tạo lô mua hàng 1-N: chọn từ mẫu chuẩn, gắn tài sản lẻ sẵn có, hoặc nhập tên thủ công. */
 export async function createPurchase(db: DB, ctx: AccessContext, input: unknown): Promise<{ purchaseId: string }> {
   const data = parseInput(createPurchaseSchema, input)
-  assertCan(ctx, 'purchasing', data.facilityId ?? undefined)
+  assertCanOnRecord(ctx, 'purchasing', data.facilityId ?? null, 'all_facilities')
   return db.transaction(async (tx) => {
     let facilityId = data.facilityId ?? null
     if (facilityId) {
@@ -578,8 +581,8 @@ export async function revertPurchaseReceive(db: DB, ctx: AccessContext, purchase
   await db.transaction(async (tx) => {
     const [locked] = await tx.select().from(purchases).where(eq(purchases.id, purchaseId)).for('update')
     if (!locked) throw new NotFoundError()
-    assertCan(ctx, 'purchasing', locked.facilityId ?? undefined)
-    assertCan(ctx, 'assets', locked.facilityId ?? undefined)
+    assertCanOnRecord(ctx, 'purchasing', locked.facilityId, 'all_facilities')
+    assertCanOnRecord(ctx, 'assets', locked.facilityId, 'all_facilities')
     if (locked.state !== 'received') throw new ValidationError('Lô hàng chưa ở trạng thái đã nhận')
 
     if (locked.trackingGroup === 'stock') {
@@ -598,6 +601,13 @@ export async function revertPurchaseReceive(db: DB, ctx: AccessContext, purchase
       }
       if (linked.length) {
         await tx.update(assets).set({ purchaseId: null }).where(eq(assets.purchaseId, locked.id))
+        // Lịch sử xếp/hoàn phân bổ của chính lô này mất ý nghĩa khi huỷ nhận hàng, nếu giữ thì chặn xoá tài sản.
+        await tx.delete(assetMoves).where(
+          inArray(
+            assetMoves.assetId,
+            linked.map((a) => a.id),
+          ),
+        )
         for (const a of linked) {
           await deleteAssetInTransaction(tx as unknown as DB, ctx, a.id)
         }
@@ -962,7 +972,7 @@ export async function listPurchaseHoverMap(
 export async function deletePurchase(db: DB, ctx: AccessContext, purchaseId: string): Promise<void> {
   await db.transaction(async (tx) => {
     const p = await loadPurchase(tx, ctx, purchaseId)
-    assertCanDelete(ctx, 'purchasing', p.facilityId ?? undefined)
+    assertCanDeleteOnRecord(ctx, 'purchasing', p.facilityId, 'all_facilities')
     if (p.state === 'received') throw new ValidationError('Lô hàng đã nhận, không xoá được')
     const [spent] = await tx
       .select({ id: purchaseEvents.id })

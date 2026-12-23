@@ -103,6 +103,11 @@ export function TenantTable({
                     <span className="rounded-full border border-border/80 bg-muted/60 px-2 py-0.2 font-medium">
                       {TENANT_KIND_SHORT_LABELS[t.kind]}
                     </span>
+                    {t.profileStatus === 'needs_info' && (
+                      <span className="rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.2 font-medium text-amber-700 dark:text-amber-400">
+                        Cần bổ sung
+                      </span>
+                    )}
                     <RoomsCell
                       rooms={roomsByTenant[t.id]}
                       deposits={depositsByTenant[t.id]}
@@ -218,6 +223,11 @@ export function TenantTable({
                     <span className="inline-flex items-center rounded-full border border-border/80 bg-muted/60 h-5.5 px-2 text-xs leading-none font-medium text-muted-foreground whitespace-nowrap shrink-0">
                       {TENANT_KIND_SHORT_LABELS[t.kind]}
                     </span>
+                    {t.profileStatus === 'needs_info' && (
+                      <span className="ml-1.5 inline-flex h-5.5 items-center rounded-full border border-amber-500/40 bg-amber-500/10 px-2 text-xs leading-none font-medium whitespace-nowrap text-amber-700 dark:text-amber-400">
+                        Cần bổ sung
+                      </span>
+                    )}
                   </td>
                   <td className="p-3 font-medium text-foreground whitespace-nowrap">{formatPhoneDisplay(t.phone)}</td>
                   <td className="p-3 text-muted-foreground whitespace-nowrap">

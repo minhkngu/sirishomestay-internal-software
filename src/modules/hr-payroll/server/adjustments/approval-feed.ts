@@ -6,7 +6,6 @@ import type { ApprovalItem } from '@/domain/approvals'
 import { PAYMENT_METHOD_DISPLAY_LABELS } from '@/domain/payment-labels'
 import { canDecideAdvance } from '../../domain/advance-approvers'
 import { advanceStatusLabel } from '../../domain/advance-status'
-import { loadAdvanceApproverIds } from './requests'
 
 const LIMIT = 300
 
@@ -18,7 +17,6 @@ const monthText = (month: string) => month.split('-').reverse().join('/')
  * quyền xem Bảng lương thấy mọi khoản (trừ yêu cầu đã rút). Chờ duyệt và chờ chi nằm ở Cần xử lý, còn lại vào Lịch sử.
  */
 export async function listAdvanceApprovalFeed(db: DB, ctx: AccessContext): Promise<ApprovalItem[]> {
-  const approverIds = await loadAdvanceApproverIds(db)
   const seesAll = canView(ctx, 'hr_payroll')
   const found = await db
     .select()
@@ -32,7 +30,7 @@ export async function listAdvanceApprovalFeed(db: DB, ctx: AccessContext): Promi
     (r) =>
       seesAll ||
       r.createdBy === ctx.userId ||
-      (canDecideAdvance(ctx, r, approverIds) &&
+      (canDecideAdvance(ctx, r) &&
         (r.status === 'requested' || (r.status !== 'pending' && r.decidedBy === ctx.userId))),
   )
   if (!rows.length) return []
@@ -86,7 +84,7 @@ export async function listAdvanceApprovalFeed(db: DB, ctx: AccessContext): Promi
       createdAt: r.createdAt.toISOString(),
       state: waiting ? 'waiting' : rejected ? 'rejected' : 'done',
       stateLabel: advanceStatusLabel(r.status),
-      action: requested ? (canDecideAdvance(ctx, r, approverIds) ? 'approve' : null) : waiting && canPay ? 'pay' : null,
+      action: requested ? (canDecideAdvance(ctx, r) ? 'approve' : null) : waiting && canPay ? 'pay' : null,
       decidedByName: nameOf(r.decidedBy),
       // Khoản có trước khi thêm cột trạng thái không có giờ bấm chi: lấy ngày chi lúc 00:00 giờ Việt Nam.
       decidedAt: waiting

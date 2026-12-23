@@ -71,7 +71,7 @@ describe('schema', () => {
     expect(msg).toMatch(/check/i)
   })
 
-  it('enforces unique phone but allows companies without phone', async () => {
+  it('cho dùng chung số điện thoại, vẫn bắt CCCD duy nhất và cho công ty không có điện thoại', async () => {
     await db.insert(tenants).values({
       kind: 'vietnamese',
       homeFacilityId: fA,
@@ -79,13 +79,22 @@ describe('schema', () => {
       phone: '+84901111111',
       idNumber: '012345678901',
     })
-    const msg = await dbError(
+    await expect(
       db.insert(tenants).values({
         kind: 'vietnamese',
         homeFacilityId: fA,
         fullName: 'B',
         phone: '+84901111111',
-        idNumber: '012345678902',
+        idNumber: '012345678903',
+      }),
+    ).resolves.toBeDefined()
+    const msg = await dbError(
+      db.insert(tenants).values({
+        kind: 'vietnamese',
+        homeFacilityId: fA,
+        fullName: 'C',
+        phone: '+84902222222',
+        idNumber: '012345678901',
       }),
     )
     expect(msg).toMatch(/unique|duplicate/i)

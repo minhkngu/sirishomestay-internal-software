@@ -6,7 +6,7 @@ import type { AccessContext } from '@/domain/access'
 import { ForbiddenError, NotFoundError, ValidationError } from '@/domain/errors'
 import { ADVANCE_CALLBACK_PREFIX, canDecideAdvance } from '../../domain/advance-approvers'
 import { notifyAdvanceDecided } from './notify'
-import { approveSalaryAdvance, loadAdvanceApproverIds, rejectSalaryAdvance } from './requests'
+import { approveSalaryAdvance, rejectSalaryAdvance } from './requests'
 
 export { ADVANCE_CALLBACK_PREFIX }
 
@@ -40,8 +40,7 @@ export async function handleAdvanceCallback(
     const [row] = await db.select().from(hrSalaryAdvances).where(eq(hrSalaryAdvances.id, id))
     if (!row) return { text: GONE, alert: true }
     if (row.status !== 'requested') return { text: 'Yêu cầu đã được xử lý.', alert: true }
-    if (!canDecideAdvance(ctx, row, await loadAdvanceApproverIds(db)))
-      return { text: 'Bạn không được duyệt yêu cầu này.', alert: true }
+    if (!canDecideAdvance(ctx, row)) return { text: 'Bạn không được duyệt yêu cầu này.', alert: true }
     const messageId = await sendPrompt('yêu cầu ứng lương')
     if (!messageId) return { text: 'Không gửi được tin hỏi lý do, hãy từ chối trong ứng dụng.', alert: true }
     await db

@@ -98,8 +98,7 @@ export async function cancelSalaryAdvanceRequest(db: DB, ctx: AccessContext, id:
 export async function approveSalaryAdvance(db: DB, ctx: AccessContext, id: string): Promise<AdvanceRow> {
   return db.transaction(async (tx) => {
     const before = await lockAdvance(tx, id)
-    if (!canDecideAdvance(ctx, before, await loadAdvanceApproverIds(tx)))
-      throw new ForbiddenError('Bạn không được duyệt yêu cầu này')
+    if (!canDecideAdvance(ctx, before)) throw new ForbiddenError('Bạn không được duyệt yêu cầu này')
     if (before.status !== 'requested') throw new ValidationError(DONE_MESSAGE)
     // Khoản ứng vào kỳ đã ghi thực chi sẽ làm lệch phân bổ đã lưu, nên chặn như khi nhân sự ghi trực tiếp.
     await lockPayroll(tx, before.startMonth)
@@ -126,8 +125,7 @@ export async function rejectSalaryAdvance(db: DB, ctx: AccessContext, input: unk
   const { id, reason } = parseInput(advanceRejectSchema, input)
   return db.transaction(async (tx) => {
     const before = await lockAdvance(tx, id)
-    if (!canDecideAdvance(ctx, before, await loadAdvanceApproverIds(tx)))
-      throw new ForbiddenError('Bạn không được từ chối yêu cầu này')
+    if (!canDecideAdvance(ctx, before)) throw new ForbiddenError('Bạn không được từ chối yêu cầu này')
     if (before.status !== 'requested') throw new ValidationError(DONE_MESSAGE)
     const [row] = await tx
       .update(hrSalaryAdvances)
@@ -146,7 +144,7 @@ export async function rejectSalaryAdvance(db: DB, ctx: AccessContext, input: unk
   })
 }
 
-/** Người được chọn duyệt; `null` khi chưa chọn ai (mọi người có quyền Duyệt chi đều duyệt được). */
+/** Người được chọn nhận tin duyệt; `null` khi chưa chọn ai (mọi người có quyền Duyệt ứng lương đều nhận tin). */
 export async function loadAdvanceApproverIds(db: Pick<DB, 'select'>): Promise<AdvanceApproverIds> {
   const parsed = advanceApproversSchema.safeParse(await readAppSetting(db, ADVANCE_APPROVERS_KEY))
   return parsed.success && parsed.data.userIds.length > 0 ? new Set(parsed.data.userIds) : null
@@ -157,13 +155,13 @@ export type AdvanceApproverRow = {
   name: string
   telegramId: string | null
   isAdmin: boolean
-  /** Được chọn làm người duyệt. */
+  /** Được chọn nhận tin duyệt. */
   selected: boolean
-  /** Đang duyệt được thật: người được chọn, hoặc mọi người có quyền khi chưa chọn ai. */
+  /** Đang nhận tin thật: người được chọn, hoặc mọi người có quyền khi chưa chọn ai. */
   active: boolean
 }
 
-/** Những người có thể duyệt ứng lương (quản trị viên và người có quyền Duyệt chi), kèm việc họ được chọn hay không. */
+/** Những người duyệt được ứng lương (quản trị viên và người có quyền Duyệt ứng lương), kèm việc họ được chọn nhận tin hay không. */
 export async function listAdvanceApprovers(db: DB): Promise<AdvanceApproverRow[]> {
   const chosen = await loadAdvanceApproverIds(db)
   const users = await db
@@ -174,22 +172,22 @@ export async function listAdvanceApprovers(db: DB): Promise<AdvanceApproverRow[]
   const found: AdvanceApproverRow[] = []
   for (const user of users) {
     const ctx = await loadAccessContext(db, user.id)
-    if (!ctx || !can(ctx, 'payments_approve')) continue
+    if (!ctx || !can(ctx, 'hr_advance_approve')) continue
     const selected = chosen?.has(user.id) ?? false
     found.push({ ...user, isAdmin: ctx.isAdmin, selected, active: chosen === null || selected })
   }
   return found
 }
 
-/** Chọn người duyệt (quản trị, cài đặt chung). Chỉ chọn được người đang hoạt động có quyền Duyệt chi; rỗng là bỏ chọn hết. */
+/** Chọn người nhận tin duyệt (quản trị, cài đặt chung). Chỉ chọn được người đang hoạt động có quyền Duyệt ứng lương; rỗng là bỏ chọn hết. */
 export async function saveAdvanceApprovers(db: DB, ctx: AccessContext, input: unknown): Promise<string[]> {
   const { userIds } = parseInput(advanceApproversSchema, input)
   const ids = [...new Set(userIds)]
   for (const id of ids) {
     const chosen = await loadAccessContext(db, id)
-    if (!chosen || !can(chosen, 'payments_approve'))
-      throw new ValidationError('Chỉ chọn được người có quyền Duyệt chi và đang hoạt động')
+    if (!chosen || !can(chosen, 'hr_advance_approve'))
+      throw new ValidationError('Chỉ chọn được người có quyền Duyệt ứng lương và đang hoạt động')
   }
-  await writeAppSetting(db, ctx, ADVANCE_APPROVERS_KEY, { userIds: ids }, 'Chọn người duyệt ứng lương')
+  await writeAppSetting(db, ctx, ADVANCE_APPROVERS_KEY, { userIds: ids }, 'Chọn người nhận tin duyệt ứng lương')
   return ids
 }

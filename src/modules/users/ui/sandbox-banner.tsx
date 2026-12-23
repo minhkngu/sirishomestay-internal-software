@@ -46,7 +46,9 @@ export function SandboxBanner({
 
   const target = useMemo(() => users.find((u) => u.id === current.userId) ?? null, [users, current.userId])
   const locked = !target || target.isAdmin
-  const modified = !!target && (!sameSet(permissions, target.permissions) || !sameSet(facilityIds, target.facilityIds))
+  /** Cơ sở thấy được của một tài khoản: người có phạm vi tất cả cơ sở thấy mọi cơ sở đang có. */
+  const scopeOf = (u: UserRow) => (u.allFacilities ? facilities.map((f) => f.id) : u.facilityIds)
+  const modified = !!target && (!sameSet(permissions, target.permissions) || !sameSet(facilityIds, scopeOf(target)))
 
   const run = async (userId: string, override?: Override, onFail?: () => void): Promise<boolean> => {
     const mine = ++seq.current
@@ -79,7 +81,7 @@ export function SandboxBanner({
     const u = users.find((x) => x.id === id)
     if (u) {
       setPermissions(u.permissions)
-      setFacilityIds(u.facilityIds)
+      setFacilityIds(scopeOf(u))
     }
     void run(id)
   }
@@ -88,7 +90,7 @@ export function SandboxBanner({
     if (!target) return
     if (!(await run(target.id))) return
     setPermissions(target.permissions)
-    setFacilityIds(target.facilityIds)
+    setFacilityIds(scopeOf(target))
   }
 
   const leave = async () => {

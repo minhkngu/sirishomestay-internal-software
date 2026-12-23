@@ -6,7 +6,7 @@ import { NotFoundError, ValidationError } from '@/domain/errors'
 import { recordAudit } from '@/modules/platform'
 import { captureContractVersion } from './history'
 import { createAssetInTransaction, moveAssetsInTransaction, setAssetStatusInTransaction } from '@/modules/assets'
-import { loadRoom, loadTenant, checkMoney, checkDate } from './shared'
+import { loadContractingTenant, loadRoom, loadTenant, checkMoney, checkDate } from './shared'
 import { insertLease } from './lease-insert'
 import { applyLeaseFeeEdits } from './lease-fees'
 import type { LeaseCreated, LeaseInput, LeaseEditInput } from './lease-types'
@@ -56,7 +56,9 @@ export async function updateLease(
     if (before.status === 'ended') throw new ValidationError('Hợp đồng đã thanh lý, không thể sửa')
     await loadRoom(tx, ctx, before.roomId)
     const target = await loadRoom(tx, ctx, input.roomId)
-    await loadTenant(tx, ctx, input.tenantId)
+    // Đổi bên đứng tên thì bên mới phải đủ điều kiện ký; giữ nguyên bên cũ thì không chặn việc sửa các trường khác.
+    if (input.tenantId !== before.tenantId) await loadContractingTenant(tx, ctx, input.tenantId)
+    else await loadTenant(tx, ctx, input.tenantId)
     if (before.signStatus === 'signed' && confirmedSigned !== true)
       throw new ValidationError('Cần xác nhận sửa hợp đồng đã ký')
     checkDate(input.startDate)

@@ -5,7 +5,6 @@ import { can, type AccessContext } from '@/domain/access'
 import type { ApprovalItem } from '@/domain/approvals'
 import { formatDateVN } from '@/domain/dates'
 import { canDecideCorrection } from '../../domain/correction'
-import { loadCorrectionApproverIds } from './service'
 
 const LIMIT = 300
 const KIND_TEXT = { wrong: 'Sai giờ hoặc sai ngày', missing: 'Thiếu chấm công' } as const
@@ -43,7 +42,6 @@ export async function listCorrectionApprovalFeed(db: DB, ctx: AccessContext): Pr
   ])
   const employeeName = (id: string) => employees.find((e) => e.id === id)?.name ?? ''
   const personName = (id: string | null) => people.find((p) => p.id === id)?.name ?? ''
-  const approverIds = await loadCorrectionApproverIds(db)
 
   return rows.map((r): ApprovalItem => {
     const base = {
@@ -65,7 +63,7 @@ export async function listCorrectionApprovalFeed(db: DB, ctx: AccessContext): Pr
         ...base,
         state: 'waiting',
         stateLabel: 'Chờ duyệt',
-        action: canDecideCorrection(ctx, r, approverIds) ? 'approve' : null,
+        action: canDecideCorrection(ctx, r) ? 'approve' : null,
         decidedByName: '',
         decidedAt: null,
         reason: '',

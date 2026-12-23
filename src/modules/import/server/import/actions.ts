@@ -42,6 +42,7 @@ const importPayloadSchema = z.object({
   target: z.enum(Object.keys(IMPORT_TARGETS) as [ImportTarget, ...ImportTarget[]]),
   rows: z.array(z.record(z.string(), z.unknown())).max(MAX_ROWS, `Tối đa ${MAX_ROWS} dòng`),
   mapping: z.record(z.string(), z.string().nullable()),
+  sheetName: z.string().max(200).optional(),
 })
 
 type Payload = z.infer<typeof importPayloadSchema>
@@ -62,7 +63,9 @@ async function validateServerSide(ctx: Awaited<ReturnType<typeof getAccessContex
   return {
     target: p.target,
     valid: present.filter((v) => !badRows.has(v.row)),
-    errors: [...errors, ...missing, ...conflicts].sort((a, b) => a.row - b.row),
+    errors: [...errors, ...missing, ...conflicts]
+      .map((e) => (p.sheetName ? { ...e, sheet: p.sheetName } : e))
+      .sort((a, b) => a.row - b.row),
   }
 }
 

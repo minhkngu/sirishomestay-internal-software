@@ -25,14 +25,14 @@ import { recordAudit, getSettings } from '@/modules/platform'
 import { ensureFeeMeter } from '@/modules/meters'
 import { createAssetInTransaction, moveAssetsInTransaction, setAssetStatusInTransaction } from '@/modules/assets'
 import { startHandoverInTransaction } from '../handovers/service'
-import { loadRoom, loadTenant, toDomainEntry, type Lease } from './shared'
+import { loadContractingTenant, loadRoom, loadTenant, toDomainEntry, type Lease } from './shared'
 import { contractFees, nextLeaseCode } from './lease-queries'
 import type { LeaseCreated, LeaseFeeInput, LeaseInput } from './lease-types'
 
 /** Bước 1: nạp phòng, khách, kiểm tra mẫu, ngày, tiền, người ở và phòng chưa có hợp đồng đang hiệu lực. */
 async function validateLeaseInput(tx: DB, ctx: AccessContext, input: LeaseInput) {
   const room = await loadRoom(tx, ctx, input.roomId)
-  const tenant = await loadTenant(tx, ctx, input.tenantId)
+  const tenant = await loadContractingTenant(tx, ctx, input.tenantId)
   if (input.invoiceTemplateId) {
     const [template] = await tx
       .select({ id: invoiceTemplates.id })

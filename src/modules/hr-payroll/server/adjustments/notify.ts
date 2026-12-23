@@ -15,7 +15,7 @@ import {
   loadAccessContext,
   sendTelegramGroupMessage,
 } from '@/modules/platform'
-import { ADVANCE_CALLBACK_PREFIX, canDecideAdvance } from '../../domain/advance-approvers'
+import { ADVANCE_CALLBACK_PREFIX, canDecideAdvance, receivesAdvanceNotice } from '../../domain/advance-approvers'
 import { listAdvanceApprovers, loadAdvanceApproverIds, type AdvanceRow } from './requests'
 
 const EVENT = 'salary_advance_request'
@@ -56,7 +56,7 @@ export async function notifyAdvanceRequested(db: DB, row: AdvanceRow): Promise<v
   for (const approver of await listAdvanceApprovers(db)) {
     if (!approver.telegramId) continue
     const ctx = await loadAccessContext(db, approver.id)
-    if (!ctx || !canDecideAdvance(ctx, row, approverIds)) continue
+    if (!ctx || !canDecideAdvance(ctx, row) || !receivesAdvanceNotice(approver.id, approverIds)) continue
     const sent = await sendTelegramGroupMessage(db, approver.telegramId, text, { replyMarkup, protectContent: true })
     if (sent.ok && sent.messageId) messages.push({ chatId: sent.chatId, messageId: sent.messageId })
   }

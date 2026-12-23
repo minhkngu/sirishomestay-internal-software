@@ -14,6 +14,7 @@ import { createDepositContractAction } from '../../server/contracts/actions'
 import { FormSection, Field, SummaryRow, FormSelect } from './contract-form-ui'
 import { LeaseFees, type FeeDraft, type FeeOption } from './lease-fees'
 import { PersonPicker } from './person-picker'
+import type { TenantKind } from '@/domain/tenant-kind'
 
 export type RoomOption = {
   id: string
@@ -26,7 +27,7 @@ export type RoomOption = {
 export type TenantOption = {
   id: string
   name: string
-  kind: 'foreign' | 'vietnamese' | 'company'
+  kind: TenantKind
   phone: string | null
 }
 

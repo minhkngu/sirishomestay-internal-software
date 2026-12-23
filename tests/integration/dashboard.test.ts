@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { facilities, leases, rooms } from '@/db'
+import { facilities, leases, meterReadings, meters, rooms } from '@/db'
 import { createTenant } from '@/modules/tenants/server/tenants/service'
 import { updateSettings } from '@/modules/platform/server/settings/service'
-import { getExpiringVisas } from '@/modules/dashboard/server/dashboard/service'
+import { getDashboard, getExpiringVisas } from '@/modules/dashboard/server/dashboard/service'
 import type { AccessContext, Permission } from '@/domain/access'
 import { createTestDb } from '../helpers/db'
 import type { DB } from '@/db/client'
@@ -195,5 +195,53 @@ describe('getDashboard', () => {
     )
     const tech = await getDashboard(db, ctxOf(['incidents'], [fa.id]), TODAY)
     expect(tech.reminders).toEqual([])
+  })
+})
+
+describe('thẻ Chưa ghi điện nước', () => {
+  it('4 phòng đang thuê thiếu chỉ số, xử lý 1 phòng thì thẻ còn 3 và số thẻ bằng số dòng trong danh sách', async () => {
+    const db = await createTestDb()
+    const admin = ctxOf([], [], true)
+    const fid = (await db.insert(facilities).values({ code: 'A', name: 'Cơ sở A' }).returning())[0].id
+    const meterIds: string[] = []
+    for (let i = 1; i <= 4; i++) {
+      const tenant = await createTenant(db, admin, {
+        kind: 'foreign',
+        homeFacilityId: fid,
+        fullName: `Khách ${i}`,
+        phone: `+1415777${String(i).padStart(4, '0')}`,
+        passportNumber: `M${i}`,
+      })
+      const [room] = await db
+        .insert(rooms)
+        .values({ facilityId: fid, code: `M${i}` })
+        .returning()
+      await db.insert(leases).values({
+        code: `HD-M${i}`,
+        roomId: room.id,
+        tenantId: tenant.id,
+        startDate: '2026-01-01',
+        endDate: '2027-01-01',
+        monthlyRent: 100,
+        depositAmount: 0,
+      })
+      const [meter] = await db
+        .insert(meters)
+        .values({ roomId: room.id, utility: 'electric', name: 'Điện', installedOn: '2026-01-01' })
+        .returning()
+      meterIds.push(meter.id)
+    }
+    const card = async () =>
+      (await getDashboard(db, admin, '2026-11-16')).reminders.find((r) => r.kind === 'meters_missing')
+    const before = await card()
+    expect(before?.count).toBe(4)
+    expect(before?.items).toHaveLength(4)
+
+    await db
+      .insert(meterReadings)
+      .values({ meterId: meterIds[0], period: '2026-11', kind: 'monthly', readOn: '2026-11-15', value: 10 })
+    const after = await card()
+    expect(after?.count).toBe(3)
+    expect(after?.items).toHaveLength(3)
   })
 })

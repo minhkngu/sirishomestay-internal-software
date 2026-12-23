@@ -12,7 +12,7 @@ export async function beginSandbox(db: DB, realCtx: AccessContext, input: unknow
   if (!realCtx.isAdmin || realCtx.sandbox) throw new ForbiddenError()
   const parsed = sandboxInput.safeParse(input)
   if (!parsed.success) throw new ValidationError('Thông tin chưa hợp lệ')
-  const { targetUserId, permissions, facilityIds } = parsed.data
+  const { targetUserId, permissions, facilityIds, allFacilities } = parsed.data
   if (targetUserId === realCtx.userId) throw new ValidationError('Không cần xem thử như chính mình')
   const target = await loadAccessContext(db, targetUserId)
   if (!target) throw new NotFoundError('Không tìm thấy tài khoản đang hoạt động')
@@ -22,5 +22,5 @@ export async function beginSandbox(db: DB, realCtx: AccessContext, input: unknow
     entityId: targetUserId,
     summary: `${realCtx.fullName} xem thử như ${target.fullName}`,
   })
-  return { cookie: encodeSandboxCookie({ v: 1, targetUserId, permissions, facilityIds }) }
+  return { cookie: encodeSandboxCookie({ v: 1, targetUserId, permissions, facilityIds, allFacilities }) }
 }

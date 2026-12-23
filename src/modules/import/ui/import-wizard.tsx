@@ -29,7 +29,13 @@ async function safely<T>(
 
 function errorsCsv(errors: ImportError[]) {
   const esc = (s: string) => `"${s.replace(/"/g, '""')}"`
-  return '﻿' + ['Dòng,Trường,Lỗi', ...errors.map((e) => `${e.row},${esc(e.field)},${esc(e.message)}`)].join('\n')
+  return (
+    '﻿' +
+    [
+      'Sheet,Dòng,Trường,Lỗi',
+      ...errors.map((e) => `${esc(e.sheet ?? '')},${e.row},${esc(e.field)},${esc(e.message)}`),
+    ].join('\n')
+  )
 }
 
 export function ImportWizard() {
@@ -73,7 +79,7 @@ export function ImportWizard() {
   function toPreview() {
     setError(null)
     start(async () => {
-      const r = await safely(() => previewImportAction({ target, rows: sheet.rows, mapping }))
+      const r = await safely(() => previewImportAction({ target, rows: sheet.rows, mapping, sheetName: sheet.name }))
       if (!r.ok) {
         setError(r.error)
         return
@@ -86,7 +92,7 @@ export function ImportWizard() {
   function doImport() {
     setError(null)
     start(async () => {
-      const r = await safely(() => runImportAction({ target, rows: sheet.rows, mapping }))
+      const r = await safely(() => runImportAction({ target, rows: sheet.rows, mapping, sheetName: sheet.name }))
       if (!r.ok) {
         setError(r.error)
         return

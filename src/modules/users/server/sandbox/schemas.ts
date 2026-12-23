@@ -6,4 +6,5 @@ export const sandboxInput = z.object({
   targetUserId: z.uuid(),
   permissions: z.array(z.enum(PERMISSIONS)).optional(),
   facilityIds: z.array(z.uuid()).optional(),
+  allFacilities: z.boolean().optional(),
 })

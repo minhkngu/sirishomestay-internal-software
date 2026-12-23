@@ -1,4 +1,4 @@
-import { and, eq, isNull, sql } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import { ASSET_CONDITION } from '@/domain/asset-labels'
 import {
   assets,
@@ -11,13 +11,13 @@ import {
   meters,
   payments,
   rooms,
-  tenants,
 } from '@/db'
 import type { DB } from '@/db/client'
 import { assertCan, facilityKey, type AccessContext } from '@/domain/access'
 import { todayVN } from '@/domain/dates'
 import { ValidationError } from '@/domain/errors'
-import { normalizePhone } from '@/domain/phone'
+import type { TenantKind } from '@/domain/tenant-kind'
+import { resolveCustomerForImport } from '@/modules/tenants'
 import { createAssetInTransaction, updateAsset } from '@/modules/assets'
 import { recordAudit } from '@/modules/platform'
 import { nextLeaseCode, nextInvoiceCode } from '@/modules/leasing'
@@ -59,27 +59,29 @@ async function findLease(tx: DB, facilityCode: string, d: OpsRow['data']) {
   if (!l) throw new ValidationError(`Phòng "${d.roomCode}" chưa có hợp đồng đang hiệu lực`)
   return { l, room, facility }
 }
-async function findTenant(tx: DB, d: OpsRow['data']) {
-  const doc = str(d.tenantDocument),
-    phone = d.tenantPhone ? normalizePhone(String(d.tenantPhone)) : null
-  if (d.tenantPhone && !phone) throw new ValidationError('Số điện thoại khách không hợp lệ')
-  for (const cond of [
-    doc ? sql`${tenants.passportNumber} = ${doc} or ${tenants.idNumber} = ${doc} or ${tenants.taxCode} = ${doc}` : null,
-    phone ? eq(tenants.phone, phone) : null,
-  ]) {
-    if (!cond) continue
-    const [t] = await tx.select().from(tenants).where(cond)
-    if (t) return t
-  }
-  throw new ValidationError('Không tìm thấy khách thuê (nhập khách trước)')
+/** Chọn khách đúng như biểu mẫu: mã khách hoặc loại và số giấy tờ trong phạm vi; điện thoại chỉ gợi ý. */
+function findTenant(tx: DB, ctx: AccessContext, d: OpsRow['data'], forContract: boolean) {
+  return resolveCustomerForImport(
+    tx,
+    ctx,
+    {
+      code: str(d.tenantCode),
+      kind: d.tenantKind as TenantKind | undefined,
+      document: str(d.tenantDocument),
+      phone: str(d.tenantPhone),
+    },
+    { code: 'tenantCode', document: 'tenantDocument', kind: 'tenantKind', phone: 'tenantPhone' },
+    { forContract },
+  )
 }
 
 async function applyRow(tx: DB, ctx: AccessContext, r: OpsRow): Promise<'created' | 'updated' | 'same'> {
   const d = r.data
   if (r.target === 'leases') {
     const { room, facility } = await findRoom(tx, r.facilityCode, str(d.roomCode)!)
-    const tenant = await findTenant(tx, d)
-    assertCan(ctx, 'import', facilityKey(tenant.homeFacilityId))
+    // Hợp đồng còn hiệu lực chỉ ghi khi hồ sơ bên đứng tên đủ điều kiện ký (10A.5); hợp đồng đã kết thúc chỉ là lịch sử.
+    const willBeActive = str(d.endDate)! >= todayVN()
+    const tenant = await findTenant(tx, ctx, d, willBeActive)
     const [existing] = d.legacyCode
       ? await tx
           .select()

@@ -7,17 +7,23 @@ import { SANDBOX_COOKIE } from './sandbox/state'
 
 export { loadAccessContext }
 
-/** Người dùng thật đang đăng nhập (từ Supabase Auth); chuyển về /login nếu chưa đăng nhập hoặc bị khoá. Bỏ qua chế độ xem thử. */
-export const getRealAccessContext = cache(async (): Promise<AccessContext> => {
-  const { redirect } = await import('next/navigation')
+/**
+ * Quyền của người đăng nhập thật, nạp một lần cho cả yêu cầu; dùng chung cho quyền thật và chế độ xem thử.
+ * `null` khi chưa đăng nhập hoặc tài khoản không còn hiệu lực. Không bao giờ chuyển hướng.
+ */
+const loadRealContext = cache(async (): Promise<AccessContext | null> => {
   const { createSupabaseServerClient } = await import('@/lib/supabase/server')
   const { db } = await import('@/db/client')
-  const supabase = await createSupabaseServerClient()
-  const userId = await readUserId(supabase)
-  if (!userId) return redirect('/login')
-  const ctx = await loadAccessContext(db, userId)
-  if (!ctx) return redirect('/login')
-  return ctx
+  const userId = await readUserId(await createSupabaseServerClient())
+  return userId ? loadAccessContext(db, userId) : null
+})
+
+/** Người dùng thật đang đăng nhập (từ Supabase Auth); chuyển về /login nếu chưa đăng nhập hoặc bị khoá. Bỏ qua chế độ xem thử. */
+export const getRealAccessContext = cache(async (): Promise<AccessContext> => {
+  const ctx = await loadRealContext()
+  if (ctx) return ctx
+  const { redirect } = await import('next/navigation')
+  return redirect('/login')
 })
 
 /**
@@ -33,11 +39,8 @@ export const getSandboxContext = cache(async (): Promise<AccessContext | null> =
     return null // ngoài một request (test, tác vụ nền)
   }
   if (!raw) return null
-  const { createSupabaseServerClient } = await import('@/lib/supabase/server')
   const { db } = await import('@/db/client')
-  const userId = await readUserId(await createSupabaseServerClient())
-  if (!userId) return null
-  const real = await loadAccessContext(db, userId)
+  const real = await loadRealContext()
   return real ? resolveSandbox(db, real, raw) : null
 })
 

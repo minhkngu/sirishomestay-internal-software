@@ -96,7 +96,7 @@ export function RoleTable({ roles }: { roles: RoleRow[] }) {
         open={!!deleting}
         onOpenChange={(o) => !o && setDeleting(null)}
         title={`Xoá vai trò ${deleting?.name ?? ''}?`}
-        description="Người đang mang vai trò này giữ nguyên quyền và hiện là Không vai trò."
+        description={`${deleting?.userCount ? `${deleting.userCount} người đang mang vai trò này sẽ giữ nguyên quyền hiện có (chép sang quyền cấp riêng). ` : ''}Vai trò bị gỡ khỏi danh sách.`}
         confirmLabel="Xoá"
         destructive
         onConfirm={() => deleting && remove(deleting)}

@@ -280,4 +280,18 @@ describe('mua hàng theo lô 1-N', () => {
       }),
     ).rejects.toThrow(ValidationError)
   })
+
+  it('lô Chung (không thuộc cơ sở nào): chỉ người có phạm vi tất cả cơ sở được tạo, xoá; người một cơ sở thì không', async () => {
+    const one = ctxOf(['assets', 'purchasing', 'purchasing_delete'], [fa])
+    const both = ctxOf(['assets', 'purchasing', 'purchasing_delete'], [fa, fb])
+    const all = { ...ctxOf(['assets', 'purchasing', 'purchasing_delete'], [fa]), allFacilities: true }
+    const input = { modelId: acModelId, quantity: 1, unitPrice: 8_000_000 }
+    await expect(createPurchase(db, one, input)).rejects.toThrow(NotFoundError)
+    const { purchaseId } = await createPurchase(db, all, input)
+    // Người một cơ sở vẫn xem được lô Chung như trước nhưng không xoá được
+    expect((await listPurchases(db, one)).some((p) => p.id === purchaseId)).toBe(true)
+    await expect(deletePurchase(db, one, purchaseId)).rejects.toThrow(NotFoundError)
+    expect((await createPurchase(db, { ...both, facilityCount: 2 } as AccessContext, input)).purchaseId).toBeTruthy()
+    await deletePurchase(db, all, purchaseId)
+  })
 })

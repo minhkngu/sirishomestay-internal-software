@@ -1,5 +1,5 @@
 import { linkedMeterIdsForLease } from './linked-meters'
-import { documentIdentity } from '@/modules/tenants'
+import { assertTenantReadyForContract, documentIdentity } from '@/modules/tenants'
 import { and, asc, desc, eq, gte, inArray, isNull, ne, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { ASSET_CONDITION } from '@/domain/asset-labels'
@@ -602,6 +602,7 @@ export async function createAssignment(
     if (!tenant) throw new NotFoundError()
     if (tenant.homeFacilityId && tenant.homeFacilityId !== facilityId)
       throw new ValidationError('Người nhận phải thuộc cùng cơ sở')
+    await assertTenantReadyForContract(tx, tenant.id)
     const oldOccupantIds = (await tx.select().from(leaseOccupants).where(eq(leaseOccupants.leaseId, leaseId))).map(
       (o) => o.tenantId,
     )

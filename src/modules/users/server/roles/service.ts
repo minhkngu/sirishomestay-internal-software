@@ -1,5 +1,5 @@
 import { asc, eq, sql } from 'drizzle-orm'
-import { roles, userProfiles } from '@/db'
+import { roles, userPermissions, userRoles } from '@/db'
 import type { DB } from '@/db/client'
 import {
   assertCan,
@@ -55,7 +55,7 @@ export async function listRoles(db: DB, ctx: AccessContext): Promise<RoleRow[]> 
   assertCanView(ctx, 'users')
   const [rows, users] = await Promise.all([
     db.select().from(roles).orderBy(asc(roles.isSystem), asc(roles.name)),
-    db.select({ roleId: userProfiles.roleId }).from(userProfiles),
+    db.select({ roleId: userRoles.roleId }).from(userRoles),
   ])
   return rows
     .map((r) => ({
@@ -94,7 +94,7 @@ async function loadEditableRole(db: Pick<DB, 'select'>, id: string) {
   return before
 }
 
-/** Chỉ đổi mẫu quyền của vai trò; người đã gán vai trò này giữ nguyên quyền đã chép. */
+/** Đổi quyền của vai trò: có hiệu lực ngay với mọi người đang mang vai trò (vai trò sống). */
 export async function updateRole(db: DB, ctx: AccessContext, id: string, input: unknown): Promise<void> {
   assertCan(ctx, 'users')
   const data = parseRole(input)
@@ -118,11 +118,17 @@ export async function updateRole(db: DB, ctx: AccessContext, id: string, input: 
   })
 }
 
-/** Người đang mang vai trò giữ nguyên quyền, hiện "Không vai trò" (khoá ngoại set null). */
+/**
+ * Xoá vai trò: người đang mang vai trò giữ nguyên quyền hiệu lực. Quyền của vai trò được chép sang quyền cấp riêng
+ * của họ trước khi xoá, để xoá vai trò không làm ai mất quyền một cách lặng lẽ.
+ */
 export async function deleteRole(db: DB, ctx: AccessContext, id: string): Promise<void> {
   assertCan(ctx, 'users')
   await db.transaction(async (tx) => {
     const before = await loadEditableRole(tx, id)
+    const holders = await tx.select({ userId: userRoles.userId }).from(userRoles).where(eq(userRoles.roleId, id))
+    const rows = holders.flatMap((h) => before.permissions.map((permission) => ({ userId: h.userId, permission })))
+    if (rows.length) await tx.insert(userPermissions).values(rows).onConflictDoNothing()
     await tx.delete(roles).where(eq(roles.id, id))
     await recordAudit(tx, ctx, {
       action: 'delete',

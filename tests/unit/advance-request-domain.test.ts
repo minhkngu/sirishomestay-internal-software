@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AccessContext, Permission } from '@/domain/access'
-import { canDecideAdvance } from '@/modules/hr-payroll/domain/advance-approvers'
+import { canDecideAdvance, receivesAdvanceNotice } from '@/modules/hr-payroll/domain/advance-approvers'
 import {
   ADVANCE_STATUSES,
   COUNTED_ADVANCE_STATUSES,
@@ -34,28 +34,30 @@ describe('trạng thái khoản ứng', () => {
 })
 
 describe('canDecideAdvance', () => {
-  it('người có quyền Duyệt chi duyệt được khi chưa chọn ai', () => {
-    expect(canDecideAdvance(ctx(['payments_approve']), request, null)).toBe(true)
+  it('người có quyền Duyệt ứng lương duyệt được', () => {
+    expect(canDecideAdvance(ctx(['hr_advance_approve']), request)).toBe(true)
   })
 
-  it('người không có quyền Duyệt chi không duyệt được', () => {
-    expect(canDecideAdvance(ctx([]), request, null)).toBe(false)
+  it('quyền Duyệt chi không đủ để duyệt ứng lương, và người không có quyền nào thì không duyệt được', () => {
+    expect(canDecideAdvance(ctx(['payments_approve']), request)).toBe(false)
+    expect(canDecideAdvance(ctx([]), request)).toBe(false)
   })
 
-  it('đã chọn danh sách thì chỉ người trong danh sách duyệt được', () => {
-    const ids = new Set(['other'])
-    expect(canDecideAdvance(ctx(['payments_approve']), request, ids)).toBe(false)
-    expect(canDecideAdvance(ctx(['payments_approve']), request, new Set(['approver']))).toBe(true)
+  it('quản trị viên duyệt được, không phụ thuộc danh sách nhận tin', () => {
+    expect(canDecideAdvance(ctx([], { isAdmin: true }), request)).toBe(true)
   })
 
-  it('quản trị viên ngoài danh sách cũng bị từ chối', () => {
-    const admin = ctx(['payments_approve'], { isAdmin: true })
-    expect(canDecideAdvance(admin, request, new Set(['other']))).toBe(false)
-  })
-
-  it('không tự duyệt yêu cầu của mình, trừ quản trị viên trong danh sách', () => {
+  it('không tự duyệt yêu cầu của mình, trừ quản trị viên', () => {
     const own = { createdBy: 'approver' }
-    expect(canDecideAdvance(ctx(['payments_approve']), own, null)).toBe(false)
-    expect(canDecideAdvance(ctx(['payments_approve'], { isAdmin: true }), own, new Set(['approver']))).toBe(true)
+    expect(canDecideAdvance(ctx(['hr_advance_approve']), own)).toBe(false)
+    expect(canDecideAdvance(ctx([], { isAdmin: true }), own)).toBe(true)
+  })
+})
+
+describe('receivesAdvanceNotice', () => {
+  it('chưa chọn ai thì mọi người duyệt được nhận tin; đã chọn thì chỉ người được chọn', () => {
+    expect(receivesAdvanceNotice('approver', null)).toBe(true)
+    expect(receivesAdvanceNotice('approver', new Set(['other']))).toBe(false)
+    expect(receivesAdvanceNotice('approver', new Set(['approver']))).toBe(true)
   })
 })

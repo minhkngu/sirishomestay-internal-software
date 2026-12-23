@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { userPermissions, userProfiles } from '@/db'
+import { eq } from 'drizzle-orm'
+import { facilities, roles, userPermissions, userProfiles, userRoles } from '@/db'
 import type { DB } from '@/db/client'
 import type { AccessContext } from '@/domain/access'
 import { resolveSandbox } from '@/modules/platform'
@@ -67,5 +68,38 @@ describe('resolveSandbox', () => {
   it('cookie hỏng hoặc không có cookie trả null', async () => {
     expect(await resolveSandbox(db, admin, 'khong-phai-json')).toBeNull()
     expect(await resolveSandbox(db, admin, undefined)).toBeNull()
+  })
+
+  it('quyền của đích gồm cả vai trò sống và hiện nguồn cấp từng quyền', async () => {
+    const [role] = await db
+      .insert(roles)
+      .values({ name: 'Kế toán', permissions: ['payments', 'cashbook'] })
+      .returning()
+    await db.insert(userRoles).values({ userId: lanId, roleId: role.id })
+    const ctx = await resolveSandbox(db, admin, cookieOf(lanId))
+    expect([...(ctx?.permissions ?? [])].sort()).toEqual(['cashbook', 'payments', 'payments_approve'])
+    expect(ctx?.permissionSources?.get('payments')).toEqual(['Cấp riêng', 'Vai trò Kế toán'])
+    expect(ctx?.permissionSources?.get('cashbook')).toEqual(['Vai trò Kế toán'])
+    // Sửa vai trò rồi vào lại: thấy ngay quyền mới
+    await db.update(roles).set({ permissions: ['cashbook'] })
+    const after = await resolveSandbox(db, admin, cookieOf(lanId))
+    expect(after?.permissionSources?.get('payments')).toEqual(['Cấp riêng'])
+  })
+
+  it('chỉnh tạm quyền thì bỏ nguồn cấp thật để không hiện sai', async () => {
+    const ctx = await resolveSandbox(db, admin, cookieOf(lanId, { permissions: ['tenants'] }))
+    expect(ctx?.permissionSources).toBeUndefined()
+  })
+
+  it('tất cả cơ sở của đích lấy cả toà mở sau; chỉnh tạm danh sách cơ sở thì thôi phạm vi tất cả', async () => {
+    const [a] = await db.insert(facilities).values({ code: 'TD', name: 'Thảo Điền' }).returning()
+    await db.update(userProfiles).set({ allFacilities: true }).where(eq(userProfiles.id, lanId))
+    const [b] = await db.insert(facilities).values({ code: 'BT', name: 'Bình Thạnh' }).returning()
+    const real = await resolveSandbox(db, admin, cookieOf(lanId))
+    expect(real?.allFacilities).toBe(true)
+    expect([...(real?.facilityIds ?? [])].sort()).toEqual([a.id, b.id].sort())
+    const narrowed = await resolveSandbox(db, admin, cookieOf(lanId, { facilityIds: [a.id] }))
+    expect(narrowed?.allFacilities).toBe(false)
+    expect([...(narrowed?.facilityIds ?? [])]).toEqual([a.id])
   })
 })

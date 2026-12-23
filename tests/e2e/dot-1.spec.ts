@@ -72,16 +72,13 @@ test('Admin tạo nhanh phòng 501–503', async ({ page }) => {
     await expect(page.getByText(`${prefix}${room}`, { exact: true }).first()).toBeVisible()
 })
 
-test('Khách nước ngoài báo trùng điện thoại rồi lưu số khác', async ({ page }) => {
+test('Khách nước ngoài dùng chung số điện thoại với khách khác vẫn lưu được', async ({ page }) => {
   await signIn(page)
   await page.goto('/tenants/new')
   await page.getByLabel('Họ tên', { exact: true }).fill(`Khách thử ${Date.now()}`)
   await page.getByLabel('Quốc tịch').fill('Mỹ')
   await page.getByLabel('Số passport').fill(`TEST${Date.now()}`)
   await page.getByLabel('Số điện thoại', { exact: true }).fill('+1 415 000 0000')
-  await page.getByRole('button', { name: 'Tạo khách' }).click()
-  await expect(page.getByText(/đã thuộc về khách khác/i).first()).toBeVisible()
-  await page.getByLabel('Số điện thoại', { exact: true }).fill(`+1${String(Date.now()).slice(-10)}`)
   await page.getByRole('button', { name: 'Tạo khách' }).click()
   await expect(page).toHaveURL(/\/tenants\/[a-f0-9-]+$/)
 })

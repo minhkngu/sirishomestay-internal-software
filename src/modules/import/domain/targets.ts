@@ -26,6 +26,12 @@ export const IMPORT_TARGETS: Record<ImportTarget, { label: string; fields: Impor
   tenants: {
     label: 'Khách thuê',
     fields: [
+      {
+        key: 'customerCode',
+        label: 'Mã khách (cập nhật hồ sơ đã có)',
+        required: false,
+        aliases: ['ma khach', 'ma khach hang', 'customer code'],
+      },
       { key: 'kind', label: 'Loại khách', required: true, aliases: ['loai khach', 'loai'] },
       { key: 'facilityCode', label: 'Mã cơ sở', required: true, aliases: ['ma co so', 'co so', 'ma toa', 'toa'] },
       { key: 'fullName', label: 'Họ tên', required: false, aliases: ['ho ten', 'ho va ten', 'ten khach', 'ten'] },
@@ -91,8 +97,20 @@ export const IMPORT_TARGETS: Record<ImportTarget, { label: string; fields: Impor
         aliases: ['giay to', 'passport', 'cccd', 'mst', 'so giay to'],
       },
       {
+        key: 'tenantCode',
+        label: 'Mã khách',
+        required: false,
+        aliases: ['ma khach', 'ma khach hang', 'customer code'],
+      },
+      {
+        key: 'tenantKind',
+        label: 'Loại giấy tờ / loại khách',
+        required: false,
+        aliases: ['loai giay to', 'loai khach hang'],
+      },
+      {
         key: 'tenantPhone',
-        label: 'SĐT khách',
+        label: 'SĐT khách (chỉ để gợi ý)',
         required: false,
         aliases: ['sdt khach', 'so dien thoai khach', 'sdt', 'so dien thoai'],
       },

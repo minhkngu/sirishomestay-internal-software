@@ -9,11 +9,12 @@ export const PLACEHOLDER_FACILITY_ID = '00000000-0000-4000-8000-000000000000'
 export type RoomData = ReturnType<typeof roomInput.parse>
 export type NormalizedRow =
   | { target: 'rooms'; row: number; facilityCode: string; facilityName: string | null; data: RoomData }
-  | { target: 'tenants'; row: number; facilityCode: string; data: TenantInput }
+  | { target: 'tenants'; row: number; facilityCode: string; customerCode?: string; data: TenantInput }
   | { target: OpsTarget; row: number; facilityCode: string; data: Record<string, string | number | undefined> }
 export type OpsTarget = 'leases' | 'deposits' | 'debts' | 'meter_readings' | 'assets'
 export const OPS_TARGETS: OpsTarget[] = ['leases', 'deposits', 'debts', 'meter_readings', 'assets']
-export type ImportError = { row: number; field: string; message: string }
+/** `sheet` là tên sheet đang nhập, để lỗi chỉ đúng chỗ khi file có nhiều sheet. */
+export type ImportError = { row: number; field: string; message: string; sheet?: string }
 
 type Raw = Record<string, unknown>
 
@@ -100,10 +101,18 @@ export function validateRows(
       if (target === 'leases') {
         str('roomCode', 'mã phòng', true)
         str('tenantDocument', 'giấy tờ khách')
+        str('tenantCode', 'mã khách')
         str('tenantPhone', 'SĐT khách')
         str('legacyCode', 'mã hợp đồng cũ')
-        if (!data.tenantDocument && !data.tenantPhone)
-          err('tenantDocument', 'Nhập giấy tờ hoặc số điện thoại của khách')
+        const kindText = text(get('tenantKind'))
+        if (kindText) {
+          const k = KIND_MAP[normHeader(removeDiacritics(kindText))]
+          if (!k) err('tenantKind', 'Loại khách không hợp lệ (nước ngoài / Việt Nam / công ty)')
+          else data.tenantKind = k
+        }
+        // Số điện thoại chỉ để gợi ý: dòng chỉ có số điện thoại vẫn qua bước này để bước chọn khách báo lỗi kèm gợi ý mã.
+        if (!data.tenantCode && !data.tenantDocument && !data.tenantPhone)
+          err('tenantDocument', 'Nhập mã khách hoặc giấy tờ của khách (số điện thoại chỉ để gợi ý)')
         day('startDate', 'ngày bắt đầu', true)
         day('endDate', 'ngày kết thúc', true)
         money('monthlyRent', 'giá thuê', true, 1)
@@ -223,7 +232,8 @@ export function validateRows(
           err(FIELD_OF_PATH[k] ?? k, issue.message)
         }
       } else if (errors.length === before && facilityCode) {
-        valid.push({ target: 'tenants', row: rowNo, facilityCode, data: r.data })
+        const customerCode = text(get('customerCode'))
+        valid.push({ target: 'tenants', row: rowNo, facilityCode, customerCode, data: r.data })
       }
     }
   })

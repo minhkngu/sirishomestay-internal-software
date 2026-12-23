@@ -25,7 +25,7 @@ const person = (fullName: string, permissions: Permission[] = [], isAdmin = fals
   isAdmin,
 })
 const staff = person('Nhân viên')
-const approver = person('Duyệt', ['payments_approve'])
+const approver = person('Duyệt', ['hr_advance_approve'])
 const noRights = person('Không quyền')
 const boss = person('Quản trị', ['hr'], true)
 
@@ -42,7 +42,7 @@ describe('yêu cầu ứng lương qua Telegram', () => {
       { id: noRights.userId, email: noRights.email, fullName: noRights.fullName, telegramUserId: '333' },
       { id: boss.userId, email: boss.email, fullName: boss.fullName },
     ])
-    await db.insert(userPermissions).values({ userId: approver.userId, permission: 'payments_approve' })
+    await db.insert(userPermissions).values({ userId: approver.userId, permission: 'hr_advance_approve' })
     await saveEmployee(db, boss, {
       fullName: 'Nhân viên',
       group: 'customer_service',

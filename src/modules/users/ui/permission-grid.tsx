@@ -18,12 +18,18 @@ export function PermissionGrid({
   onChange,
   disabled = false,
   readOnly = false,
+  inherited,
 }: {
   value: Permission[]
   onChange: (next: Permission[]) => void
   /** Khoá mọi ô nhưng vẫn hiện đúng quyền đang có (khác `disabled`: hiện tất cả đã tick). */
   readOnly?: boolean
   disabled?: boolean
+  /**
+   * Quyền đến từ nguồn khác ngoài ô tick này (vai trò đang gắn): hiện đã tick, khoá, kèm nhãn nguồn.
+   * Quyền cấp riêng (`value`) vẫn sửa được ở các ô còn lại.
+   */
+  inherited?: Readonly<Record<string, string[]>>
 }) {
   const permissionRows = PERMISSION_GROUPS.flatMap((group) =>
     group.items.map((permission) => ({ group: group.label, permission })),
@@ -33,7 +39,15 @@ export function PermissionGrid({
     { id: 'group', label: 'Nhóm', value: (row) => row.group },
   ])
   const [onlyGranted, setOnlyGranted] = useState(false)
-  const has = (p: Permission) => (disabled && !readOnly) || value.includes(p)
+  const fromSource = (p: Permission) => !!inherited?.[p]?.length
+  const has = (p: Permission) => (disabled && !readOnly) || value.includes(p) || fromSource(p)
+  /** Nhãn nguồn của một trang: gộp nguồn của quyền Sửa, Xem, Xoá. */
+  const sourcesOf = (use: Permission): string[] => {
+    if (!inherited) return []
+    const view = VIEW_PERMISSION_OF[use as keyof typeof VIEW_PERMISSION_OF]
+    const del = DELETE_PERMISSION_OF[use as keyof typeof DELETE_PERMISSION_OF]
+    return [...new Set([use, view, del].flatMap((p) => (p ? (inherited[p] ?? []) : [])))]
+  }
   /** Trang có ít nhất một quyền Xem, Sửa hoặc Xoá được cấp. */
   const granted = (use: Permission) => {
     const view = VIEW_PERMISSION_OF[use as keyof typeof VIEW_PERMISSION_OF]
@@ -121,6 +135,14 @@ export function PermissionGrid({
                               Đã cấp
                             </span>
                           )}
+                          {sourcesOf(use).map((source) => (
+                            <span
+                              key={source}
+                              className="rounded-full border border-border bg-muted px-1.5 py-px text-[11px] font-normal text-muted-foreground"
+                            >
+                              {source}
+                            </span>
+                          ))}
                         </span>
                         <span className="mt-0.5 block max-w-3xl text-xs leading-snug text-muted-foreground">
                           {PERMISSION_DESCRIPTIONS[use]}
@@ -133,7 +155,7 @@ export function PermissionGrid({
                             aria-label={`${PERMISSION_LABELS[use]}: Xem`}
                             title={view ? PERMISSION_DESCRIPTIONS[view] : undefined}
                             checked={has(view) || has(use)}
-                            disabled={locked || value.includes(use)}
+                            disabled={locked || has(use) || fromSource(view)}
                             onChange={(e) => setView(view, e.target.checked)}
                           />
                         ) : (
@@ -146,7 +168,7 @@ export function PermissionGrid({
                           aria-label={`${PERMISSION_LABELS[use]}: Sửa`}
                           title={PERMISSION_DESCRIPTIONS[use]}
                           checked={has(use)}
-                          disabled={locked}
+                          disabled={locked || fromSource(use)}
                           onChange={(e) => setUse(use, e.target.checked)}
                         />
                       </td>
@@ -158,7 +180,7 @@ export function PermissionGrid({
                             title={PERMISSION_DESCRIPTIONS[del]}
 
                             checked={has(del)}
-                            disabled={locked || !value.includes(use)}
+                            disabled={locked || !has(use) || fromSource(del)}
                             onChange={(e) => setDelete(del, e.target.checked)}
                           />
                         ) : (

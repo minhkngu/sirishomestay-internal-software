@@ -4,7 +4,7 @@ export type PdfDocType = (typeof PDF_DOC_TYPES)[number]
 import { formatDateVN } from './dates'
 import { ASSET_CONDITION } from './asset-labels'
 import { formatVND, numberToVietnameseWords } from './money'
-import { TENANT_KIND_LABELS } from './tenant-kind'
+import { TENANT_KIND_LABELS, type TenantKind } from './tenant-kind'
 
 export const DOC_TYPES = [
   'deposit_contract',
@@ -250,7 +250,7 @@ export type DocEntities = {
   oldTenant?: { name: string; idDocument?: string | null }
   newTenant?: { name: string; idDocument?: string | null }
   tenant?: {
-    kind: 'foreign' | 'vietnamese' | 'company'
+    kind: TenantKind
     fullName?: string | null
     companyName?: string | null
     idDocument?: string | null

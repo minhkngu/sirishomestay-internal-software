@@ -12,6 +12,8 @@ const cookieSchema = z.object({
   permissions: z.array(z.enum(PERMISSIONS)).optional(),
   /** Cơ sở chỉnh tạm; không có thì dùng cơ sở thật của tài khoản đích. */
   facilityIds: z.array(z.uuid()).optional(),
+  /** Chỉnh tạm phạm vi tất cả cơ sở; không có thì dùng giá trị thật của tài khoản đích. */
+  allFacilities: z.boolean().optional(),
 })
 export type SandboxCookie = z.infer<typeof cookieSchema>
 
@@ -43,8 +45,12 @@ export function buildSandboxContext(real: AccessContext, target: AccessContext, 
     isAdmin: target.isAdmin,
     permissions:
       useOverride && cookie.permissions ? new Set<Permission>(cookie.permissions) : new Set(target.permissions),
+    // Chỉnh tạm quyền thì nguồn cấp thật không còn đúng, bỏ đi để không hiện sai.
+    permissionSources: useOverride && cookie.permissions ? undefined : target.permissionSources,
     facilityIds: useOverride && cookie.facilityIds ? new Set(cookie.facilityIds) : new Set(target.facilityIds),
     facilityCount: target.facilityCount,
+    // Chỉnh tạm danh sách cơ sở thì không còn là phạm vi tất cả cơ sở, trừ khi cookie nói rõ.
+    allFacilities: useOverride && cookie.facilityIds ? (cookie.allFacilities ?? false) : target.allFacilities,
     sandbox: { realUserId: real.userId, realName: real.fullName },
   }
 }

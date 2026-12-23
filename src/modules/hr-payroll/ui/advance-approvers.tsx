@@ -12,7 +12,7 @@ export type AdvanceApprover = {
   name: string
   isAdmin: boolean
   telegramLinked: boolean
-  /** Được chọn làm người duyệt. */
+  /** Được chọn nhận tin duyệt. */
   selected: boolean
   /** Đang duyệt được thật (người được chọn, hoặc mọi người có quyền khi chưa chọn ai). */
   active: boolean
@@ -42,14 +42,14 @@ export function AdvanceApprovers({ approvers }: { approvers: AdvanceApprover[] }
   return (
     <section className="rounded-xl border bg-card p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 className="font-semibold">Người duyệt ứng lương</h2>
+        <h2 className="font-semibold">Người nhận tin duyệt ứng lương</h2>
         <span className="text-xs text-muted-foreground">
           {everyone ? `Mọi người có quyền Duyệt chi (${activeCount})` : `${activeCount} người đang duyệt được`}
         </span>
       </div>
       <p className="mt-1 text-sm text-muted-foreground">
-        Bấm tên để chọn người duyệt và nhận tin Telegram riêng. Chưa chọn ai thì mọi người có quyền Duyệt chi đều duyệt
-        được (kể cả quản trị viên). Đổi quyền ở{' '}
+        Bấm tên để chọn người nhận tin Telegram riêng khi có yêu cầu. Chưa chọn ai thì mọi người có quyền Duyệt ứng
+        lương đều nhận tin. Người đủ quyền nhưng không được chọn vẫn duyệt được trong ứng dụng. Đổi quyền ở{' '}
         <Link href="/users" className="underline">
           Người dùng
         </Link>

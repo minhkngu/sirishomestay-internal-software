@@ -82,9 +82,10 @@ export async function setUserActive(id: string, active: boolean): Promise<Action
     await saveUserAccess(db, ctx, id, {
       fullName: user.fullName,
       facilityIds: user.facilityIds,
-      permissions: user.permissions,
+      allFacilities: user.allFacilities,
+      permissions: user.ownPermissions,
       isAdmin: user.isAdmin,
-      roleId: user.roleId,
+      roleIds: user.roleIds,
       isActive: active,
     })
     revalidatePath('/users')

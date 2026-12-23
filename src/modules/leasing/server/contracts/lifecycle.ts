@@ -1,4 +1,4 @@
-import { documentIdentity } from '@/modules/tenants'
+import { assertTenantReadyForContract, documentIdentity } from '@/modules/tenants'
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import {
   addenda,
@@ -274,6 +274,10 @@ export async function setSignStatus(
       const [f] = await tx.select().from(files).where(eq(files.id, signedFileId))
       if (!f || f.ownerType !== 'signed_contract' || f.ownerId !== id || !f.confirmedAt || f.deletionRequestedAt)
         throw new ValidationError('Tệp đã ký chưa được tải lên')
+    }
+    // Xác nhận đã ký hợp đồng thuê: đọc lại hồ sơ bên đứng tên, có thể đã đổi sau khi mở form.
+    if (kind === 'lease' && status === 'signed' && current !== 'signed') {
+      await assertTenantReadyForContract(tx, (row as typeof leases.$inferSelect).tenantId)
     }
     await tx
       .update(table)

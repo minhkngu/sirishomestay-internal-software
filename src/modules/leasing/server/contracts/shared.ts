@@ -5,6 +5,7 @@ import type { DB } from '@/db/client'
 import { assertCan, facilityKey, type AccessContext } from '@/domain/access'
 import { NotFoundError, ValidationError } from '@/domain/errors'
 import type { DepositEntry } from '@/domain/types'
+import { assertTenantReadyForContract } from '@/modules/tenants'
 
 export type Lease = typeof leases.$inferSelect
 export type DepositContract = typeof depositContracts.$inferSelect
@@ -23,6 +24,13 @@ export async function loadTenant(db: Pick<DB, 'select'>, ctx: AccessContext, ten
   const [t] = await db.select().from(tenants).where(eq(tenants.id, tenantId))
   if (!t) throw new NotFoundError()
   assertCan(ctx, 'contracts', facilityKey(t.homeFacilityId))
+  return t
+}
+
+/** Bên đứng tên hợp đồng: ngoài quyền xem hồ sơ còn phải đủ điều kiện ký (đọc lại trong giao dịch). */
+export async function loadContractingTenant(db: Pick<DB, 'select'>, ctx: AccessContext, tenantId: string) {
+  const t = await loadTenant(db, ctx, tenantId)
+  await assertTenantReadyForContract(db, tenantId)
   return t
 }
 

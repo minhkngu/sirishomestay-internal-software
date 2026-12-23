@@ -11,6 +11,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea'
 import { Msg } from '@/components/use-run'
 import { uploadOne } from '@/modules/platform/ui'
+import { CustomerPicker } from '@/modules/tenants/ui'
+import type { CustomerPick } from '@/modules/tenants'
 import { createShortTermStayAction } from '../../actions'
 import {
   CONTACT_CHANNEL_LABELS,
@@ -29,6 +31,7 @@ export function NewStayForm(_props?: {
   const router = useRouter()
   const inModal = useInRouteModal()
 
+  const [picked, setPicked] = useState<CustomerPick | null>(null)
   const [fullName, setFullName] = useState('')
   const [nationality, setNationality] = useState('')
   const [phone, setPhone] = useState('')
@@ -63,6 +66,7 @@ export function NewStayForm(_props?: {
           guests: [
             {
               isPrimary: true,
+              tenantId: picked?.id,
               fullName,
               nationality,
               phone,
@@ -119,6 +123,19 @@ export function NewStayForm(_props?: {
     <form onSubmit={handleSubmit} className="space-y-5">
       <div className="space-y-3 rounded-xl border border-border/70 bg-card p-3.5">
         <h3 className="text-sm font-semibold">Thông tin khách</h3>
+        <CustomerPicker
+          purpose="stay"
+          value={picked}
+          onChange={(p) => {
+            setPicked(p)
+            if (p) {
+              setFullName(p.displayName)
+              setNationality(p.nationality ?? '')
+              // giấy tờ bị che (không đủ quyền) thì để trống, máy chủ vẫn nối đúng hồ sơ theo mã khách
+              if (p.document && !p.document.includes('•')) setIdNumber(p.document)
+            }
+          }}
+        />
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="g-name">Họ tên *</Label>

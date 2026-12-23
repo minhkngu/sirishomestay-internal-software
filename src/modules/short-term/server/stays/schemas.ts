@@ -15,6 +15,8 @@ const optionalIsoDate = z
 
 export const guestInputSchema = z.object({
   id: z.string().uuid().optional(),
+  /** Mã khách khi chọn người đã có hồ sơ chung. */
+  tenantId: z.string().uuid().optional(),
   isPrimary: z.boolean().optional(),
   fullName: z.string().trim().min(1, 'Nhập họ tên khách'),
   nationality: z.string().trim().default(''),

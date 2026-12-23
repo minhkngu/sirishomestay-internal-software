@@ -12,9 +12,10 @@ import { TENANT_KIND_LABELS, type TenantKind } from '@/domain/tenant-kind'
 import { createTenantAction, updateTenantAction } from '../server/tenants/actions'
 
 type Kind = TenantKind
+type FormKind = Exclude<Kind, 'unclassified'>
 type Field = { key: string; label: string; type?: 'date' | 'text' }
 
-const FIELDS: Record<Kind, Field[]> = {
+const FIELDS: Record<Exclude<Kind, 'unclassified'>, Field[]> = {
   foreign: [
     { key: 'fullName', label: 'Họ tên' },
     { key: 'nationality', label: 'Quốc tịch' },
@@ -65,7 +66,7 @@ type Props = {
   /** Không tạo ngay: chỉ trả bản nháp qua onCreated để nơi gọi tạo khi lưu. */
   deferCreate?: boolean
   /** Chỉ cho chọn các loại khách này (mặc định cả ba). */
-  kinds?: Kind[]
+  kinds?: FormKind[]
   /** Bỏ khung card khi form đã nằm trong popup. */
   bare?: boolean
   tenant?: { id: string; kind: Kind; homeFacilityId: string | null; note: string } & Record<string, string | null>
@@ -74,7 +75,9 @@ type Props = {
 export function TenantForm({ tenant, onCreated, onSaved, kinds, deferCreate, bare = false }: Props) {
   const router = useRouter()
   const [pending, start] = useTransition()
-  const [kind, setKind] = useState<Kind>(tenant?.kind ?? kinds?.[0] ?? 'foreign')
+  const [kind, setKind] = useState<FormKind>(
+    tenant?.kind && tenant.kind !== 'unclassified' ? tenant.kind : (kinds?.[0] ?? 'foreign'),
+  )
   const [note, setNote] = useState(tenant?.note ?? '')
   const [values, setValues] = useState<Record<string, string>>(() => {
     const v: Record<string, string> = {}
@@ -148,7 +151,7 @@ export function TenantForm({ tenant, onCreated, onSaved, kinds, deferCreate, bar
         className="inline-flex w-full flex-wrap gap-1 rounded-lg border border-border/80 bg-muted/70 p-1"
         role="tablist"
       >
-        {(kinds ?? (Object.keys(TENANT_KIND_LABELS) as Kind[])).map((k) => (
+        {(kinds ?? (Object.keys(FIELDS) as FormKind[])).map((k) => (
           <button
             key={k}
             type="button"

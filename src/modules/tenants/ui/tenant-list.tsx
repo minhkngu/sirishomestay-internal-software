@@ -71,6 +71,7 @@ export function TenantList({
     { id: 'phone', label: 'Điện thoại', value: (row) => row.phone },
     { id: 'nationality', label: 'Quốc tịch', value: (row) => row.nationality },
     { id: 'visa', label: 'Hạn visa', type: 'date', value: (row) => row.visaExpiry },
+    { id: 'profile', label: 'Hồ sơ', value: (row) => (row.profileStatus === 'needs_info' ? 'Cần bổ sung' : 'Đủ') },
   ])
   const { pageRows, pager } = usePager(
     filtered,

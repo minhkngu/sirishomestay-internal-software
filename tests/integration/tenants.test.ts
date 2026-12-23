@@ -43,12 +43,12 @@ describe('tenants', () => {
     ...over,
   })
 
-  it('lưu số điện thoại dạng E.164 và báo trùng bằng tiếng Việt', async () => {
+  it('lưu số điện thoại dạng E.164; hai người được dùng chung một số', async () => {
     const t = await createTenant(db, admin, vn())
     expect(t.phone).toBe('+84901234567')
-    await expect(createTenant(db, admin, vn({ phone: '+84 90 123 4567', idNumber: '012345678902' }))).rejects.toThrow(
-      'Số điện thoại đã thuộc về khách khác',
-    )
+    const other = await createTenant(db, admin, vn({ phone: '+84 90 123 4567', idNumber: '012345678902' }))
+    expect(other.phone).toBe('+84901234567')
+    expect(other.id).not.toBe(t.id)
   })
 
   it('báo trùng passport, CCCD, mã số thuế', async () => {
@@ -127,8 +127,8 @@ describe('tenants', () => {
     await expect(
       updateTenant(db, admin, t2.id, vn({ phone: '0902222222', idNumber: '012345678902', fullName: 'Trần B' })),
     ).resolves.toBeDefined()
-    await expect(updateTenant(db, admin, t2.id, vn({ phone: '0901234567', idNumber: '012345678902' }))).rejects.toThrow(
-      'Số điện thoại đã thuộc về khách khác',
+    await expect(updateTenant(db, admin, t2.id, vn({ phone: '0901234567', idNumber: '012345678901' }))).rejects.toThrow(
+      'Số CCCD đã tồn tại',
     )
   })
 

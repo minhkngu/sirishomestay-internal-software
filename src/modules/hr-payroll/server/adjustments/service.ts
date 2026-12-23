@@ -261,7 +261,8 @@ export async function setSalaryAdvanceStatus(db: DB, ctx: AccessContext, input: 
   assertCan(ctx, 'hr_payroll')
   const { id, status } = parseInput(advanceStatusSchema, input)
   return db.transaction(async (tx) => {
-    const [before] = await tx.select().from(hrSalaryAdvances).where(eq(hrSalaryAdvances.id, id))
+    // Khoá dòng: hai lần bấm đồng thời chỉ đổi trạng thái và ghi nhật ký một lần.
+    const [before] = await tx.select().from(hrSalaryAdvances).where(eq(hrSalaryAdvances.id, id)).for('update')
     if (!before) throw new NotFoundError()
     assertCounted(before)
     if (before.status === status) return before

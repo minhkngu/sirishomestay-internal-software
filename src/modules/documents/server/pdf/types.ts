@@ -1,4 +1,5 @@
 import type { BankAccount } from '@/domain/types'
+import type { TenantKind } from '@/domain/tenant-kind'
 export type InvoicePdfData = {
   kind: 'monthly' | 'termination'
   code: string
@@ -11,7 +12,7 @@ export type InvoicePdfData = {
   tenant: {
     name: string
     phone: string | null
-    kind?: 'foreign' | 'vietnamese' | 'company'
+    kind?: TenantKind
     idDocument?: string | null
     taxCode?: string | null
     email?: string | null
