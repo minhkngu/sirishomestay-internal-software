@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { signIn } from './helpers'
 
-// Phiếu chỉ có tổng và khoản chi chung (docs/superpowers/specs/2026-12-22-phieu-chi-chi-co-tong-design.md).
+// Phiếu chỉ có tổng và khoản chi chung.
 // Ca ghi dữ liệu nên chỉ chạy trên PostgreSQL demo cô lập. Chưa chạy được ở phiên viết: cần xem lại nhãn khi chạy lần đầu.
 test.skip(process.env.E2E_ISOLATED !== '1' || !process.env.E2E_DATABASE_URL, 'Cần PostgreSQL demo cô lập')
 

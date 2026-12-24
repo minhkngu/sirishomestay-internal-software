@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createTestDb } from '../helpers/db'
 import { buildBaselineWorld, renderBaseline, PROFILES } from '../helpers/baseline-access'
 
-const BASELINE_FILE = '../../docs/superpowers/plans/2026-12-22-thuc-hien-de-an-siris-ma-tran-hien-trang.md'
+const BASELINE_FILE = '../fixtures/baseline-access.md'
 
 describe('mốc quyền hiện hành (đầu việc 01)', () => {
   it('khớp tệp mốc đã lưu: mọi chênh lệch phải được giải thích', async () => {

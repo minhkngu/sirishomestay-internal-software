@@ -3,7 +3,7 @@ import { signIn } from './helpers'
 
 test.skip(!process.env.E2E_BASE_URL, 'Cần E2E_BASE_URL trỏ tới môi trường thử có dữ liệu mẫu')
 
-// Xem thử quyền (docs/superpowers/specs/2026-12-21-xem-thu-quyen-design.md). Ca này chỉ đổi cookie và ghi một dòng
+// Xem thử quyền. Ca này chỉ đổi cookie và ghi một dòng
 // nhật ký "xem thử" (không đụng dữ liệu nghiệp vụ). Việc "thao tác ghi không để lại gì" được kiểm ở
 // tests/integration/sandbox-rollback.test.ts, vì ca giao diện cần dữ liệu cô lập riêng.
 

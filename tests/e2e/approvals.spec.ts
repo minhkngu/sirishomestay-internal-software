@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { signIn } from './helpers'
 
-// Yêu cầu ứng lương và trang Duyệt tập trung (docs/superpowers/specs/2026-12-22-duyet-ung-luong-design.md).
+// Yêu cầu ứng lương và trang Duyệt tập trung.
 // Ca ghi dữ liệu nên chỉ chạy trên PostgreSQL demo cô lập; tài khoản `staff` cần có hồ sơ nhân viên.
 // Chưa chạy ở phiên viết: nhãn cần xem lại khi chạy lần đầu.
 test.skip(process.env.E2E_ISOLATED !== '1' || !process.env.E2E_DATABASE_URL, 'Cần PostgreSQL demo cô lập')
