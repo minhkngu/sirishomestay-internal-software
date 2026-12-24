@@ -5,7 +5,6 @@ import {
   formatFinanceCashMessage,
   formatFinanceDailySummaryMessage,
   formatHousekeepingDigestMessage,
-  formatIncidentAlertMessage,
   formatInvoicePaymentAlertMessage,
   formatLeaveChangeMessage,
   formatPayrollDisbursementAlertMessage,
@@ -28,7 +27,7 @@ describe('telegram notifications helpers', () => {
     expect(isRuleDueNow('07:30', '2026-12-07', '2026-12-07', '08:00')).toBe(false)
     expect(isScheduledEventType('housekeeping_today')).toBe(true)
     expect(isScheduledEventType('custom_scheduled')).toBe(true)
-    expect(isScheduledEventType('incident_created')).toBe(false)
+    expect(isScheduledEventType('invoice_payment')).toBe(false)
 
     // Theo thứ trong tuần (2026-12-07 là Thứ Hai = 1)
     expect(isRuleDueNow('09:00', null, '2026-12-07', '09:05', { scheduleDays: [1, 3, 5] })).toBe(true)
@@ -55,53 +54,6 @@ describe('telegram notifications helpers', () => {
     expect(formatScheduleSummary({ scheduleTime: '09:00', scheduleDate: '2026-12-15' })).toBe(
       '09:00 ngày 15/12/2026 (1 lần)',
     )
-  })
-
-  it('formatIncidentAlertMessage escape HTML và tạo deep-link đúng', () => {
-    const msg = formatIncidentAlertMessage({
-      mode: 'created',
-      id: 'inc-1',
-      title: 'Rò nước <bồn rửa>',
-      status: 'new',
-      priority: 'high',
-      facilityName: 'Thảo Điền',
-      roomCode: '302',
-      assigneeName: 'Kỹ thuật A',
-      actorName: 'Admin',
-      description: 'Cần xử lý gấp',
-      botUsername: 'sirispms_bot',
-    })
-    expect(msg.text).toContain('SỰ CỐ MỚI')
-    expect(msg.text).toContain('Rò nước &lt;bồn rửa&gt;')
-    expect(msg.text).toContain('P.302')
-    expect(JSON.stringify(msg.replyMarkup)).toContain('startapp=inc_inc-1')
-    expect(msg.text).toContain('Người báo: Admin')
-    expect(msg.text).not.toContain('Thực hiện')
-  })
-
-  it('formatIncidentAlertMessage ghi cả người xử lý bên ngoài, người bấm là người cập nhật', () => {
-    const msg = formatIncidentAlertMessage({
-      mode: 'updated',
-      id: 'inc-2',
-      title: 'Hỏng khoá',
-      status: 'in_progress',
-      priority: 'normal',
-      assigneeName: 'Kỹ thuật A',
-      contactNames: ['Thợ Hùng <X>'],
-      actorName: 'Admin',
-    })
-    expect(msg.text).toContain('Người xử lý: Kỹ thuật A, Thợ Hùng &lt;X&gt; (bên ngoài)')
-    expect(msg.text).toContain('Người cập nhật: Admin')
-    expect(msg.variables.phu_trach).toBe('Kỹ thuật A, Thợ Hùng <X> (bên ngoài)')
-    const onlyOutside = formatIncidentAlertMessage({
-      mode: 'updated',
-      id: 'inc-3',
-      title: 'Hỏng khoá',
-      status: 'in_progress',
-      priority: 'normal',
-      contactNames: ['Thợ Hùng'],
-    })
-    expect(onlyOutside.text).toContain('Người xử lý: Thợ Hùng (bên ngoài)')
   })
 
   it('format các thông báo tài chính và lịch dọn phòng gọn rõ', () => {

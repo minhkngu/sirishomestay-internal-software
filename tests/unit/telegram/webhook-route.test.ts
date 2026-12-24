@@ -44,6 +44,7 @@ vi.mock('@/modules/leasing', () => ({
   getLease: (...args: unknown[]) => mockGetLease(...args),
   listLeaseOccupants: (...args: unknown[]) => mockListLeaseOccupants(...args),
   listIncidents: (...args: unknown[]) => mockListIncidents(...args),
+  incidentAssigneeNames: vi.fn(async () => new Map()),
   listInvoices: (...args: unknown[]) => mockListInvoices(...args),
   getInvoiceDetail: (...args: unknown[]) => mockGetInvoiceDetail(...args),
   listRoomsWithStatus: (...args: unknown[]) => mockListRoomsWithStatus(...args),
@@ -54,6 +55,11 @@ vi.mock('@/modules/hr-attendance', () => ({
   CORRECTION_CALLBACK_PREFIX: 'ac:',
   handleCorrectionCallback: vi.fn(),
   handleCorrectionReply: vi.fn(async () => null),
+}))
+vi.mock('@/modules/hr-payroll', () => ({
+  ADVANCE_CALLBACK_PREFIX: 'ad:',
+  handleAdvanceCallback: vi.fn(),
+  handleAdvanceReply: vi.fn(async () => null),
 }))
 vi.mock('@/modules/payments', () => ({
   PAYMENT_CALLBACK_PREFIX: 'pr:',
@@ -183,7 +189,7 @@ describe('POST /api/telegram/webhook', () => {
     ])
   })
 
-  it('/menu gửi bảng nút chọn Hợp đồng, Khách thuê, Sự cố', async () => {
+  it('/menu gửi bảng nút chọn Hợp đồng, Khách hàng, Sự cố', async () => {
     const { POST } = await import('@/app/api/telegram/webhook/route')
     const req = new Request('https://siris.example.com/api/telegram/webhook', {
       method: 'POST',

@@ -100,13 +100,17 @@ async function loadFile(
     ownerType === 'payment_request' ||
     // Luật riêng theo bản ghi: người gửi tự tải ảnh minh chứng khi chưa có quyền Chấm công.
     ownerType === 'attendance_request' ||
+    // Ảnh sự cố và công việc chỉ người có tên trong đó mới xem được.
+    ownerType === 'incident_photo' ||
+    ownerType === 'task_photo' ||
     (ownerType === 'export' && (!meta?.docType || (!ctx.isAdmin && !Array.isArray(meta.identityTenantIds))))
       ? await resolveOwner(db, ownerType, f.ownerId)
       : null
   const facilityId = resolved ? resolved.facilityId : f.facilityId
   const permission = resolved?.permission ?? fileAccessPermission(ownerType, meta)
   if (resolved?.allows) {
-    if (!resolved.allows(ctx, !view)) throw new NotFoundError()
+    // Xem được tệp mà không được sửa thì báo thiếu quyền; không xem được thì coi như không có.
+    if (!resolved.allows(ctx, !view)) throw resolved.allows(ctx, false) ? new ForbiddenError() : new NotFoundError()
   } else
     (view && ownerType !== 'tenant_document' ? assertCanView : assertCan)(
       ctx,
@@ -129,7 +133,7 @@ async function loadFile(
       for (const person of people) assertCan(ctx, 'tenants', facilityKey(person.facilityId))
     }
   }
-  return { row: { ...f, facilityId }, permission }
+  return { row: { ...f, facilityId }, permission, allowsDelete: resolved?.allowsDelete }
 }
 
 function matchesMagicBytes(raw: ArrayBuffer, contentType: string): boolean {
@@ -289,7 +293,8 @@ async function finishFileDeletion(db: DB, ctx: AccessContext, storage: StorageAd
 
 export async function deleteFile(db: DB, ctx: AccessContext, storage: StorageAdapter, fileId: string): Promise<void> {
   const pending = await db.transaction(async (tx) => {
-    const { row, permission } = await loadFile(tx, ctx, fileId, false, true)
+    const { row, permission, allowsDelete } = await loadFile(tx, ctx, fileId, false, true)
+    if (allowsDelete && !allowsDelete(ctx)) throw new ForbiddenError()
     if (DELETE_PERMISSION_OF[permission]) assertCanDelete(ctx, permission, facilityKey(row.facilityId))
     const [marked] = await tx
       .update(files)

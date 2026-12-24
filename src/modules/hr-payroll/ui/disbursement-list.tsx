@@ -36,6 +36,8 @@ export function DisbursementList({
   payroll,
   records,
   held,
+  finalized = {},
+  initialEmployeeId,
   canEdit,
 }: {
   month: string
@@ -48,11 +50,16 @@ export function DisbursementList({
   /** Tiền đang giữ cộng mọi tháng, không phụ thuộc tháng đang xem. */
   held: RetainedTotal[]
   canEdit: boolean
+  /** Số còn trả theo bản đã chốt của kỳ cũ, theo nhân viên; kỳ không chốt thì rỗng. */
+  finalized?: Record<string, number>
+  /** Mở sẵn hộp thực chi của một người (đường dẫn từ bảng lương). */
+  initialEmployeeId?: string
 }) {
   const router = useRouter()
-  const [selected, setSelected] = useState<string | null>(null)
-  const [paid, setPaid] = useState('')
-  const [retained, setRetained] = useState('0')
+  const linked = records.find((item) => item.employeeId === initialEmployeeId)
+  const [selected, setSelected] = useState<string | null>(initialEmployeeId ?? null)
+  const [paid, setPaid] = useState(() => toMoneyInputValue(linked?.paidAmount))
+  const [retained, setRetained] = useState(() => toMoneyInputValue(linked?.retainedAmount) || '0')
   const [note, setNote] = useState('')
   const [error, setError] = useState('')
   const [pending, start] = useTransition()
@@ -92,7 +99,9 @@ export function DisbursementList({
       saved,
       paidAmount,
       retainedAmount: Number(saved?.retainedAmount ?? 0),
-      remaining: item.payable - paidAmount,
+      unpaid: item.payable - paidAmount,
+      // Số giữ lại vẫn là tiền chưa trả nhưng chưa cần chi lúc này.
+      remaining: item.payable - paidAmount - Number(saved?.retainedAmount ?? 0),
       changed: saved ? item.payable - Number(saved.payrollAmount) : 0,
     }
   })
@@ -129,8 +138,9 @@ export function DisbursementList({
           items={[
             { label: 'Theo bảng lương', value: total((row) => row.item.payable), unit: '₫' },
             { label: 'Đã chi', value: total((row) => row.paidAmount), unit: '₫' },
-            { label: 'Còn phải chi', value: total((row) => row.remaining), unit: '₫' },
-            { label: 'Trong đó giữ lại', value: total((row) => row.retainedAmount), unit: '₫' },
+            { label: 'Cần chi ngay', value: total((row) => row.remaining), unit: '₫' },
+            { label: 'Giữ lại', value: total((row) => row.retainedAmount), unit: '₫' },
+            { label: 'Tổng chưa trả', value: total((row) => row.unpaid), unit: '₫' },
           ]}
         />
         <div className="flex flex-wrap items-center gap-2">{controls}</div>
@@ -144,16 +154,20 @@ export function DisbursementList({
                 <th>Nhân viên</th>
                 <th className="text-right">Theo bảng lương</th>
                 <th className="text-right">Đã chi</th>
-                <th className="text-right">Còn phải chi</th>
-                <th className="text-right">Trong đó giữ lại</th>
+                <th className="text-right">Cần chi ngay</th>
+                <th className="text-right">Giữ lại</th>
+                <th className="text-right">Tổng chưa trả</th>
                 <th />
               </tr>
             </thead>
             <tbody className="tabular-nums">
-              {rows.map(({ item, saved, paidAmount, retainedAmount, remaining, changed }) => (
+              {rows.map(({ item, saved, paidAmount, retainedAmount, remaining, unpaid, changed }) => (
                 <tr key={item.employeeId} className="border-b last:border-0 [&>td]:p-3">
-                  <td className="font-medium">{item.fullName}</td>
-                  <td className="text-right">
+                  <td data-m="title" className="font-medium">
+                    {item.fullName}
+                  </td>
+                  <td data-m="meta" className="text-right">
+                    <span className="lg:hidden">Bảng lương </span>
                     {formatVND(item.payable)}
                     {changed !== 0 && (
                       <span className="block text-xs text-destructive">
@@ -161,10 +175,23 @@ export function DisbursementList({
                       </span>
                     )}
                   </td>
-                  <td className="text-right">{saved ? formatVND(paidAmount) : 'Chưa ghi'}</td>
-                  <td className="text-right font-semibold">{formatVND(remaining)}</td>
-                  <td className="text-right">{retainedAmount ? formatVND(retainedAmount) : '—'}</td>
-                  <td className="text-right">
+                  <td data-m="meta" className="text-right">
+                    <span className="lg:hidden">Đã chi </span>
+                    {saved ? formatVND(paidAmount) : 'Chưa ghi'}
+                  </td>
+                  <td data-m="value" className="text-right font-semibold">
+                    <span className="text-xs font-normal text-muted-foreground lg:hidden">Cần chi </span>
+                    {formatVND(remaining)}
+                  </td>
+                  <td data-m="meta" className="text-right">
+                    {retainedAmount ? <span className="lg:hidden">Giữ lại </span> : null}
+                    {retainedAmount ? formatVND(retainedAmount) : '—'}
+                  </td>
+                  <td data-m="meta" className="text-right">
+                    <span className="lg:hidden">Chưa trả </span>
+                    {formatVND(unpaid)}
+                  </td>
+                  <td data-m="tools" className="text-right">
                     <Button variant="outline" size="sm" onClick={() => open(item.employeeId)}>
                       {canEdit ? 'Ghi thực chi' : 'Xem'}
                     </Button>
@@ -203,10 +230,21 @@ export function DisbursementList({
                 </ul>
               </div>
             )}
+            {finalized[employee.employeeId] !== undefined && (
+              <p>
+                Theo bản đã chốt: <strong>{formatVND(finalized[employee.employeeId])} ₫</strong>
+              </p>
+            )}
             {record && (
               <p>
                 Lương khi ghi chi: <strong>{formatVND(due)} ₫</strong> · Chênh lệch: {formatVND(employee.payable - due)}{' '}
                 ₫
+              </p>
+            )}
+            {record?.events[0] && (
+              <p>
+                Đã trả lần đầu: <strong>{formatVND(Number(record.events[0].paidAmount))} ₫</strong> · Tổng chưa trả{' '}
+                {formatVND(employee.payable - Number(record.paidAmount))} ₫
               </p>
             )}
             {record && (

@@ -6,6 +6,7 @@ import { revalidatePath } from 'next/cache'
 import { db } from '@/db/client'
 import { toActionResult } from '@/lib/action-result'
 import { getAccessContext, getStorage } from '@/modules/platform'
+import { recordingContractBlocks } from '@/modules/tenants'
 import {
   createAssignment,
   createExtension,
@@ -62,7 +63,7 @@ export async function createTransferAction(leaseId: string, input: unknown) {
 export async function createAssignmentAction(leaseId: string, input: unknown) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
-    const r = summary(await createAssignment(db, ctx, leaseId, input))
+    const r = summary(await recordingContractBlocks(db, ctx, () => createAssignment(db, ctx, leaseId, input)))
     refresh()
     return r
   })
@@ -70,7 +71,7 @@ export async function createAssignmentAction(leaseId: string, input: unknown) {
 export async function createRoomChangeAction(leaseId: string, input: unknown) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
-    const r = await createRoomChange(db, ctx, leaseId, input)
+    const r = await recordingContractBlocks(db, ctx, () => createRoomChange(db, ctx, leaseId, input))
     refresh()
     return r
   })

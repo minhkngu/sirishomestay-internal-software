@@ -295,6 +295,13 @@ describe('thanh lý nối ví và chuyển phòng', () => {
         ...over,
       })
 
+    it('hồ sơ bên đứng tên vừa thiếu dữ liệu: chặn chuyển phòng, không tạo hợp đồng mới, giữ nguyên hợp đồng cũ', async () => {
+      await db.update(tenants).set({ phone: null, profileStatus: 'needs_info' }).where(eq(tenants.id, tenantId))
+      const before = await db.select().from(leases)
+      await expect(change()).rejects.toBeInstanceOf(ValidationError)
+      expect(await db.select().from(leases)).toEqual(before)
+    })
+
     it('tạo hợp đồng mới bắt đầu đúng ngày chuyển, liên kết hợp đồng cũ và hoá đơn thanh lý nháp ở chế độ chuyển', async () => {
       const r = await change()
       const [next] = await db.select().from(leases).where(eq(leases.id, r.newLeaseId))

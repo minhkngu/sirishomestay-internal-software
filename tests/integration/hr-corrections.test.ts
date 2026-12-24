@@ -28,8 +28,8 @@ const person = (fullName: string, permissions: Permission[] = [], isAdmin = fals
   isAdmin,
 })
 const staff = person('Nhân viên')
-const manager = person('Quản lý', ['hr_attendance'])
-const boss = person('Quản trị', ['hr', 'hr_attendance'], true)
+const manager = person('Quản lý', ['hr_attendance', 'hr_attendance_approve'])
+const boss = person('Quản trị', ['hr', 'hr_attendance', 'hr_attendance_approve'], true)
 const now = new Date('2026-12-11T12:00:00+07:00')
 const iso = (day: string, time: string) => new Date(`${day}T${time}:00+07:00`).toISOString()
 
@@ -212,8 +212,8 @@ describe('yêu cầu sửa, bổ sung chấm công', () => {
     await expect(createCorrection(db, staff, missing(), now)).rejects.toThrow('đang chờ duyệt')
   })
 
-  describe('chọn người duyệt', () => {
-    const other = person('Quản lý khác', ['hr_attendance'])
+  describe('chọn người nhận tin duyệt', () => {
+    const other = person('Quản lý khác', ['hr_attendance', 'hr_attendance_approve'])
     const settingsAdmin = person('Cài đặt', ['settings'])
 
     beforeEach(async () => {
@@ -221,12 +221,12 @@ describe('yêu cầu sửa, bổ sung chấm công', () => {
         .insert(userProfiles)
         .values([other, settingsAdmin].map((p) => ({ id: p.userId, email: p.email, fullName: p.fullName })))
       await db.insert(userPermissions).values([
-        { userId: manager.userId, permission: 'hr_attendance' },
-        { userId: other.userId, permission: 'hr_attendance' },
+        { userId: manager.userId, permission: 'hr_attendance_approve' },
+        { userId: other.userId, permission: 'hr_attendance_approve' },
       ])
     })
 
-    it('chưa chọn ai thì mọi người có quyền Chấm công đều duyệt được', async () => {
+    it('chưa chọn ai thì mọi người có quyền Duyệt sửa chấm công đều nhận tin', async () => {
       const list = await listCorrectionApprovers(db)
       expect(
         list
@@ -239,43 +239,48 @@ describe('yêu cầu sửa, bổ sung chấm công', () => {
       await approveCorrection(db, other, id)
     })
 
-    it('đã chọn thì chỉ người được chọn duyệt được; người còn lại chỉ xem', async () => {
+    it('đã chọn thì chỉ người được chọn nhận tin; người đủ quyền còn lại vẫn duyệt được trong ứng dụng', async () => {
       await saveCorrectionApprovers(db, boss, { userIds: [manager.userId] })
       const id = await send(missing())
-      const asOther = (await listPendingCorrections(db, other)).find((r) => r.id === id)
-      expect(asOther?.canDecide).toBe(false)
+      expect((await listPendingCorrections(db, other)).find((r) => r.id === id)?.canDecide).toBe(true)
       expect((await listPendingCorrections(db, manager)).find((r) => r.id === id)?.canDecide).toBe(true)
-      await expect(approveCorrection(db, other, id)).rejects.toThrow(ForbiddenError)
-      await expect(rejectCorrection(db, other, { id, reason: 'Không được' })).rejects.toThrow(ForbiddenError)
       const list = await listCorrectionApprovers(db)
       expect(list.find((a) => a.id === other.userId)).toMatchObject({ selected: false, active: false })
       expect(list.find((a) => a.id === manager.userId)).toMatchObject({ selected: true, active: true })
-      await approveCorrection(db, manager, id)
+      await approveCorrection(db, other, id)
       expect(await records()).toHaveLength(1)
     })
 
-    it('quản trị viên cũng phải được chọn khi đã có danh sách; được chọn thì duyệt được', async () => {
+    it('người chỉ có quyền Chấm công, không có quyền Duyệt sửa chấm công, không duyệt được', async () => {
+      const viewer = person('Chỉ chấm công', ['hr_attendance'])
+      await db.insert(userProfiles).values({ id: viewer.userId, email: viewer.email, fullName: viewer.fullName })
+      const id = await send(missing())
+      expect((await listPendingCorrections(db, viewer)).find((r) => r.id === id)?.canDecide).toBe(false)
+      await expect(approveCorrection(db, viewer, id)).rejects.toThrow(ForbiddenError)
+      await expect(rejectCorrection(db, viewer, { id, reason: 'Không được' })).rejects.toThrow(ForbiddenError)
+    })
+
+    it('quản trị viên ngoài danh sách nhận tin vẫn duyệt được', async () => {
       await db.update(userProfiles).set({ isAdmin: true }).where(eq(userProfiles.id, boss.userId))
       await saveCorrectionApprovers(db, boss, { userIds: [manager.userId] })
       const id = await send(missing())
-      await expect(rejectCorrection(db, boss, { id, reason: 'Sai giờ' })).rejects.toThrow(ForbiddenError)
       expect((await listCorrectionApprovers(db)).find((a) => a.id === boss.userId)).toMatchObject({
         isAdmin: true,
         selected: false,
         active: false,
       })
-      await saveCorrectionApprovers(db, boss, { userIds: [manager.userId, boss.userId] })
       await rejectCorrection(db, boss, { id, reason: 'Sai giờ' })
     })
 
-    it('bỏ chọn hết thì quay về mọi người có quyền Chấm công', async () => {
+    it('bỏ chọn hết thì quay về mọi người có quyền Duyệt sửa chấm công nhận tin', async () => {
       await saveCorrectionApprovers(db, boss, { userIds: [manager.userId] })
       await saveCorrectionApprovers(db, boss, { userIds: [] })
+      expect((await listCorrectionApprovers(db)).filter((a) => a.active).length).toBeGreaterThanOrEqual(2)
       const id = await send(missing())
       await approveCorrection(db, other, id)
     })
 
-    it('chỉ chọn được người có quyền Chấm công; người không có quyền Cài đặt thì không chọn được', async () => {
+    it('chỉ chọn được người có quyền Duyệt sửa chấm công; người không có quyền Cài đặt thì không chọn được', async () => {
       await expect(saveCorrectionApprovers(db, boss, { userIds: [staff.userId] })).rejects.toThrow(ValidationError)
       await expect(saveCorrectionApprovers(db, boss, { userIds: ['không-phải-uuid'] })).rejects.toThrow(ValidationError)
       await expect(saveCorrectionApprovers(db, manager, { userIds: [manager.userId] })).rejects.toThrow(ForbiddenError)

@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
+import { menuPathOf } from './nav-routes'
 import { NAV_SECTION_LABELS, NAV_SECTION_ORDER, type NavItem } from './nav'
 
 export function Sidebar({
@@ -17,7 +18,7 @@ export function Sidebar({
   footer?: ReactNode
   className?: string
 }) {
-  const pathname = usePathname()
+  const pathname = menuPathOf(usePathname())
   const activeHref = items
     .filter((item) =>
       item.href === '/' ? pathname === '/' : pathname === item.href || pathname.startsWith(`${item.href}/`),

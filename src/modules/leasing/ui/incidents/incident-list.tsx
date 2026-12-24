@@ -25,7 +25,7 @@ import { IncidentDialog } from './incident-dialog'
 import { deleteIncidentAction } from '../../server/incidents/actions'
 import { IncidentRows } from './incident-rows'
 
-export type IncidentItem = BoardItem & { assigneeId: string | null }
+export type IncidentItem = BoardItem & { assigneeIds: string[] }
 
 export function IncidentList({
   items,
@@ -66,7 +66,7 @@ export function IncidentList({
     () =>
       items.filter(
         (i) =>
-          (!mine || i.assigneeId === userId) &&
+          (!mine || i.assigneeIds.includes(userId)) &&
           matchesPlace(selected, selectedRooms, { facilityId: i.facilityId, roomId: i.roomId ?? null }) &&
           (!prio || i.priority === prio) &&
           (!status || i.status === status) &&

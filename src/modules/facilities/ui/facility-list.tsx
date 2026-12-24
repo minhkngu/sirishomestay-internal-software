@@ -1,6 +1,5 @@
 'use client'
 
-import { CardLabels } from '@/components/table-cards'
 import Link from 'next/link'
 import { HoverTip } from '@/components/ui/tooltip'
 import { useTableFilter } from '@/components/list/table-filter'
@@ -16,6 +15,8 @@ export type FacilityRow = {
   isActive: boolean
   bankAccount?: BankAccount | null
   commonLocations?: string[]
+  /** Số phòng theo trạng thái; không có khi người xem không được xem phòng. */
+  occupancy?: { occupied: number; ending: number; deposited: number; vacant: number } | null
 }
 
 export function FacilityList({ facilities, canManage = false }: { facilities: FacilityRow[]; canManage?: boolean }) {
@@ -33,59 +34,76 @@ export function FacilityList({ facilities, canManage = false }: { facilities: Fa
       {active && filtered.length === 0 && (
         <p className="text-sm text-muted-foreground">Không có kết quả phù hợp bộ lọc.</p>
       )}
-      <div className="overflow-x-auto rounded-2xl border border-border/80 bg-card">
-        <table data-cards className="w-full text-left text-[13px]">
-          <thead className="border-b border-border/70">
-            <tr>
-              {['Mã', 'Cơ sở', 'Địa chỉ', 'Vị trí', 'Số phòng', ...(canManage ? ['Thao tác'] : [])].map((h) => (
-                <th
-                  key={h}
-                  className={`whitespace-nowrap px-3.5 py-2.5 text-[13px] font-medium text-muted-foreground ${h === 'Thao tác' ? 'text-right lg:w-px' : h === 'Số phòng' ? 'text-right' : ''}`}
-                >
-                  {h}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border/50">
-            {filtered.map((f) => (
-              <tr key={f.id} className="transition-colors hover:bg-muted/30">
-                <td className="w-20 px-3.5 py-3">
-                  <span className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
-                    {f.code}
-                  </span>
-                </td>
-                <td className="px-3.5 py-3 lg:whitespace-nowrap">
+      {/* Mỗi cơ sở là một thẻ: nhìn thanh màu là biết toà đang đầy hay trống. */}
+      <ul className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
+        {filtered.map((f) => (
+          <li key={f.id} className="flex flex-col gap-3 rounded-2xl border border-border/80 bg-card p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <Link
-                    className="font-semibold text-primary underline-offset-2 hover:underline"
+                    className="text-lg leading-tight font-bold underline-offset-2 hover:text-primary hover:underline"
                     href={`/facilities/${f.id}`}
                   >
                     {f.name}
                   </Link>
+                  <span className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
+                    {f.code}
+                  </span>
                   {!f.isActive && (
-                    <span className="ml-2 rounded-full border border-dashed px-2 py-0.5 text-xs font-medium text-muted-foreground">
+                    <span className="inline-flex h-5.5 items-center rounded-full border border-dashed px-2 text-xs leading-none font-medium whitespace-nowrap text-muted-foreground">
                       Ngừng sử dụng
                     </span>
                   )}
-                </td>
-                <td className="truncate px-3.5 py-3 text-muted-foreground lg:w-full lg:max-w-0" title={f.address}>
-                  {f.address || '—'}
-                </td>
-                <td className="px-3.5 py-3">
-                  <LocationCell locations={f.commonLocations ?? []} />
-                </td>
-                <td className="w-28 px-3.5 py-3 text-right tabular-nums">{f.roomCount}</td>
+                </h2>
+                <p className="mt-1 text-[13px] text-muted-foreground">{f.address || '—'}</p>
+              </div>
+              <p className="shrink-0 text-right">
+                <span className="block text-2xl leading-none font-bold tabular-nums">{f.roomCount}</span>
+                <span className="text-xs text-muted-foreground">phòng</span>
+              </p>
+            </div>
+            {f.occupancy && <OccupancyBar {...f.occupancy} />}
+            {(canManage || (f.commonLocations?.length ?? 0) > 0) && (
+              <div className="mt-auto flex items-center justify-between gap-3 border-t border-border/60 pt-3">
+                <LocationCell locations={f.commonLocations ?? []} />
                 {canManage && (
-                  <td className="px-3.5 py-3 lg:w-px" data-wide>
+                  <div className="ml-auto flex shrink-0 items-center gap-2">
                     <FacilityQuickActions facility={f} />
-                  </td>
+                  </div>
                 )}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <CardLabels />
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+/** Thanh lấp đầy và chú thích: cùng bộ màu với ô phòng ở trang Phòng. */
+function OccupancyBar({ occupied, ending, deposited, vacant }: NonNullable<FacilityRow['occupancy']>) {
+  const parts = [
+    { label: 'đang ở', n: occupied, color: 'bg-emerald-400' },
+    { label: 'sắp trả', n: ending, color: 'bg-amber-400' },
+    { label: 'đã cọc', n: deposited, color: 'bg-sky-400' },
+    { label: 'trống', n: vacant, color: 'bg-muted-foreground/25' },
+  ].filter((part) => part.n > 0)
+  return (
+    <div className="space-y-2">
+      <div aria-hidden className="flex h-2 gap-px overflow-hidden rounded-full bg-muted">
+        {parts.map((part) => (
+          <span key={part.label} className={part.color} style={{ flexGrow: part.n }} />
+        ))}
       </div>
+      <ul className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+        {parts.map((part) => (
+          <li key={part.label} className="flex items-center gap-1.5">
+            <span aria-hidden className={`size-2 rounded-full ${part.color}`} />
+            <strong className="font-semibold text-foreground tabular-nums">{part.n}</strong> {part.label}
+          </li>
+        ))}
+      </ul>
     </div>
   )
 }
@@ -94,7 +112,7 @@ const SHOWN_LOCATIONS = 2
 
 /** Vị trí chung của cơ sở: hiện vài mục đầu, rê chuột để xem đủ danh sách. */
 function LocationCell({ locations }: { locations: string[] }) {
-  if (locations.length === 0) return <span className="text-muted-foreground">—</span>
+  if (locations.length === 0) return null
   const rest = locations.length - SHOWN_LOCATIONS
   return (
     <HoverTip
@@ -108,7 +126,10 @@ function LocationCell({ locations }: { locations: string[] }) {
     >
       <span className="inline-flex cursor-default flex-wrap items-center gap-1 whitespace-nowrap lg:flex-nowrap">
         {locations.slice(0, SHOWN_LOCATIONS).map((loc) => (
-          <span key={loc} className="rounded-md bg-muted px-1.5 py-0.5 text-xs">
+          <span
+            key={loc}
+            className="inline-flex items-center whitespace-nowrap rounded-full border border-transparent bg-muted h-5.5 px-2 text-xs leading-none font-medium"
+          >
             {loc}
           </span>
         ))}

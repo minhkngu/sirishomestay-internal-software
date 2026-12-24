@@ -9,6 +9,7 @@ import { OptionSelect } from '@/components/option-select'
 import { RowDeleteButton, RowEditButton, RowExtrasMenu } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { StatusChip, TAG_SIZE, TAG_TONE } from '@/components/status-chip'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { HoverTip } from '@/components/ui/tooltip'
 import { ASSET_GROUP_LABELS, type AssetGroup } from '@/domain/asset-labels'
@@ -37,8 +38,8 @@ const STATE_LABELS: Record<PurchaseState, string> = {
 }
 
 const STATE_CHIP: Record<PurchaseState, string> = {
-  ordered: 'border-amber-200 bg-amber-50 text-amber-900',
-  received: 'border-primary/30 bg-primary/10 text-primary',
+  ordered: TAG_TONE.warn,
+  received: TAG_TONE.info,
 }
 
 type QuickAction = { kind: 'receive' }
@@ -103,36 +104,44 @@ export function PurchaseList({
   const waiting = shown.filter((i) => i.state === 'ordered').length
   const totalCost = shown.reduce((n, i) => n + i.expectedPrice, 0)
   const receivedCount = shown.filter((i) => i.state === 'received').length
+  const totalOwed = shown.reduce((n, i) => n + i.summary.remaining, 0)
   const facilityName = (id: string | null) => (id ? (facilities.find((f) => f.id === id)?.name ?? '') : 'Mua chung')
   const roomMap = useMemo(() => new Map(rooms.map((r) => [r.id, `Phòng ${r.code}`])), [rooms])
-  const formatLoc = (kind: string, id: string, facId: string) => {
-    const fac = facilityName(facId)
-    if (kind === 'room') return `${roomMap.get(id) ?? 'Phòng'}${fac ? ` · ${fac}` : ''}`
-    if (kind === 'warehouse') return `Kho${fac ? ` · ${fac}` : ''}`
-    if (kind === 'common') return `Khu chung${fac ? ` · ${fac}` : ''}`
-    return `Chưa xếp${fac ? ` · ${fac}` : ''}`
+  // Vị trí chỉ nói chỗ đặt; cơ sở có cột riêng.
+  const formatLoc = (kind: string, id: string) => {
+    if (kind === 'room') return roomMap.get(id) ?? 'Phòng'
+    if (kind === 'warehouse') return 'Kho'
+    if (kind === 'common') return 'Khu chung'
+    return 'Chưa xếp'
   }
 
   return (
     <div className="space-y-4">
-      <div
-        data-stats
-        className="grid grid-cols-1 divide-y divide-border/70 overflow-hidden rounded-2xl border border-border/70 bg-card sm:grid-cols-3 sm:divide-x sm:divide-y-0"
-      >
-        {(
-          [
-            ['Đang chờ hàng', String(waiting), 'lô'],
-            ['Tổng chi phí', formatVND(totalCost), 'đ'],
-            ['Đã nhận', String(receivedCount), 'lô'],
-          ] as const
-        ).map(([label, n, unit]) => (
-          <div key={label} className="px-4 py-3">
-            <div className="text-[13px] text-muted-foreground">{label}</div>
-            <div className="text-2xl font-semibold tabular-nums">
-              {n} <span className="text-sm font-normal text-muted-foreground">{unit}</span>
+      {/* Điện thoại: một con số cần xử lý là tiền còn phải trả. */}
+      <div className="rounded-2xl border border-border/70 bg-card px-4 py-3 md:hidden">
+        <p className="text-[13px] text-muted-foreground">Còn phải trả</p>
+        <p className="text-2xl font-semibold tabular-nums">{formatVND(totalOwed)} đ</p>
+        <p className="text-[13px] text-muted-foreground">
+          {waiting > 0 ? `${waiting} lô đang chờ hàng` : 'Không có lô nào chờ hàng'}
+        </p>
+      </div>
+      <div className="max-md:hidden">
+        <div className="grid grid-cols-1 divide-y divide-border/70 overflow-hidden rounded-2xl border border-border/70 bg-card sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+          {(
+            [
+              ['Đang chờ hàng', String(waiting), 'lô'],
+              ['Tổng chi phí', formatVND(totalCost), 'đ'],
+              ['Đã nhận', String(receivedCount), 'lô'],
+            ] as const
+          ).map(([label, n, unit]) => (
+            <div key={label} className="px-4 py-3">
+              <div className="text-[13px] text-muted-foreground">{label}</div>
+              <div className="text-2xl font-semibold tabular-nums">
+                {n} <span className="text-sm font-normal text-muted-foreground">{unit}</span>
+              </div>
             </div>
-          </div>
-        ))}
+          ))}
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -197,17 +206,18 @@ export function PurchaseList({
       <div className="overflow-hidden rounded-2xl border border-border/70 bg-card">
         <div className="overflow-x-auto">
           {/* Một lưới chung: tiêu đề và mọi dòng dùng lại cùng bộ cột (subgrid) nên luôn thẳng hàng. */}
-          <div className="lg:grid lg:w-max lg:min-w-full lg:grid-cols-[auto_4.5rem_minmax(7.5rem,1fr)_minmax(4.5rem,auto)_minmax(5.5rem,auto)_4.5rem_5.5rem_minmax(5.75rem,auto)_minmax(6.25rem,auto)_5.25rem_auto] lg:gap-x-4 min-[90rem]:gap-x-6">
+          <div className="lg:grid lg:w-max lg:min-w-full lg:grid-cols-[auto_4.5rem_minmax(7.5rem,1fr)_5.25rem_minmax(5rem,auto)_minmax(4.5rem,auto)_minmax(5.5rem,auto)_4.5rem_5.5rem_minmax(5.75rem,auto)_minmax(6.25rem,auto)_auto] lg:gap-x-4 min-[90rem]:gap-x-6">
             <div className="col-span-full hidden grid-cols-subgrid border-b border-border/70 px-3 min-[90rem]:px-4 py-2.5 text-[13px] text-muted-foreground lg:grid">
-              <span>Mã lô</span>
-              <span>Danh mục</span>
+              <span className="lg:order-[-2]">Mã lô</span>
+              <span className="lg:order-[-2]">Danh mục</span>
+              <span>Cơ sở</span>
               <span>Nhà cung cấp</span>
               <span>Vị trí</span>
               <span className="text-right">Số lượng</span>
               <span className="text-right">Chưa phân bổ</span>
               <span className="text-right">Đơn giá</span>
               <span className="text-right">Tổng chi phí</span>
-              <span>Trạng thái</span>
+              <span className="lg:order-[-1]">Trạng thái</span>
               <span className="lg:order-first">Thao tác</span>
             </div>
             {shown.length === 0 ? (
@@ -226,9 +236,9 @@ export function PurchaseList({
                   const locLines =
                     i.trackingGroup === 'stock'
                       ? i.state === 'received'
-                        ? [{ label: `Kho · ${facilityName(i.facilityId)}`, count: i.quantity }]
+                        ? [{ label: 'Kho', count: i.quantity }]
                         : []
-                      : i.locations.map((l) => ({ label: formatLoc(l.kind, l.id, l.facilityId), count: l.count }))
+                      : i.locations.map((l) => ({ label: formatLoc(l.kind, l.id), count: l.count }))
                   const locSummary =
                     locLines.length === 0
                       ? '—'
@@ -244,14 +254,14 @@ export function PurchaseList({
                       <button
                         type="button"
                         onClick={() => setOpenId(i.id)}
-                        className="hidden whitespace-nowrap text-left text-xs font-medium tabular-nums text-muted-foreground hover:text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none lg:block"
+                        className="hidden whitespace-nowrap text-left text-xs font-medium tabular-nums lg:order-[-2] text-muted-foreground hover:text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none lg:block"
                       >
                         {i.code}
                       </button>
                       <button
                         type="button"
                         onClick={() => setOpenId(i.id)}
-                        className="min-w-0 text-left max-lg:col-span-2 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+                        className="min-w-0 text-left max-lg:col-span-2 lg:order-[-2] focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
                       >
                         <span className="block truncate text-sm font-medium hover:underline lg:overflow-visible lg:whitespace-nowrap">
                           <span className="mr-1.5 font-normal text-muted-foreground lg:hidden">{i.code}</span>
@@ -264,14 +274,17 @@ export function PurchaseList({
                           </span>
                         )}
                       </button>
-                      <span className="hidden whitespace-nowrap lg:block">
+                      <span className="hidden whitespace-nowrap text-sm lg:flex lg:items-center">
+                        {facilityName(i.facilityId)}
+                      </span>
+                      <span className="hidden whitespace-nowrap lg:flex lg:items-center">
                         {i.contacts[0] ? (
                           <ContactChip contact={i.contacts[0]} />
                         ) : (
                           <span className="text-sm text-muted-foreground">—</span>
                         )}
                       </span>
-                      <div className="hidden whitespace-nowrap lg:block">
+                      <div className="hidden whitespace-nowrap lg:flex lg:items-center">
                         {locLines.length > 0 ? (
                           <HoverTip
                             content={
@@ -292,9 +305,9 @@ export function PurchaseList({
                               </div>
                             }
                           >
-                            <span className="inline-block cursor-default whitespace-nowrap rounded-md border border-border/70 bg-muted/40 px-2 py-0.5 text-xs text-foreground/80">
+                            <StatusChip tone="plain" className="cursor-default">
                               {locSummary}
-                            </span>
+                            </StatusChip>
                           </HoverTip>
                         ) : (
                           <span className="text-xs text-muted-foreground">—</span>
@@ -320,24 +333,40 @@ export function PurchaseList({
                       <div className="hidden whitespace-nowrap text-right text-sm tabular-nums text-muted-foreground lg:block">
                         {formatVND(unitPrice)} đ
                       </div>
-                      <div className="col-span-2 min-w-0 text-right lg:col-span-1 lg:whitespace-nowrap">
-                        <p className="text-sm font-medium tabular-nums text-foreground">
+                      <div className="col-span-2 min-w-0 lg:col-span-1 lg:text-right lg:whitespace-nowrap">
+                        <p className="font-medium tabular-nums text-foreground max-lg:text-lg lg:text-sm">
                           {formatVND(i.expectedPrice)} đ
                         </p>
-                        <p className="text-xs tabular-nums text-muted-foreground lg:hidden">
-                          {i.quantity} {i.unit} × {formatVND(unitPrice)} đ
+                        {/* Tiến độ trả tiền độc lập với tiến độ nhận hàng, phân bổ. */}
+                        <p className="text-xs tabular-nums text-muted-foreground">
+                          {i.summary.spent === 0
+                            ? 'Chưa trả'
+                            : i.summary.remaining > 0
+                              ? `Còn trả ${formatVND(i.summary.remaining)} đ`
+                              : 'Đã trả đủ'}
                         </p>
+                        <p className="text-xs tabular-nums text-muted-foreground lg:hidden">
+                          {i.quantity} {i.unit} × {formatVND(unitPrice)} đ, {facilityName(i.facilityId)}
+                        </p>
+                        {i.summary.spent > 0 && i.expectedPrice > 0 && (
+                          <span
+                            aria-hidden
+                            className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-muted lg:hidden"
+                          >
+                            <span
+                              className="block h-full rounded-full bg-primary"
+                              style={{ width: `${Math.min(100, (i.summary.spent / i.expectedPrice) * 100)}%` }}
+                            />
+                          </span>
+                        )}
                       </div>
-                      <div className="flex items-center justify-start gap-2">
+                      <div className="flex items-center justify-start gap-2 lg:order-[-1]">
                         {canEdit ? (
                           <Popover open={statusMenuId === i.id} onOpenChange={(o) => setStatusMenuId(o ? i.id : null)}>
                             <PopoverTrigger
                               type="button"
                               aria-label={`Đổi trạng thái ${i.code}`}
-                              className={cn(
-                                'inline-flex w-fit items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-xs transition-colors hover:opacity-85',
-                                STATE_CHIP[i.state],
-                              )}
+                              className={cn(TAG_SIZE, 'gap-1 transition-colors hover:opacity-85', STATE_CHIP[i.state])}
                             >
                               <span>{STATE_LABELS[i.state]}</span>
                               <ChevronDown className="size-3 opacity-70" />
@@ -363,9 +392,7 @@ export function PurchaseList({
                                       active && 'bg-accent/70',
                                     )}
                                   >
-                                    <span className={cn('rounded-full border px-2 py-0.5', STATE_CHIP[st])}>
-                                      {STATE_LABELS[st]}
-                                    </span>
+                                    <span className={cn(TAG_SIZE, STATE_CHIP[st])}>{STATE_LABELS[st]}</span>
                                     {active && <Check className="size-3.5 text-primary" />}
                                   </button>
                                 )
@@ -373,28 +400,26 @@ export function PurchaseList({
                             </PopoverContent>
                           </Popover>
                         ) : (
-                          <span
-                            className={cn(
-                              'w-fit whitespace-nowrap rounded-full border px-2 py-0.5 text-xs',
-                              STATE_CHIP[i.state],
-                            )}
-                          >
-                            {STATE_LABELS[i.state]}
-                          </span>
+                          <span className={cn(TAG_SIZE, STATE_CHIP[i.state])}>{STATE_LABELS[i.state]}</span>
                         )}
                       </div>
-                      <span className="flex shrink-0 items-center justify-end gap-1 lg:order-first lg:justify-start">
+                      <span className="flex shrink-0 items-center justify-end gap-1 max-lg:gap-2 lg:order-first lg:justify-start">
                         {canEdit && (
                           <Button
                             type="button"
                             size="icon-sm"
                             variant="ghost"
-                            aria-label={`Ghi thanh toán ${i.name}`}
-                            title="Ghi thanh toán"
-                            className="text-muted-foreground hover:text-foreground"
+                            aria-label={`Chi tiền ${i.name}`}
+                            title="Chi tiền"
+                            className={cn(
+                              'text-muted-foreground hover:text-foreground',
+                              i.summary.remaining > 0 &&
+                                'max-lg:h-10 max-lg:w-auto max-md:w-auto max-lg:gap-1.5 max-lg:border max-lg:border-primary/40 max-lg:px-4 max-lg:text-primary',
+                            )}
                             onClick={() => setPaying(i)}
                           >
                             <Wallet className="size-4" />
+                            {i.summary.remaining > 0 && <span className="lg:hidden">Chi tiền</span>}
                           </Button>
                         )}
                         {canEdit && <RowEditButton label={`Sửa ${i.name}`} onClick={() => setEditing(i)} />}
@@ -502,7 +527,6 @@ export function PurchaseList({
           facilityName={facilityName(paying.facilityId)}
           remaining={paying.summary.remaining}
           received={paying.state === 'received'}
-          defaultSource="direct"
           open
           onOpenChange={(o) => !o && setPaying(null)}
           onDone={() => router.refresh()}

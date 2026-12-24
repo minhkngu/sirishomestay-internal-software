@@ -1,7 +1,13 @@
 import { asc, inArray } from 'drizzle-orm'
-import { roles, userProfiles, userFacilities, userPermissions, facilities } from '@/db'
+import { roles, userProfiles, userFacilities, userPermissions, userRoles, facilities } from '@/db'
 import type { DB } from '@/db/client'
-import { type AccessContext, type Permission, assertCanView } from '@/domain/access'
+import {
+  type AccessContext,
+  type Permission,
+  assertCanView,
+  OWN_PERMISSION_SOURCE,
+  roleSourceLabel,
+} from '@/domain/access'
 
 export type UserRow = {
   id: string
@@ -11,22 +17,31 @@ export type UserRow = {
   telegramUserId: string | null
   telegramUsername: string | null
   telegramLinkedAt: Date | null
+  /** Cơ sở gán riêng; rỗng khi `allFacilities`. */
   facilityIds: string[]
   facilityNames: string[]
+  /** Tất cả cơ sở, gồm cả cơ sở mở sau này. */
+  allFacilities: boolean
+  /** Quyền hiệu lực: hợp quyền cấp riêng và quyền của các vai trò đang gắn. */
   permissions: Permission[]
+  /** Chỉ phần cấp riêng, ngoài các vai trò. */
+  ownPermissions: Permission[]
+  /** Nơi cấp từng quyền hiệu lực: "Cấp riêng" hoặc "Vai trò X". */
+  permissionSources: Record<string, string[]>
   isAdmin: boolean
-  roleId: string | null
+  roleIds: string[]
+  /** Tên các vai trò đang gắn, nối bằng dấu phẩy; null khi không có. */
   roleName: string | null
-  /** Đã gán vai trò thường nhưng quyền hiện tại khác mẫu của vai trò. */
-  roleModified: boolean
+  roleNames: string[]
 }
 
 export async function listUsers(db: DB, ctx: AccessContext): Promise<UserRow[]> {
   assertCanView(ctx, 'users')
-  const [users, uf, up, facs, roleRows] = await Promise.all([
+  const [users, uf, up, ur, facs, roleRows] = await Promise.all([
     db.select().from(userProfiles).orderBy(asc(userProfiles.fullName)),
     db.select().from(userFacilities),
     db.select().from(userPermissions),
+    db.select().from(userRoles),
     db.select().from(facilities),
     db.select().from(roles),
   ])
@@ -34,12 +49,18 @@ export async function listUsers(db: DB, ctx: AccessContext): Promise<UserRow[]> 
   const facName = new Map(facs.map((f) => [f.id, f.name]))
   return users.map((u) => {
     const facilityIds = uf.filter((x) => x.userId === u.id).map((x) => x.facilityId)
-    const permissions = up.filter((x) => x.userId === u.id).map((x) => x.permission as Permission)
-    const role = u.roleId ? roleById.get(u.roleId) : undefined
-    const sameSet =
-      role &&
-      role.permissions.length === permissions.length &&
-      role.permissions.every((p) => permissions.includes(p as Permission))
+    const ownPermissions = up.filter((x) => x.userId === u.id).map((x) => x.permission as Permission)
+    const mine = ur
+      .filter((x) => x.userId === u.id)
+      .map((x) => roleById.get(x.roleId))
+      .filter((r): r is NonNullable<typeof r> => !!r)
+    const sources: Record<string, string[]> = {}
+    const grant = (perm: string, source: string) => {
+      const list = (sources[perm] ??= [])
+      if (!list.includes(source)) list.push(source)
+    }
+    for (const p of ownPermissions) grant(p, OWN_PERMISSION_SOURCE)
+    for (const r of mine) for (const p of r.permissions) grant(p, roleSourceLabel(r.name))
     return {
       id: u.id,
       email: u.email,
@@ -49,12 +70,15 @@ export async function listUsers(db: DB, ctx: AccessContext): Promise<UserRow[]> 
       telegramUsername: u.telegramUsername,
       telegramLinkedAt: u.telegramLinkedAt,
       facilityIds,
-      facilityNames: facilityIds.map((id) => facName.get(id) ?? '?'),
-      permissions,
+      facilityNames: u.allFacilities ? ['Tất cả cơ sở'] : facilityIds.map((id) => facName.get(id) ?? '?'),
+      allFacilities: u.allFacilities,
+      permissions: Object.keys(sources) as Permission[],
+      ownPermissions,
+      permissionSources: sources,
       isAdmin: u.isAdmin,
-      roleId: u.roleId,
-      roleName: role?.name ?? null,
-      roleModified: !!role && !role.isSystem && !sameSet,
+      roleIds: mine.map((r) => r.id),
+      roleName: mine.length ? mine.map((r) => r.name).join(', ') : null,
+      roleNames: mine.map((r) => r.name),
     }
   })
 }

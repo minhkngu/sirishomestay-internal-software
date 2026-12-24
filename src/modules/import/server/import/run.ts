@@ -5,7 +5,7 @@ import { assertCan, can, facilityKey, type AccessContext } from '@/domain/access
 import { todayVN } from '@/domain/dates'
 import { ValidationError } from '@/domain/errors'
 import { recordAudit } from '@/modules/platform'
-import { findDuplicateField, toTenantRow } from '@/modules/tenants'
+import { findDuplicateField, tenantSearchText, toTenantRow } from '@/modules/tenants'
 import type { Tenant } from '@/modules/tenants'
 import type { ImportTarget } from '../../domain/targets'
 import { createDefaultMeters } from '@/modules/meters'
@@ -13,7 +13,6 @@ import { applyOpsRows } from './ops'
 import { OPS_TARGETS, type ImportError, type NormalizedRow, type OpsTarget } from './validate'
 
 const DUP_FIELD_MSG: Record<string, string> = {
-  phone: 'Số điện thoại đã thuộc về khách khác',
   passportNumber: 'Số passport đã tồn tại',
   idNumber: 'Số CCCD đã tồn tại',
   taxCode: 'Mã số thuế đã tồn tại',
@@ -41,14 +40,21 @@ function mainKey(row: TenantRow): string {
   return `${row.kind}:${row.passportNumber ?? row.idNumber ?? row.taxCode ?? ''}`
 }
 
+const MAIN_FIELD = { foreign: 'passportNumber', vietnamese: 'idNumber', company: 'taxCode' } as const
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
 /**
- * Tìm khách đã có theo giấy tờ chính (passport / CCCD / MST). Số điện thoại KHÔNG dùng để gộp:
- * nếu giấy tờ chính chưa có mà số điện thoại đã thuộc về người khác thì đó là xung đột.
+ * Tìm khách đã có theo mã khách hoặc giấy tờ chính (passport / CCCD / MST). Số điện thoại KHÔNG dùng để gộp.
+ * Hồ sơ ngoài phạm vi nhập không lộ chi tiết: dòng báo lỗi chung, người có quyền xử lý. Mã khách và giấy tờ
+ * thuộc hai hồ sơ khác nhau, hoặc mã trỏ tới hồ sơ khác loại, là lỗi dòng.
  */
 async function resolveTenant(
   db: Pick<DB, 'select'>,
+  ctx: AccessContext,
   row: TenantRow,
+  customerCode?: string,
 ): Promise<{ existing?: Tenant; conflict?: { field: string; message: string } }> {
+  const mainField = MAIN_FIELD[row.kind as keyof typeof MAIN_FIELD] ?? 'idNumber'
   let cond
   if (row.kind === 'foreign' && row.passportNumber)
     cond = and(eq(tenants.kind, 'foreign'), eq(tenants.passportNumber, row.passportNumber))
@@ -56,7 +62,28 @@ async function resolveTenant(
     cond = and(eq(tenants.kind, 'vietnamese'), eq(tenants.idNumber, row.idNumber))
   else if (row.kind === 'company' && row.taxCode)
     cond = and(eq(tenants.kind, 'company'), eq(tenants.taxCode, row.taxCode))
-  const [existing] = cond ? await db.select().from(tenants).where(cond) : []
+  let [existing] = cond ? await db.select().from(tenants).where(cond) : []
+  const inScope = (t: Tenant) => can(ctx, 'import', facilityKey(t.homeFacilityId))
+  if (existing && !inScope(existing))
+    return { conflict: { field: mainField, message: 'Giấy tờ này cần đối chiếu, chưa ghi được dòng này' } }
+  if (customerCode) {
+    if (!UUID.test(customerCode)) return { conflict: { field: 'customerCode', message: 'Mã khách không hợp lệ' } }
+    const [byCode] = await db.select().from(tenants).where(eq(tenants.id, customerCode))
+    if (!byCode || !inScope(byCode))
+      return {
+        conflict: { field: 'customerCode', message: 'Không tìm thấy khách với mã này trong phạm vi của bạn' },
+      }
+    if (existing && existing.id !== byCode.id)
+      return {
+        conflict: {
+          field: 'customerCode',
+          message: 'Mã khách và giấy tờ thuộc hai hồ sơ khác nhau, sửa lại một trong hai',
+        },
+      }
+    if (byCode.kind !== row.kind && byCode.kind !== 'unclassified')
+      return { conflict: { field: 'kind', message: 'Loại khách khác với hồ sơ có mã này' } }
+    existing = byCode
+  }
   const dup = await findDuplicateField(db, row, existing?.id)
   if (dup) return { existing, conflict: { field: dup, message: DUP_FIELD_MSG[dup] } }
   return { existing }
@@ -66,7 +93,6 @@ async function resolveTenant(
 export async function findImportConflicts(db: DB, ctx: AccessContext, rows: NormalizedRow[]): Promise<ImportError[]> {
   const facByCode = new Map((await db.select().from(facilities)).map((f) => [f.code, f.id]))
   const out: ImportError[] = []
-  const seenPhone = new Map<string, string>()
   const seenMain = new Map<string, string>()
   for (const r of rows) {
     if (r.target !== 'tenants') continue
@@ -74,21 +100,12 @@ export async function findImportConflicts(db: DB, ctx: AccessContext, rows: Norm
     if (!fid) continue
     const row = toTenantRow({ ...r.data, homeFacilityId: fid })
     assertCan(ctx, 'import', fid)
-    const { conflict, existing } = await resolveTenant(db, row)
-    if (existing) assertCan(ctx, 'import', facilityKey(existing.homeFacilityId))
+    const { conflict } = await resolveTenant(db, ctx, row, r.customerCode)
     if (conflict) {
       out.push({ row: r.row, field: conflict.field, message: conflict.message })
       continue
     }
     const key = mainKey(row)
-    if (row.phone) {
-      const owner = seenPhone.get(row.phone)
-      if (owner && owner !== key) {
-        out.push({ row: r.row, field: 'phone', message: DUP_FIELD_MSG.phone + ' (trùng với dòng khác trong file)' })
-        continue
-      }
-      seenPhone.set(row.phone, key)
-    }
     const ownerOfMain = seenMain.get(key)
     if (ownerOfMain && row.phone && ownerOfMain !== row.phone) {
       // cùng một giấy tờ nhưng số điện thoại khác nhau giữa các dòng: dòng sau sẽ ghi đè, báo để người dùng biết
@@ -203,10 +220,11 @@ export async function runImport(
         if (!fac) throw new ValidationError(`Dòng ${r.row}: Không tìm thấy cơ sở "${r.facilityCode}"`)
         assertCan(ctx, 'import', fac.id)
         const row = toTenantRow({ ...r.data, homeFacilityId: fac.id })
-        const { existing, conflict } = await resolveTenant(tx, row)
-        if (existing) assertCan(ctx, 'import', facilityKey(existing.homeFacilityId))
+        const { existing, conflict } = await resolveTenant(tx, ctx, row, r.customerCode)
         if (conflict)
           throw new ValidationError(`Dòng ${r.row}: ${conflict.message}`, { [conflict.field]: conflict.message })
+        // Khoá hồ sơ đích rồi mới ghi: hồ sơ đổi giữa xem trước và ghi sẽ được đọc lại ở đây.
+        if (existing) await tx.select({ id: tenants.id }).from(tenants).where(eq(tenants.id, existing.id)).for('update')
 
         if (!existing) {
           const [t] = await tx.insert(tenants).values(row).returning()
@@ -225,7 +243,14 @@ export async function runImport(
           if (changed) {
             const [after] = await tx
               .update(tenants)
-              .set({ ...cols, searchText, updatedAt: new Date() })
+              // cột liên hệ không có trong tệp: giữ nguyên và vẫn tìm được theo nick đang lưu
+              .set({
+                ...cols,
+                searchText: existing.contactHandle
+                  ? tenantSearchText({ ...cols, contactHandle: existing.contactHandle })
+                  : searchText,
+                updatedAt: new Date(),
+              })
               .where(eq(tenants.id, existing.id))
               .returning()
             await recordAudit(tx, ctx, {

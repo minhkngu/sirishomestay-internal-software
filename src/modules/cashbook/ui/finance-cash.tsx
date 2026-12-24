@@ -81,6 +81,7 @@ const KIND_TONE: Record<FinanceCashKind, string> = {
   topup: 'text-emerald-700',
   withdraw: 'text-foreground',
   payment: 'text-foreground',
+  advance: 'text-foreground',
 }
 
 function EditPaymentForm({
@@ -242,6 +243,14 @@ export function FinanceCashView({
       {r.requestCode}
     </Link>
   )
+  const advanceLink = (
+    <Link
+      href="/approvals?tab=history&kind=advance"
+      className="font-medium text-primary underline-offset-2 hover:underline"
+    >
+      Ứng lương
+    </Link>
+  )
   const rowActions = (r: FinanceCashRow, isActivePayment: boolean) => (
     <div className="flex justify-end gap-1">
       {canManage && isActivePayment && (
@@ -250,7 +259,7 @@ export function FinanceCashView({
           <RowDeleteButton label="Xoá khoản chi" onClick={() => reopen(r)} />
         </>
       )}
-      {canManage && !isActivePayment && r.kind !== 'payment' && (
+      {canManage && (r.kind === 'topup' || r.kind === 'withdraw') && (
         <RowDeleteButton label="Xoá dòng" onClick={() => remove(r)} />
       )}
       <RowExtrasMenu mode="inline" />
@@ -306,7 +315,13 @@ export function FinanceCashView({
                       <TableCell>{formatDateVN(r.occurredOn)}</TableCell>
                       <TableCell>{FINANCE_CASH_KIND_LABELS[r.kind]}</TableCell>
                       <TableCell className="whitespace-nowrap">
-                        {isActivePayment ? codeLink(r) : <span className="text-muted-foreground">—</span>}
+                        {isActivePayment ? (
+                          codeLink(r)
+                        ) : r.kind === 'advance' ? (
+                          advanceLink
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
                       </TableCell>
                       <TableCell className="max-w-[320px] whitespace-normal text-muted-foreground">
                         {r.note || '—'}

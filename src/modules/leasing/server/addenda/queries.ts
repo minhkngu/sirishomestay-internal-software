@@ -1,10 +1,11 @@
-import { and, asc, eq, gte, inArray, isNull, ne, or } from 'drizzle-orm'
-import { depositContracts, feeTypes, invoices, leases, meterReadings, meters, rooms, tenants } from '@/db'
+import { and, asc, eq, gte, inArray, isNull, ne } from 'drizzle-orm'
+import { depositContracts, feeTypes, invoices, leases, meterReadings, meters, rooms } from '@/db'
 import type { DB } from '@/db/client'
 import { assertCan, type AccessContext } from '@/domain/access'
 import { NotFoundError } from '@/domain/errors'
 import { todayVN } from '@/domain/dates'
 import { listFeeTypePrices } from '@/modules/facilities'
+import { listContractTenants } from '@/modules/tenants'
 import { resolveFeePrice } from '../../domain/fee-price'
 import { linkedMeterIdsForLease } from './linked-meters'
 import {
@@ -127,13 +128,11 @@ export async function addendumFormData(db: DB, ctx: AccessContext, leaseId: stri
   }))
   const linkedMeterIds = await linkedMeterIdsForLease(db, leaseId)
   const terminationMeters = ms.filter((m) => m.roomId === row.l.roomId && linkedMeterIds.has(m.meterId))
-  const people = await db
-    .select({ id: tenants.id, name: tenants.fullName })
-    .from(tenants)
-    .where(
-      and(ne(tenants.kind, 'company'), or(eq(tenants.homeFacilityId, row.facilityId), isNull(tenants.homeFacilityId))),
-    )
-    .orderBy(asc(tenants.fullName))
+  // Người trong phạm vi người dùng xem được, không khoá theo cơ sở nhà của hồ sơ
+  const people = (await listContractTenants(db, ctx, null))
+    .filter((t) => t.kind !== 'company')
+    .map((t) => ({ id: t.id, name: t.fullName }))
+    .sort((x, y) => (x.name ?? '').localeCompare(y.name ?? '', 'vi'))
   const fees = await db
     .select({ id: feeTypes.id, name: feeTypes.name, defaultPrice: feeTypes.defaultPrice })
     .from(feeTypes)

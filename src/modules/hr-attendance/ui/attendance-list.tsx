@@ -123,24 +123,28 @@ export function AttendanceList({
           <tbody>
             {records.map((record) => (
               <tr key={record.id} className="border-t">
-                <td className="p-2">{record.day}</td>
-                <td>{employees.find((e) => e.id === record.employeeId)?.fullName}</td>
-                <td>{ATTENDANCE_KIND_LABELS[record.kind] ?? record.kind}</td>
-                <td>
+                <td data-m="aside" className="p-2">
+                  {record.day}
+                </td>
+                <td data-m="title">{employees.find((e) => e.id === record.employeeId)?.fullName}</td>
+                <td data-m="meta">{ATTENDANCE_KIND_LABELS[record.kind] ?? record.kind}</td>
+                <td data-m="meta">
+                  {record.actualStart && <span className="lg:hidden">Vào </span>}
                   {record.actualStart
                     ? new Date(record.actualStart).toLocaleString('vi-VN', { timeZone: VN_TIME_ZONE })
                     : '—'}
                 </td>
-                <td>
+                <td data-m="meta">
+                  {record.actualEnd && <span className="lg:hidden">Ra </span>}
                   {record.actualEnd
                     ? new Date(record.actualEnd).toLocaleString('vi-VN', { timeZone: VN_TIME_ZONE })
                     : '—'}
                 </td>
-                <td>
+                <td data-m="foot">
                   {record.kind === 'shift' && (!record.actualStart || !record.actualEnd) ? 'Chưa đủ công' : 'Đã ghi'}
                 </td>
                 {canEdit && (
-                  <td>
+                  <td data-m="tools">
                     <Button
                       variant="ghost"
                       onClick={() => {

@@ -1,8 +1,21 @@
 import { sql } from 'drizzle-orm'
-import { boolean, check, date, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
+import {
+  boolean,
+  check,
+  date,
+  foreignKey,
+  index,
+  integer,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core'
 import { facilities, rooms } from './facilities'
 import { userProfiles } from './users'
 import { hrEmployees, hrPayrollDisbursements } from './hr'
+import { tenants } from './tenants'
 
 export const shortTermStays = pgTable(
   'short_term_stays',
@@ -43,6 +56,14 @@ export const shortTermGuests = pgTable(
       .notNull()
       .references(() => shortTermStays.id, { onDelete: 'cascade' }),
     isPrimary: boolean('is_primary').notNull().default(false),
+    /** Hồ sơ khách dùng chung; null với dòng cũ chưa nối. Các cột nhận diện bên dưới là ảnh chụp lúc ở. */
+    tenantId: uuid('tenant_id').references(() => tenants.id, { onDelete: 'restrict' }),
+    /**
+     * `normal`: có mã khách thì đã nối, chưa có thì chưa chuyển. `pending`: chờ đối chiếu, chưa gắn mã khách.
+     * `duplicate_confirmed`: người đối chiếu xác nhận là cùng người với dòng chính cùng lượt; dòng giữ ID, ảnh, giá trị gốc.
+     */
+    linkState: text('link_state').$type<'normal' | 'pending' | 'duplicate_confirmed'>().notNull().default('normal'),
+    duplicateOfGuestId: uuid('duplicate_of_guest_id').$type<string | null>(),
     fullName: text('full_name').notNull(),
     nationality: text('nationality').notNull().default(''),
     phone: text('phone').notNull().default(''),
@@ -55,7 +76,28 @@ export const shortTermGuests = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index('short_term_guests_stay_idx').on(t.stayId)],
+  (t) => [
+    index('short_term_guests_stay_idx').on(t.stayId),
+    index('short_term_guests_tenant_idx').on(t.tenantId),
+    uniqueIndex('short_term_guests_stay_tenant_unique')
+      .on(t.stayId, t.tenantId)
+      .where(sql`${t.tenantId} is not null`),
+    uniqueIndex('short_term_guests_stay_id_unique').on(t.stayId, t.id),
+    index('short_term_guests_duplicate_of_idx').on(t.duplicateOfGuestId),
+    // Dòng trùng chỉ trỏ được dòng cùng lượt (khoá ngoại ghép), không tự trỏ chính nó.
+    foreignKey({
+      name: 'short_term_guests_duplicate_of_fk',
+      columns: [t.stayId, t.duplicateOfGuestId],
+      foreignColumns: [t.stayId, t.id],
+    }).onDelete('restrict'),
+    check('short_term_guests_link_state_check', sql`${t.linkState} in ('normal','pending','duplicate_confirmed')`),
+    check('short_term_guests_duplicate_not_self', sql`${t.duplicateOfGuestId} is distinct from ${t.id}`),
+    check(
+      'short_term_guests_duplicate_state_check',
+      sql`(${t.linkState} = 'duplicate_confirmed') = (${t.duplicateOfGuestId} is not null)`,
+    ),
+    check('short_term_guests_unlinked_states_check', sql`${t.linkState} = 'normal' or ${t.tenantId} is null`),
+  ],
 ).enableRLS()
 
 /** Lịch dọn định kỳ của một phòng: sinh buổi vào housekeeping_tasks cho đến khi gỡ (isActive = false). */
@@ -96,6 +138,8 @@ export const housekeepingTasks = pgTable(
       .notNull()
       .references(() => rooms.id),
     stayId: uuid('stay_id').references(() => shortTermStays.id, { onDelete: 'set null' }),
+    /** Khách được dọn cho: nối thẳng hồ sơ khách; `stayId` chỉ còn ở dữ liệu danh bạ cũ. */
+    tenantId: uuid('tenant_id').references(() => tenants.id, { onDelete: 'set null' }),
     scheduledDate: date('scheduled_date', { mode: 'string' }).notNull(),
     sortOrder: integer('sort_order').notNull().default(0),
     source: text('source').$type<'auto' | 'manual' | 'recurring'>().notNull().default('auto'),
@@ -116,6 +160,7 @@ export const housekeepingTasks = pgTable(
   (t) => [
     index('housekeeping_tasks_facility_date_idx').on(t.facilityId, t.scheduledDate),
     index('housekeeping_tasks_stay_date_idx').on(t.stayId, t.scheduledDate),
+    index('housekeeping_tasks_tenant_idx').on(t.tenantId),
     uniqueIndex('housekeeping_tasks_schedule_planned_idx').on(t.scheduleId, t.plannedDate),
   ],
 ).enableRLS()
@@ -227,6 +272,7 @@ export const shortTermGuestCredits = pgTable(
     id: uuid('id').primaryKey().defaultRandom(),
     facilityId: uuid('facility_id').references(() => facilities.id, { onDelete: 'restrict' }),
     stayId: uuid('stay_id').references(() => shortTermStays.id, { onDelete: 'set null' }),
+    tenantId: uuid('tenant_id').references(() => tenants.id, { onDelete: 'set null' }),
     guestName: text('guest_name').notNull(),
     guestContact: text('guest_contact').notNull().default(''),
     source: text('source').$type<'bank_transfer' | 'cash_change'>().notNull().default('bank_transfer'),
@@ -247,6 +293,7 @@ export const shortTermGuestCredits = pgTable(
     check('short_term_guest_credits_amount_check', sql`${t.originalAmount} > 0`),
     check('short_term_guest_credits_source_check', sql`${t.source} in ('bank_transfer','cash_change')`),
     index('short_term_guest_credits_facility_occurred_idx').on(t.facilityId, t.occurredOn),
+    index('short_term_guest_credits_tenant_idx').on(t.tenantId),
   ],
 ).enableRLS()
 

@@ -2,14 +2,14 @@
 
 import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
-import { ConfirmDialog } from '@/components/confirm-dialog'
-import { OptionSelect } from '@/components/option-select'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import type { Permission } from '@/domain/access'
+import { roleSourceLabel, type Permission } from '@/domain/access'
 import { generatePassword } from '../domain/password'
+import { startSandbox } from '../server/sandbox/actions'
 import { createUser, unlinkUserTelegram, updateUser } from '../server/users/actions'
+import { EffectiveAccessCard } from './effective-access-card'
 import { PasswordDialog } from './password-dialog'
 import { PermissionGrid } from './permission-grid'
 
@@ -20,23 +20,27 @@ type Props = {
   roles: RoleOption[]
   /** Có thì gọi sau khi lưu xong (dùng trong popup) thay cho chuyển về /users. */
   onSaved?: () => void
+  /** Cho phép bật thử như tài khoản này (quản trị viên, không phải chính mình). */
+  canSandbox?: boolean
+  /** Tên hồ sơ nhân viên gắn với tài khoản, nếu có. */
+  employeeName?: string | null
   user?: {
     id: string
     email: string
     fullName: string
     isActive: boolean
     isAdmin: boolean
-    roleId: string | null
+    roleIds: string[]
+    allFacilities: boolean
     telegramUserId?: string | null
     telegramUsername?: string | null
     facilityIds: string[]
-    permissions: Permission[]
+    /** Chỉ quyền cấp riêng; quyền theo vai trò đến từ `roleIds`. */
+    ownPermissions: Permission[]
   }
 }
 
-const NO_ROLE = ''
-
-export function UserForm({ facilities, roles, user, onSaved }: Props) {
+export function UserForm({ facilities, roles, user, onSaved, canSandbox, employeeName }: Props) {
   const router = useRouter()
   const [pending, start] = useTransition()
   const [email, setEmail] = useState(user?.email ?? '')
@@ -44,32 +48,37 @@ export function UserForm({ facilities, roles, user, onSaved }: Props) {
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [isActive, setIsActive] = useState(user?.isActive ?? true)
-  const [roleId, setRoleId] = useState(user?.roleId ?? NO_ROLE)
+  const [roleIds, setRoleIds] = useState<string[]>(user?.roleIds ?? [])
+  const [allFacilities, setAllFacilities] = useState(user?.allFacilities ?? false)
   const [facilityIds, setFacilityIds] = useState<string[]>(user?.facilityIds ?? [])
-  const [permissions, setPermissions] = useState<Permission[]>(user?.permissions ?? [])
-  const [touched, setTouched] = useState(false)
-  const [pendingRole, setPendingRole] = useState<string | null>(null)
+  const [permissions, setPermissions] = useState<Permission[]>(user?.ownPermissions ?? [])
   const [settingPassword, setSettingPassword] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
 
-  const role = roles.find((r) => r.id === roleId)
-  const isAdmin = role?.isSystem ?? false
-  /** Ô Tất cả chỉ tích nhanh mọi cơ sở đang có; cơ sở mở sau phải phân thêm. */
-  const allFacilities = facilities.length > 0 && facilities.every((f) => facilityIds.includes(f.id))
+  const chosenRoles = roles.filter((r) => roleIds.includes(r.id))
+  const isAdmin = chosenRoles.some((r) => r.isSystem)
+  /** Quyền đang đến từ vai trò đã chọn, kèm tên vai trò: sửa vai trò thì quyền này đổi theo. */
+  const fromRoles: Record<string, string[]> = {}
+  for (const r of chosenRoles) for (const p of r.permissions) (fromRoles[p] ??= []).push(roleSourceLabel(r.name))
   const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v])
+  const effective = [...new Set([...permissions, ...(Object.keys(fromRoles) as Permission[])])]
 
-  function applyRole(id: string) {
-    const next = roles.find((r) => r.id === id)
-    setRoleId(id)
-    if (next) setPermissions(next.isSystem ? [] : next.permissions)
-    setTouched(false)
-  }
-  function chooseRole(id: string) {
-    if (id === roleId) return
-    // Đã chỉnh tay quyền thì hỏi trước khi thay bằng quyền của vai trò
-    if (touched && id !== NO_ROLE) setPendingRole(id)
-    else applyRole(id)
+  /** Xem thử như người này với đúng quyền và cơ sở đang chọn trên form (chưa cần lưu). */
+  function preview() {
+    if (!user) return
+    setError(null)
+    start(async () => {
+      const r = await startSandbox({
+        targetUserId: user.id,
+        permissions: effective,
+        facilityIds: allFacilities ? facilities.map((f) => f.id) : facilityIds,
+        allFacilities,
+      })
+      if (!r.ok) return setError(r.error)
+      onSaved?.()
+      router.refresh()
+    })
   }
 
   function submit() {
@@ -78,10 +87,11 @@ export function UserForm({ facilities, roles, user, onSaved }: Props) {
     start(async () => {
       const access = {
         fullName,
-        facilityIds: isAdmin ? [] : facilityIds,
+        facilityIds: isAdmin || allFacilities ? [] : facilityIds,
+        allFacilities: !isAdmin && allFacilities,
         permissions: isAdmin ? [] : permissions,
         isAdmin,
-        roleId: roleId || null,
+        roleIds,
       }
       const r = user
         ? await updateUser(user.id, { ...access, isActive })
@@ -119,20 +129,31 @@ export function UserForm({ facilities, roles, user, onSaved }: Props) {
           <Input id="fullName" value={fullName} onChange={(e) => setFullName(e.target.value)} />
           {fieldErrors.fullName && <p className="text-sm text-destructive">{fieldErrors.fullName}</p>}
         </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="role">Vai trò</Label>
-          <OptionSelect
-            id="role"
-            value={roleId}
-            onValueChange={chooseRole}
-            options={[
-              { value: NO_ROLE, label: 'Không vai trò' },
-              ...roles.map((r) => ({ value: r.id, label: r.name })),
-            ]}
-          />
-          {fieldErrors.roleId && <p className="text-sm text-destructive">{fieldErrors.roleId}</p>}
-        </div>
       </div>
+      <fieldset className="space-y-1.5">
+        <legend className="text-sm font-medium">Vai trò</legend>
+        {roles.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Chưa có vai trò nào.</p>
+        ) : (
+          <div className="flex flex-wrap gap-x-5 gap-y-1.5">
+            {roles.map((r) => (
+              <label key={r.id} className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={roleIds.includes(r.id)}
+                  onChange={() => setRoleIds(toggle(roleIds, r.id))}
+                />
+                {r.name}
+              </label>
+            ))}
+          </div>
+        )}
+        <p className="text-xs text-muted-foreground">
+          Quyền của vai trò cập nhật theo vai trò: sửa vai trò thì mọi người đang mang vai trò đổi theo. Quyền cấp riêng
+          bên dưới chỉ thêm cho người này.
+        </p>
+        {fieldErrors.roleIds && <p className="text-sm text-destructive">{fieldErrors.roleIds}</p>}
+      </fieldset>
       {!user && (
         <div className="space-y-1.5 sm:max-w-md">
           <Label htmlFor="password">Mật khẩu</Label>
@@ -157,47 +178,57 @@ export function UserForm({ facilities, roles, user, onSaved }: Props) {
           {fieldErrors.password && <p className="text-sm text-destructive">{fieldErrors.password}</p>}
         </div>
       )}
+      <EffectiveAccessCard
+        isAdmin={isAdmin}
+        allFacilities={allFacilities}
+        facilityNames={facilities.filter((f) => facilityIds.includes(f.id)).map((f) => f.name)}
+        permissions={effective}
+        telegramLinked={!!user?.telegramUserId}
+        employeeName={employeeName ?? null}
+      />
       <fieldset className="space-y-1.5">
-        <legend className="text-sm font-medium">Cơ sở được truy cập</legend>
+        <legend className="text-sm font-medium">Phạm vi cơ sở</legend>
         {isAdmin ? (
-          <p className="text-sm text-muted-foreground">Tất cả cơ sở</p>
+          <p className="text-sm text-muted-foreground">Quản trị viên: tất cả cơ sở</p>
         ) : (
-          <div className="flex flex-wrap gap-x-5 gap-y-1.5">
-            {facilities.length > 0 && (
-              <label className="flex items-center gap-2 text-sm font-medium">
-                <input
-                  type="checkbox"
-                  checked={allFacilities}
-                  onChange={() => setFacilityIds(allFacilities ? [] : facilities.map((f) => f.id))}
-                />
-                Tất cả
+          <>
+            <div className="flex flex-wrap gap-x-5 gap-y-1.5">
+              <label className="flex items-center gap-2 text-sm">
+                <input type="radio" name="scope" checked={allFacilities} onChange={() => setAllFacilities(true)} />
+                Tất cả cơ sở
               </label>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="radio" name="scope" checked={!allFacilities} onChange={() => setAllFacilities(false)} />
+                Chọn từng cơ sở
+              </label>
+            </div>
+            {!allFacilities && (
+              <div className="flex flex-wrap gap-x-5 gap-y-1.5">
+                {facilities.map((f) => (
+                  <label key={f.id} className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={facilityIds.includes(f.id)}
+                      onChange={() => setFacilityIds(toggle(facilityIds, f.id))}
+                    />
+                    {f.name}
+                  </label>
+                ))}
+              </div>
             )}
-            {facilities.map((f) => (
-              <label key={f.id} className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={facilityIds.includes(f.id)}
-                  onChange={() => setFacilityIds(toggle(facilityIds, f.id))}
-                />
-                {f.name}
-              </label>
-            ))}
-          </div>
+            <p className="text-xs text-muted-foreground">
+              {allFacilities
+                ? 'Gồm cả cơ sở mở sau này và cơ sở đã ngừng, thấy khoản Chung (không thuộc cơ sở nào).'
+                : 'Cơ sở mở sau này không tự thêm; khoản Chung chỉ thấy khi được chọn đủ mọi cơ sở đang có.'}{' '}
+              Hồ sơ khách không còn thuộc cơ sở nào chỉ quản trị viên thấy.
+            </p>
+          </>
         )}
       </fieldset>
-      <fieldset className="space-y-2">
-        <legend className="text-sm font-medium">Quyền</legend>
-        <PermissionGrid
-          value={permissions}
-          disabled={isAdmin}
-          onChange={(next) => {
-            setPermissions(next)
-            setTouched(true)
-          }}
-        />
+      <div className="space-y-2">
+        <PermissionGrid value={permissions} inherited={fromRoles} disabled={isAdmin} onChange={setPermissions} />
         {fieldErrors.permissions && <p className="text-sm text-destructive">{fieldErrors.permissions}</p>}
-      </fieldset>
+      </div>
       {user && (
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={isActive} onChange={() => setIsActive(!isActive)} /> Tài khoản đang hoạt động
@@ -225,13 +256,18 @@ export function UserForm({ facilities, roles, user, onSaved }: Props) {
         </div>
       )}
       {error && <p className="text-sm text-destructive">{error}</p>}
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Button onClick={submit} disabled={pending}>
           {user ? 'Lưu' : 'Tạo người dùng'}
         </Button>
         {user && (
           <Button variant="outline" onClick={() => setSettingPassword(true)} disabled={pending}>
             Đặt lại mật khẩu
+          </Button>
+        )}
+        {user && canSandbox && user.isActive && !isAdmin && (
+          <Button variant="outline" onClick={preview} disabled={pending}>
+            Bật thử như người này
           </Button>
         )}
       </div>
@@ -243,17 +279,6 @@ export function UserForm({ facilities, roles, user, onSaved }: Props) {
           onOpenChange={setSettingPassword}
         />
       )}
-      <ConfirmDialog
-        open={pendingRole !== null}
-        onOpenChange={(o) => !o && setPendingRole(null)}
-        title={`Thay quyền đang chọn bằng quyền của vai trò ${roles.find((r) => r.id === pendingRole)?.name ?? ''}?`}
-        description="Các quyền bạn đã chỉnh tay sẽ mất."
-        confirmLabel="Thay quyền"
-        onConfirm={() => {
-          if (pendingRole) applyRole(pendingRole)
-          setPendingRole(null)
-        }}
-      />
     </div>
   )
 }

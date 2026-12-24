@@ -1,11 +1,13 @@
 import { eq } from 'drizzle-orm'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { facilities, rooms, userProfiles } from '@/db'
+import { contactLinks, contacts, facilities, rooms, tasks, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
 import type { AccessContext, Permission } from '@/domain/access'
 import { ForbiddenError, NotFoundError, ValidationError } from '@/domain/errors'
 import '@/modules/registrations'
 import { getDashboard } from '@/modules/dashboard/server/dashboard/service'
+import { confirmUpload, requestUpload } from '@/modules/platform/server/files/service'
+import { MemoryStorage } from '@/modules/platform/server/storage/memory'
 import {
   addTaskComment,
   createTask,
@@ -14,7 +16,9 @@ import {
   listTaskAssignees,
   listTaskComments,
   listTaskMentionable,
+  listTaskPhotos,
   listTasks,
+  setTaskPlaceDone,
   setTaskStatus,
   updateTask,
 } from '@/modules/tasks'
@@ -62,16 +66,17 @@ describe('giao việc', () => {
     )
     await expect(createTask(db, manager, input({ dueOn: '10/12/2026' }))).rejects.toBeInstanceOf(ValidationError)
     await expect(createTask(db, manager, input({ assigneeIds: [] }))).rejects.toBeInstanceOf(ValidationError)
-    const { id } = await createTask(db, ctxOf(admin, [], true), input())
+    const { id } = await createTask(db, ctxOf(admin, [], true), input({ followerIds: [admin] }))
     expect((await getTask(db, ctxOf(admin, [], true), id)).assignerName).toBe('Admin')
   })
 
-  it('mỗi người chỉ thấy việc của mình; admin thấy tất cả; người ngoài không biết việc tồn tại', async () => {
+  it('chỉ người có tên mới thấy việc, kể cả người giao và admin cũng không thấy nếu không có tên', async () => {
     const { id } = await createTask(db, manager, input({ dueOn: '2026-12-20', priority: 'high' }))
     expect((await listTasks(db, worker)).map((t) => t.id)).toEqual([id])
-    expect((await listTasks(db, manager)).map((t) => t.id)).toEqual([id])
+    expect(await listTasks(db, manager)).toEqual([])
     expect(await listTasks(db, stranger)).toEqual([])
-    expect((await listTasks(db, ctxOf(admin, [], true))).map((t) => t.id)).toEqual([id])
+    expect(await listTasks(db, ctxOf(admin, [], true))).toEqual([])
+    await expect(getTask(db, manager, id)).rejects.toBeInstanceOf(NotFoundError)
     await expect(getTask(db, stranger, id)).rejects.toBeInstanceOf(NotFoundError)
     await expect(listTaskComments(db, stranger, id)).rejects.toBeInstanceOf(NotFoundError)
     const t = (await listTasks(db, worker))[0]
@@ -84,8 +89,9 @@ describe('giao việc', () => {
     })
   })
 
-  it('người thực hiện đổi trạng thái, ghi dòng hệ thống và giờ hoàn thành; người giao và người thực hiện sửa, xoá', async () => {
-    const { id } = await createTask(db, manager, input())
+  it('người thực hiện đổi trạng thái, ghi dòng hệ thống và giờ hoàn thành; người giao chỉ theo dõi thì không sửa', async () => {
+    const followed = (extra: Record<string, unknown> = {}) => input({ followerIds: [boss], ...extra })
+    const { id } = await createTask(db, manager, followed())
     await setTaskStatus(db, worker, id, 'doing')
     await setTaskStatus(db, worker, id, 'done')
     const done = await getTask(db, worker, id)
@@ -93,15 +99,15 @@ describe('giao việc', () => {
     expect(done.completedAt).not.toBeNull()
     const lines = (await listTaskComments(db, manager, id)).filter((c) => c.kind === 'status').map((c) => c.body)
     expect(lines).toEqual(['Cần làm → Đang làm', 'Đang làm → Hoàn thành'])
-    await setTaskStatus(db, manager, id, 'todo')
+    await setTaskStatus(db, worker, id, 'todo')
     expect((await getTask(db, manager, id)).completedAt).toBeNull()
     await expect(setTaskStatus(db, worker, id, 'xong')).rejects.toBeInstanceOf(ValidationError)
     await expect(setTaskStatus(db, stranger, id, 'doing')).rejects.toBeInstanceOf(NotFoundError)
+    await expect(setTaskStatus(db, manager, id, 'doing')).rejects.toBeInstanceOf(ForbiddenError)
 
-    await expect(updateTask(db, stranger, id, input({ title: 'Đổi' }))).rejects.toBeInstanceOf(NotFoundError)
-    await updateTask(db, manager, id, input({ title: 'Đổi tên việc', priority: 'low' }))
-    expect((await getTask(db, manager, id)).title).toBe('Đổi tên việc')
-    await updateTask(db, worker, id, input({ title: 'Người làm đổi' }))
+    await expect(updateTask(db, stranger, id, followed({ title: 'Đổi' }))).rejects.toBeInstanceOf(NotFoundError)
+    await expect(updateTask(db, manager, id, followed({ title: 'Đổi' }))).rejects.toBeInstanceOf(ForbiddenError)
+    await updateTask(db, worker, id, followed({ title: 'Người làm đổi', priority: 'low' }))
     expect((await getTask(db, manager, id)).title).toBe('Người làm đổi')
     await deleteTask(db, worker, id)
     expect(await listTasks(db, manager)).toEqual([])
@@ -117,8 +123,8 @@ describe('giao việc', () => {
     expect(names).not.toContain('Đã nghỉ')
   })
 
-  it('trao đổi: chỉ người trong việc, nhắc tên chỉ người giao, người làm và admin', async () => {
-    const { id } = await createTask(db, manager, input())
+  it('trao đổi: chỉ người có tên trong việc đọc, gửi và được nhắc tên', async () => {
+    const { id } = await createTask(db, manager, input({ followerIds: [boss, admin] }))
     await addTaskComment(db, worker, id, { body: 'Đã nhận việc', mentionIds: [boss, other, admin, staff] })
     await expect(addTaskComment(db, worker, id, { body: ' ' })).rejects.toBeInstanceOf(ValidationError)
     await expect(addTaskComment(db, stranger, id, { body: 'Cho em hỏi' })).rejects.toBeInstanceOf(NotFoundError)
@@ -129,8 +135,9 @@ describe('giao việc', () => {
   })
 
   it('nhắc việc: người làm thấy việc được giao và quá hạn, người giao thấy việc đã xong', async () => {
-    const late = await createTask(db, manager, input({ title: 'Việc trễ', dueOn: '2026-12-01' }))
-    const fresh = await createTask(db, manager, input({ title: 'Việc mới', dueOn: '2026-12-30' }))
+    const followed = { followerIds: [boss] }
+    const late = await createTask(db, manager, input({ ...followed, title: 'Việc trễ', dueOn: '2026-12-01' }))
+    const fresh = await createTask(db, manager, input({ ...followed, title: 'Việc mới', dueOn: '2026-12-30' }))
     const kinds = async (c: AccessContext) =>
       Object.fromEntries(
         (await getDashboard(db, c, '2026-12-10')).reminders.map((r) => [r.kind, r.items.map((i) => i.label)]),
@@ -161,13 +168,13 @@ describe('giao việc', () => {
 
     it('lưu nhiều người thực hiện, người theo dõi và hiển thị đúng vai trò', async () => {
       const { id } = await createTask(db, manager, full())
-      const t = await getTask(db, manager, id)
+      const t = await getTask(db, worker, id)
       expect(t.assignees.map((p) => p.name).sort()).toEqual(['Người ngoài', 'Nhân viên'])
       expect(t.followers).toEqual([{ id: watcher, name: 'Theo dõi' }])
       expect((await getTask(db, watcherCtx, id)).myRole).toBe('follower')
       expect((await getTask(db, worker, id)).myRole).toBe('assignee')
-      expect((await getTask(db, manager, id)).myRole).toBe('assigner')
-      // Mọi người trong việc đều thấy việc ở danh sách của mình.
+      await expect(getTask(db, manager, id)).rejects.toBeInstanceOf(NotFoundError)
+      // Mọi người có tên đều thấy việc ở danh sách của mình.
       for (const c of [worker, stranger, watcherCtx]) expect((await listTasks(db, c)).map((x) => x.id)).toEqual([id])
     })
 
@@ -179,15 +186,15 @@ describe('giao việc', () => {
       await expect(updateTask(db, watcherCtx, id, full({ title: 'Đổi' }))).rejects.toBeInstanceOf(ForbiddenError)
       await expect(deleteTask(db, watcherCtx, id)).rejects.toBeInstanceOf(ForbiddenError)
       await addTaskComment(db, watcherCtx, id, { body: 'Em theo dõi ạ', mentionIds: [boss, staff] })
-      const [c] = await listTaskComments(db, manager, id)
+      const [c] = await listTaskComments(db, worker, id)
       expect(c.body).toBe('Em theo dõi ạ')
-      expect(c.mentions.map((m) => m.name).sort()).toEqual(['Nhân viên', 'Quản lý'])
+      expect(c.mentions.map((m) => m.name)).toEqual(['Nhân viên'])
     })
 
     it('người thực hiện đổi trạng thái, sửa, đổi người và xoá như admin', async () => {
       const { id } = await createTask(db, manager, full())
       await setTaskStatus(db, ctxOf(other), id, 'doing')
-      expect((await getTask(db, manager, id)).status).toBe('doing')
+      expect((await getTask(db, worker, id)).status).toBe('doing')
 
       await updateTask(db, worker, id, full({ title: 'Người làm đổi', assigneeIds: [staff], followerIds: [] }))
       const edited = await getTask(db, worker, id)
@@ -199,7 +206,7 @@ describe('giao việc', () => {
       await expect(getTask(db, ctxOf(other), id)).rejects.toBeInstanceOf(NotFoundError)
       await setTaskStatus(db, worker, id, 'done')
       await deleteTask(db, worker, id)
-      expect(await listTasks(db, manager)).toEqual([])
+      expect(await listTasks(db, worker)).toEqual([])
     })
 
     it('người thực hiện không có quyền Giao việc vẫn lấy được danh sách người để sửa việc; người theo dõi thì không', async () => {
@@ -224,8 +231,8 @@ describe('giao việc', () => {
     it('việc cũ giữ người đã khoá khi sửa chỗ khác', async () => {
       const { id } = await createTask(db, manager, full())
       await db.update(userProfiles).set({ isActive: false }).where(eq(userProfiles.id, watcher))
-      await updateTask(db, manager, id, full({ title: 'Sửa tiêu đề' }))
-      expect((await getTask(db, manager, id)).followers).toEqual([{ id: watcher, name: 'Theo dõi' }])
+      await updateTask(db, worker, id, full({ title: 'Sửa tiêu đề' }))
+      expect((await getTask(db, worker, id)).followers).toEqual([{ id: watcher, name: 'Theo dõi' }])
     })
   })
 
@@ -235,6 +242,8 @@ describe('giao việc', () => {
     const roomId = crypto.randomUUID()
     const otherRoomId = crypto.randomUUID()
     const admin = ctxOf(crypto.randomUUID(), [], true)
+    // Chỉ người có tên mới xem được việc.
+    const mine = (extra: Record<string, unknown>) => input({ followerIds: [admin.userId], ...extra })
 
     beforeEach(async () => {
       await db.insert(userProfiles).values({ id: admin.userId, email: 'a2@x.com', fullName: 'Admin 2', isAdmin: true })
@@ -248,28 +257,97 @@ describe('giao việc', () => {
       ])
     })
 
-    it('chọn được phòng của cơ sở hoặc vị trí khu chung, phòng thì bỏ tên vị trí', async () => {
-      const a = await createTask(db, admin, input({ facilityId, roomId, locationArea: 'Sảnh' }))
-      expect(await getTask(db, admin, a.id)).toMatchObject({ roomId, placeLabel: 'Phòng 101', locationArea: '' })
-      const b = await createTask(db, admin, input({ facilityId, locationArea: 'Sân thượng' }))
-      expect(await getTask(db, admin, b.id)).toMatchObject({ roomId: null, placeLabel: 'Sân thượng' })
+    const room = (id: string) => ({ roomId: id })
+    const area = (name: string) => ({ area: name })
+
+    it('chọn được nhiều phòng và khu chung, bỏ vị trí trống và trùng', async () => {
+      const { id } = await createTask(
+        db,
+        admin,
+        mine({ facilityId, places: [room(roomId), area('Sảnh'), room(roomId), area(' ')] }),
+      )
+      const t = await getTask(db, admin, id)
+      expect(t.places.map((p) => p.label)).toEqual(['Phòng 101', 'Sảnh'])
+      expect(t.placeLabel).toBe('Phòng 101 +1')
+      const [row] = await db.select().from(tasks).where(eq(tasks.id, id))
+      expect(row).toMatchObject({ roomId, locationArea: '' })
     })
 
     it('phải chọn cơ sở trước và phòng phải thuộc cơ sở đó', async () => {
-      await expect(createTask(db, admin, input({ roomId }))).rejects.toBeInstanceOf(ValidationError)
-      await expect(createTask(db, admin, input({ locationArea: 'Sảnh' }))).rejects.toBeInstanceOf(ValidationError)
-      await expect(createTask(db, admin, input({ facilityId, roomId: otherRoomId }))).rejects.toBeInstanceOf(
-        ValidationError,
-      )
+      for (const extra of [
+        { places: [room(roomId)] },
+        { places: [area('Sảnh')] },
+        { facilityId, places: [room(otherRoomId)] },
+      ])
+        await expect(createTask(db, admin, mine(extra))).rejects.toBeInstanceOf(ValidationError)
     })
 
     it('đổi cơ sở khi sửa thì phải chọn lại vị trí hợp lệ', async () => {
-      const { id } = await createTask(db, admin, input({ facilityId, roomId }))
-      await expect(updateTask(db, admin, id, input({ facilityId: otherFacilityId, roomId }))).rejects.toBeInstanceOf(
-        ValidationError,
-      )
-      await updateTask(db, admin, id, input({ facilityId: otherFacilityId, roomId: otherRoomId }))
+      const { id } = await createTask(db, admin, mine({ facilityId, places: [room(roomId)] }))
+      await expect(
+        updateTask(db, admin, id, mine({ facilityId: otherFacilityId, places: [room(roomId)] })),
+      ).rejects.toBeInstanceOf(ValidationError)
+      await updateTask(db, admin, id, mine({ facilityId: otherFacilityId, places: [room(otherRoomId)] }))
       expect((await getTask(db, admin, id)).placeLabel).toBe('Phòng 201')
+    })
+
+    it('người thực hiện tick xong từng vị trí, sửa việc vẫn giữ; người theo dõi không tick được', async () => {
+      const places = [room(roomId), area('Sảnh')]
+      const { id } = await createTask(db, admin, mine({ facilityId, places, followerIds: [other, admin.userId] }))
+      const [first] = (await getTask(db, worker, id)).places
+      await expect(setTaskPlaceDone(db, stranger, { placeId: first.id, done: true })).rejects.toBeInstanceOf(
+        ForbiddenError,
+      )
+      await expect(setTaskPlaceDone(db, manager, { placeId: first.id, done: true })).rejects.toBeInstanceOf(
+        NotFoundError,
+      )
+      expect((await setTaskPlaceDone(db, worker, { placeId: first.id, done: true })).done).toBe(true)
+      await updateTask(db, worker, id, mine({ facilityId, places: [area('Sân thượng'), ...places] }))
+      expect((await getTask(db, worker, id)).places.map((p) => [p.label, p.done])).toEqual([
+        ['Sân thượng', false],
+        ['Phòng 101', true],
+        ['Sảnh', false],
+      ])
+    })
+  })
+
+  describe('thợ, nhà cung cấp và ảnh', () => {
+    const contactId = crypto.randomUUID()
+    const storage = new MemoryStorage()
+
+    beforeEach(async () => {
+      await db.insert(contacts).values({ id: contactId, name: 'Anh Tư thợ điện', phone: '0901', bankAccount: '123456' })
+    })
+
+    it('thợ chỉ ghi thêm; người không xem được Liên hệ không nhận số tài khoản; xoá việc thì gỡ liên kết', async () => {
+      const { id } = await createTask(db, manager, input({ contactIds: [contactId] }))
+      const seen = await getTask(db, worker, id)
+      expect(seen.assignees.map((p) => p.id)).toEqual([staff])
+      expect(seen.contacts).toMatchObject([{ name: 'Anh Tư thợ điện', phone: '0901', bankAccount: '' }])
+      expect((await getTask(db, ctxOf(staff, ['contacts_view']), id)).contacts[0].bankAccount).toBe('123456')
+      // Không gửi danh sách thợ thì giữ nguyên.
+      await updateTask(db, worker, id, input({ title: 'Đổi' }))
+      expect((await getTask(db, worker, id)).contacts).toHaveLength(1)
+      await deleteTask(db, worker, id)
+      expect(await db.select().from(contactLinks)).toEqual([])
+    })
+
+    it('ảnh: người có tên thêm được, người giao không có tên chỉ tải ảnh lúc vừa tạo; tin chỉ có ảnh vẫn gửi được', async () => {
+      const { id } = await createTask(db, manager, input())
+      const req = { ownerType: 'task_photo' as const, ownerId: id, contentType: 'image/jpeg' }
+      await expect(requestUpload(db, stranger, storage, req)).rejects.toThrow(ForbiddenError)
+      const { fileId: fromForm } = await requestUpload(db, manager, storage, req)
+      await confirmUpload(db, manager, fromForm)
+      await expect(listTaskPhotos(db, manager, id)).rejects.toThrow(NotFoundError)
+      const { fileId } = await requestUpload(db, worker, storage, req)
+      await confirmUpload(db, worker, fileId)
+      expect(await listTaskPhotos(db, worker, id)).toHaveLength(2)
+
+      await addTaskComment(db, worker, id, { photoIds: [fileId, crypto.randomUUID()] })
+      expect((await listTaskComments(db, worker, id))[0].photos.map((p) => p.id)).toEqual([fileId])
+
+      await db.update(tasks).set({ recordedAt: new Date(Date.now() - 16 * 60_000) })
+      await expect(requestUpload(db, manager, storage, req)).rejects.toThrow(ForbiddenError)
     })
   })
 })

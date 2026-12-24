@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { canManageAsMember, noMembers } from '@/domain/members'
 import { ArrowLeftIcon as ArrowLeft } from '@phosphor-icons/react/ssr'
 import { roomOrAreaLabel } from '@/domain/location-areas'
 import { can } from '@/domain/access'
@@ -9,7 +10,13 @@ import { formatVND } from '@/domain/money'
 import { AttachmentPhotos, FileUpload } from '@/modules/platform/ui'
 import { orNotFound } from '@/lib/or-not-found'
 import { listFiles, getAccessContext } from '@/modules/platform'
-import { getIncident, listIncidentPayments, listIncidents, listIncidentLinks } from '@/modules/leasing'
+import {
+  getIncident,
+  listIncidentPayments,
+  listIncidents,
+  listIncidentLinks,
+  listIncidentMembers,
+} from '@/modules/leasing'
 import { IncidentLinks, IncidentThread, paymentsText } from '@/modules/leasing/ui'
 import { formatDateVN, dayVN } from '@/domain/dates'
 import { listFacilities, roomCodesByIds } from '@/modules/facilities'
@@ -74,9 +81,12 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
           .filter(Boolean)
           .join(' · '),
       })
-  const assigneeName = inc.assigneeId
-    ? (await userNamesByIds(db, ctx, [inc.assigneeId])).get(inc.assigneeId)
-    : undefined
+  const members = (await listIncidentMembers(db, [id])).get(id) ?? noMembers()
+  const names = await userNamesByIds(db, ctx, [...members.assignee, ...members.follower])
+  const nameList = (ids: string[]) => ids.map((x) => names.get(x) ?? 'Người dùng đã xoá').join(', ')
+  // Người theo dõi chỉ xem và trao đổi.
+  const canComment = can(ctx, 'incidents', inc.facilityId)
+  const canManage = canComment && canManageAsMember(ctx, members)
   return (
     <div className="max-w-3xl space-y-5">
       <div className="space-y-2">
@@ -90,7 +100,7 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
         <div className="flex flex-wrap items-center gap-2.5">
           <h1 className="text-xl font-semibold tracking-tight text-foreground">{inc.title}</h1>
           <span
-            className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${
+            className={`inline-flex items-center whitespace-nowrap rounded-full border h-5.5 px-2 text-xs leading-none font-medium ${
               STATUS_BADGE[inc.status] ?? STATUS_BADGE.new
             }`}
           >
@@ -98,7 +108,7 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
           </span>
           {inc.priority !== 'normal' && (
             <span
-              className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${
+              className={`inline-flex items-center whitespace-nowrap rounded-full border h-5.5 px-2 text-xs leading-none font-medium ${
                 PRIORITY_BADGE[inc.priority] ?? PRIORITY_BADGE.normal
               }`}
             >
@@ -120,8 +130,20 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
           <dd className="mt-0.5 font-medium text-foreground">{roomOrAreaLabel(roomCode, inc.locationArea)}</dd>
         </div>
         <div>
-          <dt className="text-xs font-medium text-muted-foreground">Người xử lý</dt>
-          <dd className="mt-0.5 font-medium text-foreground">{assigneeName ?? 'Chưa giao'}</dd>
+          <dt className="text-xs font-medium text-muted-foreground">Người thực hiện</dt>
+          <dd className="mt-0.5 font-medium text-foreground">{nameList(members.assignee) || 'Chưa giao'}</dd>
+        </div>
+        <div>
+          <dt className="text-xs font-medium text-muted-foreground">Người theo dõi</dt>
+          <dd className="mt-0.5 font-medium text-foreground">{nameList(members.follower) || '—'}</dd>
+        </div>
+        <div>
+          <dt className="text-xs font-medium text-muted-foreground">Ngày báo</dt>
+          <dd className="mt-0.5 font-medium text-foreground">{formatDateVN(dayVN(inc.createdAt))}</dd>
+        </div>
+        <div>
+          <dt className="text-xs font-medium text-muted-foreground">Hạn</dt>
+          <dd className="mt-0.5 font-medium text-foreground">{inc.dueOn ? formatDateVN(inc.dueOn) : '—'}</dd>
         </div>
         <div>
           <dt className="text-xs font-medium text-muted-foreground">Chi phí</dt>
@@ -148,23 +170,18 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
           incidentId={id}
           linkedIds={links.map((l) => l.id)}
           candidates={candidates}
-          readOnly={!can(ctx, 'incidents', inc.facilityId)}
+          readOnly={!canManage}
         />
       </div>
 
       <div className="rounded-2xl border border-border/80 bg-card p-5">
-        <IncidentThread incidentId={id} canPost={can(ctx, 'incidents', inc.facilityId)} />
+        <IncidentThread incidentId={id} canPost={canComment} />
       </div>
 
       <section className="space-y-3 rounded-2xl border border-border/80 bg-card p-5">
         <h2 className="text-sm font-semibold text-foreground">Ảnh đính kèm</h2>
-        <AttachmentPhotos
-          readOnly={!can(ctx, 'incidents', inc.facilityId)}
-          photos={photos.map(({ id, name }) => ({ id, name }))}
-        />
-        {can(ctx, 'incidents', inc.facilityId) && (
-          <FileUpload ownerType="incident_photo" ownerId={id} capture multiple label="Chụp ảnh" />
-        )}
+        <AttachmentPhotos readOnly={!canManage} photos={photos.map(({ id, name }) => ({ id, name }))} />
+        {canManage && <FileUpload ownerType="incident_photo" ownerId={id} capture multiple label="Chụp ảnh" />}
       </section>
     </div>
   )

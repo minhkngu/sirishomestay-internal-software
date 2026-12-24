@@ -1,5 +1,6 @@
 import { formatVND } from '@/domain/money'
 import { ROOM_STATUS_LABELS } from '@/domain/room-status'
+import { cn } from '@/lib/utils'
 
 export function StatStrip({
   occupied,
@@ -30,20 +31,33 @@ export function StatStrip({
   ]
 
   return (
-    <div
-      data-stats
-      className={`grid grid-cols-2 divide-y divide-border/70 overflow-hidden rounded-2xl border border-border/80 bg-card md:divide-y-0 md:divide-x ${
-        showDebt ? 'md:grid-cols-4' : 'md:grid-cols-3'
+    <dl
+      className={`grid grid-cols-3 overflow-hidden rounded-2xl border border-border/80 bg-card ${
+        showDebt ? 'md:grid-cols-4' : ''
       }`}
     >
-      {stats.map((s) => (
-        <div key={s.label} className="px-5 py-4">
-          <div className="text-[13px] font-medium text-muted-foreground">{s.label}</div>
-          <div className={`mt-1.5 text-2xl font-semibold tracking-tight tabular-nums ${s.tone ?? 'text-foreground'}`}>
+      {stats.map((s, i) => (
+        <div
+          key={s.label}
+          className={cn(
+            'px-3 py-2.5 md:px-5 md:py-4',
+            i > 0 && i < 3 && 'border-l border-border/70',
+            // Công nợ: điện thoại nằm một hàng riêng, nhãn trái số phải.
+            i === 3 &&
+              'col-span-3 flex items-baseline justify-between border-t border-border/70 md:col-span-1 md:block md:border-t-0 md:border-l',
+          )}
+        >
+          <dt className="text-[13px] font-medium text-muted-foreground">{s.label}</dt>
+          <dd
+            className={cn(
+              'text-xl font-semibold tracking-tight tabular-nums md:mt-1.5 md:text-2xl',
+              s.tone ?? 'text-foreground',
+            )}
+          >
             {s.value}
-          </div>
+          </dd>
         </div>
       ))}
-    </div>
+    </dl>
   )
 }

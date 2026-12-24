@@ -3,22 +3,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { MagnifyingGlassIcon as Search } from '@phosphor-icons/react/ssr'
 import { setListParams, useListParam } from '@/components/list/use-list-params'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 
-const STAY_OPTIONS = [
-  { value: 'all', label: 'Tất cả trạng thái' },
-  { value: 'staying', label: 'Đang ở' },
-  { value: 'not_staying', label: 'Chưa ở' },
-]
-
-const KIND_OPTIONS = [
-  { value: 'all', label: 'Mọi loại khách' },
-  { value: 'foreign', label: 'Nước ngoài' },
-  { value: 'vietnamese', label: 'Việt Nam' },
-  { value: 'company', label: 'Công ty' },
-]
-
-/** Thanh tìm kiếm & bộ lọc khách thuê. */
+/**
+ * Thanh tìm kiếm của danh sách Khách hàng. Bộ lọc nâng cao (loại khách, tình trạng ở, hồ sơ…) nằm trong nút "Bộ lọc"
+ * (`trailing`) và đóng sẵn; chỉ giữ lại lọc toà, phòng (`leading`) như các danh sách khác.
+ */
 export function TenantSearch({ leading, trailing }: { leading?: React.ReactNode; trailing?: React.ReactNode }) {
   const urlQ = useListParam('q') ?? ''
   const [q, setQ] = useState(urlQ)
@@ -28,10 +17,6 @@ export function TenantSearch({ leading, trailing }: { leading?: React.ReactNode;
     setPrevUrlQ(urlQ)
     setQ(urlQ)
   }
-  const rawKind = useListParam('kind') ?? ''
-  const kind = ['foreign', 'vietnamese', 'company'].includes(rawKind) ? rawKind : 'all'
-  const rawStay = useListParam('stay') ?? ''
-  const stay = ['staying', 'not_staying'].includes(rawStay) ? rawStay : 'all'
   const first = useRef(true)
 
   useEffect(() => {
@@ -56,38 +41,6 @@ export function TenantSearch({ leading, trailing }: { leading?: React.ReactNode;
       </div>
       <div data-filters className="contents">
         {leading}
-        <Select
-          value={stay}
-          onValueChange={(value) => setListParams({ stay: !value || value === 'all' ? null : value })}
-          items={STAY_OPTIONS}
-        >
-          <SelectTrigger aria-label="Trạng thái ở" className="min-w-36">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent align="start">
-            {STAY_OPTIONS.map((o) => (
-              <SelectItem key={o.value} value={o.value}>
-                {o.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Select
-          value={kind}
-          onValueChange={(value) => setListParams({ kind: !value || value === 'all' ? null : value })}
-          items={KIND_OPTIONS}
-        >
-          <SelectTrigger aria-label="Loại khách" className="min-w-36">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent align="start">
-            {KIND_OPTIONS.map((o) => (
-              <SelectItem key={o.value} value={o.value}>
-                {o.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
         {trailing}
       </div>
     </div>

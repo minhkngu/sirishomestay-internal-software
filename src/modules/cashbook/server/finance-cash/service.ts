@@ -1,4 +1,4 @@
-import { eq, sql } from 'drizzle-orm'
+import { eq, sql, inArray } from 'drizzle-orm'
 import { financeCashEntries } from '@/db'
 import type { DB } from '@/db/client'
 import { z } from 'zod'
@@ -26,6 +26,7 @@ export type FinanceCashRow = {
   note: string
   requestId: string | null
   requestCode: string | null
+  advanceId: string | null
   /** Số dư ngay sau dòng này. */
   balanceAfter: number
 }
@@ -75,6 +76,7 @@ export async function getFinanceCash(db: DB, ctx: AccessContext) {
       note: r.note,
       requestId: r.requestId,
       requestCode: r.requestCode,
+      advanceId: r.advanceId,
       balanceAfter: running,
     }
   })
@@ -121,6 +123,8 @@ export async function deleteFinanceCashEntry(db: DB, ctx: AccessContext, id: str
     if (!ctx.isAdmin && row.createdBy !== ctx.userId)
       throw new ForbiddenError('Chỉ quản trị viên hoặc người tạo mới xoá được dòng này')
     if (row.kind === 'payment') throw new ValidationError('Dòng chi phiếu thanh toán không xoá được')
+    if (row.kind === 'advance')
+      throw new ValidationError('Dòng chi ứng lương: chuyển khoản ứng về chờ chi ở trang Ứng lương')
     if (row.kind === 'topup' && (await currentBalance(tx)) - row.amount < 0)
       throw new ValidationError('Xoá dòng nạp này làm số dư âm vì tiền đã được chi')
     await tx.delete(financeCashEntries).where(eq(financeCashEntries.id, id))
@@ -161,6 +165,47 @@ export async function spendFinanceCash(
   return row
 }
 
+/**
+ * Trừ sổ khi chi ứng lương bằng tiền của sổ này. Chạy trong transaction của việc chi (nơi gọi đã kiểm quyền);
+ * không đủ số dư thì từ chối. Mỗi khoản ứng chỉ có một dòng.
+ */
+export async function spendFinanceCashForAdvance(
+  tx: DB,
+  ctx: AccessContext,
+  input: { advanceId: string; amount: number; occurredOn: string; note: string },
+) {
+  await lockBook(tx)
+  assertEnough(await currentBalance(tx), input.amount)
+  const [row] = await tx
+    .insert(financeCashEntries)
+    .values({ ...input, kind: 'advance', createdBy: ctx.userId })
+    .returning()
+  return row
+}
+
+/** Số tiền của sổ này đã chi cho một khoản ứng (0 nếu không chi từ sổ). */
+export async function getFinanceCashOfAdvance(tx: Pick<DB, 'select'>, advanceId: string): Promise<number> {
+  const [row] = await tx
+    .select({ total: sql<string>`coalesce(sum(${financeCashEntries.amount}), 0)` })
+    .from(financeCashEntries)
+    .where(eq(financeCashEntries.advanceId, advanceId))
+  return Number(row.total)
+}
+
+/** Hoàn tiền về sổ khi khoản ứng trở lại chờ chi hoặc bị xoá, trong transaction của việc đó. */
+export async function releaseFinanceCashOfAdvance(tx: DB, ctx: AccessContext, advanceId: string) {
+  await lockBook(tx)
+  const rows = await tx.delete(financeCashEntries).where(eq(financeCashEntries.advanceId, advanceId)).returning()
+  if (!rows.length) return
+  await recordAudit(tx, ctx, {
+    action: 'delete',
+    entity: 'finance_cash_entry',
+    entityId: rows[0]!.id,
+    summary: `Hoàn ${formatVND(rows.reduce((sum, r) => sum + r.amount, 0))} ₫ chi ứng lương về sổ tiền mặt tài chính`,
+    before: rows,
+  })
+}
+
 /** Tổng tiền mặt một phiếu đã trừ khỏi sổ (0 nếu phiếu không chi tiền mặt). */
 export async function getFinanceCashOfRequest(db: DB, ctx: AccessContext, requestId: string): Promise<number> {
   assertCanView(ctx, PERMISSION)
@@ -169,6 +214,20 @@ export async function getFinanceCashOfRequest(db: DB, ctx: AccessContext, reques
     .from(financeCashEntries)
     .where(eq(financeCashEntries.requestId, requestId))
   return Number(row.total)
+}
+
+/**
+ * Phần tiền mặt đã trừ sổ của từng phiếu, cho danh sách phiếu (phiếu không chi tiền mặt không có trong kết quả).
+ * Không kiểm quyền: nơi gọi chỉ đưa vào các phiếu người xem được thấy.
+ */
+export async function getFinanceCashByRequest(db: DB, requestIds: string[]): Promise<Map<string, number>> {
+  if (!requestIds.length) return new Map()
+  const rows = await db
+    .select({ requestId: financeCashEntries.requestId, total: sql<string>`sum(${financeCashEntries.amount})` })
+    .from(financeCashEntries)
+    .where(inArray(financeCashEntries.requestId, requestIds))
+    .groupBy(financeCashEntries.requestId)
+  return new Map(rows.map((r) => [r.requestId!, Number(r.total)]))
 }
 
 /**

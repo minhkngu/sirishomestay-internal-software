@@ -10,7 +10,7 @@ import {
   NotFoundError,
   type AccessContext,
 } from '@/domain/access'
-import { addDays, addMonths, VN_TIME_ZONE } from '@/domain/dates'
+import { addDays, addMonths, VN_TIME_ZONE, formatDateVN } from '@/domain/dates'
 import { ValidationError } from '@/domain/errors'
 import { parseInput } from '@/lib/zod-errors'
 import { recordAudit } from '@/modules/platform'
@@ -25,6 +25,20 @@ import { z } from 'zod'
 export type EmploymentTerms = typeof hrEmploymentTerms.$inferSelect
 export type Holiday = typeof hrHolidays.$inferSelect
 export type AttendanceRecord = typeof hrAttendance.$inferSelect
+
+/** Ngày giờ Việt Nam trong thông báo xung đột. */
+const formatMoment = (date: Date) =>
+  new Intl.DateTimeFormat('en-GB', {
+    timeZone: VN_TIME_ZONE,
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  })
+    .format(date)
+    .replace(', ', ' ')
 
 const monthlyEntrySchema = z.object({
   employeeId: z.string().uuid(),
@@ -454,20 +468,8 @@ export async function saveAttendance(db: DB, ctx: AccessContext, input: unknown)
         )
         .limit(1)
       if (clash && clash.actualStart && clash.actualEnd) {
-        const format = (date: Date) =>
-          new Intl.DateTimeFormat('en-GB', {
-            timeZone: VN_TIME_ZONE,
-            day: '2-digit',
-            month: '2-digit',
-            year: 'numeric',
-            hour: '2-digit',
-            minute: '2-digit',
-            hourCycle: 'h23',
-          })
-            .format(date)
-            .replace(', ', ' ')
         throw new ValidationError(
-          `Giờ thực tế trùng với ${attendanceLabel(clash, employee.group)} ${format(clash.actualStart)} – ${format(clash.actualEnd)}. Hãy kiểm tra bản ghi đó.`,
+          `Giờ thực tế trùng với ${attendanceLabel(clash, employee.group)} ${formatMoment(clash.actualStart)} – ${formatMoment(clash.actualEnd)}. Hãy kiểm tra bản ghi đó.`,
         )
       }
     }
@@ -494,7 +496,7 @@ export async function saveAttendance(db: DB, ctx: AccessContext, input: unknown)
         const [start, end] = dayBounds(day)
         return from < end && to > start
       }
-      const conflicts = existing.some((row) => {
+      const conflict = existing.find((row) => {
         if (workKinds.includes(data.kind) && leaveKinds.includes(row.kind) && row.shiftId === null) {
           return intersectsDay(row.day, actualFrom ?? shift?.startsAt, actualTo ?? shift?.endsAt, data.day)
         }
@@ -503,7 +505,14 @@ export async function saveAttendance(db: DB, ctx: AccessContext, input: unknown)
         }
         return false
       })
-      if (conflicts) throw new ValidationError('Ngày nghỉ cả ngày xung đột với thời gian làm việc')
+      if (conflict) {
+        const from = conflict.actualStart ?? conflict.plannedStart
+        const to = conflict.actualEnd ?? conflict.plannedEnd
+        const when = from && to ? `${formatMoment(from)} – ${formatMoment(to)}` : formatDateVN(conflict.day)
+        throw new ValidationError(
+          `Ngày nghỉ cả ngày xung đột với ${attendanceLabel(conflict, employee.group)} ${when}. Hãy sửa bản ghi đó trước.`,
+        )
+      }
     }
     let plannedStart = before?.plannedStart ?? shift?.startsAt
     let plannedEnd = before?.plannedEnd ?? shift?.endsAt

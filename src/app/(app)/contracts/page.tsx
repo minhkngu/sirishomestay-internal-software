@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { buttonVariants } from '@/components/ui/button'
 import { db } from '@/db/client'
-import { canDelete, assertCanView } from '@/domain/access'
+import { canDelete, assertCanView, can } from '@/domain/access'
 import { PendingFileCleanup } from '@/modules/leasing/ui'
 import { todayVN } from '@/domain/dates'
 import { getAccessContext, getSettings, countPendingContractFiles } from '@/modules/platform'
@@ -49,14 +49,16 @@ export default async function ContractsPage({ searchParams }: { searchParams: Pr
         addMenu
         title="Hợp đồng"
         action={
-          <div className="flex flex-wrap items-center gap-2.5">
-            <Link href="/contracts/new?kind=deposit" className={buttonVariants({ variant: 'outline' })}>
-              Tạo hợp đồng cọc
-            </Link>
-            <Link href="/contracts/new" className={buttonVariants({ variant: 'default' })}>
-              Tạo hợp đồng thuê
-            </Link>
-          </div>
+          can(ctx, 'contracts') && (
+            <div className="flex flex-wrap items-center gap-2.5">
+              <Link href="/contracts/new?kind=deposit" className={buttonVariants({ variant: 'outline' })}>
+                Tạo hợp đồng cọc
+              </Link>
+              <Link href="/contracts/new" className={buttonVariants({ variant: 'default' })}>
+                Tạo hợp đồng thuê
+              </Link>
+            </div>
+          )
         }
       />
       <ContractListView
@@ -67,6 +69,7 @@ export default async function ContractsPage({ searchParams }: { searchParams: Pr
         today={todayVN()}
         warningDays={settings.contractWarningDays}
         deleteFacilityIds={facs.filter((f) => canDelete(ctx, 'contracts', f.id)).map((f) => f.id)}
+        canEdit={can(ctx, 'contracts')}
       />
       {modalKind && (
         <NewContractQueryModal kind={modalKind} closeHref={closeHref}>

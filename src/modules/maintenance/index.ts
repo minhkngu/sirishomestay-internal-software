@@ -7,6 +7,7 @@ export {
   listJobs,
   listMaintenanceForAsset,
   getJobDetail,
+  getJobIdOfLog,
   logJobDone,
   deleteLog,
   listDueMaintenance,

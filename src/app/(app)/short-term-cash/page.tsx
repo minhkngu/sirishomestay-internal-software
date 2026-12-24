@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation'
 import { db } from '@/db/client'
-import { can, canDelete, assertCanView, canView } from '@/domain/access'
+import { can, canDelete, assertCanView, canView, seesAllFacilities } from '@/domain/access'
 import { todayVN } from '@/domain/dates'
 import { INCIDENT_STATUS_LABELS } from '@/domain/incident-labels'
 import { listContactLinks } from '@/modules/contacts'
@@ -14,14 +14,18 @@ import {
   listCashLinkHistory,
   listGuestCredits,
 } from '@/modules/short-term'
-import { listIncidents } from '@/modules/leasing'
+import { listIncidents, listIncidentMembers } from '@/modules/leasing'
 import { IncidentPeek } from '@/modules/leasing/ui'
 import { spendOnPurchaseAction } from '@/modules/purchasing/actions'
 import { listPurchases } from '@/modules/purchasing'
 import { CashFundPage } from '@/modules/short-term/ui'
 import { PurchasePopup } from './purchase-popup'
 
-export default async function ShortTermCashPage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
+export default async function ShortTermCashPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ month?: string; focus?: string }>
+}) {
   const ctx = await getAccessContext()
   try {
     assertCanView(ctx, 'short_term_cash')
@@ -55,12 +59,16 @@ export default async function ShortTermCashPage({ searchParams }: { searchParams
     'incident',
     incidentRows.map((i) => i.id),
   )
+  const incidentMembers = await listIncidentMembers(
+    db,
+    incidentRows.map((i) => i.id),
+  )
   const incidentOptions = incidentRows.map((i) => ({
     id: i.id,
     title: i.title,
     facilityId: i.facilityId,
     roomId: i.roomId,
-    assigneeId: i.assigneeId,
+    assigneeIds: incidentMembers.get(i.id)?.assignee ?? [],
     status: INCIDENT_STATUS_LABELS[i.status],
     contacts: (incidentContacts.get(i.id) ?? []).map((c) => ({ id: c.id, name: c.name })),
   }))
@@ -78,6 +86,7 @@ export default async function ShortTermCashPage({ searchParams }: { searchParams
 
   return (
     <CashFundPage
+      focusId={sp.focus}
       month={month}
       overview={overview}
       credits={credits}
@@ -85,10 +94,13 @@ export default async function ShortTermCashPage({ searchParams }: { searchParams
       facilities={facs.map((f) => ({ id: f.id, code: f.code, name: f.name, commonLocations: f.commonLocations }))}
       rooms={rooms.map((r) => ({ id: r.id, code: r.code, facilityId: r.facilityId }))}
       stays={stays}
+      canPickCustomer={canView(ctx, 'tenants')}
       staff={staff}
       currentUserId={ctx.userId}
       deleteFacilityIds={facs.filter((f) => canDelete(ctx, 'short_term_cash', f.id)).map((f) => f.id)}
-      canDeleteGlobal={ctx.isAdmin || canDelete(ctx, 'short_term_cash')}
+      canDeleteGlobal={seesAllFacilities(ctx) && canDelete(ctx, 'short_term_cash')}
+      editFacilityIds={facs.filter((f) => can(ctx, 'short_term_cash', f.id)).map((f) => f.id)}
+      canEditGlobal={seesAllFacilities(ctx) && can(ctx, 'short_term_cash')}
       canViewPurchases={canView(ctx, 'purchasing')}
       canEditPurchases={can(ctx, 'purchasing')}
       canDeletePurchases={canDelete(ctx, 'purchasing')}

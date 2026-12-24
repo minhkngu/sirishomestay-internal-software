@@ -1,3 +1,4 @@
+import { ValidationError } from './errors'
 const pad = (n: number) => String(n).padStart(2, '0')
 
 /** yyyy-mm-dd nếu (y, m, d) là một ngày có thật, ngược lại null. */
@@ -69,6 +70,9 @@ export function parseFlexibleDate(input: string | number | Date | null | undefin
   return null
 }
 
+/** Tên thứ theo `getUTCDay()`: 0 là Chủ Nhật. */
+export const WEEKDAY_NAMES = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'] as const
+
 /** yyyy-mm-dd → dd/mm/yyyy ("" nếu rỗng). */
 export function formatDateVN(iso: string | null): string {
   if (!iso) return ''
@@ -104,4 +108,23 @@ export function diffDays(a: string, b: string): number {
 export function daysInMonth(ym: string): number {
   const [y, m] = ym.split('-').map(Number)
   return new Date(Date.UTC(y, m, 0)).getUTCDate()
+}
+
+/**
+ * Thời điểm tạo khi người dùng chọn ngày (ngày báo, ngày giao): đổi sang ngày đó, giữ giờ phút của `base` (giờ Việt Nam).
+ * Không cho ngày ở tương lai hay ngày không có thật.
+ */
+export function backdated(day: string, base: Date, field: string, label: string): Date {
+  const fail = (message: string) => new ValidationError(message, { [field]: message })
+  if (Number.isNaN(Date.parse(`${day}T00:00:00Z`)) || new Date(`${day}T00:00:00Z`).toISOString().slice(0, 10) !== day)
+    throw fail(`${label} không hợp lệ`)
+  if (day > todayVN()) throw fail(`${label} không được ở tương lai`)
+  if (day === todayVN(base)) return base
+  const hhmm = new Intl.DateTimeFormat('en-GB', {
+    timeZone: VN_TIME_ZONE,
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(base)
+  return new Date(`${day}T${hhmm}:00+07:00`)
 }

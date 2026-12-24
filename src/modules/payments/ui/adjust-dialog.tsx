@@ -14,12 +14,13 @@ import { adjustPaymentLineAction } from '../actions'
 type Target = {
   id: string
   revision: number
-  index: number
+  /** Không có là chỉnh tổng của phiếu chỉ có tổng. */
+  index?: number
   title: string
   amount: number
 }
 
-/** Người duyệt, người chi chỉnh giá một khoản; bắt buộc lý do. */
+/** Người duyệt, người chi chỉnh giá một khoản (hoặc tổng của phiếu chỉ có tổng); bắt buộc lý do. */
 export function AdjustDialog({ target, onClose }: { target: Target | null; onClose: () => void }) {
   return (
     <FormDialog title="Điều chỉnh giá" size="sm" open={!!target} onOpenChange={(o) => !o && onClose()}>
@@ -39,7 +40,13 @@ function AdjustForm({ target, onClose }: { target: Target; onClose: () => void }
     start(async () => {
       setError('')
       const { id, revision, index } = target
-      const result = await adjustPaymentLineAction({ id, revision, index, amount: Number(amount), reason })
+      const result = await adjustPaymentLineAction({
+        id,
+        revision,
+        ...(index === undefined ? {} : { index }),
+        amount: Number(amount),
+        reason,
+      })
       if (!result.ok) {
         setError(result.error)
         return

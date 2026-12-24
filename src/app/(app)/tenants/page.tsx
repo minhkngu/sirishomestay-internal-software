@@ -2,11 +2,11 @@ import { PageHeader } from '@/components/list/page-header'
 import Link from 'next/link'
 import { buttonVariants } from '@/components/ui/button'
 import { db } from '@/db/client'
-import { canDelete, assertCanView } from '@/domain/access'
+import { can, canDelete, assertCanView } from '@/domain/access'
 import { getAccessContext, getSettings } from '@/modules/platform'
 import { listFacilities, listRooms } from '@/modules/facilities'
 import { listDepositContracts, listLeases } from '@/modules/leasing'
-import { searchTenants } from '@/modules/tenants'
+import { countOpenReviewItems, searchTenants } from '@/modules/tenants'
 import { TenantList } from '@/modules/tenants/ui'
 import { notFound } from 'next/navigation'
 
@@ -18,13 +18,14 @@ export default async function TenantsPage() {
     notFound()
   }
   // Nạp đủ danh sách trong quyền một lần; lọc, tìm và phân trang làm ở trình duyệt
-  const [facs, list, settings, activeLeases, pendingDeposits, allRooms] = await Promise.all([
+  const [facs, list, settings, activeLeases, pendingDeposits, allRooms, reviewCount] = await Promise.all([
     listFacilities(db, ctx),
     searchTenants(db, ctx, { limit: null }),
     getSettings(db),
     listLeases(db, ctx, { status: 'active' }),
     listDepositContracts(db, ctx, { status: 'pending' }),
     listRooms(db, ctx, {}),
+    can(ctx, 'tenants') ? countOpenReviewItems(db, ctx) : Promise.resolve(0),
   ])
   // Phòng đang thuê và phòng đang cọc của từng khách
   const roomsByTenant: Record<string, { id: string; code: string; facilityId: string }[]> = {}
@@ -36,13 +37,13 @@ export default async function TenantsPage() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Khách thuê"
+        title="Khách hàng"
         action={
-          <>
+          can(ctx, 'tenants') && (
             <Link data-add href="/tenants/new" className={buttonVariants()}>
               Thêm khách
             </Link>
-          </>
+          )
         }
       />
       <TenantList
@@ -53,7 +54,11 @@ export default async function TenantsPage() {
         roomsByTenant={roomsByTenant}
         depositsByTenant={depositsByTenant}
         deleteFacilityIds={facs.filter((f) => canDelete(ctx, 'tenants', f.id)).map((f) => f.id)}
-        canDeleteGlobal={ctx.isAdmin || canDelete(ctx, 'tenants')}
+        canDeleteGlobal={ctx.isAdmin}
+        archiveFacilityIds={facs.filter((f) => can(ctx, 'tenants', f.id)).map((f) => f.id)}
+        canArchiveGlobal={ctx.isAdmin}
+        reviewCount={reviewCount}
+        canReview={can(ctx, 'tenants')}
       />
     </div>
   )

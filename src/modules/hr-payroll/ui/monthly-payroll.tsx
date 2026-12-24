@@ -1,4 +1,5 @@
 'use client'
+import Link from 'next/link'
 import { useState, useTransition, type CSSProperties } from 'react'
 import { EyeIcon as Eye, ImageIcon as ImageDown, PaperPlaneTiltIcon as Send } from '@phosphor-icons/react/ssr'
 import { toast } from 'sonner'
@@ -54,6 +55,7 @@ function Row({
   columns,
   filled,
   payable,
+  payableHref,
   action,
   renderValue,
 }: {
@@ -63,6 +65,8 @@ function Row({
   /** Cột có khoản chi tiết, kể cả khi cộng lại bằng 0 (còn phải bấm xem được). */
   filled: Set<keyof PayrollColumns>
   payable: number
+  /** Trang các lần thực trả của người này trong kỳ. */
+  payableHref: string
   action: React.ReactNode
   renderValue: (column: keyof PayrollColumns, label: string, text: string) => React.ReactNode
 }) {
@@ -94,7 +98,9 @@ function Row({
         )
       })}
       <div role="cell" className={cn(AMOUNT, 'order-2 font-semibold @[44rem]:order-none')}>
-        {signedMoney(payable)}
+        <Link href={payableHref} title="Xem các lần thực trả" className="hover:underline">
+          {signedMoney(payable)}
+        </Link>
       </div>
       <div role="cell" className="order-3 flex justify-end @[44rem]:order-none">
         {action}
@@ -397,6 +403,7 @@ export function MonthlyPayroll({
                     columns={columns}
                     filled={filled}
                     payable={employee.payable}
+                    payableHref={`/hr/payments?month=${month}&employee=${employee.employeeId}`}
                     renderValue={(column, label, text) =>
                       // Thưởng và điều chỉnh sửa trong popup: hai cột này không dẫn đi đâu.
                       column === 'bonus' || column === 'adjustment' ? (

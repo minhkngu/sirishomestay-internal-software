@@ -4,11 +4,20 @@ import { useRef, useState, type ComponentProps } from 'react'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DepositForm, LeaseWizard, type TenantOption } from '@/modules/leasing/ui'
 import { CreateFeeTypeNow } from './create-fee-type-now'
-import { TenantForm, type CreatedTenant } from '@/modules/tenants/ui'
+import { FixTenantDialog, TenantForm, type CreatedTenant } from '@/modules/tenants/ui'
 
-type LeaseProps = Omit<ComponentProps<typeof LeaseWizard>, 'onCreatePerson'>
-type DepositProps = Omit<ComponentProps<typeof DepositForm>, 'onCreatePerson' | 'renderCreateFee'> & {
+type LeaseProps = Omit<ComponentProps<typeof LeaseWizard>, 'onCreatePerson' | 'onExistingPerson' | 'onFixPerson'>
+type DepositProps = Omit<
+  ComponentProps<typeof DepositForm>,
+  'onCreatePerson' | 'onExistingPerson' | 'renderCreateFee'
+> & {
   feeUnits: { id: string; name: string }[]
+}
+
+/** Gộp người vừa tạo hoặc vừa tìm được vào danh sách sẵn có, không lặp mã. */
+function mergePeople(base: TenantOption[], extra: TenantOption[]): TenantOption[] {
+  const seen = new Set(base.map((person) => person.id))
+  return [...base, ...extra.filter((person) => !seen.has(person.id))]
 }
 
 /** Bọc form thuê/cọc để nối nút "Tạo người mới" của ô chọn người với form khách thuê. */
@@ -28,12 +37,17 @@ export function NewContractForm({
   const [createOpen, setCreateOpen] = useState(false)
   const [createFacilityId, setCreateFacilityId] = useState('')
   const [createdPeople, setCreatedPeople] = useState<TenantOption[]>([])
+  const [fixTenantId, setFixTenantId] = useState<string | null>(null)
   const createdCallback = useRef<((person: TenantOption) => void) | null>(null)
 
   function openCreatePerson(facilityId: string, onCreated: (person: TenantOption) => void) {
     setCreateFacilityId(facilityId)
     createdCallback.current = onCreated
     setCreateOpen(true)
+  }
+
+  function existingPersonFound(person: TenantOption) {
+    setCreatedPeople((previous) => (previous.some((item) => item.id === person.id) ? previous : [...previous, person]))
   }
 
   function personCreated(tenant: CreatedTenant) {
@@ -60,18 +74,22 @@ export function NewContractForm({
           {...leaseProps}
           renderCreateFee={({ onCreated }) => <CreateFeeTypeNow units={leaseProps.feeUnits} onCreated={onCreated} />}
           embedded={embedded}
-          tenants={[...leaseProps.tenants, ...createdPeople]}
+          tenants={mergePeople(leaseProps.tenants, createdPeople)}
           onCreatePerson={openCreatePerson}
+          onExistingPerson={existingPersonFound}
+          onFixPerson={setFixTenantId}
         />
       ) : depositProps ? (
         <DepositForm
           {...depositProps}
           renderCreateFee={({ onCreated }) => <CreateFeeTypeNow units={depositProps.feeUnits} onCreated={onCreated} />}
           embedded={embedded}
-          tenants={[...depositProps.tenants, ...createdPeople]}
+          tenants={mergePeople(depositProps.tenants, createdPeople)}
           onCreatePerson={openCreatePerson}
+          onExistingPerson={existingPersonFound}
         />
       ) : null}
+      <FixTenantDialog tenantId={fixTenantId} onClose={() => setFixTenantId(null)} />
       <Dialog
         open={createOpen}
         onOpenChange={(open) => {

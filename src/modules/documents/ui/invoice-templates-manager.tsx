@@ -46,7 +46,7 @@ const opsFor = (kind: InvoiceTemplateKind): TemplateOps => ({
 const TOGGLE_FROM = 2
 
 /** Danh sách mẫu hoá đơn: bản xem hiện sẵn, soạn HTML như mẫu hợp đồng, đặt mặc định, xoá. */
-export function InvoiceTemplatesManager({ templates }: { templates: Tpl[] }) {
+export function InvoiceTemplatesManager({ templates, canEdit = true }: { templates: Tpl[]; canEdit?: boolean }) {
   const router = useRouter()
   const [pending, start] = useTransition()
   const [error, setError] = useState<string | null>(null)
@@ -79,27 +79,29 @@ export function InvoiceTemplatesManager({ templates }: { templates: Tpl[] }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={pending}
-          onClick={() =>
-            start(async () => {
-              setError(null)
-              const r = await restoreDefaultInvoiceTemplatesAction()
-              if (!r.ok) setError(r.error ?? 'Có lỗi')
-              else {
-                setMsg(r.data.created ? `Đã tạo ${r.data.created} mẫu mặc định` : 'Các mẫu mặc định đều đã có')
-                router.refresh()
-              }
-            })
-          }
-        >
-          Khôi phục mẫu mặc định
-        </Button>
-        <span className="text-xs text-muted-foreground">Chỉ tạo mẫu còn thiếu, không ghi đè mẫu đã sửa.</span>
-      </div>
+      {canEdit && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={pending}
+            onClick={() =>
+              start(async () => {
+                setError(null)
+                const r = await restoreDefaultInvoiceTemplatesAction()
+                if (!r.ok) setError(r.error ?? 'Có lỗi')
+                else {
+                  setMsg(r.data.created ? `Đã tạo ${r.data.created} mẫu mặc định` : 'Các mẫu mặc định đều đã có')
+                  router.refresh()
+                }
+              })
+            }
+          >
+            Khôi phục mẫu mặc định
+          </Button>
+          <span className="text-xs text-muted-foreground">Chỉ tạo mẫu còn thiếu, không ghi đè mẫu đã sửa.</span>
+        </div>
+      )}
       {error && (
         <p role="alert" className="text-[13px] text-destructive">
           {error}
@@ -117,9 +119,11 @@ export function InvoiceTemplatesManager({ templates }: { templates: Tpl[] }) {
           <section key={kind} className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-sm font-semibold text-foreground">{INVOICE_TEMPLATE_KIND_LABELS[kind]}</h2>
-              <Button size="xs" variant="outline" onClick={() => setEditing({ template: null, kind })}>
-                Soạn mẫu mới
-              </Button>
+              {canEdit && (
+                <Button size="xs" variant="outline" onClick={() => setEditing({ template: null, kind })}>
+                  Soạn mẫu mới
+                </Button>
+              )}
             </div>
             <div className="overflow-hidden rounded-2xl border border-border/80 bg-card">
               <ul className="divide-y divide-border/60">
@@ -153,39 +157,41 @@ export function InvoiceTemplatesManager({ templates }: { templates: Tpl[] }) {
                           <span className="font-medium text-foreground">{t.name}</span>
                         )}
                         {t.hasBody ? (
-                          <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+                          <span className="inline-flex items-center whitespace-nowrap rounded-full border border-transparent bg-muted h-5.5 px-2 text-xs leading-none font-medium text-muted-foreground">
                             {STYLE_LABEL[t.style]}
                           </span>
                         ) : (
-                          <span className="rounded-full border border-amber-200/80 bg-amber-50 px-2 py-0.5 text-xs text-amber-800">
+                          <span className="inline-flex items-center whitespace-nowrap rounded-full border border-amber-200/80 bg-amber-50 h-5.5 px-2 text-xs leading-none font-medium text-amber-800">
                             Mẫu cũ, nên soạn lại
                           </span>
                         )}
                         {t.isDefault && (
-                          <span className="rounded-full border border-emerald-200/80 bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-800">
+                          <span className="inline-flex items-center whitespace-nowrap rounded-full border border-emerald-200/80 bg-emerald-50 h-5.5 px-2 text-xs leading-none font-medium text-emerald-800">
                             Mặc định
                           </span>
                         )}
-                        <div className="ml-auto flex items-center gap-1.5">
-                          {!t.isDefault && (
-                            <Button
-                              size="xs"
-                              variant="ghost"
-                              disabled={pending}
-                              onClick={() => act(() => setDefaultInvoiceTemplateAction(t.id))}
-                            >
-                              Đặt mặc định
-                            </Button>
-                          )}
-                          <RowEditButton
-                            label={`${t.hasBody ? 'Sửa' : 'Soạn lại'} mẫu ${t.name}`}
-                            tooltip={t.hasBody ? 'Sửa' : 'Soạn lại'}
-                            onClick={() => setEditing({ template: t, kind })}
-                          />
-                          {!t.isDefault && !t.isSystem && (
-                            <RowDeleteButton label={`Xoá mẫu ${t.name}`} onClick={() => setDeleting(t)} />
-                          )}
-                        </div>
+                        {canEdit && (
+                          <div className="ml-auto flex items-center gap-1.5">
+                            {!t.isDefault && (
+                              <Button
+                                size="xs"
+                                variant="ghost"
+                                disabled={pending}
+                                onClick={() => act(() => setDefaultInvoiceTemplateAction(t.id))}
+                              >
+                                Đặt mặc định
+                              </Button>
+                            )}
+                            <RowEditButton
+                              label={`${t.hasBody ? 'Sửa' : 'Soạn lại'} mẫu ${t.name}`}
+                              tooltip={t.hasBody ? 'Sửa' : 'Soạn lại'}
+                              onClick={() => setEditing({ template: t, kind })}
+                            />
+                            {!t.isDefault && !t.isSystem && (
+                              <RowDeleteButton label={`Xoá mẫu ${t.name}`} onClick={() => setDeleting(t)} />
+                            )}
+                          </div>
+                        )}
                       </div>
                       {shown && (
                         <div id={`preview-${t.id}`}>

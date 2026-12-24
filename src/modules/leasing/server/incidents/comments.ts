@@ -1,19 +1,13 @@
 import { and, asc, desc, eq, inArray, isNotNull, isNull, ne } from 'drizzle-orm'
 import { z } from 'zod'
-import {
-  files,
-  incidentComments,
-  incidentThreadReads,
-  incidents,
-  userFacilities,
-  userPermissions,
-  userProfiles,
-} from '@/db'
+import { files, incidentComments, incidentThreadReads, incidents, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, assertCanView, canView, facilityScope, type AccessContext } from '@/domain/access'
+import { assertCan, assertCanView, can, canView, facilityScope, type AccessContext } from '@/domain/access'
 import { ForbiddenError, NotFoundError, ValidationError } from '@/domain/errors'
 import { INCIDENT_STATUS_LABELS } from '@/domain/incident-labels'
+import { roleIn, type Members } from '@/domain/members'
 import type { IncidentStatus } from '@/domain/statuses'
+import { incidentMemberCondition, membersOf } from './members'
 
 export const COMMENT_MAX_LENGTH = 2000
 const MAX_MENTIONS = 10
@@ -58,38 +52,34 @@ export type IncidentRefOption = { id: string; title: string; status: string; cre
 
 type Reader = Pick<DB, 'select'>
 
-async function loadIncident(db: Reader, id: string) {
+/** Sự cố người dùng có tên trong đó; không có tên thì coi như không tồn tại. */
+async function loadIncident(db: Reader, ctx: AccessContext, id: string) {
   const [row] = await db
     .select({ id: incidents.id, facilityId: incidents.facilityId })
     .from(incidents)
     .where(eq(incidents.id, id))
   if (!row) throw new NotFoundError()
-  return row
+  const members = await membersOf(db, id)
+  return { ...row, members, role: roleIn(members, ctx.userId) }
 }
 
-/** Người có thể được nhắc tên: admin, hoặc người có quyền Sự cố (sửa hoặc xem) ở toà của sự cố; đang hoạt động. */
-async function mentionableFor(db: Reader, facilityId: string): Promise<IncidentMentionable[]> {
-  const [admins, staff] = await Promise.all([
-    db
-      .select({ id: userProfiles.id, name: userProfiles.fullName })
-      .from(userProfiles)
-      .where(and(eq(userProfiles.isAdmin, true), eq(userProfiles.isActive, true))),
-    db
-      .select({ id: userProfiles.id, name: userProfiles.fullName })
-      .from(userProfiles)
-      .innerJoin(userPermissions, eq(userPermissions.userId, userProfiles.id))
-      .innerJoin(userFacilities, eq(userFacilities.userId, userProfiles.id))
-      .where(
-        and(
-          inArray(userPermissions.permission, ['incidents', 'incidents_view']),
-          eq(userFacilities.facilityId, facilityId),
-          eq(userProfiles.isActive, true),
-        ),
-      ),
-  ])
-  const byId = new Map<string, IncidentMentionable>()
-  for (const u of [...admins, ...staff]) byId.set(u.id, u)
-  return [...byId.values()].sort((x, y) => x.name.localeCompare(y.name, 'vi'))
+/** Kiểm quyền cơ sở trước, rồi tới việc có tên trong sự cố. */
+async function loadForMember(db: Reader, ctx: AccessContext, id: string, view = false) {
+  const inc = await loadIncident(db, ctx, id)
+  ;(view ? assertCanView : assertCan)(ctx, 'incidents', inc.facilityId)
+  if (!inc.role) throw new NotFoundError()
+  return inc
+}
+
+/** Người có thể được nhắc tên: người thực hiện và người theo dõi đang hoạt động. */
+async function mentionableFor(db: Reader, members: Members): Promise<IncidentMentionable[]> {
+  const ids = [...members.assignee, ...members.follower]
+  if (ids.length === 0) return []
+  const rows = await db
+    .select({ id: userProfiles.id, name: userProfiles.fullName })
+    .from(userProfiles)
+    .where(and(inArray(userProfiles.id, ids), eq(userProfiles.isActive, true)))
+  return rows.sort((x, y) => x.name.localeCompare(y.name, 'vi'))
 }
 
 export async function listIncidentMentionable(
@@ -97,35 +87,39 @@ export async function listIncidentMentionable(
   ctx: AccessContext,
   incidentId: string,
 ): Promise<IncidentMentionable[]> {
-  const inc = await loadIncident(db, incidentId)
-  assertCan(ctx, 'incidents', inc.facilityId)
-  return (await mentionableFor(db, inc.facilityId)).filter((u) => u.id !== ctx.userId)
+  const inc = await loadForMember(db, ctx, incidentId)
+  return (await mentionableFor(db, inc.members)).filter((u) => u.id !== ctx.userId)
 }
 
-/** Sự cố trong phạm vi của người dùng, theo id; sự cố ngoài phạm vi bị bỏ. */
+/** Sự cố người dùng mở được, theo id; sự cố khác bị bỏ. */
 async function viewableIncidents(db: Reader, ctx: AccessContext, ids: string[]) {
   if (ids.length === 0) return []
   const rows = await db
     .select({ id: incidents.id, title: incidents.title, status: incidents.status, facilityId: incidents.facilityId })
     .from(incidents)
-    .where(inArray(incidents.id, ids))
+    .where(and(inArray(incidents.id, ids), incidentMemberCondition(ctx.userId)))
   return rows.filter((r) => canView(ctx, 'incidents', r.facilityId))
 }
 
-/** Sự cố cũ có thể gắn vào tin: trong phạm vi quyền, mới nhất trước, trừ chính sự cố này. */
+/** Sự cố cũ có thể gắn vào tin: những sự cố người dùng mở được, mới nhất trước, trừ chính sự cố này. */
 export async function listIncidentRefOptions(
   db: DB,
   ctx: AccessContext,
   incidentId: string,
 ): Promise<IncidentRefOption[]> {
-  const inc = await loadIncident(db, incidentId)
-  assertCan(ctx, 'incidents', inc.facilityId)
+  await loadForMember(db, ctx, incidentId)
   const scope = facilityScope(ctx)
   if (scope !== 'all' && scope.length === 0) return []
   const rows = await db
     .select({ id: incidents.id, title: incidents.title, status: incidents.status, createdAt: incidents.createdAt })
     .from(incidents)
-    .where(and(ne(incidents.id, incidentId), scope === 'all' ? undefined : inArray(incidents.facilityId, scope)))
+    .where(
+      and(
+        ne(incidents.id, incidentId),
+        scope === 'all' ? undefined : inArray(incidents.facilityId, scope),
+        incidentMemberCondition(ctx.userId),
+      ),
+    )
     .orderBy(desc(incidents.createdAt))
     .limit(300)
   return rows.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() }))
@@ -153,8 +147,7 @@ async function incidentPhotos(db: Reader, incidentId: string, ids: string[]) {
  * Mở thread là đã đọc: ghi mốc đọc của người xem để nhắc việc không báo lại tin cũ.
  */
 export async function listIncidentComments(db: DB, ctx: AccessContext, incidentId: string): Promise<IncidentComment[]> {
-  const inc = await loadIncident(db, incidentId)
-  assertCanView(ctx, 'incidents', inc.facilityId)
+  const inc = await loadForMember(db, ctx, incidentId, true)
   const rows = await db
     .select()
     .from(incidentComments)
@@ -183,7 +176,7 @@ export async function listIncidentComments(db: DB, ctx: AccessContext, incidentI
   const refs = new Map(
     (await viewableIncidents(db, ctx, [...new Set(rows.flatMap((r) => r.incidentRefIds))])).map((i) => [i.id, i]),
   )
-  const canWrite = ctx.isAdmin || (ctx.permissions.has('incidents') && ctx.facilityIds.has(inc.facilityId))
+  const canWrite = can(ctx, 'incidents', inc.facilityId)
   return rows.map((r) => {
     const mine = r.authorId === ctx.userId
     const isMessage = r.kind === 'message'
@@ -208,15 +201,14 @@ export async function listIncidentComments(db: DB, ctx: AccessContext, incidentI
   })
 }
 
-/** Gửi một tin vào thread; cần quyền sửa sự cố ở toà đó. Tin cần có chữ hoặc ảnh. */
+/** Gửi một tin vào thread; người thực hiện và người theo dõi đều gửi được. Tin cần có chữ hoặc ảnh. */
 export async function addIncidentComment(
   db: DB,
   ctx: AccessContext,
   incidentId: string,
   input: unknown,
 ): Promise<{ id: string }> {
-  const inc = await loadIncident(db, incidentId)
-  assertCan(ctx, 'incidents', inc.facilityId)
+  const inc = await loadForMember(db, ctx, incidentId)
   const parsed = postSchema.safeParse(input)
   if (!parsed.success) {
     const message = parsed.error.issues[0].message
@@ -229,7 +221,7 @@ export async function addIncidentComment(
     throw new ValidationError('Nhập nội dung, đính ảnh hoặc gắn sự cố', {
       body: 'Nhập nội dung, đính ảnh hoặc gắn sự cố',
     })
-  const allowed = new Set((await mentionableFor(db, inc.facilityId)).map((u) => u.id))
+  const allowed = new Set((await mentionableFor(db, inc.members)).map((u) => u.id))
   const mentions = [...new Set(mentionIds)].filter((id) => allowed.has(id) && id !== ctx.userId)
   const [row] = await db
     .insert(incidentComments)
@@ -254,8 +246,7 @@ export async function updateIncidentComment(
 ): Promise<void> {
   const [row] = await db.select().from(incidentComments).where(eq(incidentComments.id, commentId))
   if (!row) throw new NotFoundError()
-  const inc = await loadIncident(db, row.incidentId)
-  assertCan(ctx, 'incidents', inc.facilityId)
+  await loadForMember(db, ctx, row.incidentId)
   if (row.kind !== 'message' || row.authorId !== ctx.userId) throw new ForbiddenError()
   const parsed = editSchema.safeParse(input)
   if (!parsed.success) {
@@ -272,8 +263,7 @@ export async function updateIncidentComment(
 export async function deleteIncidentComment(db: DB, ctx: AccessContext, commentId: string): Promise<void> {
   const [row] = await db.select().from(incidentComments).where(eq(incidentComments.id, commentId))
   if (!row) throw new NotFoundError()
-  const inc = await loadIncident(db, row.incidentId)
-  assertCan(ctx, 'incidents', inc.facilityId)
+  await loadForMember(db, ctx, row.incidentId)
   if (row.kind !== 'message' || (!ctx.isAdmin && row.authorId !== ctx.userId)) throw new ForbiddenError()
   await db.delete(incidentComments).where(eq(incidentComments.id, commentId))
 }

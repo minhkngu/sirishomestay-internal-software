@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { facilities } from '@/db'
+import { facilities, leases, rooms } from '@/db'
 import {
   createTenant,
   updateTenant,
@@ -43,12 +43,12 @@ describe('tenants', () => {
     ...over,
   })
 
-  it('lưu số điện thoại dạng E.164 và báo trùng bằng tiếng Việt', async () => {
+  it('lưu số điện thoại dạng E.164; hai người được dùng chung một số', async () => {
     const t = await createTenant(db, admin, vn())
     expect(t.phone).toBe('+84901234567')
-    await expect(createTenant(db, admin, vn({ phone: '+84 90 123 4567', idNumber: '012345678902' }))).rejects.toThrow(
-      'Số điện thoại đã thuộc về khách khác',
-    )
+    const other = await createTenant(db, admin, vn({ phone: '+84 90 123 4567', idNumber: '012345678902' }))
+    expect(other.phone).toBe('+84901234567')
+    expect(other.id).not.toBe(t.id)
   })
 
   it('báo trùng passport, CCCD, mã số thuế', async () => {
@@ -76,12 +76,59 @@ describe('tenants', () => {
     ).rejects.toThrow('Mã số thuế đã tồn tại')
   })
 
-  it('khách nước ngoài thiếu passport → fieldErrors.passportNumber', async () => {
-    await expect(
-      createTenant(db, admin, { kind: 'foreign', homeFacilityId: fa, fullName: 'J', phone: '+14155550100' }),
-    ).rejects.toMatchObject({
-      fieldErrors: { passportNumber: expect.any(String) },
+  it('chỉ cần tên: lưu ở trạng thái Cần bổ sung, tìm được theo nick Zalo', async () => {
+    const t = await createTenant(db, admin, {
+      kind: 'foreign',
+      homeFacilityId: fa,
+      fullName: 'Kim',
+      contactChannel: 'zalo',
+      contactHandle: ' @khachA ',
     })
+    expect(t).toMatchObject({ profileStatus: 'needs_info', contactChannel: 'zalo', contactHandle: '@khachA' })
+    expect(t.phone).toBeNull()
+    expect((await searchTenants(db, admin, { q: 'khacha' })).map((x) => x.id)).toEqual([t.id])
+    const c = await createTenant(db, admin, { kind: 'company', homeFacilityId: fa, companyName: 'Cty mới' })
+    expect(c.profileStatus).toBe('needs_info')
+  })
+
+  it('bổ sung đủ trường thì thành hồ sơ đủ; giá trị sai định dạng vẫn bị chặn', async () => {
+    const t = await createTenant(db, admin, { kind: 'vietnamese', homeFacilityId: fa, fullName: 'Lan' })
+    expect((await updateTenant(db, admin, t.id, vn({ fullName: 'Lan' }))).profileStatus).toBe('complete')
+    await expect(createTenant(db, admin, vn({ idNumber: '123' }))).rejects.toMatchObject({
+      fieldErrors: { idNumber: expect.any(String) },
+    })
+    await expect(createTenant(db, admin, vn({ phone: 'abc', idNumber: '012345678909' }))).rejects.toMatchObject({
+      fieldErrors: { phone: expect.any(String) },
+    })
+    await expect(createTenant(db, admin, { kind: 'foreign', homeFacilityId: fa })).rejects.toMatchObject({
+      fieldErrors: { fullName: expect.any(String) },
+    })
+  })
+
+  it('nhân viên theo cơ sở tạo khách không chọn cơ sở: hồ sơ thuộc cơ sở của họ và tìm lại được', async () => {
+    const staff = ctxOf(['tenants'], [fb])
+    const t = await createTenant(db, staff, { kind: 'foreign', fullName: 'Khách mới' })
+    expect(t.homeFacilityId).toBe(fb)
+    expect((await searchTenants(db, staff, {})).map((x) => x.id)).toEqual([t.id])
+  })
+
+  it('không làm hồ sơ đã đủ thành thiếu khi khách đang gắn hợp đồng', async () => {
+    const t = await createTenant(db, admin, vn())
+    const [room] = await db.insert(rooms).values({ facilityId: fa, code: '101' }).returning()
+    await db.insert(leases).values({
+      code: 'HD-1',
+      roomId: room.id,
+      tenantId: t.id,
+      startDate: '2026-01-01',
+      endDate: '2026-12-31',
+      monthlyRent: 1000,
+      depositAmount: 0,
+      status: 'active',
+    })
+    await expect(updateTenant(db, admin, t.id, vn({ phone: '' }))).rejects.toMatchObject({
+      fieldErrors: { phone: expect.any(String) },
+    })
+    expect((await getTenant(db, admin, t.id)).phone).toBe('+84901234567')
   })
 
   it('tìm không dấu, không phân biệt hoa thường, theo đuôi passport/điện thoại', async () => {
@@ -127,8 +174,8 @@ describe('tenants', () => {
     await expect(
       updateTenant(db, admin, t2.id, vn({ phone: '0902222222', idNumber: '012345678902', fullName: 'Trần B' })),
     ).resolves.toBeDefined()
-    await expect(updateTenant(db, admin, t2.id, vn({ phone: '0901234567', idNumber: '012345678902' }))).rejects.toThrow(
-      'Số điện thoại đã thuộc về khách khác',
+    await expect(updateTenant(db, admin, t2.id, vn({ phone: '0901234567', idNumber: '012345678901' }))).rejects.toThrow(
+      'Số CCCD đã tồn tại',
     )
   })
 

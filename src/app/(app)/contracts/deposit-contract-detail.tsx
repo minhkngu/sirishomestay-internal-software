@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { ArrowLeftIcon as ArrowLeft } from '@phosphor-icons/react/ssr'
-import { canDelete, type AccessContext } from '@/domain/access'
+import { canDelete, type AccessContext, can } from '@/domain/access'
 import { getDepositContract } from '@/modules/leasing'
 import { DepositLedger, ExportMenu, SignStatus } from '@/modules/leasing/ui'
 import { buttonVariants } from '@/components/ui/button'
@@ -65,6 +65,7 @@ export async function DepositContractDetail({
               id={deposit.id}
               kind="deposit"
               active={false}
+              canWrite={can(ctx, 'contracts', deposit.facilityId)}
               canDelete={canDelete(ctx, 'contracts', deposit.facilityId)}
               redirectAfterDelete="/contracts"
               canCancelDeposit={deposit.status === 'pending'}

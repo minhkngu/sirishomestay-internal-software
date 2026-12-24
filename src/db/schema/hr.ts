@@ -336,8 +336,17 @@ export const hrSalaryAdvances = pgTable(
     startMonth: text('start_month').notNull(),
     /** Hình thức chi: cash, transfer. Ảnh biên nhận lưu ở bảng `files` (advance_receipt). */
     method: text('method').notNull().default('cash'),
-    /** Chờ chi (nhân sự chưa chi) hoặc đã chi. Khoản có trước khi thêm cột mặc định là đã chi. */
+    /**
+     * Chờ duyệt (nhân viên gửi), chờ chi (đã duyệt hoặc nhân sự ghi trực tiếp), đã chi, bị từ chối, đã rút.
+     * Khoản có trước khi thêm cột mặc định là đã chi. Chỉ chờ chi và đã chi được tính vào lương.
+     */
     status: text('status').notNull().default('paid'),
+    /** Lý do nhân viên gửi yêu cầu ứng. */
+    reason: text('reason').notNull().default(''),
+    decidedBy: uuid('decided_by').references(() => userProfiles.id),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    rejectReason: text('reject_reason').notNull().default(''),
+    telegramMessages: jsonb('telegram_messages').$type<{ chatId: string; messageId: number }[]>().notNull().default([]),
     /** Thời điểm nhân sự bấm Đã chi; trống khi đang chờ chi. */
     disbursedAt: timestamp('disbursed_at', { withTimezone: true }),
     createdBy: uuid('created_by')
@@ -348,8 +357,27 @@ export const hrSalaryAdvances = pgTable(
   (t) => [
     check('hr_salary_advance_amount_check', sql`${t.amount} > 0`),
     check('hr_salary_advance_method_check', sql`${t.method} in ('cash','transfer')`),
-    check('hr_salary_advance_status_check', sql`${t.status} in ('pending','paid')`),
+    check('hr_salary_advance_status_check', sql`${t.status} in ('requested','pending','paid','rejected','cancelled')`),
+    // Mỗi nhân viên chỉ một yêu cầu đang chờ duyệt, kể cả khi hai lần gửi đến cùng lúc.
+    uniqueIndex('hr_salary_advance_one_requested_unique')
+      .on(t.employeeId)
+      .where(sql`${t.status} = 'requested'`),
   ],
+).enableRLS()
+
+/** Tin bot hỏi lý do từ chối yêu cầu ứng lương. */
+export const hrSalaryAdvancePrompts = pgTable(
+  'hr_salary_advance_prompts',
+  {
+    chatId: text('chat_id').notNull(),
+    messageId: integer('message_id').notNull(),
+    advanceId: uuid('advance_id')
+      .notNull()
+      .references(() => hrSalaryAdvances.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.chatId, t.messageId] })],
 ).enableRLS()
 export const hrAdvanceRecoveries = pgTable(
   'hr_advance_recoveries',

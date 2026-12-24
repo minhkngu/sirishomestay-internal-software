@@ -74,11 +74,13 @@ export const returnCashChangeSchema = z.object({
   staffEmployeeId: z.string().uuid('Nhân viên thối tiền không hợp lệ').nullable().optional(),
   guestName: z.string().trim().max(120, 'Tên khách tối đa 120 ký tự').optional(),
   guestContact: z.string().trim().max(120, 'Liên hệ tối đa 120 ký tự').optional(),
+  tenantId: z.string().uuid('Khách không hợp lệ').nullable().optional(),
 })
 
 export const createGuestCreditSchema = z.object({
   facilityId: z.string().uuid('Cơ sở không hợp lệ').nullable().optional().default(null),
   stayId: z.string().uuid('Khách không hợp lệ').nullable().optional(),
+  tenantId: z.string().uuid('Khách không hợp lệ').nullable().optional(),
   guestName: z.string().trim().min(1, 'Nhập tên khách').max(120, 'Tên khách tối đa 120 ký tự'),
   guestContact: z.string().trim().max(120, 'Liên hệ tối đa 120 ký tự').default(''),
   source: z.enum(GUEST_CREDIT_SOURCES).default('bank_transfer'),

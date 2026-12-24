@@ -1,6 +1,16 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { eq } from 'drizzle-orm'
-import { facilities, files, rooms, leases, tenants, auditLogs } from '@/db'
+import {
+  facilities,
+  files,
+  rooms,
+  leases,
+  tenants,
+  auditLogs,
+  userFacilities,
+  userPermissions,
+  userProfiles,
+} from '@/db'
 import '@/modules/registrations'
 import { createIncident } from '@/modules/leasing/server/incidents/service'
 import { createTenant } from '@/modules/tenants/server/tenants/service'
@@ -56,10 +66,23 @@ describe('files', () => {
   })
   const doc = { ownerType: 'tenant_document' as const, ownerId: '' }
 
+  /** Người báo và thực hiện sự cố: chỉ người có tên mới xem, thêm, xoá ảnh được. */
+  async function incidentWorker() {
+    const ctx = ctxOf(['incidents'], [fa])
+    await db.insert(userProfiles).values({ id: ctx.userId, email: 'w@x.com', fullName: 'Kỹ thuật' })
+    await db.insert(userFacilities).values({ userId: ctx.userId, facilityId: fa })
+    await db.insert(userPermissions).values({ userId: ctx.userId, permission: 'incidents' })
+    return ctx
+  }
+
   it('giữ yêu cầu xóa khi thumbnail lỗi, ẩn tệp và hoàn tất khi chạy lại', async () => {
     const [room] = await db.insert(rooms).values({ facilityId: fa, code: '101' }).returning()
-    const editor = ctxOf(['incidents'], [fa])
-    const incident = await createIncident(db, editor, { roomId: room.id, title: 'Thử xóa' })
+    const editor = await incidentWorker()
+    const incident = await createIncident(db, editor, {
+      assigneeIds: [editor.userId],
+      roomId: room.id,
+      title: 'Thử xóa',
+    })
     const { fileId } = await requestUpload(db, editor, storage, {
       ownerType: 'incident_photo',
       ownerId: incident.id,
@@ -90,7 +113,8 @@ describe('files', () => {
     })
     expect(pending.deletionRequestedAt).toBeInstanceOf(Date)
     expect(await listFiles(db, editor, 'incident_photo', incident.id)).toHaveLength(0)
-    await expect(deleteFile(db, ctxOf(['incidents_view'], [fa]), storage, fileId)).rejects.toThrow(ForbiddenError)
+    const viewOnly = { ...ctxOf(['incidents_view'], [fa]), userId: editor.userId }
+    await expect(deleteFile(db, viewOnly, storage, fileId)).rejects.toThrow(ForbiddenError)
     await expect(getDownloadUrl(db, editor, storage, fileId, false)).rejects.toThrow(NotFoundError)
     await expect(getDownloadUrl(db, editor, storage, fileId, true)).rejects.toThrow(NotFoundError)
     await expect(storage.read(original.storageKey)).rejects.toThrow()
@@ -127,9 +151,14 @@ describe('files', () => {
 
   it('quyền xem sự cố chỉ được đọc ảnh trong cơ sở, người sửa được xoá', async () => {
     const [room] = await db.insert(rooms).values({ facilityId: fa, code: '101' }).returning()
-    const editor = ctxOf(['incidents'], [fa])
-    const viewer = ctxOf(['incidents_view'], [fa])
-    const incident = await createIncident(db, editor, { roomId: room.id, title: 'Hỏng đèn' })
+    const editor = await incidentWorker()
+    // Cùng người (có tên trong sự cố) nhưng chỉ còn quyền Xem.
+    const viewer = { ...ctxOf(['incidents_view'], [fa]), userId: editor.userId }
+    const incident = await createIncident(db, editor, {
+      assigneeIds: [editor.userId],
+      roomId: room.id,
+      title: 'Hỏng đèn',
+    })
     const req = { ownerType: 'incident_photo' as const, ownerId: incident.id, contentType: 'image/jpeg' }
     const { fileId } = await requestUpload(db, editor, storage, req)
     await confirmUpload(db, editor, fileId)
@@ -140,7 +169,7 @@ describe('files', () => {
     await expect(getDownloadUrl(db, viewer, storage, fileId, true)).resolves.toBeTruthy()
     await expect(requestUpload(db, viewer, storage, req)).rejects.toThrow(ForbiddenError)
     await expect(deleteFile(db, viewer, storage, fileId)).rejects.toThrow(ForbiddenError)
-    await expect(getDownloadUrl(db, ctxOf(['incidents_view'], [fb]), storage, fileId, false)).rejects.toThrow(
+    await expect(getDownloadUrl(db, { ...viewer, facilityIds: new Set([fb]) }, storage, fileId, false)).rejects.toThrow(
       NotFoundError,
     )
     expect(await db.select().from(files).where(eq(files.id, fileId))).toHaveLength(1)

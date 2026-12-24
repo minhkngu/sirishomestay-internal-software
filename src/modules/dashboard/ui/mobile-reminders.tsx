@@ -107,7 +107,7 @@ export function MobileReminders({ groups }: { groups: MobileReminderGroup[] }) {
               : 'border-border/80 bg-card text-muted-foreground',
           )}
         >
-          Tất cả ({allItems.length})
+          Tất cả ({nonEmptyGroups.reduce((sum, g) => sum + g.count, 0)})
         </button>
         {dangerCount > 0 && (
           <button
@@ -135,7 +135,7 @@ export function MobileReminders({ groups }: { groups: MobileReminderGroup[] }) {
                 : 'border-border/80 bg-card text-muted-foreground',
             )}
           >
-            {g.title} ({g.items.length})
+            {g.title} ({g.count})
           </button>
         ))}
       </div>
@@ -149,6 +149,7 @@ export function MobileReminders({ groups }: { groups: MobileReminderGroup[] }) {
             <Link
               key={`${item.kind}-${idx}`}
               href={item.href}
+              prefetch={false}
               onClick={hapticSelect}
               className="flex min-h-14 items-center gap-3 px-3.5 py-3 transition-colors active:bg-muted/50"
             >
@@ -158,7 +159,12 @@ export function MobileReminders({ groups }: { groups: MobileReminderGroup[] }) {
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-2">
                   <span className="truncate text-[13px] font-semibold text-foreground">{item.label}</span>
-                  <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-xs font-medium', sev.badge)}>
+                  <span
+                    className={cn(
+                      'shrink-0 inline-flex items-center whitespace-nowrap rounded-full border border-transparent h-5.5 px-2 text-xs leading-none font-medium',
+                      sev.badge,
+                    )}
+                  >
                     {sev.label}
                   </span>
                 </div>

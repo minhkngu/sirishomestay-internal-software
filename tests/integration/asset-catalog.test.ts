@@ -8,6 +8,7 @@ import {
   createAssetModel,
   deleteAssetCategory,
   deleteAssetModel,
+  getAssetModelUsage,
   listAssetCategories,
   listAssetModels,
   updateAssetCategory,
@@ -156,6 +157,11 @@ describe('asset-catalog', () => {
       createdBy: crypto.randomUUID(),
     })
     await expect(deleteAssetModel(db, assetDelCtx(), model3.id)).rejects.toThrow(ValidationError)
+
+    // Trước khi xoá xem được mẫu đang gắn vào bao nhiêu tài sản, vật tư, lô mua (chỉ số đếm).
+    expect(await getAssetModelUsage(db, assetCtx(), model.id)).toEqual({ assets: 1, stock: 0, purchases: 0 })
+    expect(await getAssetModelUsage(db, assetCtx(), model3.id)).toEqual({ assets: 0, stock: 0, purchases: 1 })
+    await expect(getAssetModelUsage(db, assetViewCtx(), model.id)).rejects.toThrow(ForbiddenError)
   })
 
   it('quyền Danh mục tách khỏi Tài sản và Mua hàng: chỉ Danh mục sửa, xoá mẫu; Tài sản, Mua hàng vẫn xem để chọn', async () => {

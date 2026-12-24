@@ -9,27 +9,28 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea'
 import { Msg, useRun } from '@/components/use-run'
 import { addDays, formatDateVN, todayVN } from '@/domain/dates'
+import type { CustomerPick } from '@/modules/tenants'
+import { CustomerPicker } from '@/modules/tenants/ui'
 import { generateAutoHousekeepingTasksAction } from '../../actions'
-import { generateExtensionCleaningDates, generateInitialCleaningDates } from '../../domain/housekeeping-schedule'
-import type { ActiveStayForHousekeeping } from '../../index'
+import { generateInitialCleaningDates } from '../../domain/housekeeping-schedule'
 
 export function AutoScheduleDialog({
   open,
   onOpenChange,
   facilities,
   rooms,
-  activeStays,
+  canPickCustomer,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   facilities: { id: string; name: string }[]
   rooms: { id: string; facilityId: string; code: string }[]
-  activeStays: ActiveStayForHousekeeping[]
+  canPickCustomer: boolean
 }) {
   const { pending, error, run } = useRun()
   const today = todayVN()
 
-  const [stayId, setStayId] = useState('none')
+  const [customer, setCustomer] = useState<CustomerPick | null>(null)
   const [facilityId, setFacilityId] = useState(facilities[0]?.id ?? '')
   const facRooms = useMemo(() => rooms.filter((r) => r.facilityId === facilityId), [rooms, facilityId])
   const [roomId, setRoomId] = useState(facRooms[0]?.id ?? '')
@@ -37,29 +38,13 @@ export function AutoScheduleDialog({
   const [checkOutDate, setCheckOutDate] = useState(addDays(today, 9))
   const [note, setNote] = useState('')
 
-  const selectedStay = useMemo(
-    () => (stayId !== 'none' ? (activeStays.find((s) => s.id === stayId) ?? null) : null),
-    [activeStays, stayId],
+  const previewDates = useMemo(
+    () =>
+      checkInDate && checkOutDate && checkOutDate > checkInDate
+        ? generateInitialCleaningDates(checkInDate, checkOutDate)
+        : [],
+    [checkInDate, checkOutDate],
   )
-
-  const previewDates = useMemo(() => {
-    if (!checkInDate || !checkOutDate || checkOutDate <= checkInDate) return []
-    if (selectedStay && selectedStay.existingCleaningDates.length > 0) {
-      return generateExtensionCleaningDates(selectedStay.existingCleaningDates, checkInDate, checkOutDate)
-    }
-    return generateInitialCleaningDates(checkInDate, checkOutDate)
-  }, [selectedStay, checkInDate, checkOutDate])
-
-  function handleSelectStay(nextStayId: string) {
-    setStayId(nextStayId)
-    const st = activeStays.find((s) => s.id === nextStayId)
-    if (st) {
-      if (st.facilityId) setFacilityId(st.facilityId)
-      if (st.roomId) setRoomId(st.roomId)
-      if (st.checkInDate) setCheckInDate(st.checkInDate)
-      if (st.checkOutDate) setCheckOutDate(st.checkOutDate)
-    }
-  }
 
   function handleFacilityChange(fid: string) {
     setFacilityId(fid)
@@ -67,14 +52,11 @@ export function AutoScheduleDialog({
     setRoomId(first?.id ?? '')
   }
 
-  const stayLabel = (s: ActiveStayForHousekeeping) =>
-    `${s.guestName}${s.guestContact ? ` · ${s.guestContact}` : ''}${s.roomCode ? ` (P.${s.roomCode})` : ''}`
-
   function onSubmit(e: React.FormEvent) {
     e.preventDefault()
     run(async () => {
       const res = await generateAutoHousekeepingTasksAction({
-        stayId: selectedStay ? selectedStay.id : null,
+        tenantId: customer?.id ?? null,
         facilityId,
         roomId,
         checkInDate,
@@ -83,6 +65,7 @@ export function AutoScheduleDialog({
       })
       if (res.ok) {
         setNote('')
+        setCustomer(null)
         onOpenChange(false)
       }
       return res
@@ -92,29 +75,17 @@ export function AutoScheduleDialog({
   return (
     <FormDialog title="Tạo lịch dọn tự động (4 ngày)" open={open} onOpenChange={onOpenChange} size="md">
       <form onSubmit={onSubmit} className="space-y-4">
-        <div className="space-y-1.5">
-          <Label>Gắn khách ngắn hạn (tuỳ chọn)</Label>
-          <Select
-            value={stayId}
-            items={[
-              { value: 'none', label: 'Không gắn khách' },
-              ...activeStays.map((s) => ({ value: s.id, label: stayLabel(s) })),
-            ]}
-            onValueChange={(v) => v && handleSelectStay(v)}
-          >
-            <SelectTrigger className="h-9 w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="none">Không gắn khách</SelectItem>
-              {activeStays.map((s) => (
-                <SelectItem key={s.id} value={s.id}>
-                  {stayLabel(s)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+        {canPickCustomer && (
+          <div className="space-y-1.5">
+            <Label>Khách (tuỳ chọn)</Label>
+            <CustomerPicker
+              purpose="stay"
+              facilityId={facilityId || undefined}
+              value={customer}
+              onChange={setCustomer}
+            />
+          </div>
+        )}
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
@@ -160,18 +131,8 @@ export function AutoScheduleDialog({
             </Select>
           </div>
 
-          <DateField
-            id="auto-checkin"
-            label="Ngày nhận phòng / bắt đầu"
-            value={checkInDate}
-            onValueChange={setCheckInDate}
-          />
-          <DateField
-            id="auto-checkout"
-            label="Ngày trả phòng / kết thúc"
-            value={checkOutDate}
-            onValueChange={setCheckOutDate}
-          />
+          <DateField id="auto-checkin" label="Từ ngày" value={checkInDate} onValueChange={setCheckInDate} />
+          <DateField id="auto-checkout" label="Đến ngày" value={checkOutDate} onValueChange={setCheckOutDate} />
         </div>
 
         <div className="rounded-xl border border-border/70 bg-muted/20 px-3 py-2 text-xs text-muted-foreground">
@@ -179,9 +140,10 @@ export function AutoScheduleDialog({
             <span>
               Sẽ tạo {previewDates.length} lượt dọn (chu kỳ 4 ngày):{' '}
               <strong className="text-foreground">{previewDates.map((d) => formatDateVN(d)).join(', ')}</strong>
+              {customer ? '. Ngày đã có lịch cho khách này sẽ không tạo lại.' : ''}
             </span>
           ) : (
-            <span>Không có ngày dọn mới nào cần tạo (đã đủ lịch hoặc thời gian ở ≤ 4 ngày).</span>
+            <span>Chưa có ngày dọn nào: khoảng ngày phải dài hơn 4 ngày.</span>
           )}
         </div>
 

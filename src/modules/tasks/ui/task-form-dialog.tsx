@@ -5,16 +5,20 @@ import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { DateField } from '@/components/date-field'
 import { FormDialog } from '@/components/form-dialog'
+import { MemberFields } from '@/components/member-fields'
 import { OptionSelect } from '@/components/option-select'
+import { PhotoField } from '@/components/photo-field'
+import { PlacesField, type PlaceValue } from '@/components/places-field'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { RequiredMark } from '@/components/required-mark'
 import { Textarea } from '@/components/ui/textarea'
 import { TASK_PRIORITIES, TASK_PRIORITY_LABELS, type TaskPriority } from '../domain/constants'
-import { areaValue, COMMON_AREA_SUGGESTIONS, parseLocationValue } from '@/domain/location-areas'
+import { todayVN } from '@/domain/dates'
+import type { Place } from '@/domain/places'
+import { ContactField, type ContactOption } from '@/modules/contacts/ui'
+import { uploadOne } from '@/modules/platform/ui'
 import { createTaskAction, updateTaskAction } from '../server/tasks/actions'
-import { TaskPeopleField } from './task-people-field'
 
 export type TaskFormValue = {
   id: string
@@ -22,32 +26,38 @@ export type TaskFormValue = {
   description: string
   assigneeIds: string[]
   followerIds: string[]
+  createdAt: string
   dueOn: string | null
   priority: string
   facilityId: string | null
-  roomId: string | null
-  locationArea: string
+  places: Place[]
+  contacts: { id: string }[]
 }
 
 export type TaskFacilityOption = { id: string; name: string; commonLocations: string[] }
 export type TaskRoomOption = { id: string; code: string; facilityId: string }
 
 /**
- * Giao việc mới hoặc sửa việc đã giao. Form tự chứa: danh sách người, cơ sở và phòng do trang truyền vào.
- * Vị trí chỉ chọn được sau khi chọn cơ sở: một phòng của cơ sở, hoặc một vị trí khu chung.
+ * Giao việc mới hoặc sửa việc đã giao. Form tự chứa: danh sách người, cơ sở, phòng và liên hệ do trang truyền vào.
+ * Vị trí chỉ chọn được sau khi chọn cơ sở, chọn được nhiều phòng và khu chung.
  */
 export function TaskFormDialog({
   task,
   people,
+  currentUserId,
   facilities,
   rooms,
+  contactOptions,
   open,
   onOpenChange,
 }: {
   task?: TaskFormValue
   people: { id: string; name: string }[]
+  currentUserId: string
   facilities: TaskFacilityOption[]
   rooms: TaskRoomOption[]
+  /** Danh bạ để ghi thợ; `null` khi người dùng không xem được Liên hệ. */
+  contactOptions: ContactOption[] | null
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
@@ -56,11 +66,15 @@ export function TaskFormDialog({
   const [description, setDescription] = useState(task?.description ?? '')
   const [assigneeIds, setAssigneeIds] = useState<string[]>(task?.assigneeIds ?? [])
   const [followerIds, setFollowerIds] = useState<string[]>(task?.followerIds ?? [])
+  const [assignedOn, setAssignedOn] = useState(() => (task ? todayVN(new Date(task.createdAt)) : todayVN()))
   const [dueOn, setDueOn] = useState(task?.dueOn ?? '')
   const [priority, setPriority] = useState<TaskPriority>((task?.priority as TaskPriority) ?? 'normal')
   const [facilityId, setFacilityId] = useState(task?.facilityId ?? '')
-  const [roomId, setRoomId] = useState(task?.roomId ?? '')
-  const [area, setArea] = useState(task?.locationArea ?? '')
+  const [places, setPlaces] = useState<PlaceValue[]>(
+    () => task?.places.map((p) => ({ roomId: p.roomId ?? '', area: p.roomId ? '' : p.area })) ?? [],
+  )
+  const [contactIds, setContactIds] = useState<string[]>(() => task?.contacts.map((c) => c.id) ?? [])
+  const [photos, setPhotos] = useState<File[]>([])
   const [error, setError] = useState<string | null>(null)
   const [pending, start] = useTransition()
 
@@ -71,44 +85,48 @@ export function TaskFormDialog({
         description,
         assigneeIds,
         followerIds,
+        assignedOn,
         dueOn: dueOn || null,
         priority,
         facilityId: facilityId || null,
-        roomId: roomId || null,
-        locationArea: roomId ? '' : area,
+        places: places.map((p) => ({ roomId: p.roomId || null, area: p.area })),
+        ...(contactOptions ? { contactIds } : {}),
       }
-      const r = task ? await updateTaskAction(task.id, input) : await createTaskAction(input)
-      if (!r.ok) {
-        setError(r.error)
-        return
+      // Ảnh lỗi không làm mất việc đã tạo, chỉ báo để thêm lại trong chi tiết.
+      let failed = 0
+      if (task) {
+        const r = await updateTaskAction(task.id, input)
+        if (!r.ok) {
+          setError(r.error)
+          return
+        }
+      } else {
+        const r = await createTaskAction(input)
+        if (!r.ok) {
+          setError(r.error)
+          return
+        }
+        for (const photo of photos) {
+          try {
+            await uploadOne(photo, 'task_photo', r.data.id)
+          } catch {
+            failed += 1
+          }
+        }
       }
-      toast.success(task ? 'Đã sửa công việc' : 'Đã giao việc')
+      if (failed > 0)
+        toast.warning('Đã giao việc', {
+          description: `${failed}/${photos.length} ảnh chưa tải lên được, thêm lại trong chi tiết công việc.`,
+        })
+      else toast.success(task ? 'Đã sửa công việc' : 'Đã giao việc')
       onOpenChange(false)
       router.refresh()
     })
 
   const facility = facilities.find((f) => f.id === facilityId)
-  const areas = [
-    ...new Set([
-      ...(facility && facility.commonLocations.length > 0 ? facility.commonLocations : COMMON_AREA_SUGGESTIONS),
-      ...(area ? [area] : []),
-    ]),
-  ]
-  const placeValue = roomId ? `room:${roomId}` : area ? areaValue(facilityId, area) : ''
   const changeFacility = (id: string) => {
     setFacilityId(id)
-    setRoomId('')
-    setArea('')
-  }
-  const changePlace = (value: string) => {
-    if (!value) {
-      setRoomId('')
-      setArea('')
-      return
-    }
-    const picked = parseLocationValue(value)
-    setRoomId(picked.kind === 'room' ? picked.id : '')
-    setArea(picked.kind === 'room' ? '' : picked.area)
+    setPlaces([])
   }
 
   return (
@@ -135,37 +153,26 @@ export function TaskFormDialog({
             onChange={(e) => setDescription(e.target.value)}
           />
         </div>
+        <MemberFields
+          subject="việc"
+          people={people}
+          currentUserId={currentUserId}
+          assigneeIds={assigneeIds}
+          followerIds={followerIds}
+          onAssigneesChange={setAssigneeIds}
+          onFollowersChange={setFollowerIds}
+        />
         <div className="grid gap-3 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label>
-              Người thực hiện <RequiredMark />
-            </Label>
-            <TaskPeopleField
-              label="Chọn người thực hiện"
-              options={people}
-              value={assigneeIds}
-              taken={followerIds}
-              onChange={setAssigneeIds}
-            />
-            <p className="text-xs text-muted-foreground">
-              Làm việc, đổi trạng thái; sửa, xoá việc và đổi người như admin.
-            </p>
-          </div>
-          <div className="space-y-1.5">
-            <Label>Người theo dõi</Label>
-            <TaskPeopleField
-              label="Chọn người theo dõi"
-              options={people}
-              value={followerIds}
-              taken={assigneeIds}
-              onChange={setFollowerIds}
-            />
-            <p className="text-xs text-muted-foreground">
-              Chỉ xem việc và bình luận, không sửa hay đổi trạng thái được.
-            </p>
-          </div>
-        </div>
-        <div className="grid gap-3 sm:grid-cols-2">
+          <DateField
+            id="task-assigned-on"
+            label="Ngày giao"
+            value={assignedOn}
+            onValueChange={setAssignedOn}
+            startYear={new Date().getFullYear() - 3}
+            endYear={new Date().getFullYear()}
+            maxDate={todayVN()}
+            required
+          />
           <DateField id="task-due" label="Hạn hoàn thành" value={dueOn} onValueChange={setDueOn} clearable />
           <div className="space-y-1.5">
             <Label htmlFor="task-priority">Mức ưu tiên</Label>
@@ -188,24 +195,38 @@ export function TaskFormDialog({
               ]}
             />
           </div>
-          {facilityId && (
-            <div className="space-y-1.5">
-              <Label htmlFor="task-place">Phòng, vị trí (không bắt buộc)</Label>
-              <OptionSelect
-                id="task-place"
-                value={placeValue}
-                onValueChange={changePlace}
-                options={[
-                  { value: '', label: 'Không chọn vị trí' },
-                  ...areas.map((a) => ({ value: areaValue(facilityId, a), label: a })),
-                  ...rooms
-                    .filter((r) => r.facilityId === facilityId)
-                    .map((r) => ({ value: `room:${r.id}`, label: `Phòng ${r.code}` })),
-                ]}
-              />
-            </div>
-          )}
         </div>
+        {facilityId && (
+          <PlacesField
+            id="task-place"
+            areas={facility?.commonLocations}
+            rooms={rooms.filter((r) => r.facilityId === facilityId)}
+            value={places}
+            disabled={pending}
+            onChange={setPlaces}
+          />
+        )}
+        {contactOptions && (
+          <div className="space-y-1.5">
+            <span className="block text-[13px] font-medium">Thợ, nhà cung cấp (không bắt buộc)</span>
+            <ContactField
+              options={contactOptions}
+              value={contactIds}
+              onChange={setContactIds}
+              facilities={facilities}
+              label="Chọn thợ, nhà cung cấp"
+            />
+          </div>
+        )}
+        {!task && (
+          <PhotoField
+            label="Ảnh (tuỳ chọn)"
+            hint="Ảnh chỗ cần làm hoặc kết quả mẫu."
+            files={photos}
+            onChange={setPhotos}
+            disabled={pending}
+          />
+        )}
         {error && <p className="text-sm text-destructive">{error}</p>}
         <div className="flex justify-end">
           <Button onClick={submit} disabled={pending || title.trim() === '' || assigneeIds.length === 0}>

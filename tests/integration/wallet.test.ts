@@ -6,6 +6,8 @@ import { createTestDb } from '../helpers/db'
 import type { AccessContext } from '@/domain/access'
 import { addWalletEntry, settleRemovedPayments, walletBalance } from '@/modules/leasing/server/wallet/service'
 
+import { previewPaymentRemoval } from '@/modules/leasing/server/invoices/payments'
+
 describe('sổ ví khách', () => {
   let db: DB, fA: string, fB: string, tenantId: string
   const entry = (over: Partial<Parameters<typeof addWalletEntry>[1]> = {}) => ({
@@ -165,6 +167,15 @@ describe('settleRemovedPayments', () => {
       sourceKey: 'use:x',
     })
     await expect(settleRemovedPayments(db, ctx(), [q.id], { kind: 'mistake' }, 'nhầm')).rejects.toThrow('đã được dùng')
+  })
+  it('xem trước gỡ phiếu: còn nợ hiện tại và tiền dư đi kèm phiếu', async () => {
+    const p = await cashPayment()
+    expect(await previewPaymentRemoval(db, ctx(), p.id)).toMatchObject({
+      amount: 9_000_000,
+      owed: 0,
+      overpay: 2_000_000,
+      walletBalance: 2_000_000,
+    })
   })
   it('phiếu trả bằng ví: gỡ là trả lại ví; phiếu gộp thanh lý thì từ chối', async () => {
     const [w] = await db

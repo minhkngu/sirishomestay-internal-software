@@ -1,7 +1,8 @@
 import { z } from 'zod'
 
 export const expenseInput = z.object({
-  facilityId: z.uuid(),
+  /** Trống (null) là khoản chi chung, không thuộc cơ sở nào. */
+  facilityId: z.uuid().nullable().default(null),
   roomId: z.uuid().nullable().optional(),
   category: z.enum(['repair', 'utility', 'salary', 'other']),
   date: z.iso.date(),

@@ -8,6 +8,8 @@ const PREFIX_MAP: Record<string, string> = {
   ten_: '/tenants/',
   pay_: '/payments/',
   ac_: '/hr/corrections/',
+  // Ghép với id ra `/approvals?focus=<id>`; trang Duyệt bỏ qua tham số này, chỉ để link riêng từng yêu cầu.
+  ad_: '/approvals?focus=',
 }
 
 /**

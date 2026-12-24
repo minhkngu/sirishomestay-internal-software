@@ -6,6 +6,7 @@ import { useMemo, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { FileImageIcon as FileImage } from '@phosphor-icons/react/ssr'
 import { useRouter } from 'next/navigation'
+import { RoomPlate } from '@/components/room-plate'
 import { Checkbox } from '@/components/ui/checkbox'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { approveInvoiceAction, deleteInvoiceAction } from '../../actions'
@@ -49,12 +50,14 @@ export function InvoiceList({
   facilities,
   rooms,
   deleteFacilityIds,
+  canEdit = true,
 }: {
   invoices: InvoiceRow[]
   facilities: { id: string; name: string }[]
   rooms: RoomFilterRoom[]
   /** Cơ sở mà người dùng có quyền Xoá hoá đơn. */
   deleteFacilityIds: string[]
+  canEdit?: boolean
 }) {
   const rawView = useListParam('view') ?? 'all'
   const view = (VIEWS.some(([k]) => k === rawView) ? rawView : 'all') as InvoiceView
@@ -208,47 +211,95 @@ export function InvoiceList({
     }
   }, [conditionRows])
 
+  const rowActions = (i: InvoiceRow) => (
+    <InvoiceRowActions
+      canEdit={canEdit}
+      id={i.id}
+      code={i.code}
+      draft={i.state === 'draft'}
+      canDelete={deletable.has(i.facilityId)}
+      unapproveBlock={i.paid > 0 ? 'Đã có khoản thu, xoá khoản thu ở tab Thu chi trước khi bỏ duyệt' : null}
+      collect={
+        i.status === 'approved' && i.total > i.paid && debtByLease[i.leaseId] > 0
+          ? {
+              leaseId: i.leaseId,
+              roomCode: i.roomCode,
+              tenantName: i.tenantName,
+              debt: debtByLease[i.leaseId],
+            }
+          : i.status === 'approved' && i.total < 0 && i.paid > i.total
+            ? {
+                // Hoá đơn tổng âm: khoản chi hoàn khách
+                leaseId: i.leaseId,
+                roomCode: i.roomCode,
+                tenantName: i.tenantName,
+                debt: i.paid - i.total,
+                refundInvoiceId: i.id,
+              }
+            : null
+      }
+    />
+  )
+
   return (
     <>
-      <div
-        data-stats
-        className="grid grid-cols-2 divide-y divide-border/70 rounded-2xl border border-border/80 bg-card lg:grid-cols-4 lg:divide-x lg:divide-y-0"
-      >
-        <div className="p-4">
-          <div className="text-[13px] text-muted-foreground">Tổng phát sinh</div>
-          <div className="mt-1 text-2xl font-semibold tracking-tight tabular-nums text-foreground">
-            {formatVND(totalStats.totalBilled)}
-            <span className="ml-1 text-sm font-normal text-muted-foreground">đ</span>
-          </div>
-          <div className="mt-0.5 text-xs text-muted-foreground">
-            {totalStats.count} hoá đơn
-            {totalStats.refundTotal > 0 ? ` · Hoàn ${formatVND(totalStats.refundTotal)} đ` : ''}
-          </div>
+      <div className="rounded-2xl border border-border/80 bg-card p-4 md:hidden">
+        <p className="text-sm text-muted-foreground">Còn phải thu</p>
+        <p className="text-2xl font-bold tabular-nums">{formatVND(totalStats.totalReceivable)} đ</p>
+        <div aria-hidden className="mt-2 h-2 overflow-hidden rounded-full bg-muted">
+          <div className="h-full rounded-full bg-primary" style={{ width: `${totalStats.pct}%` }} />
         </div>
-        <div className="p-4">
-          <div className="text-[13px] text-muted-foreground">Đã thu</div>
-          <div className="mt-1 text-2xl font-semibold tracking-tight tabular-nums text-foreground">
-            {formatVND(totalStats.totalPaid)}
-            <span className="ml-1 text-sm font-normal text-muted-foreground">đ</span>
+        <p className="mt-2 flex flex-wrap justify-between gap-x-3 text-xs text-muted-foreground tabular-nums">
+          <span>
+            Đã thu {totalStats.pct}% của {formatVND(totalStats.totalBilled)} đ
+          </span>
+          {totalStats.overdueCount > 0 && (
+            <span className="font-semibold text-destructive">{totalStats.overdueCount} hoá đơn quá hạn</span>
+          )}
+        </p>
+      </div>
+
+      <div className="max-md:hidden">
+        <div
+          data-stats
+          className="grid grid-cols-2 divide-y divide-border/70 rounded-2xl border border-border/80 bg-card lg:grid-cols-4 lg:divide-x lg:divide-y-0"
+        >
+          <div className="p-4">
+            <div className="text-[13px] text-muted-foreground">Tổng phát sinh</div>
+            <div className="mt-1 text-2xl font-semibold tracking-tight tabular-nums text-foreground">
+              {formatVND(totalStats.totalBilled)}
+              <span className="ml-1 text-sm font-normal text-muted-foreground">đ</span>
+            </div>
+            <div className="mt-0.5 text-xs text-muted-foreground">
+              {totalStats.count} hoá đơn
+              {totalStats.refundTotal > 0 ? ` · Hoàn ${formatVND(totalStats.refundTotal)} đ` : ''}
+            </div>
           </div>
-          <div className="mt-0.5 text-xs text-muted-foreground">Tỷ lệ thu {totalStats.pct}%</div>
-        </div>
-        <div className="p-4">
-          <div className="text-[13px] text-muted-foreground">Còn phải thu</div>
-          <div className="mt-1 text-2xl font-semibold tracking-tight tabular-nums text-foreground">
-            {formatVND(totalStats.totalReceivable)}
-            <span className="ml-1 text-sm font-normal text-muted-foreground">đ</span>
+          <div className="p-4">
+            <div className="text-[13px] text-muted-foreground">Đã thu</div>
+            <div className="mt-1 text-2xl font-semibold tracking-tight tabular-nums text-foreground">
+              {formatVND(totalStats.totalPaid)}
+              <span className="ml-1 text-sm font-normal text-muted-foreground">đ</span>
+            </div>
+            <div className="mt-0.5 text-xs text-muted-foreground">Tỷ lệ thu {totalStats.pct}%</div>
           </div>
-          <div className="mt-0.5 text-xs text-muted-foreground">{totalStats.unpaidCount} hoá đơn chưa thu đủ</div>
-        </div>
-        <div className="p-4">
-          <div className="text-[13px] text-muted-foreground">Quá hạn</div>
-          <div className="mt-1 text-2xl font-semibold tracking-tight tabular-nums text-destructive">
-            {formatVND(totalStats.overdueTotal)}
-            <span className="ml-1 text-sm font-normal text-muted-foreground">đ</span>
+          <div className="p-4">
+            <div className="text-[13px] text-muted-foreground">Còn phải thu</div>
+            <div className="mt-1 text-2xl font-semibold tracking-tight tabular-nums text-foreground">
+              {formatVND(totalStats.totalReceivable)}
+              <span className="ml-1 text-sm font-normal text-muted-foreground">đ</span>
+            </div>
+            <div className="mt-0.5 text-xs text-muted-foreground">{totalStats.unpaidCount} hoá đơn chưa thu đủ</div>
           </div>
-          <div className="mt-0.5 text-xs text-muted-foreground">
-            {totalStats.overdueCount} quá hạn · {totalStats.draftCount} nháp
+          <div className="p-4">
+            <div className="text-[13px] text-muted-foreground">Quá hạn</div>
+            <div className="mt-1 text-2xl font-semibold tracking-tight tabular-nums text-destructive">
+              {formatVND(totalStats.overdueTotal)}
+              <span className="ml-1 text-sm font-normal text-muted-foreground">đ</span>
+            </div>
+            <div className="mt-0.5 text-xs text-muted-foreground">
+              {totalStats.overdueCount} quá hạn · {totalStats.draftCount} nháp
+            </div>
           </div>
         </div>
       </div>
@@ -302,13 +353,15 @@ export function InvoiceList({
           <span className="font-medium">Đã chọn {picked.size} hoá đơn</span>
           <span className="text-muted-foreground">({pickedDrafts.length} hoá đơn nháp)</span>
           <div className="ml-auto flex gap-2">
-            <Button
-              size="sm"
-              disabled={bulkBusy || pickedDrafts.length === 0}
-              onClick={() => runBulk(pickedDrafts, (id) => approveInvoiceAction(id, {}), 'Đã duyệt')}
-            >
-              Duyệt nháp
-            </Button>
+            {canEdit && (
+              <Button
+                size="sm"
+                disabled={bulkBusy || pickedDrafts.length === 0}
+                onClick={() => runBulk(pickedDrafts, (id) => approveInvoiceAction(id, {}), 'Đã duyệt')}
+              >
+                Duyệt nháp
+              </Button>
+            )}
             {deleteFacilityIds.length > 0 && (
               <Button
                 size="sm"
@@ -335,8 +388,71 @@ export function InvoiceList({
         onConfirm={() => runBulk(pickedDeletable, (id) => deleteInvoiceAction(id), 'Đã xoá')}
       />
 
+      {/* Điện thoại, máy tính bảng: biển phòng, số tiền, và việc cần làm ở dòng cuối. */}
+      <ul className="grid gap-2 md:grid-cols-2 lg:hidden">
+        {pageRows.map((i) => {
+          const debt = i.total > 0 ? i.total - i.paid : 0
+          return (
+            <li
+              key={i.id}
+              data-record-href={`/invoices/${i.id}`}
+              className="rounded-2xl border border-border/80 bg-card p-3"
+            >
+              <div className="flex gap-3">
+                <RoomPlate className="self-start" code={i.roomCode} place={names[i.facilityId]} tone="plain" />
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <p className="text-[15px] leading-5 font-semibold break-words">{i.tenantName}</p>
+                  <p className="text-lg leading-6 font-bold tabular-nums">{formatVND(i.total)} đ</p>
+                  <p className="text-xs text-muted-foreground tabular-nums">
+                    {formatDateVN(i.periodStart)} – {formatDateVN(i.periodEnd)}
+                  </p>
+                  <button
+                    type="button"
+                    disabled={opening}
+                    className="text-xs font-semibold text-primary underline-offset-2 hover:underline disabled:opacity-60"
+                    onClick={() => openPdf(i)}
+                  >
+                    {i.code}
+                  </button>
+                </div>
+                <Checkbox
+                  aria-label={`Chọn ${i.code}`}
+                  checked={picked.has(i.id)}
+                  onCheckedChange={(v) => toggle([i.id], !!v)}
+                />
+              </div>
+              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2.5">
+                <p className="text-[13px] tabular-nums">
+                  {i.state === 'draft' ? (
+                    <span className="font-medium text-muted-foreground">{INVOICE_STATUS_LABELS.draft}</span>
+                  ) : i.total <= 0 ? (
+                    <span className="text-muted-foreground">Hoàn khách</span>
+                  ) : debt > 0 ? (
+                    <span className={i.state === 'overdue' ? 'font-semibold text-destructive' : 'font-medium'}>
+                      {i.state === 'overdue' ? 'Quá hạn, còn nợ ' : 'Còn nợ '}
+                      {formatVND(debt)} đ
+                    </span>
+                  ) : (
+                    <span className="font-medium text-emerald-700">Đã thu đủ</span>
+                  )}
+                  {debt > 0 && i.dueDate && (
+                    <span className="block text-xs text-muted-foreground">Hạn {formatDateVN(i.dueDate)}</span>
+                  )}
+                </p>
+                <div className="ml-auto">{rowActions(i)}</div>
+              </div>
+            </li>
+          )
+        })}
+        {rows.length === 0 && (
+          <li className="rounded-2xl border border-border/80 bg-card p-8 text-center text-xs text-muted-foreground">
+            Không có hoá đơn nào
+          </li>
+        )}
+      </ul>
+
       {/* Invoices Table */}
-      <div className="relative overflow-x-auto rounded-2xl border border-border/80 bg-card">
+      <div className="relative overflow-x-auto rounded-2xl border border-border/80 bg-card max-lg:hidden">
         <table data-cards className="w-full text-[13px]">
           <thead className="border-b border-border/70 text-left">
             <tr>
@@ -380,44 +496,17 @@ export function InvoiceList({
           <tbody className="divide-y divide-border/50">
             {pageRows.map((i) => (
               <tr key={i.id} data-record-href={`/invoices/${i.id}`} className="transition-colors hover:bg-muted/30">
-                <td className="px-1.5 py-2.5">
+                <td data-m="check" className="px-1.5 py-2.5">
                   <Checkbox
                     aria-label={`Chọn ${i.code}`}
                     checked={picked.has(i.id)}
                     onCheckedChange={(v) => toggle([i.id], !!v)}
                   />
                 </td>
-                <td className="px-1.5 py-2.5 whitespace-nowrap">
-                  <InvoiceRowActions
-                    id={i.id}
-                    code={i.code}
-                    draft={i.state === 'draft'}
-                    canDelete={deletable.has(i.facilityId)}
-                    unapproveBlock={
-                      i.paid > 0 ? 'Đã có khoản thu, xoá khoản thu ở tab Thu chi trước khi bỏ duyệt' : null
-                    }
-                    collect={
-                      i.status === 'approved' && i.total > i.paid && debtByLease[i.leaseId] > 0
-                        ? {
-                            leaseId: i.leaseId,
-                            roomCode: i.roomCode,
-                            tenantName: i.tenantName,
-                            debt: debtByLease[i.leaseId],
-                          }
-                        : i.status === 'approved' && i.total < 0 && i.paid > i.total
-                          ? {
-                              // Hoá đơn tổng âm: khoản chi hoàn khách
-                              leaseId: i.leaseId,
-                              roomCode: i.roomCode,
-                              tenantName: i.tenantName,
-                              debt: i.paid - i.total,
-                              refundInvoiceId: i.id,
-                            }
-                          : null
-                    }
-                  />
+                <td data-m="tools" className="px-1.5 py-2.5 whitespace-nowrap">
+                  {rowActions(i)}
                 </td>
-                <td className="px-1.5 py-2.5 whitespace-nowrap">
+                <td data-m="meta" className="px-1.5 py-2.5 whitespace-nowrap">
                   <button
                     type="button"
                     disabled={opening}
@@ -428,45 +517,71 @@ export function InvoiceList({
                     {i.code}
                   </button>
                 </td>
-                <td className="px-1.5 py-2.5 font-medium text-foreground">
-                  <span className="block max-w-24 truncate">{i.roomCode}</span>
+                <td data-m="title" className="px-1.5 py-2.5 font-medium text-foreground">
+                  <span className="block max-w-24 truncate">
+                    <span className="lg:hidden">Phòng </span>
+                    {i.roomCode}
+                  </span>
                 </td>
                 {facilities.length > 1 && (
-                  <td className="px-1.5 py-2.5 text-muted-foreground">
+                  <td data-m="meta" className="px-1.5 py-2.5 text-muted-foreground">
                     <span className="block max-w-24 truncate">{names[i.facilityId]}</span>
                   </td>
                 )}
-                <td className="px-1.5 py-2.5 font-medium text-foreground">
+                <td data-m="line" className="px-1.5 py-2.5 font-medium text-foreground">
                   <span className="block max-w-28 truncate">{i.tenantName}</span>
                 </td>
-                <td className="px-1.5 py-2.5 text-muted-foreground whitespace-nowrap">
+                <td data-m="meta" className="px-1.5 py-2.5 text-muted-foreground whitespace-nowrap">
                   {formatDateVN(i.periodStart)} – {formatDateVN(i.periodEnd)}
                 </td>
-                <td className="px-1.5 py-2.5 text-right text-muted-foreground tabular-nums whitespace-nowrap">
+                <td
+                  data-m="hide"
+                  className="px-1.5 py-2.5 text-right text-muted-foreground tabular-nums whitespace-nowrap"
+                >
                   {formatVND(i.rentTotal)} đ
                 </td>
-                <td className="px-1.5 py-2.5 text-right text-muted-foreground tabular-nums whitespace-nowrap">
+                <td
+                  data-m="hide"
+                  className="px-1.5 py-2.5 text-right text-muted-foreground tabular-nums whitespace-nowrap"
+                >
                   {formatVND(i.serviceTotal)} đ
                 </td>
-                <td className="px-1.5 py-2.5 text-right font-semibold text-foreground tabular-nums whitespace-nowrap">
+                <td
+                  data-m="value"
+                  className="px-1.5 py-2.5 text-right font-semibold text-foreground tabular-nums whitespace-nowrap"
+                >
                   {formatVND(i.total)} đ
                 </td>
-                <td className="px-1.5 py-2.5 text-right text-muted-foreground tabular-nums whitespace-nowrap">
+                <td
+                  data-m="hide"
+                  className="px-1.5 py-2.5 text-right text-muted-foreground tabular-nums whitespace-nowrap"
+                >
                   {formatVND(i.paid)} đ
                 </td>
-                <td className="px-1.5 py-2.5 text-right font-medium tabular-nums whitespace-nowrap">
+                <td data-m="foot" className="px-1.5 py-2.5 text-right font-medium tabular-nums whitespace-nowrap">
                   {i.total > 0 ? (
                     <span className={i.total > i.paid ? 'text-destructive' : 'text-muted-foreground'}>
-                      {formatVND(Math.max(0, i.total - i.paid))} đ
+                      {i.total > i.paid ? (
+                        <>
+                          <span className="lg:hidden">Còn nợ </span>
+                          {formatVND(i.total - i.paid)} đ
+                        </>
+                      ) : (
+                        <>
+                          <span className="lg:hidden">Đã thu đủ</span>
+                          <span className="max-lg:hidden">{formatVND(0)} đ</span>
+                        </>
+                      )}
                     </span>
                   ) : (
                     <span className="text-muted-foreground">—</span>
                   )}
                 </td>
-                <td className="px-1.5 py-2.5 text-muted-foreground whitespace-nowrap">
+                <td data-m="foot" className="px-1.5 py-2.5 text-muted-foreground whitespace-nowrap">
+                  {i.dueDate && <span className="lg:hidden">Hạn </span>}
                   <span>{i.dueDate ? formatDateVN(i.dueDate) : '—'}</span>
                   {i.state === 'overdue' && (
-                    <span className="ml-1.5 rounded-full bg-destructive/10 px-1.5 py-0.5 text-[11px] font-medium text-destructive">
+                    <span className="ml-1.5 inline-flex items-center whitespace-nowrap rounded-full border border-transparent bg-destructive/10 h-5.5 px-2 text-xs leading-none font-medium text-destructive">
                       Quá hạn
                     </span>
                   )}

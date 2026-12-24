@@ -32,6 +32,7 @@ export {
   createAssetModel,
   updateAssetModel,
   deleteAssetModel,
+  getAssetModelUsage,
   type AssetModel,
   type AssetModelRow,
 } from './server/models/service'

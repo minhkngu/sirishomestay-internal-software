@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { eq } from 'drizzle-orm'
-import { facilities, housekeepingTasks, rooms, userFacilities, userPermissions, userProfiles } from '@/db'
+import { facilities, housekeepingTasks, rooms, tenants, userFacilities, userPermissions, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
 import { ForbiddenError, type AccessContext } from '@/domain/access'
 import { ValidationError } from '@/domain/errors'
@@ -12,6 +12,7 @@ import {
   getTomorrowUnnotifiedCount,
   listActiveStaysForHousekeeping,
   listHousekeepingMonth,
+  listTodayHousekeeping,
   listTomorrowHousekeeping,
   moveHousekeepingTask,
   updateHousekeepingTask,
@@ -22,7 +23,7 @@ const guestOnlyCtx = (facilityId: string): AccessContext => ({
   userId: '00000000-0000-0000-0000-000000000010',
   email: 'guest@siris.vn',
   fullName: 'Lễ tân',
-  permissions: new Set(['short_term_guests']),
+  permissions: new Set(['tenants']),
   facilityIds: new Set([facilityId]),
   isAdmin: false,
 })
@@ -288,5 +289,29 @@ describe('housekeeping integration', () => {
     await expect(
       createManualHousekeepingTask(db, viewer, { facilityId: f1, roomId: r1, scheduledDate: '2026-11-20' }),
     ).rejects.toThrow(ForbiddenError)
+  })
+
+  it('xem lịch hôm nay: chỉ lượt của hôm nay, kèm ghi chú của hồ sơ khách tách khỏi ghi chú lượt dọn', async () => {
+    const [guest] = await db
+      .insert(tenants)
+      .values({
+        kind: 'foreign',
+        fullName: 'Kim Min',
+        homeFacilityId: f1,
+        note: 'Dị ứng nước lau sàn',
+        profileStatus: 'needs_info',
+      })
+      .returning()
+    const createdBy = '00000000-0000-0000-0000-000000000011'
+    const task = { facilityId: f1, createdBy }
+    await db
+      .insert(housekeepingTasks)
+      .values({ ...task, roomId: r1, tenantId: guest.id, scheduledDate: '2026-11-04', note: 'Thay ga' })
+    await db.insert(housekeepingTasks).values({ ...task, roomId: r2, scheduledDate: '2026-11-05' })
+
+    const res = await listTodayHousekeeping(db, hkOnlyCtx(f1), { today: '2026-11-04' })
+    expect(res.date).toBe('2026-11-04')
+    expect(res.items).toHaveLength(1)
+    expect(res.items[0]).toMatchObject({ roomCode: '101', note: 'Thay ga', guestNote: 'Dị ứng nước lau sàn' })
   })
 })

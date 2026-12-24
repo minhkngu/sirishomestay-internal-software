@@ -1,7 +1,7 @@
 import { inArray, ne } from 'drizzle-orm'
 import { paymentRequestSources, shortTermCashTransactions } from '@/db'
 import type { DB } from '@/db/client'
-import { can, canView, type AccessContext } from '@/domain/access'
+import { can, canView, seesAllFacilities, type AccessContext } from '@/domain/access'
 import { formatDateVN, todayVN } from '@/domain/dates'
 import { ValidationError } from '@/domain/errors'
 import { INCIDENT_STATUS_LABELS } from '@/domain/incident-labels'
@@ -13,7 +13,7 @@ import { listPayableLogs } from '@/modules/maintenance'
 import { getPurchaseOwed, listPurchases, PURCHASE_STATUS_LABELS } from '@/modules/purchasing'
 import { listPaidIncidentIds, listUnreimbursedAdvances, type UnreimbursedAdvance } from '@/modules/short-term'
 import { displayName, searchTenants } from '@/modules/tenants'
-import type { Payee, RequestLine } from '../../domain/payment-request'
+import { canHandleInternal, type Payee, type RequestLine } from '../../domain/payment-request'
 import { advanceDetails, logDetails, purchaseDetails, type SourceDetail } from './source-details'
 
 /** Khoản gốc đã nằm trong một phiếu (trừ phiếu đang sửa). */
@@ -79,31 +79,23 @@ export type SourceOption = {
   details: SourceDetail[]
 }
 
-/** Chỉ để hiện nút lập phiếu: không đọc cả dữ liệu của form. */
-export async function canCreateRequest(db: DB, ctx: AccessContext): Promise<boolean> {
-  return can(ctx, 'payments') || !!(await getMyEmployee(db, ctx))
-}
-
 /** Dữ liệu cho form lập phiếu: chỉ những khoản gốc người dùng được thấy, kèm thông tin để tự điền. */
 export async function getRequestFormData(db: DB, ctx: AccessContext, exceptRequestId?: string) {
-  const manages = can(ctx, 'payments')
   // Database ở xa: mọi thứ không phụ thuộc nhau đều đọc cùng lúc.
   const mePromise = myPayeeOf(db, ctx)
   const [me, taken, facilities, incidents, logs, purchases, allAdvances, contacts, tenants] = await Promise.all([
     mePromise,
     takenKeys(db, exceptRequestId),
     listFacilities(db, ctx),
-    manages && canView(ctx, 'incidents') ? listIncidents(db, ctx, {}) : [],
-    manages && canView(ctx, 'maintenance') ? listPayableLogs(db, ctx) : [],
-    manages && canView(ctx, 'purchasing') ? listPurchases(db, ctx, {}) : [],
-    manages
-      ? listUnreimbursedAdvances(db, ctx)
-      : mePromise.then((mine) => (mine ? listUnreimbursedAdvances(db, ctx) : [])),
-    manages && canView(ctx, 'contacts') ? listContacts(db, ctx) : [],
+    canView(ctx, 'incidents') ? listIncidents(db, ctx, {}) : [],
+    canView(ctx, 'maintenance') ? listPayableLogs(db, ctx) : [],
+    canView(ctx, 'purchasing') ? listPurchases(db, ctx, {}) : [],
+    listUnreimbursedAdvances(db, ctx),
+    canView(ctx, 'contacts') ? listContacts(db, ctx) : [],
     // Khách để chọn làm người nhận khi hoàn tiền; không xem được danh sách khách thì nhập tay.
-    manages && canView(ctx, 'tenants') ? searchTenants(db, ctx, { limit: null }) : [],
+    canView(ctx, 'tenants') ? searchTenants(db, ctx, { limit: null }) : [],
   ])
-  const advances = allAdvances.filter((a) => (manages || a.mine) && !taken.has(`cash:${a.id}`))
+  const advances = allAdvances.filter((a) => !taken.has(`cash:${a.id}`))
   const [incidentContacts, jobContacts, logContacts, roomCodes, employees, paidIncidents, incidentPlaces] =
     await Promise.all([
       listContactLinks(
@@ -158,10 +150,14 @@ export async function getRequestFormData(db: DB, ctx: AccessContext, exceptReque
       .join(', ')
 
   return {
-    manages,
-    canPickContact: manages && canView(ctx, 'contacts'),
-    canCreate: manages || !!me,
+    /** Lập được khoản Khác không thuộc cơ sở nào (chung). */
+    canCommon: seesAllFacilities(ctx),
+    /** Đánh dấu được phiếu nội bộ (quyền Tài chính nội bộ). */
+    canInternal: canHandleInternal(ctx),
+    canPickContact: canView(ctx, 'contacts'),
     userName: ctx.fullName,
+    /** Phiếu mình lập không cần duyệt. */
+    selfApproves: can(ctx, 'payments_direct'),
     myPayee: me,
     facilities: facilities.map((f) => ({ id: f.id, name: f.name })),
     customers: tenants.map((t) => ({

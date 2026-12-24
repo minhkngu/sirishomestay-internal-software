@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation'
 import { ListIcon as Menu } from '@phosphor-icons/react/ssr'
 import { useTelegram } from '@/components/telegram/telegram-provider'
 import { cn } from '@/lib/utils'
+import { menuPathOf } from './nav-routes'
 import { tabHrefs, useMenuPrefs } from './menu-prefs'
 import type { NavItem } from './nav'
 
@@ -14,7 +15,7 @@ const tab =
 
 /** Thanh điều hướng đáy màn hình cho điện thoại và Telegram Mini App. */
 export function MobileBottomNav({ items, onMore }: { items: NavItem[]; onMore: () => void }) {
-  const pathname = usePathname()
+  const pathname = menuPathOf(usePathname())
   const { hapticSelect } = useTelegram()
 
   const prefs = useMenuPrefs()
@@ -36,7 +37,7 @@ export function MobileBottomNav({ items, onMore }: { items: NavItem[]; onMore: (
             <Link
               key={item.href}
               href={item.href}
-              prefetch={true}
+              prefetch={false}
               onClick={hapticSelect}
               aria-current={active ? 'page' : undefined}
               className={cn(tab, active ? 'bg-primary/12 text-primary' : 'text-muted-foreground')}

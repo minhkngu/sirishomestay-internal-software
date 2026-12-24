@@ -8,9 +8,12 @@ import { formatDateVN, dayVN } from '@/domain/dates'
 import { INCIDENT_PRIORITY_LABELS, INCIDENT_STATUS_LABELS } from '@/domain/incident-labels'
 import type { IncidentStatus } from '@/domain/statuses'
 import { formatVND } from '@/domain/money'
+import { StatusChip, type StatusTone } from '@/components/status-chip'
 import { getIncidentPeekAction } from '../../server/incidents/actions'
 import type { IncidentPayment } from '../../server/incidents/service'
 import { paymentsText } from './incident-payments'
+
+const STATUS_TONE: Record<string, StatusTone> = { new: 'warn', in_progress: 'warn', done: 'ok', cancelled: 'muted' }
 
 type Peek = {
   id: string
@@ -20,6 +23,7 @@ type Peek = {
   priority: string
   cost: number | null
   createdAt: string
+  dueOn: string | null
   facilityName: string | null
   roomCode: string | null
   locationArea: string
@@ -69,7 +73,6 @@ export function IncidentPeek({
 
   const rows: [string, string][] = data
     ? [
-        ['Trạng thái', INCIDENT_STATUS_LABELS[data.status as IncidentStatus] ?? data.status],
         ['Mức độ', INCIDENT_PRIORITY_LABELS[data.priority as keyof typeof INCIDENT_PRIORITY_LABELS] ?? data.priority],
         ['Toà', data.facilityName ?? '—'],
         [
@@ -78,15 +81,19 @@ export function IncidentPeek({
             ? data.places.map((p) => `${p.done ? '✓' : '○'} ${p.label}`).join('\n')
             : roomOrAreaLabel(data.roomCode, data.locationArea),
         ],
-        ['Tài sản', data.assetLabel ?? '—'],
-        [
-          'Người xử lý',
-          [data.assigneeName, ...data.contacts.map((c) => (c.phone ? `${c.name} (${c.phone})` : c.name))]
-            .filter(Boolean)
-            .join(', ') || 'Chưa giao',
-        ],
-        ['Báo ngày', formatDateVN(dayVN(data.createdAt))],
-        ['Chi phí', data.cost != null ? `${formatVND(data.cost)} đ` : '—'],
+        ...(data.assetLabel ? [['Tài sản', data.assetLabel] as [string, string]] : []),
+        ['Người thực hiện', data.assigneeName || 'Chưa giao'],
+        ...(data.contacts.length
+          ? [
+              [
+                'Thợ, nhà cung cấp',
+                data.contacts.map((c) => (c.phone ? `${c.name} (${c.phone})` : c.name)).join(', '),
+              ] as [string, string],
+            ]
+          : []),
+        ['Ngày báo', formatDateVN(dayVN(data.createdAt))],
+        ...(data.dueOn ? [['Hạn', formatDateVN(data.dueOn)] as [string, string]] : []),
+        ...(data.cost != null ? [['Chi phí', `${formatVND(data.cost)} đ`] as [string, string]] : []),
         ...(data.payments.length ? [['Đã trả', paymentsText(data.payments)] as [string, string]] : []),
         ...(data.links.length ? [['Sự cố cũ', data.links.map((l) => l.title).join(', ')] as [string, string]] : []),
       ]
@@ -111,8 +118,13 @@ export function IncidentPeek({
         {error && <p className="text-sm text-destructive">{error}</p>}
         {data && (
           <>
-            <p className="font-semibold leading-snug">{data.title}</p>
-            <dl className="grid grid-cols-[5.5rem_1fr] gap-x-2 gap-y-1 text-[13px]">
+            <div className="flex items-start justify-between gap-2">
+              <p className="min-w-0 break-words font-semibold leading-snug">{data.title}</p>
+              <StatusChip tone={STATUS_TONE[data.status] ?? 'warn'}>
+                {INCIDENT_STATUS_LABELS[data.status as IncidentStatus] ?? data.status}
+              </StatusChip>
+            </div>
+            <dl className="grid grid-cols-[5.5rem_1fr] gap-x-2 gap-y-1.5 border-t border-border/60 pt-2.5 text-[13px]">
               {rows.map(([k, v]) => (
                 <div key={k} className="contents">
                   <dt className="text-muted-foreground">{k}</dt>

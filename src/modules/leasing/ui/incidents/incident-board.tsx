@@ -10,7 +10,7 @@ import { INCIDENT_PRIORITY_LABELS, INCIDENT_STATUS_LABELS } from '@/domain/incid
 import { cn } from '@/lib/utils'
 import { LocationChip } from './location-chip'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { advanceLabel, hasIncidentHandler, useAdvanceIncident } from './receive-incident'
+import { advanceLabel, useAdvanceIncident } from './use-advance-incident'
 
 export type BoardItem = {
   id: string
@@ -71,7 +71,7 @@ export function IncidentBoard({
   onDelete?: (id: string, title: string) => void
 }) {
   const router = useRouter()
-  const { advance, pending, busyId, dialog } = useAdvanceIncident(() => router.refresh())
+  const { advance, pending, busyId } = useAdvanceIncident(() => router.refresh())
   const [doneLimit, setDoneLimit] = useState(DONE_FIRST)
   // Điện thoại chỉ xem một trạng thái mỗi lúc; chưa chọn thì mở trạng thái đầu tiên còn việc phải làm.
   const [picked, setPicked] = useState<(typeof COLS)[number][0] | null>(null)
@@ -79,7 +79,6 @@ export function IncidentBoard({
 
   return (
     <IconTipGroup>
-      {dialog}
       <div data-tabrow role="group" aria-label="Trạng thái sự cố" className="md:hidden">
         {COLS.map(([status, label]) => (
           <button
@@ -181,7 +180,7 @@ export function IncidentBoard({
                           {prio && i.priority !== 'normal' && (
                             <span
                               className={cn(
-                                'inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium',
+                                'inline-flex items-center whitespace-nowrap rounded-full border h-5.5 px-2 text-xs leading-none font-medium',
                                 prio.badge,
                               )}
                             >
@@ -220,7 +219,7 @@ export function IncidentBoard({
                               )}
                               {next && (
                                 <RowPrimaryButton disabled={pending} onClick={() => advance(i.id, next)}>
-                                  {advanceLabel(i.status, hasIncidentHandler(i), busyId === i.id)}
+                                  {advanceLabel(i.status, busyId === i.id)}
                                 </RowPrimaryButton>
                               )}
                             </div>

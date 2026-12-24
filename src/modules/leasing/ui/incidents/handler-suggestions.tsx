@@ -8,24 +8,26 @@ import { suggestIncidentHandlersAction } from '../../server/incidents/actions'
 /**
  * Gợi ý người nên xử lý dựa trên các sự cố đã xong có nội dung giống.
  * Chỉ gợi ý người có thể chọn ở form (nhân viên trong danh sách, liên hệ trong danh bạ) và chưa được chọn.
+ * Nhân viên bấm vào thì thêm vào người thực hiện; thợ, nhà cung cấp thì thêm vào liên hệ.
  */
 export function HandlerSuggestions({
   title,
   description,
   staffIds,
   contactIds,
-  chosenStaffId,
+  chosenStaffIds,
   chosenContactIds,
   onPickStaff,
   onPickContact,
 }: {
   title: string
   description: string
-  /** Nhân viên có thể chọn làm người xử lý. */
+  /** Nhân viên có thể chọn làm người thực hiện. */
   staffIds: string[]
   /** Liên hệ có thể gắn. */
   contactIds: string[]
-  chosenStaffId: string
+  /** Nhân viên đã có tên (thực hiện hoặc theo dõi). */
+  chosenStaffIds: string[]
   chosenContactIds: string[]
   onPickStaff: (id: string) => void
   onPickContact: (id: string) => void
@@ -48,14 +50,14 @@ export function HandlerSuggestions({
   const active = title.trim().length >= 3
   const shown = (active ? items : []).filter((s) =>
     s.kind === 'staff'
-      ? staffIds.includes(s.id) && s.id !== chosenStaffId
+      ? staffIds.includes(s.id) && !chosenStaffIds.includes(s.id)
       : contactIds.includes(s.id) && !chosenContactIds.includes(s.id),
   )
   if (!shown.length) return null
 
   return (
     <div className="space-y-1.5 rounded-lg border border-primary/30 bg-primary/5 p-2.5">
-      <p className="text-xs font-medium">Gợi ý người xử lý (theo các sự cố giống đã xong)</p>
+      <p className="text-xs font-medium">Gợi ý người thực hiện (theo các sự cố giống đã xong)</p>
       <ul className="flex flex-wrap gap-1.5">
         {shown.map((s) => (
           <li key={`${s.kind}:${s.id}`}>

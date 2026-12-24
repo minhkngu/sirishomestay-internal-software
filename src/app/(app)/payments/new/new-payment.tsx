@@ -9,13 +9,7 @@ export async function NewPayment({ showHeading = true }: { showHeading?: boolean
   return (
     <div className={showHeading ? 'mx-auto max-w-xl space-y-4' : 'space-y-4'}>
       {showHeading && <h1 className="text-xl font-semibold tracking-tight">Lập phiếu thanh toán</h1>}
-      {options.canCreate ? (
-        <RequestForm options={options} />
-      ) : (
-        <p className="text-sm text-muted-foreground">
-          Bạn chưa lập được phiếu. Cần quyền Yêu cầu thanh toán, hoặc tài khoản được gắn hồ sơ nhân viên.
-        </p>
-      )}
+      <RequestForm options={options} />
     </div>
   )
 }

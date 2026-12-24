@@ -1,9 +1,21 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { eq } from 'drizzle-orm'
-import { facilities, files, housekeepingTasks, leases, rooms, shortTermGuests, shortTermStays, tenants } from '@/db'
+import {
+  facilities,
+  files,
+  housekeepingTasks,
+  leases,
+  rooms,
+  shortTermGuestCredits,
+  shortTermGuests,
+  shortTermStays,
+  tenants,
+  userProfiles,
+} from '@/db'
 import type { DB } from '@/db/client'
 import { ForbiddenError, NotFoundError, type AccessContext } from '@/domain/access'
 import { ValidationError } from '@/domain/errors'
+import { createGuestCredit, listGuestCredits } from '@/modules/short-term/server/cash-fund/guest-credits'
 import { generateAutoHousekeepingTasks } from '@/modules/short-term/server/housekeeping/service'
 import {
   cancelShortTermStay,
@@ -31,7 +43,7 @@ const guestStaffCtx = (facilityId: string): AccessContext => ({
   userId: '00000000-0000-0000-0000-000000000002',
   email: 'st@siris.vn',
   fullName: 'Lễ tân',
-  permissions: new Set(['short_term_guests', 'short_term_guests_delete']),
+  permissions: new Set(['tenants', 'tenants_delete']),
   facilityIds: new Set([facilityId]),
   isAdmin: false,
 })
@@ -274,20 +286,61 @@ describe('short-term stays integration', () => {
       note: 'Khách đặt giữ chỗ trước',
       guests: [{ fullName: 'Nguyễn Văn Không Phòng', phone: '0909000111' }],
     })
-    expect(stay.facilityId).toBeNull()
+    // nhân viên chỉ làm ở một số cơ sở: lượt thuộc cơ sở họ được ghi (để nối mã khách); người xem tất cả cơ sở giữ lượt chưa gán
+    expect(stay.facilityId).toBe(f1)
     expect(stay.roomId).toBeNull()
     expect(stay.checkInDate).toBeNull()
     expect(stay.checkOutDate).toBeNull()
+    expect(stay.guests[0].tenantId).not.toBeNull()
+    const open = await createShortTermStay(db, adminCtx, { guests: [{ fullName: 'Khách chưa gán toà' }] })
+    expect(open.facilityId).toBeNull()
+    expect(open.guests[0].tenantId).not.toBeNull()
 
     const list = await listShortTermStays(db, guestStaffCtx(f1))
     expect(list.some((s) => s.id === stay.id && s.primaryGuestName === 'Nguyễn Văn Không Phòng')).toBe(true)
 
     const detail = await getShortTermStayDetail(db, guestStaffCtx(f1), stay.id)
-    expect(detail.stay.facilityName).toBeNull()
+    expect(detail.stay.facilityName).toBe('Cơ sở 1')
     expect(detail.stay.roomCode).toBeNull()
     expect(detail.guests[0].fullName).toBe('Nguyễn Văn Không Phòng')
 
     await deleteShortTermStay(db, guestStaffCtx(f1), { stayId: stay.id })
     await expect(getShortTermStayDetail(db, guestStaffCtx(f1), stay.id)).rejects.toThrow(NotFoundError)
+  })
+
+  it('tiền dư gắn lượt giữ nguyên qua đổi phòng, trả sớm, huỷ; xoá lượt chỉ gỡ liên kết, không mất hay nhân đôi tiền (11.1)', async () => {
+    await db.insert(userProfiles).values({ id: adminCtx.userId, email: 'admin@siris.vn', fullName: 'Admin' })
+    const stay = await createShortTermStay(db, guestStaffCtx(f1), {
+      facilityId: f1,
+      roomId: r1,
+      checkInDate: '2026-11-01',
+      checkOutDate: '2026-11-15',
+      guests: [{ fullName: 'Khách dư tiền' }],
+    })
+    const credit = await createGuestCredit(db, adminCtx, {
+      facilityId: f1,
+      stayId: stay.id,
+      guestName: 'Khách dư tiền',
+      source: 'bank_transfer',
+      originalAmount: 700000,
+      occurredOn: '2026-11-02',
+    })
+    const snapshot = async () => {
+      const list = await listGuestCredits(db, adminCtx)
+      return list.map((c) => [c.id, c.originalAmount, c.remainingAmount, c.usages.length])
+    }
+    const before = await snapshot()
+    expect(before).toEqual([[credit.id, 700000, 700000, 0]])
+
+    await changeShortTermStayRoom(db, guestStaffCtx(f1), { stayId: stay.id, newRoomId: r2, pendingTaskAction: 'move' })
+    await checkoutShortTermStay(db, guestStaffCtx(f1), { stayId: stay.id, effectiveDate: '2026-11-09' })
+    expect(await snapshot()).toEqual(before)
+    await cancelShortTermStay(db, guestStaffCtx(f1), { stayId: stay.id })
+    expect(await snapshot()).toEqual(before)
+
+    await deleteShortTermStay(db, guestStaffCtx(f1), { stayId: stay.id })
+    expect(await snapshot()).toEqual(before)
+    const [kept] = await db.select().from(shortTermGuestCredits)
+    expect(kept.stayId).toBeNull()
   })
 })

@@ -57,6 +57,7 @@ export function ContractRowActions({
   kind,
   active,
   canDelete,
+  canWrite = true,
   redirectAfterDelete,
   canCancelDeposit = false,
   presentation = 'row',
@@ -67,6 +68,8 @@ export function ContractRowActions({
   kind: 'lease' | 'deposit'
   active: boolean
   canDelete: boolean
+  /** Không có quyền Sửa hợp đồng thì không hiện thao tác nào. */
+  canWrite?: boolean
   redirectAfterDelete?: string
   /** Hợp đồng cọc còn chờ thì cho huỷ (mất cọc hoặc hoàn cọc). */
   canCancelDeposit?: boolean
@@ -139,6 +142,7 @@ export function ContractRowActions({
   )
   // Sửa và Xoá là nút riêng; menu chỉ giữ các thao tác khác (thanh lý, gia hạn, chuyển phòng…)
   const others = available.filter((item) => item.key !== 'edit' && item.key !== 'delete')
+  if (!canWrite) return null
   const canEdit = kind !== 'lease' || active
   return (
     <>

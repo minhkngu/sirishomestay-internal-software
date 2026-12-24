@@ -1,6 +1,7 @@
 'use client'
 
 import { useMemo, useSyncExternalStore } from 'react'
+import { currentHref } from './nav-routes'
 
 /** Số mục tối đa ghim xuống thanh dưới (ô còn lại là nút "Thêm"). */
 export const MAX_TABS = 4
@@ -12,13 +13,21 @@ export type MenuPrefs = { tabs: string[] | null; hidden: string[] }
 
 const DEFAULTS: MenuPrefs = { tabs: null, hidden: [] }
 
-const strings = (value: unknown) => (Array.isArray(value) ? value.filter((v) => typeof v === 'string') : null)
+/** Chuỗi đường dẫn đã lưu, đổi đường cũ sang đích mới và bỏ trùng (giữ thứ tự). */
+const strings = (value: unknown): string[] | null =>
+  Array.isArray(value) ? [...new Set(value.filter((v): v is string => typeof v === 'string').map(currentHref))] : null
+
+/** Mục ẩn: ẩn đường cũ không có nghĩa là ẩn Khách hàng, nên bỏ hẳn đường cũ thay vì đổi sang đích mới. */
+const hiddenStrings = (value: unknown): string[] | null =>
+  Array.isArray(value)
+    ? [...new Set(value.filter((v): v is string => typeof v === 'string' && currentHref(v) === v))]
+    : null
 
 export function parsePrefs(raw: string | null): MenuPrefs {
   if (!raw) return DEFAULTS
   try {
     const data = JSON.parse(raw) as { tabs?: unknown; hidden?: unknown }
-    return { tabs: strings(data.tabs)?.slice(0, MAX_TABS) ?? null, hidden: strings(data.hidden) ?? [] }
+    return { tabs: strings(data.tabs)?.slice(0, MAX_TABS) ?? null, hidden: hiddenStrings(data.hidden) ?? [] }
   } catch {
     return DEFAULTS
   }

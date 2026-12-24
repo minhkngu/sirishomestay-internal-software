@@ -12,7 +12,6 @@ import type { AssetGroup } from '@/domain/asset-labels'
 
 const refresh = () => {
   revalidatePath('/settings', 'layout')
-  revalidatePath('/catalog', 'layout')
   revalidatePath('/assets', 'layout')
   revalidatePath('/purchasing', 'layout')
 }

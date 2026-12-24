@@ -1,5 +1,6 @@
 'use client'
 
+import { CardLabels } from '@/components/table-cards'
 import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
@@ -45,7 +46,7 @@ export function RoleTable({ roles }: { roles: RoleRow[] }) {
         <Button onClick={() => setEditing('new')}>Thêm vai trò</Button>
       </div>
       <div className="overflow-x-auto rounded-2xl border border-border/80 bg-card">
-        <table className="w-full text-[13px]">
+        <table data-cards className="w-full text-[13px]">
           <thead className="border-b border-border/70 text-left">
             <tr>
               <th className="px-3.5 py-2.5 font-medium text-muted-foreground">Vai trò</th>
@@ -57,13 +58,19 @@ export function RoleTable({ roles }: { roles: RoleRow[] }) {
           <tbody>
             {filtered.map((r) => (
               <tr key={r.id} className="border-t border-border/60">
-                <td className="px-3.5 py-2.5 font-medium">
+                <td data-m="title" className="px-3.5 py-2.5 font-medium">
                   {r.name}
                   {r.isSystem && <span className="ml-2 text-xs font-normal text-muted-foreground">Hệ thống</span>}
                 </td>
-                <td className="px-3.5 py-2.5 tabular-nums">{r.isSystem ? 'Tất cả' : r.permissions.length}</td>
-                <td className="px-3.5 py-2.5 tabular-nums">{r.userCount}</td>
-                <td className="px-3.5 py-2.5">
+                <td data-m="foot" className="px-3.5 py-2.5 tabular-nums">
+                  {r.isSystem ? 'Tất cả' : r.permissions.length}
+                  <span className="lg:hidden"> quyền</span>
+                </td>
+                <td data-m="foot" className="px-3.5 py-2.5 tabular-nums">
+                  {r.userCount}
+                  <span className="lg:hidden"> người</span>
+                </td>
+                <td data-m="tools" className="px-3.5 py-2.5">
                   <RowActions>
                     <RowEditButton
                       label={`${r.isSystem ? 'Xem' : 'Sửa'} vai trò ${r.name}`}
@@ -83,6 +90,7 @@ export function RoleTable({ roles }: { roles: RoleRow[] }) {
             ))}
           </tbody>
         </table>
+        <CardLabels />
       </div>
       {editing && (
         <RoleDialog
@@ -96,7 +104,7 @@ export function RoleTable({ roles }: { roles: RoleRow[] }) {
         open={!!deleting}
         onOpenChange={(o) => !o && setDeleting(null)}
         title={`Xoá vai trò ${deleting?.name ?? ''}?`}
-        description="Người đang mang vai trò này giữ nguyên quyền và hiện là Không vai trò."
+        description={`${deleting?.userCount ? `${deleting.userCount} người đang mang vai trò này sẽ giữ nguyên quyền hiện có (chép sang quyền cấp riêng). ` : ''}Vai trò bị gỡ khỏi danh sách.`}
         confirmLabel="Xoá"
         destructive
         onConfirm={() => deleting && remove(deleting)}

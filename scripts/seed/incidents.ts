@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm'
-import { incidents, rooms } from '@/db'
+import { incidentMembers, incidents, rooms } from '@/db'
 import type { SeedModule } from './types'
 
 const TITLES = [
@@ -24,8 +24,9 @@ export const incidentSeed: SeedModule = {
     for (const [i, title] of TITLES.entries()) {
       const room = roomRows[rng.int(0, roomRows.length - 1)]
       if (!room) return
+      const id = rng.uuid()
       await db.insert(incidents).values({
-        id: rng.uuid(),
+        id,
         facilityId: room.facilityId,
         roomId: room.id,
         title,
@@ -35,6 +36,9 @@ export const incidentSeed: SeedModule = {
         cost: status[i] === 'done' ? rng.int(5, 80) * 10000 : null,
         isDemo: true,
       })
+      // Chỉ người có tên mới xem được sự cố: gắn admin mẫu để mở web là thấy.
+      const admin = state.userIds['admin@siris.demo']
+      if (admin) await db.insert(incidentMembers).values({ incidentId: id, userId: admin, role: 'assignee' })
     }
   },
 }

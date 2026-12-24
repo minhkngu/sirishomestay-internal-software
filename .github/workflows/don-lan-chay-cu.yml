@@ -1,0 +1,46 @@
+name: Xoá lịch sử workflow quá 7 ngày
+
+# Mỗi ngày xoá các lần chạy đã xong và tạo từ hơn 7 ngày trước (kèm log và tệp đính kèm của lần đó).
+# Giữ lại lần chạy của commit mới nhất trên main (Phát hành cần kết quả CI của commit này)
+# và của commit đầu các PR đang mở (để không mất dấu kiểm tra trên PR).
+
+on:
+  schedule:
+    - cron: '30 19 * * *' # 02:30 giờ Việt Nam
+  workflow_dispatch:
+
+concurrency:
+  group: don-lan-chay-cu
+  cancel-in-progress: false
+
+permissions:
+  actions: write
+  contents: read
+  pull-requests: read
+
+jobs:
+  xoa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Xoá các lần chạy quá 7 ngày
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          moc=$(date -u -d '7 days ago' +%Y-%m-%dT%H:%M:%SZ)
+          giu_lai=$(
+            gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq '.sha'
+            gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" --jq '.[].head.sha'
+          )
+          # Lấy hết danh sách rồi mới xoá, vừa xoá vừa lật trang sẽ bị sót.
+          danh_sach=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs?status=completed&created=<$moc&per_page=100" \
+            --jq '.workflow_runs[] | "\(.id) \(.head_sha)"')
+          da_xoa=0
+          while read -r id sha; do
+            [ -n "$id" ] || continue
+            if grep -qx "$sha" <<<"$giu_lai"; then continue; fi
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/runs/$id"
+            da_xoa=$((da_xoa + 1))
+          done <<<"$danh_sach"
+          echo "Đã xoá $da_xoa lần chạy tạo trước $moc." | tee -a "$GITHUB_STEP_SUMMARY"

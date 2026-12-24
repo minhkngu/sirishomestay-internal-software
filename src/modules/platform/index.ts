@@ -1,11 +1,22 @@
 // Cổng phía server của module platform: chỉ những gì nơi ngoài module đang dùng.
-export { getAccessContext, loadAccessContext } from './server/session'
+export { getAccessContext, getRealAccessContext, getSandboxContext, loadAccessContext } from './server/session'
+export { resolveSandbox } from './server/sandbox/resolve'
+export { assertNotSandbox } from './server/sandbox/guards'
+export { xrayKey, xrayStore, type XrayEntry } from './server/sandbox/xray'
+export {
+  SANDBOX_COOKIE,
+  SANDBOX_MAX_AGE_SEC,
+  encodeSandboxCookie,
+  parseSandboxCookie,
+  type SandboxCookie,
+} from './server/sandbox/state'
 export {
   recordAudit,
   recordAuditBatch,
   listAuditLogs,
   listAuditUsers,
   listEntityAuditLogs,
+  listTelegramDeliveries,
   type RecordAuditHistoryItem,
 } from './server/audit'
 export { fileAccessPermission, registerOwnerResolver, registerExportOwnerResolver } from './server/files/owners'
@@ -27,6 +38,8 @@ export { getSettings, readAppSetting, writeAppSetting, type Settings } from './s
 export { bankAccountSchema } from './server/settings/schemas'
 export { getStorage, type StorageAdapter } from './server/storage'
 export { readTelegramPhotos, telegramPhotoCaption, TELEGRAM_MAX_PHOTOS } from './server/telegram-photos'
+export { sendPrivateTelegram } from './server/telegram-private'
+export { registerDeactivationHandler, runDeactivationHandlers, type AfterDeactivate } from './server/deactivation'
 export { RequirePermission } from './server/require-permission'
 export {
   findUserByTelegramId,
@@ -55,6 +68,7 @@ export {
   findTelegramGroup,
   getTelegramBotUsername,
   listActiveScheduledRules,
+  getMemberTemplate,
   listEnabledEventTypes,
   listNotificationRules,
   listTelegramGroups,
@@ -62,6 +76,7 @@ export {
   markScheduledRuleResult,
   migrateTelegramChat,
   renameTelegramDestinations,
+  saveMemberTemplate,
   saveNotificationRule,
   sendTelegramGroupMessage,
   sendTestGroupMessage,

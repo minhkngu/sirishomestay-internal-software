@@ -5,8 +5,10 @@ import '@/modules/registrations'
 import { revalidatePath } from 'next/cache'
 import { after } from 'next/server'
 import { db } from '@/db/client'
+import { inSandboxRuntime } from '@/lib/action-runner'
 import { toActionResult } from '@/lib/action-result'
 import { getAccessContext, getStorage } from '@/modules/platform'
+import { recordingContractBlocks } from '@/modules/tenants'
 import { cancelDepositContract, createDepositContract, updateDepositContract, type DepositInput } from './deposits'
 import { convertDepositToLease, createLease, updateLease, type LeaseInput } from './leases'
 import { exportContract, setSignStatus, deleteContract, cleanupPendingContractFiles } from './lifecycle'
@@ -46,6 +48,7 @@ export async function refreshContractDocumentsAction(leaseId: string) {
 }
 /** Sau khi trả lời xong, tạo bản PDF cho hợp đồng vừa lưu (không làm chậm thao tác). */
 function syncAfterResponse(leaseId: string) {
+  if (inSandboxRuntime()) return // xem thử: không tạo tệp thật
   after(async () => {
     try {
       const ctx = await getAccessContext()
@@ -59,7 +62,7 @@ function syncAfterResponse(leaseId: string) {
 export async function createLeaseAction(input: LeaseInput) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
-    const r = await createLease(db, ctx, input)
+    const r = await recordingContractBlocks(db, ctx, () => createLease(db, ctx, input))
     refresh()
     syncAfterResponse(r.lease.id)
     return { id: r.lease.id, code: r.lease.code, handoverItems: r.handoverItems }
@@ -68,7 +71,7 @@ export async function createLeaseAction(input: LeaseInput) {
 export async function convertDepositToLeaseAction(depositId: string, input: LeaseInput) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
-    const r = await convertDepositToLease(db, ctx, depositId, input)
+    const r = await recordingContractBlocks(db, ctx, () => convertDepositToLease(db, ctx, depositId, input))
     refresh()
     syncAfterResponse(r.lease.id)
     return { id: r.lease.id, code: r.lease.code, handoverItems: r.handoverItems }
@@ -82,7 +85,7 @@ export async function setSignStatusAction(
 ) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
-    await setSignStatus(db, ctx, kind, id, status, signedFileId)
+    await recordingContractBlocks(db, ctx, () => setSignStatus(db, ctx, kind, id, status, signedFileId))
     refresh()
     return {}
   })
@@ -108,7 +111,7 @@ export async function updateLeaseAction(
 ) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
-    await updateLease(db, ctx, id, input, confirmedSigned)
+    await recordingContractBlocks(db, ctx, () => updateLease(db, ctx, id, input, confirmedSigned))
     refresh()
     revalidatePath(`/contracts/${id}`)
     return {}
@@ -237,15 +240,13 @@ export async function quickContractDataAction(kind: 'lease' | 'deposit', id: str
             ...new Set([contract.tenantId, ...(contract as Awaited<ReturnType<typeof getLease>>).terms.occupantIds]),
           ])
         : []
-    const people = allTenants
-      .filter((t) => !t.homeFacilityId || t.homeFacilityId === contract.facilityId)
-      .map((t) => ({
-        id: t.id,
-        name: displayName(t),
-        idNumber: t.kind === 'company' ? t.taxCode : (t.idNumber ?? t.passportNumber),
-        phone: t.phone,
-        isCompany: t.kind === 'company',
-      }))
+    const people = allTenants.map((t) => ({
+      id: t.id,
+      name: displayName(t),
+      idNumber: t.kind === 'company' ? t.taxCode : (t.idNumber ?? t.passportNumber),
+      phone: t.phone,
+      isCompany: t.kind === 'company',
+    }))
     // Các mục sửa kèm theo hợp đồng thuê: dùng chung cho popup ở danh sách và ở trang chi tiết
     const extras =
       kind === 'lease'
@@ -414,9 +415,7 @@ export async function quickContractDataAction(kind: 'lease' | 'deposit', id: str
       people,
       contract: editContract,
       rooms: allRooms.filter((r) => r.facilityId === contract.facilityId).map((r) => ({ id: r.id, label: r.code })),
-      tenants: allTenants
-        .filter((t) => !t.homeFacilityId || t.homeFacilityId === contract.facilityId)
-        .map((t) => ({ id: t.id, label: displayName(t) })),
+      tenants: allTenants.map((t) => ({ id: t.id, label: displayName(t) })),
       form: form
         ? {
             startDate: form.startDate,

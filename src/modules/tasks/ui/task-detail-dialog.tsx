@@ -1,11 +1,15 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { useTransition } from 'react'
+import { useCallback, useEffect, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { FormDialog } from '@/components/form-dialog'
-import { formatDateVN, todayVN } from '@/domain/dates'
+import { PlacesChecklist } from '@/components/places-checklist'
+import { dayVN, formatDateVN, todayVN } from '@/domain/dates'
+import type { Place } from '@/domain/places'
 import { cn } from '@/lib/utils'
+import { ContactChip, type ContactChipValue } from '@/modules/contacts/ui'
+import { AttachmentPhotos, FileUpload } from '@/modules/platform/ui'
 import {
   isOverdue,
   TASK_PRIORITY_LABELS,
@@ -14,7 +18,7 @@ import {
   type TaskPriority,
   type TaskStatus,
 } from '../domain/constants'
-import { setTaskStatusAction } from '../server/tasks/actions'
+import { listTaskPhotosAction, setTaskPlaceDoneAction, setTaskStatusAction } from '../server/tasks/actions'
 import { TaskThread } from './task-thread'
 
 export type TaskRow = {
@@ -30,9 +34,10 @@ export type TaskRow = {
   status: TaskStatus
   facilityId: string | null
   facilityName: string | null
-  roomId: string | null
   placeLabel: string
-  locationArea: string
+  places: Place[]
+  contacts: ContactChipValue[]
+  createdAt: string
   myRole: string | null
   canEdit: boolean
   canSetStatus: boolean
@@ -40,11 +45,27 @@ export type TaskRow = {
 
 const names = (list: { name: string }[]) => (list.length === 0 ? '—' : list.map((p) => p.name).join(', '))
 
-/** Chi tiết công việc: thông tin, đổi trạng thái và trao đổi (sửa/xoá nằm ở danh sách). */
+/** Chi tiết công việc: thông tin, đổi trạng thái, tick vị trí, ảnh và trao đổi (sửa/xoá nằm ở danh sách). */
 export function TaskDetailDialog({ task, onClose }: { task: TaskRow; onClose: () => void }) {
   const router = useRouter()
   const [pending, start] = useTransition()
   const overdue = isOverdue(task, todayVN())
+  const [photos, setPhotos] = useState<{ id: string; name: string }[]>([])
+  const loadPhotos = useCallback(async () => {
+    const r = await listTaskPhotosAction(task.id)
+    if (r.ok) setPhotos(r.data)
+    else toast.error(r.error)
+  }, [task.id])
+
+  useEffect(() => {
+    let alive = true
+    void listTaskPhotosAction(task.id).then((r) => {
+      if (alive && r.ok) setPhotos(r.data)
+    })
+    return () => {
+      alive = false
+    }
+  }, [task.id])
 
   const setStatus = (status: TaskStatus) =>
     start(async () => {
@@ -66,6 +87,7 @@ export function TaskDetailDialog({ task, onClose }: { task: TaskRow; onClose: ()
             { label: 'Người giao', value: task.assignerName },
             { label: 'Cơ sở', value: task.facilityName ?? '—' },
             { label: 'Phòng, vị trí', value: task.placeLabel || '—' },
+            { label: 'Ngày giao', value: formatDateVN(dayVN(task.createdAt)) },
             {
               label: 'Hạn hoàn thành',
               value: task.dueOn ? `${formatDateVN(task.dueOn)}${overdue ? ' · quá hạn' : ''}` : 'Không có hạn',
@@ -112,7 +134,37 @@ export function TaskDetailDialog({ task, onClose }: { task: TaskRow; onClose: ()
             ))}
           </div>
         </div>
-        <TaskThread taskId={task.id} />
+        <PlacesChecklist
+          title="Vị trí cần làm"
+          places={task.places}
+          canEdit={task.canEdit}
+          save={setTaskPlaceDoneAction}
+        />
+        {task.contacts.length > 0 && (
+          <div className="space-y-1.5">
+            <h3 className="text-xs font-medium text-muted-foreground">Thợ, nhà cung cấp</h3>
+            <div className="flex flex-wrap gap-1.5">
+              {task.contacts.map((c) => (
+                <ContactChip key={c.id} contact={c} />
+              ))}
+            </div>
+          </div>
+        )}
+        <div className="space-y-1.5">
+          <h3 className="text-xs font-medium text-muted-foreground">Ảnh</h3>
+          <AttachmentPhotos photos={photos} readOnly={!task.canEdit} onDeleted={() => void loadPhotos()} />
+          <FileUpload
+            ownerType="task_photo"
+            ownerId={task.id}
+            capture
+            multiple
+            label="Chụp hoặc tải ảnh"
+            size="sm"
+            variant="outline"
+            onUploaded={() => void loadPhotos()}
+          />
+        </div>
+        <TaskThread taskId={task.id} onPhotosChanged={loadPhotos} />
       </div>
     </FormDialog>
   )

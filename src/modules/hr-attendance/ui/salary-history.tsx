@@ -69,8 +69,8 @@ export function SalaryHistory({
           <tbody>
             {filtered.map((term) => (
               <tr key={term.id} className="border-b last:border-0 [&>td]:p-2">
-                <td>{formatDateVN(term.effectiveDate)}</td>
-                <td>
+                <td data-m="title">{formatDateVN(term.effectiveDate)}</td>
+                <td data-m="aside">
                   {term.id === currentId ? (
                     <span className="text-xs text-primary">Đang áp dụng</span>
                   ) : term.effectiveDate > today ? (
@@ -79,13 +79,14 @@ export function SalaryHistory({
                     <span className="text-xs text-muted-foreground">Đã qua</span>
                   )}
                 </td>
-                <td className="text-right font-semibold tabular-nums">
+                <td data-m="line" className="text-right font-semibold tabular-nums">
                   <RateCell
                     rates={shiftRateList(term.shiftHourlyRates, shiftTemplates, term.hourlyRate)}
                     defaultRate={term.hourlyRate}
                   />
                 </td>
-                <td className="text-right tabular-nums">
+                <td data-m="meta" className="text-right tabular-nums">
+                  {term.fixedAllowance ? <span className="lg:hidden">Phụ cấp </span> : null}
                   {term.fixedAllowance ? `${formatVND(Number(term.fixedAllowance))} ₫` : '—'}
                   {term.fixedAllowances?.map((item, index) => (
                     <span key={`${item.name}-${index}`} className="block text-xs text-muted-foreground">
@@ -93,7 +94,10 @@ export function SalaryHistory({
                     </span>
                   ))}
                 </td>
-                <td className="text-right tabular-nums">
+                <td data-m="meta" className="text-right tabular-nums">
+                  {term.insuranceSalary != null || term.socialInsurance ? (
+                    <span className="lg:hidden">BHXH </span>
+                  ) : null}
                   {term.insuranceSalary != null
                     ? `${formatVND(estimateSocialInsurance(term.insuranceSalary, term.socialInsuranceRate))} ₫`
                     : term.socialInsurance
@@ -101,7 +105,7 @@ export function SalaryHistory({
                       : '—'}
                 </td>
                 {onEdit && (
-                  <td className="w-px">
+                  <td data-m="tools" className="w-px">
                     <RowActions>
                       <RowEditButton label="Sửa mức lương" onClick={() => onEdit(term)} />
                       <DeleteButton

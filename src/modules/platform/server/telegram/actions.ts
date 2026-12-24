@@ -5,11 +5,13 @@ import '@/modules/registrations'
 import { revalidatePath } from 'next/cache'
 import { db } from '@/db/client'
 import { toActionResult } from '@/lib/action-result'
+import type { MemberTemplateCode } from '@/lib/telegram/member-messages'
 import type { TelegramNotificationEventType } from '@/lib/telegram/notifications'
 import { getAccessContext } from '../session'
 import {
   deleteNotificationRule,
   deleteTelegramGroup,
+  saveMemberTemplate,
   saveNotificationRule,
   sendTestGroupMessage,
   toggleNotificationRule,
@@ -68,6 +70,15 @@ export async function saveTelegramRuleAction(input: {
     const row = await saveNotificationRule(db, ctx, input)
     revalidatePath('/settings')
     return row
+  })
+}
+
+export async function saveMemberTemplateAction(input: { code: MemberTemplateCode; template: string | null }) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    await saveMemberTemplate(db, ctx, input)
+    revalidatePath('/settings')
+    return {}
   })
 }
 

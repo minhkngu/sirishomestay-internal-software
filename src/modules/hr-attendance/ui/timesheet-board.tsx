@@ -51,9 +51,13 @@ export function TimesheetBoard({
 }) {
   const requested = useListParam('group')
   const addParam = useListParam('add')
+  // Đường dẫn từ Ngày nghỉ, Tăng ca mở thẳng chi tiết của một người trong một ngày.
+  const linkedEmployee = useListParam('employee')
+  const linkedDay = useListParam('day')
+  const linked = linkedEmployee && linkedDay?.startsWith(month) ? { employeeId: linkedEmployee, day: linkedDay } : null
   const group = GROUPS.some((g) => g.value === requested) ? requested! : ''
-  const [selection, setSelection] = useState<{ employeeId: string; day: string } | null>(null)
-  const [details, setDetails] = useState(false)
+  const [selection, setSelection] = useState<{ employeeId: string; day: string } | null>(linked)
+  const [details, setDetails] = useState(Boolean(linked))
   const [shiftDay, setShiftDay] = useState<string | null>(null)
   const [shiftError, setShiftError] = useState('')
   const [moving, startMoving] = useTransition()

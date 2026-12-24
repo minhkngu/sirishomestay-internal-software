@@ -12,9 +12,14 @@ import { getAccessContext } from '@/modules/platform'
 import { MaintenanceSection } from '../../maintenance-section'
 import { listAmenities, listRooms } from '@/modules/facilities'
 import { RoomEditForm, RoomLifecycle, RoomIncidentList } from '@/modules/facilities/ui'
-import { getRoomDetail, listIncidents, getPendingDepositContract, listLeases } from '@/modules/leasing'
+import {
+  getRoomDetail,
+  listIncidents,
+  getPendingDepositContract,
+  listLeases,
+  incidentAssigneeNames,
+} from '@/modules/leasing'
 import { listAssets } from '@/modules/assets'
-import { userNamesByIds } from '@/modules/users'
 
 /** Màu chip trạng thái giống ô phòng ở sơ đồ phòng. */
 const STATUS_STYLES: Record<RoomStatus, string> = {
@@ -44,8 +49,10 @@ export default async function RoomPage({ params }: { params: Promise<{ id: strin
   ])
   const active = history.find((l) => l.status === 'active')
   const terms = detail.lease?.terms
-  const assigneeIds = [...new Set((roomIncidents ?? []).map((i) => i.assigneeId).filter((x): x is string => !!x))]
-  const people = await userNamesByIds(db, ctx, assigneeIds)
+  const assigneeNames = await incidentAssigneeNames(
+    db,
+    (roomIncidents ?? []).map((i) => i.id),
+  )
   const ended = history.filter((l) => l.status === 'ended')
   const stats = [
     r.floor != null && r.floor !== '' ? { label: 'Tầng', value: String(r.floor) } : null,
@@ -260,7 +267,7 @@ export default async function RoomPage({ params }: { params: Promise<{ id: strin
                     priority: i.priority,
                     cost: i.cost,
                     createdAt: i.createdAt.toISOString(),
-                    assigneeName: (i.assigneeId ? people.get(i.assigneeId) : undefined) ?? null,
+                    assigneeName: assigneeNames.get(i.id) ?? null,
                   }))}
               />
             </section>
@@ -342,7 +349,7 @@ export default async function RoomPage({ params }: { params: Promise<{ id: strin
                         </Link>
                         <span className="block truncate text-xs text-muted-foreground">{a.name}</span>
                       </span>
-                      <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+                      <span className="shrink-0 inline-flex items-center whitespace-nowrap rounded-full border border-transparent bg-muted h-5.5 px-2 text-xs leading-none font-medium text-muted-foreground">
                         {a.condition}
                       </span>
                     </li>

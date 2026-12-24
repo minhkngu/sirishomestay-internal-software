@@ -184,7 +184,9 @@ export function AttendanceImportDialog() {
                           —
                         </TableCell>
                         <TableCell>
-                          <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${ACTION_STYLE.error}`}>
+                          <span
+                            className={`inline-flex items-center whitespace-nowrap rounded-full border border-transparent h-5.5 px-2 text-xs leading-none font-medium ${ACTION_STYLE.error}`}
+                          >
                             Lỗi
                           </span>
                           <span className="ml-2 text-xs text-destructive">{issue.message}</span>
@@ -200,7 +202,9 @@ export function AttendanceImportDialog() {
                           {item.start} – {item.end}
                         </TableCell>
                         <TableCell>
-                          <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${ACTION_STYLE[item.action]}`}>
+                          <span
+                            className={`inline-flex items-center whitespace-nowrap rounded-full border border-transparent h-5.5 px-2 text-xs leading-none font-medium ${ACTION_STYLE[item.action]}`}
+                          >
                             {ACTION_LABEL[item.action]}
                           </span>
                           {item.message && <span className="ml-2 text-xs text-destructive">{item.message}</span>}

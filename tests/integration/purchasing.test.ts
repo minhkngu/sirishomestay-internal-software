@@ -16,6 +16,7 @@ import {
   receivePurchase,
   spendOnPurchase,
 } from '@/modules/purchasing'
+import { revertPurchaseReceive, unallocatePurchaseAssets } from '@/modules/purchasing/server/purchases/service'
 import { listCashFundOverview } from '@/modules/short-term/server/cash-fund/service'
 import { createTestDb } from '../helpers/db'
 
@@ -128,6 +129,37 @@ describe('mua hàng theo lô 1-N', () => {
     const traced = await getPurchaseForAsset(db, buyer, generated[4].id)
     expect(traced?.item.id).toBe(purchaseId)
     expect(traced?.item.quantity).toBe(10)
+  })
+
+  it('hoàn phân bổ đưa tài sản đã xếp về chưa xếp, rồi mới hoàn tác nhận hàng được', async () => {
+    const buyer = ctxOf(['assets', 'purchasing'], [fa])
+    const { purchaseId } = await createPurchase(db, buyer, {
+      modelId: acModelId,
+      facilityId: fa,
+      quantity: 4,
+      expectedPrice: 40_000_000,
+    })
+    await receivePurchase(db, buyer, { purchaseId, receivedOn: '2026-11-27' })
+    const generated = await db.select().from(assets).where(eq(assets.purchaseId, purchaseId))
+    await allocatePurchaseAssets(db, buyer, {
+      purchaseId,
+      assetIds: generated.slice(0, 3).map((a) => a.id),
+      to: { kind: 'room', id: room },
+    })
+    // Còn tài sản đã xếp thì chưa hoàn tác nhận hàng được
+    await expect(revertPurchaseReceive(db, buyer, purchaseId)).rejects.toThrow('bấm Hoàn phân bổ')
+
+    await unallocatePurchaseAssets(db, buyer, purchaseId)
+    const after = await db.select().from(assets).where(eq(assets.purchaseId, purchaseId))
+    expect(after.every((a) => a.locationKind === 'unassigned')).toBe(true)
+    const detail = await getPurchaseDetail(db, buyer, purchaseId)
+    expect(detail.item.allocatedCount).toBe(0)
+    expect(detail.events.map((e) => e.type)).not.toContain('allocated')
+    // Không còn gì để hoàn nữa
+    await expect(unallocatePurchaseAssets(db, buyer, purchaseId)).rejects.toThrow(ValidationError)
+
+    await revertPurchaseReceive(db, buyer, purchaseId)
+    expect((await getPurchaseDetail(db, buyer, purchaseId)).item.status).toBe('ordered')
   })
 
   it('lô vật tư/dụng cụ: nhập kho cộng thẳng +N vào kho Vật tư, không sinh N mã tài sản', async () => {
@@ -247,5 +279,19 @@ describe('mua hàng theo lô 1-N', () => {
         to: { kind: 'room', id: room },
       }),
     ).rejects.toThrow(ValidationError)
+  })
+
+  it('lô Chung (không thuộc cơ sở nào): chỉ người có phạm vi tất cả cơ sở được tạo, xoá; người một cơ sở thì không', async () => {
+    const one = ctxOf(['assets', 'purchasing', 'purchasing_delete'], [fa])
+    const both = ctxOf(['assets', 'purchasing', 'purchasing_delete'], [fa, fb])
+    const all = { ...ctxOf(['assets', 'purchasing', 'purchasing_delete'], [fa]), allFacilities: true }
+    const input = { modelId: acModelId, quantity: 1, unitPrice: 8_000_000 }
+    await expect(createPurchase(db, one, input)).rejects.toThrow(NotFoundError)
+    const { purchaseId } = await createPurchase(db, all, input)
+    // Người một cơ sở vẫn xem được lô Chung như trước nhưng không xoá được
+    expect((await listPurchases(db, one)).some((p) => p.id === purchaseId)).toBe(true)
+    await expect(deletePurchase(db, one, purchaseId)).rejects.toThrow(NotFoundError)
+    expect((await createPurchase(db, { ...both, facilityCount: 2 } as AccessContext, input)).purchaseId).toBeTruthy()
+    await deletePurchase(db, all, purchaseId)
   })
 })

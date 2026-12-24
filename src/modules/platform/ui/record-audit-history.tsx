@@ -105,7 +105,12 @@ export function RecordAuditHistory() {
               <li key={item.id} className="rounded-xl border border-border/70 bg-muted/20 p-3 text-sm space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <span className={cn('rounded-full border px-2 py-0.5 text-[11px] font-medium', badge.cls)}>
+                    <span
+                      className={cn(
+                        'inline-flex items-center whitespace-nowrap rounded-full border h-5.5 px-2 text-xs leading-none font-medium',
+                        badge.cls,
+                      )}
+                    >
                       {badge.label}
                     </span>
                     <span className="font-medium text-foreground">{item.actorName}</span>

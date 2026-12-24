@@ -331,8 +331,7 @@ export async function approveCorrection(db: DB, ctx: AccessContext, id: string):
     const tx = trx as unknown as DB
     await lockPayroll(trx)
     const request = await lockRequest(tx, id)
-    if (!canDecideCorrection(ctx, request, await loadCorrectionApproverIds(tx)))
-      throw new ForbiddenError('Bạn không được duyệt yêu cầu này')
+    if (!canDecideCorrection(ctx, request)) throw new ForbiddenError('Bạn không được duyệt yêu cầu này')
     if (request.status !== 'pending') throw new ValidationError('Yêu cầu đã được xử lý')
     await assertPayrollOpen(tx, request.day)
     await assertPayrollOpen(tx, request.wrongDay)
@@ -396,8 +395,7 @@ export async function rejectCorrection(db: DB, ctx: AccessContext, input: unknow
   return db.transaction(async (trx) => {
     const tx = trx as unknown as DB
     const request = await lockRequest(tx, data.id)
-    if (!canDecideCorrection(ctx, request, await loadCorrectionApproverIds(tx)))
-      throw new ForbiddenError('Bạn không được duyệt yêu cầu này')
+    if (!canDecideCorrection(ctx, request)) throw new ForbiddenError('Bạn không được duyệt yêu cầu này')
     if (request.status !== 'pending') throw new ValidationError('Yêu cầu đã được xử lý')
     const [done] = await tx
       .update(hrAttendanceRequests)
@@ -442,7 +440,6 @@ async function withDetails(db: DB, ctx: AccessContext, rows: CorrectionRow[]) {
         .where(inArray(userProfiles.id, deciderIds))
     : []
   const names = new Map(deciders.map((d) => [d.id, d.name]))
-  const approverIds = await loadCorrectionApproverIds(db)
   return Promise.all(
     rows.map(async (r) => ({
       id: r.id,
@@ -460,7 +457,7 @@ async function withDetails(db: DB, ctx: AccessContext, rows: CorrectionRow[]) {
       decidedAt: r.decidedAt?.toISOString() ?? null,
       reason: r.reason,
       rejectReason: r.rejectReason,
-      canDecide: r.status === 'pending' && canDecideCorrection(ctx, r, approverIds),
+      canDecide: r.status === 'pending' && canDecideCorrection(ctx, r),
       canCancel: r.status === 'pending' && (r.createdBy === ctx.userId || ctx.isAdmin),
       photoIds: (await listFiles(db, ctx, CORRECTION_OWNER, r.id)).map((f) => f.id),
     })),
@@ -486,7 +483,7 @@ export async function listPendingCorrections(db: DB, ctx: AccessContext): Promis
   return withDetails(db, ctx, rows)
 }
 
-/** Người được chọn duyệt; `null` khi chưa chọn ai (mọi người có quyền Chấm công đều duyệt được). */
+/** Người được chọn nhận tin duyệt; `null` khi chưa chọn ai (mọi người có quyền Duyệt sửa chấm công đều nhận tin). */
 export async function loadCorrectionApproverIds(db: Pick<DB, 'select'>): Promise<CorrectionApproverIds> {
   const parsed = correctionApproversSchema.safeParse(await readAppSetting(db, CORRECTION_APPROVERS_KEY))
   return parsed.success && parsed.data.userIds.length > 0 ? new Set(parsed.data.userIds) : null
@@ -497,15 +494,15 @@ export type CorrectionApproverRow = {
   name: string
   telegramId: string | null
   isAdmin: boolean
-  /** Được chọn làm người duyệt. */
+  /** Được chọn nhận tin duyệt. */
   selected: boolean
-  /** Đang duyệt được thật: người được chọn, hoặc mọi người có quyền khi chưa chọn ai. */
+  /** Đang nhận tin thật: người được chọn, hoặc mọi người có quyền khi chưa chọn ai. */
   active: boolean
 }
 
 /**
- * Những người có thể duyệt yêu cầu sửa chấm công (quản trị viên và người có quyền Chấm công),
- * kèm việc họ có được chọn và có đang duyệt được hay không.
+ * Những người duyệt được yêu cầu sửa chấm công (quản trị viên và người có quyền Duyệt sửa chấm công),
+ * kèm việc họ có được chọn và có đang nhận tin hay không.
  */
 export async function listCorrectionApprovers(db: DB): Promise<CorrectionApproverRow[]> {
   const chosen = await loadCorrectionApproverIds(db)
@@ -517,25 +514,25 @@ export async function listCorrectionApprovers(db: DB): Promise<CorrectionApprove
   const found: CorrectionApproverRow[] = []
   for (const user of users) {
     const ctx = await loadAccessContext(db, user.id)
-    if (!ctx || !can(ctx, 'hr_attendance')) continue
+    if (!ctx || !can(ctx, 'hr_attendance_approve')) continue
     const selected = chosen?.has(user.id) ?? false
     found.push({ ...user, isAdmin: ctx.isAdmin, selected, active: chosen === null || selected })
   }
   return found
 }
 
-/** Chọn người duyệt (quản trị, cài đặt chung). Chỉ chọn được người đang hoạt động và có quyền Chấm công; rỗng là bỏ chọn hết. */
+/** Chọn người nhận tin duyệt (quản trị, cài đặt chung). Chỉ chọn được người đang hoạt động và có quyền Duyệt sửa chấm công; rỗng là bỏ chọn hết. */
 export async function saveCorrectionApprovers(db: DB, ctx: AccessContext, input: unknown): Promise<string[]> {
   const { userIds } = parseInput(correctionApproversSchema, input)
   const ids = [...new Set(userIds)]
   // Chỉ kiểm những người được chọn, không quét cả danh sách người dùng.
   for (const id of ids) {
     const ctx = await loadAccessContext(db, id)
-    if (!ctx || !can(ctx, 'hr_attendance')) {
-      throw new ValidationError('Chỉ chọn được người có quyền Chấm công và đang hoạt động')
+    if (!ctx || !can(ctx, 'hr_attendance_approve')) {
+      throw new ValidationError('Chỉ chọn được người có quyền Duyệt sửa chấm công và đang hoạt động')
     }
   }
-  await writeAppSetting(db, ctx, CORRECTION_APPROVERS_KEY, { userIds: ids }, 'Chọn người duyệt sửa chấm công')
+  await writeAppSetting(db, ctx, CORRECTION_APPROVERS_KEY, { userIds: ids }, 'Chọn người nhận tin duyệt sửa chấm công')
   return ids
 }
 

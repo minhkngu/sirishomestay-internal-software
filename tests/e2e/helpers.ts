@@ -22,6 +22,13 @@ export async function signIn(page: Page, account: keyof typeof ACCOUNTS = 'admin
   await page.waitForURL((url) => url.pathname === '/')
 }
 
+/** Chọn một người thực hiện ở form công việc hoặc sự cố; mặc định chính tài khoản admin để còn xem được. */
+export async function chooseAssignee(page: Page, name = 'Admin') {
+  await page.getByRole('button', { name: 'Chọn người thực hiện' }).click()
+  await page.getByRole('option', { name, exact: true }).click()
+  await page.keyboard.press('Escape')
+}
+
 /** Ô giờ của app là hai menu chọn giờ và phút (TimeField). */
 export async function pickTime(page: Page, label: string, time: string) {
   const [hour, minute] = time.split(':')
@@ -96,7 +103,7 @@ export async function createTempRoom(page: Page): Promise<string> {
   await page.getByRole('button', { name: 'Tạo nhanh nhiều phòng' }).click()
   const prefix = `E2E${Date.now()}${Math.floor(Math.random() * 1000)}-`
   await page.getByLabel('Tiền tố mã (tuỳ chọn)').fill(prefix)
-  await page.getByLabel('Tầng', { exact: true }).fill('9')
+  await chooseFloor(page, '9')
   await page.getByLabel('Từ số').fill('901')
   await page.getByLabel('Đến số').fill('901')
   await page.getByRole('button', { name: 'Tạo', exact: true }).click()
@@ -198,4 +205,11 @@ export async function chooseFloor(page: Page, floor: string) {
   if (await existing.count()) return existing.click()
   await addNew.click()
   await page.getByLabel('Tầng mới').fill(floor)
+}
+
+/** Mã hoá đơn mở bản PDF; trang chi tiết mở bằng nút "Sửa" của dòng, chỉ hiện khi rê chuột. */
+export async function openFirstInvoice(page: Page) {
+  const edit = page.getByRole('link', { name: /^Sửa \S+-\d{6}-\d+/ }).first()
+  await edit.hover()
+  await edit.click()
 }

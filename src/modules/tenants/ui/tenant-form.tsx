@@ -6,15 +6,26 @@ import { DateField } from '@/components/date-field'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { CONTACT_CHANNEL_LABELS, CONTACT_CHANNELS } from '@/domain/contact-channel'
+import { uploadOne } from '@/modules/platform/ui'
 import { cn } from '@/lib/utils'
 import { formatPhoneDisplay, normalizePhone } from '@/domain/phone'
 import { TENANT_KIND_LABELS, type TenantKind } from '@/domain/tenant-kind'
+import { TENANT_DOC_KIND_LABELS, TENANT_DOC_KINDS, type TenantDocKind } from '../domain/doc-kinds'
 import { createTenantAction, updateTenantAction } from '../server/tenants/actions'
 
 type Kind = TenantKind
+type FormKind = Exclude<Kind, 'unclassified'>
 type Field = { key: string; label: string; type?: 'date' | 'text' }
 
-const FIELDS: Record<Kind, Field[]> = {
+const NO_CHANNEL = 'none'
+const CHANNEL_ITEMS = [
+  { value: NO_CHANNEL, label: 'Không dùng' },
+  ...CONTACT_CHANNELS.map((c) => ({ value: c as string, label: CONTACT_CHANNEL_LABELS[c] })),
+]
+
+const FIELDS: Record<Exclude<Kind, 'unclassified'>, Field[]> = {
   foreign: [
     { key: 'fullName', label: 'Họ tên' },
     { key: 'nationality', label: 'Quốc tịch' },
@@ -65,16 +76,18 @@ type Props = {
   /** Không tạo ngay: chỉ trả bản nháp qua onCreated để nơi gọi tạo khi lưu. */
   deferCreate?: boolean
   /** Chỉ cho chọn các loại khách này (mặc định cả ba). */
-  kinds?: Kind[]
+  kinds?: FormKind[]
   /** Bỏ khung card khi form đã nằm trong popup. */
   bare?: boolean
-  tenant?: { id: string; kind: Kind; homeFacilityId: string | null; note: string } & Record<string, string | null>
+  tenant?: { id: string; kind: Kind; homeFacilityId: string | null; note: string } & Record<string, unknown>
 }
 
 export function TenantForm({ tenant, onCreated, onSaved, kinds, deferCreate, bare = false }: Props) {
   const router = useRouter()
   const [pending, start] = useTransition()
-  const [kind, setKind] = useState<Kind>(tenant?.kind ?? kinds?.[0] ?? 'foreign')
+  const [kind, setKind] = useState<FormKind>(
+    tenant?.kind && tenant.kind !== 'unclassified' ? tenant.kind : (kinds?.[0] ?? 'foreign'),
+  )
   const [note, setNote] = useState(tenant?.note ?? '')
   const [values, setValues] = useState<Record<string, string>>(() => {
     const v: Record<string, string> = {}
@@ -83,6 +96,24 @@ export function TenantForm({ tenant, onCreated, onSaved, kinds, deferCreate, bar
   })
   const [error, setError] = useState<string | null>(null)
   const [fe, setFe] = useState<Record<string, string>>({})
+  const [visaFree, setVisaFree] = useState(tenant?.isVisaFree === true)
+  const [docFiles, setDocFiles] = useState<Partial<Record<TenantDocKind, File>>>({})
+  // Đã tạo hồ sơ nhưng tải ảnh lỗi: lần bấm sau sửa đúng hồ sơ đó, không tạo trùng
+  const [createdId, setCreatedId] = useState<string | null>(null)
+  const editingId = tenant?.id ?? createdId
+  const withDocs = !(deferCreate && !tenant) && kind !== 'company'
+  const docKinds = TENANT_DOC_KINDS.filter(
+    (k) => k === 'id_front' || (kind === 'foreign' && !(k === 'visa' && visaFree)),
+  )
+
+  async function uploadDocs(tenantId: string) {
+    for (const docKind of docKinds) {
+      const file = docFiles[docKind]
+      if (!file) continue
+      await uploadOne(file, 'tenant_document', tenantId, TENANT_DOC_KIND_LABELS[docKind], { docKind })
+      setDocFiles((f) => ({ ...f, [docKind]: undefined }))
+    }
+  }
 
   /** Sửa ô nào thì lỗi của ô đó tự mất; hết lỗi ô thì dòng báo chung cũng tắt. */
   function setField(key: string, next: string) {
@@ -102,6 +133,9 @@ export function TenantForm({ tenant, onCreated, onSaved, kinds, deferCreate, bar
         kind,
         homeFacilityId: tenant?.homeFacilityId ?? null,
         note,
+        contactChannel: values.contactChannel ?? '',
+        contactHandle: values.contactHandle ?? '',
+        isVisaFree: kind === 'foreign' && visaFree,
         ...Object.fromEntries(FIELDS[kind].map((f) => [f.key, values[f.key] ?? ''])),
       }
       if (deferCreate && onCreated && !tenant) {
@@ -115,14 +149,24 @@ export function TenantForm({ tenant, onCreated, onSaved, kinds, deferCreate, bar
         })
         return
       }
-      const r = tenant ? await updateTenantAction(tenant.id, payload) : await createTenantAction(payload)
+      const r = editingId ? await updateTenantAction(editingId, payload) : await createTenantAction(payload)
       if (!r.ok) {
         setError(r.error)
         setFe(r.fieldErrors ?? {})
         return
       }
+      const id = (r.data as { id: string }).id
+      if (!tenant) setCreatedId(id)
+      if (withDocs) {
+        try {
+          await uploadDocs(id)
+        } catch (e) {
+          setError(`Đã lưu hồ sơ nhưng chưa tải được ảnh: ${e instanceof Error ? e.message : 'lỗi tải tệp'}`)
+          router.refresh()
+          return
+        }
+      }
       if (onCreated && !tenant) {
-        const id = (r.data as { id: string }).id
         onCreated({
           id,
           name: values.fullName || values.companyName || '',
@@ -137,7 +181,7 @@ export function TenantForm({ tenant, onCreated, onSaved, kinds, deferCreate, bar
         router.refresh()
         return
       }
-      router.push(`/tenants/${r.data.id}`)
+      router.push(`/tenants/${id}`)
       router.refresh()
     })
   }
@@ -148,7 +192,7 @@ export function TenantForm({ tenant, onCreated, onSaved, kinds, deferCreate, bar
         className="inline-flex w-full flex-wrap gap-1 rounded-lg border border-border/80 bg-muted/70 p-1"
         role="tablist"
       >
-        {(kinds ?? (Object.keys(TENANT_KIND_LABELS) as Kind[])).map((k) => (
+        {(kinds ?? (Object.keys(FIELDS) as FormKind[])).map((k) => (
           <button
             key={k}
             type="button"
@@ -166,45 +210,109 @@ export function TenantForm({ tenant, onCreated, onSaved, kinds, deferCreate, bar
           </button>
         ))}
       </div>
+      <p className="text-xs text-muted-foreground">
+        Chỉ cần tên là lưu được. Thiếu thông tin thì hồ sơ ghi “Cần bổ sung”; bổ sung đủ trước khi ký hợp đồng.
+      </p>
       <div className="grid gap-3.5 sm:grid-cols-2">
-        {FIELDS[kind].map((f) => (
-          <div key={f.key} className="space-y-1.5">
-            {f.type === 'date' ? (
-              <DateField
-                id={`t-${f.key}`}
-                label={f.label}
-                value={values[f.key] ?? ''}
-                onValueChange={(next) => setField(f.key, next)}
-              />
-            ) : (
-              <>
-                <Label htmlFor={`t-${f.key}`} className="text-[13px] font-medium">
-                  {f.label}
-                </Label>
-                <Input
+        {FIELDS[kind]
+          .filter((f) => !(f.key === 'visaExpiry' && visaFree))
+          .map((f) => (
+            <div key={f.key} className="space-y-1.5">
+              {f.type === 'date' ? (
+                <DateField
                   id={`t-${f.key}`}
-                  type="text"
+                  label={f.label}
                   value={values[f.key] ?? ''}
-                  onChange={(e) => setField(f.key, e.target.value)}
-                  aria-invalid={fe[f.key] ? true : undefined}
+                  onValueChange={(next) => setField(f.key, next)}
                 />
-              </>
-            )}
-            {f.key === 'phone' && values.phone && !fe.phone && (
-              <p className="text-xs text-muted-foreground">
-                {normalizePhone(values.phone)
-                  ? `Sẽ lưu: ${formatPhoneDisplay(normalizePhone(values.phone))}`
-                  : 'Số điện thoại chưa hợp lệ'}
-              </p>
-            )}
-            {fe[f.key] && (
-              <p role="alert" className="text-xs text-destructive">
-                {fe[f.key]}
-              </p>
-            )}
-          </div>
-        ))}
+              ) : (
+                <>
+                  <Label htmlFor={`t-${f.key}`} className="text-[13px] font-medium">
+                    {f.label}
+                  </Label>
+                  <Input
+                    id={`t-${f.key}`}
+                    type="text"
+                    value={values[f.key] ?? ''}
+                    onChange={(e) => setField(f.key, e.target.value)}
+                    aria-invalid={fe[f.key] ? true : undefined}
+                  />
+                </>
+              )}
+              {f.key === 'phone' && values.phone && !fe.phone && (
+                <p className="text-xs text-muted-foreground">
+                  {normalizePhone(values.phone)
+                    ? `Sẽ lưu: ${formatPhoneDisplay(normalizePhone(values.phone))}`
+                    : 'Số điện thoại chưa hợp lệ'}
+                </p>
+              )}
+              {fe[f.key] && (
+                <p role="alert" className="text-xs text-destructive">
+                  {fe[f.key]}
+                </p>
+              )}
+            </div>
+          ))}
+        <div className="space-y-1.5">
+          <Label htmlFor="t-contactChannel" className="text-[13px] font-medium">
+            Liên hệ qua
+          </Label>
+          <Select
+            value={values.contactChannel || NO_CHANNEL}
+            onValueChange={(v) => setField('contactChannel', !v || v === NO_CHANNEL ? '' : v)}
+            items={CHANNEL_ITEMS}
+          >
+            <SelectTrigger id="t-contactChannel" className="h-9 w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {CHANNEL_ITEMS.map((c) => (
+                <SelectItem key={c.value} value={c.value}>
+                  {c.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="t-contactHandle" className="text-[13px] font-medium">
+            Nick hoặc mã liên hệ
+          </Label>
+          <Input
+            id="t-contactHandle"
+            value={values.contactHandle ?? ''}
+            onChange={(e) => setField('contactHandle', e.target.value)}
+          />
+        </div>
       </div>
+      {kind === 'foreign' && (
+        <label className="flex cursor-pointer items-center gap-2 text-[13px] font-medium">
+          <input
+            type="checkbox"
+            className="size-4 accent-primary"
+            checked={visaFree}
+            onChange={(e) => setVisaFree(e.target.checked)}
+          />
+          Miễn thị thực
+        </label>
+      )}
+      {withDocs && (
+        <div className="grid gap-3.5 sm:grid-cols-3">
+          {docKinds.map((k) => (
+            <div key={k} className="space-y-1.5">
+              <Label htmlFor={`t-doc-${k}`} className="text-[13px] font-medium">
+                Ảnh {TENANT_DOC_KIND_LABELS[k]}
+              </Label>
+              <Input
+                id={`t-doc-${k}`}
+                type="file"
+                accept="image/*"
+                onChange={(e) => setDocFiles((f) => ({ ...f, [k]: e.target.files?.[0] }))}
+              />
+            </div>
+          ))}
+        </div>
+      )}
       <div className="space-y-1.5">
         <Label htmlFor="t-note" className="text-[13px] font-medium">
           Ghi chú
@@ -214,7 +322,7 @@ export function TenantForm({ tenant, onCreated, onSaved, kinds, deferCreate, bar
       {error && <p className="text-sm text-destructive">{error}</p>}
       <div className="flex justify-end pt-1">
         <Button onClick={submit} disabled={pending}>
-          {tenant ? 'Lưu' : 'Tạo khách'}
+          {editingId ? 'Lưu' : 'Tạo khách'}
         </Button>
       </div>
     </div>

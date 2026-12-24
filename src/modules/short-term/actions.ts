@@ -1,17 +1,5 @@
 // Cổng server action của module short-term.
 export {
-  createShortTermStayAction,
-  updateShortTermStayDatesAction,
-  changeShortTermStayRoomAction,
-  checkoutShortTermStayAction,
-  cancelShortTermStayAction,
-  updateShortTermStayContactAction,
-  upsertShortTermGuestAction,
-  removeShortTermGuestAction,
-  deleteShortTermStayAction,
-} from './server/stays/actions'
-
-export {
   createManualHousekeepingTaskAction,
   generateAutoHousekeepingTasksAction,
   moveHousekeepingTaskAction,

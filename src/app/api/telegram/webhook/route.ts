@@ -6,6 +6,7 @@ import { can, canView, type AccessContext } from '@/domain/access'
 import { diffDays, todayVN } from '@/domain/dates'
 import { destinationLabel, topicTitle } from '@/lib/telegram/destination'
 import { getServerEnv } from '@/lib/env'
+import { runOperation } from '@/lib/operation'
 import {
   buildTelegramDeepLink,
   formatIncidentDetailCard,
@@ -31,8 +32,10 @@ import {
   listLeaseOccupants,
   listLeases,
   listRoomsWithStatus,
+  incidentAssigneeNames,
 } from '@/modules/leasing'
 import { CORRECTION_CALLBACK_PREFIX, handleCorrectionCallback, handleCorrectionReply } from '@/modules/hr-attendance'
+import { ADVANCE_CALLBACK_PREFIX, handleAdvanceCallback, handleAdvanceReply } from '@/modules/hr-payroll'
 import { handlePaymentCallback, handlePaymentReply, PAYMENT_CALLBACK_PREFIX } from '@/modules/payments'
 import {
   findUserByTelegramId,
@@ -42,7 +45,6 @@ import {
   upsertTelegramGroupFromWebhook,
 } from '@/modules/platform'
 import { displayName, getTenant, searchTenants } from '@/modules/tenants'
-import { userNamesByIds } from '@/modules/users'
 
 type KindCode = 'c' | 't' | 'i' | 'b' | 'p'
 
@@ -163,7 +165,7 @@ function chunkButtons<T>(items: T[], size: number): T[][] {
 
 const KIND_TITLES: Record<KindCode, string> = {
   c: '📄 Hợp đồng',
-  t: '👤 Khách thuê',
+  t: '👤 Khách hàng',
   i: '⚠️ Sự cố',
   b: '🧾 Hoá đơn',
   p: '🚪 Trạng thái phòng',
@@ -181,7 +183,7 @@ function mainMenuPayload(origin: string, isHttps: boolean) {
   const keyboard: Array<Array<Record<string, unknown>>> = [
     [
       { text: '📄 Hợp đồng', callback_data: 'f:c' },
-      { text: '👤 Khách thuê', callback_data: 'f:t' },
+      { text: '👤 Khách hàng', callback_data: 'f:t' },
     ],
     [
       { text: '⚠️ Sự cố', callback_data: 'f:i' },
@@ -437,6 +439,18 @@ async function handleCallbackQuery(
     return
   }
 
+  if (data.startsWith(ADVANCE_CALLBACK_PREFIX)) {
+    const result = await handleAdvanceCallback(db, ctx, data, String(chatId), (subject) =>
+      sendReasonPrompt(botToken, cb, subject),
+    )
+    await callTelegram(botToken, 'answerCallbackQuery', {
+      callback_query_id: cb.id,
+      text: result.text,
+      show_alert: result.alert,
+    })
+    return
+  }
+
   const origin = getPublicOrigin(req)
   const isHttps = origin.startsWith('https://')
 
@@ -614,15 +628,13 @@ async function handleCallbackQuery(
       if (incident) {
         const [roomCodes, assignees] = await Promise.all([
           incident.roomId ? roomCodesByIds(db, ctx, [incident.roomId]) : Promise.resolve(new Map<string, string>()),
-          incident.assigneeId
-            ? userNamesByIds(db, ctx, [incident.assigneeId])
-            : Promise.resolve(new Map<string, string>()),
+          incidentAssigneeNames(db, [incident.id]),
         ])
         messageText = formatIncidentDetailCard({
           ...incident,
           facilityName: facName.get(incident.facilityId),
           roomCode: incident.roomId ? (roomCodes.get(incident.roomId) ?? null) : null,
-          assigneeName: incident.assigneeId ? (assignees.get(incident.assigneeId) ?? null) : null,
+          assigneeName: assignees.get(incident.id) ?? null,
         })
         startParam = `inc_${incident.id}`
         backCallback = `r:i:${incident.facilityId}:0:o`
@@ -707,7 +719,12 @@ async function handleCallbackQuery(
   }
 }
 
-export async function POST(req: Request) {
+export function POST(req: Request) {
+  // Duyệt, chi từ nút Telegram cũng là một thao tác có mã riêng.
+  return runOperation(() => handleUpdate(req))
+}
+
+async function handleUpdate(req: Request) {
   const env = getServerEnv()
   if (!env.telegramWebhookSecret) {
     return NextResponse.json({ ok: false, error: 'Webhook chưa cấu hình secret' }, { status: 503 })
@@ -762,7 +779,8 @@ export async function POST(req: Request) {
       const ctx = profile && profile.isActive ? await loadAccessContext(db, profile.id) : null
       const answer = ctx
         ? ((await handlePaymentReply(db, ctx, String(chat.id), repliedTo, text)) ??
-          (await handleCorrectionReply(db, ctx, String(chat.id), repliedTo, text)))
+          (await handleCorrectionReply(db, ctx, String(chat.id), repliedTo, text)) ??
+          (await handleAdvanceReply(db, ctx, String(chat.id), repliedTo, text)))
         : null
       if (answer) {
         await callTelegram(botToken, 'sendMessage', {

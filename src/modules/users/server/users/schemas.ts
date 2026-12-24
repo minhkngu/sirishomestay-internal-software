@@ -6,12 +6,16 @@ const accessFields = {
   facilityIds: z.array(z.string().uuid()),
   permissions: z.array(z.enum(PERMISSIONS)),
   isAdmin: z.boolean().default(false),
-  roleId: z.string().uuid().nullable().default(null),
+  /** Vai trò đang gắn (vai trò sống: sửa vai trò là đổi quyền của người mang). `permissions` chỉ là quyền cấp riêng. */
+  roleIds: z.array(z.string().uuid()).default([]),
+  /** Phạm vi tất cả cơ sở, gồm cả cơ sở mở sau này; không dùng danh sách `facilityIds`. */
+  allFacilities: z.boolean().default(false),
 }
 
-/** Người không phải admin phải có ít nhất một quyền. */
-const needsPermission = (v: { isAdmin: boolean; permissions: unknown[] }) => v.isAdmin || v.permissions.length > 0
-const needsPermissionMessage = { message: 'Chọn ít nhất một quyền', path: ['permissions'] }
+/** Người không phải admin phải có ít nhất một quyền riêng hoặc một vai trò. */
+const needsPermission = (v: { isAdmin: boolean; permissions: unknown[]; roleIds: unknown[] }) =>
+  v.isAdmin || v.permissions.length > 0 || v.roleIds.length > 0
+const needsPermissionMessage = { message: 'Chọn ít nhất một quyền hoặc một vai trò', path: ['permissions'] }
 
 const passwordField = z.string().min(8, 'Mật khẩu tối thiểu 8 ký tự')
 

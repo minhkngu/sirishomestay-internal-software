@@ -1,5 +1,7 @@
+import '@/modules/registrations'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { userProfiles } from '@/db'
+import { eq } from 'drizzle-orm'
+import { auditLogs, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
 import type { AccessContext, Permission } from '@/domain/access'
 import { saveEmployee } from '@/modules/hr'
@@ -57,5 +59,16 @@ describe('trạng thái chi của khoản ứng lương', () => {
       setSalaryAdvanceStatus(db, context('hr_payroll_view'), { id: advanceId, status: 'paid' }),
     ).rejects.toThrow()
     await expect(setSalaryAdvanceStatus(db, editor, { id: advanceId, status: 'done' })).rejects.toThrow()
+  })
+
+  it('hai lần bấm Chi đồng thời chỉ đổi trạng thái và ghi nhật ký một lần', async () => {
+    const results = await Promise.all([
+      setSalaryAdvanceStatus(db, editor, { id: advanceId, status: 'paid' }),
+      setSalaryAdvanceStatus(db, editor, { id: advanceId, status: 'paid' }),
+    ])
+    expect(results.every((r) => r.status === 'paid')).toBe(true)
+    expect(results[0].disbursedAt?.getTime()).toBe(results[1].disbursedAt?.getTime())
+    const logs = await db.select().from(auditLogs).where(eq(auditLogs.entityId, advanceId))
+    expect(logs.filter((l) => l.summary === 'Đánh dấu khoản ứng lương đã chi')).toHaveLength(1)
   })
 })

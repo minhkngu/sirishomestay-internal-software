@@ -19,6 +19,9 @@ export function ContractActions(
   return <ContractRowActions {...props} renderCreatePerson={renderCreatePerson} renderCreateFee={renderCreateFee} />
 }
 
-export function ContractListView(props: Omit<ComponentProps<typeof ContractList>, 'renderActions'>) {
-  return <ContractList {...props} renderActions={(row) => <ContractActions {...row} />} />
+export function ContractListView({
+  canEdit = true,
+  ...props
+}: Omit<ComponentProps<typeof ContractList>, 'renderActions'> & { canEdit?: boolean }) {
+  return <ContractList {...props} renderActions={(row) => <ContractActions {...row} canWrite={canEdit} />} />
 }

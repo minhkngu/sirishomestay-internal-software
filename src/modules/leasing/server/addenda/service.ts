@@ -1,5 +1,5 @@
 import { linkedMeterIdsForLease } from './linked-meters'
-import { documentIdentity } from '@/modules/tenants'
+import { assertTenantReadyForContract, documentIdentity, isTenantVisible } from '@/modules/tenants'
 import { and, asc, desc, eq, gte, inArray, isNull, ne, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { ASSET_CONDITION } from '@/domain/asset-labels'
@@ -29,7 +29,7 @@ import {
   tenants,
 } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, type AccessContext, assertCanView } from '@/domain/access'
+import { assertCan, type AccessContext, assertCanView, ForbiddenError } from '@/domain/access'
 import { SIGN_RANK } from '../../domain/sign-status'
 import type { SignStatus } from '@/domain/statuses'
 import { midPeriodAdjustments } from '../../domain/adjustments'
@@ -600,8 +600,8 @@ export async function createAssignment(
     if (data.newTenantId === l.tenantId) throw new ValidationError('Người nhận trùng bên thuê hiện tại')
     const [tenant] = await tx.select().from(tenants).where(eq(tenants.id, data.newTenantId))
     if (!tenant) throw new NotFoundError()
-    if (tenant.homeFacilityId && tenant.homeFacilityId !== facilityId)
-      throw new ValidationError('Người nhận phải thuộc cùng cơ sở')
+    if (!(await isTenantVisible(tx, ctx, tenant.id))) throw new ForbiddenError()
+    await assertTenantReadyForContract(tx, tenant.id)
     const oldOccupantIds = (await tx.select().from(leaseOccupants).where(eq(leaseOccupants.leaseId, leaseId))).map(
       (o) => o.tenantId,
     )

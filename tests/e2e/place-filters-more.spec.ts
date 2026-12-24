@@ -31,7 +31,8 @@ test('Tài sản: chọn toà rồi phòng thì chỉ còn tài sản của đú
     await page.waitForTimeout(300)
     const rows = await rowTexts(page, 'tbody tr')
     expect(rows.length, `có tài sản ở phòng ${code}`).toBeGreaterThan(0)
-    for (const t of rows) expect(t, `dòng phải thuộc phòng ${code}`).toContain(`Phòng ${code} · Bình Thạnh`)
+    for (const t of rows)
+      expect(t, `dòng phải thuộc phòng ${code}`).toMatch(new RegExp(`Phòng ${code}\\s*(·\\s*)?Bình Thạnh`))
   }
 })
 
@@ -49,7 +50,7 @@ test('Vật tư: chọn toà rồi phòng thì chỉ còn vật tư của đúng
   await page.waitForTimeout(300)
   const rows = await rowTexts(page, 'tbody tr')
   expect(rows.length, 'có vật tư ở phòng 101').toBeGreaterThan(0)
-  for (const t of rows) expect(t).toContain('Phòng 101 · Bình Thạnh')
+  for (const t of rows) expect(t).toMatch(/Phòng 101\s*(·\s*)?Bình Thạnh/)
 })
 
 test('Phòng: chọn toà rồi phòng thì chỉ còn đúng các phòng đã chọn', async ({ page }) => {
@@ -85,6 +86,11 @@ test('Nhắc việc: chọn toà thì chỉ còn việc của toà đó, chọn 
   test.setTimeout(90_000)
   await signIn(page)
   await page.waitForLoadState('networkidle')
+  // Việc gom theo loại: mở mọi nhóm và hiện hết rồi mới đếm dòng.
+  const closed = page.locator('main section button[aria-expanded="false"]')
+  while ((await closed.count()) > 0) await closed.first().click()
+  const more = page.getByRole('button', { name: /Xem thêm \d+ việc/ })
+  while ((await more.count()) > 0) await more.first().click()
   const rows = () => rowTexts(page, 'main ul.divide-y > li')
   const before = (await rows()).length
   await page
@@ -113,7 +119,8 @@ test('Nhắc việc: chọn toà thì chỉ còn việc của toà đó, chọn 
   // Dòng phụ ghi rõ phòng nên kiểm được từng dòng.
   for (const t of byRoom) {
     expect(t).toContain('Thảo Điền')
-    expect(t).toContain('Phòng 101')
+    // Thẻ việc ghi số phòng trên biển phòng, không kèm chữ "Phòng".
+    expect(t).toMatch(/Phòng 101|(^|\n)101(\n|$)/)
   }
 })
 
@@ -131,9 +138,12 @@ test('Chỉ số: chọn toà rồi phòng thì mọi lần chốt đều của 
   await page.waitForURL(/room=/)
   // Danh sách tải lại từ máy chủ sau khi đổi bộ lọc.
   await expect
-    .poll(async () => (await rowTexts(page, 'tbody tr')).filter((t) => !t.includes('Phòng 101 · Bình Thạnh')).length, {
-      timeout: 15_000,
-    })
+    .poll(
+      async () => (await rowTexts(page, 'tbody tr')).filter((t) => !/Phòng 101\s*(·\s*)?Bình Thạnh/.test(t)).length,
+      {
+        timeout: 15_000,
+      },
+    )
     .toBe(0)
   expect((await rowTexts(page, 'tbody tr')).length, 'có lần chốt của phòng 101').toBeGreaterThan(0)
 })
@@ -213,7 +223,7 @@ test('Bảo trì định kỳ: ô vị trí khoá đến khi chọn toà, rồi 
   }
 })
 
-test('chọn nhiều phòng thì chỉ còn các phòng đã chọn (Khách thuê)', async ({ page }) => {
+test('chọn nhiều phòng thì chỉ còn các phòng đã chọn (Khách hàng)', async ({ page }) => {
   test.setTimeout(90_000)
   await signIn(page)
   await page.goto('/tenants')
@@ -416,7 +426,8 @@ test('quét thanh bên: trang nào hiện dữ liệu phòng đều có đủ b�
       const text = await page.locator('main, body').first().innerText()
       const label = `${url}${tab ? ` [${tab}]` : ''}`
       visited.push(label)
-      if (!/Phòng \d+|Phòng [A-Z]\d*|\d{3,4} · /.test(text)) continue
+      // Số ngay sau "/" hay "." là ngày, số tiền ("12/2026 · ", "53.637.306 · "), không phải mã phòng.
+      if (!/Phòng \d+|Phòng [A-Z]\d*|(?<![\d./])\d{3,4} · /.test(text)) continue
       if (!TOA.test(text)) missing.push(`${label}: thiếu toà`)
       if (!PHONG.test(text) && (await page.locator('summary', { hasText: /Tất cả toà/ }).count()) > 0) {
         await page

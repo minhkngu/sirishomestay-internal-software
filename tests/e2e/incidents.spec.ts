@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { signIn } from './helpers'
+import { chooseAssignee, signIn } from './helpers'
 
 test.skip(!process.env.E2E_BASE_URL, 'Cần E2E_BASE_URL trỏ tới môi trường thử có dữ liệu mẫu')
 test('xem ảnh thu nhỏ, phóng to và xoá ảnh sự cố', async ({ page }) => {
@@ -7,6 +7,7 @@ test('xem ảnh thu nhỏ, phóng to và xoá ảnh sự cố', async ({ page })
   await page.goto('/incidents/new')
   const title = `Ảnh sự cố thử ${Date.now()}`
   await page.getByLabel('Tiêu đề').fill(title)
+  await chooseAssignee(page)
   await page.getByRole('button', { name: 'Báo sự cố', exact: true }).click()
   await page.getByRole('button', { name: 'Xem', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Chụp ảnh' })).toBeVisible()
@@ -73,6 +74,7 @@ test('báo sự cố từ trang phòng, chuyển sang Xong', async ({ page }) =>
   await page.waitForLoadState('networkidle')
   const title = `Sự cố thử ${Date.now()}`
   await page.getByLabel('Tiêu đề').fill(title)
+  await chooseAssignee(page)
   await page.getByRole('button', { name: 'Báo sự cố' }).click()
   // Báo xong không chuyển sang trang chi tiết: popup đóng, hiện thông báo
   await expect(page.getByText('Đã báo sự cố')).toBeVisible()
@@ -81,13 +83,9 @@ test('báo sự cố từ trang phòng, chuyển sang Xong', async ({ page }) =>
   const card = page
     .locator('div')
     .filter({ hasText: title })
-    .filter({ has: page.getByRole('button', { name: 'Giao xử lý' }) })
+    .filter({ has: page.getByRole('button', { name: 'Đang xử lý', exact: true }) })
     .last()
-  await card.getByRole('button', { name: 'Giao xử lý' }).click()
-  const receive = page.getByRole('dialog', { name: 'Giao xử lý sự cố' })
-  await receive.getByRole('combobox').click()
-  await page.getByRole('option', { name: /Hùng/ }).click()
-  await receive.getByRole('button', { name: 'Giao xử lý' }).click()
+  await card.getByRole('button', { name: 'Đang xử lý', exact: true }).click()
   await expect(page.getByRole('heading', { name: /Đang xử lý/ })).toBeVisible()
   const inProgress = page.locator('section').filter({ has: page.getByRole('heading', { name: /Đang xử lý/ }) })
   await expect(inProgress.getByText(title)).toBeVisible()
@@ -111,6 +109,7 @@ test('đính ảnh ngay lúc báo sự cố, xem trước, bỏ bớt và ảnh 
   await page.goto('/incidents/new')
   const title = `Báo kèm ảnh ${Date.now()}`
   await page.getByLabel('Tiêu đề').fill(title)
+  await chooseAssignee(page)
   const png = await page.evaluate(() => {
     const canvas = document.createElement('canvas')
     canvas.width = 200

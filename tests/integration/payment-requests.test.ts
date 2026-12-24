@@ -19,6 +19,7 @@ import { ForbiddenError, NotFoundError, ValidationError } from '@/domain/errors'
 import { createAssetCategory, createAssetModel } from '@/modules/assets'
 import { createContact } from '@/modules/contacts'
 import '@/modules/registrations'
+import { sourceHref } from '@/modules/payments/domain/payment-request'
 import { saveEmployee } from '@/modules/hr'
 import { createIncident } from '@/modules/leasing/server/incidents/service'
 import { adjustRequestLine } from '@/modules/payments/server/requests/adjust'
@@ -28,6 +29,7 @@ import { changePaidRequestMethodToTransfer, reopenPaidRequest } from '@/modules/
 import { resendRequest } from '@/modules/payments/server/requests/resend'
 import {
   approveRequest,
+  approveSavedDirectly,
   createRequest,
   deleteRequest,
   getRequest,
@@ -127,18 +129,19 @@ describe('yêu cầu thanh toán', () => {
     await expect(approveRequest(db, both, { id, revision: 1 })).rejects.toThrow(ForbiddenError)
   })
 
-  it('phiếu đã duyệt: người chi chỉ còn chi tiền; quản trị viên sửa, xoá, từ chối được', async () => {
+  it('phiếu đã duyệt: người thường không sửa được; người lập xoá được phiếu mình; quản trị viên sửa, từ chối được', async () => {
     const boss = await admin()
     const { id } = await createRequest(db, sender, repair())
     await approveRequest(db, approver, { id, revision: 1 })
     for (const who of [sender, approver, payer]) {
       await expect(updateRequest(db, who, { ...repair(), id, revision: 1 })).rejects.toThrow(ForbiddenError)
-      await expect(deleteRequest(db, who, storage, id)).rejects.toThrow('chỉ quản trị viên')
     }
+    for (const who of [approver, payer])
+      await expect(deleteRequest(db, who, storage, id)).rejects.toThrow('Chỉ người gửi xoá được')
     for (const who of [payer, approver])
       await expect(returnRequest(db, who, { id, revision: 1, reason: 'Sai số tiền' })).rejects.toThrow()
     const [mine] = await listRequests(db, sender)
-    expect(mine.allowed).toMatchObject({ edit: false, remove: false, reject: false })
+    expect(mine.allowed).toMatchObject({ edit: false, remove: true, reject: false })
     const [seen] = await listRequests(db, payer)
     expect(seen.allowed).toMatchObject({ pay: true, edit: false, remove: false, reject: false })
     expect((await listRequests(db, boss))[0].allowed).toMatchObject({ edit: true, remove: true, reject: true })
@@ -168,7 +171,24 @@ describe('yêu cầu thanh toán', () => {
     expect(await db.select().from(expenses)).toHaveLength(0)
   })
 
-  it('xoá phiếu: người gửi xoá được khi chưa duyệt, người khác thì không; đã chi chỉ quản trị viên', async () => {
+  it('xoá phiếu đã duyệt chưa chi: người gửi xoá được, khoản nguồn lập lại được', async () => {
+    const { id } = await createRequest(db, sender, repair())
+    await approveRequest(db, approver, { id, revision: 1 })
+    await deleteRequest(db, sender, storage, id)
+    expect(await statusOf(id)).toBeUndefined()
+  })
+
+  it('xoá phiếu đã chi: người có quyền Tài chính nội bộ xoá được, không cần quyền Chi tiền', async () => {
+    const keeper = await user('Giữ sổ', ['payments_view', 'finance_internal'])
+    const { id } = await createRequest(db, sender, repair())
+    await approveRequest(db, approver, { id, revision: 1 })
+    await payRequest(db, payer, paying(id))
+    await deleteRequest(db, keeper, storage, id, true)
+    expect(await statusOf(id)).toBeUndefined()
+    expect(await db.select().from(expenses)).toHaveLength(0)
+  })
+
+  it('xoá phiếu: người gửi xoá được phiếu của mình khi chưa chi, người khác thì không; đã chi người gửi không xoá được', async () => {
     const first = await createRequest(db, sender, repair())
     await expect(deleteRequest(db, approver, storage, first.id)).rejects.toThrow(ForbiddenError)
     await deleteRequest(db, sender, storage, first.id)
@@ -178,7 +198,7 @@ describe('yêu cầu thanh toán', () => {
     await approveRequest(db, approver, { id: second.id, revision: 1 })
     await payRequest(db, payer, paying(second.id))
     await expect(deleteRequest(db, sender, storage, second.id)).rejects.toThrow(ForbiddenError)
-    await expect(deleteRequest(db, payer, storage, second.id)).rejects.toThrow('chỉ quản trị viên')
+    await expect(deleteRequest(db, payer, storage, second.id)).rejects.toThrow('Tài chính nội bộ')
     await deleteRequest(db, await admin(), storage, second.id)
     expect(await statusOf(second.id)).toBeUndefined()
     expect(await db.select().from(expenses)).toHaveLength(0)
@@ -278,13 +298,12 @@ describe('yêu cầu thanh toán', () => {
     const { id } = await createRequest(db, worker, {
       lines: [
         { type: 'advance', sourceId: cash.id },
-        { type: 'manual_advance', facilityId, title: 'Mua bóng đèn', amount: 50000, payee },
+        { type: 'manual_advance', facilityId, title: 'Mua bóng đèn', amount: 50000, payee: { ...payee, name: 'Hà' } },
       ],
     })
     const saved = (await getRequest(db, worker, id)).data.lines
     expect(saved.map((l) => l.payee.name)).toEqual(['Hà', 'Hà'])
     expect(saved.map((l) => l.payee.bankAccount)).toEqual(['999888777', '999888777'])
-    await expect(createRequest(db, worker, repair())).rejects.toThrow(ForbiddenError)
   })
 
   it('một khoản ứng chỉ nằm trong một phiếu; hoàn rồi thì không duyệt được nữa', async () => {
@@ -309,7 +328,10 @@ describe('yêu cầu thanh toán', () => {
       bankName: 'VCB',
       bankAccount: '111222333',
     })
+    // Chỉ người có tên mới mở được sự cố khi lập phiếu; người thực hiện phải là tài khoản chọn được.
+    await db.update(userProfiles).set({ isAdmin: true }).where(eq(userProfiles.id, boss.userId))
     const incident = await createIncident(db, boss, {
+      assigneeIds: [boss.userId],
       facilityId,
       title: 'Rò nước',
       cost: 300000,
@@ -334,6 +356,27 @@ describe('yêu cầu thanh toán', () => {
     const advanceLine = { type: 'advance', sourceId: cash.id }
     return { incidentLine, purchaseLine, advanceLine, cash, purchaseId }
   }
+
+  it('mỗi dòng có nguồn mở đúng bản ghi, báo thiếu quyền hoặc nguồn đã bị xoá', async () => {
+    const boss = await admin()
+    const { incidentLine, purchaseLine, advanceLine, cash, purchaseId } = await threeSources(boss)
+    const { id } = await createRequest(db, boss, { lines: [incidentLine] })
+    const [first] = (await getRequest(db, boss, id)).data.lines
+    expect(sourceHref(first!)).toBe(`/incidents/${incidentLine.sourceId}`)
+    expect(first!.sourceState).toBe('ok')
+    expect(sourceHref({ type: 'purchase', sourceId: purchaseId })).toBe(`/purchasing?open=${purchaseId}`)
+    expect(sourceHref({ type: 'maintenance', sourceId: 'x' })).toBe('/maintenance?log=x')
+    expect(sourceHref({ type: 'advance', sourceId: cash.id })).toBe(`/short-term-cash?month=all&focus=${cash.id}`)
+
+    const owner = await user('Chủ phiếu', ['payments'])
+    const other = await createRequest(db, boss, { lines: [advanceLine] })
+    const seen = await getRequest(db, { ...owner, permissions: new Set(['payments_approve']) }, other.id)
+    expect(seen.data.lines[0]!.sourceState).toBe('no_access')
+
+    await db.delete(shortTermCashTransactions).where(eq(shortTermCashTransactions.id, cash.id))
+    expect((await getRequest(db, boss, other.id)).data.lines[0]!.sourceState).toBe('missing')
+    void purchaseLine
+  })
 
   it('chi bằng tiền mặt trừ sổ tiền mặt tài chính; chuyển khoản thì không', async () => {
     const boss = await admin()
@@ -476,7 +519,7 @@ describe('yêu cầu thanh toán', () => {
     expect((await statusOf(id)).status).toBe('approved')
   })
 
-  it('người duyệt, người chi chỉnh giá phải có lý do; giữ giá cũ ban đầu và ghi lịch sử', async () => {
+  it('chỉ người duyệt chỉnh giá lúc chờ duyệt, phải có lý do; ghi lịch sử', async () => {
     const { id } = await createRequest(db, sender, repair())
     const change = { id, revision: 1, index: 0, amount: 800000, reason: 'Thợ giảm công' }
     await expect(adjustRequestLine(db, sender, change)).rejects.toThrow(ForbiddenError)
@@ -488,14 +531,17 @@ describe('yêu cầu thanh toán', () => {
 
     await approveRequest(db, approver, { id, revision: 2 })
     await expect(adjustRequestLine(db, approver, { ...change, revision: 2 })).rejects.toThrow(ForbiddenError)
-    await adjustRequestLine(db, payer, { ...change, revision: 2, amount: 780000, reason: 'Bớt tiền lẻ' })
+    // Duyệt xong người chi cũng không chỉnh giá được nữa.
+    await expect(adjustRequestLine(db, payer, { ...change, revision: 2, amount: 780000 })).rejects.toThrow(
+      ForbiddenError,
+    )
     const found = await getRequest(db, sender, id)
     expect(found.status).toBe('approved')
-    expect(found.data.lines[0].adjustment).toMatchObject({ from: 850000, reason: 'Bớt tiền lẻ', byName: 'Chi' })
-    expect(found.events.filter((e) => e.action === 'adjusted')).toHaveLength(2)
+    expect(found.data.lines[0].adjustment).toMatchObject({ from: 850000, reason: 'Thợ giảm công' })
+    expect(found.events.filter((e) => e.action === 'adjusted')).toHaveLength(1)
 
-    await payRequest(db, payer, { ...paying(id), revision: 3 })
-    expect((await db.select().from(expenses))[0].amount).toBe(780000)
+    await payRequest(db, payer, { ...paying(id), revision: 2 })
+    expect((await db.select().from(expenses))[0].amount).toBe(800000)
   })
 
   it('người lập đổi giá khác giá khoản gốc phải nhập lý do; sửa lại phiếu vẫn giữ giá cũ', async () => {
@@ -603,11 +649,47 @@ describe('yêu cầu thanh toán', () => {
     expect((await db.select().from(expenses))[0]).toMatchObject({ category: 'other', amount: 120000 })
   })
 
-  it('nhân viên không có quyền lập phiếu không tạo được hoàn tiền khách hay khoản Khác', async () => {
+  it('quyền Lập phiếu không cần duyệt: phiếu mình lập vào thẳng Chờ chi và sửa được khi chưa chi', async () => {
+    const direct = await user('Trực', ['payments_direct'])
+    const { id } = await createRequest(db, direct, { lines: [line()] })
+    expect(await approveSavedDirectly(db, direct, id)).toBe(true)
+    await updateRequest(db, direct, { id, revision: 1, lines: [line({ amount: 90000 })] })
+    expect(await approveSavedDirectly(db, direct, id)).toBe(true)
+    expect((await getRequest(db, direct, id)).status).toBe('approved')
+    // Phiếu của người khác thì vẫn phải qua duyệt.
+    const theirs = await createRequest(db, sender, { lines: [line()] })
+    expect(await approveSavedDirectly(db, direct, theirs.id)).toBe(false)
+  })
+
+  it('quản trị viên lập hay sửa phiếu thì vào thẳng Chờ chi; nhân viên và phiếu thiếu ảnh vẫn chờ duyệt', async () => {
+    const boss = await admin()
+    const statusOf = async (id: string) => (await getRequest(db, boss, id)).status
+
+    const own = await createRequest(db, boss, { lines: [line()] })
+    expect(await approveSavedDirectly(db, boss, own.id)).toBe(true)
+    expect(await statusOf(own.id)).toBe('approved')
+    // Sửa phiếu đã duyệt đưa về chờ duyệt, quản trị viên lưu là duyệt lại luôn.
+    await updateRequest(db, boss, { id: own.id, revision: 1, lines: [line({ amount: 90000 })] })
+    expect(await approveSavedDirectly(db, boss, own.id)).toBe(true)
+
+    const theirs = await createRequest(db, sender, { lines: [line()] })
+    expect(await approveSavedDirectly(db, sender, theirs.id)).toBe(false)
+    expect(await statusOf(theirs.id)).toBe('pending')
+    expect(await approveSavedDirectly(db, boss, theirs.id)).toBe(true)
+
+    const lineId = crypto.randomUUID()
+    const refund = await createRequest(db, boss, { lines: [refundLine({ lineId })] })
+    expect(await approveSavedDirectly(db, boss, refund.id)).toBe(false)
+    await addLinePhoto(refund.id, lineId)
+    expect(await approveSavedDirectly(db, boss, refund.id)).toBe(true)
+  })
+
+  it('không cần quyền nào cũng lập được phiếu ở cơ sở được cấp, vẫn chờ duyệt', async () => {
     const worker = await user('Hà', [])
-    for (const type of ['manual_refund', 'manual_other']) {
+    for (const type of ['manual_repair', 'manual_refund', 'manual_other']) {
       const input = { lines: [line({ type, refundKind: 'misdirected', title: 'Thử', note: 'Thử', amount: 50000 })] }
-      await expect(createRequest(db, worker, input)).rejects.toThrow(ForbiddenError)
+      const { id } = await createRequest(db, worker, input)
+      expect((await getRequest(db, worker, id)).status).toBe('pending')
     }
   })
 
@@ -709,5 +791,48 @@ describe('yêu cầu thanh toán', () => {
     expect((await getFinanceCash(db, payer)).balance).toBe(1_150_000)
     expect(await db.select().from(expenses)).toHaveLength(1)
     expect((await statusOf(id)).status).toBe('paid')
+  })
+
+  it('một hình thức thực chi cho cả phiếu, hoặc chọn riêng từng dòng: chỉ dòng tiền mặt trừ Quỹ kế toán', async () => {
+    await addFinanceCashEntry(db, payer, { kind: 'topup', amount: 2_000_000, occurredOn: '2026-11-19', note: '' })
+    const two = async () => {
+      const { id } = await createRequest(db, sender, { lines: [line(), line({ title: 'Thay ống', amount: 300000 })] })
+      await approveRequest(db, approver, { id, revision: 1 })
+      return id
+    }
+    const base = (id: string) => ({ id, revision: 1, paidOn: '2026-11-20' })
+
+    const whole = await two()
+    await payRequest(db, payer, { ...base(whole), method: 'cash' })
+    expect((await getFinanceCash(db, payer)).balance).toBe(850_000)
+
+    const mixed = await two()
+    await expect(payRequest(db, payer, { ...base(mixed), lineMethods: ['cash'] })).rejects.toThrow('từng dòng')
+    await payRequest(db, payer, { ...base(mixed), lineMethods: ['transfer', 'cash'] })
+    expect((await getFinanceCash(db, payer)).balance).toBe(550_000)
+    const rows = await db.select().from(expenses).where(eq(expenses.paymentRequestId, mixed))
+    expect(rows.map((r) => [r.amount, r.method]).sort((a, b) => Number(a[0]) - Number(b[0]))).toEqual([
+      [300000, 'cash'],
+      [850000, 'transfer'],
+    ])
+
+    // Danh sách cho biết phiếu đã chi bằng gì để lọc và đối chiếu.
+    const methods = new Map((await listRequests(db, sender)).map((r) => [r.id, r.payMethod]))
+    expect([methods.get(whole), methods.get(mixed)]).toEqual(['cash', 'mixed'])
+
+    // Mở lại chỉ hoàn đúng phần tiền mặt đã trừ.
+    await reopenPaidRequest(db, payer, mixed)
+    expect((await getFinanceCash(db, payer)).balance).toBe(850_000)
+  })
+
+  it('quỹ thiếu cho phần tiền mặt của phiếu chi hỗn hợp thì cả phiếu không ghi', async () => {
+    await addFinanceCashEntry(db, payer, { kind: 'topup', amount: 100_000, occurredOn: '2026-11-19', note: '' })
+    const { id } = await createRequest(db, sender, { lines: [line(), line({ title: 'Thay ống', amount: 300000 })] })
+    await approveRequest(db, approver, { id, revision: 1 })
+    await expect(
+      payRequest(db, payer, { id, revision: 1, paidOn: '2026-11-20', lineMethods: ['transfer', 'cash'] }),
+    ).rejects.toThrow('không đủ')
+    expect(await db.select().from(expenses)).toHaveLength(0)
+    expect((await statusOf(id)).status).toBe('approved')
   })
 })

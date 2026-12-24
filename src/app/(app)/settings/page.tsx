@@ -1,7 +1,7 @@
 import { db } from '@/db/client'
-import { can } from '@/domain/access'
+import { can, canView } from '@/domain/access'
 import { getCheckinSettings, getCorrectionNotice, listCorrectionApprovers, listHolidays } from '@/modules/hr-attendance'
-import { listViolationRules } from '@/modules/hr-payroll'
+import { listAdvanceApprovers, listViolationRules } from '@/modules/hr-payroll'
 import { listShiftTemplatesForSettings } from '@/modules/hr-schedule'
 import {
   RequirePermission,
@@ -83,11 +83,16 @@ async function Settings({ ctx }: { ctx: Awaited<ReturnType<typeof getAccessConte
     ...a,
     telegramLinked: !!telegramId,
   }))
+  const advanceApprovers = (await listAdvanceApprovers(db)).map(({ telegramId, ...a }) => ({
+    ...a,
+    telegramLinked: !!telegramId,
+  }))
   return (
     <div className="space-y-4">
       <h1 className="text-xl font-semibold">Cài đặt</h1>
       <SettingsTabs
         correctionApprovers={correctionApprovers}
+        advanceApprovers={advanceApprovers}
         correctionNotice={correctionNotice}
         meterTypes={meterTypes.map((t) => ({ id: t.id, name: t.name, unit: t.unit, isSystem: t.isSystem }))}
         amenities={amenities.map((a) => ({ id: a.id, name: a.name, isActive: a.isActive }))}
@@ -122,6 +127,7 @@ async function Settings({ ctx }: { ctx: Awaited<ReturnType<typeof getAccessConte
         telegramRecipients={telegramRecipients}
         telegramShareSettings={telegramShareSettings}
         approval={approval}
+        canViewUsers={canView(ctx, 'users')}
         telegramBotUsername={getTelegramBotUsername()}
       />
     </div>

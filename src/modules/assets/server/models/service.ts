@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull, ne } from 'drizzle-orm'
+import { and, asc, count, eq, inArray, isNull, ne } from 'drizzle-orm'
 import { z } from 'zod'
 import { assetCategories, assetModels, assets, purchases, stockItems } from '@/db'
 import type { DB } from '@/db/client'
@@ -153,6 +153,17 @@ export async function updateAssetModel(db: DB, ctx: AccessContext, id: string, i
     })
     return after
   })
+}
+
+/** Số tài sản, dòng vật tư, lô mua đang gắn mẫu. Chỉ đếm để không lộ danh sách ngoài phạm vi cơ sở. */
+export async function getAssetModelUsage(db: DB, ctx: AccessContext, id: string) {
+  if (!canView(ctx, 'catalog')) throw new ForbiddenError()
+  const [[asset], [stock], [purchase]] = await Promise.all([
+    db.select({ n: count() }).from(assets).where(eq(assets.modelId, id)),
+    db.select({ n: count() }).from(stockItems).where(eq(stockItems.modelId, id)),
+    db.select({ n: count() }).from(purchases).where(eq(purchases.modelId, id)),
+  ])
+  return { assets: asset.n, stock: stock.n, purchases: purchase.n }
 }
 
 export async function deleteAssetModel(db: DB, ctx: AccessContext, id: string): Promise<void> {

@@ -1,15 +1,19 @@
 import { ForbiddenError, NotFoundError, ValidationError } from '@/domain/errors'
+import { runThroughActionRunner } from './action-runner'
+import { runOperation } from './operation'
 
 export type ActionResult<T = void> =
   { ok: true; data: T } | { ok: false; error: string; fieldErrors?: Record<string, string> }
 
 const UNIQUE_MESSAGES: Record<string, { message: string; field?: string }> = {
-  tenants_phone_unique: { message: 'Số điện thoại đã thuộc về khách khác', field: 'phone' },
   tenants_passport_unique: { message: 'Số passport đã tồn tại', field: 'passportNumber' },
   tenants_id_number_unique: { message: 'Số CCCD đã tồn tại', field: 'idNumber' },
   tenants_tax_code_unique: { message: 'Mã số thuế đã tồn tại', field: 'taxCode' },
   rooms_facility_code_unique: { message: 'Mã phòng đã tồn tại trong cơ sở này', field: 'code' },
   facilities_code_unique: { message: 'Mã cơ sở đã tồn tại', field: 'code' },
+  hr_salary_advance_one_requested_unique: {
+    message: 'Bạn đang có một yêu cầu ứng lương chờ duyệt. Hãy rút hoặc chờ xử lý xong',
+  },
 }
 
 /** Lỗi 23505 (trùng khoá duy nhất) do hai người lưu cùng lúc: đổi thành thông báo tiếng Việt. */
@@ -27,10 +31,18 @@ function uniqueViolation(e: unknown): { message: string; field?: string } | null
   return null
 }
 
-/** Chạy một thao tác và đổi lỗi đã biết thành ActionResult (lỗi lạ vẫn ném tiếp). */
-export async function toActionResult<T>(fn: () => Promise<T>): Promise<ActionResult<T>> {
+/**
+ * Chạy một thao tác và đổi lỗi đã biết thành ActionResult (lỗi lạ vẫn ném tiếp).
+ * Thao tác đi qua runner đã đăng ký (chế độ xem thử chạy trong giao dịch sẽ bị huỷ); `rollback: false`
+ * dành cho thao tác điều khiển chính chế độ xem thử, phải lưu thật.
+ */
+export async function toActionResult<T>(
+  fn: () => Promise<T>,
+  opts: { rollback?: boolean } = {},
+): Promise<ActionResult<T>> {
   try {
-    return { ok: true, data: await fn() }
+    const data = await runOperation(() => (opts.rollback === false ? fn() : runThroughActionRunner(fn)))
+    return { ok: true, data }
   } catch (e) {
     if (e instanceof NotFoundError) return { ok: false, error: 'Không tìm thấy' }
     if (e instanceof ForbiddenError) return { ok: false, error: e.message }

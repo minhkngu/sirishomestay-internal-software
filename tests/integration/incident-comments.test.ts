@@ -1,6 +1,5 @@
-import { eq } from 'drizzle-orm'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { facilities, files, incidents, userFacilities, userPermissions, userProfiles } from '@/db'
+import { facilities, files, incidentMembers, incidents, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
 import type { AccessContext, Permission } from '@/domain/access'
 import { ForbiddenError, NotFoundError, ValidationError } from '@/domain/errors'
@@ -50,6 +49,11 @@ describe('thread trao đổi trong sự cố', () => {
       .insert(incidents)
       .values({ facilityId, title: 'Hỏng vòi nước', reportedBy: a })
       .returning()
+    // Chỉ người có tên mới đọc, gửi được: An thực hiện, Bình theo dõi.
+    await db.insert(incidentMembers).values([
+      { incidentId, userId: a, role: 'assignee' },
+      { incidentId, userId: b, role: 'follower' },
+    ])
   })
 
   it('gửi và đọc theo thứ tự, có tên người viết và cờ mine', async () => {
@@ -72,19 +76,21 @@ describe('thread trao đổi trong sự cố', () => {
     )
   })
 
-  it('chỉ người có quyền sửa ở toà đó mới gửi; chỉ xem thì đọc được', async () => {
+  it('chỉ người có quyền Sự cố ở toà đó mới gửi, chỉ xem thì đọc được; không có tên thì không thấy', async () => {
     const viewer = ctxOf(b, ['incidents_view'], [facilityId])
     const outsider = ctxOf(b, ['incidents'], [otherFacilityId])
     await expect(addIncidentComment(db, viewer, incidentId, { body: 'x' })).rejects.toBeInstanceOf(ForbiddenError)
     await expect(addIncidentComment(db, outsider, incidentId, { body: 'x' })).rejects.toBeInstanceOf(NotFoundError)
     await expect(listIncidentComments(db, viewer, incidentId)).resolves.toEqual([])
     await expect(listIncidentComments(db, outsider, incidentId)).rejects.toBeInstanceOf(NotFoundError)
+    const stranger = ctxOf(crypto.randomUUID(), [], [], true)
+    await expect(listIncidentComments(db, stranger, incidentId)).rejects.toBeInstanceOf(NotFoundError)
   })
 
   it('xoá: chỉ tin của mình, admin xoá được mọi tin', async () => {
     const ctxA = ctxOf(a, ['incidents'], [facilityId])
     const ctxB = ctxOf(b, ['incidents'], [facilityId])
-    const admin = ctxOf(crypto.randomUUID(), [], [], true)
+    const admin = ctxOf(b, [], [], true)
     const { id } = await addIncidentComment(db, ctxA, incidentId, { body: 'của An' })
     await expect(deleteIncidentComment(db, ctxB, id)).rejects.toBeInstanceOf(ForbiddenError)
     await deleteIncidentComment(db, admin, id)
@@ -114,15 +120,13 @@ describe('thread trao đổi trong sự cố', () => {
     await expect(deleteIncidentComment(db, ctxOf(a, [], [], true), row.id)).rejects.toBeInstanceOf(ForbiddenError)
   })
 
-  it('nhắc tên chỉ nhận người có quyền Sự cố ở toà đó; ảnh chỉ nhận ảnh của sự cố này', async () => {
-    await db.insert(userPermissions).values({ userId: b, permission: 'incidents' })
-    await db.insert(userFacilities).values({ userId: b, facilityId })
+  it('nhắc tên chỉ nhận người có tên trong sự cố; ảnh chỉ nhận ảnh của sự cố này', async () => {
     const ctxA = ctxOf(a, ['incidents'], [facilityId])
     const ctxB = ctxOf(b, ['incidents'], [facilityId])
     const stranger = crypto.randomUUID()
     const adminId = crypto.randomUUID()
     await db.insert(userProfiles).values({ id: adminId, email: 'ad@x.com', fullName: 'Quản trị', isAdmin: true })
-    expect((await listIncidentMentionable(db, ctxA, incidentId)).map((u) => u.id).sort()).toEqual([b, adminId].sort())
+    expect((await listIncidentMentionable(db, ctxA, incidentId)).map((u) => u.id)).toEqual([b])
     const [photo, foreign] = await db
       .insert(files)
       .values([
@@ -156,8 +160,7 @@ describe('thread trao đổi trong sự cố', () => {
     await expect(addIncidentComment(db, ctxA, incidentId, { body: '' })).rejects.toBeInstanceOf(ValidationError)
   })
 
-  it('nhắc việc "Sự cố có tin mới" cho người xử lý/được nhắc tên, hết khi đã mở thread', async () => {
-    await db.update(incidents).set({ assigneeId: b }).where(eq(incidents.id, incidentId))
+  it('nhắc việc "Sự cố có tin mới" cho người có tên, hết khi đã mở thread', async () => {
     const ctxA = { ...ctxOf(a, ['incidents'], [facilityId]) }
     const ctxB = { ...ctxOf(b, ['incidents'], [facilityId]) }
     await addIncidentComment(db, ctxA, incidentId, { body: 'Nhờ bạn xử lý gấp' })
@@ -179,6 +182,10 @@ describe('thread trao đổi trong sự cố', () => {
         { facilityId: otherFacilityId, title: 'Sự cố toà khác', reportedBy: a },
       ])
       .returning()
+    await db.insert(incidentMembers).values([
+      { incidentId: old.id, userId: a, role: 'assignee' },
+      { incidentId: foreign.id, userId: a, role: 'assignee' },
+    ])
     const options = await listIncidentRefOptions(db, ctxA, incidentId)
     expect(options.map((o) => o.id)).toEqual([old.id])
     await addIncidentComment(db, ctxA, incidentId, { body: '', incidentRefIds: [old.id, foreign.id, incidentId] })

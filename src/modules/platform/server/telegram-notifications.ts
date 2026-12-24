@@ -1,6 +1,14 @@
 import { and, asc, eq, inArray, isNotNull, isNull, ne, or } from 'drizzle-orm'
-import { appSettings, telegramGroups, telegramNotificationRules, userFacilities, userProfiles } from '@/db'
+import {
+  appSettings,
+  telegramDeliveries,
+  telegramGroups,
+  telegramNotificationRules,
+  userFacilities,
+  userProfiles,
+} from '@/db'
 import type { DB } from '@/db/client'
+import { inSandbox } from '@/db/sandbox-tx'
 import { assertGlobalSettings, type AccessContext } from '@/domain/access'
 import { ValidationError } from '@/domain/errors'
 import { getServerEnv } from '@/lib/env'
@@ -12,7 +20,9 @@ import {
   type TelegramNotificationEventType,
   type TelegramRealtimeEventType,
 } from '@/lib/telegram/notifications'
+import { MEMBER_TEMPLATE_MAX, MEMBER_TEMPLATES, type MemberTemplateCode } from '@/lib/telegram/member-messages'
 import { splitDestinationTitle, topicTitle } from '@/lib/telegram/destination'
+import { currentOperationId } from '@/lib/operation'
 import { recordAudit } from './audit'
 
 export type TelegramGroupRow = typeof telegramGroups.$inferSelect
@@ -57,6 +67,7 @@ async function callSendMessage(
   text: string,
   opts?: SendOptions,
 ): Promise<{ ok: true; chatId: string; messageId?: number } | { ok: false; error: string; migrateToChatId?: string }> {
+  if (inSandbox()) return { ok: true, chatId } // xem thử: không gửi thật
   const cfg = getBotConfig()
   if (!cfg) return { ok: false, error: 'Chưa cấu hình TELEGRAM_BOT_TOKEN' }
   try {
@@ -148,6 +159,7 @@ export async function sendTelegramPhotos(
   photos: TelegramPhoto[],
   opts?: { messageThreadId?: number | null; caption?: string; protectContent?: boolean },
 ): Promise<boolean> {
+  if (inSandbox() && photos.length) return true // xem thử: không gửi thật
   const cfg = getBotConfig()
   if (!cfg || !photos.length) return false
   const blob = (p: TelegramPhoto) => new Blob([p.data], { type: p.contentType })
@@ -193,6 +205,7 @@ export async function sendTelegramPhotos(
 }
 
 export async function editTelegramMessage(chatId: string, messageId: number, text: string): Promise<void> {
+  if (inSandbox()) return // xem thử: không sửa tin thật
   const cfg = getBotConfig()
   if (!cfg) return
   try {
@@ -676,6 +689,54 @@ export async function saveNotificationRule(
   })
 }
 
+/** Mẫu tin riêng đã sửa; null là đang dùng mẫu mặc định. */
+export async function getMemberTemplate(db: Pick<DB, 'select'>, code: MemberTemplateCode): Promise<string | null> {
+  const [row] = await db
+    .select({ template: telegramNotificationRules.messageTemplate })
+    .from(telegramNotificationRules)
+    .where(eq(telegramNotificationRules.eventType, code))
+    .limit(1)
+  return row?.template ?? null
+}
+
+/**
+ * Sửa mẫu tin riêng. Mẫu lưu như một quy tắc không có nơi nhận (người nhận là người có tên trong việc);
+ * để trống hoặc đúng mẫu mặc định thì xoá, quay về mặc định.
+ */
+export async function saveMemberTemplate(
+  db: DB,
+  ctx: AccessContext,
+  input: { code: MemberTemplateCode; template: string | null },
+) {
+  assertGlobalSettings(ctx)
+  const meta = MEMBER_TEMPLATES.find((t) => t.code === input.code)
+  if (!meta) throw new ValidationError('Loại tin không hợp lệ')
+  const text = input.template?.trim() ?? ''
+  if (text.length > MEMBER_TEMPLATE_MAX) throw new ValidationError(`Mẫu tin tối đa ${MEMBER_TEMPLATE_MAX} ký tự`)
+  const custom = text && text !== meta.defaultTemplate ? text : null
+  const name = `Tin ${meta.subject}: ${meta.label}`
+  await db.transaction(async (tx) => {
+    const removed = await tx
+      .delete(telegramNotificationRules)
+      .where(eq(telegramNotificationRules.eventType, meta.code))
+      .returning()
+    const [created] = custom
+      ? await tx
+          .insert(telegramNotificationRules)
+          .values({ name, eventType: meta.code, groupId: null, userIds: [], messageTemplate: custom })
+          .returning()
+      : []
+    const entityId = created?.id ?? removed[0]?.id
+    if (!entityId) return
+    await recordAudit(tx, ctx, {
+      action: 'update',
+      entity: 'telegram_notification_rule',
+      entityId,
+      summary: custom ? `Sửa mẫu ${name}` : `Khôi phục mẫu mặc định ${name}`,
+    })
+  })
+}
+
 export async function toggleNotificationRule(db: DB, ctx: AccessContext, id: string, enabled: boolean) {
   assertGlobalSettings(ctx)
   const [updated] = await db
@@ -783,6 +844,19 @@ export async function dispatchTelegramEvent(
       sent += res.sent
       errors.push(...res.errors)
       messages.push(...res.messages)
+      // Lưu dấu vết lần gửi; lỗi khi lưu không làm hỏng việc gửi.
+      await db
+        .insert(telegramDeliveries)
+        .values({
+          operationId: currentOperationId(),
+          eventType: payload.eventType,
+          ruleId: row.rule.id,
+          facilityId: payload.facilityId ?? null,
+          attempted: res.attempted,
+          sent: res.sent,
+          error: res.errors.join('; ') || null,
+        })
+        .catch((e) => console.error('Không lưu được lần gửi Telegram:', e))
       // Quy tắc báo thành công khi ít nhất một nơi nhận được tin.
       const ok = res.sent > 0
       await db

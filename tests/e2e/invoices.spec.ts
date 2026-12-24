@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test'
 import postgres from 'postgres'
 import {
+  openFirstInvoice,
   selectMonth,
   createTempRoom,
   chooseSelectOption,
@@ -26,7 +27,7 @@ test('tạo hoá đơn hàng loạt → sửa kỳ → duyệt → thu một ph�
     await create.click()
     await expect(page).toHaveURL(/view=draft/)
   }
-  await page.locator('a[href^="/invoices/"]').filter({ hasNotText: 'Tạo' }).first().click()
+  await openFirstInvoice(page)
   await page.waitForLoadState('networkidle')
   await expect(page.getByText('Nháp').first()).toBeVisible()
   await page.getByRole('button', { name: 'Duyệt hoá đơn' }).click()
@@ -147,7 +148,7 @@ test('bấm mã hoá đơn xem PDF, tải ảnh ngay trong popup; trang chi ti�
   await dialog.getByRole('button', { name: 'Tải ảnh' }).click()
   expect((await download).suggestedFilename()).toMatch(/\.png$/i)
   await page.keyboard.press('Escape')
-  await page.locator('main a[href^="/invoices/"]').filter({ hasNotText: 'Tạo' }).first().click()
+  await openFirstInvoice(page)
   await expect(page.getByRole('button', { name: 'Xem PDF' })).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Chi tiết hoá đơn' })).toBeVisible()
 })
@@ -208,7 +209,7 @@ test('thêm phí ngoài vào hoá đơn nháp bằng hộp thoại chọn phí g
   await signIn(page)
   await page.goto('/invoices?view=draft')
   await page.waitForLoadState('networkidle')
-  await page.locator('a[href^="/invoices/"]').filter({ hasNotText: 'Tạo' }).first().click()
+  await openFirstInvoice(page)
   await page.waitForLoadState('networkidle')
   // Đợi trình sửa hoá đơn hiện đủ dòng rồi mới đếm (máy chủ dev tải trang chậm)
   await expect(page.getByRole('button', { name: 'Thêm phí' })).toBeVisible()

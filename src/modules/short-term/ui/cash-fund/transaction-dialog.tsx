@@ -46,7 +46,7 @@ export type CashIncidentOption = {
   title: string
   facilityId: string
   roomId: string | null
-  assigneeId: string | null
+  assigneeIds: string[]
   /** Nhãn trạng thái đã dịch. */
   status: string
   /** Liên hệ (thợ, nhà cung cấp…) đã gắn vào sự cố. */
@@ -169,7 +169,6 @@ export function TransactionDialog({
   const wantsPurchase = isSpend && linkType === 'purchase' && !editing
 
   const facilityRooms = rooms.filter((r) => r.facilityId === facilityId)
-  const facilityStays = stays.filter((s) => s.facilityId === null || s.facilityId === facilityId)
 
   const facilityItems = [
     { value: '__none__', label: 'Quỹ chung (không gắn toà)' },
@@ -178,13 +177,6 @@ export function TransactionDialog({
   const roomItems = [
     { value: '__none__', label: 'Không gắn phòng' },
     ...facilityRooms.map((r) => ({ value: r.id, label: `Phòng ${r.code}` })),
-  ]
-  const stayItems = [
-    { value: '__none__', label: 'Không gắn khách' },
-    ...facilityStays.map((s) => ({
-      value: s.id,
-      label: `${s.guestName}${s.guestContact ? ` · ${s.guestContact}` : ''}`,
-    })),
   ]
   const linkedCategories = availableCategories.filter((c) => c.linkType !== null)
   const customCategories = availableCategories.filter((c) => c.linkType === null)
@@ -222,15 +214,6 @@ export function TransactionDialog({
     const currentStay = stays.find((s) => s.id === stayId)
     if (currentStay && currentStay.facilityId !== null && currentStay.facilityId !== resolved) {
       setStayId('')
-    }
-  }
-
-  function handleStayChange(nextStayId: string) {
-    const resolved = nextStayId === '__none__' ? '' : nextStayId
-    setStayId(resolved)
-    if (resolved) {
-      const st = facilityStays.find((s) => s.id === resolved)
-      if (st?.roomId && st.facilityId === facilityId) setRoomId(st.roomId)
     }
   }
 
@@ -473,7 +456,7 @@ export function TransactionDialog({
                       label: i.title,
                       facilityId: i.facilityId,
                       roomId: i.roomId,
-                      assigneeId: i.assigneeId,
+                      assigneeIds: i.assigneeIds,
                       status: i.status,
                       contacts: i.contacts,
                     }))}
@@ -699,28 +682,6 @@ export function TransactionDialog({
                   </Select>
                 </div>
               )}
-
-              <div className="space-y-3">
-                <div className="space-y-1.5">
-                  <Label htmlFor="cash-stay">Khách ngắn hạn (tuỳ chọn)</Label>
-                  <Select
-                    value={stayId || '__none__'}
-                    onValueChange={(v) => v && handleStayChange(v)}
-                    items={stayItems}
-                  >
-                    <SelectTrigger id="cash-stay" className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {stayItems.map((it) => (
-                        <SelectItem key={it.value} value={it.value}>
-                          {it.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
             </>
           )}
 

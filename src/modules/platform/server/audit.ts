@@ -1,10 +1,11 @@
-import { and, desc, eq, inArray } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNotNull, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
-import { auditLogs, userProfiles } from '@/db'
+import { auditLogs, telegramDeliveries, userProfiles } from '@/db'
 import { assertCan, canView, facilityScope } from '@/domain/access'
 import type { DB } from '@/db/client'
 import type { AccessContext } from '@/domain/access'
 import { ForbiddenError, ValidationError } from '@/domain/errors'
+import { currentOperationId } from '@/lib/operation'
 import { requiredViewPermissionsForPath } from './telegram/share'
 
 export type AuditEvent = {
@@ -26,6 +27,7 @@ export async function recordAudit(db: Pick<DB, 'insert'>, ctx: AccessContext, e:
     summary: e.summary,
     entityId: e.entityId ?? null,
     facilityId: e.facilityId ?? null,
+    operationId: currentOperationId(),
     before: e.before ?? null,
     after: e.after ?? null,
   })
@@ -46,13 +48,31 @@ export async function recordAuditBatch(
       summary: e.summary,
       entityId: e.entityId ?? null,
       facilityId: e.facilityId ?? null,
+      operationId: currentOperationId(),
       before: e.before ?? null,
       after: e.after ?? null,
     })),
   )
 }
 
-export type AuditFilter = { userId?: string; entity?: string; facilityId?: string; limit?: number; all?: boolean }
+export type AuditFilter = {
+  userId?: string
+  entity?: string
+  facilityId?: string
+  /** Mã thao tác hoặc mã bản ghi, gõ đủ hay vài ký tự đầu. */
+  code?: string
+  limit?: number
+  all?: boolean
+}
+
+/** Chỉ nhận ký tự của mã để tiền tố không thành ký tự đại diện của LIKE. */
+const codePrefix = (code: string) =>
+  `${
+    code
+      .trim()
+      .toLowerCase()
+      .replace(/[^0-9a-f-]/g, '') || 'x'
+  }%`
 
 export async function listAuditUsers(db: Pick<DB, 'select'>, ctx: AccessContext) {
   assertCan(ctx, 'audit')
@@ -75,12 +95,34 @@ export async function listAuditLogs(db: Pick<DB, 'select'>, ctx: AccessContext, 
   if (f.userId) conds.push(eq(auditLogs.userId, f.userId))
   if (f.entity) conds.push(eq(auditLogs.entity, f.entity))
   if (f.facilityId) conds.push(eq(auditLogs.facilityId, f.facilityId))
+  if (f.code?.trim()) {
+    const prefix = codePrefix(f.code)
+    conds.push(or(sql`${auditLogs.operationId}::text like ${prefix}`, sql`${auditLogs.entityId}::text like ${prefix}`)!)
+  }
   const query = db
     .select()
     .from(auditLogs)
     .where(and(...conds))
     .orderBy(desc(auditLogs.createdAt))
   return f.all ? query : query.limit(f.limit ?? 200)
+}
+
+export type DeliveryFilter = { facilityId?: string; code?: string; failedOnly?: boolean }
+
+/** Các lần gửi tin mới nhất trước, trong phạm vi cơ sở của người xem. */
+export async function listTelegramDeliveries(db: Pick<DB, 'select'>, ctx: AccessContext, f: DeliveryFilter) {
+  assertCan(ctx, 'audit')
+  const scope = facilityScope(ctx)
+  const conds = scope === 'all' ? [] : [inArray(telegramDeliveries.facilityId, scope)]
+  if (f.facilityId) conds.push(eq(telegramDeliveries.facilityId, f.facilityId))
+  if (f.code?.trim()) conds.push(sql`${telegramDeliveries.operationId}::text like ${codePrefix(f.code)}`)
+  if (f.failedOnly) conds.push(isNotNull(telegramDeliveries.error))
+  return db
+    .select()
+    .from(telegramDeliveries)
+    .where(and(...conds))
+    .orderBy(desc(telegramDeliveries.createdAt))
+    .limit(100)
 }
 
 export type RecordAuditChange = {
@@ -149,6 +191,21 @@ const FIELD_LABELS: Record<string, string> = {
   bankAccountName: 'Chủ tài khoản',
 }
 
+/** Số giấy tờ, tài khoản ngân hàng, nội dung tệp: không trả nguyên văn về trình duyệt. */
+const SENSITIVE_KEY = /idnumber|passportnumber|visanumber|taxcode|bankaccount$|accountnumber|base64|dataurl/i
+
+function maskSensitive(value: unknown, key = ''): unknown {
+  if (SENSITIVE_KEY.test(key.replace(/_/g, ''))) {
+    if (value === null || value === undefined || value === '') return value
+    const text = String(value)
+    return text.length > 24 ? '••••' : `••••${text.slice(-4)}`
+  }
+  if (Array.isArray(value)) return value.map((item) => maskSensitive(item))
+  if (value && typeof value === 'object' && !(value instanceof Date))
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, maskSensitive(v, k)]))
+  return value
+}
+
 function formatDiffValue(v: unknown): string {
   if (v === null || v === undefined || v === '') return '—'
   if (typeof v === 'boolean') return v ? 'Có' : 'Không'
@@ -171,9 +228,10 @@ function computeChanges(before: unknown, after: unknown): RecordAuditChange[] {
     if (SKIP_DIFF_KEYS.has(key)) continue
     const bv = b?.[key]
     const av = a?.[key]
-    const bs = formatDiffValue(bv)
-    const as = formatDiffValue(av)
-    if (b && a && bs === as) continue
+    // So trên giá trị thật để thấy có đổi, hiển thị giá trị đã che.
+    if (b && a && formatDiffValue(bv) === formatDiffValue(av)) continue
+    const bs = formatDiffValue(maskSensitive(bv, key))
+    const as = formatDiffValue(maskSensitive(av, key))
     if (!b && (av === null || av === undefined || av === '')) continue
     changes.push({
       field: FIELD_LABELS[key] ?? key,

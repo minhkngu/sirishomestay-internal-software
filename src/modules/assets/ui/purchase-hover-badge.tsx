@@ -38,7 +38,7 @@ export function PurchaseHoverBadge({
   const triggerClass = cn(
     variant === 'button'
       ? 'inline-flex h-8 items-center gap-1.5 rounded-lg border border-border/80 bg-muted/40 px-2.5 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-muted/70 hover:text-primary'
-      : 'inline-flex items-center gap-1 rounded-full border border-emerald-200/80 bg-emerald-50/70 px-2 py-0.5 text-xs font-medium text-emerald-800 transition-colors hover:border-emerald-300 hover:bg-emerald-100/70',
+      : 'inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-emerald-200/80 bg-emerald-50/70 h-5.5 px-2 text-xs leading-none font-medium text-emerald-800 transition-colors hover:border-emerald-300 hover:bg-emerald-100/70',
     className,
   )
   const triggerText = label ?? info?.code ?? 'Lô mua'
@@ -69,7 +69,7 @@ export function PurchaseHoverBadge({
               <div className="mt-0.5 truncate text-xs text-muted-foreground">NCC: {info.suppliers.join(', ')}</div>
             )}
           </div>
-          <span className="shrink-0 rounded-full border border-border/70 bg-muted/60 px-2 py-0.5 text-xs font-medium text-foreground">
+          <span className="shrink-0 inline-flex items-center whitespace-nowrap rounded-full border border-border/70 bg-muted/60 h-5.5 px-2 text-xs leading-none font-medium text-foreground">
             {info.statusLabel}
           </span>
         </div>

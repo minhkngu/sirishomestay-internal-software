@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation'
 import { db } from '@/db/client'
-import { canDelete, assertCanView } from '@/domain/access'
+import { canDelete, assertCanView, can } from '@/domain/access'
 import { addDays, todayVN } from '@/domain/dates'
 import { listContacts } from '@/modules/contacts'
 import { ContactList } from '@/modules/contacts/ui'
@@ -21,6 +21,7 @@ export default async function ContactsPage() {
   const since = addDays(todayVN(), -30)
   return (
     <ContactList
+      canEdit={can(ctx, 'contacts')}
       items={items.map((c) => ({
         id: c.id,
         name: c.name,

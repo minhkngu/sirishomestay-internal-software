@@ -1,4 +1,4 @@
-import { and, desc, eq, lt, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, lt, sql } from 'drizzle-orm'
 import {
   hrAdjustments,
   hrAdvanceRecoveries,
@@ -17,6 +17,7 @@ import { assertCan, assertCanView, NotFoundError, type AccessContext } from '@/d
 import { addMonths } from '@/domain/dates'
 import { ValidationError } from '@/domain/errors'
 import { recordAudit } from '@/modules/platform'
+import { COUNTED_ADVANCE_STATUSES } from '../../domain/advance-status'
 import { calculateMonthlyPayroll, type PayrollDraft } from '../../domain/payroll'
 import { lockPayroll } from '@/modules/hr-core'
 import { getMyEmployeeId } from '@/modules/hr'
@@ -70,7 +71,13 @@ export async function calculate(db: DB, month: string, employeeId?: string): Pro
       db
         .select()
         .from(hrSalaryAdvances)
-        .where(employeeId ? eq(hrSalaryAdvances.employeeId, employeeId) : undefined),
+        .where(
+          and(
+            // Yêu cầu chờ duyệt, bị từ chối hoặc đã rút chưa phải khoản ứng thật, không được trừ lương.
+            inArray(hrSalaryAdvances.status, COUNTED_ADVANCE_STATUSES),
+            employeeId ? eq(hrSalaryAdvances.employeeId, employeeId) : undefined,
+          ),
+        ),
       db
         .select({ advanceId: hrAdvanceRecoveries.advanceId, amount: hrAdvanceRecoveries.amount })
         .from(hrAdvanceRecoveries)
@@ -80,6 +87,7 @@ export async function calculate(db: DB, month: string, employeeId?: string): Pro
           and(
             eq(hrPayrollVersions.status, 'finalized'),
             lt(hrPayrollVersions.month, month),
+            inArray(hrSalaryAdvances.status, COUNTED_ADVANCE_STATUSES),
             employeeId ? eq(hrSalaryAdvances.employeeId, employeeId) : undefined,
           ),
         ),

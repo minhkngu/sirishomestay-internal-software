@@ -743,6 +743,153 @@
       "when": 1797816647418,
       "tag": "0105_cap_quyen_danh_muc",
       "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "7",
+      "when": 1797923938221,
+      "tag": "0106_chi_chung_khong_co_so",
+      "breakpoints": true
+    },
+    {
+      "idx": 107,
+      "version": "7",
+      "when": 1797924435203,
+      "tag": "0107_ung_luong_yeu_cau",
+      "breakpoints": true
+    },
+    {
+      "idx": 108,
+      "version": "7",
+      "when": 1797926246617,
+      "tag": "0108_quyen_tai_chinh_noi_bo",
+      "breakpoints": true
+    },
+    {
+      "idx": 109,
+      "version": "7",
+      "when": 1797934341129,
+      "tag": "0109_vai_tro_song_va_quyen_duyet_nhan_su",
+      "breakpoints": true
+    },
+    {
+      "idx": 110,
+      "version": "7",
+      "when": 1797934362712,
+      "tag": "0110_chuyen_quyen_vai_tro_song",
+      "breakpoints": true
+    },
+    {
+      "idx": 111,
+      "version": "7",
+      "when": 1797934604350,
+      "tag": "0111_bo_ban_sao_quyen_cua_vai_tro",
+      "breakpoints": true
+    },
+    {
+      "idx": 112,
+      "version": "7",
+      "when": 1797960816198,
+      "tag": "0112_khach_chua_phan_loai",
+      "breakpoints": true
+    },
+    {
+      "idx": 113,
+      "version": "7",
+      "when": 1797961454703,
+      "tag": "0113_ho_so_khach_dung_chung",
+      "breakpoints": true
+    },
+    {
+      "idx": 114,
+      "version": "7",
+      "when": 1797996451204,
+      "tag": "0114_ho_so_khach_hang_cho_va_dong_trung",
+      "breakpoints": true
+    },
+    {
+      "idx": 115,
+      "version": "7",
+      "when": 1797996457198,
+      "tag": "0115_dong_trung_cung_luot_khoa_ngoai",
+      "breakpoints": true
+    },
+    {
+      "idx": 116,
+      "version": "7",
+      "when": 1798005247155,
+      "tag": "0116_gop_quyen_luot_o_vao_khach_hang",
+      "breakpoints": true
+    },
+    {
+      "idx": 117,
+      "version": "7",
+      "when": 1798019969774,
+      "tag": "0117_motionless_punisher",
+      "breakpoints": true
+    },
+    {
+      "idx": 118,
+      "version": "7",
+      "when": 1798020447321,
+      "tag": "0118_greedy_nightshade",
+      "breakpoints": true
+    },
+    {
+      "idx": 119,
+      "version": "7",
+      "when": 1798020448536,
+      "tag": "0119_noi_don_phong_tien_du_voi_khach",
+      "breakpoints": true
+    },
+    {
+      "idx": 120,
+      "version": "7",
+      "when": 1798022424100,
+      "tag": "0120_smiling_emma_frost",
+      "breakpoints": true
+    },
+    {
+      "idx": 121,
+      "version": "7",
+      "when": 1798025038728,
+      "tag": "0121_familiar_vivisector",
+      "breakpoints": true
+    },
+    {
+      "idx": 122,
+      "version": "7",
+      "when": 1798035338269,
+      "tag": "0122_salty_sage",
+      "breakpoints": true
+    },
+    {
+      "idx": 123,
+      "version": "7",
+      "when": 1798088604209,
+      "tag": "0123_nguoi_tham_gia_su_co",
+      "breakpoints": true
+    },
+    {
+      "idx": 124,
+      "version": "7",
+      "when": 1798088605671,
+      "tag": "0124_chuyen_nguoi_su_co",
+      "breakpoints": true
+    },
+    {
+      "idx": 125,
+      "version": "7",
+      "when": 1798089972192,
+      "tag": "0125_vi_tri_anh_cong_viec",
+      "breakpoints": true
+    },
+    {
+      "idx": 126,
+      "version": "7",
+      "when": 1798089974323,
+      "tag": "0126_chuyen_vi_tri_cong_viec",
+      "breakpoints": true
     }
   ]
 }

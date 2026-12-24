@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { CheckIcon as Check, PlusIcon as Plus, MagnifyingGlassIcon as Search } from '@phosphor-icons/react/ssr'
 import { PickerField } from '@/components/picker-field'
 import { RowRemoveButton } from '@/components/row-actions'
+import { ConfirmDialog } from '@/components/confirm-dialog'
 import { FormDialog } from '@/components/form-dialog'
 import { OptionSelect } from '@/components/option-select'
 import { Button } from '@/components/ui/button'
@@ -20,7 +21,7 @@ import { cn } from '@/lib/utils'
 import { createAssetModelAction } from '@/modules/assets/actions'
 import { CategoryCombobox } from '@/modules/assets/ui'
 import { ContactField, type ContactOption } from '@/modules/contacts/ui'
-import { createPurchaseAction, updatePurchaseAction } from '../server/purchases/actions'
+import { createPurchaseAction, revertPurchaseReceiveAction, updatePurchaseAction } from '../server/purchases/actions'
 
 export type PurchaseModelOption = {
   id: string
@@ -153,6 +154,21 @@ export function PurchaseFormDialog({
   const [contactIds, setContactIds] = useState<string[]>(edit?.contactIds ?? [])
   const [error, setError] = useState<string | null>(null)
   const [pending, start] = useTransition()
+  // Lô đã nhận khoá số lượng và sản phẩm; chuyển về Đã đặt ngay trong form thì mở khoá.
+  const [received, setReceived] = useState(edit?.state === 'received')
+  const [confirmingRevert, setConfirmingRevert] = useState(false)
+
+  function revertToOrdered() {
+    if (!edit || pending) return
+    start(async () => {
+      const r = await revertPurchaseReceiveAction(edit.id)
+      if (!r.ok) return void setError(r.error)
+      setError(null)
+      setReceived(false)
+      toast.success('Đã chuyển lô về Đã đặt, sửa số lượng rồi bấm Hàng đã về lại')
+      router.refresh()
+    })
+  }
 
   function selectModel(modelId: string, list: PurchaseModelOption[] = allModels) {
     const found = list.find((m) => m.id === modelId)
@@ -305,16 +321,16 @@ export function PurchaseFormDialog({
             <Popover
               open={pickingModel}
               onOpenChange={(next) => {
-                if (edit?.state === 'received') return
+                if (received) return
                 setPickingModel(next)
                 if (!next) setProductSearch('')
               }}
             >
-              <PickerField label="Chọn sản phẩm cần mua" open={pickingModel} disabled={edit?.state === 'received'}>
+              <PickerField label="Chọn sản phẩm cần mua" open={pickingModel} disabled={received}>
                 {picked ? (
                   <span className="inline-flex max-w-full items-center gap-0.5 rounded-md bg-muted py-0.5 pl-2 pr-0.5 text-xs font-medium text-foreground">
                     <span className="truncate">{picked.label}</span>
-                    {edit?.state !== 'received' && <RowRemoveButton label="Bỏ chọn sản phẩm" onClick={clearPicked} />}
+                    {!received && <RowRemoveButton label="Bỏ chọn sản phẩm" onClick={clearPicked} />}
                   </span>
                 ) : (
                   <span className="truncate text-muted-foreground">Chọn hoặc tạo sản phẩm…</span>
@@ -435,7 +451,7 @@ export function PurchaseFormDialog({
                 type="number"
                 min={1}
                 step={1}
-                disabled={edit?.state === 'received'}
+                disabled={received}
                 value={quantity}
                 onChange={(e) => changeQuantity(e.target.value)}
               />
@@ -464,6 +480,23 @@ export function PurchaseFormDialog({
             </div>
           </div>
         </div>
+        {received && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-amber-300/70 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            <p className="min-w-0 flex-1 basis-56">
+              Lô đã nhận hàng nên khoá số lượng và sản phẩm (tài sản, kho đã sinh theo số này). Muốn đổi, chuyển lô về
+              Đã đặt: tài sản chưa xếp bị xoá, tồn kho bị trừ lại, rồi nhận hàng lại sau khi sửa.
+            </p>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={pending}
+              onClick={() => setConfirmingRevert(true)}
+            >
+              Chuyển về Đã đặt để sửa
+            </Button>
+          </div>
+        )}
         {contactOptions && (
           <div className="space-y-1.5">
             <span className="block text-[13px] font-medium">Nhà cung cấp</span>
@@ -508,6 +541,18 @@ export function PurchaseFormDialog({
           }}
         />
       )}
+      <ConfirmDialog
+        open={confirmingRevert}
+        onOpenChange={setConfirmingRevert}
+        title="Chuyển lô về Đã đặt?"
+        description="Hệ thống hoàn tác lần nhận hàng: xoá các tài sản chưa xếp hoặc trừ lại số lượng kho vật tư vừa cộng. Sau khi sửa, bấm Hàng đã về để nhận lại."
+        confirmLabel="Chuyển về Đã đặt"
+        destructive
+        onConfirm={() => {
+          setConfirmingRevert(false)
+          revertToOrdered()
+        }}
+      />
     </FormDialog>
   )
 }

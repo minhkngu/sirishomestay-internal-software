@@ -9,7 +9,7 @@ export const correctionApproversSchema = z.object({
 export type CorrectionApproverSetting = z.infer<typeof correctionApproversSchema>
 
 /**
- * `null` là chưa chọn ai: mọi người có quyền Chấm công duyệt được như trước.
- * Đã chọn thì chỉ những người đó duyệt được, kể cả quản trị viên (quản trị luôn sửa được danh sách này).
+ * `null` là chưa chọn ai: mọi người có quyền Duyệt sửa chấm công đều nhận tin.
+ * Đã chọn thì chỉ những người đó nhận tin; người đủ quyền nhưng không được chọn vẫn duyệt được trong ứng dụng.
  */
 export type CorrectionApproverIds = ReadonlySet<string> | null

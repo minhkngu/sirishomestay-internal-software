@@ -9,8 +9,9 @@ import { getIncidentPeek } from '@/modules/leasing'
 import { listPayableLogs } from '@/modules/maintenance'
 import { listPurchases } from '@/modules/purchasing'
 import { listAdvancesByIds } from '@/modules/short-term'
-import { canSeeRequest, type RequestLine } from '../../domain/payment-request'
+import { canSeeRequest, SOURCE_STATE_NOTES, type RequestLine } from '../../domain/payment-request'
 import type { PaymentRequestRow } from './service'
+import { getSourceStates } from './source-states'
 import { advanceDetails, incidentDetails, logDetails, purchaseDetails, type SourceDetail } from './source-details'
 
 /** Sự cố đã xoá hoặc người xem không được thấy thì bỏ qua, không làm hỏng cả ô xem nhanh. */
@@ -89,8 +90,10 @@ export async function getRequestLineDetails(db: DB, ctx: AccessContext, id: stri
     return advanceDetails(advance, { facility: facilityName(advance.facilityId), room: codes([advance.roomId]) })
   }
 
+  const states = await getSourceStates(db, ctx, lines)
   return Promise.all(
-    lines.map(async (line) => {
+    lines.map(async (line, index) => {
+      if (states[index] === 'missing') return [['Khoản gốc', SOURCE_STATE_NOTES.missing] as SourceDetail]
       const details = await sourceOf(line)
       if (details.length) return details
       const place: SourceDetail[] = [

@@ -3,7 +3,7 @@ import { YearMonthAccordion } from '@/components/list/year-month-accordion'
 import { db } from '@/db/client'
 import { todayVN } from '@/domain/dates'
 import { getMyEmployeeId } from '@/modules/hr'
-import { getMyPayroll } from '@/modules/hr-payroll'
+import { getMyDisbursement, getMyPayroll } from '@/modules/hr-payroll'
 import { MyPayslip } from '@/modules/hr-payroll/ui'
 import { getAccessContext } from '@/modules/platform'
 import { PayrollRefresh } from './payroll-refresh'
@@ -20,7 +20,10 @@ export default async function MyPayrollPage({
   const yearOnly = !validMonth && params.year && /^\d{4}$/.test(params.year) ? Number(params.year) : null
   const month = yearOnly ? null : (validMonth ?? todayVN().slice(0, 7))
   const employeeId = await getMyEmployeeId(db, ctx)
-  const payroll = employeeId && month ? await getMyPayroll(db, ctx, month) : null
+  const [payroll, disbursement] =
+    employeeId && month
+      ? await Promise.all([getMyPayroll(db, ctx, month), getMyDisbursement(db, ctx, month)])
+      : [null, null]
   return (
     <div className="space-y-4">
       <PayrollRefresh />
@@ -31,7 +34,7 @@ export default async function MyPayrollPage({
         <YearMonthAccordion basePath="/my-payroll" month={month} year={yearOnly ?? undefined}>
           {month &&
             (payroll ? (
-              <MyPayslip employee={payroll.employee} month={month} />
+              <MyPayslip employee={payroll.employee} month={month} disbursement={disbursement} />
             ) : (
               <p className="text-sm text-muted-foreground">Chưa có bảng lương cho tháng này.</p>
             ))}

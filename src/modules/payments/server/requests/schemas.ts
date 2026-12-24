@@ -43,6 +43,10 @@ export type LineInput = z.output<typeof line>
 
 export const requestInput = z.object({
   lines: z.array(line).min(1, 'Chọn ít nhất một khoản').max(50, 'Tối đa 50 khoản một đợt'),
+  /** Có giá trị là phiếu chỉ có tổng (chỉ khoản sửa chữa, khác): các khoản không mang số tiền. */
+  lumpSum: money.optional(),
+  /** Phiếu nội bộ: cần quyền Tài chính nội bộ để đặt hoặc đổi. */
+  internal: z.boolean().optional(),
   note,
 })
 
@@ -51,12 +55,20 @@ export const returnInput = versionInput.extend({
   reason: z.string().trim().min(1, 'Nhập lý do từ chối').max(500, 'Tối đa 500 ký tự'),
 })
 export const adjustInput = versionInput.extend({
-  index: z.number().int().min(0),
+  /** Vị trí khoản cần chỉnh; không có là chỉnh tổng của phiếu chỉ có tổng. */
+  index: z.number().int().min(0).optional(),
   amount: money,
   reason: z.string().trim().min(1, 'Nhập lý do điều chỉnh').max(500, 'Tối đa 500 ký tự'),
 })
 export const payInput = versionInput.extend({
   paidOn: z.iso.date('Chọn ngày chi'),
+  /** Hình thức thực chi của cả phiếu. */
+  method: z.enum(['transfer', 'cash']).optional(),
+  /** Chi hỗn hợp: hình thức của từng dòng, theo thứ tự dòng trên phiếu. */
+  lineMethods: z
+    .array(z.enum(['transfer', 'cash']))
+    .max(50)
+    .optional(),
   expenseMethod: z.enum(['transfer', 'cash']).optional(),
   sourceMethod: z.enum(['external', 'cash']).optional(),
   note: text(500),

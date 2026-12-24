@@ -1,6 +1,7 @@
 'use client'
 
 import { toolbarSelect } from '@/components/list/toolbar-style'
+import { TAG_SIZE } from '@/components/status-chip'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useMemo, useState } from 'react'
@@ -10,6 +11,7 @@ import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useTableFilter } from '@/components/list/table-filter'
 import { Pager } from '@/components/list/pager'
 import { usePager } from '@/components/list/use-list-params'
+import { RoomPlate } from '@/components/room-plate'
 import { RowActions, RowDeleteButton, RowEditButton } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -87,6 +89,7 @@ export function AssetTable({
   onLocationChange,
   deletableIds = [],
   deletableStockIds = [],
+  canEdit = true,
 }: {
   assets: AssetRow[]
   allAssets?: AssetRow[]
@@ -103,6 +106,7 @@ export function AssetTable({
   deletableIds?: string[]
   /** Vật tư người dùng có quyền Xoá (theo cơ sở). */
   deletableStockIds?: string[]
+  canEdit?: boolean
 }) {
   const router = useRouter()
   const [editing, setEditing] = useState<AssetRow | null>(null)
@@ -243,16 +247,7 @@ export function AssetTable({
     setChecked(allOnPage ? checked.filter((id) => !pageIds.includes(id)) : [...new Set([...checked, ...pageIds])])
 
   const stateChip = (label: string) => {
-    return (
-      <span
-        className={cn(
-          'inline-flex h-6 items-center rounded-full border px-2.5 text-xs font-medium whitespace-nowrap',
-          stateTone(label),
-        )}
-      >
-        {label}
-      </span>
-    )
+    return <span className={cn(TAG_SIZE, stateTone(label))}>{label}</span>
   }
 
   return (
@@ -316,7 +311,7 @@ export function AssetTable({
       </div>
 
       <div className="space-y-3">
-        {chosenCount > 0 && !moving && (
+        {canEdit && chosenCount > 0 && !moving && (
           <div className="fixed inset-x-4 bottom-4 z-40 mx-auto flex max-w-lg items-center justify-between gap-3 rounded-2xl border border-border/80 bg-card px-4 py-3 ring-1 ring-foreground/10 md:left-auto md:right-6 md:mx-0 md:w-[26rem]">
             <span className="whitespace-nowrap text-sm">
               Đã chọn <strong className="tabular-nums">{chosenCount}</strong> mục
@@ -366,30 +361,47 @@ export function AssetTable({
               {pageRows.map((row) => (
                 <tr
                   key={row.key}
-                  className="relative grid grid-cols-[1.5rem_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 border-b border-border/50 px-3 py-2.5 last:border-0 hover:bg-muted/25 lg:table-row lg:px-0 lg:py-0"
+                  className="relative grid grid-cols-[3.5rem_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 border-b border-border/50 px-3 py-2.5 last:border-0 hover:bg-muted/25 lg:table-row lg:px-0 lg:py-0"
                 >
-                  <td className="col-start-1 row-span-2 row-start-1 self-center lg:col-auto lg:row-span-1 lg:row-auto lg:w-10 lg:px-3 lg:py-3 lg:align-middle">
+                  <td className="col-start-3 row-start-2 mr-10 self-center justify-self-end lg:col-auto lg:row-auto lg:mr-0 lg:w-10 lg:justify-self-auto lg:px-3 lg:py-3 lg:align-middle">
                     {pickKey(row) && (
                       <input
                         type="checkbox"
-                        className="block"
+                        className="block max-lg:size-5"
                         aria-label={`Chọn ${row.asset ? row.code : row.name}`}
                         checked={checked.includes(pickKey(row)!)}
                         onChange={() => toggle(pickKey(row)!)}
                       />
                     )}
                   </td>
-                  <td className="col-start-2 row-start-1 min-w-0 lg:col-auto lg:row-auto lg:px-3 lg:py-3 lg:whitespace-nowrap">
-                    <div className="flex flex-wrap items-center gap-1.5">
+                  {/* Điện thoại: biển phòng cho biết đồ đang ở đâu trước, rồi mới đến tên đồ. */}
+                  <td className="col-start-1 row-span-2 row-start-1 self-center lg:hidden">
+                    <RoomPlate
+                      code={row.loc.top === 'Khu chung' ? 'Chung' : row.loc.top.replace(/^Phòng /, '')}
+                      place={row.loc.sub}
+                      tone={row.loc.top.startsWith('Chưa') ? 'none' : 'plain'}
+                    />
+                  </td>
+                  <td className="col-start-2 row-start-1 min-w-0 max-lg:flex max-lg:flex-col-reverse lg:col-auto lg:row-auto lg:px-3 lg:py-3 lg:whitespace-nowrap">
+                    <div className="flex flex-wrap items-center gap-1.5 max-lg:text-xs max-lg:text-muted-foreground">
                       {row.href ? (
-                        <Link href={row.href} className="font-medium text-foreground hover:text-primary">
+                        <Link
+                          href={row.href}
+                          className="font-medium text-foreground hover:text-primary max-lg:font-normal max-lg:text-muted-foreground"
+                        >
                           {row.code}
                         </Link>
                       ) : (
-                        <span className="font-medium text-foreground">{row.code}</span>
+                        <span className="font-medium text-foreground max-lg:font-normal max-lg:text-muted-foreground">
+                          {row.code}
+                        </span>
                       )}
+                      {row.stock && <span className="lg:hidden">{row.quantityLabel}</span>}
+                      {row.locationNote && <span className="lg:hidden">{row.locationNote}</span>}
                     </div>
-                    <div className="max-w-64 truncate text-[13px] text-muted-foreground lg:hidden">{row.subtitle}</div>
+                    <div className="line-clamp-2 text-sm font-medium break-words lg:hidden">
+                      {row.href ? <Link href={row.href}>{row.subtitle}</Link> : row.subtitle}
+                    </div>
                   </td>
                   <td className="hidden max-w-64 truncate text-muted-foreground lg:table-cell lg:px-3 lg:py-3">
                     {row.subtitle || '—'}
@@ -407,7 +419,7 @@ export function AssetTable({
                   <td className="hidden whitespace-nowrap lg:table-cell lg:px-3 lg:py-3">
                     <span
                       className={cn(
-                        'inline-flex h-6 items-center rounded-full border px-2 text-xs font-medium',
+                        TAG_SIZE,
                         row.kind === 'asset'
                           ? 'border-border/80 bg-muted/40 text-foreground'
                           : 'border-sky-200/80 bg-sky-50 text-sky-800',
@@ -419,7 +431,7 @@ export function AssetTable({
                   <td className="hidden text-right font-medium tabular-nums whitespace-nowrap lg:table-cell lg:px-3 lg:py-3">
                     {row.quantityLabel}
                   </td>
-                  <td className="col-start-2 row-start-2 truncate text-[13px] text-muted-foreground lg:col-auto lg:row-auto lg:px-3 lg:py-3 lg:text-sm lg:text-foreground">
+                  <td className="hidden truncate lg:table-cell lg:px-3 lg:py-3 lg:text-sm lg:text-foreground">
                     {row.loc.top}
                     <span className="lg:hidden"> · {row.loc.sub}</span>
                     {row.locationNote ? ` (${row.locationNote})` : ''}
@@ -427,14 +439,20 @@ export function AssetTable({
                   <td className="hidden whitespace-nowrap text-muted-foreground lg:table-cell lg:px-3 lg:py-3">
                     {row.loc.sub}
                   </td>
-                  <td className="col-start-3 row-start-2 justify-self-end max-lg:mr-10 lg:col-auto lg:row-auto lg:justify-self-auto lg:px-3 lg:py-3">
+                  <td
+                    className={cn(
+                      'col-start-2 row-start-2 self-center lg:col-auto lg:row-auto lg:px-3 lg:py-3',
+                      // Tốt là bình thường, điện thoại không nhắc lại.
+                      row.stateLabel === ASSET_CONDITION.good && 'max-lg:hidden',
+                    )}
+                  >
                     {stateChip(row.stateLabel)}
                   </td>
                   <td className="col-start-3 row-start-1 text-right font-medium tabular-nums whitespace-nowrap lg:col-auto lg:row-auto lg:px-3 lg:py-3">
                     {row.value !== null ? formatVND(row.value) : '—'}
                   </td>
                   <td className="flex items-center justify-end gap-0.5 whitespace-nowrap max-lg:absolute max-lg:right-1 max-lg:bottom-0.5 lg:col-auto lg:table-cell lg:px-2 lg:py-3 lg:text-right">
-                    {row.asset ? (
+                    {!canEdit ? null : row.asset ? (
                       <RowActions>
                         <Button
                           type="button"

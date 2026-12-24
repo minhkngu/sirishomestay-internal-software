@@ -5,6 +5,7 @@ import { type AccessContext } from '@/domain/access'
 import { ForbiddenError, NotFoundError, ValidationError } from '@/domain/errors'
 import { parseInput } from '@/lib/zod-errors'
 import { purgeOwnerFiles, recordAudit, registerOwnerResolver, type StorageAdapter } from '@/modules/platform'
+import { getFinanceCashByRequest } from '@/modules/cashbook'
 import {
   canAdjustPrice,
   canApprove,
@@ -17,12 +18,15 @@ import {
   canReturn,
   canSeeBank,
   canSeeRequest,
+  canSkipApproval,
   facilityIdsOf,
+  lumpExpenseOf,
   maskBank,
   type RequestData,
   type RequestStatus,
 } from '../../domain/payment-request'
 import { getApprovalSettings } from '../settings/service'
+import { getSourceStates } from './source-states'
 import { buildDraft, type RequestDraft } from './draft'
 import { requestInput, returnInput, versionInput } from './schemas'
 import { assertStillOwed } from './sources'
@@ -104,7 +108,7 @@ export async function createRequest(db: DB, ctx: AccessContext, input: unknown):
   })
 }
 
-/** Sửa phiếu đang chờ duyệt, cần xem lại hoặc đã duyệt (chỉ quản trị viên); lưu xong là gửi duyệt lại. */
+/** Sửa phiếu chưa chi (ai sửa được thì xem `canEditRequest`); lưu xong là duyệt lại từ đầu. */
 export async function updateRequest(db: DB, ctx: AccessContext, input: unknown): Promise<{ id: string }> {
   const version = parseInput(versionInput, input)
   const data = parseInput(requestInput, input)
@@ -113,11 +117,13 @@ export async function updateRequest(db: DB, ctx: AccessContext, input: unknown):
     const before = await lockRequest(tx, ctx, version.id)
     if (!canEditRequest(ctx, before))
       throw new ForbiddenError(
-        before.status === 'approved' ? 'Phiếu đã duyệt, chỉ quản trị viên sửa được' : 'Phiếu này không sửa được nữa',
+        before.status === 'approved'
+          ? 'Phiếu đã duyệt không sửa được, hãy xoá rồi lập lại'
+          : 'Phiếu này không sửa được nữa',
       )
     assertRevision(before, version.revision)
     await tx.delete(paymentRequestSources).where(eq(paymentRequestSources.requestId, before.id))
-    const draft = await buildDraft(tx, ctx, data, before.data.lines)
+    const draft = await buildDraft(tx, ctx, data, before.data)
     const wasApproved = before.status === 'approved'
     const [after] = await tx
       .update(paymentRequests)
@@ -133,7 +139,7 @@ export async function updateRequest(db: DB, ctx: AccessContext, input: unknown):
       .where(eq(paymentRequests.id, before.id))
       .returning()
     await holdSources(tx, before.id, draft.sourceKeys)
-    const note = [wasApproved ? 'Sửa phiếu đã duyệt, phải duyệt lại' : '', ...draft.adjusted].filter(Boolean)
+    const note = [wasApproved ? 'Sửa phiếu đã duyệt' : '', ...draft.adjusted].filter(Boolean)
     await addRequestEvent(tx, ctx, before.id, 'updated', note.join('\n'))
     await recordAudit(tx, ctx, {
       action: 'update',
@@ -141,7 +147,7 @@ export async function updateRequest(db: DB, ctx: AccessContext, input: unknown):
       entityId: before.id,
       facilityId: after.facilityId ?? undefined,
       summary: wasApproved
-        ? `Sửa yêu cầu thanh toán đã duyệt ${after.code}, gửi duyệt lại`
+        ? `Sửa yêu cầu thanh toán đã duyệt ${after.code}`
         : `Sửa và gửi lại yêu cầu thanh toán ${after.code}`,
       before: forAudit(before),
       after: forAudit(after),
@@ -171,12 +177,17 @@ async function assertRefundPhotos(tx: DB, row: PaymentRequestRow) {
 }
 
 export async function approveRequest(db: DB, ctx: AccessContext, input: unknown): Promise<void> {
+  await markApproved(db, ctx, input, canApprove)
+}
+
+/** `allowed` là quy tắc ai được chuyển phiếu sang Chờ chi: người duyệt, hoặc người không cần duyệt. */
+async function markApproved(db: DB, ctx: AccessContext, input: unknown, allowed: typeof canApprove) {
   const data = parseInput(versionInput, input)
   await db.transaction(async (trx) => {
     const tx = trx as unknown as DB
     const row = await lockRequest(tx, ctx, data.id)
     if (row.status !== 'pending') throw new ValidationError('Phiếu đã được xử lý')
-    if (!canApprove(ctx, row))
+    if (!allowed(ctx, row))
       throw new ForbiddenError(
         row.createdBy === ctx.userId ? 'Không tự duyệt phiếu mình lập' : 'Bạn không có quyền duyệt phiếu này',
       )
@@ -198,7 +209,23 @@ export async function approveRequest(db: DB, ctx: AccessContext, input: unknown)
   })
 }
 
-/** Từ chối: bắt buộc lý do, phiếu về "Cần xem lại" để người lập sửa và gửi lại. */
+/**
+ * Phiếu không cần duyệt (xem `canSkipApproval`): lưu xong, lập hay sửa, là vào thẳng Chờ chi. Gọi sau khi ảnh đã
+ * tải xong: phiếu còn vướng (khoản hoàn tiền khách thiếu ảnh) thì vẫn chờ duyệt. Trả true khi vừa chuyển.
+ */
+export async function approveSavedDirectly(db: DB, ctx: AccessContext, id: string): Promise<boolean> {
+  const [row] = await db.select().from(paymentRequests).where(eq(paymentRequests.id, id))
+  if (!row || !canSkipApproval(ctx, typed(row))) return false
+  try {
+    await markApproved(db, ctx, { id, revision: row.revision }, canSkipApproval)
+  } catch (error) {
+    if (error instanceof ValidationError) return false
+    throw error
+  }
+  return true
+}
+
+/** Từ chối: bắt buộc lý do, phiếu về "Từ chối" để người lập sửa và gửi lại. */
 export async function returnRequest(db: DB, ctx: AccessContext, input: unknown): Promise<void> {
   const data = parseInput(returnInput, input)
   await db.transaction(async (trx) => {
@@ -243,13 +270,18 @@ export async function deleteRequest(
     if (!canDeleteRequest(ctx, row))
       throw new ForbiddenError(
         row.status === 'paid'
-          ? 'Phiếu đã chi, chỉ quản trị viên xoá được'
-          : row.status === 'approved'
-            ? 'Phiếu đã duyệt, chỉ quản trị viên xoá được'
-            : 'Chỉ người gửi xoá được phiếu',
+          ? 'Phiếu đã chi, chỉ quản trị viên hoặc người có quyền Tài chính nội bộ xoá được'
+          : 'Chỉ người gửi xoá được phiếu',
       )
     if (row.status === 'paid') {
-      await undoPaidRequest(tx, ctx, { id: row.id, code: row.code, lines: row.data.lines }, refund)
+      await undoPaidRequest(
+        tx,
+        ctx,
+        { id: row.id, code: row.code, lines: row.data.lines, lump: lumpExpenseOf(row.data) },
+        refund,
+        // Quyền xoá phiếu đã chi đã kiểm ở trên, không đòi thêm quyền Chi tiền hay Quỹ tiền mặt để hoàn tác.
+        { skipExpensePermission: true, skipAdvancePermission: true },
+      )
     }
     if (row.status !== 'paid' || refund) {
       await tx.delete(paymentRequestSources).where(eq(paymentRequestSources.requestId, row.id))
@@ -290,11 +322,19 @@ const facilityText = (data: RequestData, names: Map<string, string>) =>
     .filter(Boolean)
     .join(', ')
 
+/** Phiếu đã chi bằng gì, suy từ phần đã trừ Quỹ kế toán nên đúng cả khi đổi phương thức sau khi chi. */
+const paidMethodOf = (cash: number, amount: number): 'transfer' | 'mixed' | 'cash' =>
+  cash <= 0 ? 'transfer' : cash < amount ? 'mixed' : 'cash'
+
 export async function listRequests(db: DB, ctx: AccessContext) {
   const rows = await db.select().from(paymentRequests).orderBy(desc(paymentRequests.createdAt))
   const visible = rows.map(typed).filter((r) => canSeeRequest(ctx, r))
   const resendable = visible.filter((r) => canResendRequest(ctx, r)).map((r) => r.id)
-  const [{ resendHours }, names, facilityById, events] = await Promise.all([
+  const [cashByRequest, { resendHours }, names, facilityById, events] = await Promise.all([
+    getFinanceCashByRequest(
+      db,
+      visible.filter((r) => r.status === 'paid').map((r) => r.id),
+    ),
     getApprovalSettings(db),
     namesOf(
       db,
@@ -328,6 +368,7 @@ export async function listRequests(db: DB, ctx: AccessContext) {
       remove: canDeleteRequest(ctx, r),
     },
     mine: r.createdBy === ctx.userId,
+    payMethod: r.status === 'paid' ? paidMethodOf(cashByRequest.get(r.id) ?? 0, r.amount) : null,
   }))
 }
 export type PaymentRequestItem = Awaited<ReturnType<typeof listRequests>>[number]
@@ -347,9 +388,17 @@ export async function getRequest(db: DB, ctx: AccessContext, id: string) {
     facilityNames(db),
   ])
   const data = canSeeBank(ctx, row) ? row.data : maskBank(row.data)
+  const sourceStates = await getSourceStates(db, ctx, row.data.lines)
   return {
     ...row,
-    data: { lines: data.lines.map((l) => ({ ...l, facilityName: facilityById.get(l.facilityId ?? '') ?? '' })) },
+    data: {
+      ...data,
+      lines: data.lines.map((l, index) => ({
+        ...l,
+        facilityName: facilityById.get(l.facilityId ?? '') ?? '',
+        sourceState: sourceStates[index] ?? null,
+      })),
+    },
     facilityName: facilityText(row.data, facilityById),
     creatorName: names.get(row.createdBy) ?? '',
     events: events.map((e) => ({ ...e, actorName: names.get(e.actorId) ?? '' })),

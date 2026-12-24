@@ -100,7 +100,7 @@ export async function AssetDetail({ id, embedded = false }: { id: string; embedd
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="font-medium">Nguồn gốc lô mua</h2>
               {purchaseDetail && (
-                <span className="rounded-full border border-border/70 bg-muted/60 px-2 py-0.5 text-xs">
+                <span className="inline-flex items-center whitespace-nowrap rounded-full border border-border/70 bg-muted/60 h-5.5 px-2 text-xs leading-none font-medium">
                   {purchaseDetail.item.code} · {PURCHASE_STATUS_LABELS[purchaseDetail.item.status]}
                 </span>
               )}

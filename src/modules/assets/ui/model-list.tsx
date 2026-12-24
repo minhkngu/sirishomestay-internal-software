@@ -18,7 +18,12 @@ import { MoneyInput } from '@/components/ui/money-input'
 import { ASSET_GROUP_LABELS, type AssetGroup } from '@/domain/asset-labels'
 import { formatVND } from '@/domain/money'
 import { removeDiacritics } from '@/domain/text'
-import { createAssetModelAction, deleteAssetModelAction, updateAssetModelAction } from '../server/models/actions'
+import {
+  createAssetModelAction,
+  deleteAssetModelAction,
+  getAssetModelUsageAction,
+  updateAssetModelAction,
+} from '../server/models/actions'
 import { CategoryCombobox } from './category-combobox'
 import type { AssetCategoryRow } from './category-settings'
 
@@ -37,13 +42,41 @@ export type AssetModelItem = {
   isActive: boolean
 }
 
-export function ModelList({ models, categories }: { models: AssetModelItem[]; categories: AssetCategoryRow[] }) {
+export function ModelList({
+  models,
+  categories,
+  canEdit = true,
+  canDelete = canEdit,
+}: {
+  models: AssetModelItem[]
+  categories: AssetCategoryRow[]
+  canEdit?: boolean
+  canDelete?: boolean
+}) {
   const router = useRouter()
   const [q, setQ] = useState('')
   const [categoryId, setCategoryId] = useState<string>('')
   const [adding, setAdding] = useState(false)
   const [editing, setEditing] = useState<AssetModelItem | null>(null)
   const [deleting, setDeleting] = useState<AssetModelItem | null>(null)
+  const [usage, setUsage] = useState<{ id: string; text: string } | null>(null)
+  const askDelete = async (m: AssetModelItem) => {
+    setDeleting(m)
+    setUsage(null)
+    const r = await getAssetModelUsageAction(m.id)
+    if (!r.ok) return
+    const parts = [
+      r.data.assets && `${r.data.assets} tài sản`,
+      r.data.stock && `${r.data.stock} dòng vật tư`,
+      r.data.purchases && `${r.data.purchases} lô mua`,
+    ].filter(Boolean)
+    setUsage({
+      id: m.id,
+      text: parts.length
+        ? `Đang dùng ở ${parts.join(', ')} nên không xoá được. Hãy sửa mẫu và ẩn đi.`
+        : 'Chưa có tài sản, vật tư hay lô mua nào dùng mẫu này.',
+    })
+  }
 
   const activeCategories = categories.filter((c) => c.isActive)
 
@@ -89,10 +122,12 @@ export function ModelList({ models, categories }: { models: AssetModelItem[]; ca
           />
           {controls}
         </div>
-        <Button data-fab size="sm" className="ml-auto" onClick={() => setAdding(true)}>
-          <Plus className="size-4" />
-          Thêm sản phẩm
-        </Button>
+        {canEdit && (
+          <Button data-fab size="sm" className="ml-auto" onClick={() => setAdding(true)}>
+            <Plus className="size-4" />
+            Thêm sản phẩm
+          </Button>
+        )}
       </div>
 
       <div className="overflow-x-auto rounded-2xl border border-border/70 bg-card">
@@ -116,21 +151,35 @@ export function ModelList({ models, categories }: { models: AssetModelItem[]; ca
                 data-record-id={m.id}
                 className="border-b border-border/50 last:border-0 hover:bg-muted/25"
               >
-                <td className="px-3 py-2.5">
+                <td data-m="title" className="px-3 py-2.5">
                   <div className="font-medium text-foreground">{m.name}</div>
                   {!m.isActive && <span className="text-xs text-muted-foreground">Đã ẩn</span>}
                 </td>
-                <td className="px-3 py-2.5 text-muted-foreground">{m.brand || '—'}</td>
-                <td className="px-3 py-2.5 text-muted-foreground">{m.model || '—'}</td>
-                <td className="px-3 py-2.5">{m.categoryName}</td>
-                <td className="px-3 py-2.5 text-muted-foreground">{ASSET_GROUP_LABELS[m.group]}</td>
-                <td className="px-3 py-2.5 text-muted-foreground">{m.unit}</td>
-                <td className="px-3 py-2.5 text-right font-medium tabular-nums">{formatVND(m.defaultPrice)}</td>
-                <td className="px-3 py-2.5 text-right whitespace-nowrap">
-                  <span className="inline-flex justify-end gap-1">
-                    <RowEditButton label={`Sửa ${m.name}`} onClick={() => setEditing(m)} />
-                    <RowDeleteButton label={`Xoá ${m.name}`} onClick={() => setDeleting(m)} />
-                  </span>
+                <td data-m="meta" className="px-3 py-2.5 text-muted-foreground">
+                  {m.brand || '—'}
+                </td>
+                <td data-m="meta" className="px-3 py-2.5 text-muted-foreground">
+                  {m.model || '—'}
+                </td>
+                <td data-m="foot" className="px-3 py-2.5">
+                  {m.categoryName}
+                </td>
+                <td data-m="hide" className="px-3 py-2.5 text-muted-foreground">
+                  {ASSET_GROUP_LABELS[m.group]}
+                </td>
+                <td data-m="hide" className="px-3 py-2.5 text-muted-foreground">
+                  {m.unit}
+                </td>
+                <td data-m="value" className="px-3 py-2.5 text-right font-medium tabular-nums">
+                  {formatVND(m.defaultPrice)}
+                </td>
+                <td data-m="tools" className="px-3 py-2.5 text-right whitespace-nowrap">
+                  {(canEdit || canDelete) && (
+                    <span className="inline-flex justify-end gap-1">
+                      {canEdit && <RowEditButton label={`Sửa ${m.name}`} onClick={() => setEditing(m)} />}
+                      {canDelete && <RowDeleteButton label={`Xoá ${m.name}`} onClick={() => void askDelete(m)} />}
+                    </span>
+                  )}
                 </td>
               </tr>
             ))}
@@ -161,7 +210,7 @@ export function ModelList({ models, categories }: { models: AssetModelItem[]; ca
         open={!!deleting}
         onOpenChange={(o) => !o && setDeleting(null)}
         title={`Xoá mẫu "${deleting?.name ?? ''}"?`}
-        description="Chỉ xoá được khi chưa có tài sản, vật tư hoặc lô mua hàng gắn với mẫu này."
+        description={usage && usage.id === deleting?.id ? usage.text : 'Đang kiểm tra nơi dùng mẫu này…'}
         confirmLabel="Xoá"
         destructive
         onConfirm={async () => {

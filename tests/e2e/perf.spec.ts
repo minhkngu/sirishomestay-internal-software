@@ -1,6 +1,8 @@
 import { test, expect } from '@playwright/test'
-import { NAV_ROUTES as NAV_ITEMS } from '../../src/components/app-shell/nav-routes'
+import { NAV_ROUTES, SUB_ROUTES } from '../../src/components/app-shell/nav-routes'
 import { signIn } from './helpers'
+
+const NAV_ITEMS = [...NAV_ROUTES, ...SUB_ROUTES]
 
 // Chỉ đo, không kiểm tra gì: không chạy trong bộ e2e mặc định, chạy riêng bằng `npm run test:perf`
 test.skip(!process.env.E2E_PERF, 'Đặt E2E_PERF=1 để đo tốc độ trang')

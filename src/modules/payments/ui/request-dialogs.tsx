@@ -8,6 +8,7 @@ import { DateField } from '@/components/date-field'
 import { FormDialog } from '@/components/form-dialog'
 import { OptionSelect } from '@/components/option-select'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { formatDateVN, todayVN } from '@/domain/dates'
@@ -22,13 +23,7 @@ import {
   payPaymentRequestAction,
   returnPaymentRequestAction,
 } from '../actions'
-import {
-  EXPENSE_METHODS,
-  PAID_RECEIPT_KIND,
-  SOURCE_METHODS,
-  writesExpense,
-  type RequestData,
-} from '../domain/payment-request'
+import { PAID_RECEIPT_KIND, PAY_METHODS, isLump, type RequestData } from '../domain/payment-request'
 import type { RequestFormData } from '../server/requests/sources'
 import { RequestForm, type EditingRequest } from './request-form'
 
@@ -106,18 +101,23 @@ type Payable = Version & { payee: string; amount: number; data: RequestData }
 function PayForm({ target, onClose }: { target: Payable; onClose: () => void }) {
   const { pending, error, run } = useRequestAction()
   const [paidOn, setPaidOn] = useState(todayVN())
-  const [expenseMethod, setExpenseMethod] = useState('transfer')
-  const [sourceMethod, setSourceMethod] = useState('external')
+  const [method, setMethod] = useState('transfer')
+  const [perLine, setPerLine] = useState(false)
+  const [lineMethods, setLineMethods] = useState<string[]>([])
   const [note, setNote] = useState('')
   const [receipts, setReceipts] = useState<File[]>([])
-  const needsExpense = target.data.lines.some((l) => writesExpense(l.type))
-  const needsSource = target.data.lines.some((l) => !writesExpense(l.type))
+  const lump = isLump(target.data)
+  const canSplit = !lump && target.data.lines.length >= 2
+  const methodOf = (index: number) => (perLine ? (lineMethods[index] ?? method) : method)
   const { id, revision } = target
   // Số dư sổ tiền mặt của tài chính: chỉ tải khi có khoản chi bằng tiền mặt.
   const [balance, setBalance] = useState<number | null>(null)
-  const cashNeeded = target.data.lines
-    .filter((l) => (writesExpense(l.type) ? expenseMethod === 'cash' : sourceMethod === 'cash'))
-    .reduce((sum, l) => sum + l.amount, 0)
+  // Phiếu chỉ có tổng: các khoản không mang tiền, số cần chi là tổng.
+  const cashNeeded = lump
+    ? method === 'cash'
+      ? target.data.lumpSum!
+      : 0
+    : target.data.lines.reduce((sum, l, index) => sum + (methodOf(index) === 'cash' ? l.amount : 0), 0)
   const usesCash = cashNeeded > 0
   useEffect(() => {
     if (!usesCash || balance !== null) return
@@ -134,29 +134,43 @@ function PayForm({ target, onClose }: { target: Payable; onClose: () => void }) 
         {target.payee}: <span className="font-semibold tabular-nums">{formatVND(target.amount)} ₫</span>
       </p>
       <DateField id="paid-on" label="Ngày chi" value={paidOn} onValueChange={setPaidOn} />
-      {needsExpense && (
+      {!perLine && (
         <div className="space-y-1.5">
-          <Label htmlFor="expense-method">Hình thức chi sửa chữa, khoản nhập tay</Label>
+          <Label htmlFor="pay-method">Hình thức thực chi</Label>
           <OptionSelect
-            id="expense-method"
-            ariaLabel="Hình thức chi sửa chữa, khoản nhập tay"
-            value={expenseMethod}
-            onValueChange={setExpenseMethod}
-            options={EXPENSE_METHODS}
+            id="pay-method"
+            ariaLabel="Hình thức thực chi"
+            value={method}
+            onValueChange={setMethod}
+            options={PAY_METHODS}
           />
         </div>
       )}
-      {needsSource && (
-        <div className="space-y-1.5">
-          <Label htmlFor="source-method">Nguồn tiền mua hàng, hoàn ứng</Label>
-          <OptionSelect
-            id="source-method"
-            ariaLabel="Nguồn tiền mua hàng, hoàn ứng"
-            value={sourceMethod}
-            onValueChange={setSourceMethod}
-            options={SOURCE_METHODS}
-          />
-        </div>
+      {canSplit && (
+        <Label className="flex items-center gap-2 font-normal">
+          <Checkbox checked={perLine} onCheckedChange={(checked) => setPerLine(checked === true)} />
+          Chi khác hình thức theo từng dòng
+        </Label>
+      )}
+      {perLine && (
+        <ul className="space-y-2">
+          {target.data.lines.map((l, index) => (
+            <li key={index} className="space-y-1.5 rounded-xl border border-border/70 p-3">
+              <p className="flex justify-between gap-3 text-sm">
+                <span className="min-w-0 break-words">{l.title}</span>
+                <span className="shrink-0 font-medium tabular-nums">{formatVND(l.amount)} ₫</span>
+              </p>
+              <OptionSelect
+                ariaLabel={`Hình thức thực chi: ${l.title}`}
+                value={methodOf(index)}
+                onValueChange={(value) =>
+                  setLineMethods(target.data.lines.map((_, at) => (at === index ? value : methodOf(at))))
+                }
+                options={PAY_METHODS}
+              />
+            </li>
+          ))}
+        </ul>
       )}
       {usesCash && balance !== null && (
         <div
@@ -208,9 +222,8 @@ function PayForm({ target, onClose }: { target: Payable; onClose: () => void }) 
                   id,
                   revision,
                   paidOn,
-                  expenseMethod: needsExpense ? expenseMethod : undefined,
-                  sourceMethod: needsSource ? sourceMethod : undefined,
                   note,
+                  ...(perLine ? { lineMethods: target.data.lines.map((_, at) => methodOf(at)) } : { method }),
                 })
               },
               'Đã ghi nhận chi',
@@ -302,7 +315,7 @@ function DeletePaidForm({ target, onClose, onDone }: { target: Deletable; onClos
   )
 }
 
-/** Quản trị xoá phiếu đã chi: hỏi khoản tiền đã chi xử lý thế nào (hoàn hay giữ nguyên) rồi mới xoá. */
+/** Xoá phiếu đã chi: hỏi khoản tiền đã chi xử lý thế nào (hoàn hay giữ nguyên) rồi mới xoá. */
 export function DeletePaidDialog({
   target,
   onClose,

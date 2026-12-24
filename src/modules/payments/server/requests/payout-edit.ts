@@ -5,7 +5,7 @@ import type { AccessContext } from '@/domain/access'
 import { ForbiddenError, ValidationError } from '@/domain/errors'
 import { releaseFinanceCashOfRequest, updateRequestExpensesMethod } from '@/modules/cashbook'
 import { recordAudit } from '@/modules/platform'
-import { canManagePaidPayout } from '../../domain/payment-request'
+import { canManagePaidPayout, lumpExpenseOf } from '../../domain/payment-request'
 import { addRequestEvent, lockRequest } from './service'
 import { undoPaidRequest } from './undo'
 
@@ -54,9 +54,15 @@ export async function reopenPaidRequest(db: DB, ctx: AccessContext, requestId: s
     if (row.status !== 'paid') throw new ValidationError('Phiếu chưa ở trạng thái đã chi')
     if (!canManagePaidPayout(ctx, row)) throw new ForbiddenError('Bạn không có quyền xoá khoản chi này')
 
-    await undoPaidRequest(tx, ctx, { id: row.id, code: row.code, lines: row.data.lines }, true, {
-      skipExpensePermission: true,
-    })
+    await undoPaidRequest(
+      tx,
+      ctx,
+      { id: row.id, code: row.code, lines: row.data.lines, lump: lumpExpenseOf(row.data) },
+      true,
+      {
+        skipExpensePermission: true,
+      },
+    )
 
     const reholdKeys = row.data.lines
       .filter((l) => (l.type === 'purchase' || l.type === 'advance') && l.sourceId)

@@ -115,6 +115,7 @@ function InvoiceRows({
             <div className="min-w-0 flex-1">
               <Link
                 href={`/invoices/${invoice.id}`}
+                prefetch={false}
                 className="text-[13px] font-medium text-foreground hover:text-primary hover:underline hover:underline-offset-2"
               >
                 {invoice.code}
@@ -279,6 +280,7 @@ export async function LeaseContractDetail({
             id={lease.id}
             kind="lease"
             active={isActive}
+            canWrite={can(ctx, 'contracts', lease.facilityId)}
             canDelete={canDelete(ctx, 'contracts', lease.facilityId)}
             redirectAfterDelete="/contracts"
             presentation="detail"

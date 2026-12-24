@@ -1,4 +1,6 @@
 'use client'
+import Link from 'next/link'
+import { dayHref } from '../domain/day-href'
 import { CardLabels } from '@/components/table-cards'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -134,11 +136,13 @@ export function LeaveList({
               <TableBody className="tabular-nums">
                 {filtered.map((record) => (
                   <TableRow key={record.id}>
-                    <TableCell>
-                      {formatDateVN(record.day)}
+                    <TableCell data-m="aside">
+                      <Link href={dayHref(basePath.startsWith('/my-'), record)} className="hover:underline">
+                        {formatDateVN(record.day)}
+                      </Link>
                       <span className="block text-xs text-muted-foreground">{weekdayOf(record.day)}</span>
                     </TableCell>
-                    <TableCell className="font-medium">
+                    <TableCell data-m="title" className="font-medium">
                       {name(record.employeeId)}
                       <span className="block text-xs font-normal text-muted-foreground">
                         {EMPLOYEE_GROUPS.find(
@@ -147,7 +151,7 @@ export function LeaveList({
                         )?.label ?? '—'}
                       </span>
                     </TableCell>
-                    <TableCell>
+                    <TableCell data-m="line">
                       {attendanceLabel(
                         { kind: record.kind },
                         employees.find((employee) => employee.id === record.employeeId)?.group ?? '',
@@ -156,7 +160,7 @@ export function LeaveList({
                         {NOTICE_OPTIONS[record.noNotice ? 1 : 0].label}
                       </span>
                     </TableCell>
-                    <TableCell>
+                    <TableCell data-m="foot">
                       {leaveConsequence(
                         employees.find((employee) => employee.id === record.employeeId)?.group ?? '',
                         record.noNotice,
@@ -165,9 +169,11 @@ export function LeaveList({
                         record.kind,
                       )}
                     </TableCell>
-                    <TableCell className="whitespace-normal">{record.note || '—'}</TableCell>
+                    <TableCell data-m="meta" className="whitespace-normal">
+                      {record.note || '—'}
+                    </TableCell>
                     {canEdit && (
-                      <TableCell>
+                      <TableCell data-m="tools">
                         <RowActions>
                           <RowEditButton label="Sửa ngày nghỉ" onClick={() => setEditing(record)} />
                           <DeleteButton

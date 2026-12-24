@@ -29,7 +29,9 @@ export function JobList({
   contactOptions,
   userId,
   canDelete,
+  canEdit = true,
   initialOpenId,
+  highlightLogId,
   doneThisMonth,
   costThisMonth,
 }: {
@@ -41,7 +43,9 @@ export function JobList({
   contactOptions: ContactOption[] | null
   userId: string
   canDelete: boolean
+  canEdit?: boolean
   initialOpenId?: string
+  highlightLogId?: string
   doneThisMonth: number
   costThisMonth: number
 }) {
@@ -107,9 +111,11 @@ export function JobList({
             <TabsTrigger value="off">Đã tắt</TabsTrigger>
           </TabsList>
         </Tabs>
-        <Button data-fab className="ml-auto" onClick={() => setAdding(true)}>
-          Thêm việc định kỳ
-        </Button>
+        {canEdit && (
+          <Button data-fab className="ml-auto" onClick={() => setAdding(true)}>
+            Thêm việc định kỳ
+          </Button>
+        )}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <Input
@@ -168,8 +174,8 @@ export function JobList({
                       job={j}
                       facilityName={facilityName(j.facilityId)}
                       onOpen={() => setOpenId(j.id)}
-                      onLog={() => setLogging(j)}
-                      onEdit={() => setEditing(j)}
+                      onLog={canEdit ? () => setLogging(j) : undefined}
+                      onEdit={canEdit ? () => setEditing(j) : undefined}
                       onDelete={canDelete ? () => setDeleting(j) : undefined}
                     />
                   ))}
@@ -219,6 +225,7 @@ export function JobList({
       {openId && (
         <JobDetailDialog
           jobId={openId}
+          highlightLogId={highlightLogId}
           facilities={facilities}
           rooms={rooms}
           assetOptions={assetOptions}
@@ -226,6 +233,7 @@ export function JobList({
           contactOptions={contactOptions}
           userId={userId}
           canDelete={canDelete}
+          canEdit={canEdit}
           open
           onOpenChange={(o) => !o && setOpenId(null)}
         />

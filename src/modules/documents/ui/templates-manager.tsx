@@ -41,7 +41,7 @@ const contractOps = (docType: DocType): TemplateOps => ({
   save: (id, input) => (id ? updateTemplateAction(id, input) : createTemplateAction({ docType, ...input })),
 })
 
-export function TemplatesManager({ templates }: { templates: Tpl[] }) {
+export function TemplatesManager({ templates, canEdit = true }: { templates: Tpl[]; canEdit?: boolean }) {
   const router = useRouter()
   const [pending, start] = useTransition()
   const [error, setError] = useState<string | null>(null)
@@ -77,27 +77,29 @@ export function TemplatesManager({ templates }: { templates: Tpl[] }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={pending}
-          onClick={() =>
-            start(async () => {
-              setError(null)
-              const r = await restoreDefaultTemplatesAction()
-              if (!r.ok) setError(r.error ?? 'Có lỗi')
-              else {
-                setMsg(r.data.created ? `Đã tạo ${r.data.created} mẫu mặc định` : 'Các mẫu mặc định đều đã có')
-                router.refresh()
-              }
-            })
-          }
-        >
-          Khôi phục mẫu mặc định
-        </Button>
-        <span className="text-xs text-muted-foreground">Chỉ tạo mẫu còn thiếu, không ghi đè mẫu đã sửa.</span>
-      </div>
+      {canEdit && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={pending}
+            onClick={() =>
+              start(async () => {
+                setError(null)
+                const r = await restoreDefaultTemplatesAction()
+                if (!r.ok) setError(r.error ?? 'Có lỗi')
+                else {
+                  setMsg(r.data.created ? `Đã tạo ${r.data.created} mẫu mặc định` : 'Các mẫu mặc định đều đã có')
+                  router.refresh()
+                }
+              })
+            }
+          >
+            Khôi phục mẫu mặc định
+          </Button>
+          <span className="text-xs text-muted-foreground">Chỉ tạo mẫu còn thiếu, không ghi đè mẫu đã sửa.</span>
+        </div>
+      )}
       {error && (
         <p role="alert" className="text-[13px] text-destructive">
           {error}
@@ -115,9 +117,11 @@ export function TemplatesManager({ templates }: { templates: Tpl[] }) {
           <section key={dt} className="overflow-hidden rounded-2xl border border-border/80 bg-card">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 px-4 py-2.5">
               <h2 className="text-[13px] font-semibold text-foreground">{DOC_TYPE_LABELS[dt]}</h2>
-              <Button size="xs" onClick={() => setEditing({ docType: dt, template: null })}>
-                Soạn mẫu mới
-              </Button>
+              {canEdit && (
+                <Button size="xs" onClick={() => setEditing({ docType: dt, template: null })}>
+                  Soạn mẫu mới
+                </Button>
+              )}
             </div>
             <ul className="divide-y divide-border/60">
               {list.map((t) => {
@@ -144,37 +148,39 @@ export function TemplatesManager({ templates }: { templates: Tpl[] }) {
                         <span className="font-medium text-foreground">{t.name}</span>
                       )}
                       {t.hasBody ? (
-                        <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+                        <span className="inline-flex items-center whitespace-nowrap rounded-full border border-transparent bg-muted h-5.5 px-2 text-xs leading-none font-medium text-muted-foreground">
                           {STYLE_LABEL[t.style]}
                         </span>
                       ) : (
-                        <span className="rounded-full border border-amber-200/80 bg-amber-50 px-2 py-0.5 text-xs text-amber-800">
+                        <span className="inline-flex items-center whitespace-nowrap rounded-full border border-amber-200/80 bg-amber-50 h-5.5 px-2 text-xs leading-none font-medium text-amber-800">
                           Mẫu Word cũ, cần soạn lại
                         </span>
                       )}
                       {t.isDefault && t.hasBody && (
-                        <span className="rounded-full border border-emerald-200/80 bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-800">
+                        <span className="inline-flex items-center whitespace-nowrap rounded-full border border-emerald-200/80 bg-emerald-50 h-5.5 px-2 text-xs leading-none font-medium text-emerald-800">
                           Mặc định
                         </span>
                       )}
-                      <div className="ml-auto flex items-center gap-1.5">
-                        {t.hasBody && !t.isDefault && (
-                          <Button
-                            size="xs"
-                            variant="ghost"
-                            disabled={pending}
-                            onClick={() => act(() => setDefaultTemplateAction(t.id))}
-                          >
-                            Đặt mặc định
-                          </Button>
-                        )}
-                        <RowEditButton
-                          label={`${t.hasBody ? 'Sửa' : 'Soạn lại'} mẫu ${t.name}`}
-                          tooltip={t.hasBody ? 'Sửa' : 'Soạn lại'}
-                          onClick={() => setEditing({ docType: dt, template: t })}
-                        />
-                        <RowDeleteButton label={`Xoá mẫu ${t.name}`} onClick={() => setDeleting(t)} />
-                      </div>
+                      {canEdit && (
+                        <div className="ml-auto flex items-center gap-1.5">
+                          {t.hasBody && !t.isDefault && (
+                            <Button
+                              size="xs"
+                              variant="ghost"
+                              disabled={pending}
+                              onClick={() => act(() => setDefaultTemplateAction(t.id))}
+                            >
+                              Đặt mặc định
+                            </Button>
+                          )}
+                          <RowEditButton
+                            label={`${t.hasBody ? 'Sửa' : 'Soạn lại'} mẫu ${t.name}`}
+                            tooltip={t.hasBody ? 'Sửa' : 'Soạn lại'}
+                            onClick={() => setEditing({ docType: dt, template: t })}
+                          />
+                          <RowDeleteButton label={`Xoá mẫu ${t.name}`} onClick={() => setDeleting(t)} />
+                        </div>
+                      )}
                     </div>
                     {shown && (
                       <div id={`preview-${t.id}`}>

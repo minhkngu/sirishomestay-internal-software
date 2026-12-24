@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { TAG_SIZE } from '@/components/status-chip'
 import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
@@ -94,6 +95,11 @@ export function RoomManageTable({
   useEffect(() => {
     if (headerCheckboxRef.current) headerCheckboxRef.current.indeterminate = someSelected
   }, [someSelected])
+
+  // Phòng đang có người ở thì máy chủ từ chối ngừng cả lô: nêu mã trước khi xác nhận.
+  const busyCodes = filtered
+    .filter((r) => selectedIds.includes(r.id) && ['occupied', 'ending_soon', 'occupied_with_next'].includes(r.status))
+    .map((r) => r.code)
 
   const toggle = (id: string) =>
     setChecked((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
@@ -201,12 +207,7 @@ export function RoomManageTable({
                   </td>
                   <td className="px-3.5 py-2.5 whitespace-nowrap">
                     <div className="flex items-center gap-2">
-                      <span
-                        className={cn(
-                          'inline-flex h-6 items-center rounded-full border px-2.5 text-xs font-medium whitespace-nowrap',
-                          statusChipClass(r.status, isActive),
-                        )}
-                      >
+                      <span className={cn(TAG_SIZE, statusChipClass(r.status, isActive))}>
                         {!isActive ? 'Ngừng sử dụng' : ROOM_STATUS_LABELS[r.status]}
                       </span>
                       {r.tenantName && <span className="max-w-44 truncate text-foreground">{r.tenantName}</span>}
@@ -287,7 +288,11 @@ export function RoomManageTable({
         open={bulkAsk === 'stop'}
         onOpenChange={(o) => !o && setBulkAsk(null)}
         title={`Ngừng sử dụng ${selectedIds.length} phòng đã chọn?`}
-        description="Các phòng đang có hợp đồng thuê hiệu lực sẽ không thể ngừng sử dụng."
+        description={
+          busyCodes.length > 0
+            ? `Phòng ${busyCodes.join(', ')} đang có hợp đồng thuê hiệu lực nên cả lô sẽ không ngừng được. Hãy bỏ chọn các phòng này.`
+            : 'Phòng sẽ ẩn khỏi danh sách và không tạo hợp đồng mới được.'
+        }
         confirmLabel="Ngừng sử dụng"
         onConfirm={() =>
           runBulk(

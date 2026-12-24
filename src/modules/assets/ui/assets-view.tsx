@@ -1,6 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
+import { LinkTabs } from '@/components/link-tabs'
 import { formatVND } from '@/domain/money'
 import { cn } from '@/lib/utils'
 import { ASSET_CONDITION, ASSET_STATUS_LABELS } from '@/domain/asset-labels'
@@ -8,7 +9,7 @@ import { AssetForm, type PendingPurchaseOption, type ReceivePurchaseFn } from '.
 import { AssetTable, assetState, type AssetRow } from './asset-table'
 import type { AssetCategoryRow } from './category-settings'
 import type { TreeFacility } from './location-types'
-import type { AssetModelItem } from './model-list'
+import { ModelList, type AssetModelItem } from './model-list'
 import type { PurchaseHoverInfo } from './purchase-hover-badge'
 import type { StockRow } from './stock-table'
 
@@ -41,6 +42,48 @@ function SummaryCell({
   )
 }
 
+/** Hai tab của trang Tài sản. Đổi tab là đổi URL để mỗi tab chỉ tải dữ liệu người đó được xem. */
+export function AssetsTabs({ tab }: { tab: 'items' | 'models' }) {
+  return (
+    <LinkTabs
+      label="Tài sản và mẫu sản phẩm"
+      tabs={[
+        { href: '/assets', label: 'Tài sản & vật tư', current: tab === 'items' },
+        { href: '/assets?tab=models', label: 'Mẫu sản phẩm', current: tab === 'models' },
+      ]}
+    />
+  )
+}
+
+/** Tab Mẫu sản phẩm: nơi định nghĩa duy nhất các sản phẩm để chọn khi mua hàng hoặc nhập đồ có sẵn. */
+export function AssetModelsView({
+  models,
+  categories,
+  canEdit,
+  canDelete,
+  showTabs,
+}: {
+  models: AssetModelItem[]
+  categories: AssetCategoryRow[]
+  canEdit: boolean
+  canDelete: boolean
+  showTabs: boolean
+}) {
+  return (
+    <div className="space-y-4">
+      <div className="min-w-0">
+        <h1 className="text-xl font-semibold tracking-tight text-foreground">Mẫu sản phẩm</h1>
+        <p className="mt-1 text-sm text-muted-foreground max-md:hidden">
+          Nơi định nghĩa duy nhất các sản phẩm (tài sản từng chiếc và vật tư theo số lượng) để chọn khi mua hàng hoặc
+          nhập đồ có sẵn.
+        </p>
+      </div>
+      {showTabs && <AssetsTabs tab="models" />}
+      <ModelList canEdit={canEdit} canDelete={canDelete} categories={categories} models={models} />
+    </div>
+  )
+}
+
 export function AssetsView({
   tree,
   assets,
@@ -52,6 +95,8 @@ export function AssetsView({
   onReceivePurchase,
   deletableAssetIds = [],
   deletableStockIds = [],
+  canEdit = true,
+  showModelsTab = false,
 }: {
   tree: TreeFacility[]
   assets: AssetRow[]
@@ -63,6 +108,8 @@ export function AssetsView({
   onReceivePurchase?: ReceivePurchaseFn
   deletableAssetIds?: string[]
   deletableStockIds?: string[]
+  canEdit?: boolean
+  showModelsTab?: boolean
 }) {
   const [facilityId, setFacility] = useState('')
   const [location, setLocation] = useState('')
@@ -103,15 +150,19 @@ export function AssetsView({
           </p>
         </div>
         <div data-actions className="flex shrink-0 items-center gap-2">
-          <AssetForm
-            facilities={tree}
-            categories={categories}
-            models={models}
-            pendingPurchases={pendingPurchases}
-            onReceivePurchase={onReceivePurchase}
-          />
+          {canEdit && (
+            <AssetForm
+              facilities={tree}
+              categories={categories}
+              models={models}
+              pendingPurchases={pendingPurchases}
+              onReceivePurchase={onReceivePurchase}
+            />
+          )}
         </div>
       </div>
+
+      {showModelsTab && <AssetsTabs tab="items" />}
 
       <div
         data-stats
@@ -161,6 +212,7 @@ export function AssetsView({
         onLocationChange={setLocation}
         deletableIds={deletableAssetIds}
         deletableStockIds={deletableStockIds}
+        canEdit={canEdit}
       />
     </div>
   )

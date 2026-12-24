@@ -4,7 +4,7 @@ import { getServerEnv } from '@/lib/env'
 import { bearerMatches, runScheduledTelegramRules } from '../../_lib/run-scheduled-telegram-rules'
 
 /**
- * Điểm gọi công khai cho pg_cron của Supabase (mỗi 5 phút): gửi các tin Telegram hẹn giờ đã đến giờ.
+ * Điểm gọi công khai cho pg_cron của Supabase (mỗi 30 phút): gửi các tin Telegram hẹn giờ đã đến giờ.
  * Bắt buộc `Authorization: Bearer <CRON_SECRET>`; thiếu cấu hình thì từ chối (503), sai mã thì 401.
  */
 export async function POST(req: Request) {

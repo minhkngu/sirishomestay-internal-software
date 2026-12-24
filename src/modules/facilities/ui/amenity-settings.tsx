@@ -38,15 +38,17 @@ export function AmenitySettings({ amenities }: { amenities: AmenityRow[] }) {
             <tbody>
               {filtered.map((a) => (
                 <tr key={a.id} className="border-t">
-                  <td className="p-2">
+                  <td data-m="title" className="p-2">
                     <Input
                       aria-label={`Tên tiện ích ${a.name}`}
                       value={names[a.id] ?? a.name}
                       onChange={(e) => setNames({ ...names, [a.id]: e.target.value })}
                     />
                   </td>
-                  <td className="p-2">{a.isActive ? 'Đang dùng' : 'Ngừng dùng'}</td>
-                  <td className="space-x-2 whitespace-nowrap p-2">
+                  <td data-m="foot" className="p-2">
+                    {a.isActive ? 'Đang dùng' : 'Ngừng dùng'}
+                  </td>
+                  <td data-m="tools" className="space-x-2 whitespace-nowrap p-2">
                     <Button
                       size="sm"
                       variant="outline"

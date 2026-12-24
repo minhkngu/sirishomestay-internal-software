@@ -7,17 +7,5 @@
       "main": true,
       "production": true
     }
-  },
-  "functions": {
-    "src/app/api/schedules/telegram-notifications/route.ts": {
-      "experimentalTriggers": [{ "type": "schedule/v1beta" }]
-    }
-  },
-  "schedules": {
-    "telegram-notifications": {
-      "schedule": "*/15 * * * *",
-      "timezone": "Asia/Ho_Chi_Minh",
-      "function": "api/schedules/telegram-notifications"
-    }
   }
 }

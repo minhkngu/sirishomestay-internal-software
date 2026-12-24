@@ -13,6 +13,7 @@ import { OptionSelect } from '@/components/option-select'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import type { UserRow } from '../server/users/queries'
+import { EffectiveAccessCard } from './effective-access-card'
 import { PermissionGrid } from './permission-grid'
 import { deleteUser } from '../server/users/actions'
 import { UserForm } from './user-form'
@@ -25,8 +26,11 @@ export function UserTable({
   facilities,
   currentUserId,
   canManage,
+  employeeNames,
 }: {
   users: UserRow[]
+  /** Tên hồ sơ nhân viên theo mã tài khoản. */
+  employeeNames: Record<string, string>
   currentUserId: string
   /** Chỉ admin được sửa, khoá, xoá người dùng; người khác chỉ xem. */
   canManage: boolean
@@ -55,7 +59,7 @@ export function UserTable({
     return users.filter(
       (u) =>
         (!text || u.fullName.toLowerCase().includes(text) || u.email.toLowerCase().includes(text)) &&
-        (!role || (role === '__none' ? !u.roleName : u.roleName === role)) &&
+        (!role || (role === '__none' ? !u.roleNames.length : u.roleNames.includes(role))) &&
         (!status || (status === 'active') === u.isActive),
     )
   }, [users, q, role, status])
@@ -121,28 +125,42 @@ export function UserTable({
                 data-record-href={`/users/${u.id}`}
                 className="border-t transition-colors hover:bg-muted/30"
               >
-                <td className="px-3.5 py-2.5">
+                <td data-m="title" className="px-3.5 py-2.5">
                   <button type="button" className="block text-left" onClick={() => setViewing(u)}>
                     <span className="block font-medium hover:underline">{u.fullName}</span>
                   </button>
                 </td>
-                <td className="whitespace-nowrap px-3.5 py-2.5 text-muted-foreground">{u.email}</td>
-                <td className="whitespace-nowrap px-3.5 py-2.5">
-                  {u.roleName ? (
-                    <Badge variant="secondary">{u.roleName}</Badge>
+                <td data-m="line" className="whitespace-nowrap px-3.5 py-2.5 text-muted-foreground">
+                  {u.email}
+                </td>
+                <td data-m="meta" className="whitespace-nowrap px-3.5 py-2.5">
+                  {u.roleNames.length ? (
+                    <span className="flex flex-wrap gap-1">
+                      {u.roleNames.map((n) => (
+                        <Badge key={n} variant="secondary">
+                          {n}
+                        </Badge>
+                      ))}
+                    </span>
                   ) : (
                     <span className="text-muted-foreground">Không vai trò</span>
                   )}
-                  {u.roleModified && <span className="ml-1.5 text-xs text-muted-foreground">đã chỉnh</span>}
                 </td>
-                <td className="max-w-[16rem] truncate px-3.5 py-2.5" title={u.facilityNames.join(', ')}>
+                <td data-m="meta" className="max-w-[16rem] truncate px-3.5 py-2.5" title={u.facilityNames.join(', ')}>
                   {u.isAdmin ? 'Tất cả' : u.facilityNames.join(', ') || '—'}
+                  {u.isAdmin && <span className="lg:hidden"> cơ sở</span>}
                 </td>
-                <td className="px-3.5 py-2.5 tabular-nums">{u.isAdmin ? 'Tất cả' : u.permissions.length}</td>
-                <td className="whitespace-nowrap px-3.5 py-2.5 text-xs text-muted-foreground">
+                <td data-m="meta" className="px-3.5 py-2.5 tabular-nums">
+                  {u.isAdmin ? 'Tất cả' : u.permissions.length}
+                  <span className="lg:hidden"> quyền</span>
+                </td>
+                <td
+                  data-m={u.telegramUserId ? 'foot' : 'hide'}
+                  className="whitespace-nowrap px-3.5 py-2.5 text-xs text-muted-foreground"
+                >
                   {u.telegramUserId ? (u.telegramUsername ? `@${u.telegramUsername}` : `ID: ${u.telegramUserId}`) : '—'}
                 </td>
-                <td className="whitespace-nowrap px-3.5 py-2.5">
+                <td data-m="foot" className="whitespace-nowrap px-3.5 py-2.5">
                   <span className="inline-flex items-center gap-1.5">
                     <span
                       aria-hidden
@@ -151,7 +169,7 @@ export function UserTable({
                     {u.isActive ? 'Đang hoạt động' : 'Đã khoá'}
                   </span>
                 </td>
-                <td className="w-px whitespace-nowrap px-3.5 py-2.5">
+                <td data-m="tools" className="w-px whitespace-nowrap px-3.5 py-2.5">
                   {canManage && (
                     <RowActions>
                       <RowEditButton label={`Sửa ${u.fullName}`} onClick={() => setEditing(u)} />
@@ -181,6 +199,8 @@ export function UserTable({
             roles={roles}
             user={editing}
             onSaved={() => setEditing(null)}
+            canSandbox={editing.id !== currentUserId}
+            employeeName={employeeNames[editing.id]}
           />
         </FormDialog>
       )}
@@ -193,11 +213,17 @@ export function UserTable({
           onOpenChange={(o) => !o && setViewing(null)}
         >
           <div className="space-y-3">
-            <p className="text-sm text-muted-foreground">
-              Cơ sở: {viewing.isAdmin ? 'Tất cả cơ sở' : viewing.facilityNames.join(', ') || '—'}
-            </p>
+            <EffectiveAccessCard
+              isAdmin={viewing.isAdmin}
+              allFacilities={viewing.allFacilities}
+              facilityNames={viewing.facilityNames}
+              permissions={viewing.permissions}
+              telegramLinked={!!viewing.telegramUserId}
+              employeeName={employeeNames[viewing.id] ?? null}
+            />
             <PermissionGrid
               value={viewing.permissions}
+              inherited={viewing.permissionSources}
               disabled={viewing.isAdmin}
               readOnly={!viewing.isAdmin}
               onChange={() => {}}

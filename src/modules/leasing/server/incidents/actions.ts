@@ -5,18 +5,8 @@ import '@/modules/registrations'
 import { revalidatePath } from 'next/cache'
 import { db } from '@/db/client'
 import { toActionResult } from '@/lib/action-result'
-import { formatIncidentAlertMessage } from '@/lib/telegram/notifications'
 import { runAfterSafe } from '@/lib/telegram/run-after'
-import { listContactLinks } from '@/modules/contacts'
-import { listFacilities, roomCodesByIds } from '@/modules/facilities'
-import {
-  dispatchTelegramEvent,
-  getAccessContext,
-  getTelegramBotUsername,
-  readTelegramPhotos,
-  telegramPhotoCaption,
-} from '@/modules/platform'
-import { userNamesByIds } from '@/modules/users'
+import { getAccessContext } from '@/modules/platform'
 import {
   addIncidentComment,
   deleteIncidentComment,
@@ -25,13 +15,11 @@ import {
   listIncidentRefOptions,
   updateIncidentComment,
 } from './comments'
+import { notifyIncidentAdded, notifyIncidentComment, notifyIncidentStatus } from './notify'
 import {
-  acceptIncident,
   createIncident,
   deleteIncident,
-  getIncident,
   getIncidentEditOptions,
-  getIncidentHandlerOptions,
   getIncidentPeek,
   setIncidentLinks,
   setIncidentPlaceDone,
@@ -47,69 +35,30 @@ const refresh = () => {
   revalidatePath('/contracts', 'layout')
 }
 
-async function notifyIncident(
-  mode: 'created' | 'updated',
-  id: string,
-  ctx: Awaited<ReturnType<typeof getAccessContext>>,
-) {
-  const inc = await getIncident(db, ctx, id)
-  const [facilities, roomCodes, assignees, contactLinks] = await Promise.all([
-    listFacilities(db, ctx),
-    inc.roomId ? roomCodesByIds(db, ctx, [inc.roomId]) : Promise.resolve(new Map<string, string>()),
-    inc.assigneeId ? userNamesByIds(db, ctx, [inc.assigneeId]) : Promise.resolve(new Map<string, string>()),
-    listContactLinks(db, 'incident', [id]),
-  ])
-  const facilityName = facilities.find((f) => f.id === inc.facilityId)?.name ?? null
-  const msg = formatIncidentAlertMessage({
-    mode,
-    id: inc.id,
-    title: inc.title,
-    status: inc.status,
-    priority: inc.priority,
-    facilityName,
-    roomCode: inc.roomId ? (roomCodes.get(inc.roomId) ?? null) : null,
-    assigneeName: inc.assigneeId ? (assignees.get(inc.assigneeId) ?? null) : null,
-    contactNames: (contactLinks.get(id) ?? []).map((c) => c.name),
-    actorName: ctx.fullName || ctx.email,
-    description: inc.description,
-    botUsername: getTelegramBotUsername(),
-  })
-  // Ảnh hiện có của sự cố đi kèm tin; sự cố mới thường chưa có ảnh vì ảnh thêm sau ở trang chi tiết.
-  const { photos, extra } = await readTelegramPhotos(db, ctx, 'incident_photo', id)
-  await dispatchTelegramEvent(db, {
-    eventType: mode === 'created' ? 'incident_created' : 'incident_updated',
-    facilityId: inc.facilityId,
-    text: msg.text,
-    variables: msg.variables,
-    replyMarkup: msg.replyMarkup,
-    photos,
-    photoCaption: telegramPhotoCaption(`Ảnh sự cố: ${inc.title}`, extra),
-  })
-}
-
 export async function createIncidentAction(input: unknown) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
     const r = await createIncident(db, ctx, input)
     refresh()
-    runAfterSafe(() => notifyIncident('created', r.id, ctx))
+    runAfterSafe(async () => void (await notifyIncidentAdded(db, ctx, r.id, r.added)))
     return { id: r.id }
   })
 }
 export async function updateIncidentAction(id: string, input: unknown) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
-    await updateIncident(db, ctx, id, input)
+    const r = await updateIncident(db, ctx, id, input)
     refresh()
+    runAfterSafe(async () => void (await notifyIncidentAdded(db, ctx, id, r.added)))
     return {}
   })
 }
 export async function setIncidentStatusAction(id: string, status: IncidentStatus) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
-    await setIncidentStatus(db, ctx, id, status)
+    const r = await setIncidentStatus(db, ctx, id, status)
     refresh()
-    runAfterSafe(() => notifyIncident('updated', id, ctx))
+    runAfterSafe(async () => void (await notifyIncidentStatus(db, ctx, id, { from: r.from, to: status })))
     return {}
   })
 }
@@ -145,7 +94,11 @@ export async function listIncidentCommentsAction(incidentId: string) {
 }
 export async function addIncidentCommentAction(incidentId: string, input: unknown) {
   const ctx = await getAccessContext()
-  return toActionResult(async () => addIncidentComment(db, ctx, incidentId, input))
+  return toActionResult(async () => {
+    const r = await addIncidentComment(db, ctx, incidentId, input)
+    runAfterSafe(async () => void (await notifyIncidentComment(db, ctx, r.id)))
+    return r
+  })
 }
 export async function updateIncidentCommentAction(commentId: string, input: unknown) {
   const ctx = await getAccessContext()
@@ -191,21 +144,4 @@ export async function getIncidentEditOptionsAction(id: string) {
 export async function suggestIncidentHandlersAction(input: { title: string; description?: string }) {
   const ctx = await getAccessContext()
   return toActionResult(() => suggestIncidentHandlers(db, ctx, input))
-}
-
-/** Dữ liệu cho popup nhận xử lý; chỉ đọc. */
-export async function getIncidentHandlerOptionsAction(id: string) {
-  const ctx = await getAccessContext()
-  return toActionResult(() => getIncidentHandlerOptions(db, ctx, id))
-}
-
-/** Nhận xử lý: ghi người xử lý và chuyển sang đang xử lý. */
-export async function acceptIncidentAction(id: string, input: unknown) {
-  const ctx = await getAccessContext()
-  return toActionResult(async () => {
-    await acceptIncident(db, ctx, id, input)
-    refresh()
-    runAfterSafe(() => notifyIncident('updated', id, ctx))
-    return {}
-  })
 }

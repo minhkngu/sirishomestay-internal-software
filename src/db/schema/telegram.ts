@@ -48,3 +48,23 @@ export const telegramNotificationRules = pgTable(
     index('telegram_notification_rules_group_idx').on(t.groupId),
   ],
 ).enableRLS()
+
+/** Một lần gửi tin theo một quy tắc. Không lưu nội dung, ảnh hay mã chat. */
+export const telegramDeliveries = pgTable(
+  'telegram_deliveries',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    operationId: uuid('operation_id'),
+    eventType: text('event_type').notNull(),
+    ruleId: uuid('rule_id'),
+    facilityId: uuid('facility_id'),
+    attempted: integer('attempted').notNull(),
+    sent: integer('sent').notNull(),
+    error: text('error'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('telegram_deliveries_operation_idx').on(t.operationId),
+    index('telegram_deliveries_created_idx').on(t.createdAt),
+  ],
+).enableRLS()

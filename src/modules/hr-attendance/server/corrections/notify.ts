@@ -17,6 +17,7 @@ import {
 } from '@/modules/platform'
 import {
   canDecideCorrection,
+  receivesCorrectionNotice,
   CORRECTION_KIND_LABELS,
   CORRECTION_OWNER,
   dayTimesText,
@@ -74,7 +75,7 @@ export async function notifyCorrectionSent(db: DB, row: CorrectionRow, actor: Ac
   for (const approver of await listCorrectionApprovers(db)) {
     if (!approver.telegramId) continue
     const ctx = await loadAccessContext(db, approver.id)
-    if (!ctx || !canDecideCorrection(ctx, row, approverIds)) continue
+    if (!ctx || !canDecideCorrection(ctx, row) || !receivesCorrectionNotice(approver.id, approverIds)) continue
     if (photos.length) await sendTelegramPhotos(approver.telegramId, photos, { caption: photoCaption })
     const sent = await sendTelegramGroupMessage(db, approver.telegramId, text, { replyMarkup, protectContent: true })
     if (sent.ok && sent.messageId) messages.push({ chatId: sent.chatId, messageId: sent.messageId })

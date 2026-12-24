@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { TableCards } from '@/components/table-cards'
 import { useTelegram } from '@/components/telegram/telegram-provider'
 import { cn } from '@/lib/utils'
@@ -8,16 +8,19 @@ import { MobileBottomNav } from './mobile-bottom-nav'
 import { MobileMenu } from './mobile-menu'
 import { NAV_ITEMS } from './nav'
 import { Sidebar } from './sidebar'
+import { SpaceTabs } from './space-tabs'
 import { Topbar } from './topbar'
 
 type Props = {
   children: ReactNode
   hrefs: string[]
+  /** Tab của các không gian mà người này mở được. */
+  spaceHrefs: string[]
   userName: string
   logoutAction: (formData: FormData) => Promise<void>
 }
 
-export function AppShell({ children, hrefs, userName, logoutAction }: Props) {
+export function AppShell({ children, hrefs, spaceHrefs, userName, logoutAction }: Props) {
   const [open, setOpen] = useState(false)
   const { isTelegram } = useTelegram()
   const items = NAV_ITEMS.filter((i) => hrefs.includes(i.href))
@@ -76,10 +79,13 @@ export function AppShell({ children, hrefs, userName, logoutAction }: Props) {
         )}
         <main
           className={cn(
-            'min-w-0 flex-1 p-4 pb-[calc(6.5rem+var(--tg-safe-bottom,0px)+env(safe-area-inset-bottom))] md:px-6 md:py-6 2xl:px-8',
+            'min-w-0 flex-1 p-4 max-md:pt-1 pb-[calc(6.5rem+var(--tg-safe-bottom,0px)+env(safe-area-inset-bottom))] md:px-6 md:py-6 2xl:px-8',
             isTelegram && 'pt-[calc(0.75rem+var(--tg-safe-top,0px))] md:pt-6',
           )}
         >
+          <Suspense fallback={null}>
+            <SpaceTabs allowed={spaceHrefs} />
+          </Suspense>
           {children}
         </main>
       </div>

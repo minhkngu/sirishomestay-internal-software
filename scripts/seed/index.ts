@@ -17,6 +17,7 @@ import { paymentsSeed } from './payments'
 import { invoiceSeed } from './invoices'
 import { loadSeedState } from './state'
 import { contractSeed } from './contracts'
+import { coverageSeed } from './coverage'
 import { handoverSeed } from './handovers'
 import { meterSeed } from './meters'
 import { settingsSeed } from './settings'
@@ -49,6 +50,8 @@ export const SEED_MODULES: SeedModule[] = [
   hrSeed,
   operationsSeed,
   paymentsSeed,
+  // Sau cùng: lấp các bảng còn trống, dựa trên dữ liệu của các module trên
+  coverageSeed,
 ]
 
 export type SeedOptions = { today?: string; password: string; reset?: boolean; storage?: StorageAdapter }

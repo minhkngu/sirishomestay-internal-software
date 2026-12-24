@@ -36,9 +36,11 @@ const TABS = [
 export function TemplatesView({
   invoiceTemplates,
   wordTemplates,
+  canEdit = true,
 }: {
   invoiceTemplates: InvoiceTemplate[]
   wordTemplates: WordTemplate[]
+  canEdit?: boolean
 }) {
   const [tab, setTab] = useState<(typeof TABS)[number]['id']>('invoice')
   return (
@@ -76,9 +78,9 @@ export function TemplatesView({
       </div>
 
       {tab === 'invoice' ? (
-        <InvoiceTemplatesManager templates={invoiceTemplates} />
+        <InvoiceTemplatesManager templates={invoiceTemplates} canEdit={canEdit} />
       ) : (
-        <TemplatesManager templates={wordTemplates} />
+        <TemplatesManager templates={wordTemplates} canEdit={canEdit} />
       )}
     </div>
   )

@@ -9,13 +9,23 @@ import {
   hrPayrollVersions,
 } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, assertCanView, assertGlobalSettings, NotFoundError, type AccessContext } from '@/domain/access'
-import { ValidationError } from '@/domain/errors'
+import {
+  assertCan,
+  assertCanView,
+  assertGlobalSettings,
+  NotFoundError,
+  type AccessContext,
+  can,
+  canView,
+} from '@/domain/access'
+import { ValidationError, ForbiddenError } from '@/domain/errors'
 import { parseInput } from '@/lib/zod-errors'
 import { recordAudit, registerOwnerResolver, deleteFile, listFiles, type StorageAdapter } from '@/modules/platform'
 import { lockPayroll } from '@/modules/hr-core'
 import { getMyEmployeeId } from '@/modules/hr'
 import { MAX_MONEY } from '@/domain/money'
+import { COUNTED_ADVANCE_STATUSES } from '../../domain/advance-status'
+import { advanceFund } from './fund'
 import {
   advanceSchema,
   advanceStatusSchema,
@@ -178,14 +188,27 @@ registerOwnerResolver('advance_receipt', async (db, id) => {
     .from(hrSalaryAdvances)
     .where(eq(hrSalaryAdvances.id, id))
   if (!advance) throw new NotFoundError()
-  return { facilityId: null }
+  // Người chi ở Quỹ kế toán cũng đính và xem biên nhận, không chỉ người có quyền Bảng lương.
+  return {
+    facilityId: null,
+    allows: (ctx, write) =>
+      write
+        ? can(ctx, 'hr_payroll') || can(ctx, 'payments_pay')
+        : canView(ctx, 'hr_payroll') || canView(ctx, 'payments_pay'),
+  }
 })
 
 /** Thu hồi bắt đầu từ kỳ lương của tháng ứng. */
 const withStartMonth = <T extends { paidOn: string }>(data: T) => ({ ...data, startMonth: data.paidOn.slice(0, 7) })
 
+/** Yêu cầu đang chờ duyệt (hoặc đã đóng) chỉ người duyệt xử lý được; nhân sự không sửa, xoá, chi. */
+function assertCounted(row: { status: string }) {
+  if (!(COUNTED_ADVANCE_STATUSES as readonly string[]).includes(row.status))
+    throw new ValidationError('Khoản ứng đang chờ duyệt hoặc đã đóng, chỉ người duyệt xử lý được')
+}
+
 /** Không thay đổi khoản ứng khi đã ghi phân bổ của tháng đó hoặc tháng sau. */
-async function assertAdvanceAllocationUnrecorded(tx: Pick<DB, 'select'>, employeeId: string, month: string) {
+export async function assertAdvanceAllocationUnrecorded(tx: Pick<DB, 'select'>, employeeId: string, month: string) {
   const [recorded] = await tx
     .select({ id: hrPayrollDisbursements.id })
     .from(hrPayrollDisbursements)
@@ -232,9 +255,15 @@ export async function updateSalaryAdvance(db: DB, ctx: AccessContext, input: unk
     await lockPayroll(tx)
     const [before] = await tx.select().from(hrSalaryAdvances).where(eq(hrSalaryAdvances.id, id))
     if (!before) throw new NotFoundError()
+    assertCounted(before)
     await lockPayroll(tx, before.startMonth < data.startMonth ? before.startMonth : data.startMonth)
     await assertAdvanceAllocationUnrecorded(tx, before.employeeId, before.startMonth)
     await assertAdvanceAllocationUnrecorded(tx, data.employeeId, data.startMonth)
+    const moneyChanged = data.amount !== before.amount || data.method !== before.method || data.paidOn !== before.paidOn
+    if (moneyChanged && (await advanceFund().spentOn(tx as unknown as DB, id)) > 0)
+      throw new ValidationError(
+        'Khoản đã trừ Quỹ kế toán: chuyển về chờ chi trước khi đổi số tiền, ngày hoặc hình thức chi',
+      )
     const [row] = await tx.update(hrSalaryAdvances).set(data).where(eq(hrSalaryAdvances.id, id)).returning()
     await recordAudit(tx, ctx, {
       action: 'update',
@@ -248,14 +277,79 @@ export async function updateSalaryAdvance(db: DB, ctx: AccessContext, input: unk
   })
 }
 
+/** Ai được chi khoản ứng đã duyệt: Nhân sự (Bảng lương) hoặc Kế toán (Chi tiền). */
+export const canPayAdvance = (ctx: AccessContext) => can(ctx, 'hr_payroll') || can(ctx, 'payments_pay')
+
+/** Khoản ứng đang chờ chi, cho mục ở trang Đề nghị chi. Người không được chi nhận danh sách rỗng. */
+export async function listPayableAdvances(db: DB, ctx: AccessContext) {
+  if (!canPayAdvance(ctx)) return []
+  const rows = await db
+    .select({
+      id: hrSalaryAdvances.id,
+      name: hrEmployees.fullName,
+      paidOn: hrSalaryAdvances.paidOn,
+      amount: hrSalaryAdvances.amount,
+      method: hrSalaryAdvances.method,
+    })
+    .from(hrSalaryAdvances)
+    .innerJoin(hrEmployees, eq(hrEmployees.id, hrSalaryAdvances.employeeId))
+    .where(eq(hrSalaryAdvances.status, 'pending'))
+    .orderBy(asc(hrSalaryAdvances.paidOn))
+  return Promise.all(
+    rows.map(async (row) => ({
+      ...row,
+      amount: Number(row.amount),
+      receiptCount: (await listFiles(db, ctx, 'advance_receipt', row.id)).length,
+    })),
+  )
+}
+
+/**
+ * Chuyển khoản ứng đang chờ chi sang đã chi, trong transaction của nơi gọi (để trừ quỹ cùng lúc).
+ * Khoá dòng nên hai lần bấm đồng thời chỉ chi một lần.
+ */
+export async function disburseApprovedAdvance(
+  tx: DB,
+  ctx: AccessContext,
+  input: { id: string; method: 'transfer' | 'cash'; paidOn: string },
+) {
+  if (!canPayAdvance(ctx)) throw new ForbiddenError('Bạn không có quyền chi khoản ứng')
+  const [before] = await tx.select().from(hrSalaryAdvances).where(eq(hrSalaryAdvances.id, input.id)).for('update')
+  if (!before) throw new NotFoundError()
+  assertCounted(before)
+  if (before.status === 'paid') throw new ValidationError('Khoản ứng này đã được chi')
+  const [row] = await tx
+    .update(hrSalaryAdvances)
+    .set({ status: 'paid', method: input.method, paidOn: input.paidOn, disbursedAt: new Date() })
+    .where(eq(hrSalaryAdvances.id, input.id))
+    .returning()
+  await recordAudit(tx, ctx, {
+    action: 'update',
+    entity: 'hr_advance',
+    entityId: input.id,
+    summary: 'Chi khoản ứng lương',
+    before,
+    after: row,
+  })
+  const [employee] = await tx
+    .select({ name: hrEmployees.fullName })
+    .from(hrEmployees)
+    .where(eq(hrEmployees.id, row!.employeeId))
+  return { advance: row!, employeeName: employee?.name ?? '' }
+}
+
 /** Đổi trạng thái chi của khoản ứng. Không ảnh hưởng phân bổ lương nên không bị khoá theo kỳ đã ghi thực chi. */
 export async function setSalaryAdvanceStatus(db: DB, ctx: AccessContext, input: unknown) {
   assertCan(ctx, 'hr_payroll')
   const { id, status } = parseInput(advanceStatusSchema, input)
   return db.transaction(async (tx) => {
-    const [before] = await tx.select().from(hrSalaryAdvances).where(eq(hrSalaryAdvances.id, id))
+    // Khoá dòng: hai lần bấm đồng thời chỉ đổi trạng thái và ghi nhật ký một lần.
+    const [before] = await tx.select().from(hrSalaryAdvances).where(eq(hrSalaryAdvances.id, id)).for('update')
     if (!before) throw new NotFoundError()
+    assertCounted(before)
     if (before.status === status) return before
+    // Về chờ chi: tiền đã lấy từ Quỹ kế toán (nếu có) được hoàn lại sổ trong cùng transaction.
+    if (status === 'pending') await advanceFund().release(tx as unknown as DB, ctx, id)
     const [row] = await tx
       .update(hrSalaryAdvances)
       .set({ status, disbursedAt: status === 'paid' ? new Date() : null })
@@ -375,8 +469,9 @@ export async function deleteSalaryAdvance(db: DB, ctx: AccessContext, storage: S
   assertCan(ctx, 'hr_payroll')
   const findOpen = async (tx: Tx) => {
     await lockPayroll(tx)
-    const [row] = await tx.select().from(hrSalaryAdvances).where(eq(hrSalaryAdvances.id, id))
+    const [row] = await tx.select().from(hrSalaryAdvances).where(eq(hrSalaryAdvances.id, id)).for('update')
     if (!row) throw new NotFoundError()
+    assertCounted(row)
     await lockPayroll(tx, row.startMonth)
     await assertAdvanceAllocationUnrecorded(tx, row.employeeId, row.startMonth)
     return row
@@ -388,6 +483,7 @@ export async function deleteSalaryAdvance(db: DB, ctx: AccessContext, storage: S
     const before = await findOpen(tx)
     // Chỉ còn dòng thu hồi của các phiên bản đã mở lại; số liệu cũ vẫn nằm trong bản chụp của phiên bản.
     await tx.delete(hrAdvanceRecoveries).where(eq(hrAdvanceRecoveries.advanceId, id))
+    await advanceFund().release(tx as unknown as DB, ctx, id)
     await tx.delete(hrSalaryAdvances).where(eq(hrSalaryAdvances.id, id))
     await recordAudit(tx, ctx, {
       action: 'delete',

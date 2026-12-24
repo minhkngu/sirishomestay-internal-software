@@ -6,11 +6,19 @@ import { useTableFilter } from '@/components/list/table-filter'
 import { displayName } from '../domain/tenant-name'
 import { Pager } from '@/components/list/pager'
 import { RoomFilter, type RoomFilterRoom } from '@/components/list/room-filter'
-import { useFacilitySelection, useListParam, usePager, useRoomSelection } from '@/components/list/use-list-params'
+import {
+  setListParams,
+  useFacilitySelection,
+  useListParam,
+  usePager,
+  useRoomSelection,
+} from '@/components/list/use-list-params'
 import { matchesTenantQuery } from '@/domain/list-filters'
+import { TENANT_KIND_SHORT_LABELS } from '@/domain/tenant-kind'
 import type { Tenant } from '../server/tenants/service'
+import { TenantListMenu } from './tenant-list-menu'
 import { TenantSearch } from './tenant-search'
-import { TenantTable } from './tenant-table'
+import { TenantTable, type TenantRoom } from './tenant-table'
 
 export function TenantList({
   tenants,
@@ -21,21 +29,28 @@ export function TenantList({
   depositsByTenant = {},
   deleteFacilityIds,
   canDeleteGlobal,
+  archiveFacilityIds,
+  canArchiveGlobal,
+  reviewCount = 0,
+  canReview = false,
 }: {
   tenants: Tenant[]
   facilities: { id: string; name: string }[]
   visaWarningDays: number
   rooms: RoomFilterRoom[]
-  roomsByTenant: Record<string, { id?: string; code: string; facilityId: string }[]>
-  depositsByTenant?: Record<string, { id?: string; code: string; facilityId: string }[]>
+  roomsByTenant: Record<string, TenantRoom[]>
+  depositsByTenant?: Record<string, TenantRoom[]>
   deleteFacilityIds: string[]
   canDeleteGlobal: boolean
+  /** Cơ sở người xem được sửa hồ sơ khách (được Lưu trữ / Khôi phục). */
+  archiveFacilityIds: string[]
+  canArchiveGlobal: boolean
+  /** Số mục Cần đối chiếu đang mở trong phạm vi người xem. */
+  reviewCount?: number
+  canReview?: boolean
 }) {
   const q = useListParam('q') ?? ''
-  const rawKind = useListParam('kind') ?? ''
-  const kind = ['foreign', 'vietnamese', 'company'].includes(rawKind) ? rawKind : ''
-  const rawStay = useListParam('stay') ?? ''
-  const stay = ['staying', 'not_staying'].includes(rawStay) ? rawStay : ''
+  const showArchived = useListParam('archived') === '1'
   const allowed = useMemo(() => facilities.map((f) => f.id), [facilities])
   const selected = useFacilitySelection(allowed)
   const roomIds = useMemo(() => rooms.map((r) => r.id), [rooms])
@@ -45,11 +60,10 @@ export function TenantList({
   const scoped = useMemo(
     () =>
       tenants.filter((t) => {
+        // Cọc chờ tính riêng, không tự là đang ở
         const activeRooms = roomsByTenant[t.id] ?? []
         const depositRooms = depositsByTenant[t.id] ?? []
-        if (kind && t.kind !== kind) return false
-        if (stay === 'staying' && activeRooms.length === 0) return false
-        if (stay === 'not_staying' && activeRooms.length > 0) return false
+        if (showArchived !== !!t.archivedAt) return false
         if (
           selected.length > 0 &&
           !selected.includes(t.homeFacilityId ?? '') &&
@@ -62,20 +76,27 @@ export function TenantList({
           ![...activeRooms, ...depositRooms].some((r) => r.id && selectedRooms.includes(r.id))
         )
           return false
-        return matchesTenantQuery(t.searchText, q)
+        return matchesTenantQuery(t.searchText ?? '', q)
       }),
-    [tenants, roomsByTenant, depositsByTenant, q, kind, stay, selected, selectedRooms],
+    [tenants, roomsByTenant, depositsByTenant, q, showArchived, selected, selectedRooms],
   )
   const { filtered, controls, filterKey } = useTableFilter(scoped, [
     { id: 'name', label: 'Tên khách', value: (row) => displayName(row) },
     { id: 'phone', label: 'Điện thoại', value: (row) => row.phone },
+    { id: 'kind', label: 'Loại khách', value: (row) => TENANT_KIND_SHORT_LABELS[row.kind] },
+    {
+      id: 'stay',
+      label: 'Tình trạng ở',
+      value: (row) => ((roomsByTenant[row.id] ?? []).length > 0 ? 'Đang ở' : 'Chưa ở'),
+    },
     { id: 'nationality', label: 'Quốc tịch', value: (row) => row.nationality },
     { id: 'visa', label: 'Hạn visa', type: 'date', value: (row) => row.visaExpiry },
+    { id: 'profile', label: 'Hồ sơ', value: (row) => (row.profileStatus === 'needs_info' ? 'Cần bổ sung' : 'Đủ') },
   ])
   const { pageRows, pager } = usePager(
     filtered,
     'tenants',
-    `${q}|${kind}|${stay}|${selected.join(',')}|${selectedRooms.join(',')}|${filterKey}`,
+    `${q}|${showArchived}|${selected.join(',')}|${selectedRooms.join(',')}|${filterKey}`,
   )
 
   return (
@@ -87,8 +108,25 @@ export function TenantList({
             <RoomFilter rooms={rooms} facilities={facilities} />
           </>
         }
-        trailing={controls}
+        trailing={
+          <>
+            {controls}
+            <TenantListMenu reviewCount={reviewCount} canReview={canReview} />
+          </>
+        }
       />
+      {showArchived && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-card px-3 py-2 text-[13px] text-muted-foreground">
+          Đang xem khách đã lưu trữ.
+          <button
+            type="button"
+            className="font-medium text-primary hover:underline"
+            onClick={() => setListParams({ archived: null })}
+          >
+            Quay lại danh sách đang dùng
+          </button>
+        </div>
+      )}
       <TenantTable
         tenants={pageRows}
         facilityNames={names}
@@ -97,6 +135,8 @@ export function TenantList({
         depositsByTenant={depositsByTenant}
         deleteFacilityIds={deleteFacilityIds}
         canDeleteGlobal={canDeleteGlobal}
+        archiveFacilityIds={archiveFacilityIds}
+        canArchiveGlobal={canArchiveGlobal}
       />
       <Pager {...pager} />
     </>

@@ -3,11 +3,13 @@
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react'
 import { AtIcon as AtSign, PaperPlaneTiltIcon as Send } from '@phosphor-icons/react/ssr'
 import { toast } from 'sonner'
+import { RowRemoveButton } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Textarea } from '@/components/ui/textarea'
 import { formatTimeVN } from '@/domain/dates'
 import { cn } from '@/lib/utils'
+import { AttachmentPhotos, FileUpload } from '@/modules/platform/ui'
 import { TASK_COMMENT_MAX_LENGTH } from '../domain/constants'
 import { addTaskCommentAction, listTaskCommentsAction, listTaskMentionableAction } from '../server/tasks/actions'
 
@@ -17,6 +19,7 @@ type Comment = {
   authorName: string
   body: string
   mentions: { id: string; name: string }[]
+  photos: { id: string; name: string }[]
   createdAt: string
   mine: boolean
 }
@@ -24,12 +27,13 @@ type Person = { id: string; name: string }
 
 const REFRESH_MS = 20_000
 
-/** Trao đổi trong công việc: người giao, người thực hiện và admin; có nhắc tên và dòng đổi trạng thái tự ghi. */
-export function TaskThread({ taskId }: { taskId: string }) {
+/** Trao đổi trong công việc, giữa người thực hiện và người theo dõi: chữ, ảnh, nhắc tên và dòng đổi trạng thái tự ghi. */
+export function TaskThread({ taskId, onPhotosChanged }: { taskId: string; onPhotosChanged: () => void }) {
   const [items, setItems] = useState<Comment[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [text, setText] = useState('')
   const [mentions, setMentions] = useState<Person[]>([])
+  const [photos, setPhotos] = useState<{ id: string; name: string }[]>([])
   const [people, setPeople] = useState<Person[] | null>(null)
   const [picking, setPicking] = useState(false)
   const [pending, start] = useTransition()
@@ -82,17 +86,24 @@ export function TaskThread({ taskId }: { taskId: string }) {
     setPicking(false)
   }
 
+  const canSend = !!text.trim() || photos.length > 0
+
   function send() {
-    if (!text.trim()) return
+    if (!canSend) return
     start(async () => {
       const stillMentioned = mentions.filter((m) => text.includes(`@${m.name}`)).map((m) => m.id)
-      const r = await addTaskCommentAction(taskId, { body: text.trim(), mentionIds: stillMentioned })
+      const r = await addTaskCommentAction(taskId, {
+        body: text.trim(),
+        mentionIds: stillMentioned,
+        photoIds: photos.map((p) => p.id),
+      })
       if (!r.ok) {
         toast.error(r.error)
         return
       }
       setText('')
       setMentions([])
+      setPhotos([])
       await load()
     })
   }
@@ -114,20 +125,39 @@ export function TaskThread({ taskId }: { taskId: string }) {
               <span className="text-xs text-muted-foreground">
                 {c.mine ? 'Bạn' : c.authorName} · {formatTimeVN(c.createdAt)}
               </span>
-              <p
-                className={cn(
-                  'max-w-[85%] whitespace-pre-wrap break-words rounded-2xl px-3 py-1.5 text-sm',
-                  c.mine
-                    ? 'rounded-tr-md bg-primary text-primary-foreground'
-                    : 'rounded-tl-md border border-border/70 bg-card',
-                )}
-              >
-                {c.body}
-              </p>
+              {c.body && (
+                <p
+                  className={cn(
+                    'max-w-[85%] whitespace-pre-wrap break-words rounded-2xl px-3 py-1.5 text-sm',
+                    c.mine
+                      ? 'rounded-tr-md bg-primary text-primary-foreground'
+                      : 'rounded-tl-md border border-border/70 bg-card',
+                  )}
+                >
+                  {c.body}
+                </p>
+              )}
+              {c.photos.length > 0 && <AttachmentPhotos photos={c.photos} readOnly compact />}
             </div>
           ),
         )}
       </div>
+      {photos.length > 0 && (
+        <ul className="flex flex-wrap gap-1.5">
+          {photos.map((p) => (
+            <li
+              key={p.id}
+              className="inline-flex max-w-full items-center gap-1 rounded-lg border border-border/70 py-0.5 pr-1 pl-2.5 text-xs"
+            >
+              <span className="truncate">{p.name || 'Ảnh'}</span>
+              <RowRemoveButton
+                label={`Bỏ ${p.name || 'ảnh'} khỏi tin`}
+                onClick={() => setPhotos((cur) => cur.filter((x) => x.id !== p.id))}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
       <div className="overflow-hidden rounded-xl border border-input bg-card focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/25">
         <Textarea
           aria-label="Nội dung trao đổi"
@@ -167,8 +197,21 @@ export function TaskThread({ taskId }: { taskId: string }) {
               ))}
             </PopoverContent>
           </Popover>
+          <FileUpload
+            ownerType="task_photo"
+            ownerId={taskId}
+            multiple
+            capture
+            label="Đính ảnh"
+            size="sm"
+            variant="ghost"
+            onUploaded={(id, file) => {
+              setPhotos((cur) => [...cur, { id, name: file.name }])
+              onPhotosChanged()
+            }}
+          />
           <span className="ml-auto hidden text-xs text-muted-foreground sm:inline">Ctrl+Enter để gửi</span>
-          <Button type="button" size="sm" disabled={pending || !text.trim()} onClick={send}>
+          <Button type="button" size="sm" disabled={pending || !canSend} onClick={send}>
             <Send className="mr-1.5 size-3.5" /> Gửi
           </Button>
         </div>

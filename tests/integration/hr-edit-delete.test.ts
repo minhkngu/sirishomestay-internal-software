@@ -1,3 +1,4 @@
+import '@/modules/registrations'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { userProfiles } from '@/db'
 import type { DB } from '@/db/client'

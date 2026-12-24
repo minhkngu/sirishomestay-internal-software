@@ -1,12 +1,14 @@
 import { and, desc, eq, inArray } from 'drizzle-orm'
 import { facilities, paymentRequestEvents, paymentRequests, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
-import type { AccessContext } from '@/domain/access'
-import type { ApprovalItem } from '@/domain/approvals'
+import { can, type AccessContext } from '@/domain/access'
+import { ownRequestReason, type ApprovalItem } from '@/domain/approvals'
 import {
   canApprove,
-  canPay,
+  canDeleteRequest,
+  canEditRequest,
   canSeeRequest,
+  INTERNAL_TAG,
   facilityIdsOf,
   REQUEST_STATUS_LABELS,
   type RequestData,
@@ -39,13 +41,19 @@ export async function listApprovalFeed(db: DB, ctx: AccessContext): Promise<Appr
       key: `payment:${r.id}`,
       kind: 'payment' as const,
       id: r.id,
-      href: `/payments/${r.id}`,
-      title: `${r.code} · ${r.title}`,
-      detail: [placeOf(r.data), r.payee].filter(Boolean).join(' · '),
+      href: `/approvals/payments/${r.id}`,
+      code: r.code,
+      tag: r.data.internal ? INTERNAL_TAG : undefined,
+      title: r.title,
+      places: placeOf(r.data),
+      detail: r.payee,
       amount: r.amount,
       requesterName: nameOf(r.createdBy),
       createdAt: r.createdAt.toISOString(),
       reason: '',
+      revision: r.revision,
+      mine: r.createdBy === ctx.userId,
+      canWithdraw: r.status === 'pending' && r.createdBy === ctx.userId && canDeleteRequest(ctx, r),
     }
     if (r.status === 'pending')
       return {
@@ -53,6 +61,7 @@ export async function listApprovalFeed(db: DB, ctx: AccessContext): Promise<Appr
         state: 'waiting',
         stateLabel: REQUEST_STATUS_LABELS.pending,
         action: canApprove(ctx, r) ? 'approve' : null,
+        blockedReason: ownRequestReason(ctx, r.createdBy, can(ctx, 'payments_approve')),
         decidedByName: '',
         decidedAt: null,
       }
@@ -61,31 +70,22 @@ export async function listApprovalFeed(db: DB, ctx: AccessContext): Promise<Appr
       return {
         ...base,
         state: 'rejected',
-        stateLabel: 'Từ chối',
-        action: null,
+        stateLabel: REQUEST_STATUS_LABELS.returned,
+        // Người gửi sửa phiếu của mình; quản trị viên sửa thay được.
+        action: (base.mine || ctx.isAdmin) && canEditRequest(ctx, r) ? 'resubmit' : null,
         decidedByName: event ? nameOf(event.actorId) : '',
         decidedAt: event ? event.createdAt.toISOString() : iso(r.createdAt),
         reason: r.returnReason,
       }
     }
-    if (r.status === 'approved') {
-      const pay = canPay(ctx, r)
-      return {
-        ...base,
-        state: pay ? 'waiting' : 'done',
-        stateLabel: REQUEST_STATUS_LABELS.approved,
-        action: pay ? 'pay' : null,
-        decidedByName: nameOf(r.approvedBy),
-        decidedAt: iso(r.approvedAt),
-      }
-    }
+    // Trang Duyệt chỉ lo duyệt: đã duyệt là xong, chi hay chưa thì xem ở Đề nghị chi.
     return {
       ...base,
       state: 'done',
-      stateLabel: REQUEST_STATUS_LABELS.paid,
+      stateLabel: 'Đã duyệt',
       action: null,
-      decidedByName: nameOf(r.paidBy),
-      decidedAt: iso(r.paidAt),
+      decidedByName: nameOf(r.approvedBy),
+      decidedAt: iso(r.approvedAt ?? r.paidAt ?? r.createdAt),
     }
   })
 }

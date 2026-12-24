@@ -139,7 +139,7 @@ export function EmployeeList({
                 const salary = salaries[employee.id]
                 return (
                   <tr key={employee.id} className="border-b last:border-0 hover:bg-muted/40">
-                    <td className="px-2 py-3 pl-7.5">
+                    <td data-m="title" className="px-2 py-3 pl-7.5">
                       <Link
                         className="font-medium underline-offset-2 hover:text-primary hover:underline"
                         href={`/hr?employee=${employee.id}`}
@@ -148,15 +148,21 @@ export function EmployeeList({
                         {employee.fullName}
                       </Link>
                     </td>
-                    <td className="px-2 py-3">{formatDateVN(employee.startDate)}</td>
-                    <td className="px-2 py-3">
+                    <td data-m="meta" className="px-2 py-3">
+                      <span className="lg:hidden">Vào làm </span>
+                      {formatDateVN(employee.startDate)}
+                    </td>
+                    <td data-m={employee.endDate ? 'meta' : 'hide'} className="px-2 py-3">
                       {employee.endDate ? (
-                        formatDateVN(employee.endDate)
+                        <>
+                          <span className="lg:hidden">Nghỉ </span>
+                          {formatDateVN(employee.endDate)}
+                        </>
                       ) : (
                         <span className="text-muted-foreground">—</span>
                       )}
                     </td>
-                    <td className="px-2 py-3 text-right font-semibold">
+                    <td data-m="line" className="px-2 py-3 text-right font-semibold">
                       {salary?.shiftRates?.length ? (
                         <ShiftRates rates={salary.shiftRates} unit="/giờ" />
                       ) : salary?.hourlyRate ? (
@@ -167,10 +173,10 @@ export function EmployeeList({
                         'Chưa có mức lương'
                       )}
                     </td>
-                    <td className="px-2 py-3 text-muted-foreground">
+                    <td data-m="hide" className="px-2 py-3 text-muted-foreground">
                       {salary ? formatDateVN(salary.effectiveDate) : '—'}
                     </td>
-                    <td className="px-2 py-3 text-right">
+                    <td data-m="hide" className="px-2 py-3 text-right">
                       {employee.group === 'housekeeping' ? (
                         <span className="text-muted-foreground">Theo công chuẩn tháng</span>
                       ) : salary?.shiftRates?.length ? (
@@ -179,13 +185,17 @@ export function EmployeeList({
                         money(salary?.hourlyRate)
                       )}
                     </td>
-                    <td className="px-2 py-3 text-right">
+                    <td data-m="hide" className="px-2 py-3 text-right">
                       <AllowanceCell salary={salary} />
                     </td>
-                    <td className="px-2 py-3 pl-6">{employee.bankName || '—'}</td>
-                    <td className="px-2 py-3">{employee.bankAccountMasked || '—'}</td>
+                    <td data-m="meta" className="px-2 py-3 pl-6">
+                      {employee.bankName || '—'}
+                    </td>
+                    <td data-m="meta" className="px-2 py-3">
+                      {employee.bankAccountMasked || '—'}
+                    </td>
                     {canEdit && (
-                      <td className="px-2 py-3">
+                      <td data-m="aside" className="px-2 py-3">
                         <RowActions>
                           <RowEditButton
                             label={`Sửa ${employee.fullName}`}

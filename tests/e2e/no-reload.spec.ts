@@ -27,14 +27,14 @@ test.describe('không tải lại trang', () => {
   test('quay lại tab đã mở không gọi server', async ({ page }) => {
     const track = trackServerRequests(page)
     const nav = page.getByRole('navigation')
-    await nav.getByRole('link', { name: 'Khách thuê' }).click()
+    await nav.getByRole('link', { name: 'Khách hàng' }).click()
     await expect(page.getByRole('table')).toBeVisible()
     await nav.getByRole('link', { name: 'Hợp đồng' }).click()
     await expect(page.getByRole('table')).toBeVisible()
     // Chờ các request tải nền của hai lần vào trang xong rồi mới đếm
     await page.waitForLoadState('networkidle')
     track.reset()
-    await nav.getByRole('link', { name: 'Khách thuê' }).click()
+    await nav.getByRole('link', { name: 'Khách hàng' }).click()
     await expect(page).toHaveURL(/\/tenants/)
     await expect(page.getByRole('table')).toBeVisible()
     expect(track.requests).toEqual([])
@@ -45,15 +45,18 @@ test.describe('không tải lại trang', () => {
     await expect(page.getByRole('table')).toBeVisible()
     const track = trackServerRequests(page)
     await page.getByPlaceholder('Tìm tên, SĐT, passport, CCCD…').fill('a')
-    await page.getByRole('combobox', { name: /loại khách/i }).click()
-    await page.getByRole('option', { name: 'Nước ngoài' }).click()
+    // Loại khách lọc trong nút "Bộ lọc" (điều kiện theo cột).
+    await page.getByRole('button', { name: 'Bộ lọc' }).click()
+    await page.getByRole('button', { name: 'Thêm điều kiện' }).click()
+    await page.getByLabel('Giá trị lọc 1').fill('a')
+    await page.keyboard.press('Escape')
     await page.getByLabel('Số dòng').click()
     await page.getByRole('option', { name: '30' }).click()
     const next = page.getByRole('button', { name: 'Trang sau' })
     if (await next.isEnabled()) await next.click()
     await page.waitForTimeout(800)
     expect(track.requests).toEqual([])
-    expect(page.url()).toContain('kind=foreign')
+    expect(page.url()).toContain('q=a')
   })
 
   test('bảng mặc định 15 dòng', async ({ page }) => {
@@ -89,7 +92,7 @@ test.describe('không tải lại trang', () => {
     await page.getByLabel('Số điện thoại').fill(`+1415${String(Date.now()).slice(-7)}`)
     await page.getByRole('button', { name: 'Tạo khách' }).click()
     await expect(page).toHaveURL(/\/tenants\/[0-9a-f-]{36}/)
-    await page.getByRole('navigation').getByRole('link', { name: 'Khách thuê' }).click()
+    await page.getByRole('navigation').getByRole('link', { name: 'Khách hàng' }).click()
     await expect(page.getByText(new RegExp(`trên ${before + 1}$`))).toBeVisible()
     await page.getByPlaceholder('Tìm tên, SĐT, passport, CCCD…').fill(name.toLowerCase())
     // Chỉ xét dòng trong danh sách: trang chi tiết vừa rời có thể còn nằm ẩn trong DOM

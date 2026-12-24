@@ -47,7 +47,7 @@ export const userSeed: SeedModule = {
       .insert(roles)
       .values([
         { name: 'Kế toán', permissions: ['invoices', 'cashbook', 'meters'] },
-        { name: 'Lễ tân ngắn hạn', permissions: ['short_term_guests', 'housekeeping', 'short_term_cash'] },
+        { name: 'Lễ tân ngắn hạn', permissions: ['tenants', 'housekeeping', 'short_term_cash'] },
       ])
       .onConflictDoNothing({ target: roles.name })
     for (const u of USERS) {

@@ -91,7 +91,9 @@ export function RoomIncidentList({ items }: { items: RoomIncidentRow[] }) {
           const st = STATUS[i.status] ?? STATUS.new
           return (
             <li key={i.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5 text-xs">
-              <span className={`w-24 shrink-0 rounded-full border px-2 py-0.5 text-center font-semibold ${st.badge}`}>
+              <span
+                className={`w-24 shrink-0 inline-flex items-center whitespace-nowrap rounded-full border h-5.5 px-2 text-xs leading-none text-center font-semibold ${st.badge}`}
+              >
                 {st.label}
               </span>
               <Link

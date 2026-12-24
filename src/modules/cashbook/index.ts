@@ -10,9 +10,15 @@ export {
 export {
   getFinanceCash,
   getFinanceCashBalance,
+  addFinanceCashEntry,
+  deleteFinanceCashEntry,
   getFinanceCashOfRequest,
+  getFinanceCashByRequest,
   releaseFinanceCashOfRequest,
   spendFinanceCash,
+  spendFinanceCashForAdvance,
+  getFinanceCashOfAdvance,
+  releaseFinanceCashOfAdvance,
 } from './server/finance-cash/service'
 export type { FinanceCashRow } from './server/finance-cash/service'
 export { FINANCE_CASH_ORPHAN_NOTE } from './domain/finance-cash'

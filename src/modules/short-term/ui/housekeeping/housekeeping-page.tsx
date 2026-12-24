@@ -21,45 +21,49 @@ import { Msg, useRun } from '@/components/use-run'
 import { addMonths, todayVN } from '@/domain/dates'
 import { moveHousekeepingTaskAction } from '../../actions'
 import { HOUSEKEEPING_STATUS_LABELS, HOUSEKEEPING_STATUSES, type HousekeepingStatus } from '../../domain/constants'
-import type { ActiveStayForHousekeeping, HousekeepingScheduleItem, HousekeepingTaskItem } from '../../index'
+import type { HousekeepingScheduleItem, HousekeepingTaskItem } from '../../index'
 import { AutoScheduleDialog } from './auto-schedule-dialog'
+import { DayTab } from './day-tab'
 import { ManualTaskDialog } from './manual-task-dialog'
 import { MonthCalendar } from './month-calendar'
 import { ScheduleDialog } from './schedule-dialog'
 import { TaskDetailDialog } from './task-detail-dialog'
-import { TomorrowTab } from './tomorrow-tab'
 
 export function HousekeepingPage({
   month,
   initialTab,
   tasks,
+  todayDate,
+  todayItems,
   tomorrowDate,
   tomorrowItems,
   facilities,
   rooms,
-  activeStays,
+  canPickCustomer,
   schedules,
   assignees = [],
   canClean,
   deleteFacilityIds,
 }: {
   month: string
-  initialTab: 'calendar' | 'tomorrow'
+  initialTab: 'today' | 'calendar' | 'tomorrow'
   tasks: HousekeepingTaskItem[]
+  todayDate: string
+  todayItems: HousekeepingTaskItem[]
   tomorrowDate: string
   tomorrowTemplate?: string
   tomorrowItems: HousekeepingTaskItem[]
   facilities: { id: string; code: string; name: string }[]
   rooms: { id: string; facilityId: string; code: string }[]
   assignees?: { id: string; fullName: string }[]
-  activeStays: ActiveStayForHousekeeping[]
+  canPickCustomer: boolean
   schedules: HousekeepingScheduleItem[]
   canClean: boolean
   deleteFacilityIds: string[]
 }) {
   const router = useRouter()
   const { error, run } = useRun()
-  const [tab, setTab] = useState<'calendar' | 'tomorrow'>(initialTab)
+  const [tab, setTab] = useState(initialTab)
   const [optimisticMove, setOptimisticMove] = useState<{
     tasksRef: HousekeepingTaskItem[]
     taskId: string
@@ -98,6 +102,12 @@ export function HousekeepingPage({
       return true
     })
   }, [localTasks, selectedToa, selectedPhong, status])
+
+  const filteredToday = useMemo(() => {
+    return todayItems.filter((t) =>
+      matchesPlace(selectedToa, selectedPhong, { facilityId: t.facilityId, roomId: t.roomId }),
+    )
+  }, [todayItems, selectedToa, selectedPhong])
 
   const filteredTomorrow = useMemo(() => {
     return tomorrowItems.filter((t) =>
@@ -156,33 +166,37 @@ export function HousekeepingPage({
         )}
       </div>
 
-      <div
-        data-stats
-        className="grid grid-cols-2 divide-y divide-border/60 rounded-2xl border border-border/70 bg-card lg:grid-cols-4 lg:divide-x lg:divide-y-0"
-      >
-        <div className="p-4">
-          <p className="text-[13px] text-muted-foreground">Tổng lịch tháng {m}</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums">{filteredTasks.length}</p>
-        </div>
-        <div className="p-4">
-          <p className="text-[13px] text-muted-foreground">Cần dọn</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums">{monthPending}</p>
-        </div>
-        <div className="p-4">
-          <p className="text-[13px] text-muted-foreground">Đã dọn</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums">{monthDone}</p>
-        </div>
-        <div className="p-4">
-          <p className="text-[13px] text-muted-foreground">Lịch ngày mai</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums">{filteredTomorrow.length}</p>
+      {/* Điện thoại: danh sách đã nói còn mấy phòng cần dọn, số cả tháng để cho màn rộng. */}
+      <div className="max-md:hidden">
+        <div
+          data-stats
+          className="grid grid-cols-2 divide-y divide-border/60 rounded-2xl border border-border/70 bg-card lg:grid-cols-4 lg:divide-x lg:divide-y-0"
+        >
+          <div className="p-4">
+            <p className="text-[13px] text-muted-foreground">Tổng lịch tháng {m}</p>
+            <p className="mt-1 text-2xl font-semibold tabular-nums">{filteredTasks.length}</p>
+          </div>
+          <div className="p-4">
+            <p className="text-[13px] text-muted-foreground">Cần dọn</p>
+            <p className="mt-1 text-2xl font-semibold tabular-nums">{monthPending}</p>
+          </div>
+          <div className="p-4">
+            <p className="text-[13px] text-muted-foreground">Đã dọn</p>
+            <p className="mt-1 text-2xl font-semibold tabular-nums">{monthDone}</p>
+          </div>
+          <div className="p-4">
+            <p className="text-[13px] text-muted-foreground">Lịch ngày mai</p>
+            <p className="mt-1 text-2xl font-semibold tabular-nums">{filteredTomorrow.length}</p>
+          </div>
         </div>
       </div>
 
       <Msg error={error} ok={null} />
 
-      <Tabs value={tab} onValueChange={(v) => setTab(v as 'calendar' | 'tomorrow')}>
+      <Tabs value={tab} onValueChange={(v) => setTab(v as typeof initialTab)}>
         <div className="flex flex-wrap items-center gap-2">
           <TabsList>
+            <TabsTrigger value="today">Hôm nay</TabsTrigger>
             <TabsTrigger value="calendar">Lịch dọn (Theo tháng)</TabsTrigger>
             <TabsTrigger value="tomorrow">Lịch dọn ngày mai</TabsTrigger>
           </TabsList>
@@ -274,8 +288,12 @@ export function HousekeepingPage({
           />
         </TabsContent>
 
+        <TabsContent value="today" className="space-y-4 pt-3">
+          <DayTab day="today" date={todayDate} items={filteredToday} canClean={canClean} />
+        </TabsContent>
+
         <TabsContent value="tomorrow" className="space-y-4 pt-3">
-          <TomorrowTab date={tomorrowDate} items={filteredTomorrow} canClean={canClean} />
+          <DayTab day="tomorrow" date={tomorrowDate} items={filteredTomorrow} canClean={canClean} />
         </TabsContent>
       </Tabs>
 
@@ -296,7 +314,7 @@ export function HousekeepingPage({
         onOpenChange={setManualOpen}
         facilities={facilities}
         rooms={rooms}
-        activeStays={activeStays}
+        canPickCustomer={canPickCustomer}
         defaultDate={manualDefaultDate}
         defaultFacilityId={facilityId !== 'all' ? facilityId : undefined}
       />
@@ -319,7 +337,7 @@ export function HousekeepingPage({
         onOpenChange={setAutoOpen}
         facilities={facilities}
         rooms={rooms}
-        activeStays={activeStays}
+        canPickCustomer={canPickCustomer}
       />
     </div>
   )

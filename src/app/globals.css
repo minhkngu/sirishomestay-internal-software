@@ -502,6 +502,16 @@ html[data-tg='1'] body {
   --status-muted-bg: #f1f3f2;
   --status-muted-fg: #526058;
   --status-muted-border: #dfe4e1;
+  /* Màu phân loại (loại đơn…), tránh trùng màu trạng thái xanh lá, vàng, đỏ. */
+  --tag-blue-bg: #e5f0fd;
+  --tag-blue-fg: #1d4f91;
+  --tag-blue-border: #bcd5f5;
+  --tag-violet-bg: #efeafd;
+  --tag-violet-fg: #5433a8;
+  --tag-violet-border: #d5c9f5;
+  --tag-pink-bg: #fce8f3;
+  --tag-pink-fg: #96215f;
+  --tag-pink-border: #f3c2dc;
 }
 .dark {
   --status-ok-bg: #12382a;
@@ -516,6 +526,15 @@ html[data-tg='1'] body {
   --status-muted-bg: #1d2a23;
   --status-muted-fg: #9db4a7;
   --status-muted-border: #2c3e34;
+  --tag-blue-bg: #132a47;
+  --tag-blue-fg: #9cc5ff;
+  --tag-blue-border: #244a7a;
+  --tag-violet-bg: #261c46;
+  --tag-violet-fg: #c4b0ff;
+  --tag-violet-border: #443277;
+  --tag-pink-bg: #3d1630;
+  --tag-pink-fg: #ffa8d4;
+  --tag-pink-border: #6b2852;
 }
 
 /*
@@ -722,8 +741,8 @@ p {
 /* Điện thoại: thang chữ, vùng chạm và phản hồi khi nhấn. */
 @media (max-width: 767px) {
   main h1 {
-    font-size: 1.875rem;
-    line-height: 2.25rem;
+    font-size: 1.5rem;
+    line-height: 2rem;
     font-weight: 600;
     letter-spacing: -0.02em;
   }
@@ -1061,21 +1080,22 @@ p {
     display: none;
   }
 
-  /* Số liệu: một hàng vuốt ngang thay cho khối 2 cột chiếm nửa màn hình. */
+  /* Số liệu: một khung gọn chia 2 cột, thấy hết không phải vuốt ngang; ô lẻ cuối chiếm cả hàng. */
   [data-stats] {
-    display: flex;
-    gap: 0.5rem;
-    overflow-x: auto;
-    scrollbar-width: none;
-    border: 0;
-    border-radius: 0;
-    background: transparent;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-2xl);
+    background: var(--border);
   }
   [data-stats] > * {
-    flex: 1 0 auto;
-    min-width: 7rem;
-    border-radius: var(--radius-2xl);
-    border: 1px solid var(--border);
+    min-width: 0;
+    border: 0;
+    border-radius: 0;
+    background: var(--card);
+    padding: 0.5rem 0.75rem;
   }
   [data-stats] > * > div:only-child {
     padding: 0;
@@ -1083,11 +1103,20 @@ p {
   [data-stats] > [aria-hidden] {
     display: none;
   }
-  [data-stats] > * > :nth-child(n + 3) {
-    max-width: 14rem;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  /* Số đầu tiên là số chính: chiếm cả hàng và to hơn, các số còn lại chia đôi. */
+  [data-stats] > :first-child,
+  [data-stats] > :nth-child(even):last-child,
+  [data-stats] > :nth-child(even):has(+ [aria-hidden]) {
+    grid-column: 1 / -1;
+  }
+  [data-stats] .text-2xl {
+    margin-top: 0;
+    font-size: 1.125rem;
+    line-height: 1.625rem;
+  }
+  [data-stats] > :first-child .text-2xl {
+    font-size: 1.75rem;
+    line-height: 2.25rem;
   }
 
   /* Bảng tùy chọn trượt từ đáy lên, nền phía sau tối lại. */
@@ -1170,6 +1199,109 @@ p {
     position: absolute;
     top: 0.375rem;
     right: 0.375rem;
+  }
+}
+
+/*
+ * Dòng thẻ dưới lg cho bảng đã chỉ định vai trò ô bằng data-m trên <td>:
+ *   hàng đầu  check · title · value (số tiền, góc phải) hoặc aside (chữ nhỏ góc phải)
+ *   giữa      line (mỗi ô một hàng) rồi meta (nối nhau)
+ *   cuối      foot (nối nhau) · tools (nút, đẩy sang phải) · full (cả hàng)
+ *   hide      ẩn hẳn trên điện thoại
+ */
+@media (max-width: 1023px) {
+  table[data-cards] tbody tr:has(> td[data-m]) {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.625rem;
+    padding: 0.75rem 0.875rem;
+  }
+  /* Ngắt hàng: sau hàng đầu, và trước hàng cuối. */
+  table[data-cards] tbody tr:has(> td[data-m])::before,
+  table[data-cards] tbody tr:has(> td[data-m])::after {
+    content: '';
+    order: 30;
+    flex-basis: 100%;
+    margin-top: -0.25rem;
+  }
+  table[data-cards] tbody tr:has(> td[data-m])::after {
+    order: 55;
+  }
+  table[data-cards] tbody tr:has(> td[data-m]) > td[data-m] {
+    display: block;
+    /* Đè kiểu "ghim `⋯` góc phải" của dòng thẻ thường. */
+    position: static !important;
+    order: 50;
+    flex: 0 1 auto;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    font-size: 0.8125rem;
+    font-weight: 400;
+    color: var(--muted-foreground);
+    text-align: left;
+    white-space: normal;
+  }
+  table[data-cards] tbody tr:has(> td[data-m]) > td[data-m]::before {
+    content: none;
+  }
+  table[data-cards] tbody tr:has(> td[data-m]) > td[data-m] > .truncate {
+    max-width: 100%;
+  }
+  table[data-cards] tbody tr:has(> td[data-m]) > td[data-m='check'] {
+    order: 5;
+    flex: none;
+  }
+  table[data-cards] tbody tr:has(> td[data-m]) > td[data-m='title'] {
+    order: 10;
+    flex: 1 1 0;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    color: var(--foreground);
+  }
+  table[data-cards] tbody tr:has(> td[data-m]) > td[data-m]:is([data-m='value'], [data-m='aside']) {
+    order: 20;
+    margin-left: auto;
+    text-align: right;
+  }
+  table[data-cards] tbody tr:has(> td[data-m]) > td[data-m='value'] {
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--foreground);
+  }
+  table[data-cards] tbody tr:has(> td[data-m]) > td[data-m='line'] {
+    order: 40;
+    flex-basis: 100%;
+    font-size: 0.875rem;
+    color: var(--foreground);
+  }
+  table[data-cards] tbody tr:has(> td[data-m]) > td[data-m='foot'] {
+    order: 60;
+  }
+  table[data-cards] tbody tr:has(> td[data-m]) > td[data-m='tools'] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    order: 70;
+    margin-left: auto;
+  }
+  table[data-cards] tbody tr:has(> td[data-m]) > td[data-m='full'] {
+    order: 80;
+    flex-basis: 100%;
+  }
+  table[data-cards] tbody tr:has(> td[data-m]) > td[data-m]:is([data-m='hide'], [data-blank]) {
+    display: none;
+  }
+  /* Ô `⋯` tự gắn: nằm cuối dòng, không đè lên số tiền ở góc. */
+  table[data-cards] tbody tr:has(> td[data-m]) > td[data-share-cell] {
+    position: static !important;
+    order: 90;
+    margin-left: auto;
+    padding: 0;
   }
 }
 

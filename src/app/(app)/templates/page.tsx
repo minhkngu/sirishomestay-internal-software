@@ -1,4 +1,5 @@
 import { db } from '@/db/client'
+import { can } from '@/domain/access'
 import { RequirePermission, getAccessContext } from '@/modules/platform'
 import {
   listInvoiceTemplatePreviews,
@@ -32,6 +33,7 @@ async function Templates() {
   ])
   return (
     <TemplatesView
+      canEdit={can(ctx, 'templates')}
       invoiceTemplates={invoiceTemplates.map((t) => ({
         id: t.id,
         name: t.name,

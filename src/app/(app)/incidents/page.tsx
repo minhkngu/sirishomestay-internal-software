@@ -1,3 +1,4 @@
+import { canManageAsMember, noMembers } from '@/domain/members'
 import { PageHeader } from '@/components/list/page-header'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
@@ -9,7 +10,6 @@ import { canDeleteIncident, incidentBoardExtras, listIncidentPlaces, listInciden
 import { formatDateVN, dayVN } from '@/domain/dates'
 import { getAccessContext } from '@/modules/platform'
 import { listFacilities, listRooms, roomCodesByIds } from '@/modules/facilities'
-import { userNamesByIds } from '@/modules/users'
 
 export default async function IncidentsPage() {
   const ctx = await getAccessContext()
@@ -20,11 +20,6 @@ export default async function IncidentsPage() {
   }
   // Nạp mọi sự cố trong quyền một lần; "Việc của tôi" và lọc toà làm ở trình duyệt
   const list = await listIncidents(db, ctx, {})
-  const people = await userNamesByIds(
-    db,
-    ctx,
-    list.map((i) => i.assigneeId).filter((x): x is string => !!x),
-  )
   const roomCodes = await roomCodesByIds(
     db,
     ctx,
@@ -37,6 +32,8 @@ export default async function IncidentsPage() {
     db,
     list.map((i) => i.id),
   )
+  const membersOf = (id: string) => extras.members.get(id) ?? noMembers()
+  const manageable = list.filter((i) => can(ctx, 'incidents', i.facilityId) && canManageAsMember(ctx, membersOf(i.id)))
   return (
     <div className="space-y-5">
       <div className="space-y-1">
@@ -56,10 +53,8 @@ export default async function IncidentsPage() {
       </div>
       <IncidentList
         userId={ctx.userId}
-        editableIds={list.filter((i) => can(ctx, 'incidents', i.facilityId)).map((i) => i.id)}
-        deletableIds={list
-          .filter((i) => can(ctx, 'incidents', i.facilityId) && canDeleteIncident(ctx, i))
-          .map((i) => i.id)}
+        editableIds={manageable.map((i) => i.id)}
+        deletableIds={manageable.filter((i) => canDeleteIncident(ctx, i, membersOf(i.id))).map((i) => i.id)}
         facilities={facilities.map((f) => ({ id: f.id, name: f.name }))}
         rooms={allRooms.map((r) => ({ id: r.id, code: r.code, facilityId: r.facilityId }))}
         items={list
@@ -69,7 +64,10 @@ export default async function IncidentsPage() {
             title: i.title,
             priority: i.priority,
             status: i.status,
-            assigneeName: (i.assigneeId ? people.get(i.assigneeId) : undefined) ?? null,
+            assigneeName:
+              membersOf(i.id)
+                .assignee.map((id) => extras.memberNames.get(id) ?? 'Người dùng đã xoá')
+                .join(', ') || null,
             place: `${facilities.find((f) => f.id === i.facilityId)?.name ?? ''}${i.roomId ? ` · Phòng ${roomCodes.get(i.roomId) ?? ''}` : i.locationArea ? ` · ${i.locationArea}` : ''}`,
             facilityName: facilities.find((f) => f.id === i.facilityId)?.name ?? '',
             roomCode: i.roomId ? (roomCodes.get(i.roomId) ?? null) : null,
@@ -77,7 +75,7 @@ export default async function IncidentsPage() {
             locationArea: i.locationArea,
             places: (placesOf.get(i.id) ?? []).map((p) => ({ label: p.label, done: p.done })),
             facilityId: i.facilityId,
-            assigneeId: i.assigneeId,
+            assigneeIds: membersOf(i.id).assignee,
             assetLabel: (i.assetId ? extras.assetLabels.get(i.assetId) : undefined) ?? null,
             reportedOn: formatDateVN(dayVN(i.createdAt)),
             related: extras.related.get(i.id) ?? [],

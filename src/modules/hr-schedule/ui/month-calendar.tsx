@@ -56,6 +56,7 @@ export function MonthCalendar({
   employees = [],
   canEdit = false,
   personal = false,
+  initialDay,
   leaves = [],
   actuals = [],
   housekeeping = false,
@@ -66,6 +67,8 @@ export function MonthCalendar({
   employees?: { id: string; fullName: string }[]
   canEdit?: boolean
   personal?: boolean
+  /** Ngày chọn sẵn khi mở từ một bản ghi nghỉ, tăng ca. */
+  initialDay?: string
   housekeeping?: boolean
   employment?: { startDate: string; endDate: string | null }
   leaves?: { id: string; day: string; kind?: string; noNotice?: boolean; name?: string }[]
@@ -73,7 +76,7 @@ export function MonthCalendar({
   actuals?: { id: string; day: string; actualStart: string | null; actualEnd: string | null }[]
 }) {
   const today = todayVN()
-  const [selected, setSelected] = useState(month === today.slice(0, 7) ? today : `${month}-01`)
+  const [selected, setSelected] = useState(initialDay ?? (month === today.slice(0, 7) ? today : `${month}-01`))
   const [dialog, setDialog] = useState<{ day: string; shift?: ShiftView } | null>(null)
   const router = useRouter()
   useEffect(() => {

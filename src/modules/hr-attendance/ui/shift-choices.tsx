@@ -30,7 +30,9 @@ const rank = (item: ShiftChoiceItem) => (item.assigned ? 0 : item.blocked ? 2 : 
 const time = ({ start, end }: ShiftChoiceItem) => `${start} – ${end}`
 
 const AssignedTag = () => (
-  <span className="rounded-full bg-primary px-2 py-0.5 text-xs font-medium text-primary-foreground">Đã phân</span>
+  <span className="inline-flex items-center whitespace-nowrap rounded-full border border-transparent bg-primary h-5.5 px-2 text-xs leading-none font-medium text-primary-foreground">
+    Đã phân
+  </span>
 )
 
 /** Danh sách thả xuống để chọn ca; ca quản lý đã xếp có nhãn "Đã phân", ca đang khoá ghi rõ lý do. */

@@ -16,7 +16,7 @@ export function RoleDialog({
   open,
   onOpenChange,
 }: {
-  role?: { id: string; name: string; permissions: Permission[]; isSystem: boolean }
+  role?: { id: string; name: string; permissions: Permission[]; isSystem: boolean; userCount?: number }
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
@@ -54,6 +54,11 @@ export function RoleDialog({
           <Input id="role-name" value={name} disabled={readOnly} onChange={(e) => setName(e.target.value)} />
           {errors.name && <p className="text-sm text-destructive">{errors.name}</p>}
         </div>
+        {role && !readOnly && !!role.userCount && (
+          <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950">
+            Đang áp dụng cho {role.userCount} người. Lưu sẽ đổi quyền của cả {role.userCount} người ngay lập tức.
+          </p>
+        )}
         <PermissionGrid value={permissions} onChange={setPermissions} disabled={readOnly} />
         {errors._ && !errors.name && <p className="text-sm text-destructive">{errors._}</p>}
         {!readOnly && (

@@ -344,9 +344,17 @@ export async function previewPaymentRemoval(db: DB, ctx: AccessContext, paymentI
     .from(invoiceLines)
     .where(and(eq(invoiceLines.invoiceId, inv.id), eq(invoiceLines.type, 'deposit')))
     .limit(1)
+  const amounts = (await readInvoiceAmounts(db, [inv.id])).get(inv.id)!
+  // Tiền khách đưa dư đã vào ví cùng phiếu này: phiếu nhập nhầm thì phần này cũng mất.
+  const overpaid = await db
+    .select({ amount: tenantWalletEntries.amount })
+    .from(tenantWalletEntries)
+    .where(and(eq(tenantWalletEntries.paymentId, paymentId), eq(tenantWalletEntries.kind, 'overpay')))
   return {
     amount: row.amount,
     method: row.method,
+    owed: Math.max(0, amounts.total - amounts.paid),
+    overpay: overpaid.reduce((sum, entry) => sum + entry.amount, 0),
     walletBalance: lease ? await walletBalance(db, lease.tenantId) : 0,
     hasDeposit: !!deposit,
     canMistake: canDelete(ctx, 'invoices', inv.facilityId) && canDeleteAsMistake(ctx, row),

@@ -14,7 +14,7 @@ export type LinkPickerOption = {
   facilityId?: string | null
   roomId?: string | null
   /** Người thực hiện (sự cố). */
-  assigneeId?: string | null
+  assigneeIds?: string[]
   /** Nhãn trạng thái đã dịch, ví dụ "Đang xử lý". */
   status?: string
   /** Liên hệ (thợ, nhà cung cấp…) đã gắn vào sự cố; có mảng này thì popup hiện và lọc theo liên hệ. */
@@ -109,20 +109,20 @@ export function LinkPickerField({
       (!q || o.label.toLowerCase().includes(q)) &&
       (fFacility === ALL || o.facilityId === fFacility) &&
       (fRoom === ALL || o.roomId === fRoom) &&
-      (fPerson === ALL || (fPerson === '__none__' ? !o.assigneeId : o.assigneeId === fPerson)) &&
+      (fPerson === ALL || (fPerson === '__none__' ? !o.assigneeIds?.length : !!o.assigneeIds?.includes(fPerson))) &&
       (fContact === ALL ||
         (fContact === '__none__' ? !o.contacts?.length : !!o.contacts?.some((c) => c.id === fContact))),
   )
   const roomChoices = rooms.filter((r) => r.facilityId === fFacility)
   /** Có danh sách toà thì phải chọn toà rồi mới chọn được phòng. */
   const needFacility = facilities.length > 0 && fFacility === ALL
-  const personChoices = people.filter((p) => options.some((o) => o.assigneeId === p.id))
+  const personChoices = people.filter((p) => options.some((o) => o.assigneeIds?.includes(p.id)))
   const detail = (o: LinkPickerOption) =>
     [
       o.facilityId ? facilityName.get(o.facilityId) : null,
       o.roomId ? roomName.get(o.roomId) : null,
       showPerson
-        ? `Người thực hiện: ${o.assigneeId ? (personName.get(o.assigneeId) ?? 'Không rõ') : 'Chưa giao'}`
+        ? `Người thực hiện: ${o.assigneeIds?.map((id) => personName.get(id) ?? 'Không rõ').join(', ') || 'Chưa giao'}`
         : null,
       showContact ? `Liên hệ: ${o.contacts?.length ? o.contacts.map((c) => c.name).join(', ') : 'chưa gắn'}` : null,
       o.status,
