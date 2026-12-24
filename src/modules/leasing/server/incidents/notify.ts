@@ -2,11 +2,12 @@ import { eq } from 'drizzle-orm'
 import { incidentComments, incidents } from '@/db'
 import type { DB } from '@/db/client'
 import type { AccessContext } from '@/domain/access'
-import { INCIDENT_STATUS_LABELS } from '@/domain/incident-labels'
+import { INCIDENT_PRIORITY_LABELS, INCIDENT_STATUS_LABELS, type IncidentPriority } from '@/domain/incident-labels'
 import type { IncidentStatus } from '@/domain/statuses'
-import { formatMemberNotice, type MemberNotice } from '@/lib/telegram/member-messages'
+import { formatMemberNotice, memberTemplateOf, type MemberNotice } from '@/lib/telegram/member-messages'
 import { listFacilities, roomCodesByIds } from '@/modules/facilities'
 import {
+  getMemberTemplate,
   getTelegramBotUsername,
   readTelegramPhotos,
   sendPrivateTelegram,
@@ -46,6 +47,9 @@ async function send(
       subject: 'sự cố',
       title: inc.title,
       place,
+      description: inc.description,
+      priority: INCIDENT_PRIORITY_LABELS[inc.priority as IncidentPriority],
+      template: await getMemberTemplate(db, memberTemplateOf('sự cố', notice.kind).code),
       notice,
       botUsername: getTelegramBotUsername(),
       startParam: `inc_${inc.id}`,

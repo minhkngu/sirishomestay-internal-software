@@ -2,8 +2,9 @@ import { eq } from 'drizzle-orm'
 import { taskComments, taskMembers, tasks, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
 import type { AccessContext } from '@/domain/access'
-import { formatMemberNotice, type MemberNotice } from '@/lib/telegram/member-messages'
+import { formatMemberNotice, memberTemplateOf, type MemberNotice } from '@/lib/telegram/member-messages'
 import {
+  getMemberTemplate,
   getTelegramBotUsername,
   readTelegramPhotos,
   sendPrivateTelegram,
@@ -21,7 +22,7 @@ async function taskWithMembers(db: DB, taskId: string) {
   return { task, memberIds: members.map((m) => m.id) }
 }
 
-const send = (
+const send = async (
   db: DB,
   task: Task,
   userIds: string[],
@@ -32,6 +33,8 @@ const send = (
     ...formatMemberNotice({
       subject: 'công việc',
       title: task.title,
+      description: task.description,
+      template: await getMemberTemplate(db, memberTemplateOf('công việc', notice.kind).code),
       notice,
       botUsername: getTelegramBotUsername(),
       startParam: 'tasks',

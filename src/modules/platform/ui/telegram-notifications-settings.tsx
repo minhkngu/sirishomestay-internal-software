@@ -10,7 +10,6 @@ import {
   NotePencilIcon as FileEdit,
   CursorClickIcon as MousePointerClick,
   PlusIcon as Plus,
-  ArrowCounterClockwiseIcon as RotateCcw,
   PaperPlaneTiltIcon as Send,
   UsersThreeIcon as UsersThree,
   LightningIcon as Zap,
@@ -26,6 +25,7 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { todayVN, VN_TIME_ZONE } from '@/domain/dates'
+import { MEMBER_TEMPLATES, previewMemberTemplate, type MemberTemplate } from '@/lib/telegram/member-messages'
 import {
   TELEGRAM_CUSTOM_BUTTON_EVENT,
   TELEGRAM_EVENT_META,
@@ -42,11 +42,13 @@ import {
   deleteTelegramGroupAction,
   deleteTelegramRuleAction,
   saveTelegramGroupAction,
+  saveMemberTemplateAction,
   saveTelegramRuleAction,
   testTelegramGroupAction,
   toggleTelegramRuleAction,
 } from '../actions'
 import type { TelegramGroupRow, TelegramNotificationRuleRow, TelegramRecipient } from '../index'
+import { TelegramTemplateDialog } from './telegram-template-dialog'
 
 type Fac = { id: string; name: string }
 
@@ -156,12 +158,13 @@ export function TelegramNotificationsSettings({
 
   // Template modal state
   const [tplTarget, setTplTarget] = useState<{
+    initial: string
     eventType: TelegramNotificationEventType
     rule?: TelegramNotificationRuleRow
     groupId: string | null
     title: string
   } | null>(null)
-  const [tplText, setTplText] = useState('')
+  const [memberTarget, setMemberTarget] = useState<MemberTemplate | null>(null)
 
   const facilityMap = new Map(facilities.map((f) => [f.id, f.name]))
   const peopleMap = new Map(people.map((p) => [p.id, p]))
@@ -466,14 +469,27 @@ export function TelegramNotificationsSettings({
       rule,
       groupId,
       title: rule?.name || meta.label,
+      initial: rule?.messageTemplate?.trim() ? rule.messageTemplate : meta.defaultTemplate,
     })
-    setTplText(rule?.messageTemplate?.trim() ? rule.messageTemplate : meta.defaultTemplate)
   }
 
-  function saveTemplate() {
+  function saveMemberMessage(meta: MemberTemplate, text: string) {
+    start(async () => {
+      const res = await saveMemberTemplateAction({ code: meta.code, template: text })
+      if (!res.ok) {
+        toast.error(res.error)
+        return
+      }
+      toast.success('Đã lưu mẫu tin nhắn Telegram')
+      setMemberTarget(null)
+      refreshRules()
+    })
+  }
+
+  function saveTemplate(text: string) {
     if (!tplTarget) return
     const meta = TELEGRAM_EVENT_META[tplTarget.eventType]
-    const isDefault = tplText.trim() === meta.defaultTemplate.trim()
+    const isDefault = text.trim() === meta.defaultTemplate.trim()
     start(async () => {
       const res = await saveTelegramRuleAction({
         id: tplTarget.rule?.id,
@@ -484,7 +500,7 @@ export function TelegramNotificationsSettings({
         facilityIds: tplTarget.rule?.facilityIds ?? [],
         enabled: tplTarget.rule?.enabled ?? true,
         scheduleTime: tplTarget.rule?.scheduleTime ?? null,
-        messageTemplate: isDefault ? null : tplText.trim(),
+        messageTemplate: isDefault ? null : text.trim(),
       })
       if (!res.ok) {
         toast.error(res.error)
@@ -768,6 +784,46 @@ export function TelegramNotificationsSettings({
         </>
       )}
 
+      {showRules && (
+        <section className="space-y-3 rounded-2xl border border-border/80 bg-card p-4">
+          <div className="space-y-1">
+            <h2 className="text-base font-semibold text-foreground">Tin riêng cho người được giao và theo dõi</h2>
+            <p className="text-xs text-muted-foreground">
+              Sự cố và công việc luôn báo riêng cho người có tên, không gửi vào nhóm. Ở đây chỉ sửa nội dung tin.
+            </p>
+          </div>
+          <div className="divide-y divide-border/60 rounded-xl border border-border/70">
+            {MEMBER_TEMPLATES.map((t) => (
+              <div key={t.code} className="flex items-center justify-between gap-3 p-4 text-sm">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-semibold text-foreground">
+                      {t.subject === 'sự cố' ? 'Sự cố' : 'Công việc'}: {t.label}
+                    </span>
+                    {rules.some((r) => r.eventType === t.code) && (
+                      <span className="inline-flex h-5.5 items-center whitespace-nowrap rounded-full border border-transparent bg-primary/10 px-2 text-xs leading-none font-medium text-primary">
+                        Mẫu riêng
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs leading-relaxed text-muted-foreground">{t.description}</p>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="shrink-0"
+                  onClick={() => setMemberTarget(t)}
+                >
+                  <FileEdit className="mr-1.5 size-4" />
+                  Sửa mẫu
+                </Button>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* Khối 3: Thông báo tự động & hẹn giờ */}
       {showRules && (
         <section className="space-y-3 rounded-2xl border border-border/80 bg-card p-4">
@@ -775,7 +831,7 @@ export function TelegramNotificationsSettings({
             <div className="min-w-0 flex-1 space-y-1">
               <h2 className="text-base font-semibold text-foreground">Thông báo tự động &amp; hẹn giờ</h2>
               <p className="text-xs text-muted-foreground">
-                Chọn loại thông báo báo ngay (Sự cố, Tài chính) hoặc gửi định kỳ theo giờ (Lịch dọn phòng, Tổng kết cuối
+                Chọn loại thông báo báo ngay (Tài chính, Chung) hoặc gửi định kỳ theo giờ (Lịch dọn phòng, Tổng kết cuối
                 ngày). Tin hẹn giờ được kiểm tra mỗi 30 phút nên có thể đến muộn tối đa khoảng 30 phút so với giờ hẹn.
               </p>
             </div>
@@ -1306,76 +1362,38 @@ export function TelegramNotificationsSettings({
         }}
       />
 
-      {/* Dialog chỉnh mẫu tin nhắn */}
-      <FormDialog
-        open={!!tplTarget}
-        onOpenChange={(o) => !o && setTplTarget(null)}
-        title={`Sửa mẫu tin nhắn: ${tplTarget?.title ?? ''}`}
-        description="Bấm vào thẻ biến bên dưới để chèn nhanh. Hỗ trợ thẻ HTML cơ bản như <b>in đậm</b>, <i>in nghiêng</i>."
-      >
-        {tplTarget && (
-          <div className="space-y-4">
-            <div className="space-y-1.5">
-              <Label>Chèn biến nhanh</Label>
-              <div className="flex flex-wrap gap-1.5">
-                {TELEGRAM_EVENT_META[tplTarget.eventType].variables.map((v) => (
-                  <button
-                    key={v.key}
-                    type="button"
-                    title={v.label}
-                    onClick={() =>
-                      setTplText(
-                        (prev) => `${prev}${prev.endsWith(' ') || prev.endsWith('\n') || !prev ? '' : ' '}{{${v.key}}}`,
-                      )
-                    }
-                    className="rounded-md border border-border/80 bg-muted/50 px-2 py-1 text-xs font-medium text-foreground transition-colors hover:bg-primary/10 hover:text-primary"
-                  >
-                    + {v.label} <code className="text-xs text-muted-foreground">{`{{${v.key}}}`}</code>
-                  </button>
-                ))}
-              </div>
-            </div>
+      {tplTarget && (
+        <TelegramTemplateDialog
+          key={tplTarget.eventType + (tplTarget.rule?.id ?? '')}
+          draft={{
+            title: tplTarget.title,
+            variables: TELEGRAM_EVENT_META[tplTarget.eventType].variables,
+            defaultTemplate: TELEGRAM_EVENT_META[tplTarget.eventType].defaultTemplate,
+            initial: tplTarget.initial,
+            preview: (text) => renderSamplePreview(tplTarget.eventType, text),
+            save: saveTemplate,
+          }}
+          pending={pending}
+          onClose={() => setTplTarget(null)}
+        />
+      )}
 
-            <div className="space-y-1.5">
-              <Label htmlFor="tg-tpl-textarea">Nội dung mẫu</Label>
-              <Textarea
-                id="tg-tpl-textarea"
-                rows={7}
-                className="font-mono text-xs"
-                value={tplText}
-                onChange={(e) => setTplText(e.target.value)}
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label>Xem trước (với dữ liệu mẫu)</Label>
-              <div className="max-h-48 overflow-y-auto whitespace-pre-wrap rounded-xl border border-border/70 bg-muted/30 p-3 text-xs leading-relaxed">
-                {renderSamplePreview(tplTarget.eventType, tplText).replace(/<[^>]+>/g, '')}
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => setTplText(TELEGRAM_EVENT_META[tplTarget.eventType].defaultTemplate)}
-              >
-                <RotateCcw className="mr-1.5 size-3.5" />
-                Khôi phục mặc định
-              </Button>
-              <div className="flex gap-2">
-                <Button type="button" variant="outline" onClick={() => setTplTarget(null)}>
-                  Huỷ
-                </Button>
-                <Button type="button" disabled={pending || !tplText.trim()} onClick={saveTemplate}>
-                  Lưu mẫu
-                </Button>
-              </div>
-            </div>
-          </div>
-        )}
-      </FormDialog>
+      {memberTarget && (
+        <TelegramTemplateDialog
+          key={memberTarget.code}
+          draft={{
+            title: `${memberTarget.label} (${memberTarget.subject})`,
+            variables: memberTarget.variables,
+            defaultTemplate: memberTarget.defaultTemplate,
+            initial:
+              rules.find((r) => r.eventType === memberTarget.code)?.messageTemplate || memberTarget.defaultTemplate,
+            preview: (text) => previewMemberTemplate(memberTarget, text),
+            save: (text) => saveMemberMessage(memberTarget, text),
+          }}
+          pending={pending}
+          onClose={() => setMemberTarget(null)}
+        />
+      )}
     </div>
   )
 }

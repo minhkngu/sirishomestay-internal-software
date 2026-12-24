@@ -20,6 +20,7 @@ import {
   type TelegramNotificationEventType,
   type TelegramRealtimeEventType,
 } from '@/lib/telegram/notifications'
+import { MEMBER_TEMPLATE_MAX, MEMBER_TEMPLATES, type MemberTemplateCode } from '@/lib/telegram/member-messages'
 import { splitDestinationTitle, topicTitle } from '@/lib/telegram/destination'
 import { currentOperationId } from '@/lib/operation'
 import { recordAudit } from './audit'
@@ -685,6 +686,54 @@ export async function saveNotificationRule(
       summary: `Tạo quy tắc thông báo ${name}`,
     })
     return created
+  })
+}
+
+/** Mẫu tin riêng đã sửa; null là đang dùng mẫu mặc định. */
+export async function getMemberTemplate(db: Pick<DB, 'select'>, code: MemberTemplateCode): Promise<string | null> {
+  const [row] = await db
+    .select({ template: telegramNotificationRules.messageTemplate })
+    .from(telegramNotificationRules)
+    .where(eq(telegramNotificationRules.eventType, code))
+    .limit(1)
+  return row?.template ?? null
+}
+
+/**
+ * Sửa mẫu tin riêng. Mẫu lưu như một quy tắc không có nơi nhận (người nhận là người có tên trong việc);
+ * để trống hoặc đúng mẫu mặc định thì xoá, quay về mặc định.
+ */
+export async function saveMemberTemplate(
+  db: DB,
+  ctx: AccessContext,
+  input: { code: MemberTemplateCode; template: string | null },
+) {
+  assertGlobalSettings(ctx)
+  const meta = MEMBER_TEMPLATES.find((t) => t.code === input.code)
+  if (!meta) throw new ValidationError('Loại tin không hợp lệ')
+  const text = input.template?.trim() ?? ''
+  if (text.length > MEMBER_TEMPLATE_MAX) throw new ValidationError(`Mẫu tin tối đa ${MEMBER_TEMPLATE_MAX} ký tự`)
+  const custom = text && text !== meta.defaultTemplate ? text : null
+  const name = `Tin ${meta.subject}: ${meta.label}`
+  await db.transaction(async (tx) => {
+    const removed = await tx
+      .delete(telegramNotificationRules)
+      .where(eq(telegramNotificationRules.eventType, meta.code))
+      .returning()
+    const [created] = custom
+      ? await tx
+          .insert(telegramNotificationRules)
+          .values({ name, eventType: meta.code, groupId: null, userIds: [], messageTemplate: custom })
+          .returning()
+      : []
+    const entityId = created?.id ?? removed[0]?.id
+    if (!entityId) return
+    await recordAudit(tx, ctx, {
+      action: 'update',
+      entity: 'telegram_notification_rule',
+      entityId,
+      summary: custom ? `Sửa mẫu ${name}` : `Khôi phục mẫu mặc định ${name}`,
+    })
   })
 }
 

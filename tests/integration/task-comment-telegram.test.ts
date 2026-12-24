@@ -3,7 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { files, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
 import type { AccessContext, Permission } from '@/domain/access'
+import { MEMBER_TEMPLATES } from '@/lib/telegram/member-messages'
 import '@/modules/registrations'
+import { listNotificationRules, saveMemberTemplate } from '@/modules/platform'
 import { addTaskComment, createTask, notifyTaskComment, setTaskStatus } from '@/modules/tasks'
 import { notifyTaskAdded, notifyTaskStatus } from '@/modules/tasks/server/tasks/notify'
 import { createTestDb } from '../helpers/db'
@@ -144,6 +146,21 @@ describe('báo Telegram khi có trao đổi trong công việc', () => {
     await setTaskStatus(db, ctxOf(doer), id, 'doing')
     expect(calls).toHaveLength(0)
     expect(await notifyTaskComment(db, ctxOf(doer), crypto.randomUUID())).toBe(0)
+  })
+
+  it('dùng mẫu đã sửa trong Cài đặt; lưu lại đúng mẫu mặc định thì bỏ mẫu riêng', async () => {
+    const admin = { ...ctxOf(boss), isAdmin: true }
+    const code = 'member_task_comment' as const
+    await expect(saveMemberTemplate(db, ctxOf(doer), { code, template: 'x' })).rejects.toThrow()
+    await saveMemberTemplate(db, admin, { code, template: '{{nguoi_viet}} viết: {{noi_dung}}' })
+    const id = await makeTask()
+    const c = await addTaskComment(db, ctxOf(doer), id, { body: 'Xong rồi' })
+    await notifyTaskComment(db, ctxOf(doer), c.id)
+    expect(calls[0].text).toBe('Người làm viết: Xong rồi')
+
+    const meta = MEMBER_TEMPLATES.find((t) => t.code === code)!
+    await saveMemberTemplate(db, admin, { code, template: meta.defaultTemplate })
+    expect((await listNotificationRules(db, admin)).filter((r) => r.eventType === code)).toHaveLength(0)
   })
 
   it('một người lỗi không làm mất tin của người khác', async () => {

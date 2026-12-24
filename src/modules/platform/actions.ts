@@ -8,6 +8,7 @@ export {
   deleteTelegramRuleAction,
   listTelegramShareDestinationsAction,
   saveTelegramGroupAction,
+  saveMemberTemplateAction,
   saveTelegramRuleAction,
   saveTelegramShareSettingsAction,
   shareRecordToTelegramAction,

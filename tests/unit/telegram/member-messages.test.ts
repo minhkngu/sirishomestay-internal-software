@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatMemberNotice } from '@/lib/telegram/member-messages'
+import { formatMemberNotice, memberTemplateOf, previewMemberTemplate } from '@/lib/telegram/member-messages'
 
 const base = { title: 'Rò nước <bồn rửa>', botUsername: 'sirispms_bot', startParam: 'inc_1' }
 
@@ -46,5 +46,18 @@ describe('formatMemberNotice', () => {
       notice: { kind: 'comment', author: 'An', body: 'Xem giúp', mentioned: true },
     })
     expect(mentioned.text).toContain('An nhắc bạn')
+  })
+
+  it('dùng mẫu đã sửa; dòng chỉ có biến trống thì bỏ; mẫu không còn chữ thì về mặc định', () => {
+    const input = {
+      ...base,
+      subject: 'sự cố' as const,
+      notice: { kind: 'added' as const, role: 'follower' as const, actor: 'Admin' },
+    }
+    const custom = formatMemberNotice({ ...input, template: 'Việc mới: {{tieu_de}}\nHạn {{han}}\n{{muc_do}}' })
+    expect(custom.text).toBe('Việc mới: Rò nước &lt;bồn rửa&gt;')
+    expect(formatMemberNotice({ ...input, template: '{{han}}' }).text).toContain('Bạn được thêm theo dõi sự cố')
+    const meta = memberTemplateOf('sự cố', 'status')
+    expect(previewMemberTemplate(meta, meta.defaultTemplate)).toContain('Mới → <b>Đang xử lý</b>')
   })
 })
