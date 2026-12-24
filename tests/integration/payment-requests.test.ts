@@ -328,7 +328,10 @@ describe('yêu cầu thanh toán', () => {
       bankName: 'VCB',
       bankAccount: '111222333',
     })
+    // Chỉ người có tên mới mở được sự cố khi lập phiếu; người thực hiện phải là tài khoản chọn được.
+    await db.update(userProfiles).set({ isAdmin: true }).where(eq(userProfiles.id, boss.userId))
     const incident = await createIncident(db, boss, {
+      assigneeIds: [boss.userId],
       facilityId,
       title: 'Rò nước',
       cost: 300000,

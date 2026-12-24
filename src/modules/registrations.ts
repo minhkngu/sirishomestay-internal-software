@@ -7,7 +7,10 @@ import '@/modules/leasing/server/invoices/service'
 import '@/modules/meters/server/meters/service'
 import '@/modules/short-term/server/stays/service'
 import '@/modules/leasing/server/incidents/reminders'
+import '@/modules/leasing/server/incidents/deactivation'
 import '@/modules/tasks/server/tasks/reminders'
+import '@/modules/tasks/server/tasks/deactivation'
+import { registerTaskFileOwner } from '@/modules/tasks/server/tasks/service'
 import '@/modules/purchasing/server/purchases/service'
 import '@/modules/maintenance/server/jobs/service'
 import '@/modules/hr-payroll/server/adjustments/service'
@@ -20,3 +23,4 @@ import '@/modules/payments/server/requests/service'
 import '@/modules/platform/server/sandbox/runner'
 
 registerIncidentFileOwner()
+registerTaskFileOwner()

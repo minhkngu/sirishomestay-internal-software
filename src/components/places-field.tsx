@@ -8,12 +8,11 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { COMMON_AREA_SUGGESTIONS } from '@/domain/location-areas'
+import { MAX_PLACES } from '@/domain/places'
 import { cn } from '@/lib/utils'
 
 /** Một vị trí đã chọn: một phòng (`roomId`) hoặc một vị trí khu chung (`area`). */
 export type PlaceValue = { roomId: string; area: string }
-
-const MAX_PLACES = 20
 
 export const sameRoomIds = (places: PlaceValue[]) => places.flatMap((p) => (p.roomId ? [p.roomId] : []))
 
@@ -23,7 +22,7 @@ const sameArea = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
  * Nhiều vị trí trong cùng một toà. Bảng chọn có ô tick cho phòng và khu chung, chọn xong vẫn mở để tick tiếp;
  * vị trí tự gõ thêm ở cuối bảng. Các vị trí đã chọn hiện thành chip bên dưới, bấm dấu X để bỏ.
  */
-export function IncidentPlacesField({
+export function PlacesField({
   id,
   areas = [],
   rooms,

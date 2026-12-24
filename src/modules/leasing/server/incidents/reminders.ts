@@ -2,12 +2,13 @@ import { and, desc, eq, ne, notInArray, sql } from 'drizzle-orm'
 import { incidentComments, incidents, incidentThreadReads, userProfiles } from '@/db'
 import { can } from '@/domain/access'
 import { registerReminderProvider } from '@/modules/platform'
+import { incidentMemberCondition } from './members'
 
 const PREVIEW_LENGTH = 60
 
 /**
- * Sự cố có tin mới của người khác kể từ lần mở thread gần nhất của chính mình, với sự cố mình báo,
- * đang xử lý hoặc được nhắc tên. Được nhắc tên thì báo đỏ nhạt (vàng), còn lại là thông tin.
+ * Sự cố có tin mới của người khác kể từ lần mở thread gần nhất của chính mình, với sự cố mình có tên
+ * (thực hiện hoặc theo dõi). Được nhắc tên thì báo đỏ nhạt (vàng), còn lại là thông tin.
  */
 registerReminderProvider('incident-threads', async (db, ctx) => {
   if (!can(ctx, 'incidents')) return []
@@ -36,7 +37,7 @@ registerReminderProvider('incident-threads', async (db, ctx) => {
         ne(incidentComments.authorId, ctx.userId),
         notInArray(incidents.status, ['done', 'cancelled']),
         sql`(${incidentThreadReads.readAt} is null or ${incidentComments.createdAt} > ${incidentThreadReads.readAt})`,
-        sql`(${incidents.assigneeId} = ${ctx.userId} or ${incidents.reportedBy} = ${ctx.userId} or ${ctx.userId}::uuid = any(${incidentComments.mentionIds}))`,
+        incidentMemberCondition(ctx.userId),
       ),
     )
     .orderBy(desc(incidentComments.createdAt))

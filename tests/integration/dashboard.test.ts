@@ -127,7 +127,8 @@ describe('getExpiringVisas', () => {
 
 describe('getDashboard', () => {
   it('gom nhắc việc theo quyền và cơ sở; số liệu phòng và công nợ quá hạn', async () => {
-    const { rooms, tenants, leases, invoices, invoiceLines, payments, incidents } = await import('@/db')
+    const { rooms, tenants, leases, invoices, invoiceLines, payments, incidentMembers, incidents } =
+      await import('@/db')
     const { getDashboard } = await import('@/modules/dashboard/server/dashboard/service')
     const db = await createTestDb()
     const [fa, fb] = await db
@@ -186,9 +187,15 @@ describe('getDashboard', () => {
     await db
       .insert(payments)
       .values({ invoiceId: inv.id, paidOn: '2026-11-06', amount: 30, method: 'cash', receivedBy: crypto.randomUUID() })
-    await db.insert(incidents).values({ facilityId: fb.id, title: 'x', reportedBy: crypto.randomUUID() })
+    const [incident] = await db
+      .insert(incidents)
+      .values({ facilityId: fb.id, title: 'x', reportedBy: crypto.randomUUID() })
+      .returning()
     void rb
-    const admin = await getDashboard(db, ctxOf([], [], true), TODAY)
+    // Sự cố mở chỉ tính cho người có tên.
+    const adminCtx = ctxOf([], [], true)
+    await db.insert(incidentMembers).values({ incidentId: incident.id, userId: adminCtx.userId, role: 'assignee' })
+    const admin = await getDashboard(db, adminCtx, TODAY)
     expect(admin.stats).toMatchObject({ occupied: 1, vacant: 1, overdueDebt: 70 })
     expect(admin.reminders.map((r) => r.kind)).toEqual(
       expect.arrayContaining(['overdue_invoices', 'open_incidents', 'invoices_not_created']),

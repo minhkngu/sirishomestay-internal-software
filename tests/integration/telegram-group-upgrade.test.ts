@@ -50,7 +50,7 @@ async function seed(withNewRow: boolean) {
     : []
   await db
     .insert(telegramNotificationRules)
-    .values({ name: 'Sự cố mới', eventType: 'incident_created', groupId: old.id })
+    .values({ name: 'Sự cố mới', eventType: 'invoice_payment', groupId: old.id })
   return { db, old, next }
 }
 

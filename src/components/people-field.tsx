@@ -9,13 +9,13 @@ import { Popover, PopoverContent } from '@/components/ui/popover'
 import { removeDiacritics } from '@/domain/text'
 import { cn } from '@/lib/utils'
 
-export type TaskPersonOption = { id: string; name: string }
+export type PersonOption = { id: string; name: string }
 
 /**
- * Ô chọn nhiều người của một vai trò trong công việc: bấm mở danh sách có ô tìm, chọn xong hiện thành thẻ.
+ * Ô chọn nhiều người của một vai trò (công việc, sự cố): bấm mở danh sách có ô tìm, chọn xong hiện thành thẻ.
  * `taken` là người đã giữ vai trò khác trong cùng việc; họ bị mờ đi vì mỗi người chỉ giữ một vai trò.
  */
-export function TaskPeopleField({
+export function PeopleField({
   label,
   options,
   value,
@@ -23,7 +23,7 @@ export function TaskPeopleField({
   onChange,
 }: {
   label: string
-  options: TaskPersonOption[]
+  options: PersonOption[]
   value: string[]
   taken?: string[]
   onChange: (ids: string[]) => void

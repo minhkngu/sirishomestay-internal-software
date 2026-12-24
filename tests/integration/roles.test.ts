@@ -80,7 +80,7 @@ describe('vai trò', () => {
     const ctx = admin(adminId)
     const { id } = await createRole(db, ctx, { name: 'Kế toán', permissions: ['invoices'] })
     const input = { fullName: 'Staff', facilityIds: [], permissions: [], isActive: true }
-    await expect(saveUserAccess(db, ctx, staffId, { ...input, roleIds: [id] })).resolves.toBeUndefined()
+    await expect(saveUserAccess(db, ctx, staffId, { ...input, roleIds: [id] })).resolves.toEqual([])
     await expect(saveUserAccess(db, ctx, staffId, { ...input, roleIds: [] })).rejects.toThrow(ValidationError)
   })
 

@@ -35,7 +35,8 @@ export async function NewIncident({ sp, showHeading = true }: { sp: NewIncidentS
   const roomFacility = room ? (await getRoomDetail(db, ctx, room).catch(() => null))?.room.facilityId : undefined
   const preAsset = asset ? assets.find((a) => a.id === asset) : undefined
   const initialRoom = room ?? (preAsset?.locationKind === 'room' ? preAsset.locationId : undefined)
-  const assignees = Object.fromEntries(
+  // Người chọn được làm thực hiện hoặc theo dõi, theo từng cơ sở
+  const people = Object.fromEntries(
     await Promise.all(facilities.map(async (f) => [f.id, await listAssignees(db, ctx, f.id).catch(() => [])] as const)),
   )
   return (
@@ -52,7 +53,8 @@ export async function NewIncident({ sp, showHeading = true }: { sp: NewIncidentS
           facilityId: a.facilityId,
           roomId: a.locationKind === 'room' ? a.locationId : null,
         }))}
-        assigneesByFacility={assignees}
+        peopleByFacility={people}
+        currentUserId={ctx.userId}
         contactOptions={contactOptions}
         pastIncidents={past.slice(0, 300).map((i) => {
           const status = INCIDENT_STATUS_LABELS[i.status as IncidentStatus] ?? i.status

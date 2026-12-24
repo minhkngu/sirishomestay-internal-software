@@ -24,6 +24,11 @@ export {
   listIncidentPlaces,
 } from './server/incidents/service'
 export {
+  incidentAssigneeNames,
+  incidentMemberCondition,
+  loadIncidentMembers as listIncidentMembers,
+} from './server/incidents/members'
+export {
   addIncidentComment,
   deleteIncidentComment,
   listIncidentComments,

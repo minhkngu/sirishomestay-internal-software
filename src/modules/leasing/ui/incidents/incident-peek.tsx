@@ -23,6 +23,7 @@ type Peek = {
   priority: string
   cost: number | null
   createdAt: string
+  dueOn: string | null
   facilityName: string | null
   roomCode: string | null
   locationArea: string
@@ -81,13 +82,17 @@ export function IncidentPeek({
             : roomOrAreaLabel(data.roomCode, data.locationArea),
         ],
         ...(data.assetLabel ? [['Tài sản', data.assetLabel] as [string, string]] : []),
-        [
-          'Người xử lý',
-          [data.assigneeName, ...data.contacts.map((c) => (c.phone ? `${c.name} (${c.phone})` : c.name))]
-            .filter(Boolean)
-            .join(', ') || 'Chưa giao',
-        ],
-        ['Báo ngày', formatDateVN(dayVN(data.createdAt))],
+        ['Người thực hiện', data.assigneeName || 'Chưa giao'],
+        ...(data.contacts.length
+          ? [
+              [
+                'Thợ, nhà cung cấp',
+                data.contacts.map((c) => (c.phone ? `${c.name} (${c.phone})` : c.name)).join(', '),
+              ] as [string, string],
+            ]
+          : []),
+        ['Ngày báo', formatDateVN(dayVN(data.createdAt))],
+        ...(data.dueOn ? [['Hạn', formatDateVN(data.dueOn)] as [string, string]] : []),
         ...(data.cost != null ? [['Chi phí', `${formatVND(data.cost)} đ`] as [string, string]] : []),
         ...(data.payments.length ? [['Đã trả', paymentsText(data.payments)] as [string, string]] : []),
         ...(data.links.length ? [['Sự cố cũ', data.links.map((l) => l.title).join(', ')] as [string, string]] : []),

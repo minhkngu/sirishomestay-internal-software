@@ -46,7 +46,7 @@ export type CashIncidentOption = {
   title: string
   facilityId: string
   roomId: string | null
-  assigneeId: string | null
+  assigneeIds: string[]
   /** Nhãn trạng thái đã dịch. */
   status: string
   /** Liên hệ (thợ, nhà cung cấp…) đã gắn vào sự cố. */
@@ -456,7 +456,7 @@ export function TransactionDialog({
                       label: i.title,
                       facilityId: i.facilityId,
                       roomId: i.roomId,
-                      assigneeId: i.assigneeId,
+                      assigneeIds: i.assigneeIds,
                       status: i.status,
                       contacts: i.contacts,
                     }))}

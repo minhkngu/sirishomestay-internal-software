@@ -5,6 +5,9 @@ import { useEffect, useState, useTransition, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { DateField } from '@/components/date-field'
+import { MemberFields } from '@/components/member-fields'
+import { PlacesChecklist } from '@/components/places-checklist'
+import { PlacesField, sameRoomIds, type PlaceValue } from '@/components/places-field'
 import { FormDialog } from '@/components/form-dialog'
 import { OptionSelect } from '@/components/option-select'
 import { PickerDialog, type PickerItem } from '@/components/picker-dialog'
@@ -25,16 +28,14 @@ import {
   deleteIncidentAction,
   getIncidentEditOptionsAction,
   getIncidentPeekAction,
+  setIncidentPlaceDoneAction,
   setIncidentStatusAction,
   updateIncidentAction,
 } from '../../server/incidents/actions'
 import type { IncidentPayment, IncidentPlace } from '../../server/incidents/service'
 import { ContactChip, ContactField, type ContactOption } from '@/modules/contacts/ui'
-import { advanceLabel, hasIncidentHandler, useAdvanceIncident } from './receive-incident'
-import { HandlerKindField, type HandlerKind } from './handler-kind-field'
+import { advanceLabel, useAdvanceIncident } from './use-advance-incident'
 import { HandlerSuggestions } from './handler-suggestions'
-import { IncidentPlacesField, sameRoomIds, type PlaceValue } from './incident-places-field'
-import { IncidentPlacesChecklist } from './incident-places-checklist'
 import { IncidentPeek } from './incident-peek'
 import { IncidentThread } from './incident-thread'
 
@@ -43,8 +44,14 @@ type Data = {
   facilityId: string
   roomId: string | null
   assetId: string | null
-  assigneeId: string | null
+  assigneeIds: string[]
+  followerIds: string[]
   assignees: { id: string; name: string }[]
+  followers: { id: string; name: string }[]
+  people: { id: string; name: string }[]
+  currentUserId: string
+  canComment: boolean
+  dueOn: string | null
   canDelete: boolean
   canEdit: boolean
   title: string
@@ -70,7 +77,7 @@ type EditOptions = {
   facilities: { id: string; name: string; commonLocations?: string[] }[]
   rooms: { id: string; code: string; facilityId: string }[]
   assets: { id: string; code: string; name: string; category: string; facilityId: string; roomId: string | null }[]
-  assigneesByFacility: Record<string, { id: string; name: string }[]>
+  peopleByFacility: Record<string, { id: string; name: string }[]>
   pastIncidents: {
     id: string
     title: string
@@ -130,7 +137,9 @@ export function IncidentDialog({
   const [description, setDescription] = useState('')
   const [priority, setPriority] = useState('normal')
   const [reportedOn, setReportedOn] = useState('')
-  const [assigneeId, setAssigneeId] = useState('')
+  const [assigneeIds, setAssigneeIds] = useState<string[]>([])
+  const [followerIds, setFollowerIds] = useState<string[]>([])
+  const [dueOn, setDueOn] = useState('')
   const [cost, setCost] = useState('')
   const [fieldError, setFieldError] = useState<string | null>(null)
   const [opts, setOpts] = useState<EditOptions | null>(null)
@@ -139,7 +148,6 @@ export function IncidentDialog({
   const [assetId, setAssetId] = useState('')
   const [relatedIds, setRelatedIds] = useState<string[]>([])
   const [contactIds, setContactIds] = useState<string[]>([])
-  const [kindChoice, setKindChoice] = useState<HandlerKind | null>(null)
   const [pickingAsset, setPickingAsset] = useState(false)
   const [pickingLinks, setPickingLinks] = useState(false)
 
@@ -148,7 +156,9 @@ export function IncidentDialog({
     setDescription(d.description)
     setPriority(d.priority)
     setReportedOn(todayVN(new Date(d.createdAt)))
-    setAssigneeId(d.assigneeId ?? '')
+    setAssigneeIds(d.assigneeIds)
+    setFollowerIds(d.followerIds)
+    setDueOn(d.dueOn ?? '')
     setCost(d.cost == null ? '' : String(d.cost))
     setFacilityId(d.facilityId)
     setPlaces(d.places.map((p) => ({ roomId: p.roomId ?? '', area: p.area })))
@@ -198,14 +208,21 @@ export function IncidentDialog({
   }, [editing, opts, id])
 
   const done = data?.status === 'done'
-  // Loại người xử lý: theo lựa chọn của người dùng, chưa chọn thì suy từ dữ liệu (chỉ có liên hệ → bên ngoài)
-  const kind: HandlerKind = kindChoice ?? (contactIds.length > 0 && !assigneeId ? 'external' : 'staff')
+  // Người đã có sẵn trong sự cố vẫn hiện tên dù nay đã khoá hoặc mất quyền.
+  const memberOptions = data
+    ? [
+        ...new Map(
+          [...(opts?.peopleByFacility[facilityId] ?? data.people), ...data.assignees, ...data.followers].map((p) => [
+            p.id,
+            p,
+          ]),
+        ).values(),
+      ]
+    : []
   const next = data ? NEXT[data.status] : undefined
-  // Đổi trạng thái theo mọi hướng (mở lại sự cố xong, huỷ, đưa về mới). Từ Mới sang Đang xử lý đi qua "Giao xử lý"
-  // để vẫn bắt chọn người xử lý khi sự cố chưa có ai.
+  // Đổi trạng thái theo mọi hướng (mở lại sự cố xong, huỷ, đưa về mới).
   function changeStatus(to: string) {
     if (!data || to === data.status) return
-    if (data.status === 'new' && to === 'in_progress') return void advancing.advance(data.id, 'in_progress')
     start(async () => {
       const r = await setIncidentStatusAction(data.id, to as IncidentStatus)
       if (!r.ok) return void toast.error(r.error)
@@ -260,8 +277,12 @@ export function IncidentDialog({
                   .filter(Boolean)
                   .join(' · '),
         },
-        { label: 'Người xử lý', value: data.assigneeName ?? 'Chưa giao' },
-        { label: 'Báo ngày', value: formatDateVN(dayVN(data.createdAt)) },
+        { label: 'Người thực hiện', value: data.assigneeName ?? 'Chưa giao' },
+        ...(data.followers.length
+          ? [{ label: 'Người theo dõi', value: data.followers.map((p) => p.name).join(', ') }]
+          : []),
+        { label: 'Ngày báo', value: formatDateVN(dayVN(data.createdAt)) },
+        ...(data.dueOn ? [{ label: 'Hạn', value: formatDateVN(data.dueOn) }] : []),
         ...(data.assetLabel ? [{ label: 'Tài sản', value: data.assetLabel }] : []),
         ...(data.cost != null ? [{ label: 'Chi phí', value: `${formatVND(data.cost)} đ` }] : []),
       ]
@@ -304,7 +325,6 @@ export function IncidentDialog({
     setFacilityId(v)
     setPlaces([])
     setAssetId('')
-    setAssigneeId('')
   }
   function changePlaces(next: PlaceValue[]) {
     setPlaces(next)
@@ -328,7 +348,9 @@ export function IncidentDialog({
         description,
         priority,
         reportedOn: reportedOn || undefined,
-        assigneeId: assigneeId || null,
+        assigneeIds,
+        followerIds,
+        dueOn: dueOn || null,
         facilityId,
         places: places.map((p) => ({ roomId: p.roomId || null, area: p.area })),
         assetId: assetId || null,
@@ -342,8 +364,10 @@ export function IncidentDialog({
       }
       toast.success('Đã lưu sự cố')
       setEditing(false)
-      await load()
       router.refresh()
+      // Vừa bỏ tên mình thì không mở lại được nữa: đóng cửa sổ.
+      if (![...assigneeIds, ...followerIds].includes(data.currentUserId)) return onClose()
+      await load()
     })
   }
 
@@ -374,7 +398,7 @@ export function IncidentDialog({
                 }))}
               />
             </div>
-            <IncidentPlacesField
+            <PlacesField
               key={facilityId}
               id="ie-room"
               areas={opts?.facilities.find((f) => f.id === facilityId)?.commonLocations}
@@ -418,26 +442,6 @@ export function IncidentDialog({
               </Label>
               <Textarea id="ie-desc" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} />
             </div>
-            {!done && (
-              <HandlerSuggestions
-                title={title}
-                description={description}
-                staffIds={(opts?.assigneesByFacility[facilityId] ?? data.assignees).map((a) => a.id)}
-                contactIds={(opts?.contactOptions ?? []).map((c) => c.id)}
-                chosenStaffId={assigneeId}
-                chosenContactIds={contactIds}
-                onPickStaff={(id) => {
-                  setKindChoice('staff')
-                  setAssigneeId(id)
-                  setContactIds([])
-                }}
-                onPickContact={(id) => {
-                  setKindChoice('external')
-                  setAssigneeId('')
-                  setContactIds((c) => [...c, id])
-                }}
-              />
-            )}
             <div className="grid gap-3 sm:grid-cols-2 sm:items-end">
               <div className="space-y-1.5">
                 <Label htmlFor="ie-priority" className="text-[13px] font-medium">
@@ -455,6 +459,7 @@ export function IncidentDialog({
                 maxDate={todayVN()}
                 required
               />
+              <DateField id="ie-due" label="Hạn" value={dueOn} onValueChange={setDueOn} clearable />
               <div className="space-y-1.5">
                 <Label htmlFor="ie-cost" className="text-[13px] font-medium">
                   Chi phí (VND)
@@ -471,38 +476,39 @@ export function IncidentDialog({
                 )}
               </div>
             </div>
-            <HandlerKindField
-              kind={kind}
-              onKindChange={(k) => {
-                setKindChoice(k)
-                if (k === 'external') setAssigneeId('')
-                else setContactIds([])
-              }}
-              allowExternal={!!opts && opts.contactOptions.length > 0}
-              staff={
-                <OptionSelect
-                  id="ie-assignee"
-                  value={assigneeId}
-                  onValueChange={setAssigneeId}
-                  options={[
-                    { value: '', label: '— Chưa giao —' },
-                    ...(opts?.assigneesByFacility[facilityId] ?? data.assignees).map((a) => ({
-                      value: a.id,
-                      label: a.name,
-                    })),
-                  ]}
-                />
-              }
-              external={
+            {!done && (
+              <HandlerSuggestions
+                title={title}
+                description={description}
+                staffIds={(opts?.peopleByFacility[facilityId] ?? data.people).map((a) => a.id)}
+                contactIds={(opts?.contactOptions ?? []).map((c) => c.id)}
+                chosenStaffIds={[...assigneeIds, ...followerIds]}
+                chosenContactIds={contactIds}
+                onPickStaff={(id) => setAssigneeIds((c) => [...c, id])}
+                onPickContact={(id) => setContactIds((c) => [...c, id])}
+              />
+            )}
+            <MemberFields
+              subject="sự cố"
+              people={memberOptions}
+              currentUserId={data.currentUserId}
+              assigneeIds={assigneeIds}
+              followerIds={followerIds}
+              onAssigneesChange={setAssigneeIds}
+              onFollowersChange={setFollowerIds}
+            />
+            {!!opts && opts.contactOptions.length > 0 && (
+              <div className="space-y-1.5">
+                <span className="block text-[13px] font-medium">Thợ, nhà cung cấp (tuỳ chọn)</span>
                 <ContactField
-                  options={opts?.contactOptions ?? []}
+                  options={opts.contactOptions}
                   value={contactIds}
                   onChange={setContactIds}
-                  facilities={opts?.facilities ?? []}
+                  facilities={opts.facilities}
                   label="Chọn thợ, nhà cung cấp"
                 />
-              }
-            />
+              </div>
+            )}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[13px] font-medium">Sự cố cũ để tham khảo</span>
@@ -561,7 +567,11 @@ export function IncidentDialog({
               >
                 Huỷ
               </Button>
-              <Button type="button" disabled={pending || title.trim() === ''} onClick={save}>
+              <Button
+                type="button"
+                disabled={pending || title.trim() === '' || assigneeIds.length === 0}
+                onClick={save}
+              >
                 Lưu
               </Button>
             </div>
@@ -605,7 +615,13 @@ export function IncidentDialog({
                 </div>
               </div>
             )}
-            <IncidentPlacesChecklist places={data.places} canEdit={data.canEdit} onChanged={load} />
+            <PlacesChecklist
+              title="Vị trí cần xử lý"
+              places={data.places}
+              canEdit={data.canEdit}
+              save={setIncidentPlaceDoneAction}
+              onChanged={load}
+            />
             {data.description && (
               <div className="space-y-1">
                 <p className="text-xs font-medium text-muted-foreground">Mô tả</p>
@@ -637,7 +653,7 @@ export function IncidentDialog({
                 </ul>
               </div>
             )}
-            <IncidentThread incidentId={data.id} canPost={data.canEdit} />
+            <IncidentThread incidentId={data.id} canPost={data.canComment} />
             <div className="sticky bottom-0 -mx-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-border/60 bg-popover px-1 pt-3 pb-1">
               <div className="flex items-center gap-2">
                 <Label htmlFor="incident-status" className="text-xs text-muted-foreground">
@@ -655,7 +671,7 @@ export function IncidentDialog({
                     disabled={pending || advancing.pending}
                     onClick={() => advancing.advance(data.id, next)}
                   >
-                    {advanceLabel(data.status, hasIncidentHandler(data), advancing.busyId === data.id)}
+                    {advanceLabel(data.status, advancing.busyId === data.id)}
                   </Button>
                 )}
               </div>
@@ -663,7 +679,6 @@ export function IncidentDialog({
           </div>
         )}
       </FormDialog>
-      {advancing.dialog}
       {pickingAsset && (
         <PickerDialog
           open
@@ -698,7 +713,7 @@ export function IncidentDialog({
         open={asking}
         onOpenChange={setAsking}
         title={`Xoá sự cố ${data?.title ?? ''}?`}
-        description="Không thể hoàn tác. Sự cố đã tính phí cho khách thì không xoá được."
+        description="Không thể hoàn tác. Khoản đã tính phí cho khách vẫn giữ trong hợp đồng."
         confirmLabel="Xoá"
         destructive
         onConfirm={() =>

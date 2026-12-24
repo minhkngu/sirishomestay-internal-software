@@ -1,6 +1,18 @@
 import type { IncidentStatus } from '@/domain/statuses'
 import { sql } from 'drizzle-orm'
-import { boolean, check, index, integer, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core'
+import {
+  boolean,
+  check,
+  date,
+  index,
+  integer,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from 'drizzle-orm/pg-core'
 import { assets } from './assets'
 import { facilities, rooms } from './facilities'
 
@@ -20,7 +32,11 @@ export const incidents = pgTable(
     priority: text('priority').notNull().default('normal'), // low | normal | high
     status: text('status').$type<IncidentStatus>().notNull().default('new'),
     reportedBy: uuid('reported_by').notNull(),
+    /** Cột cũ (một người xử lý), mã không đọc ghi nữa: người tham gia nằm ở `incident_members`. */
     assigneeId: uuid('assignee_id'),
+    dueOn: date('due_on', { mode: 'string' }),
+    /** Lúc nhập thật (`created_at` là ngày báo, chọn lùi được). */
+    recordedAt: timestamp('recorded_at', { withTimezone: true }).notNull().defaultNow(),
     cost: integer('cost'),
     chargeToTenant: boolean('charge_to_tenant').notNull().default(false),
     chargedOneOffId: uuid('charged_one_off_id'),
@@ -121,4 +137,26 @@ export const incidentThreadReads = pgTable(
     readAt: timestamp('read_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.incidentId, t.userId] })],
+).enableRLS()
+
+/**
+ * Người tham gia sự cố, mỗi người một vai: `assignee` (thực hiện), `follower` (theo dõi, chỉ xem và trao đổi).
+ * Chỉ người có dòng ở đây mới mở được sự cố, kể cả quản trị viên.
+ */
+export const incidentMembers = pgTable(
+  'incident_members',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    incidentId: uuid('incident_id')
+      .notNull()
+      .references(() => incidents.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id').notNull(),
+    role: text('role').$type<'assignee' | 'follower'>().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique('incident_members_incident_user_unique').on(t.incidentId, t.userId),
+    index('incident_members_user_idx').on(t.userId),
+    check('incident_members_role_check', sql`${t.role} in ('assignee','follower')`),
+  ],
 ).enableRLS()

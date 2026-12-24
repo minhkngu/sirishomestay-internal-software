@@ -1,13 +1,39 @@
-import { and, desc, eq, inArray, or, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNotNull, isNull, notInArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
-import { facilities, rooms, taskComments, taskMembers, tasks, userProfiles } from '@/db'
+import { facilities, files, rooms, taskComments, taskMembers, taskPlaces, tasks, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
-import type { AccessContext } from '@/domain/access'
+import { canView, type AccessContext } from '@/domain/access'
+import { backdated, dayVN, todayVN } from '@/domain/dates'
 import { ForbiddenError, NotFoundError, ValidationError } from '@/domain/errors'
-import { recordAudit } from '@/modules/platform'
+import {
+  addedMembers,
+  canManageAsMember,
+  CREATOR_UPLOAD_MS,
+  noMembers,
+  roleIn,
+  splitMembers,
+  type Members,
+} from '@/domain/members'
+import {
+  dedupePlaces,
+  placesInputSchema,
+  planPlaces,
+  mirrorOf,
+  toPlace,
+  type Place,
+  type PlaceTarget,
+} from '@/domain/places'
+import {
+  listContactLinks,
+  registerContactEntityResolver,
+  setContactLinks,
+  type ContactChipData,
+} from '@/modules/contacts'
+import { listFiles, recordAudit, registerOwnerResolver } from '@/modules/platform'
 import {
   TASK_COMMENT_MAX_LENGTH,
   TASK_MAX_MEMBERS_PER_ROLE,
+  TASK_MEMBER_ROLES,
   TASK_PRIORITIES,
   TASK_STATUS_LABELS,
   TASK_STATUSES,
@@ -30,21 +56,27 @@ const taskSchema = z.object({
     .regex(/^\d{4}-\d{2}-\d{2}$/, 'Hạn không hợp lệ')
     .nullish()
     .transform((v) => v || null),
+  /** Ngày giao (YYYY-MM-DD, giờ Việt Nam); bỏ trống là hôm nay. */
+  assignedOn: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Ngày giao không hợp lệ')
+    .nullish()
+    .transform((v) => v || null),
   priority: z.enum(TASK_PRIORITIES).default('normal'),
   facilityId: z
     .uuid()
     .nullish()
     .transform((v) => v || null),
-  roomId: z
-    .uuid()
-    .nullish()
-    .transform((v) => v || null),
-  locationArea: z.string().trim().max(200, 'Tối đa 200 ký tự').default(''),
+  /** Các phòng, khu chung cần làm trong cơ sở. */
+  places: placesInputSchema.default([]),
+  /** Thợ, nhà cung cấp ghi thêm; bỏ trống khi sửa thì giữ nguyên. */
+  contactIds: z.array(z.uuid()).max(20, 'Tối đa 20 liên hệ').optional(),
 })
 
 const commentSchema = z.object({
-  body: z.string().trim().min(1, 'Nhập nội dung trao đổi').max(TASK_COMMENT_MAX_LENGTH, 'Tối đa 2000 ký tự'),
+  body: z.string().trim().max(TASK_COMMENT_MAX_LENGTH, 'Tối đa 2000 ký tự').default(''),
   mentionIds: z.array(z.uuid()).max(10).default([]),
+  photoIds: z.array(z.uuid()).max(10, 'Tối đa 10 ảnh mỗi tin').default([]),
 })
 
 function parse<T>(schema: z.ZodType<T>, input: unknown): T {
@@ -61,21 +93,6 @@ export function canAssignTasks(ctx: AccessContext): boolean {
   return ctx.isAdmin || ctx.permissions.has('tasks')
 }
 
-type Members = Record<TaskMemberRole, string[]>
-const noMembers = (): Members => ({ assignee: [], follower: [] })
-
-/** Vai trò của người dùng trong việc (người giao tính như người thực hiện); admin không có vai trò riêng. */
-function roleOf(ctx: AccessContext, t: Pick<Task, 'assignerId'>, m: Members): TaskMemberRole | 'assigner' | null {
-  if (t.assignerId === ctx.userId) return 'assigner'
-  return (['assignee', 'follower'] as const).find((r) => m[r].includes(ctx.userId)) ?? null
-}
-/** Xem và trao đổi: từ người theo dõi trở lên, người giao và admin. */
-const isParticipant = (ctx: AccessContext, t: Pick<Task, 'assignerId'>, m: Members) =>
-  ctx.isAdmin || roleOf(ctx, t, m) !== null
-/** Sửa nội dung, đổi người, xoá, đổi trạng thái: người giao, người thực hiện hoặc admin. Người theo dõi chỉ xem và trao đổi. */
-const canManage = (ctx: AccessContext, t: Pick<Task, 'assignerId'>, m: Members) =>
-  ctx.isAdmin || t.assignerId === ctx.userId || m.assignee.includes(ctx.userId)
-
 export type TaskPerson = { id: string; name: string }
 
 export type TaskItem = {
@@ -91,16 +108,17 @@ export type TaskItem = {
   status: TaskStatus
   facilityId: string | null
   facilityName: string | null
-  roomId: string | null
-  /** Nơi làm: "Phòng 101", tên vị trí khu chung, hoặc trống khi chưa chọn. */
+  /** Nơi làm: "Phòng 101", "Phòng 101 +2" khi nhiều vị trí, hoặc trống khi chưa chọn. */
   placeLabel: string
-  locationArea: string
+  places: Place[]
+  /** Thợ, nhà cung cấp; số tài khoản chỉ có với người xem được Liên hệ. */
+  contacts: ContactChipData[]
   completedAt: string | null
   createdAt: string
-  /** Vai trò của người đang xem trong việc này (null với admin không tham gia). */
-  myRole: TaskMemberRole | 'assigner' | null
+  /** Vai của người đang xem trong việc này. */
+  myRole: TaskMemberRole | null
   canEdit: boolean
-  /** Đổi trạng thái: người thực hiện, người giao hoặc admin. */
+  /** Đổi trạng thái: người thực hiện, hoặc admin có tên trong việc. */
   canSetStatus: boolean
 }
 
@@ -123,7 +141,7 @@ async function membersOf(db: Pick<DB, 'select'>, taskIds: string[]): Promise<Map
   return out
 }
 
-/** Người không liên quan không biết công việc tồn tại. */
+/** Người không có tên trong việc (kể cả người giao và admin) không biết công việc tồn tại. */
 async function loadVisible(
   db: Pick<DB, 'select'>,
   ctx: AccessContext,
@@ -131,8 +149,37 @@ async function loadVisible(
 ): Promise<{ task: Task; members: Members }> {
   const task = await loadTask(db, id)
   const members = (await membersOf(db, [id])).get(id)!
-  if (!isParticipant(ctx, task, members)) throw new NotFoundError()
+  if (!roleIn(members, ctx.userId)) throw new NotFoundError()
   return { task, members }
+}
+
+async function placesOf(db: Pick<DB, 'select'>, taskIds: string[]): Promise<Map<string, Place[]>> {
+  const out = new Map<string, Place[]>()
+  if (taskIds.length === 0) return out
+  const rows = await db
+    .select({ place: taskPlaces, roomCode: rooms.code })
+    .from(taskPlaces)
+    .leftJoin(rooms, eq(rooms.id, taskPlaces.roomId))
+    .where(inArray(taskPlaces.taskId, taskIds))
+    .orderBy(asc(taskPlaces.sortOrder), asc(taskPlaces.createdAt))
+  for (const { place, roomCode } of rows) {
+    const list = out.get(place.taskId) ?? []
+    list.push(toPlace(place, roomCode ?? null))
+    out.set(place.taskId, list)
+  }
+  return out
+}
+
+/** Người không có quyền Xem liên hệ vẫn thấy tên, số điện thoại nhưng không nhận số tài khoản. */
+async function contactsOf(db: DB, ctx: AccessContext, taskIds: string[]): Promise<Map<string, ContactChipData[]>> {
+  const links = await listContactLinks(db, 'task', taskIds)
+  if (canView(ctx, 'contacts')) return links
+  return new Map(
+    [...links].map(([id, list]) => [
+      id,
+      list.map((c) => ({ ...c, bankName: '', bankAccount: '', bankAccountName: '' })),
+    ]),
+  )
 }
 
 async function namesOf(db: Pick<DB, 'select'>, ids: string[]) {
@@ -144,7 +191,7 @@ async function namesOf(db: Pick<DB, 'select'>, ids: string[]) {
   return new Map(rows.map((r) => [r.id, r.name]))
 }
 
-async function toItems(db: Pick<DB, 'select'>, ctx: AccessContext, rows: Task[]): Promise<TaskItem[]> {
+async function toItems(db: DB, ctx: AccessContext, rows: Task[]): Promise<TaskItem[]> {
   const members = await membersOf(
     db,
     rows.map((r) => r.id),
@@ -167,20 +214,14 @@ async function toItems(db: Pick<DB, 'select'>, ctx: AccessContext, rows: Task[])
             .where(inArray(facilities.id, facilityIds))
         ).map((f) => [f.id, f.name]),
   )
-  const roomIds = [...new Set(rows.flatMap((r) => (r.roomId ? [r.roomId] : [])))]
-  const roomCodes = new Map(
-    roomIds.length === 0
-      ? []
-      : (await db.select({ id: rooms.id, code: rooms.code }).from(rooms).where(inArray(rooms.id, roomIds))).map((r) => [
-          r.id,
-          r.code,
-        ]),
-  )
+  const ids = rows.map((r) => r.id)
+  const places = await placesOf(db, ids)
+  const contacts = await contactsOf(db, ctx, ids)
   const people = (ids: string[]): TaskPerson[] => ids.map((id) => ({ id, name: names.get(id) ?? 'Người dùng đã xoá' }))
   return rows.map((r) => {
     const m = members.get(r.id)!
-    const roomCode = r.roomId ? roomCodes.get(r.roomId) : undefined
-    const role = roleOf(ctx, r, m)
+    const taskPlaceList = places.get(r.id) ?? []
+    const role = roleIn(m, ctx.userId)
     return {
       id: r.id,
       title: r.title,
@@ -194,30 +235,27 @@ async function toItems(db: Pick<DB, 'select'>, ctx: AccessContext, rows: Task[])
       status: r.status as TaskStatus,
       facilityId: r.facilityId,
       facilityName: r.facilityId ? (facilityNames.get(r.facilityId) ?? null) : null,
-      roomId: r.roomId,
-      placeLabel: roomCode ? `Phòng ${roomCode}` : r.locationArea,
-      locationArea: r.locationArea,
+      placeLabel: taskPlaceList.length
+        ? `${taskPlaceList[0].label}${taskPlaceList.length > 1 ? ` +${taskPlaceList.length - 1}` : ''}`
+        : '',
+      places: taskPlaceList,
+      contacts: contacts.get(r.id) ?? [],
       completedAt: r.completedAt?.toISOString() ?? null,
       createdAt: r.createdAt.toISOString(),
       myRole: role,
-      canEdit: canManage(ctx, r, m),
-      canSetStatus: canManage(ctx, r, m),
+      canEdit: canManageAsMember(ctx, m),
+      canSetStatus: canManageAsMember(ctx, m),
     }
   })
 }
 
-/** Admin thấy mọi việc; người khác thấy việc mình giao hoặc được đưa vào (thực hiện, theo dõi). Mới giao trước. */
+/** Chỉ việc người xem có tên (thực hiện hoặc theo dõi). Mới giao trước. */
 export async function listTasks(db: DB, ctx: AccessContext): Promise<TaskItem[]> {
   const rows = await db
     .select()
     .from(tasks)
     .where(
-      ctx.isAdmin
-        ? undefined
-        : or(
-            eq(tasks.assignerId, ctx.userId),
-            sql`exists (select 1 from ${taskMembers} where ${taskMembers.taskId} = ${tasks.id} and ${taskMembers.userId} = ${ctx.userId})`,
-          ),
+      sql`exists (select 1 from ${taskMembers} where ${taskMembers.taskId} = ${tasks.id} and ${taskMembers.userId} = ${ctx.userId})`,
     )
     .orderBy(desc(tasks.createdAt))
   return toItems(db, ctx, rows)
@@ -228,23 +266,18 @@ export async function getTask(db: DB, ctx: AccessContext, id: string): Promise<T
   return (await toItems(db, ctx, [task]))[0]
 }
 
-/** Có ít nhất một việc mà người này là người giao hoặc người thực hiện (sửa được dù không có quyền Giao việc). */
+/** Có ít nhất một việc người này sửa được (dù không có quyền Giao việc). */
 async function managesAnyTask(db: Pick<DB, 'select'>, ctx: AccessContext): Promise<boolean> {
   const [row] = await db
-    .select({ id: tasks.id })
-    .from(tasks)
-    .where(
-      or(
-        eq(tasks.assignerId, ctx.userId),
-        sql`exists (select 1 from ${taskMembers} where ${taskMembers.taskId} = ${tasks.id} and ${taskMembers.userId} = ${ctx.userId} and ${taskMembers.role} = 'assignee')`,
-      ),
-    )
+    .select({ id: taskMembers.taskId })
+    .from(taskMembers)
+    .where(and(eq(taskMembers.userId, ctx.userId), ctx.isAdmin ? undefined : eq(taskMembers.role, 'assignee')))
     .limit(1)
   return !!row
 }
 
 export type TaskAssignee = TaskPerson
-/** Người có thể đưa vào việc: mọi tài khoản đang hoạt động. Chỉ người sửa được việc (giao việc, người giao, người thực hiện) mới cần danh sách này. */
+/** Người có thể đưa vào việc: mọi tài khoản đang hoạt động. Chỉ người giao việc mới hoặc sửa được việc mới cần danh sách này. */
 export async function listTaskAssignees(db: DB, ctx: AccessContext): Promise<TaskAssignee[]> {
   if (!canAssignTasks(ctx) && !(await managesAnyTask(db, ctx))) throw new ForbiddenError()
   const rows = await db
@@ -275,76 +308,102 @@ async function assertTaskFacility(db: Pick<DB, 'select'>, ctx: AccessContext, fa
   if (!f) throw new NotFoundError()
 }
 
-/** Nơi làm: phòng hoặc vị trí khu chung chỉ chọn được sau khi đã chọn cơ sở, và phòng phải thuộc cơ sở đó. */
-async function assertTaskPlace(
+/** Nơi làm chỉ chọn được sau khi đã chọn cơ sở, và mọi phòng phải thuộc cơ sở đó. */
+async function normalizeTaskPlaces(
   db: Pick<DB, 'select'>,
-  data: { facilityId: string | null; roomId: string | null; locationArea: string },
-) {
-  if (!data.roomId && !data.locationArea) return
-  if (!data.facilityId) {
+  facilityId: string | null,
+  input: { roomId?: string | null; area?: string }[],
+): Promise<PlaceTarget[]> {
+  const places = dedupePlaces(input)
+  if (places.length === 0) return places
+  if (!facilityId) {
     throw new ValidationError('Chọn cơ sở trước khi chọn vị trí', { facilityId: 'Chọn cơ sở trước khi chọn vị trí' })
   }
-  if (data.roomId) {
-    const [room] = await db
+  const roomIds = places.flatMap((p) => (p.roomId ? [p.roomId] : []))
+  if (roomIds.length) {
+    const found = await db
       .select({ id: rooms.id })
       .from(rooms)
-      .where(and(eq(rooms.id, data.roomId), eq(rooms.facilityId, data.facilityId)))
-    if (!room)
-      throw new ValidationError('Phòng không thuộc cơ sở đã chọn', { roomId: 'Phòng không thuộc cơ sở đã chọn' })
+      .where(and(inArray(rooms.id, roomIds), eq(rooms.facilityId, facilityId)))
+    if (found.length !== roomIds.length)
+      throw new ValidationError('Phòng không thuộc cơ sở đã chọn', { places: 'Phòng không thuộc cơ sở đã chọn' })
   }
+  return places
 }
+
+async function writeTaskPlaces(
+  tx: Pick<DB, 'select' | 'insert' | 'update' | 'delete'>,
+  taskId: string,
+  wanted: PlaceTarget[],
+) {
+  const existing = await tx.select().from(taskPlaces).where(eq(taskPlaces.taskId, taskId))
+  const { drop, move, add } = planPlaces(existing, wanted)
+  if (drop.length) await tx.delete(taskPlaces).where(inArray(taskPlaces.id, drop))
+  for (const { id, sortOrder } of move) await tx.update(taskPlaces).set({ sortOrder }).where(eq(taskPlaces.id, id))
+  if (add.length) await tx.insert(taskPlaces).values(add.map((place) => ({ taskId, ...place })))
+}
+
+/** Đặt thợ, nhà cung cấp của việc (gọi sau khi đã kiểm quyền với việc). */
+const linkContacts = (tx: unknown, ctx: AccessContext, taskId: string, contactIds: string[]) =>
+  setContactLinks(tx as DB, ctx, { entityType: 'task', entityId: taskId, contactIds })
 
 type TaskInput = z.infer<typeof taskSchema>
-/** Mỗi người chỉ giữ một vai trò trong một việc; chọn trùng là lỗi nhập. */
-function splitMembers(data: TaskInput): Members {
-  const members: Members = {
-    assignee: [...new Set(data.assigneeIds)],
-    follower: [...new Set(data.followerIds)],
-  }
-  const all = [...members.assignee, ...members.follower]
-  if (new Set(all).size !== all.length) {
-    throw new ValidationError('Mỗi người chỉ giữ một vai trò trong công việc', {
-      followerIds: 'Mỗi người chỉ giữ một vai trò trong công việc',
-    })
-  }
-  return members
-}
 
+/** Ghi người tham gia, giữ nguyên thời điểm được thêm của người không đổi (dùng khi chuyển người theo dõi sớm nhất). */
 async function writeMembers(db: Pick<DB, 'insert' | 'delete'>, taskId: string, members: Members) {
-  await db.delete(taskMembers).where(eq(taskMembers.taskId, taskId))
-  const values = (Object.keys(members) as TaskMemberRole[]).flatMap((role) =>
-    members[role].map((userId) => ({ taskId, userId, role })),
+  const rows = TASK_MEMBER_ROLES.flatMap((role) => members[role].map((userId) => ({ taskId, userId, role })))
+  await db.delete(taskMembers).where(
+    and(
+      eq(taskMembers.taskId, taskId),
+      notInArray(
+        taskMembers.userId,
+        rows.map((r) => r.userId),
+      ),
+    ),
   )
-  if (values.length > 0) await db.insert(taskMembers).values(values)
+  for (const row of rows)
+    await db
+      .insert(taskMembers)
+      .values(row)
+      .onConflictDoUpdate({ target: [taskMembers.taskId, taskMembers.userId], set: { role: row.role } })
 }
 
-function taskColumns(data: TaskInput) {
-  // Chọn phòng thì không giữ tên vị trí khu chung; người tham gia nằm ở bảng riêng.
+function taskColumns(data: TaskInput, places: PlaceTarget[]) {
+  // Người tham gia, vị trí và thợ nằm ở bảng riêng; hai cột vị trí giữ vị trí đầu tiên.
   return {
     title: data.title,
     description: data.description,
     dueOn: data.dueOn,
     priority: data.priority,
     facilityId: data.facilityId,
-    roomId: data.roomId,
-    locationArea: data.roomId ? '' : data.locationArea,
+    ...mirrorOf(places),
   }
 }
 
-export async function createTask(db: DB, ctx: AccessContext, input: unknown): Promise<{ id: string }> {
+/** Người vừa được đưa vào việc, trừ người thao tác — để báo tin. */
+export type AddedMember = { userId: string; role: TaskMemberRole }
+
+export async function createTask(
+  db: DB,
+  ctx: AccessContext,
+  input: unknown,
+): Promise<{ id: string; added: AddedMember[] }> {
   if (!canAssignTasks(ctx)) throw new ForbiddenError()
   const data = parse(taskSchema, input)
-  const members = splitMembers(data)
+  const members = splitMembers(data.assigneeIds, data.followerIds)
   await assertActiveUsers(db, members.assignee, 'assigneeIds')
   await assertActiveUsers(db, members.follower, 'followerIds')
   await assertTaskFacility(db, ctx, data.facilityId)
-  await assertTaskPlace(db, data)
+  const places = await normalizeTaskPlaces(db, data.facilityId, data.places)
+  const createdAt = data.assignedOn ? backdated(data.assignedOn, new Date(), 'assignedOn', 'Ngày giao') : undefined
   return db.transaction(async (tx) => {
     const [row] = await tx
       .insert(tasks)
-      .values({ ...taskColumns(data), assignerId: ctx.userId })
+      .values({ ...taskColumns(data, places), assignerId: ctx.userId, ...(createdAt ? { createdAt } : {}) })
       .returning()
     await writeMembers(tx, row.id, members)
+    await writeTaskPlaces(tx, row.id, places)
+    if (data.contactIds?.length) await linkContacts(tx, ctx, row.id, data.contactIds)
     await recordAudit(tx, ctx, {
       action: 'create',
       entity: 'task',
@@ -353,31 +412,37 @@ export async function createTask(db: DB, ctx: AccessContext, input: unknown): Pr
       summary: `Giao việc: ${row.title}`,
       after: { ...row, members },
     })
-    return { id: row.id }
+    return { id: row.id, added: addedMembers(noMembers(), members).filter((m) => m.userId !== ctx.userId) }
   })
 }
 
-export async function updateTask(db: DB, ctx: AccessContext, id: string, input: unknown): Promise<void> {
+export async function updateTask(
+  db: DB,
+  ctx: AccessContext,
+  id: string,
+  input: unknown,
+): Promise<{ added: AddedMember[] }> {
   const { task: before, members: beforeMembers } = await loadVisible(db, ctx, id)
-  if (!canManage(ctx, before, beforeMembers)) throw new ForbiddenError()
+  if (!canManageAsMember(ctx, beforeMembers)) throw new ForbiddenError()
   const data = parse(taskSchema, input)
-  const members = splitMembers(data)
+  const members = splitMembers(data.assigneeIds, data.followerIds)
   await assertActiveUsers(db, members.assignee, 'assigneeIds', beforeMembers.assignee)
   await assertActiveUsers(db, members.follower, 'followerIds', beforeMembers.follower)
   if (data.facilityId !== before.facilityId) await assertTaskFacility(db, ctx, data.facilityId)
-  if (
-    data.facilityId !== before.facilityId ||
-    data.roomId !== before.roomId ||
-    data.locationArea !== before.locationArea
-  )
-    await assertTaskPlace(db, data)
+  const places = await normalizeTaskPlaces(db, data.facilityId, data.places)
+  const createdAt =
+    data.assignedOn && data.assignedOn !== todayVN(before.createdAt)
+      ? backdated(data.assignedOn, before.createdAt, 'assignedOn', 'Ngày giao')
+      : undefined
   await db.transaction(async (tx) => {
     const [after] = await tx
       .update(tasks)
-      .set({ ...taskColumns(data), updatedAt: new Date() })
+      .set({ ...taskColumns(data, places), ...(createdAt ? { createdAt } : {}), updatedAt: new Date() })
       .where(eq(tasks.id, id))
       .returning()
     await writeMembers(tx, id, members)
+    await writeTaskPlaces(tx, id, places)
+    if (data.contactIds) await linkContacts(tx, ctx, id, data.contactIds)
     await recordAudit(tx, ctx, {
       action: 'update',
       entity: 'task',
@@ -388,13 +453,20 @@ export async function updateTask(db: DB, ctx: AccessContext, id: string, input: 
       after: { ...after, members },
     })
   })
+  return { added: addedMembers(beforeMembers, members).filter((m) => m.userId !== ctx.userId) }
 }
 
-export async function setTaskStatus(db: DB, ctx: AccessContext, id: string, status: unknown): Promise<void> {
+/** Trả trạng thái cũ và mới khi có đổi thật, để báo tin. */
+export async function setTaskStatus(
+  db: DB,
+  ctx: AccessContext,
+  id: string,
+  status: unknown,
+): Promise<{ from: TaskStatus; to: TaskStatus } | null> {
   const next = parse(z.enum(TASK_STATUSES), status)
   const { task: before, members } = await loadVisible(db, ctx, id)
-  if (!canManage(ctx, before, members)) throw new ForbiddenError()
-  if (before.status === next) return
+  if (!canManageAsMember(ctx, members)) throw new ForbiddenError()
+  if (before.status === next) return null
   await db.transaction(async (tx) => {
     await tx
       .update(tasks)
@@ -407,11 +479,13 @@ export async function setTaskStatus(db: DB, ctx: AccessContext, id: string, stat
       body: `${TASK_STATUS_LABELS[before.status as TaskStatus] ?? before.status} → ${TASK_STATUS_LABELS[next]}`,
     })
   })
+  return { from: before.status as TaskStatus, to: next }
 }
 
 export async function deleteTask(db: DB, ctx: AccessContext, id: string): Promise<void> {
   const { task: before, members } = await loadVisible(db, ctx, id)
-  if (!canManage(ctx, before, members)) throw new ForbiddenError()
+  if (!canManageAsMember(ctx, members)) throw new ForbiddenError()
+  await linkContacts(db, ctx, id, [])
   await db.delete(tasks).where(eq(tasks.id, id))
   await recordAudit(db, ctx, {
     action: 'delete',
@@ -423,14 +497,68 @@ export async function deleteTask(db: DB, ctx: AccessContext, id: string): Promis
   })
 }
 
+const placeDoneSchema = z.object({ placeId: z.uuid(), done: z.boolean() })
+
+/** Tick xong hoặc bỏ tick một vị trí của công việc. Không tự đổi trạng thái việc. */
+export async function setTaskPlaceDone(db: DB, ctx: AccessContext, input: unknown): Promise<Place> {
+  const { placeId, done } = parse(placeDoneSchema, input)
+  return db.transaction(async (tx) => {
+    const [place] = await tx.select().from(taskPlaces).where(eq(taskPlaces.id, placeId))
+    if (!place) throw new NotFoundError()
+    const { task, members } = await loadVisible(tx, ctx, place.taskId)
+    if (!canManageAsMember(ctx, members)) throw new ForbiddenError()
+    await tx
+      .update(taskPlaces)
+      .set({ doneAt: done ? new Date() : null, doneBy: done ? ctx.userId : null })
+      .where(eq(taskPlaces.id, placeId))
+    await tx.update(tasks).set({ updatedAt: new Date() }).where(eq(tasks.id, task.id))
+    const updated = (await placesOf(tx, [task.id])).get(task.id)?.find((p) => p.id === placeId)
+    if (!updated) throw new NotFoundError()
+    await recordAudit(tx, ctx, {
+      action: 'update',
+      entity: 'task',
+      entityId: task.id,
+      facilityId: task.facilityId ?? undefined,
+      summary: `${updated.label} ${done ? 'đã xong' : 'bỏ đánh dấu xong'}: ${task.title}`,
+    })
+    return updated
+  })
+}
+
+export type TaskPhoto = { id: string; name: string }
+
+/** Ảnh của công việc, gồm cả ảnh đính trong trao đổi. */
+export async function listTaskPhotos(db: DB, ctx: AccessContext, taskId: string): Promise<TaskPhoto[]> {
+  await loadVisible(db, ctx, taskId)
+  return (await listFiles(db, ctx, 'task_photo', taskId)).map((f) => ({ id: f.id, name: f.name }))
+}
+
 export type TaskComment = {
   id: string
   kind: 'message' | 'status'
   authorName: string
   body: string
   mentions: { id: string; name: string }[]
+  photos: TaskPhoto[]
   createdAt: string
   mine: boolean
+}
+
+/** Ảnh công việc còn tồn tại trong số id đưa vào (ảnh đã xoá hoặc của việc khác bị bỏ). */
+async function taskPhotos(db: Pick<DB, 'select'>, taskId: string, ids: string[]): Promise<TaskPhoto[]> {
+  if (ids.length === 0) return []
+  return db
+    .select({ id: files.id, name: files.name })
+    .from(files)
+    .where(
+      and(
+        inArray(files.id, ids),
+        eq(files.ownerType, 'task_photo'),
+        eq(files.ownerId, taskId),
+        isNotNull(files.confirmedAt),
+        isNull(files.deletionRequestedAt),
+      ),
+    )
 }
 
 export async function listTaskComments(db: DB, ctx: AccessContext, taskId: string): Promise<TaskComment[]> {
@@ -444,30 +572,35 @@ export async function listTaskComments(db: DB, ctx: AccessContext, taskId: strin
     db,
     rows.flatMap((r) => [r.authorId, ...r.mentionIds]),
   )
+  const photos = new Map(
+    (await taskPhotos(db, taskId, [...new Set(rows.flatMap((r) => r.photoIds))])).map((p) => [p.id, p]),
+  )
   return rows.map((r) => ({
     id: r.id,
     kind: r.kind,
     authorName: names.get(r.authorId) ?? 'Người dùng đã xoá',
     body: r.body,
     mentions: r.mentionIds.flatMap((id) => (names.has(id) ? [{ id, name: names.get(id)! }] : [])),
+    photos: r.photoIds.flatMap((id) => (photos.has(id) ? [photos.get(id)!] : [])),
     createdAt: r.createdAt.toISOString(),
     mine: r.authorId === ctx.userId,
   }))
 }
 
-/** Người có thể nhắc tên: người giao, mọi người trong việc và admin đang hoạt động. */
-async function mentionableFor(db: Pick<DB, 'select'>, task: Task, members: Members) {
-  const ids = [task.assignerId, ...members.assignee, ...members.follower]
+/** Người có thể nhắc tên: người thực hiện và người theo dõi đang hoạt động. */
+async function mentionableFor(db: Pick<DB, 'select'>, members: Members) {
+  const ids = [...members.assignee, ...members.follower]
+  if (ids.length === 0) return []
   const rows = await db
     .select({ id: userProfiles.id, name: userProfiles.fullName })
     .from(userProfiles)
-    .where(and(eq(userProfiles.isActive, true), or(eq(userProfiles.isAdmin, true), inArray(userProfiles.id, ids))))
+    .where(and(eq(userProfiles.isActive, true), inArray(userProfiles.id, ids)))
   return rows.sort((a, b) => a.name.localeCompare(b.name, 'vi'))
 }
 
 export async function listTaskMentionable(db: DB, ctx: AccessContext, taskId: string): Promise<TaskAssignee[]> {
-  const { task, members } = await loadVisible(db, ctx, taskId)
-  return (await mentionableFor(db, task, members)).filter((u) => u.id !== ctx.userId)
+  const { members } = await loadVisible(db, ctx, taskId)
+  return (await mentionableFor(db, members)).filter((u) => u.id !== ctx.userId)
 }
 
 /** Trao đổi: mọi người tham gia việc, kể cả người theo dõi. */
@@ -477,13 +610,52 @@ export async function addTaskComment(
   taskId: string,
   input: unknown,
 ): Promise<{ id: string }> {
-  const { task, members } = await loadVisible(db, ctx, taskId)
-  const { body, mentionIds } = parse(commentSchema, input)
-  const allowed = new Set((await mentionableFor(db, task, members)).map((u) => u.id))
+  const { members } = await loadVisible(db, ctx, taskId)
+  const { body, mentionIds, photoIds } = parse(commentSchema, input)
+  const photos = await taskPhotos(db, taskId, photoIds)
+  if (!body && photos.length === 0) {
+    const message = 'Nhập nội dung trao đổi'
+    throw new ValidationError(message, { body: message })
+  }
+  const allowed = new Set((await mentionableFor(db, members)).map((u) => u.id))
   const mentions = [...new Set(mentionIds)].filter((id) => allowed.has(id) && id !== ctx.userId)
   const [row] = await db
     .insert(taskComments)
-    .values({ taskId, authorId: ctx.userId, body, mentionIds: mentions })
+    .values({ taskId, authorId: ctx.userId, body, mentionIds: mentions, photoIds: photos.map((p) => p.id) })
     .returning()
   return { id: row.id }
 }
+
+/** Ảnh công việc: người có tên xem và thêm được; người thực hiện (hoặc admin có tên) xoá được. */
+export function registerTaskFileOwner() {
+  registerOwnerResolver('task_photo', async (db, id) => {
+    const task = await loadTask(db, id)
+    const members = (await membersOf(db, [id])).get(id)!
+    return {
+      facilityId: task.facilityId,
+      allows: (ctx, write) => {
+        if (roleIn(members, ctx.userId)) return true
+        return (
+          write &&
+          task.assignerId === ctx.userId &&
+          Date.now() - task.recordedAt.getTime() < CREATOR_UPLOAD_MS &&
+          canAssignTasks(ctx)
+        )
+      },
+      allowsDelete: (ctx) => canManageAsMember(ctx, members),
+    }
+  })
+}
+
+registerContactEntityResolver('task', async (db, ids, ctx) => {
+  const rows = await db
+    .select({ id: tasks.id, title: tasks.title, createdAt: tasks.createdAt })
+    .from(tasks)
+    .where(
+      and(
+        inArray(tasks.id, ids),
+        sql`exists (select 1 from ${taskMembers} where ${taskMembers.taskId} = ${tasks.id} and ${taskMembers.userId} = ${ctx.userId})`,
+      ),
+    )
+  return new Map(rows.map((r) => [r.id, { title: r.title, sub: dayVN(r.createdAt), href: `/tasks?open=${r.id}` }]))
+})

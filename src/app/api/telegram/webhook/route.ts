@@ -32,6 +32,7 @@ import {
   listLeaseOccupants,
   listLeases,
   listRoomsWithStatus,
+  incidentAssigneeNames,
 } from '@/modules/leasing'
 import { CORRECTION_CALLBACK_PREFIX, handleCorrectionCallback, handleCorrectionReply } from '@/modules/hr-attendance'
 import { ADVANCE_CALLBACK_PREFIX, handleAdvanceCallback, handleAdvanceReply } from '@/modules/hr-payroll'
@@ -44,7 +45,6 @@ import {
   upsertTelegramGroupFromWebhook,
 } from '@/modules/platform'
 import { displayName, getTenant, searchTenants } from '@/modules/tenants'
-import { userNamesByIds } from '@/modules/users'
 
 type KindCode = 'c' | 't' | 'i' | 'b' | 'p'
 
@@ -628,15 +628,13 @@ async function handleCallbackQuery(
       if (incident) {
         const [roomCodes, assignees] = await Promise.all([
           incident.roomId ? roomCodesByIds(db, ctx, [incident.roomId]) : Promise.resolve(new Map<string, string>()),
-          incident.assigneeId
-            ? userNamesByIds(db, ctx, [incident.assigneeId])
-            : Promise.resolve(new Map<string, string>()),
+          incidentAssigneeNames(db, [incident.id]),
         ])
         messageText = formatIncidentDetailCard({
           ...incident,
           facilityName: facName.get(incident.facilityId),
           roomCode: incident.roomId ? (roomCodes.get(incident.roomId) ?? null) : null,
-          assigneeName: incident.assigneeId ? (assignees.get(incident.assigneeId) ?? null) : null,
+          assigneeName: assignees.get(incident.id) ?? null,
         })
         startParam = `inc_${incident.id}`
         backCallback = `r:i:${incident.facilityId}:0:o`

@@ -141,7 +141,7 @@ export function TelegramNotificationsSettings({
   const [ruleModalOpen, setRuleModalOpen] = useState(false)
   const [editingRule, setEditingRule] = useState<TelegramNotificationRuleRow | null>(null)
   const [ruleName, setRuleName] = useState('')
-  const [ruleEventType, setRuleEventType] = useState<TelegramNotificationEventType>('incident_created')
+  const [ruleEventType, setRuleEventType] = useState<TelegramNotificationEventType>('invoice_payment')
   const [ruleGroupId, setRuleGroupId] = useState('')
   const [ruleUserIds, setRuleUserIds] = useState<string[]>([])
   const [ruleScheduleTime, setRuleScheduleTime] = useState('07:30')

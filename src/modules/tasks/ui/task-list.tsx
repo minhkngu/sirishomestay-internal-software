@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { formatDateVN, todayVN } from '@/domain/dates'
 import { cn } from '@/lib/utils'
+import type { ContactOption } from '@/modules/contacts/ui'
 import {
   isOverdue,
   TASK_PRIORITY_LABELS,
@@ -52,6 +53,8 @@ export function TaskList({
   people,
   facilities,
   rooms,
+  contactOptions,
+  initialOpenId = null,
 }: {
   items: TaskRow[]
   userId: string
@@ -60,6 +63,9 @@ export function TaskList({
   people: { id: string; name: string }[]
   facilities: TaskFacilityOption[]
   rooms: TaskRoomOption[]
+  contactOptions: ContactOption[] | null
+  /** Việc mở sẵn khi vào từ liên kết (lịch sử của một liên hệ). */
+  initialOpenId?: string | null
 }) {
   const today = todayVN()
   const [tab, setTab] = useState<Tab>(
@@ -75,7 +81,7 @@ export function TaskList({
   const [person, setPerson] = useState('')
   const [query, setQuery] = useState('')
   const [creating, setCreating] = useState(false)
-  const [openId, setOpenId] = useState<string | null>(null)
+  const [openId, setOpenId] = useState(initialOpenId)
   const [editing, setEditing] = useState<TaskRow | null>(null)
   const [deleting, setDeleting] = useState<TaskRow | null>(null)
   const router = useRouter()
@@ -320,7 +326,15 @@ export function TaskList({
         onConfirm={() => deleting && remove(deleting)}
       />
       {creating && (
-        <TaskFormDialog people={people} facilities={facilities} rooms={rooms} open onOpenChange={setCreating} />
+        <TaskFormDialog
+          people={people}
+          currentUserId={userId}
+          facilities={facilities}
+          rooms={rooms}
+          contactOptions={contactOptions}
+          open
+          onOpenChange={setCreating}
+        />
       )}
       {editing && (
         <TaskFormDialog
@@ -330,8 +344,10 @@ export function TaskList({
             followerIds: editing.followers.map((p) => p.id),
           }}
           people={people}
+          currentUserId={userId}
           facilities={facilities}
           rooms={rooms}
+          contactOptions={contactOptions}
           open
           onOpenChange={(o) => !o && setEditing(null)}
         />

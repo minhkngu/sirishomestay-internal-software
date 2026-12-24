@@ -1,14 +1,19 @@
 import { eq } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { userProfiles } from '@/db'
+import { files, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
 import type { AccessContext, Permission } from '@/domain/access'
 import '@/modules/registrations'
 import { addTaskComment, createTask, notifyTaskComment, setTaskStatus } from '@/modules/tasks'
+import { notifyTaskAdded, notifyTaskStatus } from '@/modules/tasks/server/tasks/notify'
 import { createTestDb } from '../helpers/db'
 
 vi.mock('@/lib/env', () => ({
-  getServerEnv: () => ({ telegramBotToken: 'test-token', telegramBotUsername: 'siris_test_bot' }),
+  getServerEnv: () => ({
+    telegramBotToken: 'test-token',
+    telegramBotUsername: 'siris_test_bot',
+    storageDriver: 'memory',
+  }),
 }))
 
 const ctxOf = (userId: string, perms: Permission[] = []): AccessContext => ({
@@ -63,10 +68,10 @@ describe('báo Telegram khi có trao đổi trong công việc', () => {
     return id
   }
 
-  it('chỉ báo người theo dõi còn hoạt động và đã liên kết, không báo người viết, người làm hay người giao', async () => {
+  it('chỉ báo người có tên còn hoạt động và đã liên kết, không báo người viết hay người giao', async () => {
     const id = await makeTask()
     const c = await addTaskComment(db, ctxOf(doer), id, { body: 'Đã thay <gas> xong' })
-    const sent = await notifyTaskComment(db, c.id)
+    const sent = await notifyTaskComment(db, ctxOf(doer), c.id)
     expect(sent).toBe(2)
     expect(calls.map((x) => x.chat_id).sort()).toEqual(['911', '914'])
     const text = calls[0].text
@@ -79,14 +84,57 @@ describe('báo Telegram khi có trao đổi trong công việc', () => {
   it('người theo dõi tự viết thì không tự nhận tin của mình', async () => {
     const id = await makeTask()
     const c = await addTaskComment(db, ctxOf(f1), id, { body: 'Cho mình hỏi chút' })
-    expect(await notifyTaskComment(db, c.id)).toBe(1)
-    expect(calls.map((x) => x.chat_id)).toEqual(['914'])
+    expect(await notifyTaskComment(db, ctxOf(doer), c.id)).toBe(2)
+    expect(calls.map((x) => x.chat_id).sort()).toEqual(['901', '914'])
+  })
+
+  it('người được nhắc tên nhận một tin mở đầu bằng tên người viết', async () => {
+    const id = await makeTask()
+    const c = await addTaskComment(db, ctxOf(doer), id, { body: 'Xem giúp', mentionIds: [f1] })
+    expect(await notifyTaskComment(db, ctxOf(doer), c.id)).toBe(2)
+    expect(calls.find((x) => x.chat_id === '911')!.text).toContain('nhắc bạn')
+    expect(calls.find((x) => x.chat_id === '914')!.text).toContain('Trao đổi mới')
+  })
+
+  it('đổi trạng thái báo mọi người có tên, trừ người đổi', async () => {
+    const id = await makeTask()
+    const change = await setTaskStatus(db, ctxOf(doer), id, 'doing')
+    expect(await notifyTaskStatus(db, ctxOf(doer), id, change!)).toBe(2)
+    expect(calls.map((x) => x.chat_id).sort()).toEqual(['911', '914'])
+    expect(calls[0].text).toContain('Đổi trạng thái công việc')
+  })
+
+  it('người được giao và người được thêm theo dõi nhận tin theo vai', async () => {
+    const { id, added } = await createTask(db, ctxOf(boss, ['tasks']), {
+      title: 'Kiểm kho',
+      assigneeIds: [doer],
+      followerIds: [f1],
+    })
+    expect(await notifyTaskAdded(db, ctxOf(boss, ['tasks']), id, added)).toBe(2)
+    expect(calls.find((x) => x.chat_id === '901')!.text).toContain('Bạn được giao công việc')
+    expect(calls.find((x) => x.chat_id === '911')!.text).toContain('Bạn được thêm theo dõi công việc')
+  })
+
+  it('tin chỉ có ảnh vẫn báo được, ghi rõ đã gửi ảnh', async () => {
+    const id = await makeTask()
+    const photoId = crypto.randomUUID()
+    await db.insert(files).values({
+      id: photoId,
+      ownerType: 'task_photo',
+      ownerId: id,
+      storageKey: `task_photo/${photoId}`,
+      contentType: 'image/jpeg',
+      confirmedAt: new Date(),
+    })
+    const c = await addTaskComment(db, ctxOf(doer), id, { photoIds: [photoId] })
+    await notifyTaskComment(db, ctxOf(doer), c.id)
+    expect(calls.some((x) => x.text?.includes('Đã gửi 1 ảnh'))).toBe(true)
   })
 
   it('cắt bớt lời trao đổi quá dài', async () => {
     const id = await makeTask()
     const c = await addTaskComment(db, ctxOf(doer), id, { body: 'a'.repeat(1500) })
-    await notifyTaskComment(db, c.id)
+    await notifyTaskComment(db, ctxOf(doer), c.id)
     expect(calls[0].text).toContain('…')
     expect(calls[0].text.length).toBeLessThan(700)
   })
@@ -95,7 +143,7 @@ describe('báo Telegram khi có trao đổi trong công việc', () => {
     const id = await makeTask()
     await setTaskStatus(db, ctxOf(doer), id, 'doing')
     expect(calls).toHaveLength(0)
-    expect(await notifyTaskComment(db, crypto.randomUUID())).toBe(0)
+    expect(await notifyTaskComment(db, ctxOf(doer), crypto.randomUUID())).toBe(0)
   })
 
   it('một người lỗi không làm mất tin của người khác', async () => {
@@ -114,7 +162,7 @@ describe('báo Telegram khi có trao đổi trong công việc', () => {
           : new Response(JSON.stringify({ ok: true, result: { message_id: 2, chat: { id: 1 } } }))
       }),
     )
-    expect(await notifyTaskComment(db, c.id)).toBe(1)
+    expect(await notifyTaskComment(db, ctxOf(doer), c.id)).toBe(1)
     expect(calls).toHaveLength(2)
   })
 })

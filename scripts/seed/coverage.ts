@@ -37,6 +37,7 @@ import {
   hrSalaryAdvances,
   incidentComments,
   incidentLinks,
+  incidentMembers,
   incidentPlaces,
   incidentThreadReads,
   incidents,
@@ -64,6 +65,7 @@ import {
   stockMoves,
   taskComments,
   taskMembers,
+  taskPlaces,
   tasks,
   telegramDeliveries,
   telegramGroups,
@@ -115,6 +117,7 @@ export const COVERAGE_TABLES: PgTable[] = [
   hrSalaryAdvancePrompts,
   incidentComments,
   incidentLinks,
+  incidentMembers,
   incidentPlaces,
   incidentThreadReads,
   invoiceFeeQuantities,
@@ -132,6 +135,7 @@ export const COVERAGE_TABLES: PgTable[] = [
   stockMoves,
   taskComments,
   taskMembers,
+  taskPlaces,
   tasks,
   telegramDeliveries,
   telegramGroups,
@@ -299,6 +303,10 @@ export const coverageSeed: SeedModule = {
     // Sự cố
     const demoIncidents = await db.select().from(incidents).limit(3)
     const [incident, related] = demoIncidents
+    await fill(incidentMembers, async () => {
+      for (const i of demoIncidents)
+        await db.insert(incidentMembers).values({ incidentId: i.id, userId: adminId, role: 'assignee' })
+    })
     await fill(incidentPlaces, async () => {
       for (const i of demoIncidents)
         await db.insert(incidentPlaces).values({ incidentId: i.id, locationArea: 'Hành lang tầng 2' })
@@ -499,7 +507,15 @@ export const coverageSeed: SeedModule = {
     )
     const taskList = await db.select().from(tasks).limit(2)
     await fill(taskMembers, async () => {
-      for (const t of taskList) await db.insert(taskMembers).values({ taskId: t.id, userId: staffId, role: 'assignee' })
+      for (const t of taskList)
+        await db.insert(taskMembers).values([
+          { taskId: t.id, userId: staffId, role: 'assignee' },
+          // Chỉ người có tên mới xem được việc.
+          ...(adminId === staffId ? [] : [{ taskId: t.id, userId: adminId, role: 'follower' as const }]),
+        ])
+    })
+    await fill(taskPlaces, async () => {
+      for (const t of taskList) await db.insert(taskPlaces).values({ taskId: t.id, locationArea: 'Hành lang tầng 2' })
     })
     await fill(taskComments, async () => {
       for (const t of taskList)

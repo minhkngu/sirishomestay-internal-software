@@ -1,7 +1,7 @@
 import type { DB } from '@/db/client'
 import { seesAllFacilities, type AccessContext } from '@/domain/access'
 import { formatDateVN, todayVN } from '@/domain/dates'
-import { ForbiddenError, ValidationError } from '@/domain/errors'
+import { NotFoundError, ForbiddenError, ValidationError } from '@/domain/errors'
 import { getIncident } from '@/modules/leasing'
 import { listPayableLogs } from '@/modules/maintenance'
 import { listPurchases } from '@/modules/purchasing'
@@ -106,7 +106,10 @@ async function buildLine(
   })
 
   if (input.type === 'incident') {
-    const incident = await getIncident(db, ctx, sourceId())
+    const incident = await getIncident(db, ctx, sourceId()).catch((error) => {
+      if (error instanceof NotFoundError) throw fail('Không mở được sự cố trong phiếu: bạn chưa có tên trong sự cố đó')
+      throw error
+    })
     if ((await listPaidIncidentIds(db, [incident.id])).size) throw fail(`${incident.title}: ${INCIDENT_PAID}`)
     return {
       ...base,

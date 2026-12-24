@@ -3,6 +3,9 @@ import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { DateField } from '@/components/date-field'
+import { MemberFields } from '@/components/member-fields'
+import { PhotoField } from '@/components/photo-field'
+import { PlacesField, sameRoomIds, type PlaceValue } from '@/components/places-field'
 import { OptionSelect } from '@/components/option-select'
 import { PickerDialog, type PickerItem } from '@/components/picker-dialog'
 import { RowRemoveButton } from '@/components/row-actions'
@@ -16,10 +19,7 @@ import { ContactField, type ContactOption } from '@/modules/contacts/ui'
 import { todayVN } from '@/domain/dates'
 import { uploadOne } from '@/modules/platform/ui'
 import { createIncidentAction } from '../../server/incidents/actions'
-import { HandlerKindField, type HandlerKind } from './handler-kind-field'
 import { HandlerSuggestions } from './handler-suggestions'
-import { IncidentPhotoField } from './incident-photo-field'
-import { IncidentPlacesField, sameRoomIds, type PlaceValue } from './incident-places-field'
 import { IncidentPeek } from './incident-peek'
 
 const PRIORITY_OPTIONS = [
@@ -53,7 +53,8 @@ export function IncidentForm({
   facilities,
   rooms,
   assets,
-  assigneesByFacility,
+  peopleByFacility,
+  currentUserId,
   contactOptions,
   pastIncidents,
   initial,
@@ -61,7 +62,9 @@ export function IncidentForm({
   facilities: Place[]
   rooms: RoomOption[]
   assets: AssetOption[]
-  assigneesByFacility: Record<string, { id: string; name: string }[]>
+  /** Người chọn được làm thực hiện hoặc theo dõi, theo cơ sở. */
+  peopleByFacility: Record<string, { id: string; name: string }[]>
+  currentUserId: string
   /** null: người dùng không có quyền Liên hệ, ẩn ô thợ / nhà cung cấp. */
   contactOptions: ContactOption[] | null
   pastIncidents: PastIncident[]
@@ -78,12 +81,13 @@ export function IncidentForm({
   )
   const [reportedOn, setReportedOn] = useState(() => todayVN())
   const [assetId, setAssetId] = useState(initial.assetId ?? '')
-  const [assigneeId, setAssigneeId] = useState('')
+  const [assigneeIds, setAssigneeIds] = useState<string[]>([])
+  const [followerIds, setFollowerIds] = useState<string[]>([])
+  const [dueOn, setDueOn] = useState('')
   const [pickingAsset, setPickingAsset] = useState(false)
   const [pickingLinks, setPickingLinks] = useState(false)
   const [relatedIds, setRelatedIds] = useState<string[]>([])
   const [contactIds, setContactIds] = useState<string[]>([])
-  const [kind, setKind] = useState<HandlerKind>('staff')
   const [titleText, setTitleText] = useState('')
   const [descText, setDescText] = useState('')
   const [photos, setPhotos] = useState<File[]>([])
@@ -94,10 +98,7 @@ export function IncidentForm({
   const assetsHere = assets.filter(
     (a) => a.facilityId === facilityId && (!roomIds.length || (a.roomId !== null && roomIds.includes(a.roomId))),
   )
-  const assigneeOptions = [
-    { value: '', label: '— Chưa giao —' },
-    ...(assigneesByFacility[facilityId] ?? []).map((a) => ({ value: a.id, label: a.name })),
-  ]
+  const people = peopleByFacility[facilityId] ?? []
   const facilityOptions = facilities.map((f) => ({ value: f.id, label: f.name }))
   const assetItems: PickerItem[] = assetsHere.map((a) => ({
     id: a.id,
@@ -124,7 +125,10 @@ export function IncidentForm({
     setFacilityId(id)
     setPlaces([])
     setAssetId('')
-    setAssigneeId('')
+    // Người của cơ sở cũ có thể không có quyền ở cơ sở mới.
+    const here = new Set((peopleByFacility[id] ?? []).map((p) => p.id))
+    setAssigneeIds((c) => c.filter((x) => here.has(x)))
+    setFollowerIds((c) => c.filter((x) => here.has(x)))
   }
   function changePlaces(next: PlaceValue[]) {
     setPlaces(next)
@@ -156,7 +160,9 @@ export function IncidentForm({
             description: String(f.get('description') ?? ''),
             priority,
             reportedOn: reportedOn || undefined,
-            assigneeId: assigneeId || null,
+            assigneeIds,
+            followerIds,
+            dueOn: dueOn || null,
           })
           if (!r.ok) {
             setError(r.error)
@@ -172,15 +178,23 @@ export function IncidentForm({
               failed += 1
             }
           }
-          const view = { label: 'Xem', onClick: () => router.push(`/incidents/${id}`) }
+          // Không có tên trong sự cố thì không mở được, nên không mời xem.
+          const mine = [...assigneeIds, ...followerIds].includes(currentUserId)
+          const view = mine ? { label: 'Xem', onClick: () => router.push(`/incidents/${id}`) } : undefined
           if (failed > 0) {
             toast.warning('Đã báo sự cố', {
-              description: `${failed}/${photos.length} ảnh chưa tải lên được, thêm lại ở trang chi tiết.`,
+              description: mine
+                ? `${failed}/${photos.length} ảnh chưa tải lên được, thêm lại ở trang chi tiết.`
+                : `${failed}/${photos.length} ảnh chưa tải lên được, nhờ người thực hiện thêm lại.`,
               action: view,
             })
           } else {
             toast.success('Đã báo sự cố', {
-              description: photos.length ? `Đã đính ${photos.length} ảnh.` : 'Thêm ảnh ở trang chi tiết nếu cần.',
+              description: photos.length
+                ? `Đã đính ${photos.length} ảnh.`
+                : mine
+                  ? 'Thêm ảnh ở trang chi tiết nếu cần.'
+                  : undefined,
               action: view,
             })
           }
@@ -198,7 +212,7 @@ export function IncidentForm({
           </Label>
           <OptionSelect id="inc-facility" value={facilityId} onValueChange={changeFacility} options={facilityOptions} />
         </div>
-        <IncidentPlacesField
+        <PlacesField
           key={facilityId}
           id="inc-room"
           areas={facilities.find((f) => f.id === facilityId)?.commonLocations}
@@ -243,24 +257,12 @@ export function IncidentForm({
         </div>
       </div>
       <div className="grid content-start gap-3.5">
-        <IncidentPhotoField files={photos} onChange={setPhotos} disabled={pending} />
-        <HandlerSuggestions
-          title={titleText}
-          description={descText}
-          staffIds={(assigneesByFacility[facilityId] ?? []).map((a) => a.id)}
-          contactIds={(contactOptions ?? []).map((c) => c.id)}
-          chosenStaffId={assigneeId}
-          chosenContactIds={contactIds}
-          onPickStaff={(id) => {
-            setKind('staff')
-            setAssigneeId(id)
-            setContactIds([])
-          }}
-          onPickContact={(id) => {
-            setKind('external')
-            setAssigneeId('')
-            setContactIds((c) => [...c, id])
-          }}
+        <PhotoField
+          label="Ảnh sự cố (tuỳ chọn)"
+          hint="Chụp hoặc chọn ảnh chỗ hỏng để người xử lý nắm tình hình."
+          files={photos}
+          onChange={setPhotos}
+          disabled={pending}
         />
         <div className="grid gap-3 sm:grid-cols-2 sm:items-end">
           <div className="space-y-1.5">
@@ -290,43 +292,39 @@ export function IncidentForm({
             maxDate={todayVN()}
             required
           />
+          <DateField id="inc-due" label="Hạn" value={dueOn} onValueChange={setDueOn} clearable />
         </div>
-        <HandlerKindField
-          kind={kind}
-          onKindChange={(k) => {
-            setKind(k)
-            if (k === 'external') setAssigneeId('')
-            else setContactIds([])
-          }}
-          allowExternal={!!contactOptions}
-          staff={
-            <Select
-              value={assigneeId}
-              onValueChange={(v) => setAssigneeId(v == null ? '' : String(v))}
-              items={assigneeOptions}
-            >
-              <SelectTrigger id="inc-assignee" aria-label="Nhân viên xử lý" className="h-9 w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {assigneeOptions.map((o) => (
-                  <SelectItem key={o.value || '__none__'} value={o.value}>
-                    {o.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          }
-          external={
+        <HandlerSuggestions
+          title={titleText}
+          description={descText}
+          staffIds={people.map((a) => a.id)}
+          contactIds={(contactOptions ?? []).map((c) => c.id)}
+          chosenStaffIds={[...assigneeIds, ...followerIds]}
+          chosenContactIds={contactIds}
+          onPickStaff={(id) => setAssigneeIds((c) => [...c, id])}
+          onPickContact={(id) => setContactIds((c) => [...c, id])}
+        />
+        <MemberFields
+          subject="sự cố"
+          people={people}
+          currentUserId={currentUserId}
+          assigneeIds={assigneeIds}
+          followerIds={followerIds}
+          onAssigneesChange={setAssigneeIds}
+          onFollowersChange={setFollowerIds}
+        />
+        {contactOptions && (
+          <div className="space-y-1.5">
+            <span className="block text-[13px] font-medium">Thợ, nhà cung cấp (tuỳ chọn)</span>
             <ContactField
-              options={contactOptions ?? []}
+              options={contactOptions}
               value={contactIds}
               onChange={setContactIds}
               facilities={facilities}
               label="Chọn thợ, nhà cung cấp"
             />
-          }
-        />
+          </div>
+        )}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[13px] font-medium">Sự cố cũ để tham khảo</span>
@@ -364,7 +362,7 @@ export function IncidentForm({
       </div>
       {error && <p className="text-sm text-destructive md:col-span-2">{error}</p>}
       <div className="flex justify-end pt-1 md:col-span-2">
-        <Button type="submit" disabled={pending}>
+        <Button type="submit" disabled={pending || assigneeIds.length === 0}>
           {pending && photos.length > 0 ? 'Đang tải ảnh…' : 'Báo sự cố'}
         </Button>
       </div>

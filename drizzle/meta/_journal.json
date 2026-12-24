@@ -862,6 +862,34 @@
       "when": 1798035338269,
       "tag": "0122_salty_sage",
       "breakpoints": true
+    },
+    {
+      "idx": 123,
+      "version": "7",
+      "when": 1798088604209,
+      "tag": "0123_nguoi_tham_gia_su_co",
+      "breakpoints": true
+    },
+    {
+      "idx": 124,
+      "version": "7",
+      "when": 1798088605671,
+      "tag": "0124_chuyen_nguoi_su_co",
+      "breakpoints": true
+    },
+    {
+      "idx": 125,
+      "version": "7",
+      "when": 1798089972192,
+      "tag": "0125_vi_tri_anh_cong_viec",
+      "breakpoints": true
+    },
+    {
+      "idx": 126,
+      "version": "7",
+      "when": 1798089974323,
+      "tag": "0126_chuyen_vi_tri_cong_viec",
+      "breakpoints": true
     }
   ]
 }

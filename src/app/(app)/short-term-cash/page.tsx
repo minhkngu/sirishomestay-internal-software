@@ -14,7 +14,7 @@ import {
   listCashLinkHistory,
   listGuestCredits,
 } from '@/modules/short-term'
-import { listIncidents } from '@/modules/leasing'
+import { listIncidents, listIncidentMembers } from '@/modules/leasing'
 import { IncidentPeek } from '@/modules/leasing/ui'
 import { spendOnPurchaseAction } from '@/modules/purchasing/actions'
 import { listPurchases } from '@/modules/purchasing'
@@ -59,12 +59,16 @@ export default async function ShortTermCashPage({
     'incident',
     incidentRows.map((i) => i.id),
   )
+  const incidentMembers = await listIncidentMembers(
+    db,
+    incidentRows.map((i) => i.id),
+  )
   const incidentOptions = incidentRows.map((i) => ({
     id: i.id,
     title: i.title,
     facilityId: i.facilityId,
     roomId: i.roomId,
-    assigneeId: i.assigneeId,
+    assigneeIds: incidentMembers.get(i.id)?.assignee ?? [],
     status: INCIDENT_STATUS_LABELS[i.status],
     contacts: (incidentContacts.get(i.id) ?? []).map((c) => ({ id: c.id, name: c.name })),
   }))

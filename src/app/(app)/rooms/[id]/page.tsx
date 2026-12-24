@@ -12,9 +12,14 @@ import { getAccessContext } from '@/modules/platform'
 import { MaintenanceSection } from '../../maintenance-section'
 import { listAmenities, listRooms } from '@/modules/facilities'
 import { RoomEditForm, RoomLifecycle, RoomIncidentList } from '@/modules/facilities/ui'
-import { getRoomDetail, listIncidents, getPendingDepositContract, listLeases } from '@/modules/leasing'
+import {
+  getRoomDetail,
+  listIncidents,
+  getPendingDepositContract,
+  listLeases,
+  incidentAssigneeNames,
+} from '@/modules/leasing'
 import { listAssets } from '@/modules/assets'
-import { userNamesByIds } from '@/modules/users'
 
 /** Màu chip trạng thái giống ô phòng ở sơ đồ phòng. */
 const STATUS_STYLES: Record<RoomStatus, string> = {
@@ -44,8 +49,10 @@ export default async function RoomPage({ params }: { params: Promise<{ id: strin
   ])
   const active = history.find((l) => l.status === 'active')
   const terms = detail.lease?.terms
-  const assigneeIds = [...new Set((roomIncidents ?? []).map((i) => i.assigneeId).filter((x): x is string => !!x))]
-  const people = await userNamesByIds(db, ctx, assigneeIds)
+  const assigneeNames = await incidentAssigneeNames(
+    db,
+    (roomIncidents ?? []).map((i) => i.id),
+  )
   const ended = history.filter((l) => l.status === 'ended')
   const stats = [
     r.floor != null && r.floor !== '' ? { label: 'Tầng', value: String(r.floor) } : null,
@@ -260,7 +267,7 @@ export default async function RoomPage({ params }: { params: Promise<{ id: strin
                     priority: i.priority,
                     cost: i.cost,
                     createdAt: i.createdAt.toISOString(),
-                    assigneeName: (i.assigneeId ? people.get(i.assigneeId) : undefined) ?? null,
+                    assigneeName: assigneeNames.get(i.id) ?? null,
                   }))}
               />
             </section>

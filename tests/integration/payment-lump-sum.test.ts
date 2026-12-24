@@ -1,6 +1,15 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { eq } from 'drizzle-orm'
-import { expenses, facilities, paymentRequestEvents, paymentRequests, rooms, userProfiles } from '@/db'
+import {
+  expenses,
+  facilities,
+  paymentRequestEvents,
+  paymentRequests,
+  rooms,
+  userProfiles,
+  userFacilities,
+  userPermissions,
+} from '@/db'
 import type { DB } from '@/db/client'
 import type { AccessContext, Permission } from '@/domain/access'
 import { ForbiddenError, ValidationError } from '@/domain/errors'
@@ -73,7 +82,11 @@ describe('phiếu thanh toán chỉ có tổng', () => {
     (await db.select().from(paymentRequestEvents).where(eq(paymentRequestEvents.requestId, id))).map((e) => e.action)
 
   async function incidentLine() {
+    // Người lập phiếu phải có tên trong sự cố mới mở được.
+    await db.insert(userPermissions).values({ userId: sender.userId, permission: 'incidents' }).onConflictDoNothing()
+    await db.insert(userFacilities).values({ userId: sender.userId, facilityId: a }).onConflictDoNothing()
     const incident = await createIncident(db, await admin(), {
+      assigneeIds: [sender.userId],
       facilityId: a,
       title: 'Rò nước',
       cost: 100000,

@@ -1,4 +1,4 @@
-import { readInvoiceAmounts } from '@/modules/leasing'
+import { readInvoiceAmounts, incidentMemberCondition } from '@/modules/leasing'
 import { listDueMaintenance } from '@/modules/maintenance'
 import { and, asc, eq, gte, inArray, isNotNull, isNull, lte, ne, sql } from 'drizzle-orm'
 import {
@@ -300,7 +300,15 @@ export async function getDashboard(
         await db
           .select()
           .from(incidents)
-          .where(and(ne(incidents.status, 'done'), ne(incidents.status, 'cancelled'), inScope(incidents.facilityId)))
+          .where(
+            and(
+              ne(incidents.status, 'done'),
+              ne(incidents.status, 'cancelled'),
+              inScope(incidents.facilityId),
+              // Chỉ đếm sự cố người xem có tên: chỉ những cái đó mới mở được.
+              incidentMemberCondition(ctx.userId),
+            ),
+          )
       ).map((i) => ({
         id: i.id,
         title: i.title,

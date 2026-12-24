@@ -111,11 +111,11 @@ describe('quy tắc Telegram gửi cho người', () => {
 
   it('quy tắc phải có nhóm hoặc ít nhất một người; chỉ cho người: lưu được, groupId để trống', async () => {
     await expect(
-      saveNotificationRule(db, admin, { name: 'x', eventType: 'incident_created', groupId: null, userIds: [] }),
+      saveNotificationRule(db, admin, { name: 'x', eventType: 'invoice_payment', groupId: null, userIds: [] }),
     ).rejects.toThrow('Chọn nhóm hoặc ít nhất một người')
     const rule = await saveNotificationRule(db, admin, {
       name: 'Sự cố cho An',
-      eventType: 'incident_created',
+      eventType: 'invoice_payment',
       userIds: [ctx.an.id, ctx.an.id],
     })
     expect(rule.groupId).toBeNull()
@@ -127,7 +127,7 @@ describe('quy tắc Telegram gửi cho người', () => {
 
   it('từ chối người chưa liên kết, đã nghỉ, hoặc không thuộc cơ sở của quy tắc; quản trị viên thuộc mọi cơ sở', async () => {
     const save = (userIds: string[], facilityIds: string[] = []) =>
-      saveNotificationRule(db, admin, { name: 'r', eventType: 'incident_created', userIds, facilityIds })
+      saveNotificationRule(db, admin, { name: 'r', eventType: 'invoice_payment', userIds, facilityIds })
     await expect(save([ctx.chi.id])).rejects.toThrow('chưa liên kết Telegram')
     await expect(save([ctx.dung.id])).rejects.toThrow('không còn hoạt động')
     await expect(save([crypto.randomUUID()])).rejects.toThrow(ValidationError)
@@ -138,7 +138,7 @@ describe('quy tắc Telegram gửi cho người', () => {
   it('người đã có trong quy tắc vẫn lưu lại được sau khi họ gỡ liên kết Telegram', async () => {
     const rule = await saveNotificationRule(db, admin, {
       name: 'r',
-      eventType: 'incident_created',
+      eventType: 'invoice_payment',
       groupId: ctx.group.id,
       userIds: [ctx.an.id],
     })
@@ -147,7 +147,7 @@ describe('quy tắc Telegram gửi cho người', () => {
       saveNotificationRule(db, admin, {
         id: rule.id,
         name: 'đổi tên',
-        eventType: 'incident_created',
+        eventType: 'invoice_payment',
         groupId: ctx.group.id,
         userIds: [ctx.an.id],
       }),
@@ -157,14 +157,14 @@ describe('quy tắc Telegram gửi cho người', () => {
   it('báo ngay: gửi vào nhóm và từng người đã chọn, tin riêng luôn chặn chuyển tiếp, người đã gỡ liên kết bị bỏ qua', async () => {
     await saveNotificationRule(db, admin, {
       name: 'Sự cố',
-      eventType: 'incident_created',
+      eventType: 'invoice_payment',
       groupId: ctx.group.id,
       userIds: [ctx.an.id, ctx.binh.id, ctx.boss.id],
     })
     await db.update(userProfiles).set({ telegramUserId: null }).where(eq(userProfiles.id, ctx.binh.id))
     const calls = stubTelegram()
     const result = await dispatchTelegramEvent(db, {
-      eventType: 'incident_created',
+      eventType: 'invoice_payment',
       text: 'Có sự cố',
       protectContent: true,
     })
@@ -178,11 +178,11 @@ describe('quy tắc Telegram gửi cho người', () => {
   it('quy tắc chỉ cho người vẫn gửi được; một người lỗi không chặn người khác và quy tắc vẫn báo thành công', async () => {
     const rule = await saveNotificationRule(db, admin, {
       name: 'Sự cố',
-      eventType: 'incident_created',
+      eventType: 'invoice_payment',
       userIds: [ctx.an.id, ctx.boss.id],
     })
     const calls = stubTelegram(['1001'])
-    const result = await dispatchTelegramEvent(db, { eventType: 'incident_created', text: 'Có sự cố' })
+    const result = await dispatchTelegramEvent(db, { eventType: 'invoice_payment', text: 'Có sự cố' })
     expect(result.matched).toBe(1)
     expect(result.sent).toBe(1)
     expect(result.errors).toHaveLength(1)
@@ -195,11 +195,11 @@ describe('quy tắc Telegram gửi cho người', () => {
   it('mỗi lần gửi có mã riêng kèm mã thao tác; gửi lại chỉ thêm lần gửi, không lưu nội dung hay mã chat', async () => {
     await saveNotificationRule(db, admin, {
       name: 'Sự cố',
-      eventType: 'incident_created',
+      eventType: 'invoice_payment',
       userIds: [ctx.an.id, ctx.boss.id],
     })
     const send = () =>
-      runOperation(() => dispatchTelegramEvent(db, { eventType: 'incident_created', text: 'nội dung riêng' }))
+      runOperation(() => dispatchTelegramEvent(db, { eventType: 'invoice_payment', text: 'nội dung riêng' }))
     stubTelegram(['1001', '1005'])
     await send()
     stubTelegram()
@@ -219,21 +219,21 @@ describe('quy tắc Telegram gửi cho người', () => {
   it('ảnh đi trước tin tới từng người; lọc theo cơ sở của sự kiện vẫn áp dụng', async () => {
     await saveNotificationRule(db, admin, {
       name: 'Sự cố Thảo Điền',
-      eventType: 'incident_created',
+      eventType: 'invoice_payment',
       userIds: [ctx.an.id],
       facilityIds: [ctx.td.id],
     })
     const calls = stubTelegram()
     const photo = { data: new ArrayBuffer(4), contentType: 'image/jpeg', name: 'a.jpg' }
     await dispatchTelegramEvent(db, {
-      eventType: 'incident_created',
+      eventType: 'invoice_payment',
       text: 'x',
       facilityId: ctx.td.id,
       photos: [photo],
     })
     expect(calls.map((c) => `${c.method}:${c.chat}`)).toEqual(['sendPhoto:1001', 'sendMessage:1001'])
     calls.length = 0
-    const other = await dispatchTelegramEvent(db, { eventType: 'incident_created', text: 'x', facilityId: ctx.bt.id })
+    const other = await dispatchTelegramEvent(db, { eventType: 'invoice_payment', text: 'x', facilityId: ctx.bt.id })
     expect(other.matched).toBe(0)
     expect(calls).toHaveLength(0)
   })
@@ -241,21 +241,21 @@ describe('quy tắc Telegram gửi cho người', () => {
   it('nhóm ngừng hoạt động nhưng còn người nhận: vẫn gửi cho người, không gửi vào nhóm', async () => {
     await saveNotificationRule(db, admin, {
       name: 'Sự cố',
-      eventType: 'incident_created',
+      eventType: 'invoice_payment',
       groupId: ctx.group.id,
       userIds: [ctx.an.id],
     })
     await db.update(telegramGroups).set({ isActive: false })
     const calls = stubTelegram()
-    const result = await dispatchTelegramEvent(db, { eventType: 'incident_created', text: 'x' })
+    const result = await dispatchTelegramEvent(db, { eventType: 'invoice_payment', text: 'x' })
     expect(result.sent).toBe(1)
     expect(calls.map((c) => c.chat)).toEqual(['1001'])
   })
 
   it('quy tắc không còn nơi nhận dùng được thì không tính là khớp', async () => {
-    await saveNotificationRule(db, admin, { name: 'Sự cố', eventType: 'incident_created', groupId: ctx.group.id })
+    await saveNotificationRule(db, admin, { name: 'Sự cố', eventType: 'invoice_payment', groupId: ctx.group.id })
     await db.update(telegramGroups).set({ isActive: false })
-    expect(await dispatchTelegramEvent(db, { eventType: 'incident_created', text: 'x' })).toMatchObject({
+    expect(await dispatchTelegramEvent(db, { eventType: 'invoice_payment', text: 'x' })).toMatchObject({
       matched: 0,
       sent: 0,
     })

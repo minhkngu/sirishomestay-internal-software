@@ -38,6 +38,8 @@ export { getSettings, readAppSetting, writeAppSetting, type Settings } from './s
 export { bankAccountSchema } from './server/settings/schemas'
 export { getStorage, type StorageAdapter } from './server/storage'
 export { readTelegramPhotos, telegramPhotoCaption, TELEGRAM_MAX_PHOTOS } from './server/telegram-photos'
+export { sendPrivateTelegram } from './server/telegram-private'
+export { registerDeactivationHandler, runDeactivationHandlers, type AfterDeactivate } from './server/deactivation'
 export { RequirePermission } from './server/require-permission'
 export {
   findUserByTelegramId,

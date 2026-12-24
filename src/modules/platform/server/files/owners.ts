@@ -11,6 +11,7 @@ export const OWNER_TYPES = [
   'lease_photo',
   'handover_photo',
   'incident_photo',
+  'task_photo',
   'maintenance_log_photo',
   'signed_contract',
   'signed_addendum',
@@ -36,6 +37,8 @@ export function fileAccessPermission(ownerType: OwnerType, meta?: { docType?: st
       return 'tenants'
     case 'incident_photo':
       return 'incidents'
+    case 'task_photo':
+      return 'tasks'
     case 'maintenance_log_photo':
       return 'maintenance'
     case 'template':
@@ -62,6 +65,8 @@ export type OwnerResolver = (
   locked?: boolean
   /** Luật riêng theo bản ghi (người lập, trạng thái…): có thì thay cho kiểm nhóm quyền. */
   allows?: (ctx: AccessContext, write: boolean) => boolean
+  /** Luật riêng cho xoá tệp, khi người thêm được tệp chưa chắc xoá được. */
+  allowsDelete?: (ctx: AccessContext) => boolean
 }>
 
 const resolvers: Partial<Record<OwnerType, OwnerResolver>> = {
@@ -114,6 +119,7 @@ export const IMAGE_OWNERS: OwnerType[] = [
   'lease_photo',
   'handover_photo',
   'incident_photo',
+  'task_photo',
   'maintenance_log_photo',
   'advance_receipt',
   'attendance_request',
@@ -125,6 +131,7 @@ export const ALLOWED_TYPES: Record<OwnerType, { types: string[]; message: string
   lease_photo: { types: IMAGE, message: 'Chỉ nhận ảnh (WebP, JPEG hoặc PNG)', maxBytes: MAX_IMAGE_BYTES },
   handover_photo: { types: IMAGE, message: 'Chỉ nhận ảnh (WebP, JPEG hoặc PNG)', maxBytes: MAX_IMAGE_BYTES },
   incident_photo: { types: IMAGE, message: 'Chỉ nhận ảnh (WebP, JPEG hoặc PNG)', maxBytes: MAX_IMAGE_BYTES },
+  task_photo: { types: IMAGE, message: 'Chỉ nhận ảnh (WebP, JPEG hoặc PNG)', maxBytes: MAX_IMAGE_BYTES },
   maintenance_log_photo: { types: IMAGE, message: 'Chỉ nhận ảnh (WebP, JPEG hoặc PNG)', maxBytes: MAX_IMAGE_BYTES },
   signed_contract: { types: [...PDF, ...IMAGE], message: 'Chỉ nhận PDF hoặc ảnh', maxBytes: MAX_DOCUMENT_BYTES },
   signed_addendum: { types: [...PDF, ...IMAGE], message: 'Chỉ nhận PDF hoặc ảnh', maxBytes: MAX_DOCUMENT_BYTES },

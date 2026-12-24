@@ -6,17 +6,19 @@ import { revalidatePath } from 'next/cache'
 import { db } from '@/db/client'
 import { toActionResult } from '@/lib/action-result'
 import { runAfterSafe } from '@/lib/telegram/run-after'
-import { getAccessContext } from '@/modules/platform'
+import { getAccessContext, getStorage, purgeOwnerFiles } from '@/modules/platform'
 import {
   addTaskComment,
   createTask,
   deleteTask,
   listTaskComments,
   listTaskMentionable,
+  listTaskPhotos,
+  setTaskPlaceDone,
   setTaskStatus,
   updateTask,
 } from './service'
-import { notifyTaskComment } from './notify'
+import { notifyTaskAdded, notifyTaskComment, notifyTaskStatus } from './notify'
 
 const refresh = () => {
   revalidatePath('/tasks', 'layout')
@@ -25,24 +27,27 @@ const refresh = () => {
 export async function createTaskAction(input: unknown) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
-    const r = await createTask(db, ctx, input)
+    const { id, added } = await createTask(db, ctx, input)
     refresh()
-    return r
+    runAfterSafe(async () => void (await notifyTaskAdded(db, ctx, id, added)))
+    return { id }
   })
 }
 export async function updateTaskAction(id: string, input: unknown) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
-    await updateTask(db, ctx, id, input)
+    const { added } = await updateTask(db, ctx, id, input)
     refresh()
+    runAfterSafe(async () => void (await notifyTaskAdded(db, ctx, id, added)))
     return {}
   })
 }
 export async function setTaskStatusAction(id: string, status: unknown) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
-    await setTaskStatus(db, ctx, id, status)
+    const change = await setTaskStatus(db, ctx, id, status)
     refresh()
+    if (change) runAfterSafe(async () => void (await notifyTaskStatus(db, ctx, id, change)))
     return {}
   })
 }
@@ -50,9 +55,22 @@ export async function deleteTaskAction(id: string) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
     await deleteTask(db, ctx, id)
+    await purgeOwnerFiles(db, ctx, getStorage(), 'task_photo', id)
     refresh()
     return {}
   })
+}
+export async function setTaskPlaceDoneAction(placeId: string, done: boolean) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    const place = await setTaskPlaceDone(db, ctx, { placeId, done })
+    refresh()
+    return place
+  })
+}
+export async function listTaskPhotosAction(taskId: string) {
+  const ctx = await getAccessContext()
+  return toActionResult(() => listTaskPhotos(db, ctx, taskId))
 }
 export async function listTaskCommentsAction(taskId: string) {
   const ctx = await getAccessContext()
@@ -66,7 +84,7 @@ export async function addTaskCommentAction(taskId: string, input: unknown) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
     const r = await addTaskComment(db, ctx, taskId, input)
-    runAfterSafe(async () => void (await notifyTaskComment(db, r.id)))
+    runAfterSafe(async () => void (await notifyTaskComment(db, ctx, r.id)))
     revalidatePath('/')
     return r
   })

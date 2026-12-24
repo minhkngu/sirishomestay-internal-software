@@ -1,7 +1,19 @@
 import '@/modules/registrations'
 import { eq } from 'drizzle-orm'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { assets, facilities, incidentPlaces, incidents, leases, oneOffCharges, rooms, tenants } from '@/db'
+import {
+  assets,
+  facilities,
+  incidentPlaces,
+  incidents,
+  leases,
+  oneOffCharges,
+  rooms,
+  tenants,
+  userFacilities,
+  userPermissions,
+  userProfiles,
+} from '@/db'
 import type { DB } from '@/db/client'
 import type { AccessContext, Permission } from '@/domain/access'
 import { addDays, dayVN, todayVN } from '@/domain/dates'
@@ -9,6 +21,7 @@ import { ForbiddenError, NotFoundError, ValidationError } from '@/domain/errors'
 import { assetHistory } from '@/modules/assets/server/assets/service'
 import {
   createIncident,
+  deleteIncident,
   incidentsForAsset,
   listIncidents,
   listIncidentLinks,
@@ -20,8 +33,12 @@ import {
 } from '@/modules/leasing/server/incidents/service'
 import { createTestDb } from '../helpers/db'
 
-const context = (permissions: Permission[], facilityId: string): AccessContext => ({
-  userId: crypto.randomUUID(),
+// Chỉ người có tên trong sự cố mới xem, sửa được: mặc định mọi ca đóng vai người thực hiện này.
+const workerId = crypto.randomUUID()
+const mine = () => ({ assigneeIds: [workerId] })
+
+const context = (permissions: Permission[], facilityId: string, userId: string = workerId): AccessContext => ({
+  userId,
   email: 't@example.com',
   fullName: 'T',
   permissions: new Set(permissions),
@@ -34,6 +51,9 @@ describe('sự cố và sửa chữa', () => {
     db = await createTestDb()
     const [f] = await db.insert(facilities).values({ code: 'TD', name: 'Thảo Điền' }).returning()
     facilityId = f.id
+    await db.insert(userProfiles).values({ id: workerId, email: 'w@example.com', fullName: 'Kỹ thuật' })
+    await db.insert(userFacilities).values({ userId: workerId, facilityId })
+    await db.insert(userPermissions).values({ userId: workerId, permission: 'incidents' })
     const [r] = await db.insert(rooms).values({ facilityId, code: '301' }).returning()
     roomId = r.id
     const [t] = await db
@@ -66,7 +86,7 @@ describe('sự cố và sửa chữa', () => {
     assetId = a.id
   })
   it('người chỉ xem đọc được liên kết và popup sự cố trong phạm vi', async () => {
-    const inc = await createIncident(db, context(['incidents'], facilityId), { roomId, title: 'Hỏng đèn' })
+    const inc = await createIncident(db, context(['incidents'], facilityId), { ...mine(), roomId, title: 'Hỏng đèn' })
     const viewer = context(['incidents_view'], facilityId)
     await expect(listIncidentLinks(db, viewer, inc.id)).resolves.toEqual([])
     await expect(getIncidentPeek(db, viewer, inc.id)).resolves.toMatchObject({ canEdit: false, canDelete: false })
@@ -77,7 +97,7 @@ describe('sự cố và sửa chữa', () => {
 
   it('xong có chi phí không tự tạo phí phạt cho khách; vẫn bổ sung được chi phí', async () => {
     const ctx = context(['incidents'], facilityId)
-    const inc = await createIncident(db, ctx, { roomId, title: 'Hỏng khoá', cost: 350000 })
+    const inc = await createIncident(db, ctx, { ...mine(), roomId, title: 'Hỏng khoá', cost: 350000 })
     await setIncidentStatus(db, ctx, inc.id, 'in_progress')
     const done = await setIncidentStatus(db, ctx, inc.id, 'done')
     const charges = await db.select().from(oneOffCharges).where(eq(oneOffCharges.leaseId, leaseId))
@@ -87,13 +107,13 @@ describe('sự cố và sửa chữa', () => {
   })
   it('đã tính phí cho khách thì không sửa chi phí', async () => {
     const ctx = context(['incidents'], facilityId)
-    const inc = await createIncident(db, ctx, { roomId, title: 'Vỡ kính', cost: 200000 })
+    const inc = await createIncident(db, ctx, { ...mine(), roomId, title: 'Vỡ kính', cost: 200000 })
     await db.update(incidents).set({ chargedOneOffId: crypto.randomUUID() }).where(eq(incidents.id, inc.id))
     await expect(updateIncident(db, ctx, inc.id, { cost: 1 })).rejects.toThrow('đã tính phí cho khách')
   })
   it('sự cố mới hoàn tất thẳng, không cần qua đang xử lý', async () => {
     const ctx = context(['incidents'], facilityId)
-    const inc = await createIncident(db, ctx, { roomId, title: 'Sửa ngay' })
+    const inc = await createIncident(db, ctx, { ...mine(), roomId, title: 'Sửa ngay' })
     expect(inc.status).toBe('new')
     const done = await setIncidentStatus(db, ctx, inc.id, 'done')
     expect(done.status).toBe('done')
@@ -102,11 +122,11 @@ describe('sự cố và sửa chữa', () => {
   it('ngày báo: bỏ trống là hôm nay, chọn ngày cũ thì lưu ngày đó và sửa lại được', async () => {
     const ctx = context(['incidents'], facilityId)
     const today = todayVN()
-    const added = await createIncident(db, ctx, { roomId, title: 'Hôm nay' })
+    const added = await createIncident(db, ctx, { ...mine(), roomId, title: 'Hôm nay' })
     expect(todayVN(added.createdAt)).toBe(today)
 
     const past = addDays(today, -5)
-    const old = await createIncident(db, ctx, { roomId, title: 'Báo bù', reportedOn: past })
+    const old = await createIncident(db, ctx, { ...mine(), roomId, title: 'Báo bù', reportedOn: past })
     expect(dayVN(old.createdAt)).toBe(past)
 
     const earlier = addDays(today, -9)
@@ -121,6 +141,7 @@ describe('sự cố và sửa chữa', () => {
     const ctx = context(['incidents'], facilityId)
     const [r2] = await db.insert(rooms).values({ facilityId, code: '302' }).returning()
     const inc = await createIncident(db, ctx, {
+      ...mine(),
       title: 'Dột trần',
       facilityId,
       places: [{ roomId }, { roomId: r2.id }, { area: 'Hành lang' }, { roomId }, { area: '  ' }],
@@ -154,6 +175,7 @@ describe('sự cố và sửa chữa', () => {
     const ctx = context(['incidents'], facilityId)
     const [r2] = await db.insert(rooms).values({ facilityId, code: '302' }).returning()
     const inc = await createIncident(db, ctx, {
+      ...mine(),
       title: 'Nhiều phòng',
       facilityId,
       places: [{ roomId }, { roomId: r2.id }],
@@ -170,10 +192,10 @@ describe('sự cố và sửa chữa', () => {
     const ctx = context(['incidents'], facilityId)
     const [other] = await db.insert(facilities).values({ code: 'Q7', name: 'Quận 7' }).returning()
     const [far] = await db.insert(rooms).values({ facilityId: other.id, code: '901' }).returning()
-    await expect(createIncident(db, ctx, { title: 'X', facilityId, places: [{ roomId: far.id }] })).rejects.toThrow(
-      ValidationError,
-    )
-    const inc = await createIncident(db, ctx, { title: 'Y', facilityId, places: [{ roomId }] })
+    await expect(
+      createIncident(db, ctx, { ...mine(), title: 'X', facilityId, places: [{ roomId: far.id }] }),
+    ).rejects.toThrow(ValidationError)
+    const inc = await createIncident(db, ctx, { ...mine(), title: 'Y', facilityId, places: [{ roomId }] })
     const [p] = (await listIncidentPlaces(db, [inc.id])).get(inc.id) ?? []
     await expect(
       setIncidentPlaceDone(db, context(['incidents_view'], facilityId), { placeId: p.id, done: true }),
@@ -185,7 +207,7 @@ describe('sự cố và sửa chữa', () => {
 
   it('sự cố cũ gắn một phòng hoặc khu chung vẫn có một vị trí, đổi phòng thì vị trí đổi theo', async () => {
     const ctx = context(['incidents'], facilityId)
-    const inc = await createIncident(db, ctx, { roomId, title: 'Hỏng đèn' })
+    const inc = await createIncident(db, ctx, { ...mine(), roomId, title: 'Hỏng đèn' })
     expect((await listIncidentPlaces(db, [inc.id])).get(inc.id)?.map((p) => p.label)).toEqual(['Phòng 301'])
     await updateIncident(db, ctx, inc.id, { roomId: null, locationArea: 'Hầm xe' })
     expect((await listIncidentPlaces(db, [inc.id])).get(inc.id)?.map((p) => p.label)).toEqual(['Hầm xe'])
@@ -195,41 +217,84 @@ describe('sự cố và sửa chữa', () => {
 
   it('ngày báo ở tương lai hoặc không có thật bị từ chối', async () => {
     const ctx = context(['incidents'], facilityId)
-    await expect(createIncident(db, ctx, { roomId, title: 'X', reportedOn: addDays(todayVN(), 1) })).rejects.toThrow(
+    await expect(
+      createIncident(db, ctx, { ...mine(), roomId, title: 'X', reportedOn: addDays(todayVN(), 1) }),
+    ).rejects.toThrow(ValidationError)
+    await expect(createIncident(db, ctx, { ...mine(), roomId, title: 'X', reportedOn: '2026-02-31' })).rejects.toThrow(
       ValidationError,
     )
-    await expect(createIncident(db, ctx, { roomId, title: 'X', reportedOn: '2026-02-31' })).rejects.toThrow(
-      ValidationError,
-    )
-    const inc = await createIncident(db, ctx, { roomId, title: 'Y' })
+    const inc = await createIncident(db, ctx, { ...mine(), roomId, title: 'Y' })
     await expect(updateIncident(db, ctx, inc.id, { reportedOn: addDays(todayVN(), 2) })).rejects.toThrow(
       ValidationError,
     )
   })
 
+  it('không có tên thì không thấy, kể cả người báo và quản trị viên', async () => {
+    const reporter = context(['incidents'], facilityId, crypto.randomUUID())
+    const inc = await createIncident(db, reporter, { ...mine(), roomId, title: 'Kín' })
+    const admin = { ...context(['incidents'], facilityId, crypto.randomUUID()), isAdmin: true }
+    for (const other of [reporter, admin]) {
+      expect(await listIncidents(db, other, {})).toHaveLength(0)
+      await expect(getIncidentPeek(db, other, inc.id)).rejects.toThrow(NotFoundError)
+      await expect(updateIncident(db, other, inc.id, { title: 'Đổi' })).rejects.toThrow(NotFoundError)
+    }
+  })
+
+  it('người theo dõi chỉ xem; phải có người thực hiện và người được chọn phải có quyền Sự cố', async () => {
+    const followerId = crypto.randomUUID()
+    await db.insert(userProfiles).values({ id: followerId, email: 'f@example.com', fullName: 'Theo dõi' })
+    await db.insert(userFacilities).values({ userId: followerId, facilityId })
+    await db.insert(userPermissions).values({ userId: followerId, permission: 'incidents' })
+    const inc = await createIncident(db, context(['incidents'], facilityId), {
+      ...mine(),
+      followerIds: [followerId],
+      roomId,
+      title: 'Theo dõi',
+    })
+    const follower = context(['incidents'], facilityId, followerId)
+    await expect(getIncidentPeek(db, follower, inc.id)).resolves.toMatchObject({ canEdit: false, canDelete: false })
+    await expect(setIncidentStatus(db, follower, inc.id, 'done')).rejects.toThrow(ForbiddenError)
+    const ctx = context(['incidents'], facilityId)
+    await expect(createIncident(db, ctx, { roomId, title: 'Không ai', assigneeIds: [] })).rejects.toThrow(
+      ValidationError,
+    )
+    await expect(
+      createIncident(db, ctx, { roomId, title: 'Người lạ', assigneeIds: [crypto.randomUUID()] }),
+    ).rejects.toThrow('chưa có quyền Sự cố')
+  })
+
+  it('đã tính phí cho khách thì chỉ quản trị viên có tên trong sự cố xoá được', async () => {
+    const ctx = context(['incidents'], facilityId)
+    const inc = await createIncident(db, ctx, { ...mine(), roomId, title: 'Đã tính phí' })
+    await db.update(incidents).set({ chargedOneOffId: crypto.randomUUID() }).where(eq(incidents.id, inc.id))
+    await expect(deleteIncident(db, ctx, inc.id)).rejects.toThrow('chỉ quản trị viên xoá được')
+    await deleteIncident(db, { ...ctx, isAdmin: true }, inc.id)
+    expect(await db.select().from(incidents).where(eq(incidents.id, inc.id))).toHaveLength(0)
+  })
+
   it('lọc sự cố theo phòng', async () => {
     const ctx = context(['incidents'], facilityId)
     const [other] = await db.insert(rooms).values({ facilityId, code: '302' }).returning()
-    await createIncident(db, ctx, { roomId, title: 'Hỏng khoá' })
-    await createIncident(db, ctx, { roomId: other.id, title: 'Bóng đèn' })
+    await createIncident(db, ctx, { ...mine(), roomId, title: 'Hỏng khoá' })
+    await createIncident(db, ctx, { ...mine(), roomId: other.id, title: 'Bóng đèn' })
     const list = await listIncidents(db, ctx, { roomId })
     expect(list.map((i) => i.title)).toEqual(['Hỏng khoá'])
   })
   it('sự cố không do khách thì không sinh phí', async () => {
     const ctx = context(['incidents'], facilityId)
-    const inc = await createIncident(db, ctx, { roomId, title: 'Bóng đèn', cost: 50000 })
+    const inc = await createIncident(db, ctx, { ...mine(), roomId, title: 'Bóng đèn', cost: 50000 })
     await setIncidentStatus(db, ctx, inc.id, 'done')
     expect(await db.select().from(oneOffCharges)).toHaveLength(0)
   })
   it('incidentsForAsset của tài sản gắn sự cố có sự cố này, assetHistory không còn trả sự cố', async () => {
     const ctx = context(['incidents', 'assets'], facilityId)
-    const inc = await createIncident(db, ctx, { assetId, title: 'Máy lạnh không mát' })
+    const inc = await createIncident(db, ctx, { ...mine(), assetId, title: 'Máy lạnh không mát' })
     expect(inc.roomId).toBe(roomId)
     expect(await incidentsForAsset(db, ctx, assetId)).toEqual([expect.objectContaining({ id: inc.id })])
     expect(Object.keys(await assetHistory(db, ctx, assetId)).sort()).toEqual(['handovers', 'moves'])
   })
   it('cơ sở khác → NotFoundError; thiếu quyền incidents → ForbiddenError', async () => {
-    const inc = await createIncident(db, context(['incidents'], facilityId), { roomId, title: 'x' })
+    const inc = await createIncident(db, context(['incidents'], facilityId), { ...mine(), roomId, title: 'x' })
     const [other] = await db.insert(facilities).values({ code: 'BT', name: 'B' }).returning()
     await expect(setIncidentStatus(db, context(['incidents'], other.id), inc.id, 'done')).rejects.toThrow(NotFoundError)
     await expect(listIncidents(db, context(['meters'], facilityId))).rejects.toThrow(ForbiddenError)
@@ -238,7 +303,7 @@ describe('sự cố và sửa chữa', () => {
 
   it('lưu vị trí khu chung, bỏ khi gắn phòng', async () => {
     const ctx = context(['incidents'], facilityId)
-    const row = await createIncident(db, ctx, { facilityId, title: 'Đèn hỏng', locationArea: 'Tầng 3' })
+    const row = await createIncident(db, ctx, { ...mine(), facilityId, title: 'Đèn hỏng', locationArea: 'Tầng 3' })
     expect(row.locationArea).toBe('Tầng 3')
     expect((await getIncidentPeek(db, ctx, row.id)).locationArea).toBe('Tầng 3')
     // Sửa trường khác không làm mất vị trí.

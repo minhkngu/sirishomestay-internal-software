@@ -62,7 +62,7 @@ function withMentions(body: string, mentions: Person[], mine: boolean): ReactNod
   ))
 }
 
-/** Thread trao đổi trong sự cố: ai xem được sự cố thì đọc được; có quyền sửa sự cố thì gửi, sửa, nhắc tên, đính ảnh. */
+/** Thread trao đổi trong sự cố: người thực hiện và người theo dõi đọc, gửi, nhắc tên và đính ảnh được. */
 export function IncidentThread({ incidentId, canPost }: { incidentId: string; canPost: boolean }) {
   const [items, setItems] = useState<Comment[] | null>(null)
   const [error, setError] = useState<string | null>(null)

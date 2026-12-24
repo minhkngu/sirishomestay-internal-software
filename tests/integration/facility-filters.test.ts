@@ -1,6 +1,6 @@
 import '@/modules/registrations'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { facilities, rooms, tenants, leases, invoices, assets, incidents } from '@/db'
+import { facilities, rooms, tenants, leases, invoices, assets, incidentMembers, incidents } from '@/db'
 import type { DB } from '@/db/client'
 import type { AccessContext } from '@/domain/access'
 import { searchTenants } from '@/modules/tenants/server/tenants/service'
@@ -18,6 +18,7 @@ beforeEach(async () => {
     .values(['A', 'B', 'C'].map((code) => ({ code, name: code })))
     .returning()
   ids = facs.map((f) => f.id)
+  const userId = crypto.randomUUID()
   for (const [index, f] of facs.entries()) {
     const [r] = await db
       .insert(rooms)
@@ -57,10 +58,15 @@ beforeEach(async () => {
     await db
       .insert(assets)
       .values({ code: `AS${index}`, name: 'Tài sản', locationKind: 'room', locationId: r.id, facilityId: f.id })
-    await db.insert(incidents).values({ facilityId: f.id, title: 'Sự cố', reportedBy: crypto.randomUUID() })
+    const [incident] = await db
+      .insert(incidents)
+      .values({ facilityId: f.id, title: 'Sự cố', reportedBy: crypto.randomUUID() })
+      .returning()
+    // Chỉ người có tên mới thấy sự cố.
+    await db.insert(incidentMembers).values({ incidentId: incident.id, userId, role: 'assignee' })
   }
   ctx = {
-    userId: crypto.randomUUID(),
+    userId,
     email: 'a@x.com',
     fullName: 'A',
     isAdmin: false,

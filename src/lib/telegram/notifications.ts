@@ -1,13 +1,9 @@
 import { formatDateVN, WEEKDAY_NAMES } from '@/domain/dates'
-import { INCIDENT_PRIORITY_LABELS, INCIDENT_STATUS_LABELS, type IncidentPriority } from '@/domain/incident-labels'
 import { formatVND } from '@/domain/money'
 import { PAYMENT_METHOD_LABELS } from '@/domain/payment-labels'
-import type { IncidentStatus } from '@/domain/statuses'
 import { buildTelegramDeepLink } from './inline'
 
 export type TelegramNotificationEventType =
-  | 'incident_created'
-  | 'incident_updated'
   | 'invoice_payment'
   | 'cashbook_expense'
   | 'finance_cash'
@@ -28,8 +24,6 @@ export type TelegramNotificationEventType =
   | 'custom_button'
 
 export type TelegramRealtimeEventType =
-  | 'incident_created'
-  | 'incident_updated'
   | 'invoice_payment'
   | 'cashbook_expense'
   | 'finance_cash'
@@ -64,16 +58,6 @@ export type TelegramEventMeta = {
   variables: TelegramTemplateVar[]
 }
 
-const INCIDENT_VARS: TelegramTemplateVar[] = [
-  { key: 'tieu_de', label: 'Tiêu đề sự cố', sample: 'Rò nước điều hoà' },
-  { key: 'vi_tri', label: 'Cơ sở · Phòng', sample: 'Thảo Điền · P.302' },
-  { key: 'trang_thai', label: 'Trạng thái', sample: 'Mới' },
-  { key: 'muc_do', label: 'Mức độ', sample: 'Ưu tiên cao' },
-  { key: 'phu_trach', label: 'Người xử lý (nhân viên và người ngoài)', sample: 'Kỹ thuật A, Thợ Hùng (bên ngoài)' },
-  { key: 'nguoi_thuc_hien', label: 'Người bấm báo hoặc cập nhật trong Siris', sample: 'Lễ tân An' },
-  { key: 'mo_ta', label: 'Mô tả', sample: 'Nước chảy xuống sàn phòng khách.' },
-]
-
 const PAYMENT_REQUEST_TEMPLATE =
   '💳 <b>{{tieu_de_tin}}</b>\n📌 {{ma}} · <b>{{noi_dung}}</b>\n🏷 {{loai}} · {{co_so}}\n\n{{cac_khoan}}\n\n💰 Tổng: <b>{{so_tien}}</b>\n👥 Người nhận: {{nguoi_nhan}}\n👤 Người gửi: {{nguoi_gui}}\n📝 {{ghi_chu}}'
 
@@ -95,26 +79,6 @@ const PAYMENT_REQUEST_VARS: TelegramTemplateVar[] = [
 ]
 
 export const TELEGRAM_NOTIFICATION_EVENTS: TelegramEventMeta[] = [
-  {
-    code: 'incident_created',
-    label: 'Sự cố mới',
-    description: 'Báo ngay khi có sự cố mới được tạo',
-    mode: 'realtime',
-    category: 'incidents',
-    defaultTemplate:
-      '🚨 <b>SỰ CỐ MỚI</b>\n📌 <b>{{tieu_de}}</b>\n🏢 Vị trí: {{vi_tri}}\n📊 Trạng thái: <b>{{trang_thai}}</b> · Mức độ: {{muc_do}}\n🛠 Người xử lý: {{phu_trach}}\n👤 Người báo: {{nguoi_thuc_hien}}\n📝 {{mo_ta}}',
-    variables: INCIDENT_VARS,
-  },
-  {
-    code: 'incident_updated',
-    label: 'Cập nhật sự cố',
-    description: 'Báo ngay khi sự cố đổi trạng thái hoặc nhận xử lý',
-    mode: 'realtime',
-    category: 'incidents',
-    defaultTemplate:
-      '🔄 <b>CẬP NHẬT SỰ CỐ</b>\n📌 <b>{{tieu_de}}</b>\n🏢 Vị trí: {{vi_tri}}\n📊 Trạng thái: <b>{{trang_thai}}</b> · Mức độ: {{muc_do}}\n🛠 Người xử lý: {{phu_trach}}\n👤 Người cập nhật: {{nguoi_thuc_hien}}\n📝 {{mo_ta}}',
-    variables: INCIDENT_VARS,
-  },
   {
     code: 'invoice_payment',
     label: 'Thu tiền hoá đơn',
@@ -553,56 +517,6 @@ export function renderSamplePreview(eventType: TelegramNotificationEventType, cu
 function deepLinkMarkup(botUsername: string | null | undefined, startParam: string, label: string) {
   const url = buildTelegramDeepLink(botUsername, startParam)
   return url ? { inline_keyboard: [[{ text: label, url }]] } : undefined
-}
-
-export function formatIncidentAlertMessage(input: {
-  mode: 'created' | 'updated'
-  id: string
-  title: string
-  status: string
-  priority: string
-  facilityName?: string | null
-  roomCode?: string | null
-  assigneeName?: string | null
-  /** Người xử lý bên ngoài (thợ, đối tác) chọn từ danh bạ khi nhận xử lý. */
-  contactNames?: string[]
-  /** Người đang dùng Siris bấm báo hoặc cập nhật; không phải người xử lý. */
-  actorName?: string | null
-  description?: string | null
-  botUsername?: string | null
-}): { text: string; variables: Record<string, string>; replyMarkup?: unknown } {
-  const header = input.mode === 'created' ? '🚨 <b>SỰ CỐ MỚI</b>' : '🔄 <b>CẬP NHẬT SỰ CỐ</b>'
-  const statusLabel = INCIDENT_STATUS_LABELS[input.status as IncidentStatus] ?? input.status
-  const priorityLabel = INCIDENT_PRIORITY_LABELS[input.priority as IncidentPriority] ?? input.priority
-  const place = [input.facilityName, input.roomCode ? `P.${input.roomCode}` : null].filter(Boolean).join(' · ')
-  const desc = input.description?.trim() ? truncate(input.description, 280) : ''
-  const handlers = [input.assigneeName?.trim() || null, ...(input.contactNames ?? []).map((n) => `${n} (bên ngoài)`)]
-    .filter((x): x is string => !!x)
-    .join(', ')
-  const lines = [
-    header,
-    `📌 <b>${escapeHtml(input.title)}</b>`,
-    place ? `🏢 Vị trí: ${escapeHtml(place)}` : null,
-    `📊 Trạng thái: <b>${escapeHtml(statusLabel)}</b> · Mức độ: ${escapeHtml(priorityLabel)}`,
-    handlers ? `🛠 Người xử lý: ${escapeHtml(handlers)}` : null,
-    input.actorName
-      ? `👤 ${input.mode === 'created' ? 'Người báo' : 'Người cập nhật'}: ${escapeHtml(input.actorName)}`
-      : null,
-    desc ? `📝 ${escapeHtml(desc)}` : null,
-  ].filter(Boolean)
-  return {
-    text: lines.join('\n'),
-    variables: {
-      tieu_de: input.title,
-      vi_tri: place || '—',
-      trang_thai: statusLabel,
-      muc_do: priorityLabel,
-      phu_trach: handlers || 'Chưa phân công',
-      nguoi_thuc_hien: input.actorName || '—',
-      mo_ta: desc || '—',
-    },
-    replyMarkup: deepLinkMarkup(input.botUsername, `inc_${input.id}`, 'Mở sự cố trong Siris'),
-  }
 }
 
 export function formatInvoicePaymentAlertMessage(input: {

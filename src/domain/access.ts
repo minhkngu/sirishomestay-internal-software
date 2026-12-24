@@ -254,12 +254,13 @@ const USE_DESCRIPTIONS: Record<UsePermission, string> = {
     'Quản lý Danh mục sản phẩm: thêm, sửa mẫu tài sản và vật tư dùng để chọn khi mua hàng hoặc nhập đồ có sẵn. Người có quyền Tài sản hoặc Mua hàng vẫn xem được danh mục để chọn.',
   purchasing:
     'Quản lý Mua hàng: lập, sửa lô mua, ghi khoản chi và phân bổ. Được chi tiền mặt cho khoản mua tài sản mà không cần quyền Quỹ tiền mặt, nhưng không xem được số dư quỹ. Nhận hàng vào kho cần thêm quyền Sửa tài sản.',
-  incidents: 'Ghi nhận, sửa và xử lý sự cố (kèm ảnh sự cố) ở các cơ sở được cấp.',
+  incidents:
+    'Báo sự cố ở các cơ sở được cấp và được chọn làm người thực hiện, người theo dõi. Xem và sửa từng sự cố theo tên trong sự cố, không theo quyền này: người thực hiện xem, sửa, đổi trạng thái và xoá; người theo dõi chỉ xem và trao đổi. Không có tên thì không xem được, kể cả quản trị viên và người báo.',
   contacts:
     'Thêm, sửa liên hệ thợ và nhà cung cấp, kể cả số tài khoản ngân hàng. Không có quyền này vẫn thấy tên, số điện thoại trong sự cố nhưng không thấy số tài khoản.',
   maintenance: 'Lập, sửa các việc bảo trì định kỳ và nhật ký đã làm (kèm ảnh) ở các cơ sở được cấp.',
   tasks:
-    'Tạo và giao việc cho người khác ở trang Công việc. Quyền trên từng việc theo vai trò, không cần quyền này: người thực hiện và người giao xem, sửa, đổi trạng thái và xoá việc; người theo dõi chỉ xem và trao đổi, không sửa hay xoá. Quản trị viên làm được mọi việc.',
+    'Tạo và giao việc ở trang Công việc. Xem và sửa từng việc theo tên trong việc, không theo quyền này: người thực hiện xem, sửa, đổi trạng thái và xoá; người theo dõi chỉ xem và trao đổi. Không có tên thì không xem được, kể cả quản trị viên và người giao.',
   housekeeping: 'Xếp, sửa lịch dọn phòng ở các cơ sở được cấp. Người có quyền Khách hàng cũng mở được trang này.',
   short_term_cash: 'Xem số dư và ghi thu, chi trong Quỹ tiền mặt của khách ngắn hạn.',
   users:
@@ -284,6 +285,8 @@ const VIEW_DESCRIPTIONS: Partial<Record<ViewPermission, string>> = {
     'Xem hồ sơ khách hàng ở các cơ sở được cấp, không sửa được. Số passport, CCCD hiện đã che và không xem được ảnh giấy tờ.',
   users_view: 'Xem danh sách người dùng và vai trò, không sửa được.',
   settings_view: 'Xem trang Cài đặt, không sửa được.',
+  incidents_view:
+    'Mở được trang Sự cố nhưng không xem được sự cố nào: chỉ người có tên trong sự cố mới xem được, và chỉ người có quyền Sửa sự cố hoặc quản trị viên mới được chọn vào sự cố.',
 }
 const DELETE_DESCRIPTIONS: Record<DeletePermission, string> = {
   rooms_delete: 'Xoá phòng, kể cả xoá nhiều phòng cùng lúc; xoá kèm dữ liệu gắn với phòng. Cần có quyền Sửa phòng.',

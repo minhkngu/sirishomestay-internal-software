@@ -5,18 +5,22 @@ import Image from 'next/image'
 import { useEffect, useMemo, useRef } from 'react'
 import { Button } from '@/components/ui/button'
 
-/** Số ảnh tối đa khi báo sự cố (cùng mức gửi Telegram một lượt). */
-export const INCIDENT_FORM_MAX_PHOTOS = 10
+/** Số ảnh tối đa chọn trong form tạo (cùng mức gửi Telegram một lượt). */
+export const FORM_MAX_PHOTOS = 10
 
 /**
- * Chọn ảnh sự cố ngay lúc báo: ảnh giữ trong trình duyệt, hiện hình nhỏ để xem lại và bỏ từng ảnh,
- * chỉ tải lên sau khi sự cố đã được tạo.
+ * Chọn ảnh ngay lúc tạo sự cố hoặc công việc: ảnh giữ trong trình duyệt, hiện hình nhỏ để xem lại và bỏ từng ảnh,
+ * chỉ tải lên sau khi bản ghi đã được tạo.
  */
-export function IncidentPhotoField({
+export function PhotoField({
+  label,
+  hint,
   files,
   onChange,
   disabled,
 }: {
+  label: string
+  hint: string
   files: File[]
   onChange: (files: File[]) => void
   disabled?: boolean
@@ -24,13 +28,14 @@ export function IncidentPhotoField({
   const input = useRef<HTMLInputElement>(null)
   const urls = useMemo(() => files.map((f) => URL.createObjectURL(f)), [files])
   useEffect(() => () => urls.forEach((u) => URL.revokeObjectURL(u)), [urls])
-  const full = files.length >= INCIDENT_FORM_MAX_PHOTOS
+  const full = files.length >= FORM_MAX_PHOTOS
 
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between gap-2">
         <span className="text-[13px] font-medium">
-          Ảnh sự cố (tuỳ chọn){files.length > 0 && ` · ${files.length}/${INCIDENT_FORM_MAX_PHOTOS}`}
+          {label}
+          {files.length > 0 && ` · ${files.length}/${FORM_MAX_PHOTOS}`}
         </span>
         <Button
           type="button"
@@ -48,16 +53,16 @@ export function IncidentPhotoField({
         accept="image/*"
         multiple
         className="sr-only"
-        aria-label="Chọn ảnh sự cố"
+        aria-label={`Chọn ${label}`}
         disabled={disabled}
         onChange={(e) => {
           const picked = Array.from(e.target.files ?? []).filter((f) => f.type.startsWith('image/'))
-          if (picked.length) onChange([...files, ...picked].slice(0, INCIDENT_FORM_MAX_PHOTOS))
+          if (picked.length) onChange([...files, ...picked].slice(0, FORM_MAX_PHOTOS))
           e.target.value = ''
         }}
       />
       {files.length === 0 ? (
-        <p className="text-xs text-muted-foreground">Chụp hoặc chọn ảnh chỗ hỏng để người xử lý nắm tình hình.</p>
+        <p className="text-xs text-muted-foreground">{hint}</p>
       ) : (
         <ul className="flex flex-wrap gap-2">
           {files.map((file, index) => (

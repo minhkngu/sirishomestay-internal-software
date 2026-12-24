@@ -3,7 +3,7 @@ import { roles, userProfiles, userFacilities, userPermissions, userRoles } from 
 import type { DB } from '@/db/client'
 import { ForbiddenError, type AccessContext, type Permission } from '@/domain/access'
 import { ValidationError } from '@/domain/errors'
-import { recordAudit } from '@/modules/platform'
+import { recordAudit, runDeactivationHandlers, type AfterDeactivate } from '@/modules/platform'
 import { assertDeleteNeedsUse } from '../roles/service'
 import { userAccessInput, userProfileInput, type UserAccessInput, type UserProfileInput } from './schemas'
 
@@ -78,14 +78,22 @@ async function insertAccessRows(
   if (rows.roleIds.length) await tx.insert(userRoles).values(rows.roleIds.map((roleId) => ({ userId, roleId })))
 }
 
-/** Thay toàn bộ cơ sở, quyền, vai trò và trạng thái của người dùng. */
-export async function saveUserAccess(db: DB, ctx: AccessContext, userId: string, rawInput: unknown): Promise<void> {
+/**
+ * Thay toàn bộ cơ sở, quyền, vai trò và trạng thái của người dùng.
+ * Khoá tài khoản thì các phần việc gắn với người đó được chuyển giao; trả việc cần làm tiếp (báo tin).
+ */
+export async function saveUserAccess(
+  db: DB,
+  ctx: AccessContext,
+  userId: string,
+  rawInput: unknown,
+): Promise<AfterDeactivate[]> {
   assertAdmin(ctx)
   const input = parseOrThrow(userAccessInput, rawInput)
   if (userId === ctx.userId && (!input.isActive || (ctx.isAdmin && !input.isAdmin))) {
     throw new ValidationError(SELF_LOCK)
   }
-  await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     const [before] = await tx.select().from(userProfiles).where(eq(userProfiles.id, userId))
     if (!before) throw new ValidationError('Không tìm thấy người dùng')
     const { permissions, roleIds } = await checkAccess(tx, ctx, input)
@@ -134,6 +142,7 @@ export async function saveUserAccess(db: DB, ctx: AccessContext, userId: string,
         permissions: saved.permissions,
       },
     })
+    return before.isActive && !input.isActive ? runDeactivationHandlers(tx, ctx, userId) : []
   })
 }
 

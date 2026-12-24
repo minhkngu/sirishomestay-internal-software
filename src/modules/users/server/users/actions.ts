@@ -4,7 +4,14 @@ import '@/modules/registrations'
 
 import { revalidatePath } from 'next/cache'
 import { db } from '@/db/client'
-import { assertNotSandbox, getAccessContext, recordAudit, unlinkTelegramAccount } from '@/modules/platform'
+import {
+  assertNotSandbox,
+  getAccessContext,
+  recordAudit,
+  unlinkTelegramAccount,
+  type AfterDeactivate,
+} from '@/modules/platform'
+import { runAfterSafe } from '@/lib/telegram/run-after'
 import { ForbiddenError } from '@/domain/access'
 import { toActionResult, type ActionResult } from '@/lib/action-result'
 import { ValidationError } from '@/domain/errors'
@@ -62,12 +69,20 @@ export async function createUser(input: unknown): Promise<ActionResult<{ id: str
   })
 }
 
+/** Báo tin sau khi khoá tài khoản (người theo dõi vừa được chuyển thành người thực hiện). */
+function notifyAfter(after: AfterDeactivate[]) {
+  if (after.length === 0) return
+  runAfterSafe(async () => {
+    for (const next of after) await next(db)
+  })
+}
+
 export async function updateUser(id: string, input: unknown): Promise<ActionResult> {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
     const parsed = userUpdateInput.safeParse(input)
     if (!parsed.success) throw new ValidationError('Thông tin chưa hợp lệ', fieldErrorsOf(parsed.error))
-    await saveUserAccess(db, ctx, id, parsed.data)
+    notifyAfter(await saveUserAccess(db, ctx, id, parsed.data))
     revalidatePath('/users')
   })
 }
@@ -79,7 +94,7 @@ export async function setUserActive(id: string, active: boolean): Promise<Action
     const { listUsers } = await import('./queries')
     const user = (await listUsers(db, ctx)).find((u) => u.id === id)
     if (!user) throw new ValidationError('Không tìm thấy người dùng')
-    await saveUserAccess(db, ctx, id, {
+    const after = await saveUserAccess(db, ctx, id, {
       fullName: user.fullName,
       facilityIds: user.facilityIds,
       allFacilities: user.allFacilities,
@@ -88,6 +103,7 @@ export async function setUserActive(id: string, active: boolean): Promise<Action
       roleIds: user.roleIds,
       isActive: active,
     })
+    notifyAfter(after)
     revalidatePath('/users')
   })
 }

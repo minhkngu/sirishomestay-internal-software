@@ -329,7 +329,7 @@ export function formatIncidentDetailCard(incident: {
     `⚠️ <b>SỰ CỐ: ${escapeHtml(incident.title)}</b>`,
     location ? `🏢 Vị trí: ${escapeHtml(location)}` : null,
     `📌 Trạng thái: <b>${escapeHtml(statusLabel)}</b> · Mức độ: ${escapeHtml(priorityLabel)}`,
-    `🛠 Phụ trách: ${escapeHtml(incident.assigneeName || 'Chưa phân công')}`,
+    `🛠 Người thực hiện: ${escapeHtml(incident.assigneeName || 'Chưa phân công')}`,
     dateLine,
     costLine,
     incident.description?.trim() ? `📝 Mô tả:\n${escapeHtml(truncate(incident.description, 600))}` : null,

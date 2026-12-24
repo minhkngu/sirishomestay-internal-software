@@ -44,6 +44,7 @@ vi.mock('@/modules/leasing', () => ({
   getLease: (...args: unknown[]) => mockGetLease(...args),
   listLeaseOccupants: (...args: unknown[]) => mockListLeaseOccupants(...args),
   listIncidents: (...args: unknown[]) => mockListIncidents(...args),
+  incidentAssigneeNames: vi.fn(async () => new Map()),
   listInvoices: (...args: unknown[]) => mockListInvoices(...args),
   getInvoiceDetail: (...args: unknown[]) => mockGetInvoiceDetail(...args),
   listRoomsWithStatus: (...args: unknown[]) => mockListRoomsWithStatus(...args),

@@ -57,7 +57,7 @@ describe('registrations', () => {
       .returning()
     registerIncidentFileOwner()
     registerIncidentFileOwner()
-    expect(await resolveOwner(db, 'incident_photo', incident.id)).toEqual({ facilityId })
+    expect(await resolveOwner(db, 'incident_photo', incident.id)).toMatchObject({ facilityId })
   })
 
   it('ảnh bàn giao: resolveOwner trả đúng facilityId', async () => {

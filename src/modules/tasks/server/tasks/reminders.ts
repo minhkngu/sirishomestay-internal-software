@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, or, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, sql } from 'drizzle-orm'
 import { taskMembers, tasks, userProfiles } from '@/db'
 import { formatDateVN } from '@/domain/dates'
 import { registerReminderProvider } from '@/modules/platform'
@@ -11,10 +11,8 @@ const DONE_NOTICE_DAYS = 3
  * người giao thấy việc quá hạn của người khác và việc vừa hoàn thành. Người theo dõi không bị nhắc.
  */
 registerReminderProvider('tasks', async (db, ctx, today) => {
-  const mine = or(
-    eq(tasks.assignerId, ctx.userId),
-    sql`exists (select 1 from ${taskMembers} where ${taskMembers.taskId} = ${tasks.id} and ${taskMembers.userId} = ${ctx.userId} and ${taskMembers.role} = 'assignee')`,
-  )
+  // Người giao chỉ được nhắc khi còn tên trong việc; không có tên thì không mở được.
+  const mine = sql`exists (select 1 from ${taskMembers} where ${taskMembers.taskId} = ${tasks.id} and ${taskMembers.userId} = ${ctx.userId} and (${taskMembers.role} = 'assignee' or ${tasks.assignerId} = ${ctx.userId}))`
   const rows = await db
     .select({
       id: tasks.id,

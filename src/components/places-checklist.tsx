@@ -3,42 +3,45 @@
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Checkbox } from '@/components/ui/checkbox'
+import type { Place } from '@/domain/places'
 import { cn } from '@/lib/utils'
-import { setIncidentPlaceDoneAction } from '../../server/incidents/actions'
-import type { IncidentPlace } from '../../server/incidents/service'
 
 const without = (map: Record<string, boolean>, key: string) =>
   Object.fromEntries(Object.entries(map).filter(([k]) => k !== key))
 
 /**
- * Các vị trí của sự cố, mỗi vị trí tick xong riêng (chỉ người có quyền sửa mới tick được).
+ * Các vị trí của sự cố hoặc công việc, mỗi vị trí tick xong riêng (chỉ người có quyền sửa mới tick được).
  * Tick hiện ngay, máy chủ lưu phía sau; lưu lỗi thì trả ô về như cũ. Mỗi vị trí lưu lần lượt để bấm nhanh không bị lộn.
  */
-export function IncidentPlacesChecklist({
+export function PlacesChecklist({
   places,
   canEdit,
+  title,
+  save,
   onChanged,
 }: {
-  places: IncidentPlace[]
+  places: Place[]
   canEdit: boolean
-  onChanged: () => void | Promise<void>
+  title: string
+  save: (placeId: string, done: boolean) => Promise<{ ok: true } | { ok: false; error: string }>
+  onChanged?: () => void | Promise<void>
 }) {
   const [local, setLocal] = useState<Record<string, boolean>>({})
   const queue = useRef(new Map<string, Promise<unknown>>())
   if (places.length === 0) return null
-  const isDone = (p: IncidentPlace) => local[p.id] ?? p.done
+  const isDone = (p: Place) => local[p.id] ?? p.done
   const done = places.filter(isDone).length
 
-  function toggle(place: IncidentPlace, next: boolean) {
+  function toggle(place: Place, next: boolean) {
     setLocal((cur) => ({ ...cur, [place.id]: next }))
     const run = (queue.current.get(place.id) ?? Promise.resolve()).then(async () => {
-      const r = await setIncidentPlaceDoneAction(place.id, next)
+      const r = await save(place.id, next)
       if (!r.ok) {
         toast.error(r.error)
         setLocal((cur) => without(cur, place.id))
         return
       }
-      await onChanged()
+      await onChanged?.()
       // Chỉ bỏ giá trị tạm khi không còn lần bấm nào đang chờ cho vị trí này.
       if (queue.current.get(place.id) === run) setLocal((cur) => without(cur, place.id))
     })
@@ -46,9 +49,9 @@ export function IncidentPlacesChecklist({
   }
 
   return (
-    <section className="space-y-2" aria-label="Vị trí cần xử lý">
+    <section className="space-y-2" aria-label={title}>
       <div className="flex items-center justify-between gap-2">
-        <h3 className="text-xs font-medium text-muted-foreground">Vị trí cần xử lý</h3>
+        <h3 className="text-xs font-medium text-muted-foreground">{title}</h3>
         {places.length > 1 && (
           <span className="text-xs text-muted-foreground tabular-nums">
             Đã xong <span className="font-semibold text-foreground">{done}</span>/{places.length}

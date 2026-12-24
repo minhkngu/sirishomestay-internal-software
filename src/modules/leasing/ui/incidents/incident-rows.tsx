@@ -9,12 +9,12 @@ import { INCIDENT_PRIORITY_LABELS, INCIDENT_STATUS_LABELS } from '@/domain/incid
 import { roomOrAreaLabel } from '@/domain/location-areas'
 import { facilityColor } from '@/lib/facility-color'
 import { cn } from '@/lib/utils'
-import { advanceLabel, hasIncidentHandler, useAdvanceIncident } from './receive-incident'
+import { advanceLabel, useAdvanceIncident } from './use-advance-incident'
 import type { BoardItem } from './incident-board'
 import { LocationChip } from './location-chip'
 
 // Chia cột theo bề rộng của chính bảng (không theo màn hình): đủ chỗ mới bày hàng ngang, hẹp thì xếp chồng.
-// Cột Tài sản và Người xử lý chỉ hiện khi có dữ liệu, nên mẫu cột ghép theo danh sách đang xem.
+// Cột Tài sản và Thực hiện chỉ hiện khi có dữ liệu, nên mẫu cột ghép theo danh sách đang xem.
 const COLUMNS = '@[53rem]:grid-cols-[var(--cols)] @[53rem]:gap-x-2 @[53rem]:px-3'
 
 function columnTemplate(showAsset: boolean, showAssignee: boolean, hasExtraContacts: boolean) {
@@ -93,7 +93,7 @@ export function IncidentRows({
   onDelete?: (id: string, title: string) => void
 }) {
   const router = useRouter()
-  const { advance, pending, busyId, dialog } = useAdvanceIncident(() => router.refresh())
+  const { advance, pending, busyId } = useAdvanceIncident(() => router.refresh())
   const showAssignee = items.some((i) => i.assigneeName)
   const showAsset = items.some((i) => i.assetLabel)
   const hasExtraContacts = items.some((i) => i.contacts.length > 1)
@@ -101,7 +101,6 @@ export function IncidentRows({
 
   return (
     <IconTipGroup>
-      {dialog}
       <div className="@container overflow-hidden rounded-2xl border border-border/80 bg-card">
         <div
           className={cn(
@@ -116,7 +115,7 @@ export function IncidentRows({
           <span>Toà</span>
           <span>Liên hệ</span>
           <span>Trạng thái</span>
-          {showAssignee && <span>Người xử lý</span>}
+          {showAssignee && <span>Thực hiện</span>}
           <span>Ngày báo</span>
           <span className="text-right">Thao tác</span>
         </div>
@@ -239,7 +238,7 @@ export function IncidentRows({
                     )}
                     {editableIds.includes(i.id) && next && NextButton && (
                       <NextButton
-                        label={advanceLabel(i.status, hasIncidentHandler(i), busyId === i.id)}
+                        label={advanceLabel(i.status, busyId === i.id)}
                         onClick={() => advance(i.id, next[0])}
                         disabled={pending}
                       />
