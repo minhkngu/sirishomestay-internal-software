@@ -13,7 +13,7 @@ export function advanceLabel(busy = false): string {
  * Hoàn tất sự cố từ danh sách, bảng hoặc popup.
  * `busyId` là sự cố đang được lưu, để nút của đúng dòng đó báo đang làm.
  */
-export function useAdvanceIncident(onDone: () => void) {
+export function useAdvanceIncident(onDone?: (detail: unknown) => void, withDetail = false) {
   const [pending, start] = useTransition()
   const [busyId, setBusyId] = useState<string | null>(null)
 
@@ -21,9 +21,10 @@ export function useAdvanceIncident(onDone: () => void) {
     setBusyId(id)
     start(async () => {
       try {
-        const r = await setIncidentStatusAction(id, 'done')
+        // Server action đã revalidatePath nên danh sách tự cập nhật, không cần router.refresh().
+        const r = await setIncidentStatusAction(id, 'done', withDetail)
         if (!r.ok) return void toast.error(r.error)
-        onDone()
+        onDone?.(r.data.detail)
       } finally {
         setBusyId(null)
       }

@@ -24,7 +24,7 @@ export function PlacesChecklist({
   canEdit: boolean
   title: string
   save: (placeId: string, done: boolean) => Promise<{ ok: true } | { ok: false; error: string }>
-  onChanged?: () => void | Promise<void>
+  onChanged?: (placeId: string, done: boolean) => void | Promise<void>
 }) {
   const [local, setLocal] = useState<Record<string, boolean>>({})
   const queue = useRef(new Map<string, Promise<unknown>>())
@@ -41,7 +41,7 @@ export function PlacesChecklist({
         setLocal((cur) => without(cur, place.id))
         return
       }
-      await onChanged?.()
+      await onChanged?.(place.id, next)
       // Chỉ bỏ giá trị tạm khi không còn lần bấm nào đang chờ cho vị trí này.
       if (queue.current.get(place.id) === run) setLocal((cur) => without(cur, place.id))
     })

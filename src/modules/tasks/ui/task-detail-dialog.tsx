@@ -1,6 +1,5 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { FormDialog } from '@/components/form-dialog'
@@ -18,8 +17,13 @@ import {
   type TaskPriority,
   type TaskStatus,
 } from '../domain/constants'
-import { listTaskPhotosAction, setTaskPlaceDoneAction, setTaskStatusAction } from '../server/tasks/actions'
-import { TaskThread } from './task-thread'
+import {
+  getTaskPanelAction,
+  listTaskPhotosAction,
+  setTaskPlaceDoneAction,
+  setTaskStatusAction,
+} from '../server/tasks/actions'
+import { TaskThread, type TaskThreadComment } from './task-thread'
 
 export type TaskRow = {
   id: string
@@ -47,10 +51,10 @@ const names = (list: { name: string }[]) => (list.length === 0 ? '—' : list.ma
 
 /** Chi tiết công việc: thông tin, đổi trạng thái, tick vị trí, ảnh và trao đổi (sửa/xoá nằm ở danh sách). */
 export function TaskDetailDialog({ task, onClose }: { task: TaskRow; onClose: () => void }) {
-  const router = useRouter()
   const [pending, start] = useTransition()
   const overdue = isOverdue(task, todayVN())
   const [photos, setPhotos] = useState<{ id: string; name: string }[]>([])
+  const [comments, setComments] = useState<TaskThreadComment[] | null>(null)
   const loadPhotos = useCallback(async () => {
     const r = await listTaskPhotosAction(task.id)
     if (r.ok) setPhotos(r.data)
@@ -59,8 +63,11 @@ export function TaskDetailDialog({ task, onClose }: { task: TaskRow; onClose: ()
 
   useEffect(() => {
     let alive = true
-    void listTaskPhotosAction(task.id).then((r) => {
-      if (alive && r.ok) setPhotos(r.data)
+    void getTaskPanelAction(task.id).then((r) => {
+      if (!alive) return
+      if (!r.ok) return void toast.error(r.error)
+      setPhotos(r.data.photos)
+      setComments(r.data.comments as TaskThreadComment[])
     })
     return () => {
       alive = false
@@ -69,12 +76,12 @@ export function TaskDetailDialog({ task, onClose }: { task: TaskRow; onClose: ()
 
   const setStatus = (status: TaskStatus) =>
     start(async () => {
-      const r = await setTaskStatusAction(task.id, status)
+      const r = await setTaskStatusAction(task.id, status, true)
       if (!r.ok) {
         toast.error(r.error)
         return
       }
-      router.refresh()
+      if (r.data.panel) setComments(r.data.panel.comments as TaskThreadComment[])
     })
 
   return (
@@ -164,7 +171,7 @@ export function TaskDetailDialog({ task, onClose }: { task: TaskRow; onClose: ()
             onUploaded={() => void loadPhotos()}
           />
         </div>
-        <TaskThread taskId={task.id} onPhotosChanged={loadPhotos} />
+        <TaskThread taskId={task.id} initial={comments} onPhotosChanged={loadPhotos} />
       </div>
     </FormDialog>
   )

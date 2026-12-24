@@ -2,7 +2,6 @@
 
 import { RowDeleteButton, RowEditButton, RowExtrasMenu, RowPrimaryButton } from '@/components/row-actions'
 import { IncidentContacts } from './incident-contacts'
-import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { LinkSimpleIcon as Link2 } from '@phosphor-icons/react/ssr'
 import { IconTipGroup } from '@/components/ui/tooltip'
@@ -67,8 +66,7 @@ export function IncidentBoard({
   editableIds?: string[]
   onDelete?: (id: string, title: string) => void
 }) {
-  const router = useRouter()
-  const { advance, pending, busyId } = useAdvanceIncident(() => router.refresh())
+  const { advance, pending, busyId } = useAdvanceIncident()
   const [doneLimit, setDoneLimit] = useState(DONE_FIRST)
   // Điện thoại chỉ xem một trạng thái mỗi lúc; chưa chọn thì mở trạng thái đầu tiên còn việc phải làm.
   const [picked, setPicked] = useState<(typeof COLS)[number][0] | null>(null)

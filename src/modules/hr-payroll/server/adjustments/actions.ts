@@ -22,7 +22,7 @@ import {
   setSalaryAdvanceStatus,
 } from './service'
 import { runAfterSafe } from '@/lib/telegram/run-after'
-import { notifyAdvanceCancelled, notifyAdvanceDecided, notifyAdvanceRequested } from './notify'
+import { notifyAdvanceCancelled, notifyAdvanceDecided, notifyAdvanceRequested, notifyAdvanceToPay } from './notify'
 import {
   approveSalaryAdvance,
   cancelSalaryAdvanceRequest,
@@ -75,6 +75,9 @@ export async function recordSalaryAdvanceAction(input: unknown) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
     const result = await recordSalaryAdvance(db, ctx, input)
+    if ((input as { notify?: unknown } | null)?.notify === true)
+      runAfterSafe(async () => void (await notifyAdvanceToPay(db, result)))
+    revalidatePath('/payments')
     revalidatePath('/hr/payroll')
     revalidatePath('/hr/advances')
     revalidatePath('/my-advances')
@@ -88,6 +91,7 @@ export async function updateSalaryAdvanceAction(input: unknown) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
     const result = await updateSalaryAdvance(db, ctx, input)
+    revalidatePath('/payments')
     revalidatePath('/hr/payroll')
     revalidatePath('/hr/advances')
     revalidatePath('/my-advances')
@@ -141,6 +145,7 @@ export async function deleteSalaryAdvanceAction(id: string) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
     await deleteSalaryAdvance(db, ctx, getStorage(), id)
+    revalidatePath('/payments')
     revalidatePayroll()
   })
 }
@@ -157,6 +162,8 @@ export async function setSalaryAdvanceStatusAction(input: unknown) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
     const result = await setSalaryAdvanceStatus(db, ctx, input)
+    revalidatePath('/my-payroll')
+    revalidatePath('/payments')
     revalidatePath('/hr/advances')
     revalidatePath('/my-advances')
     return result

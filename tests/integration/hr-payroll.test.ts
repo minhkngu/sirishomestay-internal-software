@@ -9,6 +9,7 @@ import {
   recordAllowance,
   recordBonus,
   recordSalaryAdvance,
+  setSalaryAdvanceStatus,
   recordViolation,
   reopenPayroll,
   saveViolationRule,
@@ -23,6 +24,12 @@ const ctx: AccessContext = {
   facilityIds: new Set(),
   isAdmin: true,
 }
+/** Lương chỉ trừ khoản đã chi: ghi rồi đánh dấu đã chi. */
+async function recordPaidAdvance(db: DB, input: unknown) {
+  const row = await recordSalaryAdvance(db, ctx, input)
+  return setSalaryAdvanceStatus(db, ctx, { id: row.id, status: 'paid' })
+}
+
 describe('chốt bảng lương', () => {
   let db: DB, employeeId: string
   beforeEach(async () => {
@@ -49,8 +56,8 @@ describe('chốt bảng lương', () => {
     await recordViolation(db, ctx, { employeeId, day: '2026-12-01', ruleId: rule.id })
     await saveViolationRule(db, ctx, { id: rule.id, name: 'Vi phạm', amount: '75000' })
     await recordAllowance(db, ctx, { employeeId, day: '2026-12-01', amount: '450000', description: 'Phụ cấp' })
-    await recordSalaryAdvance(db, ctx, { employeeId, paidOn: '2026-12-01', amount: '300000' })
-    await recordSalaryAdvance(db, ctx, { employeeId, paidOn: '2026-12-02', amount: '250000' })
+    await recordPaidAdvance(db, { employeeId, paidOn: '2026-12-01', amount: '300000' })
+    await recordPaidAdvance(db, { employeeId, paidOn: '2026-12-02', amount: '250000' })
     const first = await finalizePayroll(db, ctx, '2026-12')
     expect(first.snapshot.employees[0].gross).toBe(400000)
     expect(first.snapshot.employees[0].advanceRecoveries.map((r) => r.amount)).toEqual([300000, 100000])
@@ -65,7 +72,7 @@ describe('chốt bảng lương', () => {
   it('kỳ nháp cũ không trừ khoản ứng đã thu hồi ở kỳ chốt sau đó', async () => {
     await recordAllowance(db, ctx, { employeeId, day: '2026-11-01', amount: '100000', description: 'Phụ cấp tháng 11' })
     await recordAllowance(db, ctx, { employeeId, day: '2026-12-01', amount: '200000', description: 'Phụ cấp tháng 12' })
-    await recordSalaryAdvance(db, ctx, { employeeId, paidOn: '2026-11-01', amount: '200000' })
+    await recordPaidAdvance(db, { employeeId, paidOn: '2026-11-01', amount: '200000' })
     await finalizePayroll(db, ctx, '2026-12')
     const november = await getPayrollMonth(db, ctx, '2026-11')
     if ('status' in november) throw new Error('Cần kỳ nháp')
@@ -74,7 +81,7 @@ describe('chốt bảng lương', () => {
   })
   it('hai yêu cầu chốt đồng thời chỉ thu hồi ứng một lần', async () => {
     await recordAllowance(db, ctx, { employeeId, day: '2026-12-01', amount: '400000', description: 'Phụ cấp' })
-    await recordSalaryAdvance(db, ctx, { employeeId, paidOn: '2026-12-01', amount: '300000' })
+    await recordPaidAdvance(db, { employeeId, paidOn: '2026-12-01', amount: '300000' })
     const results = await Promise.allSettled([finalizePayroll(db, ctx, '2026-12'), finalizePayroll(db, ctx, '2026-12')])
     expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1)
     const payroll = await getPayrollMonth(db, ctx, '2026-12')

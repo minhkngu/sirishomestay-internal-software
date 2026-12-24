@@ -62,10 +62,10 @@ describe('yêu cầu ứng lương và bảng lương', () => {
     expect(await payable()).toBe(1_000_000)
   })
 
-  it('khoản chờ chi và đã chi vẫn được trừ như cũ', async () => {
+  it('chỉ khoản đã chi mới trừ lương', async () => {
     await insertAdvance('pending', 300000)
     await insertAdvance('paid', 200000)
-    expect(await payable()).toBe(500_000)
+    expect(await payable()).toBe(800_000)
   })
 
   it('ghi trực tiếp vẫn vào chờ chi như cũ', async () => {

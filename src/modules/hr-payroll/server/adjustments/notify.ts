@@ -1,7 +1,7 @@
-import { eq } from 'drizzle-orm'
-import { hrEmployees, hrSalaryAdvances } from '@/db'
+import { and, eq, isNotNull } from 'drizzle-orm'
+import { hrEmployees, hrSalaryAdvances, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
-import type { AccessContext } from '@/domain/access'
+import { can, type AccessContext } from '@/domain/access'
 import { formatDateVN } from '@/domain/dates'
 import { formatVND } from '@/domain/money'
 import { PAYMENT_METHOD_DISPLAY_LABELS } from '@/domain/payment-labels'
@@ -30,7 +30,7 @@ async function variablesOf(db: DB, row: AdvanceRow) {
   return {
     nhan_vien: employee?.name ?? '',
     so_tien: formatVND(Number(row.amount)),
-    hinh_thuc: PAYMENT_METHOD_DISPLAY_LABELS[row.method] ?? row.method,
+    hinh_thuc: row.status === 'pending' ? 'Chọn khi chi' : (PAYMENT_METHOD_DISPLAY_LABELS[row.method] ?? row.method),
     ngay_can: formatDateVN(row.paidOn),
     ly_do: row.reason,
   }
@@ -83,4 +83,26 @@ export async function notifyAdvanceDecided(db: DB, row: AdvanceRow, actor: Acces
 
 export async function notifyAdvanceCancelled(row: AdvanceRow): Promise<void> {
   await closeMessages(row, '🗑 Yêu cầu ứng lương này đã được rút.')
+}
+
+/** Khoản ứng lập từ Đề nghị chi: báo nhóm và người chi để chi ngay, không qua bước duyệt. */
+export async function notifyAdvanceToPay(db: DB, row: AdvanceRow): Promise<void> {
+  const v = await variablesOf(db, row)
+  const text = [
+    `💸 <b>CẦN CHI ỨNG LƯƠNG · ${escape(v.nhan_vien)}</b>`,
+    `💰 ${escape(v.so_tien)} ₫ · 📅 ${escape(v.ngay_can)}`,
+    row.reason ? `📝 ${escape(row.reason)}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n')
+  await dispatchTelegramEvent(db, { eventType: EVENT, text, variables: v })
+  const linked = await db
+    .select({ userId: userProfiles.id, telegramId: userProfiles.telegramUserId })
+    .from(userProfiles)
+    .where(and(eq(userProfiles.isActive, true), isNotNull(userProfiles.telegramUserId)))
+  for (const { userId, telegramId } of linked) {
+    if (userId === row.createdBy || !telegramId) continue
+    const ctx = await loadAccessContext(db, userId)
+    if (ctx && can(ctx, 'payments_pay')) await sendTelegramGroupMessage(db, telegramId, text, { protectContent: true })
+  }
 }

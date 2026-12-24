@@ -196,7 +196,11 @@ export function SpendDialog({
             <>
               {' '}
               Trả bằng chuyển khoản hay Quỹ kế toán thì lập{' '}
-              <Link href="/payments/new" className="font-medium text-primary underline underline-offset-2">
+              <Link
+                prefetch={false}
+                href="/payments/new"
+                className="font-medium text-primary underline underline-offset-2"
+              >
                 Đề nghị chi
               </Link>
               .

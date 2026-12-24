@@ -72,3 +72,15 @@ export const MAX_MONEY = MAX_INT4
 
 /** Số tiền đọc từ database ("7800000.00") về chuỗi cho `MoneyInput`. */
 export const toMoneyInputValue = (value: string | null | undefined) => (value ?? '').replace(/\.0+$/, '')
+
+/** Chia `extra` (cộng hoặc giảm) theo tỷ lệ số tiền; khoản cuối nhận phần lẻ nên tổng khớp tuyệt đối. */
+export function apportion(amounts: number[], extra: number): number[] {
+  const sum = amounts.reduce((a, b) => a + b, 0)
+  if (!extra || !sum) return amounts
+  let left = extra
+  return amounts.map((amount, i) => {
+    const share = i === amounts.length - 1 ? left : Math.round((extra * amount) / sum)
+    left -= share
+    return amount + share
+  })
+}

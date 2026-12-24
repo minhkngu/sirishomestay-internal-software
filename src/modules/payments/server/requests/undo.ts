@@ -4,7 +4,7 @@ import { ValidationError } from '@/domain/errors'
 import { releaseFinanceCashOfRequest, removeRequestExpenses } from '@/modules/cashbook'
 import { removePurchasePayment } from '@/modules/purchasing'
 import { undoReimburseStaffAdvance } from '@/modules/short-term'
-import { writesExpense, type RequestLine } from '../../domain/payment-request'
+import type { RequestLine } from '../../domain/payment-request'
 
 /**
  * Xoá phiếu đã chi, trong transaction xoá phiếu. `refund` là câu trả lời ở popup:
@@ -19,8 +19,8 @@ export async function undoPaidRequest(
     id: string
     code: string
     lines: RequestLine[]
-    /** Phiếu chỉ có tổng: dòng Thu chi duy nhất đã ghi lúc chi. */
-    lump?: { facilityId: string | null; amount: number } | null
+    /** Các dòng Thu chi đã ghi lúc chi (`paidExpenseRows`). */
+    expenses: { facilityId: string | null; amount: number }[]
   },
   refund: boolean,
   /** Người gọi đã kiểm quyền cho cả việc hoàn tác thì bỏ qua quyền của từng mục gốc. */
@@ -30,7 +30,7 @@ export async function undoPaidRequest(
     await removeRequestExpenses(tx, ctx, {
       requestId: request.id,
       code: request.code,
-      lines: request.lump ? [request.lump] : request.lines.filter((l) => writesExpense(l.type)),
+      lines: request.expenses,
       skipPermission: options?.skipExpensePermission,
     })
     for (const line of request.lines) {

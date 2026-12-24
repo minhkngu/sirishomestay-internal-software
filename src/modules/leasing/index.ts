@@ -54,3 +54,4 @@ export {
   walletBalance,
 } from './server/wallet/service'
 export { registerIncidentViewGrant } from './server/incidents/view-grants'
+export { toLinkCandidates } from './server/incidents/link-candidates'

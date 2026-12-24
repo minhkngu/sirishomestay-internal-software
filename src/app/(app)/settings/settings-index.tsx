@@ -140,7 +140,7 @@ export function SettingsIndex({
       <p className="text-sm text-muted-foreground">
         Chọn một quy tắc để mở trình sửa. Quyền xem và quyền duyệt của từng người đặt ở{' '}
         {canViewUsers ? (
-          <Link href="/users" className="font-medium text-primary underline underline-offset-2">
+          <Link prefetch={false} href="/users" className="font-medium text-primary underline underline-offset-2">
             Người dùng &amp; quyền
           </Link>
         ) : (

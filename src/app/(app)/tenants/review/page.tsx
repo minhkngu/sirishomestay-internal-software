@@ -20,7 +20,7 @@ export default async function CustomerReviewPage() {
       <PageHeader
         title={`Cần đối chiếu (${open.length})`}
         action={
-          <Link href="/tenants" className={buttonVariants({ variant: 'outline' })}>
+          <Link prefetch={false} href="/tenants" className={buttonVariants({ variant: 'outline' })}>
             Về danh sách khách
           </Link>
         }

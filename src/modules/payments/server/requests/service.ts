@@ -20,7 +20,7 @@ import {
   canSeeRequest,
   canSkipApproval,
   facilityIdsOf,
-  lumpExpenseOf,
+  paidExpenseRows,
   maskBank,
   type RequestData,
   type RequestStatus,
@@ -277,7 +277,7 @@ export async function deleteRequest(
       await undoPaidRequest(
         tx,
         ctx,
-        { id: row.id, code: row.code, lines: row.data.lines, lump: lumpExpenseOf(row.data) },
+        { id: row.id, code: row.code, lines: row.data.lines, expenses: paidExpenseRows(row.data) },
         refund,
         // Quyền xoá phiếu đã chi đã kiểm ở trên, không đòi thêm quyền Chi tiền hay Quỹ tiền mặt để hoàn tác.
         { skipExpensePermission: true, skipAdvancePermission: true },

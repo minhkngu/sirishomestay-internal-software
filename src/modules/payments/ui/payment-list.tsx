@@ -38,6 +38,7 @@ export function PaymentList({
   tab,
   advances,
   advancesDue,
+  advancesPaidCount = 0,
   unapproved,
   direct,
 }: {
@@ -46,6 +47,8 @@ export function PaymentList({
   /** Mục "Ứng lương chờ chi" do trang dựng từ module lương. */
   advances?: ReactNode
   advancesDue: { count: number; total: number }
+  /** Số khoản ứng đã chi đang hiện ở mục "Đã chi". */
+  advancesPaidCount?: number
   unapproved: UnapprovedLink[]
   /** Có quyền Lập phiếu không cần duyệt. */
   direct: boolean
@@ -78,7 +81,7 @@ export function PaymentList({
   const sumOf = (list: PaymentRequestItem[]) => list.reduce((total, r) => total + r.amount, 0)
   const approved = rows.filter((r) => r.status === 'approved')
   // Chỉ có ứng lương chờ chi thì không cần thêm khung "không có phiếu".
-  const onlyAdvances = tab === 'approved' && !active && inTab.length === 0 && advancesDue.count > 0
+  const onlyAdvances = !active && inTab.length === 0 && (tab === 'approved' ? advancesDue.count : advancesPaidCount) > 0
   return (
     <div className="space-y-4">
       <PageHeader
@@ -225,7 +228,7 @@ export function PaymentList({
       <ReturnDialog target={targetOf('return')} onClose={close} />
       <EditDialog target={targetOf('edit')} onClose={close} />
       <DeletePaidDialog target={targetOf('deletePaid')} onClose={close} />
-      {tab === 'approved' && advances}
+      {advances}
       {confirmDialog}
     </div>
   )

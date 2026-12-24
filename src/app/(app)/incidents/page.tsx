@@ -9,7 +9,7 @@ import { IncidentList } from '@/modules/leasing/ui'
 import { canDeleteIncident, incidentBoardExtras, listIncidentPlaces, listIncidents } from '@/modules/leasing'
 import { formatDateVN, dayVN } from '@/domain/dates'
 import { getAccessContext } from '@/modules/platform'
-import { listFacilities, listRooms, roomCodesByIds } from '@/modules/facilities'
+import { listFacilities, listRooms } from '@/modules/facilities'
 
 export default async function IncidentsPage() {
   const ctx = await getAccessContext()
@@ -19,19 +19,20 @@ export default async function IncidentsPage() {
     notFound()
   }
   // Nạp mọi sự cố trong quyền một lần; "Việc của tôi" và lọc toà làm ở trình duyệt
-  const list = await listIncidents(db, ctx, {})
-  const roomCodes = await roomCodesByIds(
-    db,
-    ctx,
-    list.map((i) => i.roomId).filter((x): x is string => !!x),
-  )
-  const facilities = await listFacilities(db, ctx)
-  const allRooms = await listRooms(db, ctx, {})
-  const extras = await incidentBoardExtras(db, ctx, list)
-  const placesOf = await listIncidentPlaces(
-    db,
-    list.map((i) => i.id),
-  )
+  const [list, facilities, allRooms] = await Promise.all([
+    listIncidents(db, ctx, {}),
+    listFacilities(db, ctx),
+    // Gồm cả phòng đã ngưng để sự cố cũ vẫn hiện mã phòng.
+    listRooms(db, ctx, { includeInactive: true }),
+  ])
+  const [extras, placesOf] = await Promise.all([
+    incidentBoardExtras(db, ctx, list),
+    listIncidentPlaces(
+      db,
+      list.map((i) => i.id),
+    ),
+  ])
+  const roomCodes = new Map(allRooms.map((r) => [r.id, r.code]))
   const membersOf = (id: string) => extras.members.get(id) ?? noMembers()
   const manageable = list.filter((i) => can(ctx, 'incidents', i.facilityId) && canManageAsMember(ctx, membersOf(i.id)))
   return (
@@ -56,7 +57,7 @@ export default async function IncidentsPage() {
         editableIds={manageable.map((i) => i.id)}
         deletableIds={manageable.filter((i) => canDeleteIncident(ctx, i, membersOf(i.id))).map((i) => i.id)}
         facilities={facilities.map((f) => ({ id: f.id, name: f.name }))}
-        rooms={allRooms.map((r) => ({ id: r.id, code: r.code, facilityId: r.facilityId }))}
+        rooms={allRooms.filter((r) => r.isActive).map((r) => ({ id: r.id, code: r.code, facilityId: r.facilityId }))}
         items={list.map((i) => ({
           id: i.id,
           title: i.title,

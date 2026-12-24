@@ -23,7 +23,15 @@ import {
   payPaymentRequestAction,
   returnPaymentRequestAction,
 } from '../actions'
-import { PAID_RECEIPT_KIND, PAY_METHODS, isLump, type RequestData } from '../domain/payment-request'
+import {
+  PAID_RECEIPT_KIND,
+  PAY_METHODS,
+  isLump,
+  payableAmounts,
+  requestTotal,
+  splitsSurcharge,
+  type RequestData,
+} from '../domain/payment-request'
 import type { RequestFormData } from '../server/requests/sources'
 import { RequestForm, type EditingRequest } from './request-form'
 
@@ -115,9 +123,11 @@ function PayForm({ target, onClose }: { target: Payable; onClose: () => void }) 
   // Phiếu chỉ có tổng: các khoản không mang tiền, số cần chi là tổng.
   const cashNeeded = lump
     ? method === 'cash'
-      ? target.data.lumpSum!
+      ? requestTotal(target.data)
       : 0
-    : target.data.lines.reduce((sum, l, index) => sum + (methodOf(index) === 'cash' ? l.amount : 0), 0)
+    : payableAmounts(target.data).reduce((sum, amount, index) => sum + (methodOf(index) === 'cash' ? amount : 0), 0) +
+      // Phần cộng thêm ghi dòng riêng theo hình thức của khoản đầu.
+      (!splitsSurcharge(target.data) && methodOf(0) === 'cash' ? (target.data.surcharge ?? 0) : 0)
   const usesCash = cashNeeded > 0
   useEffect(() => {
     if (!usesCash || balance !== null) return

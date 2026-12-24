@@ -5,7 +5,7 @@ import type { AccessContext } from '@/domain/access'
 import { ForbiddenError, ValidationError } from '@/domain/errors'
 import { releaseFinanceCashOfRequest, updateRequestExpensesMethod } from '@/modules/cashbook'
 import { recordAudit } from '@/modules/platform'
-import { canManagePaidPayout, lumpExpenseOf } from '../../domain/payment-request'
+import { canManagePaidPayout, paidExpenseRows } from '../../domain/payment-request'
 import { addRequestEvent, lockRequest } from './service'
 import { undoPaidRequest } from './undo'
 
@@ -57,7 +57,7 @@ export async function reopenPaidRequest(db: DB, ctx: AccessContext, requestId: s
     await undoPaidRequest(
       tx,
       ctx,
-      { id: row.id, code: row.code, lines: row.data.lines, lump: lumpExpenseOf(row.data) },
+      { id: row.id, code: row.code, lines: row.data.lines, expenses: paidExpenseRows(row.data) },
       true,
       {
         skipExpensePermission: true,

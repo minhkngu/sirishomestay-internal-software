@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react'
-import { AtIcon as AtSign, PaperPlaneTiltIcon as Send } from '@phosphor-icons/react/ssr'
+import { ArrowsClockwiseIcon as Refresh, AtIcon as AtSign, PaperPlaneTiltIcon as Send } from '@phosphor-icons/react/ssr'
 import { toast } from 'sonner'
 import { RowRemoveButton } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
@@ -13,6 +13,7 @@ import { AttachmentPhotos, FileUpload } from '@/modules/platform/ui'
 import { TASK_COMMENT_MAX_LENGTH } from '../domain/constants'
 import { addTaskCommentAction, listTaskCommentsAction, listTaskMentionableAction } from '../server/tasks/actions'
 
+export type TaskThreadComment = Comment
 type Comment = {
   id: string
   kind: 'message' | 'status'
@@ -25,11 +26,24 @@ type Comment = {
 }
 type Person = { id: string; name: string }
 
-const REFRESH_MS = 60_000
-
 /** Trao đổi trong công việc, giữa người thực hiện và người theo dõi: chữ, ảnh, nhắc tên và dòng đổi trạng thái tự ghi. */
-export function TaskThread({ taskId, onPhotosChanged }: { taskId: string; onPhotosChanged: () => void }) {
-  const [items, setItems] = useState<Comment[] | null>(null)
+export function TaskThread({
+  taskId,
+  initial,
+  onPhotosChanged,
+}: {
+  taskId: string
+  /** Trao đổi do cửa sổ chi tiết tải sẵn; null khi đang tải. */
+  initial: Comment[] | null
+  onPhotosChanged: () => void
+}) {
+  const [items, setItems] = useState<Comment[] | null>(initial)
+  const [seen, setSeen] = useState(initial)
+  if (initial !== seen) {
+    setSeen(initial)
+    if (initial) setItems(initial)
+  }
+  const [refreshing, startRefresh] = useTransition()
   const [error, setError] = useState<string | null>(null)
   const [text, setText] = useState('')
   const [mentions, setMentions] = useState<Person[]>([])
@@ -46,30 +60,6 @@ export function TaskThread({ taskId, onPhotosChanged }: { taskId: string; onPhot
       setItems(r.data as Comment[])
       setError(null)
     } else setError(r.error)
-  }, [taskId])
-
-  useEffect(() => {
-    let alive = true
-    const fetchNow = () =>
-      void listTaskCommentsAction(taskId).then((r) => {
-        if (!alive) return
-        if (r.ok) {
-          setItems(r.data as Comment[])
-          setError(null)
-        } else setError(r.error)
-      })
-    fetchNow()
-    // Tab ẩn thì không gọi server; quay lại tab là làm mới ngay.
-    const refreshIfVisible = () => {
-      if (document.visibilityState === 'visible') fetchNow()
-    }
-    const timer = setInterval(refreshIfVisible, REFRESH_MS)
-    document.addEventListener('visibilitychange', refreshIfVisible)
-    return () => {
-      alive = false
-      clearInterval(timer)
-      document.removeEventListener('visibilitychange', refreshIfVisible)
-    }
   }, [taskId])
 
   useEffect(() => {
@@ -116,7 +106,12 @@ export function TaskThread({ taskId, onPhotosChanged }: { taskId: string; onPhot
 
   return (
     <section aria-label="Trao đổi" className="space-y-2">
-      <h3 className="text-[13px] font-semibold">Trao đổi</h3>
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-[13px] font-semibold">Trao đổi</h3>
+        <Button type="button" size="sm" variant="ghost" disabled={refreshing} onClick={() => startRefresh(load)}>
+          <Refresh className={cn('mr-1 size-3.5', refreshing && 'animate-spin')} /> Làm mới
+        </Button>
+      </div>
       <div ref={listRef} className="max-h-64 space-y-2 overflow-y-auto rounded-xl bg-muted/30 p-2.5">
         {error && <p className="text-sm text-destructive">{error}</p>}
         {!items && !error && <p className="text-sm text-muted-foreground">Đang tải…</p>}

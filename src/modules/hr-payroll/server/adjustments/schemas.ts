@@ -52,13 +52,20 @@ export const advanceSchema = z.object({
   employeeId: z.string().uuid(),
   paidOn: z.iso.date(),
   amount: amount.refine((s) => /^\d+$/.test(s) && Number(s) > 0, 'Khoản ứng phải là số đồng nguyên dương'),
-  method: z.enum(['cash', 'transfer']).default('cash'),
+  /** Trống khi chưa chi: hình thức chọn lúc bấm chi; cột vẫn giữ mặc định của DB và không hiện khi chờ chi. */
+  method: z
+    .enum(['cash', 'transfer', ''])
+    .default('')
+    .transform((value) => value || undefined),
+  reason: z.string().trim().max(500, 'Tối đa 500 ký tự').default(''),
+  /** Báo Telegram cho người chi (lập từ Đề nghị chi). */
+  notify: z.boolean().default(false),
 })
 export const advanceUpdateSchema = advanceSchema.extend({ id: z.string().uuid() })
 /** Nhân viên gửi yêu cầu ứng: số tiền, ngày cần, hình thức nhận và lý do. */
 export const advanceRequestSchema = z.object({
   amount: advanceSchema.shape.amount,
-  method: advanceSchema.shape.method,
+  method: z.enum(['cash', 'transfer']).default('cash'),
   paidOn: z.iso.date('Chọn ngày cần'),
   reason: z.string().trim().min(1, 'Nhập lý do ứng').max(500, 'Tối đa 500 ký tự'),
 })

@@ -104,6 +104,7 @@ export function TaskDetailDialog({
             </span>
             {task.canViewGuest && (task.tenantId || task.stayId) && (
               <Link
+                prefetch={false}
                 href={task.tenantId ? `/tenants/${task.tenantId}` : `/short-term-guests/${task.stayId}`}
                 className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
               >

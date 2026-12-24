@@ -12,6 +12,7 @@ import {
   getPayrollMonth,
   recordBonus,
   recordSalaryAdvance,
+  setSalaryAdvanceStatus,
 } from '@/modules/hr-payroll'
 import {
   getMyDisbursement,
@@ -29,6 +30,12 @@ const ctx: AccessContext = {
   facilityIds: new Set(),
   isAdmin: false,
 }
+/** Lương chỉ trừ khoản đã chi: ghi rồi đánh dấu đã chi. */
+async function recordPaidAdvance(db: DB, input: unknown) {
+  const row = await recordSalaryAdvance(db, ctx, input)
+  return setSalaryAdvanceStatus(db, ctx, { id: row.id, status: 'paid' })
+}
+
 describe('thực chi và thu hồi ứng', () => {
   let db: DB, employeeId: string
   beforeEach(async () => {
@@ -120,7 +127,7 @@ describe('thực chi và thu hồi ứng', () => {
   })
   it('chỉ thu hồi ứng một lần, giữ lịch sử chi và số lương tại thời điểm chi', async () => {
     await recordBonus(db, ctx, { employeeId, day: '2026-11-01', amount: '1000000', description: 'Thưởng' })
-    await recordSalaryAdvance(db, ctx, { employeeId, paidOn: '2026-11-01', amount: '300000' })
+    await recordPaidAdvance(db, { employeeId, paidOn: '2026-11-01', amount: '300000' })
     const input = {
       employeeId,
       month: '2026-11',
@@ -131,6 +138,10 @@ describe('thực chi và thu hồi ứng', () => {
     }
     const first = await saveDisbursement(db, ctx, input)
     expect(first.recoveries.map((row) => row.amount)).toEqual([300000])
+    // Đã trừ vào kỳ lương đã ghi thì không đưa về chờ chi được.
+    await expect(
+      setSalaryAdvanceStatus(db, ctx, { id: first.recoveries[0]!.advanceId, status: 'pending' }),
+    ).rejects.toThrow('đã trừ vào kỳ lương')
     await expect(saveDisbursement(db, ctx, input)).rejects.toThrow('đã thay đổi')
     await recordBonus(db, ctx, { employeeId, day: '2026-12-01', amount: '1000000', description: 'Thưởng' })
     const december = await getPayrollMonth(db, ctx, '2026-12')
@@ -159,7 +170,7 @@ describe('thực chi và thu hồi ứng', () => {
   })
   it('ứng thu hồi một phần được chuyển đúng số dư sang tháng sau', async () => {
     await recordBonus(db, ctx, { employeeId, day: '2026-11-01', amount: '200000', description: 'Thưởng' })
-    await recordSalaryAdvance(db, ctx, { employeeId, paidOn: '2026-11-01', amount: '300000' })
+    await recordPaidAdvance(db, { employeeId, paidOn: '2026-11-01', amount: '300000' })
     const first = await saveDisbursement(db, ctx, {
       employeeId,
       month: '2026-11',
@@ -205,7 +216,7 @@ describe('thực chi và thu hồi ứng', () => {
   })
   it('hai yêu cầu ghi cùng kỳ không tạo hai lần thu hồi ứng', async () => {
     await recordBonus(db, ctx, { employeeId, day: '2026-11-01', amount: '1000000', description: 'Thưởng' })
-    await recordSalaryAdvance(db, ctx, { employeeId, paidOn: '2026-11-01', amount: '300000' })
+    await recordPaidAdvance(db, { employeeId, paidOn: '2026-11-01', amount: '300000' })
     const input = {
       employeeId,
       month: '2026-11',
@@ -318,7 +329,7 @@ describe('thực chi và thu hồi ứng', () => {
   })
   it('không thu hồi hai lần khi ghi thực chi cho kỳ đã chốt theo cơ chế cũ', async () => {
     await recordBonus(db, ctx, { employeeId, day: '2026-11-01', amount: '1000000', description: 'Thưởng' })
-    await recordSalaryAdvance(db, ctx, { employeeId, paidOn: '2026-11-01', amount: '300000' })
+    await recordPaidAdvance(db, { employeeId, paidOn: '2026-11-01', amount: '300000' })
     await finalizePayroll(db, ctx, '2026-11')
     await saveDisbursement(db, ctx, {
       employeeId,
@@ -336,7 +347,7 @@ describe('thực chi và thu hồi ứng', () => {
   })
   it('vẫn ghi nhận ứng thực chi của người không có trong bản chụp kỳ cũ', async () => {
     await recordBonus(db, ctx, { employeeId, day: '2026-11-01', amount: '1000000', description: 'Thưởng' })
-    await recordSalaryAdvance(db, ctx, { employeeId, paidOn: '2026-11-01', amount: '300000' })
+    await recordPaidAdvance(db, { employeeId, paidOn: '2026-11-01', amount: '300000' })
     await db.insert(hrPayrollVersions).values({
       month: '2026-11',
       version: 1,

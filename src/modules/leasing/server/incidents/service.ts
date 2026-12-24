@@ -1,3 +1,4 @@
+import { apportion } from '@/domain/money'
 import { and, desc, eq, exists, inArray, isNull, ne, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import {
@@ -348,6 +349,7 @@ async function requestPayments(db: DB, id: string): Promise<IncidentPayment[]> {
   return paid.flatMap((r) => {
     const data = r.data as {
       lumpSum?: number
+      surcharge?: number
       lines: { type: string; sourceId: string | null; amount: number }[]
     }
     const lump = data.lumpSum !== undefined && data.lines.length > 1
@@ -355,7 +357,13 @@ async function requestPayments(db: DB, id: string): Promise<IncidentPayment[]> {
       {
         id: r.id,
         occurredOn: spent.find((e) => e.requestId === r.id)?.date ?? dayVN(r.paidAt!),
-        amount: data.lumpSum ?? data.lines.find((l) => l.type === 'incident' && l.sourceId === id)!.amount,
+        amount:
+          data.lumpSum !== undefined
+            ? data.lumpSum + (data.surcharge ?? 0)
+            : apportion(
+                data.lines.map((l) => l.amount),
+                data.surcharge ?? 0,
+              )[data.lines.findIndex((l) => l.type === 'incident' && l.sourceId === id)]!,
         paidBy: `Đề nghị chi ${r.code}${lump ? ` (tổng chung ${data.lines.length} khoản)` : ''}`,
       },
     ]

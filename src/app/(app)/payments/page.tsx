@@ -2,6 +2,7 @@ import { db } from '@/db/client'
 import { approvalViews } from '@/domain/approvals'
 import { can, canView } from '@/domain/access'
 import { payApprovedAdvanceAction } from '@/modules/approvals/actions'
+import { listEmployeeOptions } from '@/modules/hr'
 import { listPayableAdvances } from '@/modules/hr-payroll'
 import { PayableAdvances } from '@/modules/hr-payroll/ui'
 import { listApprovalFeed, listRequests } from '@/modules/payments'
@@ -10,11 +11,14 @@ import { getAccessContext } from '@/modules/platform'
 
 export default async function PaymentsPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
   const ctx = await getAccessContext()
-  const [{ status }, rows, advances, feed] = await Promise.all([
-    searchParams,
+  const { status } = await searchParams
+  const tab = status === 'paid' ? 'paid' : 'approved'
+  const [rows, advances, paidAdvances, feed, employees] = await Promise.all([
     listRequests(db, ctx),
     listPayableAdvances(db, ctx),
+    tab === 'paid' ? listPayableAdvances(db, ctx, 'paid') : [],
     listApprovalFeed(db, ctx),
+    can(ctx, 'hr_payroll') ? listEmployeeOptions(db, ctx, 'hr_payroll') : undefined,
   ])
   // Đếm đúng như trang Duyệt đang chia, để bấm sang thấy đúng số phiếu đó.
   const views = approvalViews(feed)
@@ -32,13 +36,17 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
   return (
     <PaymentList
       rows={rows}
-      tab={status === 'paid' ? 'paid' : 'approved'}
+      tab={tab}
+      advancesPaidCount={paidAdvances.length}
       unapproved={unapproved}
       direct={can(ctx, 'payments_direct')}
       advancesDue={{ count: advances.length, total: advances.reduce((sum, a) => sum + a.amount, 0) }}
       advances={
         <PayableAdvances
-          rows={advances}
+          key={tab}
+          status={tab === 'paid' ? 'paid' : 'pending'}
+          rows={tab === 'paid' ? paidAdvances : advances}
+          employees={employees}
           payAction={payApprovedAdvanceAction}
           sheetHref={canView(ctx, 'hr_payroll') ? '/hr/advances' : undefined}
         />
