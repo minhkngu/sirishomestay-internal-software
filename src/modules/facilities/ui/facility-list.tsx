@@ -42,6 +42,7 @@ export function FacilityList({ facilities, canManage = false }: { facilities: Fa
               <div className="min-w-0">
                 <h2 className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <Link
+                    prefetch={false}
                     className="text-lg leading-tight font-bold underline-offset-2 hover:text-primary hover:underline"
                     href={`/facilities/${f.id}`}
                   >

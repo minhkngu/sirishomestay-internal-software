@@ -141,7 +141,7 @@ export function RequestDetail({
   return (
     <div className="mx-auto max-w-3xl space-y-4">
       {!inModal && (
-        <Link href={listHref} className="text-[13px] text-muted-foreground hover:text-foreground">
+        <Link prefetch={false} href={listHref} className="text-[13px] text-muted-foreground hover:text-foreground">
           Quay lại danh sách
         </Link>
       )}
@@ -155,7 +155,7 @@ export function RequestDetail({
                 <Button
                   variant="outline"
                   nativeButton={false}
-                  render={<Link href={`/approvals/payments/${request.id}`} />}
+                  render={<Link prefetch={false} href={`/approvals/payments/${request.id}`} />}
                 >
                   Mở ở trang Duyệt
                 </Button>
@@ -266,6 +266,7 @@ export function RequestDetail({
                     <>
                       {' · '}
                       <Link
+                        prefetch={false}
                         href={href}
                         // Quay lại từ khoản gốc thì phiếu mở đúng dòng đang xem.
                         onClick={() => window.history.replaceState(window.history.state, '', `#khoan-${index + 1}`)}

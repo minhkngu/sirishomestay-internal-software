@@ -249,7 +249,7 @@ async function facilityCounts(ctx: AccessContext, kind: KindCode): Promise<Map<s
   } else if (kind === 'i') {
     const incidents = await listIncidents(db, ctx, {})
     for (const inc of incidents) {
-      if (inc.status === 'new' || inc.status === 'in_progress') bump(inc.facilityId)
+      if (inc.status === 'in_progress') bump(inc.facilityId)
     }
   } else if (kind === 'b') {
     const invoices = await listInvoices(db, ctx, { status: 'open' })
@@ -305,8 +305,8 @@ async function renderRoomsPage(
       }))
     }
   } else if (kind === 'i') {
-    const all = (await listIncidents(db, ctx, { facilityId })).filter((x) => x.status !== 'cancelled')
-    const filtered = filter === 'o' ? all.filter((x) => x.status === 'new' || x.status === 'in_progress') : all
+    const all = await listIncidents(db, ctx, { facilityId })
+    const filtered = filter === 'o' ? all.filter((x) => x.status === 'in_progress') : all
     const roomIds = filtered.map((x) => x.roomId).filter((x): x is string => !!x)
     const roomCodes = roomIds.length ? await roomCodesByIds(db, ctx, roomIds) : new Map<string, string>()
     buttons = filtered
@@ -911,11 +911,7 @@ async function handleUpdate(req: Request) {
   if (wantIncidents) {
     const filteredIncidents = incidentRows
       .filter((i) => !keyword || [i.title, i.description].some((v) => v?.toLocaleLowerCase('vi').includes(keyword)))
-      .sort(
-        (a, b) =>
-          Number(a.status === 'done' || a.status === 'cancelled') -
-          Number(b.status === 'done' || b.status === 'cancelled'),
-      )
+      .sort((a, b) => Number(a.status === 'done') - Number(b.status === 'done'))
       .slice(0, scope === 'incidents' ? 15 : 5)
 
     for (const inc of filteredIncidents) results.push(formatIncidentInlineResult(inc, botUsername))

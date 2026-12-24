@@ -239,12 +239,17 @@ export function FinanceCashView({
     return { isActivePayment, images, docCount: files.length - images.length }
   }
   const codeLink = (r: FinanceCashRow) => (
-    <Link href={`/payments/${r.requestId}`} className="font-medium text-primary underline-offset-2 hover:underline">
+    <Link
+      prefetch={false}
+      href={`/payments/${r.requestId}`}
+      className="font-medium text-primary underline-offset-2 hover:underline"
+    >
       {r.requestCode}
     </Link>
   )
   const advanceLink = (
     <Link
+      prefetch={false}
       href="/approvals?tab=history&kind=advance"
       className="font-medium text-primary underline-offset-2 hover:underline"
     >

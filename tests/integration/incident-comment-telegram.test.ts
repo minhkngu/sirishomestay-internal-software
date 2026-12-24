@@ -84,9 +84,9 @@ describe('bot nhắn riêng cho người thực hiện và người theo dõi s�
 
   it('đổi trạng thái báo người có tên, trừ người đổi', async () => {
     const inc = await make()
-    const after = await setIncidentStatus(db, doer(), inc.id, 'in_progress')
+    const after = await setIncidentStatus(db, doer(), inc.id, 'done')
     const sent = stubTelegram()
-    expect(await notifyIncidentStatus(db, doer(), inc.id, { from: after.from, to: 'in_progress' })).toBe(1)
+    expect(await notifyIncidentStatus(db, doer(), inc.id, { from: after.from, to: 'done' })).toBe(1)
     expect(sent.map((s) => s.chat)).toEqual(['1002'])
     expect(sent[0].text).toContain('Đổi trạng thái sự cố')
   })

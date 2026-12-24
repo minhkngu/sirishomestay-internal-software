@@ -79,10 +79,5 @@ export {
   type PurchaseAdvance,
 } from './server/cash-fund/asset-purchase'
 
-export {
-  listPaidIncidentIds,
-  listUnreimbursedAdvances,
-  listAdvancesByIds,
-  type UnreimbursedAdvance,
-} from './server/cash-fund/unreimbursed'
+export { listUnreimbursedAdvances, listAdvancesByIds, type UnreimbursedAdvance } from './server/cash-fund/unreimbursed'
 export { HOUSEKEEPING_STATUS_LABELS } from './domain/constants'

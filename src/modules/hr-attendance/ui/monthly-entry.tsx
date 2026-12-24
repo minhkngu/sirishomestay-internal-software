@@ -258,7 +258,11 @@ export function MonthlyEntry({
           </p>
         )}
         {error.includes('Tăng ca') && (
-          <Link className="block text-sm text-primary underline" href={`/hr/overtime?month=${overtimeMonth}`}>
+          <Link
+            prefetch={false}
+            className="block text-sm text-primary underline"
+            href={`/hr/overtime?month=${overtimeMonth}`}
+          >
             Xem và sửa tăng ca
           </Link>
         )}

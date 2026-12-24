@@ -705,11 +705,17 @@ export async function allocatePurchaseAssets(db: DB, ctx: AccessContext, input: 
   })
 }
 
-export async function listPurchases(db: DB, ctx: AccessContext, filter: unknown = {}): Promise<PurchaseItem[]> {
-  assertCanView(ctx, 'purchasing')
+/** `inRequest`: các món đã nằm trong phiếu chi người gọi được xem, không xét quyền Mua hàng. */
+export async function listPurchases(
+  db: DB,
+  ctx: AccessContext,
+  filter: unknown = {},
+  inRequest?: string[],
+): Promise<PurchaseItem[]> {
+  if (!inRequest) assertCanView(ctx, 'purchasing')
   const f = parseInput(purchaseFilterSchema, filter)
-  const scope = facilityScope(ctx)
-  const conds: (SQL | undefined)[] = []
+  const scope = inRequest ? 'all' : facilityScope(ctx)
+  const conds: (SQL | undefined)[] = inRequest ? [inArray(purchases.id, inRequest)] : []
   if (scope !== 'all') {
     conds.push(
       scope.length

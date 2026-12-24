@@ -178,6 +178,7 @@ export function MobileReminders({ groups }: { groups: MobileReminderGroup[] }) {
         })}
         {activeGroup?.href && (
           <Link
+            prefetch={false}
             href={activeGroup.href}
             onClick={hapticSelect}
             className="flex items-center justify-between px-3.5 py-3 text-xs font-semibold text-primary transition-colors active:bg-muted/50"

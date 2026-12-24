@@ -1,8 +1,8 @@
 import Link from 'next/link'
-import { canManageAsMember, noMembers } from '@/domain/members'
+import { canManageAsMember, noMembers, roleIn } from '@/domain/members'
 import { ArrowLeftIcon as ArrowLeft } from '@phosphor-icons/react/ssr'
 import { roomOrAreaLabel } from '@/domain/location-areas'
-import { can } from '@/domain/access'
+import { can, canView } from '@/domain/access'
 import { db } from '@/db/client'
 import { INCIDENT_PRIORITY_LABELS, INCIDENT_STATUS_LABELS } from '@/domain/incident-labels'
 import type { IncidentStatus } from '@/domain/statuses'
@@ -23,7 +23,6 @@ import { listFacilities, roomCodesByIds } from '@/modules/facilities'
 import { userNamesByIds } from '@/modules/users'
 
 const STATUS_BADGE: Record<string, string> = {
-  new: 'border-amber-200 bg-amber-50 text-amber-800',
   in_progress: 'border-sky-200 bg-sky-50 text-sky-800',
   done: 'border-emerald-200 bg-emerald-50 text-emerald-800',
 }
@@ -42,7 +41,7 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
   const roomCode = inc.roomId ? (await roomCodesByIds(db, ctx, [inc.roomId])).get(inc.roomId) : undefined
   const [facilities, all, links, payments] = await Promise.all([
     listFacilities(db, ctx),
-    listIncidents(db, ctx, {}),
+    canView(ctx, 'incidents') ? listIncidents(db, ctx, {}) : [],
     listIncidentLinks(db, ctx, id),
     listIncidentPayments(db, ctx, id),
   ])
@@ -85,12 +84,13 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
   const names = await userNamesByIds(db, ctx, [...members.assignee, ...members.follower])
   const nameList = (ids: string[]) => ids.map((x) => names.get(x) ?? 'Người dùng đã xoá').join(', ')
   // Người theo dõi chỉ xem và trao đổi.
-  const canComment = can(ctx, 'incidents', inc.facilityId)
+  const canComment = !!roleIn(members, ctx.userId) && can(ctx, 'incidents', inc.facilityId)
   const canManage = canComment && canManageAsMember(ctx, members)
   return (
     <div className="max-w-3xl space-y-5">
       <div className="space-y-2">
         <Link
+          prefetch={false}
           href="/incidents"
           className="inline-flex items-center gap-1.5 text-[13px] font-medium text-muted-foreground transition-colors hover:text-foreground"
         >

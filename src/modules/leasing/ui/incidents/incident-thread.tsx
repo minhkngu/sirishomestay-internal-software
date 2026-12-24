@@ -43,7 +43,7 @@ type RefOption = { id: string; title: string; status: string; createdAt: string 
 const MAX_LENGTH = 2000
 const MAX_REFS = 5
 /** Làm mới thread khi đang mở để thấy tin của người khác. */
-const REFRESH_MS = 20_000
+const REFRESH_MS = 60_000
 
 /** Tô đậm các `@Tên` đã nhắc trong tin. */
 function withMentions(body: string, mentions: Person[], mine: boolean): ReactNode {
@@ -100,10 +100,16 @@ export function IncidentThread({ incidentId, canPost }: { incidentId: string; ca
         } else setError(r.error)
       })
     fetchNow()
-    const timer = setInterval(fetchNow, REFRESH_MS)
+    // Tab ẩn thì không gọi server; quay lại tab là làm mới ngay.
+    const refreshIfVisible = () => {
+      if (document.visibilityState === 'visible') fetchNow()
+    }
+    const timer = setInterval(refreshIfVisible, REFRESH_MS)
+    document.addEventListener('visibilitychange', refreshIfVisible)
     return () => {
       alive = false
       clearInterval(timer)
+      document.removeEventListener('visibilitychange', refreshIfVisible)
     }
   }, [incidentId])
 

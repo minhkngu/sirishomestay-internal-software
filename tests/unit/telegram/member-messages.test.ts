@@ -58,6 +58,6 @@ describe('formatMemberNotice', () => {
     expect(custom.text).toBe('Việc mới: Rò nước &lt;bồn rửa&gt;')
     expect(formatMemberNotice({ ...input, template: '{{han}}' }).text).toContain('Bạn được thêm theo dõi sự cố')
     const meta = memberTemplateOf('sự cố', 'status')
-    expect(previewMemberTemplate(meta, meta.defaultTemplate)).toContain('Mới → <b>Đang xử lý</b>')
+    expect(previewMemberTemplate(meta, meta.defaultTemplate)).toContain('Đang xử lý → <b>Xong</b>')
   })
 })

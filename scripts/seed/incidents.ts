@@ -20,7 +20,16 @@ export const incidentSeed: SeedModule = {
   async run({ db, rng, state }) {
     const roomRows = (await db.select().from(rooms)).sort((a, b) => a.code.localeCompare(b.code))
     const reporter = Object.values(state.userIds)[0] ?? '00000000-0000-0000-0000-000000000000'
-    const status = ['new', 'new', 'in_progress', 'in_progress', 'in_progress', 'done', 'done', 'done'] as const
+    const status = [
+      'in_progress',
+      'in_progress',
+      'in_progress',
+      'in_progress',
+      'in_progress',
+      'done',
+      'done',
+      'done',
+    ] as const
     for (const [i, title] of TITLES.entries()) {
       const room = roomRows[rng.int(0, roomRows.length - 1)]
       if (!room) return

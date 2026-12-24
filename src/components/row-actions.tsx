@@ -10,7 +10,6 @@ import {
   PackageIcon as PackagePlus,
   PaperPlaneTiltIcon as PaperPlane,
   PencilSimpleIcon as Pencil,
-  PlayIcon as Play,
   TrashIcon as Trash2,
   ArrowUUpLeftIcon as Undo2,
   XIcon as X,
@@ -284,7 +283,7 @@ export function RowEditButton({
 }
 
 /** Như RowEditButton nhưng là liên kết (sửa ở một route riêng, mở thành popup nhờ route chặn). */
-export function RowEditLink({ label, href, prefetch }: { label: string; href: string; prefetch?: boolean }) {
+export function RowEditLink({ label, href, prefetch = false }: { label: string; href: string; prefetch?: boolean }) {
   return (
     <Link
       href={href}
@@ -493,32 +492,6 @@ export function RowDoneButton({
       onClick={onClick}
     >
       <CircleCheck className="size-4" />
-    </Button>
-  )
-}
-
-/** Việc "bắt đầu làm" của dòng bằng biểu tượng (Giao xử lý, Bắt đầu xử lý), cùng kiểu với RowDoneButton. */
-export function RowStartButton({
-  label,
-  onClick,
-  disabled,
-}: {
-  label: string
-  onClick: () => void
-  disabled?: boolean
-}) {
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon-sm"
-      aria-label={label}
-      title={label}
-      disabled={disabled}
-      className="text-primary hover:bg-primary/10 hover:text-primary"
-      onClick={onClick}
-    >
-      <Play className="size-4" />
     </Button>
   )
 }

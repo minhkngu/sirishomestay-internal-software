@@ -21,6 +21,8 @@ import '@/modules/purchasing/server/purchases/reminders'
 import '@/modules/approvals/server/advance-fund'
 import '@/modules/payments/server/requests/service'
 import '@/modules/platform/server/sandbox/runner'
+import { registerPaymentIncidentView } from '@/modules/payments/server/requests/incident-view'
 
 registerIncidentFileOwner()
 registerTaskFileOwner()
+registerPaymentIncidentView()

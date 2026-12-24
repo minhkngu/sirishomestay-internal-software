@@ -90,6 +90,7 @@ export default async function TenantDetail({ id, embedded = false }: { id: strin
       <div className="space-y-3">
         {!embedded && (
           <Link
+            prefetch={false}
             href="/tenants"
             className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
           >
@@ -262,6 +263,7 @@ export default async function TenantDetail({ id, embedded = false }: { id: strin
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-base font-semibold tracking-tight text-foreground">Lịch dọn phòng liên quan</h2>
             <Link
+              prefetch={false}
               href={`/housekeeping?month=${cleanings[0].scheduledDate.slice(0, 7)}`}
               className="text-xs font-medium text-primary hover:underline underline-offset-2"
             >

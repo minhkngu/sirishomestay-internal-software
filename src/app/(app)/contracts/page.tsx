@@ -51,10 +51,14 @@ export default async function ContractsPage({ searchParams }: { searchParams: Pr
         action={
           can(ctx, 'contracts') && (
             <div className="flex flex-wrap items-center gap-2.5">
-              <Link href="/contracts/new?kind=deposit" className={buttonVariants({ variant: 'outline' })}>
+              <Link
+                prefetch={false}
+                href="/contracts/new?kind=deposit"
+                className={buttonVariants({ variant: 'outline' })}
+              >
                 Tạo hợp đồng cọc
               </Link>
-              <Link href="/contracts/new" className={buttonVariants({ variant: 'default' })}>
+              <Link prefetch={false} href="/contracts/new" className={buttonVariants({ variant: 'default' })}>
                 Tạo hợp đồng thuê
               </Link>
             </div>

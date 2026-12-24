@@ -80,13 +80,6 @@ test('báo sự cố từ trang phòng, chuyển sang Xong', async ({ page }) =>
   await expect(page.getByText('Đã báo sự cố')).toBeVisible()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await page.goto('/incidents')
-  const card = page
-    .locator('div')
-    .filter({ hasText: title })
-    .filter({ has: page.getByRole('button', { name: 'Đang xử lý', exact: true }) })
-    .last()
-  await card.getByRole('button', { name: 'Đang xử lý', exact: true }).click()
-  await expect(page.getByRole('heading', { name: /Đang xử lý/ })).toBeVisible()
   const inProgress = page.locator('section').filter({ has: page.getByRole('heading', { name: /Đang xử lý/ }) })
   await expect(inProgress.getByText(title)).toBeVisible()
   await inProgress

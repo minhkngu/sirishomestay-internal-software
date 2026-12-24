@@ -30,7 +30,7 @@ export const incidents = pgTable(
     title: text('title').notNull(),
     description: text('description').notNull().default(''),
     priority: text('priority').notNull().default('normal'), // low | normal | high
-    status: text('status').$type<IncidentStatus>().notNull().default('new'),
+    status: text('status').$type<IncidentStatus>().notNull().default('in_progress'),
     reportedBy: uuid('reported_by').notNull(),
     /** Cột cũ (một người xử lý), mã không đọc ghi nữa: người tham gia nằm ở `incident_members`. */
     assigneeId: uuid('assignee_id'),

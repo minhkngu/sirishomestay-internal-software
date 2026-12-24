@@ -40,7 +40,7 @@ export default async function TenantsPage() {
         title="Khách hàng"
         action={
           can(ctx, 'tenants') && (
-            <Link data-add href="/tenants/new" className={buttonVariants()}>
+            <Link prefetch={false} data-add href="/tenants/new" className={buttonVariants()}>
               Thêm khách
             </Link>
           )

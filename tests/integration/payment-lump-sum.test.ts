@@ -171,12 +171,12 @@ describe('phiếu thanh toán chỉ có tổng', () => {
     expect((await getFinanceCash(db, await admin())).balance).toBe(5_000_000 - 1_200_000)
   })
 
-  it('sự cố vẫn bị giữ sau khi chi: không lập phiếu thứ hai cho cùng sự cố', async () => {
+  it('sự cố chi được nhiều lần: lập được phiếu thứ hai cho cùng sự cố', async () => {
     const line = await incidentLine()
     const { id } = await createRequest(db, sender, { lines: [line], lumpSum: 800_000 })
     await approveRequest(db, approver, { id, revision: 1 })
     await payRequest(db, payer, paying(id))
-    await expect(createRequest(db, sender, { lines: [line], lumpSum: 800_000 })).rejects.toThrow(ValidationError)
+    await createRequest(db, sender, { lines: [line], lumpSum: 800_000 })
   })
 
   it('chỉnh tổng khi chờ duyệt cần lý do, tăng revision, ghi lumpAdjustment và amount phiếu', async () => {

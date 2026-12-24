@@ -22,7 +22,7 @@ describe('phiếu nội bộ (quyền Tài chính nội bộ)', () => {
     a = '',
     line: Record<string, unknown> = {}
   let boss: AccessContext, sender: AccessContext, approver: AccessContext, payer: AccessContext
-  let insiderApprover: AccessContext, insiderPayer: AccessContext
+  let insiderPayer: AccessContext
 
   async function user(name: string, permissions: Permission[]): Promise<AccessContext> {
     const userId = crypto.randomUUID()
@@ -47,7 +47,6 @@ describe('phiếu nội bộ (quyền Tài chính nội bộ)', () => {
     sender = await user('An', ['payments'])
     approver = await user('Bình', ['payments_approve'])
     payer = await user('Chi', ['payments_pay', 'cashbook'])
-    insiderApprover = await user('Duyệt nội bộ', ['payments_approve', 'finance_internal'])
     insiderPayer = await user('Chi nội bộ', ['payments_pay', 'cashbook', 'finance_internal'])
   })
 
@@ -70,29 +69,27 @@ describe('phiếu nội bộ (quyền Tài chính nội bộ)', () => {
     expect((await getRequestFormData(db, insider)).canInternal).toBe(true)
   })
 
-  it('người duyệt không có quyền không thấy, không duyệt được; người có quyền thấy và duyệt được', async () => {
+  it('người chỉ xem phiếu không thấy phiếu nội bộ; người duyệt mặc định thấy và duyệt được', async () => {
     const { id } = await make(boss, true)
-    expect((await listRequests(db, approver)).map((r) => r.id)).not.toContain(id)
-    await expect(getRequest(db, approver, id)).rejects.toThrow(NotFoundError)
-    await expect(approveRequest(db, approver, { id, revision: 1 })).rejects.toThrow()
-    const { todo, sent, watching } = await getApprovals(db, approver)
-    expect([...todo, ...sent, ...watching].map((i) => i.id)).not.toContain(id)
+    const viewer = await user('Chỉ xem', ['payments_view'])
+    expect((await listRequests(db, viewer)).map((r) => r.id)).not.toContain(id)
+    await expect(getRequest(db, viewer, id)).rejects.toThrow(NotFoundError)
 
-    expect((await listRequests(db, insiderApprover)).map((r) => r.id)).toContain(id)
-    expect((await getApprovals(db, insiderApprover)).todo.find((i) => i.id === id)).toMatchObject({
+    expect((await listRequests(db, approver)).map((r) => r.id)).toContain(id)
+    expect((await getApprovals(db, approver)).todo.find((i) => i.id === id)).toMatchObject({
       action: 'approve',
       tag: 'Nội bộ',
     })
-    await approveRequest(db, insiderApprover, { id, revision: 1 })
+    await approveRequest(db, approver, { id, revision: 1 })
   })
 
-  it('phiếu thường không đổi: người duyệt không có quyền nội bộ vẫn duyệt được', async () => {
+  it('phiếu thường không đổi: người duyệt vẫn duyệt được', async () => {
     const { id } = await make(sender)
     expect((await listRequests(db, approver)).map((r) => r.id)).toContain(id)
     await approveRequest(db, approver, { id, revision: 1 })
   })
 
-  it('người chi không có quyền không chi được phiếu nội bộ; người có quyền chi được và sổ quỹ không lộ nội dung', async () => {
+  it('người chi mặc định có Tài chính nội bộ: chi được phiếu nội bộ và sổ quỹ không lộ nội dung', async () => {
     const { id } = await make(boss, true)
     await approveRequest(db, boss, { id, revision: 1 })
     await addFinanceCashEntry(db, insiderPayer, {
@@ -102,8 +99,7 @@ describe('phiếu nội bộ (quyền Tài chính nội bộ)', () => {
       note: 'Nạp',
     })
     const pay = { id, revision: 1, paidOn: '2026-12-20', expenseMethod: 'cash' }
-    await expect(payRequest(db, payer, pay)).rejects.toThrow(NotFoundError)
-    await payRequest(db, insiderPayer, pay)
+    await payRequest(db, payer, pay)
     const notes = (await getFinanceCash(db, payer)).rows.map((r) => r.note)
     expect(notes).toContain('Phiếu nội bộ')
     expect(notes.join(' ')).not.toContain('Lương tháng 12')

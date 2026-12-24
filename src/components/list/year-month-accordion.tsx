@@ -41,6 +41,7 @@ export function YearMonthAccordion({
         <span className="mr-1 text-sm text-muted-foreground max-md:hidden">Năm</span>
         {years.map((value) => (
           <Link
+            prefetch={false}
             key={value}
             href={yearHref(value)}
             scroll={false}
@@ -61,6 +62,7 @@ export function YearMonthAccordion({
           return (
             <li key={key} className="overflow-hidden rounded-2xl border border-border/80 bg-card">
               <Link
+                prefetch={false}
                 href={open ? `${basePath}?year=${year}` : `${basePath}?month=${key}`}
                 scroll={false}
                 aria-expanded={open}

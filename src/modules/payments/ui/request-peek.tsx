@@ -82,7 +82,7 @@ export function RequestPeek({ request }: { request: PaymentRequestItem }) {
               )}
               {details?.[i] && <Rows rows={details[i]} />}
               {href && (
-                <Link href={href} className="inline-block font-medium text-primary underline">
+                <Link prefetch={false} href={href} className="inline-block font-medium text-primary underline">
                   {OPEN_LABELS[line.type]}
                 </Link>
               )}

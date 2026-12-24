@@ -45,7 +45,7 @@ export function PurchaseHoverBadge({
 
   if (!info) {
     return (
-      <Link href={`/purchasing?open=${purchaseId}`} className={triggerClass}>
+      <Link prefetch={false} href={`/purchasing?open=${purchaseId}`} className={triggerClass}>
         {variant === 'button' && <Receipt className="size-3.5 text-muted-foreground" />}
         <span>{triggerText}</span>
         {variant === 'button' && <ArrowUpRight className="size-3 text-muted-foreground" />}
@@ -113,6 +113,7 @@ export function PurchaseHoverBadge({
 
         <div className="border-t border-border/60 pt-2">
           <Link
+            prefetch={false}
             href={`/purchasing?open=${purchaseId}`}
             className="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-md border border-border/80 bg-muted/40 px-3 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-muted/70 hover:text-primary"
           >

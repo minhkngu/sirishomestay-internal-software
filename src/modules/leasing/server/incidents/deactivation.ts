@@ -47,7 +47,7 @@ registerDeactivationHandler('incidents', async (tx, ctx, userId) => {
       facilityId: members[0].facilityId,
       summary: `Chuyển người thực hiện vì khoá tài khoản: ${members[0].title}`,
     })
-    const open = members[0].status === 'new' || members[0].status === 'in_progress'
+    const open = members[0].status === 'in_progress'
     if (open && next !== ctx.userId) moved.push({ incidentId, userId: next })
   }
   if (moved.length === 0) return

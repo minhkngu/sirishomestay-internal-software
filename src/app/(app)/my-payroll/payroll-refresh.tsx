@@ -10,7 +10,7 @@ export function PayrollRefresh() {
     const refresh = () => {
       if (document.visibilityState === 'visible') router.refresh()
     }
-    const timer = window.setInterval(refresh, 30_000)
+    const timer = window.setInterval(refresh, 5 * 60_000)
     document.addEventListener('visibilitychange', refresh)
     window.addEventListener('focus', refresh)
     return () => {

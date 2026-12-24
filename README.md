@@ -245,7 +245,7 @@ Một project Vercel, hai môi trường theo nhánh:
 
 - Chỉ `main` và `production` được Vercel build (`git.deploymentEnabled` trong `vercel.json`); nhánh làm việc và PR không build. Production Branch trên Vercel là `production`.
 - Biến môi trường khai báo riêng cho Production và Preview trên Vercel (`DATABASE_URL`, khoá Supabase, `NEXT_PUBLIC_APP_URL`, `TELEGRAM_*`, `CRON_SECRET`), không dùng chung. `STORAGE_DRIVER=supabase` cho cả hai: tệp của bản thử nằm trong Storage của `siris-test`. Máy local (`npm run dev`) dùng database thử và bot dev riêng.
-- Tin Telegram hẹn giờ: mỗi cơ sở dữ liệu cài pg_cron của Supabase gọi `POST /api/telegram/scheduled-run` mỗi 30 phút (kèm `Authorization: Bearer <CRON_SECRET>`). `CRON_SECRET` phải trùng giữa app đích và DB. Cài một lần cho mỗi môi trường: `DATABASE_URL=<db-đích> CRON_SECRET=<mã> npm run db:setup-telegram-cron -- --url https://siris-test.vercel.app` (bản thật dùng `https://app.siris.vn`); gỡ bằng `-- --remove`. Đây là nguồn gọi duy nhất (không dùng lịch Vercel); gửi trùng được chặn bởi `claimScheduledRule`.
+- Tin Telegram hẹn giờ: mỗi cơ sở dữ liệu cài pg_cron của Supabase gọi `POST /api/telegram/scheduled-run` mỗi 1 giờ (kèm `Authorization: Bearer <CRON_SECRET>`). `CRON_SECRET` phải trùng giữa app đích và DB. Cài một lần cho mỗi môi trường: `DATABASE_URL=<db-đích> CRON_SECRET=<mã> npm run db:setup-telegram-cron -- --url https://siris-test.vercel.app` (bản thật dùng `https://app.siris.vn`); gỡ bằng `-- --remove`. Đây là nguồn gọi duy nhất (không dùng lịch Vercel); gửi trùng được chặn bởi `claimScheduledRule`.
 - Vercel Authentication tắt cho cả project (gói Hobby không tắt riêng Preview); app tự bắt đăng nhập.
 
 Quy trình đưa thay đổi lên:

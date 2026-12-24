@@ -33,6 +33,7 @@ export function RetainedSummary({ items }: { items: RetainedTotal[] }) {
             <div className="flex flex-wrap gap-1.5">
               {item.months.map(({ month, amount }) => (
                 <Link
+                  prefetch={false}
                   key={month}
                   href={`/hr/payments?month=${month}`}
                   className="rounded-full border px-2.5 py-1 text-xs tabular-nums text-muted-foreground hover:bg-muted"

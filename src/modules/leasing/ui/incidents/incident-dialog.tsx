@@ -97,8 +97,6 @@ const PRIORITY_CHIP: Record<string, string> = {
   low: 'border-border/80 bg-muted/40 text-muted-foreground',
 }
 
-const NEXT: Record<string, 'in_progress' | 'done'> = { new: 'in_progress', in_progress: 'done' }
-
 const PRIORITIES = [
   { value: 'low', label: 'Thấp' },
   { value: 'normal', label: 'Bình thường' },
@@ -219,8 +217,8 @@ export function IncidentDialog({
         ).values(),
       ]
     : []
-  const next = data ? NEXT[data.status] : undefined
-  // Đổi trạng thái theo mọi hướng (mở lại sự cố xong, huỷ, đưa về mới).
+  const canFinish = data?.status === 'in_progress'
+  // Đổi trạng thái theo mọi hướng (hoàn tất hoặc mở lại).
   function changeStatus(to: string) {
     if (!data || to === data.status) return
     start(async () => {
@@ -664,14 +662,14 @@ export function IncidentDialog({
               <div className="flex flex-wrap items-center gap-2">
                 {data.canEdit && <DetailEditButton disabled={pending} onClick={() => setEditing(true)} />}
                 {data.canDelete && <DetailDeleteButton disabled={pending} onClick={() => setAsking(true)} />}
-                {data.canEdit && next && (
+                {data.canEdit && canFinish && (
                   <Button
                     type="button"
                     size="sm"
                     disabled={pending || advancing.pending}
-                    onClick={() => advancing.advance(data.id, next)}
+                    onClick={() => advancing.advance(data.id)}
                   >
-                    {advanceLabel(data.status, advancing.busyId === data.id)}
+                    {advanceLabel(advancing.busyId === data.id)}
                   </Button>
                 )}
               </div>

@@ -182,7 +182,7 @@ export async function payRequest(db: DB, ctx: AccessContext, input: unknown): Pr
       .update(paymentRequests)
       .set({ status: 'paid', paidBy: ctx.userId, paidAt: new Date(), updatedAt: new Date() })
       .where(eq(paymentRequests.id, row.id))
-    // Mua hàng và khoản ứng tự biết số đã trả nên được nhả; sự cố, bảo trì giữ lại để không chi lần hai.
+    // Mua hàng và khoản ứng tự biết số đã trả nên được nhả; bảo trì giữ lại để không chi lần hai.
     const sources = paymentRequestSources
     await tx
       .delete(sources)

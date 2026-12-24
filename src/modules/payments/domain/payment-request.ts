@@ -262,8 +262,12 @@ const inFacility = (ctx: AccessContext, r: RequestRule) => {
 /** Thẻ gắn cạnh mã phiếu nội bộ ở danh sách, trang phiếu và trang Duyệt. */
 export const INTERNAL_TAG = 'Nội bộ'
 
-/** Phiếu nội bộ chỉ quản trị viên và người có quyền Tài chính nội bộ xem được, kể cả người lập đã bị thu quyền. */
-export const canHandleInternal = (ctx: AccessContext) => ctx.isAdmin || can(ctx, 'finance_internal')
+/**
+ * Phiếu nội bộ chỉ quản trị viên, người có quyền Tài chính nội bộ, Duyệt chi hoặc Chi tiền (hai quyền sau mặc định
+ * kèm Tài chính nội bộ) xem được, kể cả người lập đã bị thu quyền.
+ */
+export const canHandleInternal = (ctx: AccessContext) =>
+  ctx.isAdmin || can(ctx, 'finance_internal') || can(ctx, 'payments_approve') || can(ctx, 'payments_pay')
 const internalOk = (ctx: AccessContext, r: RequestRule) => !r.data.internal || canHandleInternal(ctx)
 
 /** Kiểm phạm vi phiếu trước quyền; ngoài phạm vi thì ghi cho Soi quyền vì `can()` không được gọi tới. */

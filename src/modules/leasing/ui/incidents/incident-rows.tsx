@@ -3,7 +3,7 @@
 import { IncidentContacts } from './incident-contacts'
 import { useRouter } from 'next/navigation'
 import type { CSSProperties } from 'react'
-import { RowActions, RowDeleteButton, RowDoneButton, RowEditButton, RowStartButton } from '@/components/row-actions'
+import { RowActions, RowDeleteButton, RowDoneButton, RowEditButton } from '@/components/row-actions'
 import { HoverTip, IconTipGroup } from '@/components/ui/tooltip'
 import { INCIDENT_PRIORITY_LABELS, INCIDENT_STATUS_LABELS } from '@/domain/incident-labels'
 import { roomOrAreaLabel } from '@/domain/location-areas'
@@ -59,13 +59,11 @@ function RoomCell({ label, facilityId }: { label: string; facilityId: string }) 
 }
 
 const STATUS_CHIP: Record<string, string> = {
-  new: 'border-amber-200 bg-amber-50 text-amber-800',
   in_progress: 'border-sky-200 bg-sky-50 text-sky-800',
   done: 'border-emerald-200 bg-emerald-50 text-emerald-800',
 }
 /** Trên màn hẹp trạng thái chỉ là chữ màu cho gọn. */
 const STATUS_TEXT: Record<string, string> = {
-  new: 'text-amber-700',
   in_progress: 'text-sky-700',
   done: 'text-emerald-700',
 }
@@ -73,11 +71,6 @@ const PRIORITY_CHIP: Record<string, string> = {
   high: 'border-rose-200 bg-rose-50 text-rose-700',
   low: 'border-border/80 bg-muted/40 text-muted-foreground',
 }
-const NEXT: Record<string, ['in_progress' | 'done', typeof RowDoneButton]> = {
-  new: ['in_progress', RowStartButton],
-  in_progress: ['done', RowDoneButton],
-}
-
 /** Danh sách sự cố dạng dòng: mỗi dòng đủ thông tin và thao tác nhanh (xem, sửa, đổi trạng thái); xoá nhanh ngay trên dòng. */
 export function IncidentRows({
   items,
@@ -126,8 +119,6 @@ export function IncidentRows({
         ) : (
           <ul className="divide-y divide-border/60">
             {items.map((i) => {
-              const next = NEXT[i.status]
-              const NextButton = next?.[1]
               // Sự cố cũ gắn kèm không thuộc cột Tài sản nên vẫn nằm dưới tiêu đề.
               const relatedNote = i.relatedCount > 0 ? `${i.relatedCount} sự cố cũ` : null
               const narrowNote = [i.assetLabel, i.assigneeName, relatedNote].filter(Boolean).join(' · ')
@@ -184,7 +175,9 @@ export function IncidentRows({
                     />
                     <IncidentContacts items={i.contacts} />
                     <span className="ml-auto text-xs whitespace-nowrap text-muted-foreground tabular-nums">
-                      <span className={cn('font-semibold', STATUS_TEXT[i.status] ?? STATUS_TEXT.new)}>{status}</span>
+                      <span className={cn('font-semibold', STATUS_TEXT[i.status] ?? STATUS_TEXT.in_progress)}>
+                        {status}
+                      </span>
                       {' · '}
                       {shortDate}
                     </span>
@@ -215,7 +208,7 @@ export function IncidentRows({
                   <span
                     className={cn(
                       'hidden w-fit whitespace-nowrap rounded-full border h-5.5 px-2 text-xs leading-none font-medium @[53rem]:inline-block',
-                      STATUS_CHIP[i.status] ?? STATUS_CHIP.new,
+                      STATUS_CHIP[i.status] ?? STATUS_CHIP.in_progress,
                     )}
                   >
                     {status}
@@ -229,17 +222,10 @@ export function IncidentRows({
                     {i.reportedOn}
                   </span>
                   <RowActions className="absolute top-1.5 right-2 gap-0.5 @[53rem]:static @[53rem]:justify-end">
-                    {editableIds.includes(i.id) && i.status === 'new' && (
+                    {editableIds.includes(i.id) && i.status === 'in_progress' && (
                       <RowDoneButton
-                        label={busyId === i.id ? 'Đang lưu…' : 'Hoàn tất'}
-                        onClick={() => advance(i.id, 'done')}
-                        disabled={pending}
-                      />
-                    )}
-                    {editableIds.includes(i.id) && next && NextButton && (
-                      <NextButton
-                        label={advanceLabel(i.status, busyId === i.id)}
-                        onClick={() => advance(i.id, next[0])}
+                        label={advanceLabel(busyId === i.id)}
+                        onClick={() => advance(i.id)}
                         disabled={pending}
                       />
                     )}

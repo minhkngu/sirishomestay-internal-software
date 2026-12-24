@@ -230,13 +230,13 @@ const USE_DESCRIPTIONS: Record<UsePermission, string> = {
   payments:
     'Quyền cũ, nay chỉ còn để xem phiếu như mức Chỉ xem. Ai cũng lập được phiếu ở các cơ sở được cấp, không cần quyền này.',
   payments_approve:
-    'Duyệt hoặc từ chối phiếu Đề nghị chi đang chờ duyệt ở các cơ sở được cấp; thấy số tài khoản đầy đủ trên phiếu. Không tự duyệt phiếu mình lập, trừ quản trị viên.',
+    'Duyệt hoặc từ chối phiếu Đề nghị chi đang chờ duyệt ở các cơ sở được cấp; thấy số tài khoản đầy đủ trên phiếu. Không tự duyệt phiếu mình lập, trừ quản trị viên. Mặc định có luôn Tài chính nội bộ.',
   payments_pay:
-    'Bấm Đã chi phiếu đã duyệt, kèm chứng từ, và dùng Quỹ kế toán: nạp, rút, sửa phương thức hoặc chứng từ khoản đã chi, hoàn phiếu đã chi. Không chỉnh được giá phiếu đã duyệt. Thấy số tài khoản đầy đủ trên phiếu.',
+    'Bấm Đã chi phiếu đã duyệt, kèm chứng từ, và dùng Quỹ kế toán: nạp, rút, sửa phương thức hoặc chứng từ khoản đã chi, hoàn phiếu đã chi. Không chỉnh được giá phiếu đã duyệt. Thấy số tài khoản đầy đủ trên phiếu. Mặc định có luôn Tài chính nội bộ.',
   payments_direct:
     'Phiếu mình lập vào thẳng Chờ chi, không qua bước duyệt; khi chưa chi thì sửa được ngay ở Đề nghị chi.',
   finance_internal:
-    'Xem các phiếu "nội bộ" (vd. chi lương, thanh toán bên ngoài), được đánh dấu phiếu mình lập là nội bộ, và xoá được phiếu đã chi mà mình xem được. Người không có quyền này không thấy phiếu nội bộ, kể cả khi có Duyệt chi hay Chi tiền; duyệt và chi phiếu nội bộ vẫn cần thêm hai quyền đó. Quản trị viên luôn thấy.',
+    'Xem các phiếu "nội bộ" (vd. chi lương, thanh toán bên ngoài), được đánh dấu phiếu mình lập là nội bộ, và xoá được phiếu đã chi mà mình xem được. Người có Duyệt chi hoặc Chi tiền mặc định có quyền này. Người không có quyền này không thấy phiếu nội bộ; duyệt và chi phiếu nội bộ vẫn cần quyền Duyệt chi, Chi tiền. Quản trị viên luôn thấy.',
   hr_attendance_approve:
     'Duyệt hoặc từ chối yêu cầu sửa chấm công của nhân viên, trên web và trên Telegram. Không tự duyệt yêu cầu của mình, trừ quản trị viên. Cài đặt nhận tin Telegram chỉ chọn người nhận trong những người có quyền này.',
   hr_advance_approve:

@@ -107,6 +107,7 @@ export async function AssetDetail({ id, embedded = false }: { id: string; embedd
             </div>
             {purchaseDetail && (
               <Link
+                prefetch={false}
                 href={`/purchasing?open=${purchaseDetail.item.id}`}
                 className="text-xs font-medium text-primary hover:underline"
               >
@@ -160,6 +161,7 @@ export async function AssetDetail({ id, embedded = false }: { id: string; embedd
               <p>
                 <span className="text-muted-foreground">Thay thế cho máy cũ: </span>
                 <Link
+                  prefetch={false}
                   href={`/assets/${replacement.replacedFrom.id}`}
                   className="font-medium text-primary hover:underline"
                 >
@@ -173,7 +175,11 @@ export async function AssetDetail({ id, embedded = false }: { id: string; embedd
                 <ul className="mt-1 space-y-1">
                   {replacement.replacedBy.map((r) => (
                     <li key={r.id}>
-                      <Link href={`/assets/${r.id}`} className="font-medium text-primary hover:underline">
+                      <Link
+                        prefetch={false}
+                        href={`/assets/${r.id}`}
+                        className="font-medium text-primary hover:underline"
+                      >
                         {r.code} — {r.name}
                       </Link>
                     </li>
@@ -202,7 +208,11 @@ export async function AssetDetail({ id, embedded = false }: { id: string; embedd
                   className="flex flex-wrap items-center justify-between gap-2 py-2 first:pt-0 last:pb-0"
                 >
                   <div className="min-w-0">
-                    <Link href={`/incidents/${inc.id}`} className="font-medium text-primary hover:underline">
+                    <Link
+                      prefetch={false}
+                      href={`/incidents/${inc.id}`}
+                      className="font-medium text-primary hover:underline"
+                    >
                       {inc.title}
                     </Link>
                     <span className="ml-2 text-xs text-muted-foreground">
@@ -228,7 +238,11 @@ export async function AssetDetail({ id, embedded = false }: { id: string; embedd
             {maintenanceJobs.map((job) => (
               <div key={job.id} className="space-y-1.5 border-b border-border/50 pb-3 last:border-0 last:pb-0">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                  <Link href={`/maintenance?open=${job.id}`} className="font-medium text-primary hover:underline">
+                  <Link
+                    prefetch={false}
+                    href={`/maintenance?open=${job.id}`}
+                    className="font-medium text-primary hover:underline"
+                  >
                     {job.name}
                   </Link>
                   <span className="text-xs text-muted-foreground">

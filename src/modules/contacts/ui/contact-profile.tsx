@@ -124,6 +124,7 @@ export function ContactProfileDialog({
                 {history.map((h) => (
                   <li key={`${h.entityType}-${h.entityId}`}>
                     <Link
+                      prefetch={false}
                       href={h.info?.href ?? '#'}
                       className="flex items-center gap-3 px-3 py-2 text-sm hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
                     >

@@ -64,7 +64,7 @@ export type OwnerResolver = (
   isReceipt?: boolean
   locked?: boolean
   /** Luật riêng theo bản ghi (người lập, trạng thái…): có thì thay cho kiểm nhóm quyền. */
-  allows?: (ctx: AccessContext, write: boolean) => boolean
+  allows?: (ctx: AccessContext, write: boolean) => boolean | Promise<boolean>
   /** Luật riêng cho xoá tệp, khi người thêm được tệp chưa chắc xoá được. */
   allowsDelete?: (ctx: AccessContext) => boolean
 }>

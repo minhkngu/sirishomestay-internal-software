@@ -53,3 +53,4 @@ export {
   listWalletView,
   walletBalance,
 } from './server/wallet/service'
+export { registerIncidentViewGrant } from './server/incidents/view-grants'

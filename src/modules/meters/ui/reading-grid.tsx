@@ -419,7 +419,7 @@ export function ReadingGrid({
               </button>
             )}
             {clearFiltersHref && (
-              <Link className="hover:underline hover:underline-offset-2" href={clearFiltersHref}>
+              <Link prefetch={false} className="hover:underline hover:underline-offset-2" href={clearFiltersHref}>
                 Xoá lọc phòng, đồng hồ
               </Link>
             )}
