@@ -21,7 +21,7 @@ import { can, facilityScope, type AccessContext, canView } from '@/domain/access
 import { addDays, hourVN, todayVN } from '@/domain/dates'
 import { buildReminders, type Reminder, type Snapshot } from '../../domain/reminders'
 import { collectExtraReminders, getSettings } from '@/modules/platform'
-import { getTomorrowUnnotifiedCount, listCashFundOverview, listShortTermStays } from '@/modules/short-term'
+import { getTomorrowUnnotifiedCount, listCashFundOverview } from '@/modules/short-term'
 
 export type ExpiringVisa = {
   tenantId: string
@@ -347,7 +347,6 @@ export async function getDashboard(
     hourVN() >= settings.housekeepingReminderHour ? await getTomorrowUnnotifiedCount(db, ctx, today) : 0
 
   const cash = can(ctx, 'short_term_cash') ? await listCashFundOverview(db, ctx) : null
-  const stays = can(ctx, 'short_term_guests') ? await listShortTermStays(db, ctx, { status: 'checked_in' }) : []
 
   const snapshot: Snapshot = {
     invoices: invoiceRows,
@@ -376,16 +375,6 @@ export async function getDashboard(
       facilityId: t.facilityId,
       roomId: t.roomId,
     })),
-    shortTermCheckouts: stays
-      .filter((s) => s.checkOutDate && s.checkOutDate <= today)
-      .map((s) => ({
-        stayId: s.id,
-        guestName: s.primaryGuestName,
-        roomCode: s.roomCode,
-        roomId: s.roomId,
-        facilityId: s.facilityId,
-        checkOutDate: s.checkOutDate!,
-      })),
     leases: can(ctx, 'contracts')
       ? activeLeases.map((x) => ({
           id: x.l.id,

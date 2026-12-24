@@ -3,7 +3,7 @@ import { signIn } from './helpers'
 
 test.skip(!process.env.E2E_BASE_URL, 'Cần môi trường demo cô lập')
 
-test('thêm lô mua hàng và ghi đặt cọc ngoài quỹ', async ({ page }) => {
+test('thêm lô mua hàng và đặt cọc từ Quỹ tiền mặt tại toà', async ({ page }) => {
   await signIn(page)
   await page.goto('/purchasing')
   await page.waitForLoadState('networkidle')
@@ -19,12 +19,13 @@ test('thêm lô mua hàng và ghi đặt cọc ngoài quỹ', async ({ page }) =
   await form.getByRole('button', { name: 'Tạo lô' }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await page
-    .getByRole('button', { name: /^Ghi thanh toán / })
+    .getByRole('button', { name: /^Chi tiền / })
     .first()
     .click()
   const spend = page.getByRole('dialog')
   await spend.getByRole('button', { name: 'Đặt cọc', exact: true }).click()
   await spend.getByLabel('Số tiền').fill('5000000')
-  await spend.getByRole('button', { name: 'Ghi thanh toán', exact: true }).click()
+  await expect(spend.getByRole('button', { name: 'Ngoài quỹ' })).toHaveCount(0)
+  await spend.getByRole('button', { name: 'Chi tiền', exact: true }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })

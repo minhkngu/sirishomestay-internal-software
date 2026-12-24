@@ -1,4 +1,4 @@
-import { can, canView, seesAllFacilities, type AccessContext } from '@/domain/access'
+import { can, canView, seesAllFacilities, type AccessContext, type Permission } from '@/domain/access'
 import { formatDateVN } from '@/domain/dates'
 import { formatVND } from '@/domain/money'
 
@@ -55,13 +55,20 @@ const GROUP_OF: Record<LineType, LineGroup> = {
 }
 export const groupOf = (type: LineType): LineGroup => GROUP_OF[type]
 
-/** Màn gốc của khoản, để mở lại từ phiếu; khoản nhập tay không có. */
+/** Đúng bản ghi gốc của khoản, để mở lại từ phiếu; khoản nhập tay không có. */
 export function sourceHref(line: { type: LineType; sourceId: string | null }): string | null {
   if (!line.sourceId) return null
   if (line.type === 'incident') return `/incidents/${line.sourceId}`
-  if (line.type === 'maintenance') return '/maintenance'
-  if (line.type === 'purchase') return '/purchasing'
-  return '/short-term-cash'
+  if (line.type === 'maintenance') return `/maintenance?log=${line.sourceId}`
+  if (line.type === 'purchase') return `/purchasing?open=${line.sourceId}`
+  return `/short-term-cash?month=all&focus=${line.sourceId}`
+}
+
+/** Nguồn của dòng: mở được, người xem không có quyền màn đó, hoặc bản ghi đã bị xoá. */
+export type SourceState = 'ok' | 'no_access' | 'missing'
+export const SOURCE_STATE_NOTES: Record<Exclude<SourceState, 'ok'>, string> = {
+  no_access: 'Bạn không có quyền mở khoản gốc',
+  missing: 'Khoản gốc đã bị xoá',
 }
 
 export type Payee = {
@@ -210,7 +217,7 @@ export const REQUEST_STATUSES = ['pending', 'returned', 'approved', 'paid'] as c
 export type RequestStatus = (typeof REQUEST_STATUSES)[number]
 export const REQUEST_STATUS_LABELS: Record<RequestStatus, string> = {
   pending: 'Chờ duyệt',
-  returned: 'Cần xem lại',
+  returned: 'Từ chối',
   approved: 'Chờ chi',
   paid: 'Đã chi',
 }
@@ -238,13 +245,10 @@ export const writesExpense = (type: LineType) => type !== 'purchase' && type !==
 /** Nhóm của khoản chi ghi vào Thu chi: chỉ khoản sửa chữa tính là sửa chữa. */
 export const expenseCategoryOf = (type: LineType) =>
   groupOf(type) === 'repair' ? ('repair' as const) : ('other' as const)
-export const EXPENSE_METHODS = [
+/** Hình thức thực chi; tiền mặt ở phiếu luôn lấy từ Quỹ kế toán. */
+export const PAY_METHODS = [
   { value: 'transfer', label: 'Chuyển khoản' },
-  { value: 'cash', label: 'Tiền mặt' },
-]
-export const SOURCE_METHODS = [
-  { value: 'external', label: 'Chuyển khoản' },
-  { value: 'cash', label: 'Tiền mặt' },
+  { value: 'cash', label: 'Tiền mặt — trừ Quỹ kế toán' },
 ]
 
 /** Phải có quyền ở mọi cơ sở có trong đợt. */
@@ -255,33 +259,58 @@ const inFacility = (ctx: AccessContext, r: RequestRule) => {
   if (ids.length === 0) return !isLump(r.data) || seesAllFacilities(ctx)
   return ids.every((id) => ctx.facilityIds.has(id))
 }
-/** Phiếu nội bộ chỉ quản trị viên và người có quyền Tài chính nội bộ xử lý; người lập vẫn xem phiếu của mình. */
+/** Thẻ gắn cạnh mã phiếu nội bộ ở danh sách, trang phiếu và trang Duyệt. */
+export const INTERNAL_TAG = 'Nội bộ'
+
+/** Phiếu nội bộ chỉ quản trị viên và người có quyền Tài chính nội bộ xem được, kể cả người lập đã bị thu quyền. */
 export const canHandleInternal = (ctx: AccessContext) => ctx.isAdmin || can(ctx, 'finance_internal')
 const internalOk = (ctx: AccessContext, r: RequestRule) => !r.data.internal || canHandleInternal(ctx)
 
-/** Người duyệt chỉnh giá khi chờ duyệt; người chi chỉnh khi chờ chi. */
-export const canAdjustPrice = (ctx: AccessContext, r: RequestRule) => canApprove(ctx, r) || canPay(ctx, r)
+/** Kiểm phạm vi phiếu trước quyền; ngoài phạm vi thì ghi cho Soi quyền vì `can()` không được gọi tới. */
+function reaches(ctx: AccessContext, r: RequestRule, permission: Permission, kind: 'view' | 'do'): boolean {
+  if (!inFacility(ctx, r)) {
+    const facilityId = facilityIdsOf(r.data).find((id) => !ctx.facilityIds.has(id)) ?? null
+    ctx.trace?.({ permission, kind, facilityId, allowed: false, reason: 'out_of_scope', sources: [] })
+    return false
+  }
+  return internalOk(ctx, r)
+}
+
+/** Chỉ người duyệt chỉnh giá, lúc phiếu còn chờ duyệt; duyệt xong thì muốn đổi phải làm lại từ đầu. */
+export const canAdjustPrice = (ctx: AccessContext, r: RequestRule) => canApprove(ctx, r)
 const isOpenForEdit = (r: RequestRule) => r.status === 'pending' || r.status === 'returned'
 
 export function canSeeRequest(ctx: AccessContext, r: RequestRule): boolean {
-  if (ctx.isAdmin || r.createdBy === ctx.userId) return true
-  if (!inFacility(ctx, r) || !internalOk(ctx, r)) return false
+  if (ctx.isAdmin) return true
+  const mine = r.createdBy === ctx.userId
+  if (r.data.internal) return canHandleInternal(ctx) && (mine || reaches(ctx, r, 'finance_internal', 'view'))
+  if (mine) return true
+  if (!reaches(ctx, r, 'payments', 'view')) return false
   return canView(ctx, 'payments') || can(ctx, 'payments_approve') || can(ctx, 'payments_pay')
+}
+
+/**
+ * Phiếu chờ duyệt được vào thẳng Chờ chi, không qua bước duyệt: quản trị viên với mọi phiếu,
+ * người có quyền Lập phiếu không cần duyệt với phiếu mình lập.
+ */
+export function canSkipApproval(ctx: AccessContext, r: RequestRule): boolean {
+  if (r.status !== 'pending') return false
+  if (ctx.isAdmin) return true
+  return r.createdBy === ctx.userId && canSeeRequest(ctx, r) && can(ctx, 'payments_direct')
 }
 
 /** Không ai tự duyệt phiếu mình lập, trừ quản trị viên. */
 export function canApprove(ctx: AccessContext, r: RequestRule): boolean {
   return (
     r.status === 'pending' &&
-    inFacility(ctx, r) &&
-    internalOk(ctx, r) &&
+    reaches(ctx, r, 'payments_approve', 'do') &&
     can(ctx, 'payments_approve') &&
     (ctx.isAdmin || r.createdBy !== ctx.userId)
   )
 }
 
 export function canPay(ctx: AccessContext, r: RequestRule): boolean {
-  return r.status === 'approved' && inFacility(ctx, r) && internalOk(ctx, r) && can(ctx, 'payments_pay')
+  return r.status === 'approved' && reaches(ctx, r, 'payments_pay', 'do') && can(ctx, 'payments_pay')
 }
 
 /** Người có quyền Chi tiền (ở cơ sở của phiếu) được sửa phương thức/chứng từ hoặc hoàn phiếu đã chi ở Quỹ kế toán. */
@@ -297,21 +326,24 @@ export const canReturn = (ctx: AccessContext, r: RequestRule) =>
   canApprove(ctx, r) || (ctx.isAdmin && r.status === 'approved')
 
 /**
- * Sửa khi chờ duyệt hoặc cần xem lại. Đã duyệt thì chỉ quản trị viên sửa được,
- * lưu xong phiếu về chờ duyệt (mất lần duyệt cũ).
+ * Chờ duyệt hoặc bị từ chối: người lập sửa. Đã duyệt: chỉ người lập có quyền Lập phiếu không cần duyệt sửa được,
+ * người khác xoá rồi lập lại. Quản trị viên sửa được mọi phiếu chưa chi.
  */
 export function canEditRequest(ctx: AccessContext, r: RequestRule): boolean {
-  if (r.status === 'approved') return ctx.isAdmin
-  if (!isOpenForEdit(r)) return false
-  if (ctx.isAdmin || r.createdBy === ctx.userId) return true
-  return inFacility(ctx, r) && internalOk(ctx, r) && can(ctx, 'payments')
+  if (r.status === 'paid') return false
+  if (ctx.isAdmin) return true
+  if (r.createdBy !== ctx.userId || !canSeeRequest(ctx, r)) return false
+  return isOpenForEdit(r) || can(ctx, 'payments_direct')
 }
 
-/** Đã chi hoặc đã duyệt chỉ quản trị viên xoá được (xoá phiếu đã chi thì hoàn tác các khoản đã ghi); còn lại người gửi hoặc quản trị viên. */
+/**
+ * Chưa chi: người lập xoá phiếu mình gửi, ở trạng thái nào cũng được. Đã chi: chỉ quản trị viên và người có quyền
+ * Tài chính nội bộ (xoá thì hoàn tác được các khoản đã ghi). Xoá là mất cả ở trang Duyệt lẫn Đề nghị chi.
+ */
 export function canDeleteRequest(ctx: AccessContext, r: RequestRule): boolean {
-  if (r.status === 'paid') return ctx.isAdmin
-  if (r.status === 'approved') return ctx.isAdmin
-  return ctx.isAdmin || r.createdBy === ctx.userId
+  if (ctx.isAdmin) return true
+  if (!canSeeRequest(ctx, r)) return false
+  return r.status === 'paid' ? canHandleInternal(ctx) : r.createdBy === ctx.userId
 }
 
 /** Người sửa được phiếu thì nhắc duyệt được. */

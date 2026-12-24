@@ -1,5 +1,6 @@
 import { ForbiddenError, NotFoundError, ValidationError } from '@/domain/errors'
 import { runThroughActionRunner } from './action-runner'
+import { runOperation } from './operation'
 
 export type ActionResult<T = void> =
   { ok: true; data: T } | { ok: false; error: string; fieldErrors?: Record<string, string> }
@@ -40,7 +41,8 @@ export async function toActionResult<T>(
   opts: { rollback?: boolean } = {},
 ): Promise<ActionResult<T>> {
   try {
-    return { ok: true, data: await (opts.rollback === false ? fn() : runThroughActionRunner(fn)) }
+    const data = await runOperation(() => (opts.rollback === false ? fn() : runThroughActionRunner(fn)))
+    return { ok: true, data }
   } catch (e) {
     if (e instanceof NotFoundError) return { ok: false, error: 'Không tìm thấy' }
     if (e instanceof ForbiddenError) return { ok: false, error: e.message }

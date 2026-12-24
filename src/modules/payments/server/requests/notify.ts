@@ -267,7 +267,7 @@ export async function notifyRequest(db: DB, id: string, actor: AccessContext): P
       await announceOpen(db, row, actor, `Duyệt bởi: ${actor.fullName}`)
       break
     case 'returned':
-      await closeMessages(row, `↩️ Cần xem lại (${by}): ${escape(row.returnReason)}`)
+      await closeMessages(row, `↩️ Bị từ chối (${by}): ${escape(row.returnReason)}`)
       await forget()
       await tellReturned(db, row, actor)
       break

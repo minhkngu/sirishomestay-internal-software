@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { signIn } from './helpers'
+import { openFirstInvoice, signIn } from './helpers'
 
 test.skip(!process.env.E2E_BASE_URL, 'Cần môi trường demo')
 
@@ -28,9 +28,9 @@ test('soạn mẫu hoá đơn HTML, xem nhanh, chọn cho hợp đồng hoặc k
   await page.keyboard.press('Escape')
   await expect(invoiceTemplate).toContainText('Theo mặc định hệ thống')
   await page.goto('/invoices?view=draft')
-  const invoice = page.locator('a[href^="/invoices/"]').filter({ hasNotText: 'Tạo' }).first()
-  test.skip((await invoice.count()) === 0, 'Cần một hóa đơn demo')
-  await invoice.click()
+  await page.waitForLoadState('networkidle')
+  test.skip((await page.getByRole('link', { name: /^Sửa \S+-\d{6}-\d+/ }).count()) === 0, 'Cần một hóa đơn demo')
+  await openFirstInvoice(page)
   // Mẫu hoá đơn chỉ đổi trong sửa hợp đồng, trang hoá đơn không còn ô chọn mẫu
   await expect(page.getByLabel('Mẫu hóa đơn kỳ này')).toHaveCount(0)
   await page.goto('/templates')

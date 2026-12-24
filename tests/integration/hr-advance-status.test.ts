@@ -1,3 +1,4 @@
+import '@/modules/registrations'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { eq } from 'drizzle-orm'
 import { auditLogs, userProfiles } from '@/db'

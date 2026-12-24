@@ -9,13 +9,20 @@ import { Badge } from '@/components/ui/badge'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import type { Permission } from '@/domain/access'
 import type { UserRow } from '../server/users/queries'
+import { grantFromTrace } from '../domain/permission-matrix'
 import { exitSandbox, startSandbox } from '../server/sandbox/actions'
 import { PermissionGrid } from './permission-grid'
+import { SandboxXray } from './sandbox-xray'
 
-type Override = { permissions: Permission[]; facilityIds: string[] }
+type Override = { permissions: Permission[]; facilityIds: string[]; allFacilities?: boolean }
 
 /** Quyền và cơ sở đang áp dụng khi xem thử (đã gồm phần chỉnh tạm). */
-export type SandboxCurrent = { userId: string; permissions: Permission[]; facilityIds: string[] }
+export type SandboxCurrent = {
+  userId: string
+  permissions: Permission[]
+  facilityIds: string[]
+  allFacilities: boolean
+}
 
 function sameSet(a: readonly string[], b: readonly string[]) {
   return a.length === b.length && a.every((x) => b.includes(x))
@@ -39,6 +46,7 @@ export function SandboxBanner({
   const router = useRouter()
   const [permissions, setPermissions] = useState<Permission[]>(current.permissions)
   const [facilityIds, setFacilityIds] = useState<string[]>(current.facilityIds)
+  const [allFacilities, setAllFacilities] = useState(current.allFacilities)
   const [busy, setBusy] = useState(false)
   // Chỉ kết quả của lần gọi mới nhất được tính, tránh lần gọi chậm ghi đè lần gọi sau.
   const seq = useRef(0)
@@ -61,18 +69,25 @@ export function SandboxBanner({
       onFail?.()
       return false
     }
-    router.refresh()
+    // Đang đứng ở trang "Không tìm thấy" (bị chặn quyền) thì router.refresh không dựng lại được:
+    // ranh giới notFound của Next chỉ xoá khi đổi đường dẫn.
+    if (document.querySelector('[data-not-found]')) window.location.reload()
+    else router.refresh()
     return true
   }
 
   const apply = (next: Override) => {
     if (!target) return
-    const before = { permissions, facilityIds }
+    const before = { permissions, facilityIds, allFacilities }
+    // Không đổi danh sách cơ sở thì giữ nguyên phạm vi tất cả cơ sở đang có.
+    const all = next.allFacilities ?? (sameSet(next.facilityIds, facilityIds) && allFacilities)
     setPermissions(next.permissions)
     setFacilityIds(next.facilityIds)
-    void run(target.id, next, () => {
+    setAllFacilities(all)
+    void run(target.id, { ...next, allFacilities: all }, () => {
       setPermissions(before.permissions)
       setFacilityIds(before.facilityIds)
+      setAllFacilities(before.allFacilities)
     })
   }
 
@@ -82,6 +97,7 @@ export function SandboxBanner({
     if (u) {
       setPermissions(u.permissions)
       setFacilityIds(scopeOf(u))
+      setAllFacilities(u.allFacilities)
     }
     void run(id)
   }
@@ -91,6 +107,7 @@ export function SandboxBanner({
     if (!(await run(target.id))) return
     setPermissions(target.permissions)
     setFacilityIds(scopeOf(target))
+    setAllFacilities(target.allFacilities)
   }
 
   const leave = async () => {
@@ -216,6 +233,21 @@ export function SandboxBanner({
           )}
         </PopoverContent>
       </Popover>
+      <SandboxXray
+        anchor={barRef}
+        facilities={facilities}
+        disabled={busy}
+        canGrant={!locked}
+        onGrant={(entry) =>
+          apply(
+            grantFromTrace(
+              { permissions, facilityIds },
+              entry,
+              facilities.map((f) => f.id),
+            ),
+          )
+        }
+      />
       <button
         type="button"
         onClick={leave}

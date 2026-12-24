@@ -96,7 +96,7 @@ export async function createTempRoom(page: Page): Promise<string> {
   await page.getByRole('button', { name: 'Tạo nhanh nhiều phòng' }).click()
   const prefix = `E2E${Date.now()}${Math.floor(Math.random() * 1000)}-`
   await page.getByLabel('Tiền tố mã (tuỳ chọn)').fill(prefix)
-  await page.getByLabel('Tầng', { exact: true }).fill('9')
+  await chooseFloor(page, '9')
   await page.getByLabel('Từ số').fill('901')
   await page.getByLabel('Đến số').fill('901')
   await page.getByRole('button', { name: 'Tạo', exact: true }).click()
@@ -198,4 +198,11 @@ export async function chooseFloor(page: Page, floor: string) {
   if (await existing.count()) return existing.click()
   await addNew.click()
   await page.getByLabel('Tầng mới').fill(floor)
+}
+
+/** Mã hoá đơn mở bản PDF; trang chi tiết mở bằng nút "Sửa" của dòng, chỉ hiện khi rê chuột. */
+export async function openFirstInvoice(page: Page) {
+  const edit = page.getByRole('link', { name: /^Sửa \S+-\d{6}-\d+/ }).first()
+  await edit.hover()
+  await edit.click()
 }

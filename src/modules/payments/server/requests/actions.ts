@@ -13,7 +13,15 @@ import { payRequest } from './pay'
 import { changePaidRequestMethodToTransfer, reopenPaidRequest } from './payout-edit'
 import { getRequestLineDetails } from './line-details'
 import { resendRequest } from './resend'
-import { approveRequest, createRequest, deleteRequest, getRequest, returnRequest, updateRequest } from './service'
+import {
+  approveRequest,
+  approveSavedDirectly,
+  createRequest,
+  deleteRequest,
+  getRequest,
+  returnRequest,
+  updateRequest,
+} from './service'
 import { getRequestFormData } from './sources'
 import { versionInput } from './schemas'
 
@@ -34,9 +42,14 @@ export async function createPaymentRequestAction(input: unknown, opts?: { notify
   const ctx = await getAccessContext()
   return toActionResult(async () => {
     const result = await createRequest(db, ctx, input)
-    if (opts?.notify !== false) runAfterSafe(() => notifyRequest(db, result.id, ctx))
+    // Còn ảnh phải tải lên (notify: false) thì announcePaymentRequestAction duyệt và báo tin sau.
+    let approved = false
+    if (opts?.notify !== false) {
+      approved = await approveSavedDirectly(db, ctx, result.id)
+      runAfterSafe(() => notifyRequest(db, result.id, ctx))
+    }
     revalidatePayments()
-    return result
+    return { ...result, approved }
   })
 }
 
@@ -44,19 +57,27 @@ export async function updatePaymentRequestAction(input: unknown, opts?: { notify
   const ctx = await getAccessContext()
   return toActionResult(async () => {
     const result = await updateRequest(db, ctx, input)
-    if (opts?.notify !== false) runAfterSafe(() => notifyRequest(db, result.id, ctx))
+    let approved = false
+    if (opts?.notify !== false) {
+      approved = await approveSavedDirectly(db, ctx, result.id)
+      runAfterSafe(() => notifyRequest(db, result.id, ctx))
+    }
     revalidatePayments()
-    return result
+    return { ...result, approved }
   })
 }
 
-/** Gửi tin Telegram của phiếu sau khi ảnh đã tải xong. Chỉ người lập phiếu gọi được, để không ai báo thay phiếu người khác. */
+/** Gửi tin Telegram của phiếu sau khi ảnh đã tải xong. Chỉ người lập (hoặc quản trị viên vừa sửa) gọi được. */
 export async function announcePaymentRequestAction(id: string) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
     const request = await getRequest(db, ctx, idOf({ id }))
-    if (request.createdBy !== ctx.userId) throw new ForbiddenError('Chỉ người lập phiếu gửi được tin này')
-    await notifyRequest(db, id, ctx)
+    if (request.createdBy !== ctx.userId && !ctx.isAdmin)
+      throw new ForbiddenError('Chỉ người lập phiếu gửi được tin này')
+    const approved = await approveSavedDirectly(db, ctx, request.id)
+    await notifyRequest(db, request.id, ctx)
+    if (approved) revalidatePayments()
+    return { approved }
   })
 }
 

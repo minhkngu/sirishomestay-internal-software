@@ -107,7 +107,7 @@ export function MobileReminders({ groups }: { groups: MobileReminderGroup[] }) {
               : 'border-border/80 bg-card text-muted-foreground',
           )}
         >
-          Tất cả ({allItems.length})
+          Tất cả ({nonEmptyGroups.reduce((sum, g) => sum + g.count, 0)})
         </button>
         {dangerCount > 0 && (
           <button
@@ -135,7 +135,7 @@ export function MobileReminders({ groups }: { groups: MobileReminderGroup[] }) {
                 : 'border-border/80 bg-card text-muted-foreground',
             )}
           >
-            {g.title} ({g.items.length})
+            {g.title} ({g.count})
           </button>
         ))}
       </div>
@@ -149,6 +149,7 @@ export function MobileReminders({ groups }: { groups: MobileReminderGroup[] }) {
             <Link
               key={`${item.kind}-${idx}`}
               href={item.href}
+              prefetch={false}
               onClick={hapticSelect}
               className="flex min-h-14 items-center gap-3 px-3.5 py-3 transition-colors active:bg-muted/50"
             >

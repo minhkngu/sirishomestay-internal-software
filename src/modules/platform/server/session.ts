@@ -4,6 +4,7 @@ import type { AccessContext } from '@/domain/access'
 import { loadAccessContext } from './load-context'
 import { resolveSandbox } from './sandbox/resolve'
 import { SANDBOX_COOKIE } from './sandbox/state'
+import { withXray, xrayStore } from './sandbox/xray'
 
 export { loadAccessContext }
 
@@ -41,7 +42,9 @@ export const getSandboxContext = cache(async (): Promise<AccessContext | null> =
   if (!raw) return null
   const { db } = await import('@/db/client')
   const real = await loadRealContext()
-  return real ? resolveSandbox(db, real, raw) : null
+  const sandboxed = real ? await resolveSandbox(db, real, raw) : null
+  // cache() gọi một lần cho mỗi yêu cầu nên mỗi lần dựng trang là một lần đánh giá riêng.
+  return sandboxed ? withXray(sandboxed, xrayStore, crypto.randomUUID().slice(0, 8)) : null
 })
 
 /** Người dùng đang thao tác: tài khoản đang xem thử nếu quản trị viên bật chế độ xem thử, không thì người đăng nhập thật. */

@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useTransition } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import {
@@ -66,8 +67,6 @@ const PICK_PLACEHOLDERS: Record<LineGroup, string> = {
 export type EditingRequest = {
   id: string
   revision: number
-  /** Phiếu đã duyệt: lưu xong phải duyệt lại. */
-  status?: string
   note: string
   data: RequestData
 }
@@ -109,7 +108,7 @@ export function RequestForm({
 }) {
   const router = useRouter()
   const inModal = useInRouteModal()
-  const groups: LineGroup[] = options.manages ? [...LINE_GROUPS] : ['reimbursement']
+  const groups: LineGroup[] = [...LINE_GROUPS]
   const [lines, setLines] = useState<DraftLine[]>(() => {
     if (!editing) return []
     const prices = new Map(
@@ -222,7 +221,7 @@ export function RequestForm({
   }
 
   const total = lines.reduce((sum, l) => sum + Number(l.amount || 0), 0)
-  /** Công tắc chỉ nhập tổng hiện khi mọi khoản là sửa chữa hoặc khác. */
+  /** Chỉ nhập tổng dùng cho đợt toàn khoản sửa chữa hoặc khác, từ hai khoản (phiếu cũ đã bật vẫn tắt được). */
   const lumpAllowed = lines.length > 0 && lines.every((l) => canBeLump(l.type))
   const lumpOn = lump && lumpAllowed
   const toggleLump = (on: boolean) => {
@@ -287,10 +286,11 @@ export function RequestForm({
           }
         }
       }
-      if (hasPhotos) await announcePaymentRequestAction(result.data.id)
+      const announced = hasPhotos ? await announcePaymentRequestAction(result.data.id) : null
+      const approved = announced ? announced.ok && announced.data.approved : result.data.approved
       if (failed)
         toast.error(`Đã gửi phiếu nhưng ${failed} ảnh chưa tải được. Mở phiếu để thêm lại ảnh cho từng khoản.`)
-      toast.success(editing ? 'Đã gửi lại phiếu' : 'Đã gửi duyệt')
+      toast.success(approved ? 'Đã lưu phiếu, chờ chi' : editing ? 'Đã gửi lại phiếu' : 'Đã gửi duyệt')
       if (onDone) onDone()
       else if (inModal) router.back()
       else router.push(`/payments/${result.data.id}`)
@@ -338,6 +338,15 @@ export function RequestForm({
             <p className="text-xs text-muted-foreground">Mỗi phiếu một loại. Bỏ hết khoản nếu muốn đổi loại.</p>
           )}
         </div>
+      )}
+      {group === 'reimbursement' && (
+        <p className="text-xs text-muted-foreground">
+          Phiếu này để hoàn tiền bạn đã chi hộ. Muốn xin ứng lương thì gửi ở{' '}
+          <Link href="/my-advances" className="font-medium text-primary underline underline-offset-2">
+            Ứng lương của tôi
+          </Link>
+          .
+        </p>
       )}
       {group && MANUAL_ONLY[group] && (
         <Button type="button" variant="outline" size="sm" onClick={() => addManual(MANUAL_ONLY[group]!)}>
@@ -388,12 +397,17 @@ export function RequestForm({
               <span>
                 Phiếu nội bộ
                 <span className="block text-xs font-normal text-muted-foreground">
-                  Chỉ người lập, quản trị viên và người có quyền Tài chính nội bộ thấy, duyệt và chi.
+                  Chỉ quản trị viên và người có quyền Tài chính nội bộ thấy phiếu này.
                 </span>
               </span>
             </label>
           )}
-          {lumpAllowed && (
+          {lumpAllowed && !lumpOn && lines.length < 2 && (
+            <p className="text-xs text-muted-foreground">
+              Thêm từ 2 khoản trở lên nếu muốn nhập một tổng tiền chung cho cả đợt.
+            </p>
+          )}
+          {lumpAllowed && (lumpOn || lines.length >= 2) && (
             <label className="flex cursor-pointer items-center gap-2 text-[13px] font-medium">
               <Checkbox
                 aria-label="Chỉ nhập tổng"
@@ -449,9 +463,9 @@ export function RequestForm({
           {error}
         </p>
       )}
-      {editing?.status === 'approved' && (
-        <p className="rounded-lg bg-muted/60 px-3 py-2 text-[13px] text-muted-foreground">
-          Phiếu đã được duyệt. Lưu thay đổi sẽ huỷ lần duyệt cũ và gửi duyệt lại.
+      {!editing && !options.selfApproves && (
+        <p className="text-[13px] text-muted-foreground">
+          Gửi xong phiếu chờ ở trang Duyệt. Muốn sửa thì sửa ở đó, trước khi được duyệt.
         </p>
       )}
       <div className="flex items-center justify-between gap-3 border-t border-border/60 pt-3">
@@ -490,7 +504,15 @@ export function RequestForm({
           onClick={submit}
           disabled={pending || lines.length === 0 || (lumpOn && !lumpTotal)}
         >
-          {pending ? 'Đang gửi…' : editing ? 'Lưu và gửi lại' : 'Gửi duyệt'}
+          {pending
+            ? 'Đang gửi…'
+            : options.selfApproves
+              ? editing
+                ? 'Lưu'
+                : 'Lập phiếu'
+              : editing
+                ? 'Lưu và gửi lại'
+                : 'Gửi duyệt'}
         </Button>
       </div>
     </div>

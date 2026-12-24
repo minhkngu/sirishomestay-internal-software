@@ -37,18 +37,13 @@ export default async function TenantsPage() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Khách thuê"
+        title="Khách hàng"
         action={
-          <>
-            {can(ctx, 'tenants') && (
-              <Link href="/tenants/review" className={buttonVariants({ variant: 'outline' })}>
-                Cần đối chiếu{reviewCount > 0 ? ` (${reviewCount})` : ''}
-              </Link>
-            )}
+          can(ctx, 'tenants') && (
             <Link data-add href="/tenants/new" className={buttonVariants()}>
               Thêm khách
             </Link>
-          </>
+          )
         }
       />
       <TenantList
@@ -59,7 +54,11 @@ export default async function TenantsPage() {
         roomsByTenant={roomsByTenant}
         depositsByTenant={depositsByTenant}
         deleteFacilityIds={facs.filter((f) => canDelete(ctx, 'tenants', f.id)).map((f) => f.id)}
-        canDeleteGlobal={ctx.isAdmin || canDelete(ctx, 'tenants')}
+        canDeleteGlobal={ctx.isAdmin}
+        archiveFacilityIds={facs.filter((f) => can(ctx, 'tenants', f.id)).map((f) => f.id)}
+        canArchiveGlobal={ctx.isAdmin}
+        reviewCount={reviewCount}
+        canReview={can(ctx, 'tenants')}
       />
     </div>
   )

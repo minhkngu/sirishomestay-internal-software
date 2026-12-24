@@ -383,4 +383,22 @@ describe('hàng chờ đối chiếu, gộp và hoàn tác (P08)', () => {
       expect((await db.select().from(tenants).where(eq(tenants.id, dup.id)))[0].archivedAt).toBeNull()
     })
   })
+  it('mục thiếu thông tin: không có quyết định tay, chỉ báo việc cần bổ sung và đúng người xử lý mới thấy', async () => {
+    const [thin] = await db
+      .insert(tenants)
+      .values({ kind: 'unclassified', profileStatus: 'needs_info', homeFacilityId: fa, fullName: 'Mỏng' })
+      .returning()
+    await db.insert(customerReviewItems).values({
+      kind: 'missing_info',
+      tenantAId: thin.id,
+      evidence: { source: 'contract_block', missing: ['kind', 'phone'] },
+    })
+    const [shown] = await listReviewItems(db, reviewer, { status: 'open' })
+    expect(shown.kind).toBe('missing_info')
+    expect(shown.actions).toEqual([])
+    expect(shown.fix?.tenantId).toBe(thin.id)
+    expect(shown.fix?.missing.length).toBe(2)
+    expect(JSON.stringify(shown)).not.toContain('"phone"')
+    expect(await listReviewItems(db, outsider, { status: 'open' })).toEqual([])
+  })
 })

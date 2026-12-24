@@ -7,8 +7,12 @@ export {
   displayName,
   findDuplicateField,
   toTenantRow,
+  archiveTenant,
   type Tenant,
 } from './server/tenants/service'
+export { findTenantOfLegacyStay, listLinkedGuestRecords, type LinkedGuestRecord } from './server/customers/history'
+export { defaultHomeFacility, isTenantVisible } from './server/customers/visibility'
+export { tenantSearchText } from './domain/search-text'
 export { tenantInput, type TenantInput } from './server/tenants/schemas'
 
 export { documentIdentity } from './server/tenants/mask'
@@ -27,6 +31,8 @@ export {
   type CustomerSource,
   type CustomerPick,
   type CustomerPurpose,
+  recordingContractBlocks,
+  ContractReadinessError,
   type CustomerDraft,
   type ResolveCustomerResult,
 } from './server/customers/service'

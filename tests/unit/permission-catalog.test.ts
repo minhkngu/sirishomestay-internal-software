@@ -39,9 +39,9 @@ function ctxOf(perms: Permission[], over: Partial<AccessContext> = {}): AccessCo
 }
 
 describe('danh mục quyền theo nhóm dữ liệu và hành động', () => {
-  it('có đúng 23 nhóm dữ liệu, 8 hành động và 1 nhóm tương thích (Danh mục)', () => {
-    expect(DATA_PERMISSIONS).toHaveLength(23)
-    expect(ACTION_PERMISSIONS).toHaveLength(8)
+  it('có đúng 22 nhóm dữ liệu, 9 hành động và 1 nhóm tương thích (Danh mục)', () => {
+    expect(DATA_PERMISSIONS).toHaveLength(22)
+    expect(ACTION_PERMISSIONS).toHaveLength(9)
     expect(PERMISSION_CATALOG.filter((i) => i.kind === 'compat').map((i) => i.id)).toEqual(['catalog'])
     expect([...ACTION_PERMISSIONS].sort()).toEqual(
       [
@@ -51,6 +51,7 @@ describe('danh mục quyền theo nhóm dữ liệu và hành động', () => {
         'hr_attendance_approve',
         'import',
         'payments_approve',
+        'payments_direct',
         'payments_pay',
         'tasks',
       ].sort(),

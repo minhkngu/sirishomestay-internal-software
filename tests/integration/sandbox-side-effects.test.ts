@@ -98,3 +98,10 @@ describe('Telegram khi xem thử', () => {
     expect(spy).toHaveBeenCalledTimes(2)
   })
 })
+
+describe('Soi quyền', () => {
+  it('ngoài xem thử thì API không trả gì', async () => {
+    const { GET } = await import('@/app/api/sandbox/xray/route')
+    expect((await GET()).status).toBe(404)
+  })
+})

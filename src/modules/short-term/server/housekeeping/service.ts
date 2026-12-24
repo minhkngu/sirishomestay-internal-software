@@ -1,10 +1,11 @@
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, or } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, or } from 'drizzle-orm'
 import {
   facilities,
   housekeepingTasks,
   rooms,
   shortTermGuests,
   shortTermStays,
+  tenants,
   userFacilities,
   userPermissions,
   userProfiles,
@@ -23,6 +24,7 @@ import {
 import { addDays, todayVN } from '@/domain/dates'
 import { ValidationError } from '@/domain/errors'
 import { getSettings, recordAudit } from '@/modules/platform'
+import { displayName, isTenantVisible } from '@/modules/tenants'
 import type { HousekeepingSource, HousekeepingStatus } from '../../domain/constants'
 import {
   detectStaleRoomChangeTasks,
@@ -54,6 +56,7 @@ export type HousekeepingTaskItem = {
   roomId: string
   roomCode: string
   stayId: string | null
+  tenantId: string | null
   scheduledDate: string
   sortOrder: number
   source: HousekeepingSource
@@ -64,6 +67,8 @@ export type HousekeepingTaskItem = {
   assignedName: string | null
   guestNotifiedAt: string | null
   note: string
+  /** Ghi chú về khách (hồ sơ khách, lượt ở), khác `note` là ghi chú của riêng lượt dọn. Rỗng nếu không có. */
+  guestNote: string
   guestName: string | null
   contactChannel: string | null
   contactHandle: string | null
@@ -74,7 +79,7 @@ export type HousekeepingTaskItem = {
 async function loadActiveStaysForStaleCheck(
   db: DB,
   facilityIds: string[],
-): Promise<(StaleCheckStay & { contactChannel: string | null })[]> {
+): Promise<(StaleCheckStay & { contactChannel: string | null; note: string })[]> {
   if (facilityIds.length === 0) return []
   const stays = await db
     .select({
@@ -86,6 +91,7 @@ async function loadActiveStaysForStaleCheck(
       checkOutDate: shortTermStays.checkOutDate,
       contactChannel: shortTermStays.contactChannel,
       contactHandle: shortTermStays.contactHandle,
+      note: shortTermStays.note,
       createdAt: shortTermStays.createdAt,
     })
     .from(shortTermStays)
@@ -148,6 +154,7 @@ async function hydrateTasks(
     roomId: string
     roomCode: string
     stayId: string | null
+    tenantId: string | null
     scheduledDate: string
     sortOrder: number
     source: HousekeepingSource
@@ -159,18 +166,21 @@ async function hydrateTasks(
     note: string
     contactChannel: string | null
     contactHandle: string | null
+    stayNote: string | null
   }[],
 ): Promise<HousekeepingTaskItem[]> {
   if (rows.length === 0) return []
 
   const stayIds = [...new Set(rows.map((r) => r.stayId).filter((x): x is string => Boolean(x)))]
   const guestNameByStay = new Map<string, string>()
+  const guestNoteByStay = new Map<string, string>()
   if (stayIds.length > 0) {
     const guests = await db
       .select({
         stayId: shortTermGuests.stayId,
         fullName: shortTermGuests.fullName,
         isPrimary: shortTermGuests.isPrimary,
+        note: shortTermGuests.note,
         createdAt: shortTermGuests.createdAt,
       })
       .from(shortTermGuests)
@@ -178,8 +188,16 @@ async function hydrateTasks(
       .orderBy(desc(shortTermGuests.isPrimary), asc(shortTermGuests.createdAt))
     for (const g of guests) {
       if (!guestNameByStay.has(g.stayId)) guestNameByStay.set(g.stayId, g.fullName)
+      if (g.note && !guestNoteByStay.has(g.stayId)) guestNoteByStay.set(g.stayId, g.note)
     }
   }
+
+  const tenantIds = [...new Set(rows.map((r) => r.tenantId).filter((x): x is string => Boolean(x)))]
+  const customers = new Map(
+    tenantIds.length === 0
+      ? []
+      : (await db.select().from(tenants).where(inArray(tenants.id, tenantIds))).map((t) => [t.id, t] as const),
+  )
 
   const facilityIds = [...new Set(rows.map((r) => r.facilityId))]
   const activeStays = await loadActiveStaysForStaleCheck(db, facilityIds)
@@ -197,11 +215,19 @@ async function hydrateTasks(
   return rows.map((r) => {
     // Buổi định kỳ không gắn lượt ở: hiện khách đang ở phòng vào ngày dọn để nhắn báo.
     const staying =
-      r.source === 'recurring' && !r.stayId
+      r.source === 'recurring' && !r.stayId && !r.tenantId
         ? activeStays.find(
             (s) => s.roomId === r.roomId && s.checkInDate <= r.scheduledDate && r.scheduledDate <= s.checkOutDate,
           )
         : undefined
+    // Đã gắn hồ sơ khách thì tên và kênh nhắn báo lấy từ hồ sơ; dữ liệu lượt ở chỉ còn cho dòng cũ.
+    const customer = r.tenantId ? customers.get(r.tenantId) : undefined
+    const legacyName = r.stayId ? (guestNameByStay.get(r.stayId) ?? null) : (staying?.primaryGuest?.fullName ?? null)
+    const guestNotes = [
+      customer?.note,
+      r.stayId ? guestNoteByStay.get(r.stayId) : undefined,
+      r.stayId ? r.stayNote : staying?.note,
+    ]
     return {
       id: r.id,
       facilityId: r.facilityId,
@@ -210,6 +236,7 @@ async function hydrateTasks(
       roomId: r.roomId,
       roomCode: r.roomCode,
       stayId: r.stayId,
+      tenantId: r.tenantId,
       scheduledDate: r.scheduledDate,
       sortOrder: r.sortOrder,
       source: r.source,
@@ -219,10 +246,15 @@ async function hydrateTasks(
       assignedName: r.assignedName,
       guestNotifiedAt: r.guestNotifiedAt ? r.guestNotifiedAt.toISOString() : null,
       note: r.note,
-      guestName: r.stayId ? (guestNameByStay.get(r.stayId) ?? null) : (staying?.primaryGuest?.fullName ?? null),
-      contactChannel: staying ? staying.contactChannel : r.contactChannel,
-      contactHandle: staying ? staying.contactHandle : r.contactHandle,
-      canViewGuest: can(ctx, 'short_term_guests', r.facilityId),
+      guestNote: [...new Set(guestNotes.map((n) => n?.trim()).filter(Boolean))].join(' · '),
+      guestName: customer ? displayName(customer) : legacyName,
+      contactChannel: customer?.contactHandle
+        ? customer.contactChannel
+        : staying
+          ? staying.contactChannel
+          : r.contactChannel,
+      contactHandle: customer?.contactHandle || (staying ? staying.contactHandle : r.contactHandle),
+      canViewGuest: can(ctx, 'tenants', r.facilityId),
       staleRoomChangeWarning: warnings.get(r.id) ?? null,
     }
   })
@@ -296,6 +328,7 @@ export async function listHousekeepingMonth(db: DB, ctx: AccessContext, rawInput
       roomId: housekeepingTasks.roomId,
       roomCode: rooms.code,
       stayId: housekeepingTasks.stayId,
+      tenantId: housekeepingTasks.tenantId,
       scheduledDate: housekeepingTasks.scheduledDate,
       sortOrder: housekeepingTasks.sortOrder,
       source: housekeepingTasks.source,
@@ -307,6 +340,7 @@ export async function listHousekeepingMonth(db: DB, ctx: AccessContext, rawInput
       note: housekeepingTasks.note,
       contactChannel: shortTermStays.contactChannel,
       contactHandle: shortTermStays.contactHandle,
+      stayNote: shortTermStays.note,
     })
     .from(housekeepingTasks)
     .innerJoin(facilities, eq(facilities.id, housekeepingTasks.facilityId))
@@ -325,23 +359,15 @@ export async function listHousekeepingMonth(db: DB, ctx: AccessContext, rawInput
   return { tasks, assignees }
 }
 
-export async function listTomorrowHousekeeping(db: DB, ctx: AccessContext, rawInput?: unknown) {
-  assertCanAccessHousekeeping(ctx, undefined, true)
-  const input = parseWithValidation(listTomorrowSchema, rawInput)
-  if (input?.facilityId) assertCanAccessHousekeeping(ctx, input.facilityId, true)
-
+/** Lượt dọn của đúng một ngày, trong phạm vi cơ sở của người xem. */
+async function listDayTasks(db: DB, ctx: AccessContext, date: string, facilityId?: string) {
   const scope = facilityScope(ctx)
-  const tomorrow = addDays(input?.today ?? todayVN(), 1)
-  await ensureRecurringTasks(db, { today: input?.today })
-  const settings = await getSettings(db)
-  if (scope !== 'all' && scope.length === 0) {
-    return { date: tomorrow, template: settings.housekeepingMessageTemplate, items: [] }
-  }
+  if (scope !== 'all' && scope.length === 0) return []
 
   const conds = [
-    eq(housekeepingTasks.scheduledDate, tomorrow),
+    eq(housekeepingTasks.scheduledDate, date),
     scope === 'all' ? undefined : inArray(housekeepingTasks.facilityId, scope),
-    input?.facilityId ? eq(housekeepingTasks.facilityId, input.facilityId) : undefined,
+    facilityId ? eq(housekeepingTasks.facilityId, facilityId) : undefined,
   ].filter(Boolean)
 
   const rows = await db
@@ -353,6 +379,7 @@ export async function listTomorrowHousekeeping(db: DB, ctx: AccessContext, rawIn
       roomId: housekeepingTasks.roomId,
       roomCode: rooms.code,
       stayId: housekeepingTasks.stayId,
+      tenantId: housekeepingTasks.tenantId,
       scheduledDate: housekeepingTasks.scheduledDate,
       sortOrder: housekeepingTasks.sortOrder,
       source: housekeepingTasks.source,
@@ -364,6 +391,7 @@ export async function listTomorrowHousekeeping(db: DB, ctx: AccessContext, rawIn
       note: housekeepingTasks.note,
       contactChannel: shortTermStays.contactChannel,
       contactHandle: shortTermStays.contactHandle,
+      stayNote: shortTermStays.note,
     })
     .from(housekeepingTasks)
     .innerJoin(facilities, eq(facilities.id, housekeepingTasks.facilityId))
@@ -373,12 +401,33 @@ export async function listTomorrowHousekeeping(db: DB, ctx: AccessContext, rawIn
     .where(and(...conds))
     .orderBy(asc(facilities.name), asc(housekeepingTasks.sortOrder), asc(rooms.code))
 
-  const items = await hydrateTasks(db, ctx, rows)
+  return hydrateTasks(db, ctx, rows)
+}
+
+export async function listTodayHousekeeping(db: DB, ctx: AccessContext, rawInput?: unknown) {
+  assertCanAccessHousekeeping(ctx, undefined, true)
+  const input = parseWithValidation(listTomorrowSchema, rawInput)
+  if (input?.facilityId) assertCanAccessHousekeeping(ctx, input.facilityId, true)
+
+  const today = input?.today ?? todayVN()
+  await ensureRecurringTasks(db, { today: input?.today })
+  return { date: today, items: await listDayTasks(db, ctx, today, input?.facilityId) }
+}
+
+export async function listTomorrowHousekeeping(db: DB, ctx: AccessContext, rawInput?: unknown) {
+  assertCanAccessHousekeeping(ctx, undefined, true)
+  const input = parseWithValidation(listTomorrowSchema, rawInput)
+  if (input?.facilityId) assertCanAccessHousekeeping(ctx, input.facilityId, true)
+
+  const tomorrow = addDays(input?.today ?? todayVN(), 1)
+  await ensureRecurringTasks(db, { today: input?.today })
+  const settings = await getSettings(db)
+  const items = await listDayTasks(db, ctx, tomorrow, input?.facilityId)
   return { date: tomorrow, template: settings.housekeepingMessageTemplate, items }
 }
 
 export async function getTomorrowUnnotifiedCount(db: DB, ctx: AccessContext, today = todayVN()): Promise<number> {
-  if (!canView(ctx, 'housekeeping') && !canView(ctx, 'short_term_guests')) return 0
+  if (!canView(ctx, 'housekeeping') && !canView(ctx, 'tenants')) return 0
   const scope = facilityScope(ctx)
   if (scope !== 'all' && scope.length === 0) return 0
 
@@ -398,6 +447,31 @@ export async function getTomorrowUnnotifiedCount(db: DB, ctx: AccessContext, tod
   return rows.length
 }
 
+/** Khách chọn từ danh bạ phải nằm trong phạm vi người đang ghi. */
+async function assertPickedCustomer(db: DB, ctx: AccessContext, tenantId: string | null | undefined) {
+  if (tenantId && !(await isTenantVisible(db, ctx, tenantId))) {
+    throw new ValidationError('Không tìm thấy khách đã chọn', { tenantId: 'Khách không hợp lệ' })
+  }
+}
+
+/** Lượt ở cũ đang mở của phòng, chỉ khi khoảng ngày của lượt còn chạm ngày cần dọn. */
+async function legacyStayAt(db: DB, roomId: string, from: string, to: string): Promise<string | null> {
+  const [stay] = await db
+    .select({ id: shortTermStays.id })
+    .from(shortTermStays)
+    .where(
+      and(
+        eq(shortTermStays.roomId, roomId),
+        eq(shortTermStays.status, 'checked_in'),
+        lte(shortTermStays.checkInDate, to),
+        gte(shortTermStays.checkOutDate, from),
+      ),
+    )
+    .orderBy(desc(shortTermStays.createdAt))
+    .limit(1)
+  return stay?.id ?? null
+}
+
 export async function createManualHousekeepingTask(db: DB, ctx: AccessContext, rawInput: unknown) {
   const input = parseWithValidation(createManualTaskSchema, rawInput)
   assertCan(ctx, 'housekeeping', input.facilityId)
@@ -408,6 +482,7 @@ export async function createManualHousekeepingTask(db: DB, ctx: AccessContext, r
     .from(rooms)
     .where(and(eq(rooms.id, input.roomId), eq(rooms.facilityId, input.facilityId)))
   if (!room) throw new ValidationError('Phòng không thuộc cơ sở đã chọn', { roomId: 'Phòng không hợp lệ' })
+  await assertPickedCustomer(db, ctx, input.tenantId)
 
   let resolvedStayId: string | null = null
   if (input.stayId) {
@@ -415,19 +490,13 @@ export async function createManualHousekeepingTask(db: DB, ctx: AccessContext, r
       .select({ id: shortTermStays.id, facilityId: shortTermStays.facilityId })
       .from(shortTermStays)
       .where(eq(shortTermStays.id, input.stayId))
-    if (!st) throw new ValidationError('Khách ngắn hạn không tồn tại', { stayId: 'Khách không hợp lệ' })
+    if (!st) throw new ValidationError('Lượt ở ngắn hạn không tồn tại', { stayId: 'Khách không hợp lệ' })
     if (st.facilityId && st.facilityId !== input.facilityId) {
-      throw new ValidationError('Khách ngắn hạn không thuộc cơ sở đã chọn', { stayId: 'Khách không hợp lệ' })
+      throw new ValidationError('Lượt ở ngắn hạn không thuộc cơ sở đã chọn', { stayId: 'Khách không hợp lệ' })
     }
     resolvedStayId = st.id
-  } else {
-    const [activeStay] = await db
-      .select({ id: shortTermStays.id })
-      .from(shortTermStays)
-      .where(and(eq(shortTermStays.roomId, room.id), eq(shortTermStays.status, 'checked_in')))
-      .orderBy(desc(shortTermStays.createdAt))
-      .limit(1)
-    resolvedStayId = activeStay?.id ?? null
+  } else if (!input.tenantId) {
+    resolvedStayId = await legacyStayAt(db, room.id, input.scheduledDate, input.scheduledDate)
   }
 
   const [created] = await db.transaction(async (tx) => {
@@ -437,6 +506,7 @@ export async function createManualHousekeepingTask(db: DB, ctx: AccessContext, r
         facilityId: input.facilityId,
         roomId: room.id,
         stayId: resolvedStayId,
+        tenantId: input.tenantId ?? null,
         scheduledDate: input.scheduledDate,
         source: 'manual',
         status: 'pending',
@@ -551,7 +621,7 @@ export type ActiveStayForHousekeeping = {
 }
 
 export async function listActiveStaysForHousekeeping(db: DB, ctx: AccessContext): Promise<ActiveStayForHousekeeping[]> {
-  if (!canView(ctx, 'housekeeping') && !canView(ctx, 'short_term_guests') && !canView(ctx, 'short_term_cash')) {
+  if (!canView(ctx, 'housekeeping') && !canView(ctx, 'tenants') && !canView(ctx, 'short_term_cash')) {
     throw new ForbiddenError()
   }
   const scope = facilityScope(ctx)
@@ -700,20 +770,24 @@ export async function generateAutoHousekeepingTasks(db: DB, ctx: AccessContext, 
     if (!room) throw new ValidationError('Phòng không thuộc cơ sở đã chọn', { roomId: 'Phòng không hợp lệ' })
     roomCode = room.code
 
-    const [activeStay] = await db
-      .select({ id: shortTermStays.id })
-      .from(shortTermStays)
-      .where(and(eq(shortTermStays.roomId, room.id), eq(shortTermStays.status, 'checked_in')))
-      .orderBy(desc(shortTermStays.createdAt))
-      .limit(1)
-    stayId = activeStay?.id ?? null
+    if (!input.tenantId) stayId = await legacyStayAt(db, room.id, checkInDate, checkOutDate)
   }
+  await assertPickedCustomer(db, ctx, input.tenantId)
+  const tenantId = input.tenantId ?? null
 
-  const existing = stayId
-    ? await db
-        .select({ scheduledDate: housekeepingTasks.scheduledDate })
-        .from(housekeepingTasks)
-        .where(eq(housekeepingTasks.stayId, stayId))
+  // Lịch đã có: theo lượt ở cũ, hoặc theo đúng khách và phòng trong khoảng ngày đang tạo (tạo lại không trùng).
+  const sameVisit = stayId
+    ? eq(housekeepingTasks.stayId, stayId)
+    : tenantId
+      ? and(
+          eq(housekeepingTasks.tenantId, tenantId),
+          eq(housekeepingTasks.roomId, roomId),
+          gt(housekeepingTasks.scheduledDate, checkInDate),
+          lt(housekeepingTasks.scheduledDate, checkOutDate),
+        )
+      : null
+  const existing = sameVisit
+    ? await db.select({ scheduledDate: housekeepingTasks.scheduledDate }).from(housekeepingTasks).where(sameVisit)
     : []
 
   const dates =
@@ -737,6 +811,7 @@ export async function generateAutoHousekeepingTasks(db: DB, ctx: AccessContext, 
           facilityId,
           roomId,
           stayId,
+          tenantId,
           scheduledDate: d,
           source: 'auto' as const,
           status: 'pending' as const,
@@ -755,4 +830,42 @@ export async function generateAutoHousekeepingTasks(db: DB, ctx: AccessContext, 
     })
     return inserted
   })
+}
+
+export type CustomerCleaningVisit = {
+  id: string
+  facilityName: string
+  roomCode: string
+  scheduledDate: string
+  status: HousekeepingStatus
+}
+
+/** Các buổi dọn gắn tên một khách, mới nhất trước, trong phạm vi cơ sở người xem; không có quyền thì rỗng. */
+export async function listCustomerCleaningVisits(
+  db: DB,
+  ctx: AccessContext,
+  tenantId: string,
+): Promise<CustomerCleaningVisit[]> {
+  if (!canView(ctx, 'housekeeping') && !canView(ctx, 'tenants')) return []
+  const scope = facilityScope(ctx)
+  if (scope !== 'all' && scope.length === 0) return []
+  return db
+    .select({
+      id: housekeepingTasks.id,
+      facilityName: facilities.name,
+      roomCode: rooms.code,
+      scheduledDate: housekeepingTasks.scheduledDate,
+      status: housekeepingTasks.status,
+    })
+    .from(housekeepingTasks)
+    .innerJoin(facilities, eq(facilities.id, housekeepingTasks.facilityId))
+    .innerJoin(rooms, eq(rooms.id, housekeepingTasks.roomId))
+    .where(
+      and(
+        eq(housekeepingTasks.tenantId, tenantId),
+        scope === 'all' ? undefined : inArray(housekeepingTasks.facilityId, scope),
+      ),
+    )
+    .orderBy(desc(housekeepingTasks.scheduledDate))
+    .limit(10)
 }

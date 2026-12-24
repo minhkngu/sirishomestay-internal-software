@@ -12,6 +12,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core'
+import type { ContactChannel } from '@/domain/contact-channel'
 import { facilities } from './facilities'
 import { userProfiles } from './users'
 
@@ -26,6 +27,9 @@ export const tenants = pgTable(
     /** Chỉ là gợi ý trùng, không còn là định danh: hai người có thể dùng chung một số. */
     phone: text('phone'),
     email: text('email'),
+    /** Kênh nhắn tin ngoài số điện thoại (Zalo, OTA...) và nick/mã trên kênh đó. */
+    contactChannel: text('contact_channel').$type<ContactChannel>(),
+    contactHandle: text('contact_handle').notNull().default(''),
     note: text('note').notNull().default(''),
     fullName: text('full_name'),
     nationality: text('nationality'),
@@ -125,7 +129,7 @@ export const customerReviewItems = pgTable(
     evidence: jsonb('evidence').$type<Record<string, unknown>>().notNull().default({}),
     status: text('status').$type<'open' | 'resolved'>().notNull().default('open'),
     decision: text('decision').$type<
-      'merged' | 'kept_separate' | 'same_person' | 'two_people' | 'linked' | 'rejected'
+      'merged' | 'kept_separate' | 'same_person' | 'two_people' | 'linked' | 'rejected' | 'completed'
     >(),
     decidedBy: uuid('decided_by').references(() => userProfiles.id, { onDelete: 'set null' }),
     decidedAt: timestamp('decided_at', { withTimezone: true }),
@@ -155,7 +159,14 @@ export const customerMerges = pgTable('customer_merges', {
   toTenantId: uuid('to_tenant_id')
     .notNull()
     .references(() => tenants.id, { onDelete: 'restrict' }),
-  moved: jsonb('moved').$type<{ shortTermGuestIds: string[]; filled?: Record<string, unknown> }>().notNull(),
+  moved: jsonb('moved')
+    .$type<{
+      shortTermGuestIds: string[]
+      housekeepingTaskIds?: string[]
+      guestCreditIds?: string[]
+      filled?: Record<string, unknown>
+    }>()
+    .notNull(),
   mergedBy: uuid('merged_by').references(() => userProfiles.id, { onDelete: 'set null' }),
   mergedAt: timestamp('merged_at', { withTimezone: true }).notNull().defaultNow(),
   revertedAt: timestamp('reverted_at', { withTimezone: true }),

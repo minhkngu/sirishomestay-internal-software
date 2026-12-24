@@ -1,7 +1,8 @@
 'use client'
 
+import { RoomPlate } from '@/components/room-plate'
 import { AddMenu } from '@/components/add-menu'
-import { useMemo, useState, type ComponentType } from 'react'
+import { useMemo, useState, type ComponentType, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import {
   ArrowDownLeftIcon as ArrowDownLeft,
@@ -96,10 +97,13 @@ export function CashFundPage({
   facilities,
   rooms,
   stays,
+  canPickCustomer,
   staff,
   currentUserId,
   deleteFacilityIds,
   canDeleteGlobal,
+  editFacilityIds,
+  canEditGlobal,
   canViewPurchases = false,
   incidents = [],
   purchases = [],
@@ -109,7 +113,10 @@ export function CashFundPage({
   IncidentLink,
   canEditPurchases = false,
   canDeletePurchases = false,
+  focusId,
 }: {
+  /** Giao dịch được mở từ phiếu chi hoặc màn khác: làm nổi và cuộn tới. */
+  focusId?: string
   month: string
   overview: CashFundOverview
   credits: GuestCreditItem[]
@@ -117,12 +124,17 @@ export function CashFundPage({
   facilities: FacilityOpt[]
   rooms: RoomOpt[]
   stays: ActiveStayForHousekeeping[]
+  canPickCustomer: boolean
   staff: CashFundStaffItem[]
   currentUserId: string
   /** Cơ sở có quyền Xoá Quỹ tiền mặt. */
   deleteFacilityIds: string[]
   /** Quyền Xoá cho khoản không gắn cơ sở nào. */
   canDeleteGlobal: boolean
+  /** Cơ sở có quyền Sửa Quỹ tiền mặt. */
+  editFacilityIds: string[]
+  /** Quyền Sửa cho khoản không gắn cơ sở nào. */
+  canEditGlobal: boolean
   /** Có quyền Mua hàng: mở được món hàng ở màn Mua hàng. */
   canViewPurchases?: boolean
   /** Sự cố và món hàng có thể gắn vào khoản chi Sửa chữa, Mua sắm (trang nạp từ module sở hữu). */
@@ -146,8 +158,16 @@ export function CashFundPage({
   canDeletePurchases?: boolean
 }) {
   const router = useRouter()
+  useEffect(() => {
+    if (!focusId) return
+    // Bảng và danh sách điện thoại cùng có dòng này; cuộn tới dòng đang hiển thị.
+    const rows = [...document.querySelectorAll<HTMLElement>(`[data-record-id="${CSS.escape(focusId)}"]`)]
+    rows.find((row) => row.offsetParent)?.scrollIntoView({ block: 'center' })
+  }, [focusId])
   const mayDelete = (facilityId: string | null) =>
     facilityId ? deleteFacilityIds.includes(facilityId) : canDeleteGlobal
+  const mayEdit = (facilityId: string | null) => (facilityId ? editFacilityIds.includes(facilityId) : canEditGlobal)
+  const canWrite = editFacilityIds.length > 0
   const { pending, error, ok, run } = useRun()
   const { ask, dialog: confirmDialog } = useConfirm()
 
@@ -326,6 +346,7 @@ export function CashFundPage({
 
   /** Thao tác trên dòng theo trạng thái đang lọc: Hoàn tiền, Huỷ hoàn, Thối tiền, Nộp quỹ hoặc Sửa, Xoá. */
   function rowActions(t: CashTransactionItem) {
+    if (!mayEdit(t.facilityId)) return null
     if (status === 'pending') return renderRowActions(t, false)
     if (status === 'advance_pending' || status === 'advance_done') {
       if (t.payrollDisbursementId) return t.reimbursedAt ? null : <Badge variant="secondary">Chờ chi lương</Badge>
@@ -395,26 +416,28 @@ export function CashFundPage({
             ứng và tiền dư khách.
           </p>
         </div>
-        <AddMenu>
-          <Button type="button" onClick={() => openCreate('in')}>
-            <ArrowDownLeft className="mr-1.5 size-4" />
-            Thu tiền mặt
-          </Button>
-          <Button type="button" variant="outline" onClick={() => openCreate('out')}>
-            <ArrowUpRight className="mr-1.5 size-4" />
-            Chi tiền mặt
-          </Button>
-          <Button type="button" variant="outline" onClick={() => openCreate('fund')}>
-            <Wallet className="mr-1.5 size-4" />
-            Nạp / Rút quỹ
-          </Button>
-          {canReportShift && (
-            <Button type="button" variant="outline" onClick={() => setShiftReportOpen(true)}>
-              <Send className="mr-1.5 size-4" />
-              Báo cuối ca
+        {canWrite && (
+          <AddMenu>
+            <Button type="button" onClick={() => openCreate('in')}>
+              <ArrowDownLeft className="mr-1.5 size-4" />
+              Thu tiền mặt
             </Button>
-          )}
-        </AddMenu>
+            <Button type="button" variant="outline" onClick={() => openCreate('out')}>
+              <ArrowUpRight className="mr-1.5 size-4" />
+              Chi tiền mặt
+            </Button>
+            <Button type="button" variant="outline" onClick={() => openCreate('fund')}>
+              <Wallet className="mr-1.5 size-4" />
+              Nạp / Rút quỹ
+            </Button>
+            {canReportShift && (
+              <Button type="button" variant="outline" onClick={() => setShiftReportOpen(true)}>
+                <Send className="mr-1.5 size-4" />
+                Báo cuối ca
+              </Button>
+            )}
+          </AddMenu>
+        )}
       </div>
 
       {/* Dải tổng quan 1 khung */}
@@ -602,7 +625,11 @@ export function CashFundPage({
                     {ledger.rows.map((t) => {
                       const delta = ledgerDelta(t)
                       return (
-                        <tr key={t.id} className="align-top hover:bg-muted/20">
+                        <tr
+                          key={t.id}
+                          data-record-id={t.id}
+                          className={`align-top hover:bg-muted/20 ${t.id === focusId ? 'bg-primary/10' : ''}`}
+                        >
                           <td className="px-4 py-3 whitespace-nowrap tabular-nums">{formatDateVN(t.occurredOn)}</td>
                           <td className="px-4 py-3 whitespace-nowrap">
                             <KindChip tx={t} />
@@ -675,9 +702,18 @@ export function CashFundPage({
                 {ledger.rows.map((t) => {
                   const delta = ledgerDelta(t)
                   return (
-                    <div key={t.id} className="space-y-2 p-4">
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
+                    <div
+                      key={t.id}
+                      data-record-id={t.id}
+                      className={`space-y-2 p-4 ${t.id === focusId ? 'bg-primary/10' : ''}`}
+                    >
+                      <div className="flex items-start gap-3">
+                        <RoomPlate
+                          code={t.roomCode ?? t.facilityCode ?? 'Chung'}
+                          place={t.roomCode ? t.facilityCode : null}
+                          tone={t.roomCode ? 'plain' : 'none'}
+                        />
+                        <div className="min-w-0 flex-1">
                           <div className="font-medium">{t.categoryName ?? CASH_TRANSACTION_KIND_LABELS[t.kind]}</div>
                           {(t.purchaseId ?? t.assetId) && canViewPurchases && PurchaseLink ? (
                             <PurchaseLink
@@ -696,17 +732,14 @@ export function CashFundPage({
                             t.note && <div className="text-xs text-muted-foreground">{t.note}</div>
                           )}
                           <div className="text-xs text-muted-foreground tabular-nums">
-                            {formatDateVN(t.occurredOn)} ·{' '}
-                            {t.facilityCode
-                              ? `${t.facilityCode}${t.roomCode ? ` · P.${t.roomCode}` : ''}`
-                              : 'Quỹ chung'}
-                            {t.guestName ? ` · ${t.guestName}` : ''}
+                            {formatDateVN(t.occurredOn)}
+                            {t.guestName ? `, ${t.guestName}` : ''}
                           </div>
                           {settlementNote(t) && (
                             <div className="text-xs text-muted-foreground tabular-nums">{settlementNote(t)}</div>
                           )}
                         </div>
-                        <div className="text-right tabular-nums">
+                        <div className="shrink-0 text-right tabular-nums">
                           <div className="font-semibold">{formatVND(t.amount)}đ</div>
                           <div className="text-xs text-muted-foreground">
                             Quỹ:{' '}
@@ -736,8 +769,11 @@ export function CashFundPage({
 
         <TabsContent value="credits" className="space-y-4 pt-2">
           <GuestCreditsSection
+            editFacilityIds={editFacilityIds}
+            canEditGlobal={canEditGlobal}
             placeFilters={placeFilters}
             credits={credits}
+            canPickCustomer={canPickCustomer}
             stays={stays}
             facilities={facilities}
             selectedToa={selectedToa}
@@ -788,7 +824,7 @@ export function CashFundPage({
         onOpenChange={(open) => setChangeTarget((prev) => ({ ...prev, open }))}
         tx={changeTarget.tx}
         staff={staff}
-        stays={stays}
+        canPickCustomer={canPickCustomer}
         currentUserId={currentUserId}
       />
 

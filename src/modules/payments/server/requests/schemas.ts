@@ -62,6 +62,13 @@ export const adjustInput = versionInput.extend({
 })
 export const payInput = versionInput.extend({
   paidOn: z.iso.date('Chọn ngày chi'),
+  /** Hình thức thực chi của cả phiếu. */
+  method: z.enum(['transfer', 'cash']).optional(),
+  /** Chi hỗn hợp: hình thức của từng dòng, theo thứ tự dòng trên phiếu. */
+  lineMethods: z
+    .array(z.enum(['transfer', 'cash']))
+    .max(50)
+    .optional(),
   expenseMethod: z.enum(['transfer', 'cash']).optional(),
   sourceMethod: z.enum(['external', 'cash']).optional(),
   note: text(500),

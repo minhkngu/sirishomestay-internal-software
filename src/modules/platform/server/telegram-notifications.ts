@@ -1,5 +1,12 @@
 import { and, asc, eq, inArray, isNotNull, isNull, ne, or } from 'drizzle-orm'
-import { appSettings, telegramGroups, telegramNotificationRules, userFacilities, userProfiles } from '@/db'
+import {
+  appSettings,
+  telegramDeliveries,
+  telegramGroups,
+  telegramNotificationRules,
+  userFacilities,
+  userProfiles,
+} from '@/db'
 import type { DB } from '@/db/client'
 import { inSandbox } from '@/db/sandbox-tx'
 import { assertGlobalSettings, type AccessContext } from '@/domain/access'
@@ -14,6 +21,7 @@ import {
   type TelegramRealtimeEventType,
 } from '@/lib/telegram/notifications'
 import { splitDestinationTitle, topicTitle } from '@/lib/telegram/destination'
+import { currentOperationId } from '@/lib/operation'
 import { recordAudit } from './audit'
 
 export type TelegramGroupRow = typeof telegramGroups.$inferSelect
@@ -787,6 +795,19 @@ export async function dispatchTelegramEvent(
       sent += res.sent
       errors.push(...res.errors)
       messages.push(...res.messages)
+      // Lưu dấu vết lần gửi; lỗi khi lưu không làm hỏng việc gửi.
+      await db
+        .insert(telegramDeliveries)
+        .values({
+          operationId: currentOperationId(),
+          eventType: payload.eventType,
+          ruleId: row.rule.id,
+          facilityId: payload.facilityId ?? null,
+          attempted: res.attempted,
+          sent: res.sent,
+          error: res.errors.join('; ') || null,
+        })
+        .catch((e) => console.error('Không lưu được lần gửi Telegram:', e))
       // Quy tắc báo thành công khi ít nhất một nơi nhận được tin.
       const ok = res.sent > 0
       await db

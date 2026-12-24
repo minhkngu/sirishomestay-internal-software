@@ -27,6 +27,7 @@ export const createManualTaskSchema = z.object({
   facilityId: z.string().uuid('Chọn cơ sở'),
   roomId: z.string().uuid('Chọn phòng'),
   stayId: z.string().uuid().nullable().optional(),
+  tenantId: z.string().uuid('Khách không hợp lệ').nullable().optional(),
   scheduledDate: isoDate,
   assignedTo: z.string().uuid().nullable().optional(),
   note: z.string().trim().default(''),
@@ -53,6 +54,7 @@ export const deleteTaskSchema = z.object({
 export const generateAutoTasksSchema = z
   .object({
     stayId: z.string().uuid().nullable().optional(),
+    tenantId: z.string().uuid('Khách không hợp lệ').nullable().optional(),
     facilityId: z.string().uuid().optional(),
     roomId: z.string().uuid().optional(),
     checkInDate: isoDate.optional(),

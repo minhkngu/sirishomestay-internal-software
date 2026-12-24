@@ -1,7 +1,14 @@
 import { and, eq, inArray, or } from 'drizzle-orm'
 import { hrEmployees, shortTermCashCategories, shortTermCashTransactions, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, assertCanDelete, NotFoundError, type AccessContext, canView } from '@/domain/access'
+import {
+  assertCan,
+  NotFoundError,
+  type AccessContext,
+  canView,
+  assertCanOnRecord,
+  assertCanDeleteOnRecord,
+} from '@/domain/access'
 import { ValidationError } from '@/domain/errors'
 import { parseInput } from '@/lib/zod-errors'
 import { recordAudit } from '@/modules/platform'
@@ -48,7 +55,7 @@ export async function recordAssetPurchaseCash(
   input: unknown,
 ): Promise<AssetPurchaseCashRow> {
   const data = parseInput(spendSchema, input)
-  assertCan(ctx, 'purchasing', data.facilityId ?? undefined)
+  assertCanOnRecord(ctx, 'purchasing', data.facilityId ?? null, 'all_facilities')
   return db.transaction(async (tx) => {
     const [found] = await tx
       .select({ id: shortTermCashCategories.id })
@@ -148,7 +155,7 @@ export async function updateAssetPurchaseCash(
 export async function deleteAssetPurchaseCash(db: DB, ctx: AccessContext, txId: string): Promise<void> {
   await db.transaction(async (tx) => {
     const before = await loadPurchaseTx(tx, ctx, txId)
-    assertCanDelete(ctx, 'purchasing', before.facilityId ?? undefined)
+    assertCanDeleteOnRecord(ctx, 'purchasing', before.facilityId ?? null, 'all_facilities')
     await tx.delete(shortTermCashTransactions).where(eq(shortTermCashTransactions.id, txId))
     await recordAudit(tx, ctx, {
       action: 'delete',

@@ -18,6 +18,7 @@ export function JobSection({
   contactOptions,
   userId,
   canDelete,
+  canEdit = true,
   facilityId,
   roomId,
 }: {
@@ -28,6 +29,7 @@ export function JobSection({
   contactOptions: ContactOption[] | null
   userId: string
   canDelete: boolean
+  canEdit?: boolean
   facilityId: string
   roomId?: string
 }) {
@@ -39,9 +41,11 @@ export function JobSection({
     <section className="space-y-3">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-sm font-semibold tracking-tight text-foreground">Bảo trì định kỳ ({jobs.length})</h2>
-        <Button size="sm" variant="outline" onClick={() => setAdding(true)}>
-          Thêm việc
-        </Button>
+        {canEdit && (
+          <Button size="sm" variant="outline" onClick={() => setAdding(true)}>
+            Thêm việc
+          </Button>
+        )}
       </div>
       {jobs.length === 0 ? (
         <p className="text-sm text-muted-foreground">Chưa có việc định kỳ nào.</p>
@@ -53,7 +57,7 @@ export function JobSection({
               job={j}
               facilityName={facilityName(j.facilityId)}
               onOpen={() => setOpenId(j.id)}
-              onLog={() => setLogging(j)}
+              onLog={canEdit ? () => setLogging(j) : undefined}
             />
           ))}
         </ul>
@@ -78,6 +82,7 @@ export function JobSection({
           contactOptions={contactOptions}
           userId={userId}
           canDelete={canDelete}
+          canEdit={canEdit}
           open
           onOpenChange={(o) => !o && setOpenId(null)}
         />

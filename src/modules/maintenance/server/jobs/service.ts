@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import { and, asc, desc, eq, gte, ilike, inArray, lte, sql, type SQL } from 'drizzle-orm'
 import { assets, maintenanceJobs, maintenanceLogs, rooms, userPermissions, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
@@ -417,6 +418,16 @@ export async function getJobDetail(
     .orderBy(desc(maintenanceLogs.doneOn), desc(maintenanceLogs.createdAt))
   const items = await buildLogItems(db, ctx, logs)
   return { job, logs: items }
+}
+
+/** Việc chứa một lần làm, để liên kết từ phiếu chi mở đúng việc; quyền xem kiểm khi mở việc. */
+export async function getJobIdOfLog(db: DB, logId: string): Promise<string | undefined> {
+  if (!z.uuid().safeParse(logId).success) return undefined
+  const [log] = await db
+    .select({ jobId: maintenanceLogs.jobId })
+    .from(maintenanceLogs)
+    .where(eq(maintenanceLogs.id, logId))
+  return log?.jobId
 }
 
 /** Ghi một lần đã làm: người làm là nhân viên (mặc định người đang đăng nhập) hoặc người ngoài từ Liên hệ. Tính lại hạn kế tiếp. */

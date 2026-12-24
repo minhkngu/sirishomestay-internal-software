@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { PhoneIcon } from '@phosphor-icons/react/ssr'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { PageHeader } from '@/components/list/page-header'
@@ -25,11 +26,13 @@ export function ContactList({
   items,
   facilities,
   canDelete,
+  canEdit = true,
   recentCount,
 }: {
   items: ContactRow[]
   facilities: { id: string; name: string }[]
   canDelete: boolean
+  canEdit?: boolean
   /** Số lần xử lý trong 30 ngày gần đây (tính ở server). */
   recentCount: number
 }) {
@@ -62,29 +65,31 @@ export function ContactList({
       <PageHeader
         title="Liên hệ"
         action={
-          <Button data-add onClick={() => setAdding(true)}>
-            Thêm liên hệ
-          </Button>
+          canEdit && (
+            <Button data-add onClick={() => setAdding(true)}>
+              Thêm liên hệ
+            </Button>
+          )
         }
       />
       <p className="-mt-2 text-sm text-muted-foreground max-md:hidden">
         Thợ, nhà cung cấp, đối tác. Bấm một người để xem họ đã xử lý việc gì.
       </p>
-      <div
-        data-stats
-        className="grid grid-cols-2 divide-x divide-y divide-border/70 overflow-hidden rounded-2xl border border-border/70 bg-card lg:grid-cols-4 lg:divide-y-0"
-      >
-        {[
-          ['Tổng liên hệ', items.length],
-          ['Đang dùng', active],
-          ['Đã lưu trữ', items.length - active],
-          ['Việc đã xử lý trong 30 ngày', recentCount],
-        ].map(([label, n]) => (
-          <div key={label} className="px-4 py-3">
-            <div className="text-[13px] text-muted-foreground">{label}</div>
-            <div className="text-2xl font-semibold tabular-nums">{n}</div>
-          </div>
-        ))}
+      {/* Điện thoại: bỏ ô đếm, vào là tìm người và gọi. */}
+      <div className="max-md:hidden">
+        <div className="grid grid-cols-2 divide-x divide-y divide-border/70 overflow-hidden rounded-2xl border border-border/70 bg-card lg:grid-cols-4 lg:divide-y-0">
+          {[
+            ['Tổng liên hệ', items.length],
+            ['Đang dùng', active],
+            ['Đã lưu trữ', items.length - active],
+            ['Việc đã xử lý trong 30 ngày', recentCount],
+          ].map(([label, n]) => (
+            <div key={label} className="px-4 py-3">
+              <div className="text-[13px] text-muted-foreground">{label}</div>
+              <div className="text-2xl font-semibold tabular-nums">{n}</div>
+            </div>
+          ))}
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -113,7 +118,7 @@ export function ContactList({
             onValueChange={setFacilityId}
             options={[{ value: '', label: 'Mọi cơ sở' }, ...facilities.map((f) => ({ value: f.id, label: f.name }))]}
           />
-          <label className="flex items-center gap-2 text-sm">
+          <label className="flex shrink-0 items-center gap-2 text-sm whitespace-nowrap">
             <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />
             Hiện đã lưu trữ
           </label>
@@ -143,18 +148,17 @@ export function ContactList({
                   type="button"
                   onClick={() => setOpenId(c.id)}
                   className={cn(
-                    'group grid min-w-0 flex-1 cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 py-2.5 pl-4 pr-2 text-left focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none lg:grid-cols-[minmax(0,2fr)_9rem_minmax(0,1fr)_minmax(0,1.4fr)_5rem]',
-                    'grid',
+                    'group grid min-w-0 flex-1 cursor-pointer grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-0.5 py-2.5 pl-4 pr-2 text-left focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none lg:grid-cols-[minmax(0,2fr)_9rem_minmax(0,1fr)_minmax(0,1.4fr)_5rem]',
                     !c.isActive && 'opacity-60',
                   )}
                 >
-                  <span className="min-w-0">
+                  <span className="min-w-0 max-lg:col-span-2">
                     <span className="block truncate text-sm font-medium group-hover:text-primary group-hover:underline">
                       {c.name}
                     </span>
                     <span className="block truncate text-xs text-muted-foreground">{contactGroupLabel(c.group)}</span>
                   </span>
-                  <span className="text-right text-sm tabular-nums lg:text-left">{c.phone}</span>
+                  <span className="text-sm tabular-nums">{c.phone}</span>
                   <span className="text-xs lg:text-sm">
                     {c.facilityId ? (
                       <span
@@ -169,13 +173,22 @@ export function ContactList({
                       <span className="text-muted-foreground">Tất cả</span>
                     )}
                   </span>
-                  <span className="text-right text-xs text-muted-foreground lg:text-left lg:text-sm">
+                  <span className="text-sm text-muted-foreground max-lg:hidden">
                     {c.lastLinkOn ? formatDateVN(c.lastLinkOn) : '—'}
                   </span>
                   <span className="text-right text-sm tabular-nums max-lg:hidden">{c.linkCount}</span>
                 </button>
+                {c.phone && (
+                  <a
+                    href={`tel:${c.phone}`}
+                    aria-label={`Gọi ${c.name}`}
+                    className="flex size-11 shrink-0 items-center justify-center rounded-full border border-primary/30 bg-primary/5 text-primary focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none lg:hidden"
+                  >
+                    <PhoneIcon className="size-5" />
+                  </a>
+                )}
                 <RowActions className="relative z-10 shrink-0 gap-0.5 pr-2 lg:min-w-28 lg:pr-3">
-                  <RowEditButton label={`Sửa ${c.name}`} onClick={() => setEditingId(c.id)} />
+                  {canEdit && <RowEditButton label={`Sửa ${c.name}`} onClick={() => setEditingId(c.id)} />}
                   {canDelete && <RowDeleteButton label={`Xoá ${c.name}`} onClick={() => setDeleting(c)} />}
                 </RowActions>
               </li>

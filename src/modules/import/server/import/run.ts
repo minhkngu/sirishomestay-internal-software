@@ -5,7 +5,7 @@ import { assertCan, can, facilityKey, type AccessContext } from '@/domain/access
 import { todayVN } from '@/domain/dates'
 import { ValidationError } from '@/domain/errors'
 import { recordAudit } from '@/modules/platform'
-import { findDuplicateField, toTenantRow } from '@/modules/tenants'
+import { findDuplicateField, tenantSearchText, toTenantRow } from '@/modules/tenants'
 import type { Tenant } from '@/modules/tenants'
 import type { ImportTarget } from '../../domain/targets'
 import { createDefaultMeters } from '@/modules/meters'
@@ -243,7 +243,14 @@ export async function runImport(
           if (changed) {
             const [after] = await tx
               .update(tenants)
-              .set({ ...cols, searchText, updatedAt: new Date() })
+              // cột liên hệ không có trong tệp: giữ nguyên và vẫn tìm được theo nick đang lưu
+              .set({
+                ...cols,
+                searchText: existing.contactHandle
+                  ? tenantSearchText({ ...cols, contactHandle: existing.contactHandle })
+                  : searchText,
+                updatedAt: new Date(),
+              })
               .where(eq(tenants.id, existing.id))
               .returning()
             await recordAudit(tx, ctx, {

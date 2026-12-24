@@ -27,12 +27,13 @@ import {
 import type { DB } from '@/db/client'
 import {
   assertCan,
-  assertCanDelete,
   facilityScope,
   ForbiddenError,
   NotFoundError,
   type AccessContext,
   assertCanView,
+  assertCanOnRecord,
+  assertCanDeleteOnRecord,
 } from '@/domain/access'
 import { todayVN } from '@/domain/dates'
 import { ValidationError } from '@/domain/errors'
@@ -41,6 +42,7 @@ import type { z } from 'zod'
 import { staffRef } from '../../domain/staff-ref'
 import type { CashCategoryDirection, CashFundStatus, CashTransactionKind } from '../../domain/constants'
 import { parseWithValidation } from '../stays/schemas'
+import { creditCustomer, tenantOfStay } from './credit-customer'
 import {
   collectBoxCashSchema,
   createCashCategorySchema,
@@ -293,16 +295,17 @@ async function validateAndNormalizeTx(
   const isFundOp = data.kind === 'fund_topup' || data.kind === 'fund_withdraw'
 
   if (isFundOp) {
-    if (data.facilityId) {
-      assertCan(ctx, 'short_term_cash', data.facilityId)
-      const [fac] = await tx.select({ id: facilities.id }).from(facilities).where(eq(facilities.id, data.facilityId))
+    const facilityId = cashFacilityOf(ctx, data.facilityId ?? null)
+    if (facilityId) {
+      assertCan(ctx, 'short_term_cash', facilityId)
+      const [fac] = await tx.select({ id: facilities.id }).from(facilities).where(eq(facilities.id, facilityId))
       if (!fac) throw new NotFoundError()
     }
     return {
       kind: data.kind,
       amount: data.amount,
       occurredOn: data.occurredOn,
-      facilityId: data.facilityId ?? null,
+      facilityId,
       roomId: null,
       stayId: null,
       categoryId: null,
@@ -360,8 +363,8 @@ async function validateAndNormalizeTx(
       .from(shortTermStays)
       .where(eq(shortTermStays.id, stayId))
     if (!st || (st.facilityId !== null && st.facilityId !== data.facilityId)) {
-      throw new ValidationError('Khách ngắn hạn không thuộc cơ sở đã chọn', {
-        stayId: 'Khách ngắn hạn không thuộc cơ sở đã chọn',
+      throw new ValidationError('Lượt ở ngắn hạn không thuộc cơ sở đã chọn', {
+        stayId: 'Lượt ở ngắn hạn không thuộc cơ sở đã chọn',
       })
     }
     if (!roomId && st.roomId) roomId = st.roomId
@@ -447,7 +450,7 @@ export async function updateCashTransaction(
       .where(eq(shortTermCashTransactions.id, id))
       .for('update')
     if (!before) throw new NotFoundError()
-    assertCan(ctx, 'short_term_cash', before.facilityId ?? undefined)
+    assertCanOnRecord(ctx, 'short_term_cash', before.facilityId ?? null, 'all_facilities')
     assertNotInPayroll(before)
     if (before.assetId || before.purchaseId)
       throw new ValidationError('Khoản chi mua hàng chỉ sửa hoặc xoá ở màn Mua hàng')
@@ -499,7 +502,7 @@ async function reimburseInTx(
     .where(eq(shortTermCashTransactions.id, id))
     .for('update')
   if (!before) throw new NotFoundError()
-  assertCan(ctx, 'short_term_cash', before.facilityId ?? undefined)
+  assertCanOnRecord(ctx, 'short_term_cash', before.facilityId ?? null, 'all_facilities')
   assertNotInPayroll(before)
   if (before.kind !== 'staff_advance') {
     throw new ValidationError('Chỉ áp dụng hoàn ứng cho giao dịch nhân viên ứng tiền')
@@ -558,8 +561,10 @@ export async function undoReimburseStaffAdvance(
   db: DB,
   ctx: AccessContext,
   id: string,
+  /** Xoá phiếu đã chi ở Đề nghị chi đã kiểm quyền xoá phiếu, không đòi thêm quyền Quỹ tiền mặt. */
+  options?: { skipPermission?: boolean },
 ): Promise<typeof shortTermCashTransactions.$inferSelect> {
-  assertCan(ctx, 'short_term_cash')
+  if (!options?.skipPermission) assertCan(ctx, 'short_term_cash')
   assertUuid(id)
   return db.transaction(async (tx) => {
     const [before] = await tx
@@ -568,7 +573,7 @@ export async function undoReimburseStaffAdvance(
       .where(eq(shortTermCashTransactions.id, id))
       .for('update')
     if (!before) throw new NotFoundError()
-    assertCan(ctx, 'short_term_cash', before.facilityId ?? undefined)
+    if (!options?.skipPermission) assertCanOnRecord(ctx, 'short_term_cash', before.facilityId ?? null, 'all_facilities')
     assertNotInPayroll(before)
     if (before.kind !== 'staff_advance' || !before.reimbursedAt) {
       throw new ValidationError('Khoản ứng này chưa được hoàn')
@@ -613,7 +618,7 @@ export async function collectBoxCash(
       .where(eq(shortTermCashTransactions.id, id))
       .for('update')
     if (!before) throw new NotFoundError()
-    assertCan(ctx, 'short_term_cash', before.facilityId ?? undefined)
+    assertCanOnRecord(ctx, 'short_term_cash', before.facilityId ?? null, 'all_facilities')
     if (before.kind !== 'cash_in' || before.fundStatus !== 'in_box') {
       throw new ValidationError('Khoản thu này không ở trạng thái đang trong hộp')
     }
@@ -670,7 +675,7 @@ export async function returnCashChange(
       .where(eq(shortTermCashTransactions.id, id))
       .for('update')
     if (!before) throw new NotFoundError()
-    assertCan(ctx, 'short_term_cash', before.facilityId ?? undefined)
+    assertCanOnRecord(ctx, 'short_term_cash', before.facilityId ?? null, 'all_facilities')
     if (before.kind !== 'cash_in' || before.changeDueAmount <= 0) {
       throw new ValidationError('Giao dịch này không có tiền cần thối cho khách')
     }
@@ -727,7 +732,9 @@ export async function returnCashChange(
       changeReturnStaffEmployeeId = advancer.employeeId
       changeReturnAdvanceTxId = advRow.id
     } else if (data.method === 'guest_credit') {
-      let resolvedGuestName = data.guestName?.trim() || ''
+      const picked = data.tenantId ? await creditCustomer(tx, ctx, data.tenantId) : null
+      const tenantId = data.tenantId ?? (before.stayId ? await tenantOfStay(tx, before.stayId) : null)
+      let resolvedGuestName = data.guestName?.trim() || picked?.name || ''
       if (!resolvedGuestName && before.stayId) {
         const [g] = await tx
           .select({ fullName: shortTermGuests.fullName })
@@ -744,8 +751,9 @@ export async function returnCashChange(
         .values({
           facilityId: before.facilityId ?? null,
           stayId: before.stayId,
+          tenantId,
           guestName: resolvedGuestName,
-          guestContact: data.guestContact?.trim() ?? '',
+          guestContact: data.guestContact?.trim() || (picked?.contact ?? ''),
           source: 'cash_change',
           sourceTransactionId: before.id,
           originalAmount: before.changeDueAmount,
@@ -808,7 +816,7 @@ export async function undoReturnCashChange(
       .where(eq(shortTermCashTransactions.id, id))
       .for('update')
     if (!before) throw new NotFoundError()
-    assertCan(ctx, 'short_term_cash', before.facilityId ?? undefined)
+    assertCanOnRecord(ctx, 'short_term_cash', before.facilityId ?? null, 'all_facilities')
     if (before.kind !== 'cash_in' || !before.changeReturnedAt) {
       throw new ValidationError('Khoản tiền thối này chưa được đánh dấu đã thối')
     }
@@ -879,11 +887,11 @@ export async function deleteCashTransaction(db: DB, ctx: AccessContext, id: stri
       .where(eq(shortTermCashTransactions.id, id))
       .for('update')
     if (!before) throw new NotFoundError()
-    assertCan(ctx, 'short_term_cash', before.facilityId ?? undefined)
+    assertCanOnRecord(ctx, 'short_term_cash', before.facilityId ?? null, 'all_facilities')
     assertNotInPayroll(before)
     if (before.assetId || before.purchaseId)
       throw new ValidationError('Khoản chi mua hàng chỉ sửa hoặc xoá ở màn Mua hàng')
-    assertCanDelete(ctx, 'short_term_cash', before.facilityId ?? undefined)
+    assertCanDeleteOnRecord(ctx, 'short_term_cash', before.facilityId ?? null, 'all_facilities')
 
     if (before.changeReturnAdvanceTxId) {
       const [adv] = await tx
@@ -925,3 +933,4 @@ export async function deleteCashTransaction(db: DB, ctx: AccessContext, id: stri
     })
   })
 }
+import { cashFacilityOf } from './cash-facility'

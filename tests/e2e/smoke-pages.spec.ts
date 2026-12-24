@@ -1,9 +1,11 @@
 import { test, expect } from '@playwright/test'
-import { NAV_ROUTES as NAV_ITEMS } from '../../src/components/app-shell/nav-routes'
+import { NAV_ROUTES, SUB_ROUTES } from '../../src/components/app-shell/nav-routes'
 import { signIn } from './helpers'
 
+const NAV_ITEMS = [...NAV_ROUTES, ...SUB_ROUTES]
+
 for (const { href, label } of NAV_ITEMS) {
-  test(`mở ${label} và trang chi tiết không gặp lỗi`, async ({ page }) => {
+  test(`mở ${label} (${href}) và trang chi tiết không gặp lỗi`, async ({ page }) => {
     const errors: string[] = []
     page.on('pageerror', (error) => errors.push(error.message))
     await signIn(page)

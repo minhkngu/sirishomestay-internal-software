@@ -6,6 +6,7 @@ import { assertCan, assertCanView, NotFoundError, type AccessContext } from '@/d
 import { ValidationError } from '@/domain/errors'
 import { MAX_MONEY } from '@/domain/money'
 import { parseInput } from '@/lib/zod-errors'
+import { getMyEmployeeId } from '@/modules/hr'
 import { lockPayroll } from '@/modules/hr-core'
 import { recordAudit } from '@/modules/platform'
 import { calculateDisbursement } from '../../domain/disbursement'
@@ -36,6 +37,34 @@ export async function listDisbursements(db: DB, ctx: AccessContext, month: strin
     ...record,
     events: events.map(({ event }) => event).filter((event) => event.disbursementId === record.id),
   }))
+}
+
+/** Các lần thực trả một kỳ của chính người đăng nhập; ghi chú nội bộ của quản lý không trả ra. */
+export async function getMyDisbursement(db: DB, ctx: AccessContext, month: string) {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new ValidationError('Tháng không hợp lệ')
+  const employeeId = await getMyEmployeeId(db, ctx)
+  if (!employeeId) return null
+  const [record] = await db
+    .select()
+    .from(hrPayrollDisbursements)
+    .where(and(eq(hrPayrollDisbursements.employeeId, employeeId), eq(hrPayrollDisbursements.month, month)))
+  if (!record) return null
+  const events = await db
+    .select()
+    .from(hrPayrollDisbursementEvents)
+    .where(eq(hrPayrollDisbursementEvents.disbursementId, record.id))
+    .orderBy(asc(hrPayrollDisbursementEvents.createdAt))
+  return {
+    payrollAmount: Number(record.payrollAmount),
+    paidAmount: Number(record.paidAmount),
+    retainedAmount: Number(record.retainedAmount),
+    // Mỗi lần ghi lưu tổng đã chi; số của riêng lần đó là phần chênh với lần trước.
+    payments: events.map((event, index) => ({
+      id: event.id,
+      at: event.createdAt.toISOString(),
+      amount: Number(event.paidAmount) - Number(events[index - 1]?.paidAmount ?? 0),
+    })),
+  }
 }
 
 /** Tiền đang giữ của từng người, cộng mọi tháng. Khi trả lại thì giảm số giữ ở đúng tháng đã giữ. */

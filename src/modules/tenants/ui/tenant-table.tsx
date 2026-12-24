@@ -6,19 +6,26 @@ import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { PopupLink } from '@/components/popup-link'
+import { RoomPlate } from '@/components/room-plate'
+import { PhoneIcon } from '@phosphor-icons/react/ssr'
 import { StatusDot } from '@/components/list/status-dot'
-import { RowActions, RowDeleteButton, RowEditButton } from '@/components/row-actions'
+import { RowActions, RowDeleteButton, RowEditButton, RowMoreMenu, type RowMenuItem } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { HoverTip } from '@/components/ui/tooltip'
 import { diffDays, formatDateVN, todayVN } from '@/domain/dates'
+import { formatContact } from '@/domain/contact-channel'
 import { formatPhoneDisplay } from '@/domain/phone'
 import { TENANT_KIND_SHORT_LABELS } from '@/domain/tenant-kind'
 import { cn } from '@/lib/utils'
 import { displayName } from '../domain/tenant-name'
 import { deleteTenantsAction } from '../server/tenants/actions'
 import type { Tenant } from '../server/tenants/service'
+import { useArchiveTenant } from './tenant-archive-button'
 import { TenantForm } from './tenant-form'
+
+/** Một phòng khách đang thuê hoặc đang cọc. */
+export type TenantRoom = { id?: string; code: string; facilityId: string }
 
 export function TenantTable({
   tenants,
@@ -28,16 +35,21 @@ export function TenantTable({
   depositsByTenant = {},
   deleteFacilityIds,
   canDeleteGlobal,
+  archiveFacilityIds = [],
+  canArchiveGlobal = false,
 }: {
   tenants: Tenant[]
   facilityNames?: Record<string, string>
   visaWarningDays?: number
   roomsByTenant?: Record<string, TenantRoom[]>
   depositsByTenant?: Record<string, TenantRoom[]>
-  /** Cơ sở có quyền Xoá Khách thuê. */
+  /** Cơ sở có quyền Xoá Khách hàng. */
   deleteFacilityIds: string[]
   /** Quyền Xoá cho khách chưa gắn cơ sở nào. */
   canDeleteGlobal: boolean
+  /** Cơ sở người xem được Lưu trữ / Khôi phục hồ sơ khách. */
+  archiveFacilityIds?: string[]
+  canArchiveGlobal?: boolean
 }) {
   const router = useRouter()
   const today = todayVN()
@@ -46,6 +58,22 @@ export function TenantTable({
   const [askTarget, setAskTarget] = useState<{ ids: string[]; label: string } | null>(null)
   const [pending, start] = useTransition()
   const headerCheckboxRef = useRef<HTMLInputElement>(null)
+
+  const archive = useArchiveTenant()
+  const mayArchive = (t: Tenant) =>
+    t.homeFacilityId ? archiveFacilityIds.includes(t.homeFacilityId) : canArchiveGlobal
+  /** Việc phụ của một khách trong menu ⋯: Lưu trữ hoặc Khôi phục. */
+  const moreItems = (t: Tenant, name: string): RowMenuItem[] =>
+    mayArchive(t)
+      ? [
+          {
+            key: 'archive',
+            label: t.archivedAt ? 'Khôi phục' : 'Lưu trữ',
+            disabled: archive.pending,
+            onSelect: () => archive.request({ id: t.id, name, archived: !!t.archivedAt }),
+          },
+        ]
+      : []
 
   const mayDelete = (t: Tenant) => (t.homeFacilityId ? deleteFacilityIds.includes(t.homeFacilityId) : canDeleteGlobal)
   // Ô chọn chỉ dùng để xoá hàng loạt nên chỉ hiện ở khách mà người dùng được xoá
@@ -85,72 +113,76 @@ export function TenantTable({
 
   return (
     <>
-      <div className="space-y-2.5 md:hidden">
+      {/* Điện thoại: biển phòng bên trái, gọi khách bằng một ngón ở bên phải; chạm thẻ để mở hồ sơ. */}
+      <ul className="space-y-2 md:hidden">
         {tenants.map((t) => {
           const name = displayName(t)
-          const phone = formatPhoneDisplay(t.phone)
+          const stay = roomsByTenant[t.id] ?? []
+          const held = depositsByTenant[t.id] ?? []
+          const room = stay[0] ?? held[0]
+          const other = formatContact(t.contactChannel, t.contactHandle)
           return (
-            <div key={t.id} className="rounded-2xl border border-border/80 bg-card p-3.5 shadow-2xs space-y-2">
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <PopupLink
-                    className="block truncate text-sm font-semibold text-primary hover:underline"
-                    href={`/tenants/${t.id}`}
-                  >
-                    {name}
-                  </PopupLink>
-                  <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                    <span className="rounded-full border border-border/80 bg-muted/60 px-2 py-0.2 font-medium">
-                      {TENANT_KIND_SHORT_LABELS[t.kind]}
-                    </span>
-                    {t.profileStatus === 'needs_info' && (
-                      <span className="rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.2 font-medium text-amber-700 dark:text-amber-400">
-                        Cần bổ sung
-                      </span>
-                    )}
-                    <RoomsCell
-                      rooms={roomsByTenant[t.id]}
-                      deposits={depositsByTenant[t.id]}
-                      facilityNames={facilityNames}
-                    />
-                  </div>
-                </div>
-                <div className="flex shrink-0 items-center gap-1">
-                  <RowActions>
-                    <RowEditButton label={`Sửa khách ${name}`} disabled={pending} onClick={() => setEditing(t)} />
-                    {mayDelete(t) && (
-                      <RowDeleteButton
-                        label={`Xoá khách ${name}`}
-                        disabled={pending}
-                        onClick={() => setAskTarget({ ids: [t.id], label: `khách ${name}` })}
-                      />
-                    )}
-                  </RowActions>
-                </div>
+            <li key={t.id} className="relative flex gap-3 rounded-2xl border border-border/80 bg-card p-3">
+              <RoomPlate
+                className="self-start"
+                code={room?.code}
+                place={room ? (stay.length ? facilityNames[room.facilityId] : 'Đã cọc') : 'Chưa ở'}
+                tone={stay.length ? 'stay' : held.length ? 'deposit' : 'none'}
+                more={stay.length - 1}
+              />
+              <div className="min-w-0 flex-1 space-y-1">
+                <PopupLink
+                  className="block text-[15px] leading-5 font-semibold break-words after:absolute after:inset-0 after:rounded-2xl"
+                  href={`/tenants/${t.id}`}
+                >
+                  {name}
+                </PopupLink>
+                <p className="text-xs text-muted-foreground">
+                  {TENANT_KIND_SHORT_LABELS[t.kind]}
+                  {t.profileStatus === 'needs_info' && (
+                    <span className="ml-2 font-semibold text-amber-700">Cần bổ sung</span>
+                  )}
+                </p>
+                {(t.phone || other) && (
+                  <p className="text-[13px] tabular-nums">{t.phone ? formatPhoneDisplay(t.phone) : other}</p>
+                )}
+                {t.visaExpiry && (
+                  <VisaBadge expiry={t.visaExpiry} days={diffDays(today, t.visaExpiry)} warn={visaWarningDays} />
+                )}
               </div>
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/50 pt-2 text-xs">
+              <div className="relative z-10 flex shrink-0 flex-col items-end justify-between gap-2">
                 {t.phone ? (
-                  <a href={`tel:${t.phone}`} className="font-medium text-primary hover:underline">
-                    {phone}
+                  <a
+                    href={`tel:${t.phone}`}
+                    aria-label={`Gọi ${name}`}
+                    className="flex size-11 items-center justify-center rounded-full border border-primary/30 text-primary active:bg-primary/10"
+                  >
+                    <PhoneIcon className="size-5" />
                   </a>
                 ) : (
-                  <span className="text-muted-foreground">—</span>
+                  <span aria-hidden className="size-11" />
                 )}
-                {t.visaExpiry ? (
-                  <VisaBadge expiry={t.visaExpiry} days={diffDays(today, t.visaExpiry)} warn={visaWarningDays} />
-                ) : (
-                  <span className="text-muted-foreground">{t.passportNumber ?? t.idNumber ?? t.taxCode ?? '—'}</span>
-                )}
+                <RowActions>
+                  <RowMoreMenu label={`Thao tác khác của khách ${name}`} items={moreItems(t, name)} />
+                  <RowEditButton label={`Sửa khách ${name}`} disabled={pending} onClick={() => setEditing(t)} />
+                  {mayDelete(t) && (
+                    <RowDeleteButton
+                      label={`Xoá khách ${name}`}
+                      disabled={pending}
+                      onClick={() => setAskTarget({ ids: [t.id], label: `khách ${name}` })}
+                    />
+                  )}
+                </RowActions>
               </div>
-            </div>
+            </li>
           )
         })}
         {tenants.length === 0 && (
-          <div className="rounded-2xl border border-border/80 bg-card p-8 text-center text-xs text-muted-foreground">
+          <li className="rounded-2xl border border-border/80 bg-card p-8 text-center text-xs text-muted-foreground">
             Không có khách nào
-          </div>
+          </li>
         )}
-      </div>
+      </ul>
 
       <div className="hidden overflow-x-auto rounded-2xl border border-border/80 bg-card md:block">
         <table data-cards className="w-full text-[13px]">
@@ -174,7 +206,7 @@ export function TenantTable({
               <th className="px-3 py-2.5 text-[13px] font-medium text-muted-foreground">Tên</th>
               <th className="px-3 py-2.5 text-[13px] font-medium text-muted-foreground whitespace-nowrap">Loại</th>
               <th className="px-3 py-2.5 text-[13px] font-medium text-muted-foreground whitespace-nowrap">
-                Điện thoại
+                Liên hệ (SĐT / Zalo / OTA)
               </th>
               <th className="px-3 py-2.5 text-[13px] font-medium text-muted-foreground whitespace-nowrap">Giấy tờ</th>
               <th className="px-3 py-2.5 text-[13px] font-medium text-muted-foreground whitespace-nowrap">Phòng</th>
@@ -201,6 +233,7 @@ export function TenantTable({
                   </td>
                   <td className="p-3 whitespace-nowrap">
                     <RowActions className="justify-start">
+                      <RowMoreMenu label={`Thao tác khác của khách ${name}`} items={moreItems(t, name)} />
                       <RowEditButton label={`Sửa khách ${name}`} disabled={pending} onClick={() => setEditing(t)} />
                       {mayDelete(t) && (
                         <RowDeleteButton
@@ -229,7 +262,9 @@ export function TenantTable({
                       </span>
                     )}
                   </td>
-                  <td className="p-3 font-medium text-foreground whitespace-nowrap">{formatPhoneDisplay(t.phone)}</td>
+                  <td className="p-3 font-medium text-foreground whitespace-nowrap">
+                    <ContactCell phone={t.phone} channel={t.contactChannel} handle={t.contactHandle} />
+                  </td>
                   <td className="p-3 text-muted-foreground whitespace-nowrap">
                     {t.passportNumber ?? t.idNumber ?? t.taxCode ?? '—'}
                   </td>
@@ -292,6 +327,7 @@ export function TenantTable({
         </DialogContent>
       </Dialog>
 
+      {archive.dialog}
       <ConfirmDialog
         open={askTarget !== null}
         onOpenChange={(o) => !o && setAskTarget(null)}
@@ -307,9 +343,6 @@ export function TenantTable({
   )
 }
 
-export type TenantRoom = { code: string; facilityId: string }
-
-/** Một phòng đại diện kèm toà; có nhiều hợp đồng thì thêm "+N", rê chuột để xem đủ phòng và toà. Nếu chưa ở thì hiện cọc chờ hoặc "Chưa ở". */
 /** Toà của các phòng khách đang ở (hoặc đặt cọc), bỏ trùng. */
 function facilityLabel(
   rooms: TenantRoom[] | undefined,
@@ -319,6 +352,22 @@ function facilityLabel(
   const source = rooms?.length ? rooms : (deposits ?? [])
   const names = [...new Set(source.map((r) => facilityNames[r.facilityId]).filter(Boolean))]
   return names.length ? names.join(', ') : '—'
+}
+
+/** Số điện thoại (bấm để gọi) và nick Zalo/OTA; không có gì thì gạch ngang. */
+function ContactCell({ phone, channel, handle }: { phone: string | null; channel: string | null; handle: string }) {
+  const other = formatContact(channel, handle)
+  if (!phone && !other) return <span className="text-muted-foreground">—</span>
+  return (
+    <span className="inline-flex flex-col">
+      {phone && (
+        <a href={`tel:${phone}`} className="font-medium text-primary hover:underline">
+          {formatPhoneDisplay(phone)}
+        </a>
+      )}
+      {other && <span className="text-xs font-normal text-muted-foreground">{other}</span>}
+    </span>
+  )
 }
 
 function RoomsCell({

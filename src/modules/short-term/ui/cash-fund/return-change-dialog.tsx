@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import Link from 'next/link'
 import { DateField } from '@/components/date-field'
 import { Button } from '@/components/ui/button'
 import {
@@ -12,30 +11,32 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Msg, useRun } from '@/components/use-run'
 import { todayVN } from '@/domain/dates'
+import type { CustomerPick } from '@/modules/tenants'
+import { CustomerPicker } from '@/modules/tenants/ui'
 import { formatVND } from '@/domain/money'
 import type { ChangeReturnMethod } from '../../domain/constants'
 import { returnCashChangeAction } from '../../server/cash-fund/actions'
 import { splitStaffRef } from '../../domain/staff-ref'
 import type { CashFundStaffItem, CashTransactionItem } from '../../server/cash-fund/service'
-import type { ActiveStayForHousekeeping } from '../../server/housekeeping/service'
 
 export function ReturnChangeDialog({
   open,
   onOpenChange,
   tx,
   staff,
-  stays,
+  canPickCustomer,
   currentUserId,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   tx: CashTransactionItem | null
   staff: CashFundStaffItem[]
-  stays: ActiveStayForHousekeeping[]
+  canPickCustomer: boolean
   currentUserId: string
 }) {
   const { pending, error, ok, run } = useRun()
@@ -44,17 +45,13 @@ export function ReturnChangeDialog({
   )
   const [returnedOn, setReturnedOn] = useState(() => todayVN())
   const [staffUserId, setStaffUserId] = useState(() => currentUserId)
-  const [creditStayId, setCreditStayId] = useState(() => tx?.stayId ?? stays[0]?.id ?? '')
+  const [customer, setCustomer] = useState<CustomerPick | null>(null)
+  const [guestName, setGuestName] = useState('')
 
   if (!tx) return null
 
   const staffItems = staff.map((u) => ({ value: u.id, label: u.fullName }))
-  const availableStays = stays.filter((s) => s.facilityId === null || s.facilityId === tx.facilityId)
-  const selectedCreditStay = availableStays.find((s) => s.id === creditStayId) ?? availableStays[0] ?? null
-  const stayItems = availableStays.map((s) => ({
-    value: s.id,
-    label: `${s.guestName}${s.guestContact ? ` · ${s.guestContact}` : ''}`,
-  }))
+  const creditName = customer?.displayName ?? tx.guestName ?? guestName.trim()
 
   function handleSubmit() {
     if (!tx) return
@@ -64,8 +61,8 @@ export function ReturnChangeDialog({
         returnedOn,
         staffUserId: method === 'staff_advance' ? splitStaffRef(staffUserId).userId : null,
         staffEmployeeId: method === 'staff_advance' ? splitStaffRef(staffUserId).employeeId : null,
-        guestName: method === 'guest_credit' ? (tx.guestName ?? selectedCreditStay?.guestName) : undefined,
-        guestContact: method === 'guest_credit' ? selectedCreditStay?.guestContact : undefined,
+        tenantId: method === 'guest_credit' ? (customer?.id ?? null) : null,
+        guestName: method === 'guest_credit' ? creditName || undefined : undefined,
       })
       if (res.ok) onOpenChange(false)
       return res
@@ -152,38 +149,26 @@ export function ReturnChangeDialog({
           </fieldset>
 
           {method === 'guest_credit' && (
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <Label htmlFor="change-credit-stay">Khách ngắn hạn</Label>
-                {!tx.stayId && (
-                  <Link href="/short-term-guests/new" className="text-xs text-primary hover:underline">
-                    + Thêm ở Khách ngắn hạn
-                  </Link>
-                )}
-              </div>
-              {tx.stayId && tx.guestName ? (
+            <div className="space-y-2">
+              {canPickCustomer && (
+                <div className="space-y-1.5">
+                  <Label>Khách trong danh bạ (tuỳ chọn)</Label>
+                  <CustomerPicker
+                    purpose="stay"
+                    facilityId={tx.facilityId ?? undefined}
+                    value={customer}
+                    onChange={setCustomer}
+                  />
+                </div>
+              )}
+              {!customer && tx.guestName && (
                 <div className="rounded-lg border bg-muted/40 px-3 py-2 text-sm font-medium">{tx.guestName}</div>
-              ) : stayItems.length === 0 ? (
-                <p className="rounded-lg border border-dashed p-3 text-xs text-muted-foreground">
-                  Chưa có khách nào trong danh sách Khách ngắn hạn.
-                </p>
-              ) : (
-                <Select
-                  value={selectedCreditStay?.id ?? ''}
-                  onValueChange={(v) => v && setCreditStayId(v)}
-                  items={stayItems}
-                >
-                  <SelectTrigger id="change-credit-stay" className="w-full">
-                    <SelectValue placeholder="Chọn khách ngắn hạn" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {stayItems.map((it) => (
-                      <SelectItem key={it.value} value={it.value}>
-                        {it.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+              )}
+              {!customer && !tx.guestName && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="change-credit-name">Tên khách</Label>
+                  <Input id="change-credit-name" value={guestName} onChange={(e) => setGuestName(e.target.value)} />
+                </div>
               )}
             </div>
           )}
@@ -218,11 +203,7 @@ export function ReturnChangeDialog({
           <Button type="button" variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>
             Huỷ
           </Button>
-          <Button
-            type="button"
-            disabled={pending || (method === 'guest_credit' && !tx.stayId && !selectedCreditStay)}
-            onClick={handleSubmit}
-          >
+          <Button type="button" disabled={pending || (method === 'guest_credit' && !creditName)} onClick={handleSubmit}>
             Xác nhận đã thối
           </Button>
         </DialogFooter>

@@ -19,6 +19,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 import { listTelegramShareDestinationsAction, shareRecordToTelegramAction } from '../actions'
 import type { ShareDestinations } from '../server/telegram/share'
+import { isHydrated } from './react-hydrated'
 
 type ShareDraft = {
   path: string
@@ -85,11 +86,19 @@ function findActionContainer(row: HTMLTableRowElement): HTMLElement | null {
   return null
 }
 
-function injectRowExtrasButtons(root: Element) {
+/** Gắn nút `⋯` vào các dòng React đã hydrate xong; trả về true nếu còn dòng phải chờ để gắn sau. */
+function injectRowExtrasButtons(root: Element): boolean {
+  let waiting = false
+  const ready = (el: Element) => {
+    if (isHydrated(el)) return true
+    waiting = true
+    return false
+  }
+
   for (const table of root.querySelectorAll('table')) {
-    if (table.closest('[role="dialog"]')) continue
+    // Phiếu lương là bảng tính, dòng của nó không phải bản ghi để thao tác.
+    if (table.closest('[role="dialog"]') || table.matches('[data-payslip]')) continue
     const rows = Array.from(table.querySelectorAll<HTMLTableRowElement>(':scope > tbody > tr'))
-    let addedFallbackCell = false
 
     for (const tr of rows) {
       if (tr.querySelector('[data-row-extras], [data-row-share]')) continue
@@ -100,6 +109,7 @@ function injectRowExtrasButtons(root: Element) {
       if (!cleanCellText(tr)) continue
 
       const actionContainer = findActionContainer(tr)
+      if (!ready(actionContainer ?? tr)) continue
       if (actionContainer) {
         actionContainer.appendChild(createAutoExtrasButton())
         continue
@@ -110,12 +120,12 @@ function injectRowExtrasButtons(root: Element) {
       td.className = 'w-px px-1.5 py-1 text-right align-middle whitespace-nowrap'
       td.appendChild(createAutoExtrasButton())
       tr.appendChild(td)
-      addedFallbackCell = true
     }
 
-    if (addedFallbackCell) {
+    // Xét theo ô đang có, không theo lượt chạy này: tiêu đề có thể hydrate xong sau các dòng.
+    if (table.querySelector(':scope > tbody > tr > [data-share-cell]')) {
       for (const htr of table.querySelectorAll(':scope > thead > tr')) {
-        if (!htr.querySelector('[data-share-head]')) {
+        if (!htr.querySelector('[data-share-head]') && ready(htr)) {
           const th = document.createElement('th')
           th.setAttribute('data-share-head', '')
           th.setAttribute('aria-label', 'Thao tác khác')
@@ -132,6 +142,7 @@ function injectRowExtrasButtons(root: Element) {
     if (!cleanCellText(li)) continue
     const flexes = Array.from(li.querySelectorAll<HTMLElement>('.flex, .inline-flex')).reverse()
     const flex = flexes.find((f) => !isElementHidden(f) && f.querySelector('button') && !cleanCellText(f))
+    if (!ready(flex ?? li)) continue
     if (flex) {
       flex.appendChild(createAutoExtrasButton())
     } else {
@@ -140,6 +151,7 @@ function injectRowExtrasButtons(root: Element) {
       li.appendChild(btn)
     }
   }
+  return waiting
 }
 
 function cleanCellText(cell: Element): string {
@@ -280,30 +292,25 @@ export function TelegramRecordShare({ enabled = true }: { enabled?: boolean }) {
     }
     if (!main) return
     let raf = 0
+    let retry = 0
+    let tries = 0
     let disposed = false
     const run = () => {
       raf = 0
-      if (!disposed) injectRowExtrasButtons(main)
+      window.clearTimeout(retry)
+      // Hydrate không đổi DOM nên observer không báo: còn dòng phải chờ thì tự xem lại, tối đa 100 lần
+      // (bảng không do React dựng, vd. trong ô soạn thảo, sẽ không bao giờ hydrate).
+      if (!disposed && injectRowExtrasButtons(main) && ++tries < 100) retry = window.setTimeout(run, 200)
     }
     const observer = new MutationObserver(() => {
+      tries = 0
       if (!raf) raf = requestAnimationFrame(run)
     })
-    // Chờ trang tải xong và React hydrate hoàn toàn (kể cả next dev) trước khi gắn nút vào DOM.
-    let timer = 0
-    const start = () => {
-      timer = window.setTimeout(() => {
-        if (disposed) return
-        run()
-        observer.observe(main, { childList: true, subtree: true })
-      }, 800)
-    }
-    const onLoad = () => start()
-    if (document.readyState === 'complete') start()
-    else window.addEventListener('load', onLoad, { once: true })
+    observer.observe(main, { childList: true, subtree: true })
+    run()
     return () => {
       disposed = true
-      window.removeEventListener('load', onLoad)
-      window.clearTimeout(timer)
+      window.clearTimeout(retry)
       observer.disconnect()
       if (raf) cancelAnimationFrame(raf)
     }

@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation'
 import { useState, type Ref } from 'react'
 import { useTelegram } from '@/components/telegram/telegram-provider'
 import { cn } from '@/lib/utils'
+import { menuPathOf } from './nav-routes'
 import { MenuCustomize } from './menu-customize'
 import { useMenuPrefs } from './menu-prefs'
 import { NAV_SECTION_LABELS, NAV_SECTION_ORDER, type NavItem } from './nav'
@@ -25,7 +26,7 @@ export function MobileMenu({
   logoutAction: (formData: FormData) => Promise<void>
   onClose: () => void
 }) {
-  const pathname = usePathname()
+  const pathname = menuPathOf(usePathname())
   const { isTelegram, hapticSelect } = useTelegram()
   const [editing, setEditing] = useState(false)
   const prefs = useMenuPrefs()

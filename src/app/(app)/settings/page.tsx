@@ -1,5 +1,5 @@
 import { db } from '@/db/client'
-import { can } from '@/domain/access'
+import { can, canView } from '@/domain/access'
 import { getCheckinSettings, getCorrectionNotice, listCorrectionApprovers, listHolidays } from '@/modules/hr-attendance'
 import { listAdvanceApprovers, listViolationRules } from '@/modules/hr-payroll'
 import { listShiftTemplatesForSettings } from '@/modules/hr-schedule'
@@ -127,6 +127,7 @@ async function Settings({ ctx }: { ctx: Awaited<ReturnType<typeof getAccessConte
         telegramRecipients={telegramRecipients}
         telegramShareSettings={telegramShareSettings}
         approval={approval}
+        canViewUsers={canView(ctx, 'users')}
         telegramBotUsername={getTelegramBotUsername()}
       />
     </div>

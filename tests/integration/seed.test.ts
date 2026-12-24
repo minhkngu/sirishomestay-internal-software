@@ -52,6 +52,19 @@ function seededDb() {
 }
 
 describe('runSeed', () => {
+  it('bảng nào cũng có dữ liệu sau khi nạp', async () => {
+    const db = await seededDb()
+    const tables = (await db.execute(sql`select tablename from pg_tables where schemaname = 'public'`)) as unknown as {
+      rows: { tablename: string }[]
+    }
+    const empty: string[] = []
+    for (const { tablename } of tables.rows) {
+      const res = (await db.execute(sql.raw(`select 1 from "${tablename}" limit 1`))) as unknown as { rows: unknown[] }
+      if (!res.rows.length) empty.push(tablename)
+    }
+    expect(empty).toEqual([])
+  })
+
   it('nạp 2 cơ sở, 40 phòng, 5 tài khoản mẫu với đúng quyền', async () => {
     const db = await seededDb()
     const facs = await db.select().from(facilities)
@@ -97,7 +110,8 @@ describe('runSeed', () => {
   it('nạp 30 khách (14 nước ngoài / 12 Việt Nam / 4 công ty) với visa hết hạn tương đối so với ngày seed', async () => {
     const db = await seededDb()
     const all = await db.select().from(tenants)
-    expect(all).toHaveLength(30)
+    // 30 khách của module khách, thêm 4 hồ sơ trùng (đã gộp, chờ đối chiếu) của module lấp bảng trống
+    expect(all).toHaveLength(34)
     const foreign = all.filter((t) => t.kind === 'foreign')
     expect(foreign).toHaveLength(14)
     expect(all.filter((t) => t.kind === 'vietnamese')).toHaveLength(12)

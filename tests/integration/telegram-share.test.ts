@@ -133,6 +133,9 @@ describe('chia sẻ nhanh bản ghi qua Telegram', () => {
 
     const dest = await listShareDestinations(db, staff, '/catalog')
     expect(dest.users.map((u) => u.fullName)).toEqual(['Nhân viên Kho', 'Quản trị'])
+    // Tab Mẫu trong trang Tài sản xét theo quyền mẫu, không theo quyền Tài sản.
+    const tab = await listShareDestinations(db, staff, '/assets?tab=models&focus=1')
+    expect(tab.users.map((u) => u.fullName)).toEqual(['Nhân viên Kho', 'Quản trị'])
 
     await expect(
       shareRecordToTelegram(db, staff, {

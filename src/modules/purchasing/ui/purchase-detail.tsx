@@ -122,8 +122,7 @@ export function PurchaseDetailDialog({
     ['Đơn giá', `${formatVND(unitPrice)} đ`],
     ['Tổng chi phí', `${formatVND(item.expectedPrice)} đ`, true],
   ]
-  if (s.spent > 0)
-    rows.push(['Đã trả', `${formatVND(s.spent)} đ`], ['Còn phải trả', `${formatVND(s.remaining)} đ`, true])
+  rows.push(['Đã trả', `${formatVND(s.spent)} đ`], ['Còn phải trả', `${formatVND(s.remaining)} đ`, true])
   const payments = events.filter((e) => e.type === 'deposit' || e.type === 'payment')
 
   return (

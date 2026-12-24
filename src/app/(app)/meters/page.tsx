@@ -1,7 +1,7 @@
 import { PageHeader } from '@/components/list/page-header'
 import { RequirePermission, getAccessContext } from '@/modules/platform'
 import { db } from '@/db/client'
-import { canDelete } from '@/domain/access'
+import { canDelete, can } from '@/domain/access'
 import { todayVN } from '@/domain/dates'
 import { listFacilities } from '@/modules/facilities'
 import {
@@ -138,7 +138,7 @@ async function Meters({
         addMenu
         title="Chỉ số"
         action={
-          facilityId ? (
+          facilityId && can(ctx, 'meters', facilityId) ? (
             <div className="flex items-center gap-2">
               <AddMeterButton
                 rooms={addMeterRooms}
@@ -167,49 +167,78 @@ async function Meters({
         </div>
       ) : (
         <>
-          <div
-            data-stats
-            className="grid grid-cols-2 divide-y divide-border/70 rounded-2xl border border-border/80 bg-card lg:grid-cols-4 lg:divide-x lg:divide-y-0"
-          >
-            <div className="p-4">
-              <div className="text-[13px] text-muted-foreground">Tiến độ chốt ({periodLabel(period)})</div>
-              <div className="mt-1 text-2xl font-semibold tracking-tight tabular-nums text-foreground">
-                {progressPct}
-                <span className="ml-1 text-sm font-normal text-muted-foreground">%</span>
-              </div>
-              <div className="mt-0.5 text-xs text-muted-foreground">
-                {recordedMeters} / {totalMeters} đồng hồ
-              </div>
+          {/* Điện thoại: chỉ cần biết còn bao nhiêu đồng hồ chưa chốt. */}
+          <div className="rounded-2xl border border-border/80 bg-card p-4 md:hidden">
+            <p className="flex items-baseline justify-between gap-2 text-sm text-muted-foreground">
+              <span>
+                <strong className="mr-1 text-2xl font-bold text-foreground tabular-nums">
+                  {recordedMeters}/{totalMeters}
+                </strong>
+                đồng hồ đã chốt
+              </span>
+              <span>{periodLabel(period)}</span>
+            </p>
+            <div aria-hidden className="mt-2 h-2 overflow-hidden rounded-full bg-muted">
+              <div className="h-full rounded-full bg-primary" style={{ width: `${progressPct}%` }} />
             </div>
-            <div className="p-4">
-              <div className="text-[13px] text-muted-foreground">Tiêu thụ Điện ({periodLabel(period)})</div>
-              <div className="mt-1 text-2xl font-semibold tracking-tight tabular-nums text-foreground">
-                {electricUsage.toLocaleString('vi-VN')}
-                <span className="ml-1 text-sm font-normal text-muted-foreground">{unitByType['Điện'] ?? 'kWh'}</span>
+            <p className="mt-2 flex flex-wrap gap-x-3 text-xs text-muted-foreground tabular-nums">
+              <span>
+                Điện {electricUsage.toLocaleString('vi-VN')} {unitByType['Điện'] ?? 'kWh'}
+              </span>
+              <span>
+                Nước {waterUsage.toLocaleString('vi-VN')} {unitByType['Nước'] ?? 'm³'}
+              </span>
+              {abnormalCount + zeroUsageCount > 0 && (
+                <span className="font-semibold text-amber-700">{abnormalCount + zeroUsageCount} cần kiểm tra</span>
+              )}
+            </p>
+          </div>
+
+          <div className="max-md:hidden">
+            <div
+              data-stats
+              className="grid grid-cols-2 divide-y divide-border/70 rounded-2xl border border-border/80 bg-card lg:grid-cols-4 lg:divide-x lg:divide-y-0"
+            >
+              <div className="p-4">
+                <div className="text-[13px] text-muted-foreground">Tiến độ chốt ({periodLabel(period)})</div>
+                <div className="mt-1 text-2xl font-semibold tracking-tight tabular-nums text-foreground">
+                  {progressPct}
+                  <span className="ml-1 text-sm font-normal text-muted-foreground">%</span>
+                </div>
+                <div className="mt-0.5 text-xs text-muted-foreground">
+                  {recordedMeters} / {totalMeters} đồng hồ
+                </div>
               </div>
-              <div className="mt-0.5 text-xs text-muted-foreground">{electricCells.length} đồng hồ đã chốt</div>
-            </div>
-            <div className="p-4">
-              <div className="text-[13px] text-muted-foreground">Tiêu thụ Nước ({periodLabel(period)})</div>
-              <div className="mt-1 text-2xl font-semibold tracking-tight tabular-nums text-foreground">
-                {waterUsage.toLocaleString('vi-VN')}
-                <span className="ml-1 text-sm font-normal text-muted-foreground">{unitByType['Nước'] ?? 'm³'}</span>
+              <div className="p-4">
+                <div className="text-[13px] text-muted-foreground">Tiêu thụ Điện ({periodLabel(period)})</div>
+                <div className="mt-1 text-2xl font-semibold tracking-tight tabular-nums text-foreground">
+                  {electricUsage.toLocaleString('vi-VN')}
+                  <span className="ml-1 text-sm font-normal text-muted-foreground">{unitByType['Điện'] ?? 'kWh'}</span>
+                </div>
+                <div className="mt-0.5 text-xs text-muted-foreground">{electricCells.length} đồng hồ đã chốt</div>
               </div>
-              <div className="mt-0.5 text-xs text-muted-foreground">{waterCells.length} đồng hồ đã chốt</div>
-            </div>
-            <div className="p-4">
-              <div className="text-[13px] text-muted-foreground">Cần kiểm tra</div>
-              <div
-                className={
-                  abnormalCount + zeroUsageCount > 0
-                    ? 'mt-1 text-2xl font-semibold tracking-tight tabular-nums text-amber-700'
-                    : 'mt-1 text-2xl font-semibold tracking-tight tabular-nums text-foreground'
-                }
-              >
-                {abnormalCount + zeroUsageCount}
+              <div className="p-4">
+                <div className="text-[13px] text-muted-foreground">Tiêu thụ Nước ({periodLabel(period)})</div>
+                <div className="mt-1 text-2xl font-semibold tracking-tight tabular-nums text-foreground">
+                  {waterUsage.toLocaleString('vi-VN')}
+                  <span className="ml-1 text-sm font-normal text-muted-foreground">{unitByType['Nước'] ?? 'm³'}</span>
+                </div>
+                <div className="mt-0.5 text-xs text-muted-foreground">{waterCells.length} đồng hồ đã chốt</div>
               </div>
-              <div className="mt-0.5 text-xs text-muted-foreground">
-                {abnormalCount} bất thường · {zeroUsageCount} tiêu thụ 0
+              <div className="p-4">
+                <div className="text-[13px] text-muted-foreground">Cần kiểm tra</div>
+                <div
+                  className={
+                    abnormalCount + zeroUsageCount > 0
+                      ? 'mt-1 text-2xl font-semibold tracking-tight tabular-nums text-amber-700'
+                      : 'mt-1 text-2xl font-semibold tracking-tight tabular-nums text-foreground'
+                  }
+                >
+                  {abnormalCount + zeroUsageCount}
+                </div>
+                <div className="mt-0.5 text-xs text-muted-foreground">
+                  {abnormalCount} bất thường · {zeroUsageCount} tiêu thụ 0
+                </div>
               </div>
             </div>
           </div>
@@ -235,6 +264,7 @@ async function Meters({
               paged={year !== ''}
               total={filtered.length}
               canDelete={facilityId ? canDelete(ctx, 'meters', facilityId) : false}
+              canEdit={facilityId ? can(ctx, 'meters', facilityId) : false}
             />
           ) : (
             <EmptyData />

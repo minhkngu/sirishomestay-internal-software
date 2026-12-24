@@ -22,16 +22,16 @@ export const PROFILES: Profile[] = [
   {
     key: 'letan',
     name: 'Lễ tân một toà',
-    note: 'Thảo Điền: khách thuê, hợp đồng, chỉ số, khách ngắn hạn',
+    note: 'Thảo Điền: khách hàng (dài hạn và ngắn hạn), hợp đồng, chỉ số',
     facilities: ['TD'],
-    perms: ['tenants', 'contracts', 'meters', 'short_term_guests'],
+    perms: ['tenants', 'contracts', 'meters'],
   },
   {
     key: 'buongphong',
     name: 'Buồng phòng',
-    note: 'Thảo Điền: dọn phòng và xem khách ngắn hạn',
+    note: 'Thảo Điền: chỉ dọn phòng, không thấy hồ sơ khách',
     facilities: ['TD'],
-    perms: ['housekeeping', 'short_term_guests_view'],
+    perms: ['housekeeping'],
   },
   {
     key: 'ketoan_chi',

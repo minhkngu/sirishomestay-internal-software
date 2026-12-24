@@ -22,7 +22,19 @@ import { payInput } from './schemas'
 import { addRequestEvent, assertRevision, lockRequest } from './service'
 import { assertStillOwed } from './sources'
 
-type Payment = ReturnType<typeof payInput.parse>
+type PayData = ReturnType<typeof payInput.parse>
+type Payment = Pick<PayData, 'paidOn' | 'expenseMethod' | 'sourceMethod'>
+
+/** Hình thức áp cho dòng thứ `index` (không có là cả phiếu): chọn riêng dòng thắng lựa chọn chung. */
+function paymentOf(data: PayData, index?: number): Payment {
+  const chosen = index === undefined ? undefined : data.lineMethods?.[index]
+  const whole = chosen ?? data.method
+  return {
+    paidOn: data.paidOn,
+    expenseMethod: chosen ?? data.expenseMethod ?? data.method,
+    sourceMethod: (chosen ? undefined : data.sourceMethod) ?? (whole === 'transfer' ? 'external' : whole),
+  }
+}
 
 /** Khoản chi bằng tiền mặt tự trừ vào sổ tiền mặt của tài chính (không đủ số dư thì từ chối cả đợt). */
 async function spendCash(
@@ -144,17 +156,21 @@ export async function payRequest(db: DB, ctx: AccessContext, input: unknown): Pr
     assertRevision(row, data.revision)
 
     const { lines } = row.data
-    if (lines.some((l) => writesExpense(l.type)) && !data.expenseMethod)
+    if (data.lineMethods && (isLump(row.data) || data.lineMethods.length !== lines.length))
+      throw new ValidationError('Chọn hình thức chi cho từng dòng của phiếu (phiếu chỉ có tổng chi một hình thức)')
+    const payments = lines.map((_, index) => paymentOf(data, index))
+    if (lines.some((l, i) => writesExpense(l.type) && !payments[i]!.expenseMethod))
       throw new ValidationError('Chọn hình thức chi', { expenseMethod: 'Chọn hình thức chi' })
-    if (lines.some((l) => !writesExpense(l.type)) && !data.sourceMethod)
+    if (lines.some((l, i) => !writesExpense(l.type) && !payments[i]!.sourceMethod))
       throw new ValidationError('Chọn nguồn tiền', { sourceMethod: 'Chọn nguồn tiền' })
 
     const note = [row.code, data.note].filter(Boolean).join(' · ')
-    if (isLump(row.data)) await writeLump(tx, ctx, { id: row.id, code: row.code, data: row.data }, row.data, note, data)
+    const request = { id: row.id, code: row.code, data: row.data }
+    if (isLump(row.data)) await writeLump(tx, ctx, request, row.data, note, paymentOf(data))
     else
-      for (const line of lines) {
+      for (const [index, line] of lines.entries()) {
         try {
-          await writeLine(tx, ctx, { id: row.id, code: row.code, data: row.data }, line, note, data)
+          await writeLine(tx, ctx, request, line, note, payments[index]!)
         } catch (error) {
           // Một khoản lỗi thì cả đợt không được ghi; nói rõ khoản nào.
           if (error instanceof ValidationError) throw new ValidationError(`${line.title}: ${error.message}`)

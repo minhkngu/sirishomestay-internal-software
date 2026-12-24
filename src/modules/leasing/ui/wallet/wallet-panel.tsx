@@ -21,9 +21,10 @@ export function WalletPanel({ balance, entries }: { balance: number; entries: Wa
     <section className="space-y-3 rounded-2xl border border-border/80 bg-card p-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-base font-semibold tracking-tight text-foreground">Ví khách</h2>
+          <h2 className="text-base font-semibold tracking-tight text-foreground">Ví hợp đồng</h2>
           <p className="text-xs text-muted-foreground">
-            Tiền khách trả dư hoặc đã thu nhưng chưa gạch hoá đơn; dùng được ở mọi cơ sở.
+            Tiền khách trả dư hoặc đã thu nhưng chưa gạch hoá đơn thuê; dùng được ở mọi cơ sở. Tiền dư quỹ tiền mặt nằm
+            ở khối riêng bên cạnh.
           </p>
         </div>
         <p className="text-right">
@@ -67,7 +68,11 @@ export function WalletPanel({ balance, entries }: { balance: number; entries: Wa
                   <td className="p-2.5">
                     <span className="flex flex-wrap gap-x-2">
                       {e.invoice && (
-                        <Link href={`/invoices/${e.invoice.id}`} className="text-primary hover:underline">
+                        <Link
+                          href={`/invoices/${e.invoice.id}`}
+                          prefetch={false}
+                          className="text-primary hover:underline"
+                        >
                           {e.invoice.code}
                         </Link>
                       )}

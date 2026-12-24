@@ -5,6 +5,7 @@ import { UserPlusIcon as UserPlus } from '@phosphor-icons/react/ssr'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { formatPhoneDisplay } from '@/domain/phone'
+import { CustomerPicker } from '@/modules/tenants/ui'
 import type { TenantOption } from './deposit-form'
 
 function initials(name: string) {
@@ -26,6 +27,7 @@ export function PersonPicker({
   includeCompanies = true,
   onPick,
   onCreateNew,
+  existing,
   trigger,
   align = 'start',
 }: {
@@ -35,6 +37,12 @@ export function PersonPicker({
   onPick: (id: string) => void
   /** Nếu có, cuối danh sách hiện nút tạo người mới (mở form khách thuê). */
   onCreateNew?: () => void
+  /** Nếu có, cuối danh sách có ô tìm khách đã có ở nơi khác (ví dụ từng ở ngắn hạn) trong phạm vi được xem. */
+  existing?: {
+    purpose: 'deposit' | 'contract' | 'occupant'
+    facilityId: string
+    onFound: (person: TenantOption) => void
+  }
   trigger: ReactElement
   align?: 'start' | 'center' | 'end'
 }) {
@@ -89,6 +97,28 @@ export function PersonPicker({
               ))}
             </CommandGroup>
           </CommandList>
+          {existing && (
+            <div className="space-y-1 border-t border-border/60 p-2">
+              <p className="text-xs text-muted-foreground">
+                Không thấy trong danh sách? Tìm khách đã có hồ sơ ở nơi khác.
+              </p>
+              <CustomerPicker
+                purpose={existing.purpose}
+                facilityId={existing.facilityId}
+                value={null}
+                onChange={(pick) => {
+                  if (!pick) return
+                  existing.onFound({
+                    id: pick.id,
+                    name: pick.displayName,
+                    kind: pick.kind,
+                    phone: null,
+                  })
+                  setOpen(false)
+                }}
+              />
+            </div>
+          )}
           {onCreateNew && (
             <div className="border-t border-border/60 p-1">
               <button

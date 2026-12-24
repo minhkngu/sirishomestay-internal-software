@@ -43,6 +43,7 @@ it('chuyển đủ quyền cũ sang quyền theo menu và tạo vai trò Admin',
       { old: ['settings'], next: ['users', 'templates', 'import', 'settings', 'audit'] },
       {
         old: ['meters', 'assets', 'incidents', 'short_term_guests', 'housekeeping', 'short_term_cash'],
+        // Mốc 0053: quyền ngắn hạn còn tên cũ, được gộp vào tenants ở 0116 (kiểm ở permission-guests-merge)
         next: ['meters', 'assets', 'incidents', 'short_term_guests', 'housekeeping', 'short_term_cash'],
       },
     ].map((entry) => ({ ...entry, id: randomUUID() }))
@@ -78,9 +79,13 @@ it('chuyển đủ quyền cũ sang quyền theo menu và tạo vai trò Admin',
       is_system: boolean
       permissions: string[]
     }>('select name, is_system, permissions from roles')
-    expect(roles).toEqual([
-      { name: 'Admin', is_system: true, permissions: PERMISSIONS.filter((p) => !AFTER_MIGRATION(p)) },
-    ])
+    // Mốc 0053 còn ba quyền ngắn hạn tên cũ; từ 0116 chúng đã gộp vào tenants*
+    const legacy = ['short_term_guests', 'short_term_guests_delete']
+    expect(roles).toHaveLength(1)
+    expect(roles[0]).toMatchObject({ name: 'Admin', is_system: true })
+    expect([...roles[0].permissions].sort()).toEqual(
+      [...PERMISSIONS.filter((p) => !AFTER_MIGRATION(p)), ...legacy].sort(),
+    )
   } finally {
     await db.close()
   }
@@ -184,6 +189,61 @@ it('tách Danh mục khỏi Tài sản: người và vai trò đang có quyền 
     const byName = new Map(roles.map((r) => [r.name, [...r.permissions].sort()]))
     expect(byName.get('Kỹ thuật')).toEqual(['assets', 'assets_view', 'catalog', 'catalog_view', 'incidents'].sort())
     expect(byName.get('Khác')).toEqual(['meters'])
+  } finally {
+    await db.close()
+  }
+})
+
+it('gộp Lượt ở ngắn hạn vào Khách hàng (0116): quy đổi 1–1, bỏ trùng, không ai mất quyền', async () => {
+  const db = new PGlite()
+  try {
+    await migrateUntil(db, '0115_dong_trung_cung_luot_khoa_ngoai')
+
+    const [onlyStay, viewer, both, other] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()]
+    for (const id of [onlyStay, viewer, both, other]) {
+      await db.query('insert into user_profiles (id, email, full_name) values ($1, $2, $3)', [
+        id,
+        `${id}@example.com`,
+        'Nhân viên',
+      ])
+    }
+    const grant = (id: string, permission: string) =>
+      db.query('insert into user_permissions (user_id, permission) values ($1, $2)', [id, permission])
+    for (const p of ['short_term_guests', 'short_term_guests_delete', 'housekeeping']) await grant(onlyStay, p)
+    await grant(viewer, 'short_term_guests_view')
+    for (const p of ['tenants', 'short_term_guests', 'short_term_guests_delete', 'contracts']) await grant(both, p)
+    await grant(other, 'meters')
+    await db.query('insert into roles (name, permissions) values ($1, $2), ($3, $4)', [
+      'Lễ tân ngắn hạn',
+      ['short_term_guests', 'short_term_guests_delete', 'housekeeping', 'short_term_cash'],
+      'Lễ tân kép',
+      ['tenants', 'short_term_guests', 'short_term_guests_view'],
+    ])
+
+    await migrateUntil(db, '0116_gop_quyen_luot_o_vao_khach_hang')
+
+    const permissionsOf = async (id: string) =>
+      (await db.query<{ permission: string }>('select permission from user_permissions where user_id = $1', [id])).rows
+        .map((r) => r.permission)
+        .sort()
+    expect(await permissionsOf(onlyStay)).toEqual(['housekeeping', 'tenants', 'tenants_delete'])
+    expect(await permissionsOf(viewer)).toEqual(['tenants_view'])
+    expect(await permissionsOf(both)).toEqual(['contracts', 'tenants', 'tenants_delete'])
+    expect(await permissionsOf(other)).toEqual(['meters'])
+
+    const { rows: roles } = await db.query<{ name: string; permissions: string[] }>(
+      "select name, permissions from roles where name <> 'Admin'",
+    )
+    const byName = new Map(roles.map((r) => [r.name, [...r.permissions].sort()]))
+    expect(byName.get('Lễ tân ngắn hạn')).toEqual(['housekeeping', 'short_term_cash', 'tenants', 'tenants_delete'])
+    expect(byName.get('Lễ tân kép')).toEqual(['tenants', 'tenants_view'])
+    const { rows: admin } = await db.query<{ permissions: string[] }>(
+      "select permissions from roles where name = 'Admin'",
+    )
+    expect(admin.flatMap((r) => r.permissions).some((p) => p.startsWith('short_term_guests'))).toBe(false)
+
+    // ràng buộc mới không còn nhận tên cũ
+    await expect(grant(other, 'short_term_guests')).rejects.toThrow()
   } finally {
     await db.close()
   }

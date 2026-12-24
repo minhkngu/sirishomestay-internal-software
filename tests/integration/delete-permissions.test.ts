@@ -31,7 +31,7 @@ describe('quyền Xoá tách khỏi quyền Sửa', () => {
     roomId = room.id
   })
 
-  it('khoản chi: chỉ có quyền Thu chi thì không xoá được, thêm quyền Xoá thì xoá được', async () => {
+  it('khoản chi: chỉ có quyền Thu chi thì không xoá được, người được chi (Chi tiền) thì đảo được', async () => {
     const [row] = await db
       .insert(expenses)
       .values({
@@ -45,7 +45,7 @@ describe('quyền Xoá tách khỏi quyền Sửa', () => {
       .returning()
     await expect(deleteExpense(db, context(['cashbook'], [facilityId]), row.id)).rejects.toThrow(ForbiddenError)
     expect(await db.select().from(expenses).where(eq(expenses.id, row.id))).toHaveLength(1)
-    await deleteExpense(db, context(['cashbook', 'cashbook_delete'], [facilityId]), row.id)
+    await deleteExpense(db, context(['cashbook', 'payments_pay'], [facilityId]), row.id)
     expect(await db.select().from(expenses).where(eq(expenses.id, row.id))).toHaveLength(0)
   })
 
@@ -67,7 +67,7 @@ describe('quyền Xoá tách khỏi quyền Sửa', () => {
   })
 
   it('hồ sơ khách ngắn hạn: thiếu quyền Xoá thì không xoá', async () => {
-    const dung = context(['short_term_guests'], [facilityId])
+    const dung = context(['tenants'], [facilityId])
     const stay = await createShortTermStay(db, dung, {
       facilityId,
       roomId,
@@ -77,7 +77,7 @@ describe('quyền Xoá tách khỏi quyền Sửa', () => {
     })
     await expect(deleteShortTermStay(db, dung, { stayId: stay.id })).rejects.toThrow(ForbiddenError)
     expect(await db.select().from(shortTermStays).where(eq(shortTermStays.id, stay.id))).toHaveLength(1)
-    await deleteShortTermStay(db, context(['short_term_guests', 'short_term_guests_delete'], [facilityId]), {
+    await deleteShortTermStay(db, context(['tenants', 'tenants_delete'], [facilityId]), {
       stayId: stay.id,
     })
     expect(await db.select().from(shortTermStays).where(eq(shortTermStays.id, stay.id))).toHaveLength(0)

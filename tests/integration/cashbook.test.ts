@@ -195,7 +195,7 @@ describe('sổ quỹ thu chi', () => {
     const row = await addExpense(db, ctx(), expense())
     await updateExpense(db, ctx(), row.id, expense({ amount: 700000, category: 'utility' }))
     expect((await listCashbook(db, ctx(), {})).rows[0]).toMatchObject({ amount: 700000, kind: 'utility' })
-    await deleteExpense(db, ctx(), row.id)
+    await deleteExpense(db, context(['cashbook', 'payments_pay'], [facilityId]), row.id)
     expect((await listCashbook(db, ctx(), {})).rows).toHaveLength(0)
     const logs = await db.select().from(auditLogs).where(eq(auditLogs.entity, 'expense'))
     expect(logs.map((l) => l.action).sort()).toEqual(['create', 'delete', 'update'])

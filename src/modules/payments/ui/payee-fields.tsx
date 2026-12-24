@@ -27,8 +27,6 @@ export function PayeeFields({
   onChange: (patch: Partial<Payee>) => void
   onPickContact: (contactId: string) => void
 }) {
-  /** Nhân viên tự đề nghị hoàn tiền: người nhận luôn là chính họ. */
-  const self = !options.manages
   const contactId = options.contacts.find((c) => c.name === payee.name)?.id
 
   const text = (name: keyof Payee, label: string, extra?: React.ComponentProps<typeof Input>) => (
@@ -57,7 +55,7 @@ export function PayeeFields({
             onPick={(c) => onChange({ name: c.name, phone: c.phone })}
           />
         )}
-        {options.canPickContact && !advance && !self && !customer && (
+        {options.canPickContact && !advance && !customer && (
           <ContactField
             options={options.contacts}
             value={contactId ? [contactId] : []}
@@ -69,13 +67,13 @@ export function PayeeFields({
         )}
         <div className="grid gap-3 sm:grid-cols-2">
           {text('name', customer ? 'Tên khách nhận tiền' : 'Người nhận tiền', {
-            disabled: advance || self,
+            disabled: advance,
             placeholder: customer ? 'Họ tên khách' : 'Thợ, nhà cung cấp…',
           })}
           {text('phone', 'Số điện thoại', { inputMode: 'tel' })}
-          {text('bankName', 'Ngân hàng', { list: BANK_LIST_ID, disabled: self })}
-          {text('bankAccount', 'Số tài khoản', { inputMode: 'numeric', disabled: self })}
-          {text('bankAccountName', 'Tên chủ tài khoản', { disabled: self })}
+          {text('bankName', 'Ngân hàng', { list: BANK_LIST_ID })}
+          {text('bankAccount', 'Số tài khoản', { inputMode: 'numeric' })}
+          {text('bankAccountName', 'Tên chủ tài khoản')}
         </div>
         {advance && (
           <p className="text-xs text-muted-foreground">

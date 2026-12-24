@@ -59,7 +59,7 @@ export async function generateAutoHousekeepingTasksAction(input: unknown) {
   return toActionResult(async () => {
     const res = await generateAutoHousekeepingTasks(db, ctx, input)
     revalidatePath('/housekeeping')
-    revalidatePath('/short-term-guests')
+    revalidatePath('/tenants')
     revalidatePath('/')
     return res
   })

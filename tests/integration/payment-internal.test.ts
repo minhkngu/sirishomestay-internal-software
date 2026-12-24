@@ -4,8 +4,7 @@ import type { DB } from '@/db/client'
 import type { AccessContext, Permission } from '@/domain/access'
 import { ForbiddenError, NotFoundError } from '@/domain/errors'
 import { getApprovals } from '@/modules/approvals'
-import { getFinanceCash } from '@/modules/cashbook/server/finance-cash/service'
-import { addFinanceCashEntry } from '@/modules/cashbook/server/finance-cash/service'
+import { addFinanceCashEntry, getFinanceCash } from '@/modules/cashbook/server/finance-cash/service'
 import '@/modules/registrations'
 import { payRequest } from '@/modules/payments/server/requests/pay'
 import {
@@ -76,11 +75,13 @@ describe('phiếu nội bộ (quyền Tài chính nội bộ)', () => {
     expect((await listRequests(db, approver)).map((r) => r.id)).not.toContain(id)
     await expect(getRequest(db, approver, id)).rejects.toThrow(NotFoundError)
     await expect(approveRequest(db, approver, { id, revision: 1 })).rejects.toThrow()
-    expect((await getApprovals(db, approver)).waiting.map((i) => i.id)).not.toContain(id)
+    const { todo, sent, watching } = await getApprovals(db, approver)
+    expect([...todo, ...sent, ...watching].map((i) => i.id)).not.toContain(id)
 
     expect((await listRequests(db, insiderApprover)).map((r) => r.id)).toContain(id)
-    expect((await getApprovals(db, insiderApprover)).waiting.find((i) => i.id === id)).toMatchObject({
+    expect((await getApprovals(db, insiderApprover)).todo.find((i) => i.id === id)).toMatchObject({
       action: 'approve',
+      tag: 'Nội bộ',
     })
     await approveRequest(db, insiderApprover, { id, revision: 1 })
   })
@@ -109,18 +110,15 @@ describe('phiếu nội bộ (quyền Tài chính nội bộ)', () => {
     expect(notes.join(' ')).not.toContain('Nhân viên A')
   })
 
-  it('người lập vẫn xem phiếu của mình; đổi dấu nội bộ khi sửa cần quyền', async () => {
+  it('phiếu nội bộ: người lập mất quyền Tài chính nội bộ thì không xem, sửa hay xoá được nữa', async () => {
     const insider = await user('Lập nội bộ', ['payments', 'finance_internal'])
     const { id } = await make(insider, true)
     expect(await getRequest(db, insider, id)).toBeTruthy()
-    // Mất quyền: vẫn xem và sửa được phiếu của mình nhưng không bỏ dấu nội bộ được
     const demoted: AccessContext = { ...insider, permissions: new Set<Permission>(['payments']) }
-    expect(await getRequest(db, demoted, id)).toBeTruthy()
-    await expect(updateRequest(db, demoted, { id, revision: 1, lines: [line], internal: false })).rejects.toThrow(
-      ForbiddenError,
-    )
-    // Không nhắc tới dấu nội bộ thì giữ nguyên
-    await updateRequest(db, demoted, { id, revision: 1, lines: [line] })
+    await expect(getRequest(db, demoted, id)).rejects.toThrow(NotFoundError)
+    await expect(updateRequest(db, demoted, { id, revision: 1, lines: [line] })).rejects.toThrow(NotFoundError)
+    // Không nhắc tới dấu nội bộ khi sửa thì giữ nguyên.
+    await updateRequest(db, insider, { id, revision: 1, lines: [line] })
     expect(((await getRequest(db, boss, id)).data as { internal?: boolean }).internal).toBe(true)
   })
 })

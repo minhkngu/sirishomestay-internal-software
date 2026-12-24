@@ -8,8 +8,8 @@ Tệp này sinh từ `tests/integration/baseline-access.test.ts` bằng đúng h
 | Mã | Hồ sơ | Toà được gán | Quyền cấp riêng | Ghi chú |
 |---|---|---|---|---|
 | admin | Quản trị | Tất cả (quản trị) | — | Quản trị toàn hệ thống |
-| letan | Lễ tân một toà | TD | tenants, contracts, meters, short_term_guests | Thảo Điền: khách thuê, hợp đồng, chỉ số, khách ngắn hạn |
-| buongphong | Buồng phòng | TD | housekeeping, short_term_guests_view | Thảo Điền: dọn phòng và xem khách ngắn hạn |
+| letan | Lễ tân một toà | TD | tenants, contracts, meters | Thảo Điền: khách hàng (dài hạn và ngắn hạn), hợp đồng, chỉ số |
+| buongphong | Buồng phòng | TD | housekeeping | Thảo Điền: chỉ dọn phòng, không thấy hồ sơ khách |
 | ketoan_chi | Kế toán chỉ chi | TD, BT | payments_pay | Cả hai toà đang mở: chỉ có quyền Chi tiền |
 | nguoiduyet | Người duyệt | TD | payments, payments_approve | Thảo Điền: duyệt đề nghị chi |
 | chixem | Người chỉ xem | TD | tenants_view, contracts_view, invoices_view, cashbook_view, rooms_view | Thảo Điền: chỉ các quyền Xem |
@@ -31,16 +31,14 @@ Hệ thống thử có 3 toà (một toà đã đóng). Quyền "tất cả cơ 
 | Duyệt | `/approvals` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Phòng | `/rooms` | ✓ | — | — | — | — | ✓ | — | — | — | — | — | — |
 | Cơ sở | `/facilities` | ✓ | — | — | — | — | — | — | — | — | — | — | — |
-| Khách thuê | `/tenants` | ✓ | ✓ | — | — | — | ✓ | — | — | ✓ | ✓ | ✓ | ✓ |
+| Khách hàng | `/tenants` | ✓ | ✓ | — | — | — | ✓ | — | — | ✓ | ✓ | ✓ | ✓ |
 | Hợp đồng | `/contracts` | ✓ | ✓ | — | — | — | ✓ | — | — | ✓ | ✓ | ✓ | ✓ |
 | Chỉ số | `/meters` | ✓ | ✓ | — | — | — | — | — | — | — | — | — | — |
 | Hoá đơn | `/invoices` | ✓ | — | — | — | — | ✓ | — | — | ✓ | — | ✓ | ✓ |
-| Khách ngắn hạn | `/short-term-guests` | ✓ | ✓ | ✓ | — | — | — | — | — | — | — | — | — |
-| Dọn phòng | `/housekeeping` | ✓ | ✓ | ✓ | — | — | — | — | — | — | — | — | — |
+| Dọn phòng | `/housekeeping` | ✓ | ✓ | ✓ | — | — | ✓ | — | — | ✓ | ✓ | ✓ | ✓ |
 | Sự cố | `/incidents` | ✓ | — | — | — | — | — | — | — | — | — | — | — |
 | Bảo trì định kỳ | `/maintenance` | ✓ | — | — | — | — | — | — | — | — | — | — | — |
-| Tài sản | `/assets` | ✓ | — | — | — | — | — | — | — | — | — | ✓ | ✓ |
-| Danh mục | `/catalog` | ✓ | — | — | — | — | — | ✓ | — | — | — | — | — |
+| Tài sản | `/assets` | ✓ | — | — | — | — | — | ✓ | — | — | — | ✓ | ✓ |
 | Mua hàng | `/purchasing` | ✓ | — | — | — | — | — | — | — | ✓ | — | ✓ | ✓ |
 | Liên hệ | `/contacts` | ✓ | — | — | — | — | — | — | — | — | — | — | — |
 | Đề nghị chi | `/payments` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -48,26 +46,18 @@ Hệ thống thử có 3 toà (một toà đã đóng). Quyền "tất cả cơ 
 | Quỹ kế toán | `/finance-cash` | ✓ | — | — | ✓ | — | — | — | — | — | — | — | — |
 | Quỹ tiền mặt | `/short-term-cash` | ✓ | — | — | — | — | — | — | — | — | — | ✓ | ✓ |
 | Nhân viên | `/hr` | ✓ | — | — | — | — | — | — | — | — | — | — | — |
-| Lịch & chấm công | `/hr/timesheet` | ✓ | — | — | — | — | — | — | — | — | — | — | — |
-| Ngày nghỉ | `/hr/leaves` | ✓ | — | — | — | — | — | — | — | — | — | — | — |
-| Tăng ca | `/hr/overtime` | ✓ | — | — | — | — | — | — | — | — | — | — | — |
-| Bảng lương | `/hr/payroll` | ✓ | — | — | — | — | — | — | — | — | — | — | — |
-| Thực chi lương | `/hr/payments` | ✓ | — | — | — | — | — | — | — | — | — | — | — |
-| Ứng lương | `/hr/advances` | ✓ | — | — | — | — | — | — | — | — | — | — | — |
-| Vi phạm | `/hr/violations` | ✓ | — | — | — | — | — | — | — | — | — | — | — |
-| Lịch & chấm công của tôi | `/my-schedule` | — | — | — | — | — | — | — | ✓ | — | — | — | — |
+| Lịch & công | `/hr/timesheet` | ✓ | — | — | — | — | — | — | — | — | — | — | — |
+| Lương | `/hr/payroll` | ✓ | — | — | — | — | — | — | — | — | — | — | — |
+| Lịch & công của tôi | `/my-schedule` | — | — | — | — | — | — | — | ✓ | — | — | — | — |
 | Lương của tôi | `/my-payroll` | — | — | — | — | — | — | — | ✓ | — | — | — | — |
-| Ngày nghỉ của tôi | `/my-leaves` | — | — | — | — | — | — | — | ✓ | — | — | — | — |
-| Tăng ca của tôi | `/my-overtime` | — | — | — | — | — | — | — | ✓ | — | — | — | — |
 | Ứng lương của tôi | `/my-advances` | — | — | — | — | — | — | — | ✓ | — | — | — | — |
-| Vi phạm của tôi | `/my-violations` | — | — | — | — | — | — | — | ✓ | — | — | — | — |
 | Người dùng | `/users` | ✓ | — | — | — | — | — | — | — | — | — | — | — |
 | Cài đặt | `/settings` | ✓ | — | — | — | — | — | — | — | — | — | — | — |
 | Mẫu giấy tờ | `/templates` | ✓ | — | — | — | — | — | — | — | — | — | — | — |
 | Nhập dữ liệu | `/import` | ✓ | — | — | — | — | — | — | — | — | — | — | — |
 | Nhật ký | `/audit` | ✓ | — | — | — | — | — | — | — | — | — | — | — |
 
-Số mục thấy: Quản trị 34 · Lễ tân một toà 9 · Buồng phòng 6 · Kế toán chỉ chi 5 · Người duyệt 4 · Người chỉ xem 9 · Chỉ quản lý mẫu 5 · Nhân viên đã liên kết 10 · Không gắn cơ sở 9 · Từng bị rút quyền 6 · Quản lý hai toà mở 11 · Quản lý đủ mọi toà 11
+Số mục thấy: Quản trị 27 · Lễ tân một toà 8 · Buồng phòng 5 · Kế toán chỉ chi 5 · Người duyệt 4 · Người chỉ xem 10 · Chỉ quản lý mẫu 5 · Nhân viên đã liên kết 7 · Không gắn cơ sở 10 · Từng bị rút quyền 7 · Quản lý hai toà mở 12 · Quản lý đủ mọi toà 12
 
 ## 3. Thao tác theo phạm vi bản ghi
 

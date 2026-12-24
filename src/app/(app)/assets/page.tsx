@@ -1,17 +1,54 @@
 import { db } from '@/db/client'
-import { canDelete, canView } from '@/domain/access'
+import { canDelete, canView, can } from '@/domain/access'
 import { RequirePermission, getAccessContext } from '@/modules/platform'
 import { listFacilities, listRooms } from '@/modules/facilities'
 import { listAssetCategories, listAssetModels, listAssets, listStock } from '@/modules/assets'
-import { AssetsView } from '@/modules/assets/ui'
+import { AssetModelsView, AssetsView } from '@/modules/assets/ui'
 import { listPurchaseHoverMap, listPurchases } from '@/modules/purchasing'
 import { receivePurchaseAction } from '@/modules/purchasing/actions'
 
-export default async function AssetsPage() {
+export default async function AssetsPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+  const { tab } = await searchParams
+  const ctx = await getAccessContext()
+  // Người chỉ quản lý mẫu vào thẳng tab Mẫu, không tải danh sách tài sản.
+  const models = tab === 'models' || (!canView(ctx, 'assets') && canView(ctx, 'catalog'))
+  return <RequirePermission perm={models ? 'catalog' : 'assets'}>{models ? <Models /> : <Assets />}</RequirePermission>
+}
+
+async function Models() {
+  const ctx = await getAccessContext()
+  const [categories, models] = await Promise.all([
+    listAssetCategories(db, ctx, { includeInactive: true }),
+    listAssetModels(db, ctx, { includeInactive: true }),
+  ])
   return (
-    <RequirePermission perm="assets">
-      <Assets />
-    </RequirePermission>
+    <AssetModelsView
+      canEdit={can(ctx, 'catalog')}
+      canDelete={canDelete(ctx, 'catalog')}
+      showTabs={canView(ctx, 'assets')}
+      categories={categories.map((c) => ({
+        id: c.id,
+        name: c.name,
+        group: c.group,
+        codePrefix: c.codePrefix,
+        sortOrder: c.sortOrder,
+        isActive: c.isActive,
+      }))}
+      models={models.map((m) => ({
+        id: m.id,
+        categoryId: m.categoryId,
+        categoryName: m.categoryName,
+        group: m.group,
+        codePrefix: m.codePrefix,
+        name: m.name,
+        brand: m.brand,
+        model: m.model,
+        unit: m.unit,
+        defaultPrice: m.defaultPrice,
+        note: m.note,
+        isActive: m.isActive,
+      }))}
+    />
   )
 }
 
@@ -58,6 +95,8 @@ async function Assets() {
 
   return (
     <AssetsView
+      canEdit={can(ctx, 'assets')}
+      showModelsTab={canView(ctx, 'catalog')}
       tree={tree}
       purchaseMap={purchaseMap}
       pendingPurchases={pendingPurchases}

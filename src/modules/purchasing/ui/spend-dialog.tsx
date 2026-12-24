@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useEffect, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { DateField } from '@/components/date-field'
@@ -15,7 +16,6 @@ import { cn } from '@/lib/utils'
 import { splitStaffRef } from '@/modules/short-term/ui'
 import {
   listPurchaseAdvancersAction,
-  recordPurchasePaymentAction,
   spendOnPurchaseAction,
   updatePurchaseSpendAction,
 } from '../server/purchases/actions'
@@ -28,16 +28,18 @@ export type SpendEdit = {
   note: string
 }
 
-type Source = 'direct' | 'cash' | 'advance'
+type Source = 'cash' | 'advance'
 
-/** Chi tiền cho một lô mua hàng: cọc hoặc thanh toán; từ Quỹ tiền mặt, ngoài quỹ hoặc nhân viên ứng. Có `edit` thì sửa khoản đã chi. */
+/**
+ * Chi tiền cho một lô mua hàng: cọc hoặc thanh toán, từ Quỹ tiền mặt tại toà hoặc nhân viên chi hộ. Trả bằng cách khác
+ * thì lập Đề nghị chi. Có `edit` thì sửa khoản đã chi.
+ */
 export function SpendDialog({
   purchaseId,
   assetLabel,
   facilityName,
   remaining,
   received,
-  defaultSource = 'cash',
   edit,
   open,
   onOpenChange,
@@ -48,13 +50,12 @@ export function SpendDialog({
   facilityName: string
   remaining: number
   received: boolean
-  defaultSource?: 'cash' | 'direct'
   edit?: SpendEdit
   open: boolean
   onOpenChange: (open: boolean) => void
   onDone: () => void
 }) {
-  const [source, setSource] = useState<Source>(edit ? 'cash' : defaultSource)
+  const [source, setSource] = useState<Source>('cash')
   const [staff, setStaff] = useState<{ value: string; label: string }[] | null>(null)
   const [advancer, setAdvancer] = useState('')
   const [kind, setKind] = useState<'deposit' | 'payment'>(edit?.purchaseKind ?? (received ? 'payment' : 'deposit'))
@@ -81,38 +82,20 @@ export function SpendDialog({
       const who = splitStaffRef(advancer)
       const r = edit
         ? await updatePurchaseSpendAction(edit.txId, input)
-        : source === 'direct'
-          ? await recordPurchasePaymentAction({ purchaseId, ...input })
-          : await spendOnPurchaseAction({
-              purchaseId,
-              ...input,
-              ...(advancing ? { advancedByUserId: who.userId, advancedByEmployeeId: who.employeeId } : {}),
-            })
+        : await spendOnPurchaseAction({
+            purchaseId,
+            ...input,
+            ...(advancing ? { advancedByUserId: who.userId, advancedByEmployeeId: who.employeeId } : {}),
+          })
       if (!r.ok) return void setError(r.error)
-      toast.success(
-        edit
-          ? 'Đã sửa khoản chi'
-          : source === 'direct'
-            ? 'Đã ghi nhận thanh toán'
-            : source === 'advance'
-              ? 'Đã ghi khoản ứng'
-              : 'Đã chi',
-      )
+      toast.success(edit ? 'Đã sửa khoản chi' : advancing ? 'Đã ghi khoản ứng' : 'Đã chi')
       onOpenChange(false)
       onDone()
     })
 
   return (
     <FormDialog
-      title={
-        edit
-          ? 'Sửa khoản chi'
-          : source === 'direct'
-            ? 'Ghi nhận thanh toán'
-            : source === 'advance'
-              ? 'Ghi khoản nhân viên ứng'
-              : 'Chi tiền cho món này'
-      }
+      title={edit ? 'Sửa khoản chi' : source === 'advance' ? 'Ghi khoản nhân viên chi hộ' : 'Chi tiền cho món này'}
       description={assetLabel}
       open={open}
       onOpenChange={onOpenChange}
@@ -120,12 +103,11 @@ export function SpendDialog({
     >
       <div className="space-y-4">
         {!edit && (
-          <div className="grid grid-cols-3 gap-1 rounded-xl bg-muted p-1" role="group" aria-label="Nguồn thanh toán">
+          <div className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1" role="group" aria-label="Nguồn thanh toán">
             {(
               [
-                ['direct', 'Ngoài quỹ'],
-                ['cash', 'Từ Quỹ tiền mặt'],
-                ['advance', 'Nhân viên ứng'],
+                ['cash', 'Quỹ tiền mặt tại toà'],
+                ['advance', 'Nhân viên chi hộ'],
               ] as const
             ).map(([v, label]) => (
               <button
@@ -207,16 +189,24 @@ export function SpendDialog({
           <Input id="spend-note" value={note} onChange={(e) => setNote(e.target.value)} />
         </div>
         <p className="text-xs text-muted-foreground">
-          {source === 'direct' && !edit
-            ? 'Chỉ ghi nhận thanh toán cho lô mua, không trừ Quỹ tiền mặt công ty.'
-            : advancing
-              ? `Nhân viên đã trả trước. Khoản này vào mục Hoàn ứng, chưa trừ quỹ · ${facilityName}`
-              : `Trừ từ Quỹ tiền mặt · ${facilityName}`}
+          {advancing
+            ? `Nhân viên đã trả trước, chờ hoàn. Khoản này vào mục Hoàn ứng, chưa trừ quỹ · ${facilityName}`
+            : `Trừ từ Quỹ tiền mặt · ${facilityName}`}
+          {!edit && (
+            <>
+              {' '}
+              Trả bằng chuyển khoản hay Quỹ kế toán thì lập{' '}
+              <Link href="/payments/new" className="font-medium text-primary underline underline-offset-2">
+                Đề nghị chi
+              </Link>
+              .
+            </>
+          )}
         </p>
         {error && <p className="text-sm text-destructive">{error}</p>}
         <div className="flex justify-end">
           <Button onClick={submit} disabled={pending || value <= 0 || (advancing && !advancer)}>
-            {edit ? 'Lưu' : source === 'direct' ? 'Ghi thanh toán' : advancing ? 'Ghi khoản ứng' : 'Chi tiền'}
+            {edit ? 'Lưu' : advancing ? 'Ghi khoản ứng' : 'Chi tiền'}
           </Button>
         </div>
       </div>

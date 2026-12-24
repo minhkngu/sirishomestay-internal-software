@@ -31,6 +31,9 @@ export function GuestCreditsSection({
   selectedPhong,
   deleteFacilityIds,
   canDeleteGlobal,
+  editFacilityIds,
+  canEditGlobal,
+  canPickCustomer,
 }: {
   /** Bộ lọc toà, phòng dùng chung của trang. */
   placeFilters: ReactNode
@@ -41,6 +44,9 @@ export function GuestCreditsSection({
   selectedPhong: string[]
   deleteFacilityIds: string[]
   canDeleteGlobal: boolean
+  editFacilityIds: string[]
+  canEditGlobal: boolean
+  canPickCustomer: boolean
 }) {
   const { pending, error, ok, run } = useRun()
   const { ask, dialog: confirmDialog } = useConfirm()
@@ -74,6 +80,7 @@ export function GuestCreditsSection({
 
   const creditTotals = computeGuestCreditTotals(visibleCredits)
   function creditActions(c: GuestCreditItem) {
+    if (!(c.facilityId ? editFacilityIds.includes(c.facilityId) : canEditGlobal)) return null
     const items: RowMenuItem[] = [{ key: 'edit', label: 'Sửa', disabled: pending, onSelect: () => setEditingCredit(c) }]
     if (c.usages.length === 0 && !c.sourceTransactionId && mayDelete(c.facilityId))
       items.push({
@@ -159,10 +166,12 @@ export function GuestCreditsSection({
           <span className="text-sm text-muted-foreground tabular-nums">
             Tổng còn dư: <strong className="text-foreground">{formatVND(creditTotals.activeCreditTotal)}đ</strong>
           </span>
-          <Button type="button" onClick={() => setCreditDialog((prev) => ({ open: true, key: prev.key + 1 }))}>
-            <Plus className="mr-1.5 size-4" />
-            Ghi nhận tiền dư
-          </Button>
+          {editFacilityIds.length > 0 && (
+            <Button type="button" onClick={() => setCreditDialog((prev) => ({ open: true, key: prev.key + 1 }))}>
+              <Plus className="mr-1.5 size-4" />
+              Ghi nhận tiền dư
+            </Button>
+          )}
         </div>
       </div>
       {visibleCredits.length === 0 ? (
@@ -246,7 +255,7 @@ export function GuestCreditsSection({
         open={creditDialog.open}
         onOpenChange={(open) => setCreditDialog((prev) => ({ ...prev, open }))}
         facilities={facilities}
-        stays={stays}
+        canPickCustomer={canPickCustomer}
       />
       <UseGuestCreditDialog
         key={`use-credit-${useCreditTarget.key}`}

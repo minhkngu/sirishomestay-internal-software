@@ -13,24 +13,24 @@ import {
 import type { DB } from '@/db/client'
 import {
   assertCan,
-  assertCanDelete,
   canView,
   facilityScope,
   ForbiddenError,
   type AccessContext,
   assertCanView,
+  assertCanOnRecord,
+  assertCanDeleteOnRecord,
 } from '@/domain/access'
 import { normalizePhone } from '@/domain/phone'
 import { todayVN } from '@/domain/dates'
 import { NotFoundError, ValidationError } from '@/domain/errors'
-import { readAppSetting, recordAudit, registerOwnerResolver } from '@/modules/platform'
+import { recordAudit, registerOwnerResolver } from '@/modules/platform'
 import {
   closeReviewsForSource,
   fillBlankCustomerFields,
-  isSharedCustomersEnabled,
   PENDING_VERIFICATION_MESSAGE,
   resolveCustomer,
-  SHARED_CUSTOMERS_KEY,
+  defaultHomeFacility,
 } from '@/modules/tenants'
 import {
   cancelStaySchema,
@@ -70,15 +70,13 @@ export type ShortTermStayListItem = {
   contactHandle: string
   primaryGuestName: string
   guestCount: number
+  /** Tên những người đi cùng (không gồm người chính), để tìm theo người đi cùng. */
+  companionNames: string[]
   note: string
 }
 
 type GuestInput = z.output<typeof guestInputSchema>
 type Tx = Parameters<Parameters<DB['transaction']>[0]>[0]
-
-async function isSharedCustomers(db: Pick<DB, 'select'>, facilityId: string | null) {
-  return isSharedCustomersEnabled(await readAppSetting(db, SHARED_CUSTOMERS_KEY), facilityId)
-}
 
 type GuestRow = typeof shortTermGuests.$inferSelect
 
@@ -160,10 +158,10 @@ async function fillGuestBlanks(tx: Tx, ctx: AccessContext, facilityId: string | 
 }
 
 export async function listShortTermStays(db: DB, ctx: AccessContext, rawFilter?: unknown) {
-  assertCanView(ctx, 'short_term_guests')
+  assertCanView(ctx, 'tenants')
   const filter = parseWithValidation(stayListFilterSchema, rawFilter)
   const scope = facilityScope(ctx)
-  if (filter?.facilityId) assertCanView(ctx, 'short_term_guests', filter.facilityId)
+  if (filter?.facilityId) assertCanView(ctx, 'tenants', filter.facilityId)
 
   const scopeCond =
     scope === 'all'
@@ -217,11 +215,14 @@ export async function listShortTermStays(db: DB, ctx: AccessContext, rawFilter?:
     )
     .orderBy(desc(shortTermGuests.isPrimary), asc(shortTermGuests.createdAt))
 
-  const byStay = new Map<string, { primary: string; count: number }>()
+  const byStay = new Map<string, { primary: string; count: number; companions: string[] }>()
   for (const g of guests) {
     const cur = byStay.get(g.stayId)
-    if (!cur) byStay.set(g.stayId, { primary: g.fullName, count: 1 })
-    else cur.count += 1
+    if (!cur) byStay.set(g.stayId, { primary: g.fullName, count: 1, companions: [] })
+    else {
+      cur.count += 1
+      cur.companions.push(g.fullName)
+    }
   }
 
   return rows.map((r): ShortTermStayListItem => {
@@ -239,6 +240,7 @@ export async function listShortTermStays(db: DB, ctx: AccessContext, rawFilter?:
       contactHandle: r.contactHandle,
       primaryGuestName: g?.primary ?? '—',
       guestCount: g?.count ?? 0,
+      companionNames: g?.companions ?? [],
       note: r.note,
     }
   })
@@ -268,7 +270,7 @@ export async function getShortTermStayDetail(db: DB, ctx: AccessContext, stayId:
     .where(eq(shortTermStays.id, stayId))
 
   if (!stay) throw new NotFoundError()
-  assertCanView(ctx, 'short_term_guests', stay.facilityId ?? undefined)
+  assertCanView(ctx, 'tenants', stay.facilityId ?? undefined)
 
   const guests = await db
     .select()
@@ -324,7 +326,7 @@ export async function getShortTermStayDetail(db: DB, ctx: AccessContext, stayId:
   }
 
   // Người đã nối hồ sơ chung: giá trị hiện hành đọc từ hồ sơ theo quyền người xem.
-  // Có quyền Khách thuê tại cơ sở nhà của hồ sơ thì đủ các trường; không thì chỉ tên và quốc tịch, còn lại là bản ghi lúc ở.
+  // Có quyền Khách hàng tại cơ sở nhà của hồ sơ thì đủ các trường; không thì chỉ tên và quốc tịch, còn lại là bản ghi lúc ở.
   const linkedIds = [...new Set(guests.map((g) => g.tenantId).filter((id): id is string => id !== null))]
   const profiles = new Map(
     (linkedIds.length > 0 ? await db.select().from(tenants).where(inArray(tenants.id, linkedIds)) : []).map((t) => [
@@ -355,6 +357,8 @@ export async function getShortTermStayDetail(db: DB, ctx: AccessContext, stayId:
         ...minimal,
         ...full,
         profileStatus: p?.profileStatus ?? null,
+        // Mở được hồ sơ chỉ khi đã nối hồ sơ xác nhận và người xem có quyền Khách hàng tại cơ sở nhà của hồ sơ (R14)
+        profileId: p && fullAccess ? p.id : null,
         files: filesByGuest.get(g.id) ?? [],
       }
     }),
@@ -362,9 +366,14 @@ export async function getShortTermStayDetail(db: DB, ctx: AccessContext, stayId:
   }
 }
 
+/** Cơ sở mặc định của lượt chưa nêu cơ sở: cơ sở đầu tiên (theo mã) người dùng được ghi; `null` nếu họ làm ở tất cả cơ sở. */
+function defaultStayFacility(ctx: AccessContext): string | null {
+  return defaultHomeFacility(ctx, null)
+}
+
 export async function createShortTermStay(db: DB, ctx: AccessContext, rawInput: unknown) {
   const input = parseWithValidation(createStaySchema, rawInput)
-  assertCan(ctx, 'short_term_guests', input.facilityId ?? undefined)
+  assertCan(ctx, 'tenants', input.facilityId ?? undefined)
 
   let resolvedFacilityId: string | null = input.facilityId ?? null
   let roomCode: string | null = null
@@ -380,12 +389,14 @@ export async function createShortTermStay(db: DB, ctx: AccessContext, rawInput: 
     if (!room) throw new ValidationError('Phòng không thuộc cơ sở đã chọn', { roomId: 'Phòng không hợp lệ' })
     if (!resolvedFacilityId) {
       resolvedFacilityId = room.facilityId
-      assertCan(ctx, 'short_term_guests', resolvedFacilityId)
+      assertCan(ctx, 'tenants', resolvedFacilityId)
     }
     roomCode = room.code
   }
+  // Lượt chưa chọn cơ sở và chưa xếp phòng: người chỉ làm ở một số cơ sở thì lượt thuộc cơ sở họ được ghi (cần để nối mã
+  // khách); người xem được tất cả cơ sở giữ lượt chưa gán cơ sở
+  if (!resolvedFacilityId) resolvedFacilityId = defaultStayFacility(ctx)
 
-  const shared = await isSharedCustomers(db, resolvedFacilityId)
   return db.transaction(async (tx) => {
     const [stay] = await tx
       .insert(shortTermStays)
@@ -421,7 +432,8 @@ export async function createShortTermStay(db: DB, ctx: AccessContext, rawInput: 
       )
       .returning()
     let pending = 0
-    if (shared) {
+    // Mọi lượt mới luôn nối mã khách: đủ giấy tờ thì tìm hoặc tạo hồ sơ, chưa đủ thì tạo hồ sơ tối thiểu cần bổ sung
+    {
       const fresh: GuestRow[] = []
       for (const [idx, row] of insertedGuests.entries()) {
         const state = await linkGuestRow(tx, ctx, stay, row, input.guests[idx], `guests.${idx}.idNumber`)
@@ -438,7 +450,7 @@ export async function createShortTermStay(db: DB, ctx: AccessContext, rawInput: 
       facilityId: resolvedFacilityId ?? undefined,
       summary: roomCode
         ? `Check-in ngắn hạn phòng ${roomCode} (${insertedGuests[0]?.fullName ?? ''})`
-        : `Thêm hồ sơ khách ngắn hạn (${insertedGuests[0]?.fullName ?? ''})`,
+        : `Tạo lượt ở ngắn hạn (${insertedGuests[0]?.fullName ?? ''})`,
     })
 
     return { ...stay, guests: insertedGuests, verificationMessage: pending > 0 ? PENDING_VERIFICATION_MESSAGE : null }
@@ -449,7 +461,7 @@ export async function updateShortTermStayDates(db: DB, ctx: AccessContext, rawIn
   const input = parseWithValidation(updateStayDatesSchema, rawInput)
   const [stay] = await db.select().from(shortTermStays).where(eq(shortTermStays.id, input.stayId))
   if (!stay) throw new NotFoundError()
-  assertCan(ctx, 'short_term_guests', stay.facilityId ?? undefined)
+  assertCanOnRecord(ctx, 'tenants', stay.facilityId ?? null, 'all_facilities')
 
   const newCheckIn = input.checkInDate ?? stay.checkInDate
   if (newCheckIn && input.checkOutDate <= newCheckIn) {
@@ -485,7 +497,7 @@ export async function changeShortTermStayRoom(db: DB, ctx: AccessContext, rawInp
   const input = parseWithValidation(changeStayRoomSchema, rawInput)
   const [stay] = await db.select().from(shortTermStays).where(eq(shortTermStays.id, input.stayId))
   if (!stay) throw new NotFoundError()
-  assertCan(ctx, 'short_term_guests', stay.facilityId ?? undefined)
+  assertCanOnRecord(ctx, 'tenants', stay.facilityId ?? null, 'all_facilities')
   if (!stay.facilityId) {
     throw new ValidationError('Hồ sơ chưa gắn cơ sở')
   }
@@ -530,7 +542,7 @@ export async function checkoutShortTermStay(db: DB, ctx: AccessContext, rawInput
   const input = parseWithValidation(checkoutStaySchema, rawInput)
   const [stay] = await db.select().from(shortTermStays).where(eq(shortTermStays.id, input.stayId))
   if (!stay) throw new NotFoundError()
-  assertCan(ctx, 'short_term_guests', stay.facilityId ?? undefined)
+  assertCanOnRecord(ctx, 'tenants', stay.facilityId ?? null, 'all_facilities')
 
   const effectiveDate = input.effectiveDate ?? todayVN()
   return db.transaction(async (tx) => {
@@ -567,7 +579,7 @@ export async function cancelShortTermStay(db: DB, ctx: AccessContext, rawInput: 
   const input = parseWithValidation(cancelStaySchema, rawInput)
   const [stay] = await db.select().from(shortTermStays).where(eq(shortTermStays.id, input.stayId))
   if (!stay) throw new NotFoundError()
-  assertCan(ctx, 'short_term_guests', stay.facilityId ?? undefined)
+  assertCanOnRecord(ctx, 'tenants', stay.facilityId ?? null, 'all_facilities')
 
   return db.transaction(async (tx) => {
     const [updated] = await tx
@@ -602,7 +614,7 @@ export async function updateShortTermStayContact(db: DB, ctx: AccessContext, raw
   const input = parseWithValidation(updateStayContactSchema, rawInput)
   const [stay] = await db.select().from(shortTermStays).where(eq(shortTermStays.id, input.stayId))
   if (!stay) throw new NotFoundError()
-  assertCan(ctx, 'short_term_guests', stay.facilityId ?? undefined)
+  assertCanOnRecord(ctx, 'tenants', stay.facilityId ?? null, 'all_facilities')
 
   const [updated] = await db
     .update(shortTermStays)
@@ -621,7 +633,7 @@ export async function upsertShortTermGuest(db: DB, ctx: AccessContext, rawInput:
   const input = parseWithValidation(upsertGuestSchema, rawInput)
   const [stay] = await db.select().from(shortTermStays).where(eq(shortTermStays.id, input.stayId))
   if (!stay) throw new NotFoundError()
-  assertCan(ctx, 'short_term_guests', stay.facilityId ?? undefined)
+  assertCanOnRecord(ctx, 'tenants', stay.facilityId ?? null, 'all_facilities')
 
   const payload = {
     fullName: input.fullName,
@@ -636,7 +648,6 @@ export async function upsertShortTermGuest(db: DB, ctx: AccessContext, rawInput:
     updatedAt: new Date(),
   }
 
-  const shared = await isSharedCustomers(db, stay.facilityId)
   return db.transaction(async (tx) => {
     const [current] = input.id
       ? await tx
@@ -671,7 +682,7 @@ export async function upsertShortTermGuest(db: DB, ctx: AccessContext, rawInput:
     }
 
     let pending = false
-    if (shared && row.linkState !== 'duplicate_confirmed') {
+    if (row.linkState !== 'duplicate_confirmed') {
       if (row.tenantId) await fillGuestBlanks(tx, ctx, stay.facilityId, row.tenantId, input)
       else pending = (await linkGuestRow(tx, ctx, stay, row, input, 'idNumber')) === 'pending'
       row = (await tx.select().from(shortTermGuests).where(eq(shortTermGuests.id, row.id)))[0]
@@ -691,9 +702,9 @@ export async function removeShortTermGuest(db: DB, ctx: AccessContext, rawInput:
   const input = parseWithValidation(removeGuestSchema, rawInput)
   const [stay] = await db.select().from(shortTermStays).where(eq(shortTermStays.id, input.stayId))
   if (!stay) throw new NotFoundError()
-  assertCan(ctx, 'short_term_guests', stay.facilityId ?? undefined)
+  assertCanOnRecord(ctx, 'tenants', stay.facilityId ?? null, 'all_facilities')
   // Hàm này xoá hồ sơ của một khách trong lượt lưu trú nên cần quyền Xoá.
-  assertCanDelete(ctx, 'short_term_guests', stay.facilityId ?? undefined)
+  assertCanDeleteOnRecord(ctx, 'tenants', stay.facilityId ?? null, 'all_facilities')
 
   const existing = await db
     .select({
@@ -733,8 +744,8 @@ export async function deleteShortTermStay(db: DB, ctx: AccessContext, rawInput: 
   const input = parseWithValidation(deleteStaySchema, rawInput)
   const [stay] = await db.select().from(shortTermStays).where(eq(shortTermStays.id, input.stayId))
   if (!stay) throw new NotFoundError()
-  assertCan(ctx, 'short_term_guests', stay.facilityId ?? undefined)
-  assertCanDelete(ctx, 'short_term_guests', stay.facilityId ?? undefined)
+  assertCanOnRecord(ctx, 'tenants', stay.facilityId ?? null, 'all_facilities')
+  assertCanDeleteOnRecord(ctx, 'tenants', stay.facilityId ?? null, 'all_facilities')
 
   await db.transaction(async (tx) => {
     await tx.delete(shortTermStays).where(eq(shortTermStays.id, stay.id))
@@ -743,7 +754,7 @@ export async function deleteShortTermStay(db: DB, ctx: AccessContext, rawInput: 
       entity: 'short_term_stay',
       entityId: stay.id,
       facilityId: stay.facilityId ?? undefined,
-      summary: 'Xoá hồ sơ khách ngắn hạn',
+      summary: 'Xoá lượt ở ngắn hạn',
     })
   })
 }

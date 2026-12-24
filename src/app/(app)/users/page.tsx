@@ -6,6 +6,7 @@ import { assertCanView } from '@/domain/access'
 import { cn } from '@/lib/utils'
 import { getAccessContext } from '@/modules/platform'
 import { listFacilities } from '@/modules/facilities'
+import { listEmployeeBankInfo } from '@/modules/hr'
 import { listRoles, listUsers } from '@/modules/users'
 import { RoleTable, SandboxEnterButton, UserTable } from '@/modules/users/ui'
 
@@ -23,6 +24,9 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
     listRoles(db, ctx),
     listFacilities(db, ctx, { includeInactive: true, orderBy: 'name' }),
   ])
+  const linked = await listEmployeeBankInfo(db, { employeeIds: [], userIds: users.map((u) => u.id) })
+  // Chỉ chuyển tên xuống trình duyệt, không chuyển số tài khoản.
+  const employeeNames = Object.fromEntries(linked.map((e) => [e.userProfileId!, e.fullName]))
   /** Tài khoản mặc định khi vào xem thử: người đầu danh sách đang hoạt động, trừ chính quản trị viên. */
   const sandboxTarget = users.find((u) => u.isActive && u.id !== ctx.userId)
   const tabClass = (on: boolean) =>
@@ -62,6 +66,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
           facilities={facs.map((f) => ({ id: f.id, name: f.name }))}
           currentUserId={ctx.userId}
           canManage={ctx.isAdmin}
+          employeeNames={employeeNames}
         />
       )}
     </div>

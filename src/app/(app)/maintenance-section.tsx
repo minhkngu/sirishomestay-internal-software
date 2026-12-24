@@ -1,5 +1,5 @@
 import { db } from '@/db/client'
-import { canDelete, type AccessContext, canView } from '@/domain/access'
+import { can, canDelete, type AccessContext, canView } from '@/domain/access'
 import { listContacts } from '@/modules/contacts'
 import { listFacilities, listRooms } from '@/modules/facilities'
 import { listJobs, listJobStaff } from '@/modules/maintenance'
@@ -32,6 +32,7 @@ export async function MaintenanceSection({
       contactOptions={contacts?.map((c) => ({ id: c.id, name: c.name, phone: c.phone, group: c.group })) ?? null}
       userId={ctx.userId}
       canDelete={canDelete(ctx, 'maintenance', facilityId)}
+      canEdit={can(ctx, 'maintenance', facilityId)}
       facilityId={facilityId}
       roomId={roomId}
     />

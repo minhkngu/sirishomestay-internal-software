@@ -219,7 +219,7 @@ export function TaskList({
         />
       ) : (
         <div className="overflow-x-auto rounded-2xl border border-border/70 bg-card">
-          <div className="hidden min-w-[64rem] border-b border-border/70 text-[13px] text-muted-foreground lg:flex">
+          <div className="hidden min-w-[56rem] border-b border-border/70 text-[13px] text-muted-foreground lg:flex">
             <span className={ACTIONS_W} />
             <div className={cn(GRID, 'min-w-0 flex-1 py-2.5 pr-4')}>
               <span>Công việc</span>
@@ -231,7 +231,7 @@ export function TaskList({
               <span>Trạng thái</span>
             </div>
           </div>
-          <ul className="divide-y lg:min-w-[64rem] divide-border/60">
+          <ul className="divide-y lg:min-w-[56rem] divide-border/60">
             {shown.map((t) => {
               const overdue = isOverdue(t, today)
               const done = t.status === 'done'
@@ -253,7 +253,7 @@ export function TaskList({
                       'min-w-0 flex-1 py-3 pr-4 text-left max-lg:pl-4 max-lg:pr-1 text-[13px] focus-visible:bg-muted/40 focus-visible:outline-none',
                     )}
                   >
-                    <span className="min-w-0 max-lg:basis-full">
+                    <span className="min-w-0 max-lg:order-1 max-lg:basis-[calc(100%-6.5rem)]">
                       <span
                         className={cn(
                           'block truncate text-sm font-medium',
@@ -266,29 +266,40 @@ export function TaskList({
                         <span className="block truncate text-xs text-muted-foreground">{t.description}</span>
                       )}
                     </span>
-                    <span className="truncate text-muted-foreground">
+                    <span
+                      className={cn(
+                        'truncate text-muted-foreground max-lg:order-5',
+                        !t.facilityName && 'max-lg:hidden',
+                      )}
+                    >
                       {t.facilityName ?? '—'}
                       {t.placeLabel && <span className="block truncate text-xs">{t.placeLabel}</span>}
                     </span>
                     <span className="truncate max-lg:hidden">{t.assignerId === userId ? 'Bạn' : t.assignerName}</span>
-                    <span className="truncate" title={t.assignees.map((p) => p.name).join(', ')}>
+                    <span
+                      className={cn('truncate max-lg:order-3', t.assignees.length === 0 && 'max-lg:hidden')}
+                      title={t.assignees.map((p) => p.name).join(', ')}
+                    >
                       {whoLabel(t.assignees, userId)}
                     </span>
                     <span
                       className={cn(
-                        'tabular-nums',
+                        'tabular-nums max-lg:order-4',
                         overdue && !done ? 'font-medium text-destructive' : 'text-muted-foreground',
+                        !t.dueOn && 'max-lg:hidden',
                       )}
                     >
+                      {t.dueOn && <span className="lg:hidden">{overdue && !done ? 'Quá hạn ' : 'Hạn '}</span>}
                       {t.dueOn ? formatDateVN(t.dueOn) : '—'}
-                      {overdue && !done && <span className="block text-xs">Quá hạn</span>}
+                      {overdue && !done && <span className="block text-xs max-lg:hidden">Quá hạn</span>}
                     </span>
-                    <span>
+                    {/* Điện thoại chỉ nêu ưu tiên khi cao. */}
+                    <span className={cn('max-lg:order-6', t.priority !== 'high' && 'max-lg:hidden')}>
                       <Badge variant={t.priority === 'high' ? 'destructive' : 'outline'}>
                         {TASK_PRIORITY_LABELS[t.priority as TaskPriority]}
                       </Badge>
                     </span>
-                    <span>
+                    <span className="max-lg:order-2 max-lg:w-[5.5rem] max-lg:text-right">
                       <Badge variant={STATUS_BADGE[t.status]}>{TASK_STATUS_LABELS[t.status]}</Badge>
                     </span>
                   </button>

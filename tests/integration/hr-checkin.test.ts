@@ -110,6 +110,22 @@ describe('chấm công theo vị trí', () => {
     expect(done.checkoutPlace).toMatchObject({ facilityId: locationId })
   })
 
+  it('mở ca đêm sau 0h để ra ca vẫn tìm được lần vào của ca bắt đầu hôm trước', async () => {
+    const night = (day: number, time: string) => new Date(`2026-12-${day}T${time}:00+07:00`)
+    await saveShift(db, boss, {
+      employeeId,
+      startsAt: '2026-12-10T22:00:00+07:00',
+      endsAt: '2026-12-11T06:00:00+07:00',
+    })
+    await clockIn(db, staff, here, night(10, '21:55'))
+    expect((await getMyClock(db, staff, night(11, '01:00'))).state.kind).toBe('working')
+    await clockOut(db, staff, here, night(11, '06:02'))
+    const rows = await db.select().from(hrAttendance).where(eq(hrAttendance.employeeId, employeeId))
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ day: '2026-12-10' })
+    expect(rows[0].actualEnd?.toISOString()).toBe(night(11, '06:02').toISOString())
+  })
+
   it('đổi khung giờ trong cài đặt vẫn giữ nguyên danh sách địa điểm và áp dụng khung mới', async () => {
     await saveCheckinSettings(db, boss, { earlyMinutes: 30, lateMinutes: 60, defaultRadiusM: 100 })
     expect((await getMyClock(db, staff, at('06:30'))).state.kind).toBe('no_shift')

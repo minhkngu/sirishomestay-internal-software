@@ -1,12 +1,7 @@
 'use client'
 import { CardLabels } from '@/components/table-cards'
 import { useState, useTransition, useEffect } from 'react'
-import { PaperPlaneTiltIcon as Send } from '@phosphor-icons/react/ssr'
 import { toast } from 'sonner'
-import { FormDialog } from '@/components/form-dialog'
-import { Checkbox } from '@/components/ui/checkbox'
-import { Label } from '@/components/ui/label'
-import { Textarea } from '@/components/ui/textarea'
 import { useTableFilter } from '@/components/list/table-filter'
 import { EmptyState } from '@/components/list/empty-state'
 import { YearMonthAccordion } from '@/components/list/year-month-accordion'
@@ -20,17 +15,13 @@ import { formatDateVN } from '@/domain/dates'
 import { formatVND } from '@/domain/money'
 import { PAYMENT_METHOD_DISPLAY_LABELS } from '@/domain/payment-labels'
 import type { EmployeeOption } from '@/modules/hr'
-import { AttachmentPhotos, PhotoPicker, uploadOne } from '@/modules/platform/ui'
+import { AttachmentPhotos } from '@/modules/platform/ui'
 import { StatusChip, type StatusTone } from '@/components/status-chip'
 import { advanceStatusLabel } from '../domain/advance-status'
-import {
-  cancelSalaryAdvanceRequestAction,
-  deleteSalaryAdvanceAction,
-  notifySalaryAdvancePaidAction,
-  setSalaryAdvanceStatusAction,
-} from '../actions'
+import { cancelSalaryAdvanceRequestAction, deleteSalaryAdvanceAction, setSalaryAdvanceStatusAction } from '../actions'
 import { AdvanceRequestDialog } from './advance-request-dialog'
 import { AdjustmentDialog } from './adjustment-dialog'
+import { PayAdvanceDialog, type PayAdvanceAction } from './pay-advance-dialog'
 
 type AdvanceRow = {
   id: string
@@ -66,6 +57,7 @@ export function AdvanceList({
   basePath = '/hr/advances',
   focusId,
   canRequest = false,
+  payAction,
 }: {
   month: string
   /** Năm đang lọc khi thu gọn hết các tháng. */
@@ -81,22 +73,17 @@ export function AdvanceList({
   focusId?: string
   /** Trang cá nhân: nhân viên được gửi yêu cầu ứng và rút yêu cầu còn chờ duyệt. */
   canRequest?: boolean
+  /** Chi khoản ứng (có thể trừ Quỹ kế toán); trang quản lý truyền vào từ module approvals. */
+  payAction?: PayAdvanceAction
 }) {
   const [adding, setAdding] = useState(false)
   useEffect(() => {
     if (focusId) document.getElementById(`advance-${focusId}`)?.scrollIntoView({ block: 'center' })
   }, [focusId])
   const [editingId, setEditingId] = useState<string | null>(null)
-  // null: báo cả danh sách đang xem; có id: chỉ báo một khoản.
-  const [notifyOpen, setNotifyOpen] = useState(false)
-  const [notifyRowId, setNotifyRowId] = useState<string | null>(null)
-  const [notifyNote, setNotifyNote] = useState('')
-  // Khi bấm Đã chi: có báo vào nhóm Telegram hay chỉ đổi trạng thái.
-  const [alsoNotify, setAlsoNotify] = useState(true)
-  // Ảnh biên nhận chọn trong hộp thoại Đã chi, tải lên khi xác nhận để đi kèm tin Telegram.
-  const [receiptFiles, setReceiptFiles] = useState<File[]>([])
+  // Khoản đang chi qua hộp thoại Chi.
+  const [payingId, setPayingId] = useState<string | null>(null)
   const [changing, startChange] = useTransition()
-  const [notifying, startNotify] = useTransition()
   // Lấy theo id để ảnh vừa thêm, xoá hiện ngay trong form sửa.
   const editing = rows.find((row) => row.id === editingId)
   const name = (id: string) => employees.find((employee) => employee.id === id)?.fullName ?? ''
@@ -111,16 +98,7 @@ export function AdvanceList({
   const single = employees.length <= 1
   const total = filtered.reduce((sum, r) => sum + r.amount, 0)
   const pendingRows = filtered.filter((row) => row.status === 'pending')
-  // Bấm Báo ứng lương: chỉ các khoản còn chờ chi. Bấm Đã chi ở dòng: riêng khoản đó.
-  const notifyRows = notifyRowId ? filtered.filter((row) => row.id === notifyRowId) : pendingRows
-  const notifyTotal = notifyRows.reduce((sum, r) => sum + r.amount, 0)
-  const savedReceipts = notifyRowId ? (notifyRows[0]?.receipts.length ?? 0) : 0
-  const openNotify = (rowId: string | null) => {
-    setNotifyRowId(rowId)
-    setAlsoNotify(true)
-    setReceiptFiles([])
-    setNotifyOpen(true)
-  }
+  const paying = rows.find((row) => row.id === payingId)
   return (
     <div className="space-y-4">
       <PageHeader
@@ -130,15 +108,6 @@ export function AdvanceList({
             <AdvanceRequestDialog />
           ) : canEdit ? (
             <div className="flex flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                disabled={pendingRows.length === 0}
-                onClick={() => openNotify(null)}
-              >
-                <Send className="mr-1.5 size-4" />
-                Báo ứng lương
-              </Button>
               <Button data-add disabled={employees.length === 0} onClick={() => setAdding(true)}>
                 Ghi ứng lương
               </Button>
@@ -192,7 +161,7 @@ export function AdvanceList({
                     className={row.id === focusId ? 'bg-primary/5 ring-2 ring-primary/40 ring-inset' : undefined}
                   >
                     {canRequest && (
-                      <TableCell>
+                      <TableCell data-m="tools">
                         {row.status === 'requested' && (
                           <Button
                             type="button"
@@ -213,12 +182,12 @@ export function AdvanceList({
                       </TableCell>
                     )}
                     {canEdit && (
-                      <TableCell>
+                      <TableCell data-m="tools">
                         {isReal(row.status) && (
                           <RowActions className="justify-start" share={false}>
                             {/* Cùng một khung cho mọi dòng (chỗ nút Đã chi, ⋯, Sửa, Xoá) để biểu tượng không lệch cột. */}
                             {row.status === 'pending' ? (
-                              <RowPrimaryButton onClick={() => openNotify(row.id)}>Đã chi</RowPrimaryButton>
+                              <RowPrimaryButton onClick={() => setPayingId(row.id)}>Đã chi</RowPrimaryButton>
                             ) : (
                               <span aria-hidden className="hidden w-15 shrink-0 md:block" />
                             )}
@@ -254,11 +223,15 @@ export function AdvanceList({
                         )}
                       </TableCell>
                     )}
-                    <TableCell>{formatDateVN(row.paidOn)}</TableCell>
-                    <TableCell className="font-medium">{name(row.employeeId)}</TableCell>
-                    <TableCell className="text-right font-semibold">{formatVND(row.amount)}</TableCell>
-                    <TableCell>{PAYMENT_METHOD_DISPLAY_LABELS[row.method]}</TableCell>
-                    <TableCell>
+                    <TableCell data-m="meta">{formatDateVN(row.paidOn)}</TableCell>
+                    <TableCell data-m="title" className="font-medium">
+                      {name(row.employeeId)}
+                    </TableCell>
+                    <TableCell data-m="value" className="text-right font-semibold">
+                      {formatVND(row.amount)}
+                    </TableCell>
+                    <TableCell data-m="meta">{PAYMENT_METHOD_DISPLAY_LABELS[row.method]}</TableCell>
+                    <TableCell data-m="foot">
                       <StatusChip tone={STATUS_TONE[row.status] ?? 'warn'}>{advanceStatusLabel(row.status)}</StatusChip>
                       {row.reason && row.status === 'requested' && (
                         <span className="block text-xs text-muted-foreground">{row.reason}</span>
@@ -267,7 +240,7 @@ export function AdvanceList({
                         <span className="block text-xs text-destructive">Lý do: {row.rejectReason}</span>
                       )}
                     </TableCell>
-                    <TableCell>
+                    <TableCell data-m="foot">
                       {row.receipts.length > 0 ? <AttachmentPhotos photos={row.receipts} readOnly compact /> : '—'}
                     </TableCell>
                   </TableRow>
@@ -278,127 +251,19 @@ export function AdvanceList({
           </div>
         )}
       </YearMonthAccordion>
-      <FormDialog
-        open={notifyOpen}
-        onOpenChange={setNotifyOpen}
-        title={notifyRowId ? 'Xác nhận đã chi khoản ứng' : 'Báo ứng lương cho nhân sự'}
-        description={
-          notifyRowId
-            ? 'Đánh dấu khoản ứng này đã chi, có thể báo luôn vào nhóm Telegram.'
-            : 'Báo vào nhóm Telegram để nhân sự biết các khoản ứng đang chờ chi.'
-        }
-      >
-        <div className="space-y-4">
-          <div className="space-y-1 rounded-xl border border-border/70 bg-muted/30 p-3 text-sm">
-            <p>
-              Số khoản: <strong>{notifyRows.length}</strong>
-            </p>
-            <p>
-              {notifyRowId ? 'Tổng đã chi' : 'Tổng cần chi'}:{' '}
-              <strong className="tabular-nums">{formatVND(notifyTotal)} ₫</strong>
-            </p>
-          </div>
-          {notifyRowId && (
-            <Label className="flex items-center gap-2 font-normal">
-              <Checkbox checked={alsoNotify} onCheckedChange={(checked) => setAlsoNotify(checked === true)} />
-              Báo vào nhóm Telegram
-            </Label>
-          )}
-          {notifyRowId && (
-            <>
-              {savedReceipts > 0 && (
-                <p className="text-sm text-muted-foreground">Khoản này đã có {savedReceipts} ảnh biên nhận.</p>
-              )}
-              <PhotoPicker
-                id="advance-paid-receipt"
-                label="Ảnh biên nhận"
-                files={receiptFiles}
-                onChange={setReceiptFiles}
-                disabled={notifying}
-                hint={
-                  alsoNotify
-                    ? 'Ảnh biên nhận (cũ và mới) được gửi kèm tin vào nhóm Telegram.'
-                    : 'Ảnh được lưu vào khoản ứng; không gửi Telegram vì đang tắt báo vào nhóm.'
-                }
-              />
-            </>
-          )}
-          {(!notifyRowId || alsoNotify) && (
-            <div className="space-y-1.5">
-              <Label htmlFor="advance-notify-note">Ghi chú (tuỳ chọn)</Label>
-              <Textarea
-                id="advance-notify-note"
-                rows={2}
-                placeholder={notifyRowId ? 'Ví dụ: Đã chuyển khoản' : 'Ví dụ: Chi trước ngày 10'}
-                value={notifyNote}
-                onChange={(e) => setNotifyNote(e.target.value)}
-              />
-            </div>
-          )}
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => setNotifyOpen(false)}>
-              Huỷ
-            </Button>
-            <Button
-              type="button"
-              disabled={notifying || notifyRows.length === 0}
-              onClick={() =>
-                startNotify(async () => {
-                  if (notifyRowId) {
-                    // Ảnh lên trước để tin Telegram gửi ngay sau đó đã có ảnh biên nhận.
-                    try {
-                      for (const file of receiptFiles) await uploadOne(file, 'advance_receipt', notifyRowId)
-                    } catch (error) {
-                      toast.error(error instanceof Error ? error.message : 'Không tải được ảnh biên nhận')
-                      return
-                    }
-                    setReceiptFiles([])
-                    const changed = await setSalaryAdvanceStatusAction({ id: notifyRowId, status: 'paid' })
-                    if (!changed.ok) {
-                      toast.error(changed.error)
-                      return
-                    }
-                    if (!alsoNotify) {
-                      toast.success('Đã đánh dấu đã chi')
-                      setNotifyOpen(false)
-                      return
-                    }
-                  }
-                  const res = await notifySalaryAdvancePaidAction({
-                    kind: notifyRowId ? 'paid' : 'request',
-                    month,
-                    items: notifyRows.map((row) => ({
-                      id: row.id,
-                      date: row.paidOn,
-                      fullName: name(row.employeeId) || '—',
-                      amount: row.amount,
-                      methodLabel: PAYMENT_METHOD_DISPLAY_LABELS[row.method] ?? row.method,
-                    })),
-                    note: notifyNote.trim() || undefined,
-                  })
-                  if (!res.ok) {
-                    // Khoản đã chuyển sang đã chi; chỉ tin nhắn chưa gửi được.
-                    if (notifyRowId) {
-                      toast.warning(`Đã đánh dấu đã chi, nhưng chưa báo được vào nhóm: ${res.error}`)
-                      setNotifyOpen(false)
-                    } else toast.error(res.error)
-                    return
-                  }
-                  toast.success(
-                    notifyRowId
-                      ? `Đã đánh dấu đã chi và báo ${res.data.sent} nhóm Telegram`
-                      : `Đã gửi tới ${res.data.sent} nhóm Telegram`,
-                  )
-                  setNotifyOpen(false)
-                  setNotifyNote('')
-                })
-              }
-            >
-              {notifyRowId ? 'Xác nhận đã chi' : 'Gửi vào nhóm Telegram'}
-            </Button>
-          </div>
-        </div>
-      </FormDialog>
+      {paying && payAction && (
+        <PayAdvanceDialog
+          advance={{
+            id: paying.id,
+            name: name(paying.employeeId),
+            amount: paying.amount,
+            method: paying.method,
+            receiptCount: paying.receipts.length,
+          }}
+          payAction={payAction}
+          onClose={() => setPayingId(null)}
+        />
+      )}
       {editing && (
         <AdjustmentDialog
           month={month}

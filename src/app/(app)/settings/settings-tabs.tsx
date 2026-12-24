@@ -36,6 +36,8 @@ import { AdvanceApprovers, type AdvanceApprover } from '@/modules/hr-payroll/ui'
 import type { ApprovalSettingsPage } from '@/modules/payments'
 import { ApprovalSettingsForm } from '@/modules/payments/ui'
 import { HrSettings } from './hr-settings'
+import { SettingsIndex } from './settings-index'
+import { DueRulePreview } from '@/modules/leasing/ui'
 import { ShiftTemplateSettings, type ShiftTemplateSetting } from '@/modules/hr-schedule/ui'
 
 type Fac = { id: string; name: string }
@@ -83,6 +85,7 @@ type Props = {
   telegramShareSettings: TelegramShareSettings
   telegramBotUsername: string | null
   approval: ApprovalSettingsPage
+  canViewUsers: boolean
 }
 
 function GeneralTab({ s }: { s: Settings }) {
@@ -95,6 +98,12 @@ function GeneralTab({ s }: { s: Settings }) {
   const [invoiceDay, setInvoiceDay] = useState(String(s.dueRule.kind === 'day_of_invoice_month' ? s.dueRule.day : 5))
   const [after, setAfter] = useState(String(s.dueRule.kind === 'days_after_approval' ? s.dueRule.days : 5))
   const [retention, setRetention] = useState(String(s.photoRetentionDays))
+  const dueRule: Settings['dueRule'] =
+    ruleKind === 'day_of_invoice_month'
+      ? { kind: 'day_of_invoice_month', day: Number(invoiceDay) }
+      : ruleKind === 'day_of_next_month'
+        ? { kind: 'day_of_next_month', day: Number(day) }
+        : { kind: 'days_after_approval', days: Number(after) }
   return (
     <div className="max-w-md space-y-4">
       <div className="space-y-1">
@@ -176,6 +185,7 @@ function GeneralTab({ s }: { s: Settings }) {
           />{' '}
           ngày sau khi duyệt
         </label>
+        <DueRulePreview rule={dueRule} />
       </fieldset>
       <div className="space-y-1">
         <Label htmlFor="retention">Giữ ảnh bàn giao sau thanh lý (ngày)</Label>
@@ -191,12 +201,7 @@ function GeneralTab({ s }: { s: Settings }) {
               contractWarningDays: Number(contract),
               proration,
               photoRetentionDays: Number(retention),
-              dueRule:
-                ruleKind === 'day_of_invoice_month'
-                  ? { kind: 'day_of_invoice_month', day: Number(invoiceDay) }
-                  : ruleKind === 'day_of_next_month'
-                    ? { kind: 'day_of_next_month', day: Number(day) }
-                    : { kind: 'days_after_approval', days: Number(after) },
+              dueRule,
             }),
           )
         }
@@ -270,6 +275,7 @@ export function SettingsTabs({
   telegramShareSettings,
   telegramBotUsername,
   approval,
+  canViewUsers,
 }: Props) {
   const wide = useWideScreen()
   const tab = cn(
@@ -278,6 +284,7 @@ export function SettingsTabs({
   const pathname = usePathname()
   const searchParams = useSearchParams()
   const validTabs = new Set([
+    'index',
     'general',
     'fees',
     'meter-types',
@@ -290,15 +297,23 @@ export function SettingsTabs({
   ])
   const rawTab = searchParams.get('tab')
   const tabParam = rawTab === 'approval' ? 'telegram' : rawTab
-  const [activeTab, setActiveTab] = useState(tabParam && validTabs.has(tabParam) ? tabParam : 'general')
+  const [activeTab, setActiveTab] = useState(tabParam && validTabs.has(tabParam) ? tabParam : 'index')
 
-  const [telegramTab, setTelegramTab] = useState<string>(rawTab === 'approval' ? 'approval' : 'groups')
+  const subParam = searchParams.get('sub')
+  const [telegramTab, setTelegramTab] = useState<string>(
+    rawTab === 'approval' ? 'approval' : (tabParam === 'telegram' && subParam) || 'groups',
+  )
+  const [hrTab, setHrTab] = useState<string>((tabParam === 'hr' && subParam) || 'shifts')
 
-  const handleTabChange = (nextTab: string) => {
+  const handleTabChange = (nextTab: string, sub?: string) => {
     setActiveTab(nextTab)
+    if (sub && nextTab === 'telegram') setTelegramTab(sub)
+    if (sub && nextTab === 'hr') setHrTab(sub)
     const params = new URLSearchParams(window.location.search)
-    if (nextTab === 'general') params.delete('tab')
+    if (nextTab === 'index') params.delete('tab')
     else params.set('tab', nextTab)
+    if (typeof sub === 'string') params.set('sub', sub)
+    else params.delete('sub')
     const qs = params.toString()
     window.history.replaceState(null, '', qs ? `${pathname}?${qs}` : pathname)
   }
@@ -306,12 +321,15 @@ export function SettingsTabs({
   return (
     <Tabs
       value={activeTab}
-      onValueChange={handleTabChange}
+      onValueChange={(value) => handleTabChange(value)}
       orientation={wide ? 'vertical' : 'horizontal'}
       className={cn(wide && 'gap-8')}
     >
       <div className={cn('max-w-full overflow-x-auto', wide && 'w-52 shrink-0 self-start overflow-visible')}>
         <TabsList className={cn(wide && 'w-full items-stretch gap-0.5 border-0 bg-transparent p-0')}>
+          <TabsTrigger value="index" className={tab}>
+            Mục lục
+          </TabsTrigger>
           <TabsTrigger value="general" className={tab}>
             Chung
           </TabsTrigger>
@@ -413,7 +431,7 @@ export function SettingsTabs({
           </Tabs>
         </TabsContent>
         <TabsContent value="hr">
-          <Tabs defaultValue="shifts" className="max-w-4xl space-y-4">
+          <Tabs value={hrTab} onValueChange={setHrTab} className="max-w-4xl space-y-4">
             <div className="overflow-x-auto">
               <TabsList className="w-full sm:w-fit">
                 <TabsTrigger value="shifts">Ca làm việc</TabsTrigger>
@@ -437,6 +455,9 @@ export function SettingsTabs({
           </Tabs>
         </TabsContent>
 
+        <TabsContent value="index">
+          <SettingsIndex tabs={validTabs} onOpen={handleTabChange} canViewUsers={canViewUsers} />
+        </TabsContent>
         <TabsContent value="general">
           <GeneralTab s={settings} />
         </TabsContent>

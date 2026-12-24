@@ -9,28 +9,7 @@ export const STAY_STATUS_LABELS: Record<StayStatus, string> = {
   cancelled: 'Đã huỷ',
 }
 
-export const CONTACT_CHANNELS = [
-  'zalo',
-  'whatsapp',
-  'kakaotalk',
-  'line',
-  'telegram',
-  'messenger',
-  'ota',
-  'other',
-] as const
-export type ContactChannel = (typeof CONTACT_CHANNELS)[number]
-
-export const CONTACT_CHANNEL_LABELS: Record<ContactChannel, string> = {
-  zalo: 'Zalo',
-  whatsapp: 'WhatsApp',
-  kakaotalk: 'KakaoTalk',
-  line: 'Line',
-  telegram: 'Telegram',
-  messenger: 'Messenger',
-  ota: 'Kênh OTA',
-  other: 'Khác',
-}
+export { CONTACT_CHANNELS, CONTACT_CHANNEL_LABELS, type ContactChannel } from '@/domain/contact-channel'
 
 export const GUEST_ID_TYPES = ['passport', 'cccd'] as const
 export type GuestIdType = (typeof GUEST_ID_TYPES)[number]
@@ -61,7 +40,7 @@ export const HOUSEKEEPING_SOURCES = ['auto', 'manual', 'recurring'] as const
 export type HousekeepingSource = (typeof HOUSEKEEPING_SOURCES)[number]
 
 export const HOUSEKEEPING_SOURCE_LABELS: Record<HousekeepingSource, string> = {
-  auto: 'Tự động theo lượt ở',
+  auto: 'Tự động (4 ngày/lần)',
   manual: 'Thêm tay',
   recurring: 'Lịch định kỳ',
 }

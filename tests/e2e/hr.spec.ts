@@ -77,15 +77,11 @@ test.describe('lịch nhân sự', () => {
     await expect(page.getByText('Tháng 1/2032')).toBeVisible()
     const menu = page.getByRole('navigation', { name: 'Menu chính' })
     await expect(menu.getByRole('link', { name: 'Nhân viên', exact: true })).toBeVisible()
-    await expect(menu.getByRole('link', { name: 'Lịch & chấm công', exact: true })).toHaveAttribute(
-      'aria-current',
-      'page',
-    )
-    await expect(menu.getByRole('link', { name: 'Bảng lương', exact: true })).toBeVisible()
-    await expect(menu.getByRole('link', { name: 'Ứng lương', exact: true })).toBeVisible()
-    await expect(menu.getByRole('link', { name: 'Vi phạm', exact: true })).toBeVisible()
-    await expect(menu.getByRole('link', { name: 'Tăng ca', exact: true })).toBeVisible()
-    await expect(menu.getByRole('link', { name: 'Ngày nghỉ', exact: true })).toBeVisible()
+    await expect(menu.getByRole('link', { name: 'Lịch & công', exact: true })).toHaveAttribute('aria-current', 'page')
+    await expect(menu.getByRole('link', { name: 'Lương', exact: true })).toBeVisible()
+    const space = page.getByRole('navigation', { name: 'Lịch & công' })
+    await expect(space.getByRole('link', { name: 'Ngày nghỉ', exact: true })).toBeVisible()
+    await expect(space.getByRole('link', { name: 'Tăng ca', exact: true })).toBeVisible()
     await expect(menu.getByRole('link', { name: 'Nhân viên', exact: true })).not.toHaveAttribute('aria-current', 'page')
     const dialog = page.locator('[data-slot="dialog-content"]') // popover lịch cũng có vai trò dialog
     // Lịch mới: mỗi ca là một thẻ; bấm vào mở popup nhỏ sửa ca và công

@@ -5,6 +5,7 @@ import {} from '@/components/list/toolbar-style'
 import { useMemo, useState } from 'react'
 import { MagnifyingGlassIcon as Search } from '@phosphor-icons/react/ssr'
 import { PopupLink } from '@/components/popup-link'
+import { RoomPlate } from '@/components/room-plate'
 import { FacilityFilter } from '@/components/list/facility-filter'
 import { useTableFilter } from '@/components/list/table-filter'
 import { Pager } from '@/components/list/pager'
@@ -23,7 +24,7 @@ import { formatVND } from '@/domain/money'
 import type { DepositListItem } from '../../server/contracts/deposits'
 import type { LeaseListItem } from '../../server/contracts/lease-queries'
 import type { ReactNode } from 'react'
-import { SignStateChip, Stat, termLabel, termProgress } from '@/components/contract-ui'
+import { SignStateChip, Stat, TermBar, termLabel, termProgress } from '@/components/contract-ui'
 
 const VIEWS = [
   ['active', 'Hiệu lực'],
@@ -130,10 +131,7 @@ export function ContractList({
         Hợp đồng thuê và cọc giữ chỗ tại các cơ sở bạn phụ trách.
       </p>
 
-      <div
-        data-stats
-        className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-border/80 bg-border/50 lg:grid-cols-4"
-      >
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-border/80 bg-border/50 max-md:hidden lg:grid-cols-4">
         <div className="bg-card">
           <Stat label="Đang hiệu lực" value={counts.active} />
         </div>
@@ -149,7 +147,7 @@ export function ContractList({
       </div>
 
       <div
-        className="flex items-center gap-0.5 overflow-x-auto overflow-y-hidden border-b border-border/70 sm:gap-1"
+        className="flex items-center gap-0.5 overflow-x-auto overflow-y-hidden border-b border-border/70 [scrollbar-width:none] sm:gap-1"
         role="group"
         aria-label="Bộ lọc trạng thái"
       >
@@ -161,13 +159,14 @@ export function ContractList({
               type="button"
               aria-pressed={on}
               onClick={() => setListParams({ view: value === 'active' ? null : value })}
-              className={`relative shrink-0 px-2 pb-2.5 pt-1.5 text-xs font-medium transition-colors after:absolute after:inset-x-2 after:-bottom-px after:h-0.5 after:rounded-full sm:px-3 sm:text-[13px] sm:after:inset-x-3 ${
+              className={`relative shrink-0 px-1.5 pb-2.5 pt-1.5 text-xs font-medium transition-colors after:absolute after:inset-x-2 after:-bottom-px after:h-0.5 after:rounded-full sm:px-3 sm:text-[13px] sm:after:inset-x-3 ${
                 on
                   ? 'text-foreground after:bg-primary'
                   : 'text-muted-foreground after:bg-transparent hover:text-foreground'
               }`}
             >
               {label}
+              {value !== 'ended' && <span className="ml-1 tabular-nums md:hidden">{counts[value]}</span>}
             </button>
           )
         })}
@@ -191,62 +190,67 @@ export function ContractList({
         </div>
       </div>
 
-      <div className="space-y-2.5 md:hidden">
+      {/* Điện thoại: biển phòng, tên khách, giá; thanh thời hạn chạy hết chiều ngang thẻ. */}
+      <ul className="space-y-2 md:hidden">
         {shown.leases.map((l) => {
           const { left } = termProgress(l.startDate, l.endDate, today)
+          const ended = l.status !== 'active'
+          const soon = !ended && left <= warningDays
           return (
-            <div key={l.id} className="rounded-2xl border border-border/80 bg-card p-3.5 shadow-2xs space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <PopupLink className="text-sm font-semibold text-primary hover:underline" href={`/contracts/${l.id}`}>
-                  Phòng {l.roomCode} · {l.code}
-                </PopupLink>
-                <SignStateChip status={l.signStatus} />
-              </div>
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="truncate font-medium text-foreground">{l.tenantName}</span>
-                {facilities.length > 1 && names[l.facilityId] && (
-                  <span className="shrink-0 text-muted-foreground">{names[l.facilityId]}</span>
-                )}
-              </div>
-              <div className="flex items-center justify-between text-xs text-muted-foreground">
-                <span>
-                  {formatDateVN(l.startDate)} – {formatDateVN(l.endDate)}
-                </span>
-                <span className={l.status === 'active' && left <= 30 ? 'font-medium text-amber-700' : ''}>
-                  {termLabel(left, l.status !== 'active')}
-                </span>
-              </div>
-              <div className="flex items-center justify-between gap-2 border-t border-border/50 pt-2">
-                <span className="text-xs font-semibold tabular-nums text-foreground">{formatVND(l.monthlyRent)}</span>
-                <div className="flex items-center gap-1.5">
+            <li key={l.id} className="rounded-2xl border border-border/80 bg-card p-3">
+              <div className="flex gap-3">
+                <RoomPlate
+                  className="self-start"
+                  code={l.roomCode}
+                  place={names[l.facilityId]}
+                  tone={ended ? 'none' : soon ? 'ending' : 'stay'}
+                />
+                <div className="min-w-0 flex-1 space-y-1">
+                  <PopupLink
+                    className="block text-[15px] leading-5 font-semibold break-words"
+                    href={`/contracts/${l.id}`}
+                  >
+                    {l.tenantName}
+                  </PopupLink>
+                  <p className="text-xs break-all text-muted-foreground">{l.code}</p>
+                  <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="text-[15px] font-bold tabular-nums">{formatVND(l.monthlyRent)}</span>
+                    <SignStateChip status={l.signStatus} />
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-start">
                   {renderActions({
                     id: l.id,
                     kind: 'lease',
-                    active: l.status === 'active',
+                    active: !ended,
                     canDelete: deleteFacilityIds.includes(l.facilityId),
                   })}
                 </div>
               </div>
-            </div>
+              <TermBar className="mt-3" startDate={l.startDate} endDate={l.endDate} today={today} ended={ended} />
+              <p className="mt-1.5 flex justify-between gap-2 text-xs text-muted-foreground tabular-nums">
+                <span>
+                  {formatDateVN(l.startDate)} – {formatDateVN(l.endDate)}
+                </span>
+                <span className={soon ? 'font-semibold text-amber-700' : ''}>{termLabel(left, ended)}</span>
+              </p>
+            </li>
           )
         })}
         {shown.deposits.map((c) => (
-          <div key={c.id} className="rounded-2xl border border-border/80 bg-card p-3.5 shadow-2xs space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <PopupLink className="text-sm font-semibold text-primary hover:underline" href={`/contracts/${c.id}`}>
-                Cọc {c.roomCode}
+          <li key={c.id} className="flex gap-3 rounded-2xl border border-border/80 bg-card p-3">
+            <RoomPlate className="self-start" code={c.roomCode} place={names[c.facilityId]} tone="deposit" />
+            <div className="min-w-0 flex-1 space-y-1">
+              <PopupLink className="block text-[15px] leading-5 font-semibold break-words" href={`/contracts/${c.id}`}>
+                {c.tenantName}
               </PopupLink>
-              <SignStateChip status={c.signStatus} />
+              <p className="text-xs text-muted-foreground">Cọc giữ chỗ, vào ở {formatDateVN(c.expectedMoveIn)}</p>
+              <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span className="text-[15px] font-bold tabular-nums">{formatVND(c.agreedRent)}</span>
+                <SignStateChip status={c.signStatus} />
+              </p>
             </div>
-            <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="truncate font-medium text-foreground">{c.tenantName}</span>
-              {facilities.length > 1 && names[c.facilityId] && (
-                <span className="shrink-0 text-muted-foreground">{names[c.facilityId]}</span>
-              )}
-            </div>
-            <div className="text-xs text-muted-foreground">Vào ở {formatDateVN(c.expectedMoveIn)} (Giữ chỗ)</div>
-            <div className="flex items-center justify-between border-t border-border/50 pt-2">
-              <span className="text-xs font-semibold tabular-nums text-foreground">{formatVND(c.agreedRent)}</span>
+            <div className="flex shrink-0 items-start">
               {renderActions({
                 id: c.id,
                 kind: 'deposit',
@@ -254,14 +258,14 @@ export function ContractList({
                 canDelete: deleteFacilityIds.includes(c.facilityId),
               })}
             </div>
-          </div>
+          </li>
         ))}
         {shown.leases.length + shown.deposits.length === 0 && (
-          <div className="rounded-2xl border border-border/80 bg-card p-8 text-center text-sm text-muted-foreground">
+          <li className="rounded-2xl border border-border/80 bg-card p-8 text-center text-sm text-muted-foreground">
             {query ? `Không có hợp đồng nào khớp “${query}”.` : 'Không có hợp đồng nào ở trạng thái này.'}
-          </div>
+          </li>
         )}
-      </div>
+      </ul>
 
       <div className="hidden overflow-x-auto rounded-2xl border border-border/80 bg-card md:block">
         <table data-cards className="w-full text-[13px]">

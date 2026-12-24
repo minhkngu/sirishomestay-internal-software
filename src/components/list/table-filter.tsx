@@ -35,6 +35,8 @@ export function useTableFilter<T>(rows: T[], fields: FilterField<T>[], { compact
   const [mode, setMode] = useState('all')
   const valid = conditions.filter((c) => c.operator === 'empty' || c.operator === 'notEmpty' || c.value.trim() !== '')
   const filtered = filterRows(rows, fields, valid, mode)
+  /** Áp cùng bộ lọc cho tập dòng khác (vd. tổng tiền tính trên mọi trạng thái). */
+  const apply = (items: T[]) => filterRows(items, fields, valid, mode)
   const controls = (
     <Popover>
       <PopoverTrigger
@@ -168,5 +170,5 @@ export function useTableFilter<T>(rows: T[], fields: FilterField<T>[], { compact
       </PopoverContent>
     </Popover>
   )
-  return { filtered, controls, active: valid.length > 0, filterKey: JSON.stringify([mode, valid]) }
+  return { filtered, controls, active: valid.length > 0, filterKey: JSON.stringify([mode, valid]), apply }
 }

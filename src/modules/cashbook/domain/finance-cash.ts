@@ -1,13 +1,14 @@
 import { z } from 'zod'
 
-/** Loại dòng trong sổ tiền mặt của tài chính: nạp, rút (nhập tay) và chi phiếu thanh toán (tự ghi). */
-export const FINANCE_CASH_KINDS = ['topup', 'withdraw', 'payment'] as const
+/** Loại dòng trong sổ tiền mặt của tài chính: nạp, rút (nhập tay), chi phiếu thanh toán và chi ứng lương (tự ghi). */
+export const FINANCE_CASH_KINDS = ['topup', 'withdraw', 'payment', 'advance'] as const
 export type FinanceCashKind = (typeof FINANCE_CASH_KINDS)[number]
 
 export const FINANCE_CASH_KIND_LABELS: Record<FinanceCashKind, string> = {
   topup: 'Nạp tiền vào',
   withdraw: 'Rút ra',
   payment: 'Chi thanh toán',
+  advance: 'Chi ứng lương',
 }
 
 /** Dòng nhập tay: chỉ nạp hoặc rút; chi phiếu thanh toán do việc chi phiếu tự ghi. */

@@ -157,6 +157,18 @@ describe('điều khoản và chấm công', () => {
       ValidationError,
     )
   })
+  it('nghỉ cả ngày trùng công thì chỉ đúng bản ghi công xung đột', async () => {
+    await saveAttendance(db, ctx, {
+      employeeId,
+      day: '2026-12-04',
+      kind: 'overtime',
+      actualStart: '2026-12-04T08:00:00+07:00',
+      actualEnd: '2026-12-04T10:00:00+07:00',
+    })
+    await expect(saveAttendance(db, ctx, { employeeId, day: '2026-12-04', kind: 'paid_leave' })).rejects.toThrow(
+      /Tăng ca.*04\/12\/2026 08:00.*10:00/,
+    )
+  })
   it('tạo lại lịch chuẩn không tạo ca trùng', async () => {
     const employee = await saveEmployee(db, ctx, { fullName: 'Bình', group: 'housekeeping', startDate: '2026-01-01' })
     await saveEmploymentTerms(db, ctx, {

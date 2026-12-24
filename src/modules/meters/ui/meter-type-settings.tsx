@@ -44,7 +44,7 @@ export function MeterTypeSettings({ types }: { types: MeterTypeRow[] }) {
               const e = edits[t.id] ?? { name: t.name, unit: t.unit }
               return (
                 <tr key={t.id} className="border-t">
-                  <td className="p-2">
+                  <td data-m="title" className="p-2">
                     <Input
                       aria-label={`Tên loại ${t.name}`}
                       disabled={t.isSystem}
@@ -52,7 +52,7 @@ export function MeterTypeSettings({ types }: { types: MeterTypeRow[] }) {
                       onChange={(ev) => setEdits({ ...edits, [t.id]: { ...e, name: ev.target.value } })}
                     />
                   </td>
-                  <td className="p-2">
+                  <td data-m="foot" className="p-2">
                     <Input
                       aria-label={`Đơn vị ${t.name}`}
                       className="w-36"
@@ -60,7 +60,7 @@ export function MeterTypeSettings({ types }: { types: MeterTypeRow[] }) {
                       onChange={(ev) => setEdits({ ...edits, [t.id]: { ...e, unit: ev.target.value } })}
                     />
                   </td>
-                  <td className="space-x-2 whitespace-nowrap p-2">
+                  <td data-m="tools" className="space-x-2 whitespace-nowrap p-2">
                     <Button
                       size="sm"
                       variant="outline"

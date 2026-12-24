@@ -1,10 +1,10 @@
 # Siris PMS · Đề án hợp nhất thiết kế chức năng theo chuẩn tham chiếu Lark
 
-**Bản trình duyệt ngày 22/12/2026.** Phạm vi gồm 40 mục menu hiện hành, các thao tác bên trong và ngoài menu, thiết kế phân quyền và 12 gói công việc triển khai. Hiện trạng lấy từ mã nguồn tại mốc 87680dd6 và các tài liệu trong workspace. Các màn, luồng và quyền sau đây là thiết kế đề xuất, chưa triển khai hoặc thử với nhân viên.
+**Mốc ban đầu 22/12/2026.** Đề án đối chiếu 40 mục menu tại phiên bản `87680dd6`, các thao tác ngoài menu và 12 gói kỹ thuật phân quyền. Đây là thiết kế đích. Xem [kế hoạch tổng](../plans/2026-12-22-thuc-hien-de-an-siris.md) để biết phần đã triển khai và bằng chứng nghiệm thu.
 
-**Quyết định trình duyệt.** Dùng một hồ sơ Khách hàng cho mọi hình thức lưu trú. Dùng tám nhóm chức năng, cho ghim trực tiếp công việc hằng ngày và lấy hồ sơ nghiệp vụ làm điểm nối giữa các màn. Mỗi lần thu tiền, chi tiền, sửa công hoặc hoàn tất buổi dọn có một nơi ghi nhận. Nhân viên có thể tiếp cận cùng bản ghi từ phòng, nhắc việc, danh sách chuyên môn hoặc đường dẫn Telegram.
+**Nguyên tắc.** Một menu Khách hàng cho cả dài hạn và ngắn hạn. Giữ chức năng màn dài hạn và đưa thao tác ngắn hạn vào cùng hồ sơ. Dùng một mã khách, giữ định danh từng lần ở, chứng từ, lịch sử và quyền riêng.
 
-**Cách đọc:** Mục 1 là sơ đồ đích. Mục 2 giải thích các mẫu Lark. Mục 3 đối chiếu 40 menu cũ. Mục 4 mô tả hành trình liên phân hệ. Mục 4A đặc tả riêng từng màn theo tám nhánh menu mới. Mục 5 chốt mô hình quyền. Mục 6–7 dành cho xử lý lỗi, chuyển đổi và nghiệm thu. Phụ lục là chỉ mục truy mã nguồn.
+**Cách đọc.** Mục 1 là menu đích. Mục 2 giải thích các mẫu Lark. Mục 3 và 4A giữ mã đối chiếu của 40 mục cũ, kể cả chức năng đã chuyển sang màn khác. Mục 4 mô tả luồng liên phân hệ. Mục 5–7 quy định quyền, truy lỗi và nghiệm thu. Phụ lục lưu chỉ mục kỹ thuật.
 
 ## 1. Sơ đồ menu sau thiết kế
 
@@ -15,13 +15,13 @@ Siris
 │  ├─ Công việc · Tôi thực hiện / Tôi giao / Theo dõi
 │  └─ Duyệt · Cần xử lý / Đã gửi / Lịch sử
 ├─ Phòng & cơ sở
-│  ├─ Phòng · Sơ đồ / Danh sách / Hồ sơ phòng
+│  ├─ Phòng · Sơ đồ / Danh sách / Thao tác theo phòng
 │  └─ Cơ sở · Danh sách phòng / Tiện ích
-├─ Khách & lưu trú
-│  ├─ Khách hàng · Một danh bạ / Hồ sơ / Lịch sử lưu trú
-│  ├─ Dài hạn · Hợp đồng & cọc / Chỉ số / Hoá đơn
-│  │  └─ Từ hợp đồng · Người ở / Phí / Phụ lục / Bàn giao / Tiền / Giấy tờ
-│  └─ Ngắn hạn · Lượt ở → Người ở / Ngày & phòng / Lịch dọn / Tiền liên quan
+├─ Khách & hợp đồng
+│  ├─ Khách hàng · Hồ sơ / Giấy tờ & dấu nhập cảnh / Ví & tiền dư / Hợp đồng / Lịch dọn liên quan
+│  ├─ Hợp đồng · Cọc / Điều khoản / Ký / Phụ lục / Bàn giao / Thanh lý
+│  ├─ Chỉ số · Công tơ / Ghi theo kỳ
+│  └─ Hoá đơn · Lập / Duyệt / Theo dõi phải thu
 ├─ Vận hành
 │  ├─ Dọn phòng · Lịch tháng / Ngày mai
 │  ├─ Sự cố / Bảo trì định kỳ
@@ -29,7 +29,7 @@ Siris
 │  └─ Mua hàng / Đối tác
 ├─ Tài chính
 │  ├─ Đề nghị chi · Theo trạng thái / Đã chi
-│  ├─ Giao dịch khách dài hạn
+│  ├─ Giao dịch theo hợp đồng
 │  ├─ Quỹ kế toán
 │  └─ Quỹ tiền mặt vận hành · Sổ giao dịch / Tiền dư khách
 ├─ Nhân sự
@@ -46,7 +46,9 @@ Siris
    └─ Mẫu giấy tờ / Nhập Excel / Nhật ký
 ```
 
-Thanh dưới điện thoại có tối đa bốn mục ghim và nút Thêm. Lễ tân có thể ghim Phòng và Lượt ở, buồng phòng ghim Ngày mai, kế toán ghim Cần xử lý. Mỗi người chỉ thấy nhánh có đích được phép mở. Những mục sau dấu “→” trong hồ sơ là lối vào bản ghi đã chọn. Ví dụ, mở quỹ từ lượt ở mang theo mã lượt; mở trực tiếp từ Tài chính phục vụ đối soát nhiều giao dịch.
+**Khách & hợp đồng** có bốn mục cùng cấp. Chỉ Khách hàng quản lý khách dài hạn và ngắn hạn. Không có tab con, ghim hay mục Lượt ở ngắn hạn riêng ở bất kỳ nhóm nào. Một khách quay lại ba lần có một dòng khách và ba lần trong lịch sử.
+
+Thanh dưới điện thoại có tối đa bốn mục ghim và nút Thêm. Lễ tân có thể ghim Phòng và Khách hàng, buồng phòng ghim Ngày mai. Giữ bộ lọc và vị trí khi quay về. Ví dụ mở giao dịch từ Phòng mang theo mã bản ghi, còn kế toán vào Tài chính để đối soát nhiều khoản.
 
 ## 2. Chọn phần phù hợp từ Lark
 
@@ -68,7 +70,7 @@ Thanh dưới điện thoại có tối đa bốn mục ghim và nút Thêm. L�
 
 ## 3. Sổ quyết định giữ, gộp, bỏ
 
-**Giữ** khi có đối tượng, trách nhiệm hoặc quy tắc xử lý riêng. **Gộp** khi nhiều lối vào dùng cùng bản ghi hoặc cùng thao tác. **Bỏ** ghi rõ thành phần dư và điều kiện thay thế. Một màn có thể giữ nghiệp vụ nhưng bỏ vị trí độc lập trên menu.
+**Giữ** chức năng, lối tắt và quyền khi chúng phục vụ ngữ cảnh khác nhau. **Gộp** phần xử lý cùng một dữ liệu hoặc thao tác. **Bỏ** thành phần dư chỉ sau khi có bằng chứng chức năng thay thế giữ đủ kết quả, quyền và dữ liệu. Không coi hai điểm vào cùng một biểu mẫu là hai nghiệp vụ trùng.
 
 | Mục và đường dẫn cũ | Quyết định và lý do | Đích mới và cách sử dụng |
 |---|---|---|
@@ -76,22 +78,22 @@ Thanh dưới điện thoại có tối đa bốn mục ghim và nút Thêm. L�
 | [Công việc](#menu-1-2) · `/tasks` | Giữ · việc giao có người chịu trách nhiệm và trao đổi riêng. | Hôm nay → Công việc. Chỉ tạo việc khi cần giao trách nhiệm riêng. Nhắc visa hoặc lịch dọn có thể dẫn thẳng tới hồ sơ gốc. |
 | [Duyệt](#menu-1-3) · `/approvals` | Gộp hàng chờ · ba loại đơn đều cần biết ai xử lý tiếp. | Hôm nay → Cần xử lý / Đã gửi / Lịch sử. Mỗi dòng chỉ rõ loại đơn, trạng thái và người xử lý tiếp. Cho ghim riêng. |
 | [Cơ sở](#menu-2-1) · `/facilities` | Giữ · toà sở hữu phạm vi phòng và cấu hình. | **Phòng & cơ sở** → Cơ sở. Chọn toà giữ nguyên bộ lọc khi mở phòng. |
-| [Phòng](#menu-2-2) · `/rooms` | Giữ · phòng là điểm tra cứu chung cho hai loại khách. | Trang đầu của Phòng & cơ sở. Bổ sung lượt ở ngắn hạn có quyền xem và mốc ngày của trạng thái. Cho ghim từng cơ sở. |
+| [Phòng](#menu-2-2) · `/rooms` | Giữ sơ đồ và thao tác theo phòng (hợp đồng thuê và cọc). | Mở hợp đồng thuê, hợp đồng cọc hoặc báo sự cố từ phòng đã chọn. Không có khung hay luồng ở ngắn hạn trên Phòng. |
 | [Đề nghị chi](#menu-5-1) · `/payments` | Giữ · phiếu là chứng từ xuyên suốt lập, duyệt và thực chi. | **Tài chính** → Đề nghị chi. Giữ lối gửi cho nhân viên. Bổ sung tổng đã chi và lọc phương thức theo cùng tập bản ghi được xem. |
-| [Giao dịch khách dài hạn](#menu-5-2) · `/cashbook` | Giữ · kế toán cần đối soát cọc, thu và hoàn của khách. | Tài chính → Giao dịch khách dài hạn. Liên kết từ hợp đồng với bộ lọc sẵn. Với chi đề nghị, tra phiếu đã chi tại Đề nghị chi. |
+| [Giao dịch theo hợp đồng](#menu-5-2) · `/cashbook` | Giữ · kế toán cần đối soát cọc, thu và hoàn của khách. | Tài chính → Giao dịch theo hợp đồng. Liên kết từ hợp đồng với bộ lọc sẵn. Với chi đề nghị, tra phiếu đã chi tại Đề nghị chi. |
 | [Quỹ kế toán](#menu-5-3) · `/finance-cash` | Giữ · có số dư và quyền chi của kế toán. | Tài chính → Quỹ kế toán. Mở phiếu nguồn từ dòng chi. Ghi rõ quỹ bị trừ khi xác nhận tiền mặt. |
 | [Quỹ tiền mặt](#menu-5-4) · `/short-term-cash` | Giữ · tiền trong hộp, chi hộ và tiền dư có quy tắc riêng. | Tài chính → Quỹ tiền mặt vận hành. Từ lượt ở mở giao dịch của khách. Phân biệt tiền khách đã đưa, tiền thực nhập quỹ và tiền phải trả lại. |
-| [Khách hàng](#menu-3-1) · `/tenants` | Gộp hồ sơ nhận diện dài hạn và ngắn hạn · mỗi khách có một mã dùng xuyên suốt. | Khách & lưu trú → Khách hàng. Từ hồ sơ chọn Lập cọc/hợp đồng hoặc Tạo lượt ở; xem lịch sử được phép. |
-| [Hợp đồng](#menu-3-2) · `/contracts` | Giữ · ký kết, chuyển phòng và thanh lý có lịch sử riêng. | Dài hạn → Hợp đồng. Giữ danh sách nghiệp vụ, đưa bước tiếp theo lên đầu chi tiết. Bàn giao mở trong ngữ cảnh hợp đồng. |
-| [Chỉ số](#menu-3-3) · `/meters` | Giữ · nhập hàng loạt theo cơ sở và kỳ. | Dài hạn → Chỉ số theo kỳ. Giữ đường nhập hàng loạt và ghim riêng. Từ hoá đơn mở chỉ số nguồn đúng phòng/kỳ. |
-| [Hoá đơn](#menu-3-4) · `/invoices` | Giữ · kế toán làm việc theo kỳ và theo từng hoá đơn. | Dài hạn → Hoá đơn. Hai lối vào từ danh sách kỳ và hợp đồng dùng cùng thao tác thu. Sau thu hiện phiếu và dư ví nếu có. |
+| [Khách hàng](#menu-3-1) · `/tenants` | Một danh bạ khách duy nhất cho toàn hệ thống (dùng chung một quyền `tenants` và một nút `Thêm khách`). | Hồ sơ, kênh liên hệ Zalo/OTA, giấy tờ & dấu nhập cảnh, ví & tiền dư, hợp đồng và lịch dọn liên quan. |
+| [Hợp đồng](#menu-3-2) · `/contracts` | Giữ màn và ghim riêng để quản lý chứng từ. | Chọn phòng và mã khách → xử lý cọc, điều khoản, ký, phụ lục, bàn giao và thanh lý. |
+| [Chỉ số](#menu-3-3) · `/meters` | Giữ bảng theo phòng và kỳ. | Vào trực tiếp hoặc từ Phòng với công tơ và kỳ đã chọn. |
+| [Hoá đơn](#menu-3-4) · `/invoices` | Giữ lập lẻ, hàng loạt và theo dõi phải thu. | Vào trực tiếp hoặc từ Hợp đồng. Mở đúng nghiệp vụ Tài chính khi thu hay hoàn. |
 | [Sự cố](#menu-4-2) · `/incidents` | Giữ · sự cố có vị trí, người tiếp nhận và chi phí. | **Vận hành** → Sự cố. Từ phòng điền sẵn vị trí. Đề nghị chi chọn lại khoản nguồn, mở được phiếu đã lập. |
 | [Bảo trì định kỳ](#menu-4-3) · `/maintenance` | Giữ · bảo trì có chu kỳ, lần thực hiện và hạn kế tiếp. | Vận hành → Bảo trì. Chỉ báo hạn vào Hôm nay. Khi phát hiện hỏng, đề xuất tạo sự cố có liên kết lần làm. |
 | [Tài sản](#menu-4-4) · `/assets` | Giữ · phải tra được vòng đời từng món và tồn kho. | Vận hành → Tài sản & kho. Mỗi món có vị trí hiện tại và lối về nguồn mua khi có. |
 | [Danh mục](#menu-4-5) · `/catalog` | Gộp mẫu, bỏ menu riêng · Tài sản và Mua hàng dùng chung mẫu. | Tab Mẫu sản phẩm trong Tài sản & kho. URL cũ vào thẳng tab. Quyền quản lý mẫu cần độc lập với quyền sửa món tài sản khi có tài khoản ngoại lệ. |
 | [Mua hàng](#menu-4-6) · `/purchasing` | Giữ · lô có tiến độ nhận, phân bổ và trả tiền riêng. | Vận hành → Mua hàng. Tách trạng thái hàng và trạng thái thanh toán trên cùng lô. Hiện bên đã trả, quỹ liên quan và số còn trả trước khi chọn hành động. |
 | [Liên hệ](#menu-4-7) · `/contacts` | Giữ · dùng một đối tác cho nhiều loại chứng từ. | Vận hành → Đối tác. Tra từ sự cố, bảo trì, mua hàng qua một bộ chọn. Cho quay lại chứng từ đang nhập. |
-| [Khách ngắn hạn](#menu-3-5) · `/short-term-guests` | Giữ lượt ở, bỏ danh bạ ngắn hạn riêng · người chính và người đi cùng chọn từ Khách hàng. | Khách & lưu trú → Ngắn hạn → Lượt ở. Tra tên người hoặc phòng đều tới đúng lượt. Hiển thị rõ hồ sơ thiếu phòng/ngày. |
+| [Khách ngắn hạn](#menu-3-5) · `/short-term-guests` | Gộp hoàn toàn hồ sơ về Khách hàng. Bỏ menu, ghim, form riêng và không tạo luồng "đăng ký lượt ở". | Trường liên hệ Zalo/OTA, miễn thị thực và ảnh dấu nhập cảnh nằm trực tiếp trong hồ sơ Khách hàng; Dọn phòng và Quỹ tiền mặt chọn thẳng từ Khách hàng. |
 | [Dọn phòng](#menu-4-1) · `/housekeeping` | Giữ · buồng phòng xử lý theo lịch ngày và tháng. | Vận hành → Dọn phòng. Từ lượt ở mở lịch đã lọc. Cho buồng phòng ghim Lịch ngày mai và cập nhật trực tiếp từng buổi theo quyền. |
 | [Nhân viên](#menu-6-1) · `/hr` | Giữ · hồ sơ và điều khoản có hiệu lực theo người. | **Nhân sự** → Nhân viên. Từ hồ sơ mở lịch và kỳ lương đã lọc nếu được phép. |
 | [Lịch & chấm công](#menu-6-2) · `/hr/timesheet` | Giữ · ca dự kiến và công thực tế cần đối chiếu theo ngày. | Nhân sự → Lịch & công. Một hàng ngày/nhân viên mở ca, công và đơn sửa liên quan. Giữ bộ lọc tháng. |
@@ -117,53 +119,41 @@ Thanh dưới điện thoại có tối đa bốn mục ghim và nút Thêm. L�
 
 | Bỏ ở thiết kế đích | Thay bằng | Điều kiện bảo toàn |
 |---|---|---|
-| Danh bạ nhận diện riêng cho khách ngắn hạn | Một bộ chọn và một hồ sơ khách cho hai luồng | Giữ link lượt cũ, vai trò người ở, chứng từ, ảnh, phạm vi và lịch sử. |
+| Menu và danh sách ngắn hạn độc lập, nhập lại nhận diện | Một danh bạ Khách hàng duy nhất, một nút Thêm khách và một form hồ sơ chung | Giữ mọi trường liên hệ Zalo/OTA, ảnh dấu nhập cảnh, tiền dư và lịch dọn theo [file 10](../plans/10-khach-hang-va-luu-tru.md). |
 | Menu Danh mục và màn quản lý mẫu lặp | Một tab Mẫu sản phẩm và bộ chọn trong Mua hàng | Link /catalog mở đúng tab. Kiểm ngoại lệ quyền mẫu trước khi bỏ mã quyền. |
-| Nút/bộ xử lý nhập chi tay cũ trên sổ khách dài hạn và quyền xoá chi tay đã hết nơi dùng | Phiếu chi, lối tra Đã chi và thao tác ở chứng từ nguồn | Rà mọi nơi gọi. Giữ bảng expenses, lịch sử, báo cáo Telegram và nghiệp vụ đảo phiếu. |
+| Nút/bộ xử lý nhập chi tay cũ trên sổ giao dịch theo hợp đồng, quyền xoá chi tay đã hết nơi dùng và cửa tự ghi "thanh toán ngoài quỹ" trực tiếp ở Mua hàng | Phiếu Đề nghị chi (có duyệt), chi lẻ từ Quỹ tiền mặt tại toà hoặc ghi Nhân viên chi hộ | Rà mọi nơi gọi. Giữ bảng expenses cho phiếu chi & báo cáo Telegram; giữ `recordPurchasePayment` riêng cho luồng chi phiếu đã duyệt. |
 | Nút báo ứng lương thủ công trùng thông báo sau chi | Thông báo theo sự kiện có kết quả gửi | Chỉ bỏ khi bot gửi đúng người, có thể thử lại bước gửi. |
-| Hai ô phương thức chi mặc định trên phiếu hỗn hợp | Một ô Hình thức thực chi | Phiếu cũ đọc đúng từng nguồn. Chỉ mở chia theo khoản nếu kế toán xác nhận có chi hỗn hợp thực tế. |
+| Hai ô phương thức chi chia theo bảng DB trên hộp thoại Chi phiếu | Mặc định 1 ô Hình thức thực chi cho cả phiếu, kèm công tắc **Chi khác hình thức theo từng dòng** (chi hỗn hợp Chuyển khoản + Tiền mặt trên cùng phiếu nhiều dòng) | Phiếu cũ đọc đúng từng nguồn; chỉ trừ Quỹ kế toán đúng tổng các dòng chọn Tiền mặt. |
 | Công tắc Chỉ nhập tổng trên phiếu mới chỉ một khoản | Một ô tiền ở dòng khoản | Vẫn đọc/sửa được phiếu cũ chỉ có tổng. Phiếu nhiều khoản hợp lệ tiếp tục có tuỳ chọn. |
 | Nút Thêm vượt quyền, liên kết quay vòng từ Duyệt và vai trò chỉ chép một lần | Nút theo quyền hiệu lực, đúng bước kế và vai trò sống | So quyền tại giao diện, lúc ghi và trên link bot; xem lịch sử quyết định. |
 | Menu riêng cho từng lát cắt nghỉ, tăng ca, vi phạm cá nhân | Góc xem có đường dẫn trực tiếp và bộ lọc | Chuyển hướng URL cũ, giữ tháng, mục ghim, trạng thái ẩn và luồng quay lại. |
 
 ## 4. Luồng theo chức năng
 
-### Hai hành trình khách
+### Cách các chức năng dùng chung hồ sơ khách
 
-**Dài hạn.** Từ phòng, chọn khách có sẵn hoặc lập hồ sơ → ghi cọc nếu có → lập hợp đồng → bàn giao vào → lập hoá đơn đầu. Chu kỳ tháng đi từ bảng chỉ số của cơ sở sang danh sách hoá đơn cần lập, duyệt rồi thu. Chi tiết hợp đồng liên kết giấy tờ, phụ lục, tài sản bàn giao, cọc, hoá đơn và ví theo quyền. Tiền cọc đang giữ, dư ví và nợ hoá đơn cần ba nhãn riêng. Đối với chuyển phòng, hiện phòng cũ/mới, ngày chuyển, nợ và hoá đơn nháp đang chặn. Sau thanh lý đi thẳng tới hợp đồng mới. Trả phòng dẫn qua bàn giao ra và thanh lý, có giải thích khoản nợ cũ và tiền trả lại. Lịch sử cho biết phần nào đã duyệt và thao tác hoàn tác nào còn hợp lệ.
+**Ví dụ.** Một người đi cùng lượt ngắn hạn quay lại ký thuê. Chọn đúng mã đã xác minh, chỉ bổ sung trường thiếu. Từ hồ sơ vẫn tạo được cọc, hợp đồng thuê hoặc lượt ở. Mỗi nút gọi đúng form nguồn, điền sẵn khách và trả về đúng màn. Huỷ bản nháp không xoá khách hoặc thay đổi lịch sử cũ.
 
-**Ngắn hạn.** Từ phòng chọn Tạo lượt ở → chọn người chính và người cùng ở từ Khách hàng, điền ngày và kênh liên hệ của lượt → theo dõi lịch dọn, giao dịch liên quan → trả phòng hoặc huỷ. Vẫn có lối tạo hồ sơ chưa xác định phòng theo chính sách phạm vi. Đổi ngày hoặc đổi phòng hiển thị các buổi dọn chịu tác động. Khi đổi phòng trong cùng cơ sở, nhân viên thấy số buổi chờ và chọn cách xử lý. Khi trả phòng, phân biệt buổi tự động đang chờ từ ngày hiệu lực với buổi thủ công/định kỳ và buổi đã làm. Khi có tiền dư, mở đúng giao dịch để xem tiền còn trong hộp, tiền đã nhập quỹ và cách trả khách. [Xử lý lượt ở](../../../src/modules/short-term/server/stays/service.ts) · [Quy tắc dọn](../../../src/modules/short-term/domain/constants.ts) · [Tính tồn quỹ](../../../src/modules/short-term/domain/cash-fund.ts)
+| Dữ liệu | Nơi quản lý | Cách dùng ở màn khác |
+|---|---|---|
+| Nhận diện, liên hệ chung, giấy tờ và visa | Khách hàng | Phòng, đăng ký ngắn hạn, Hợp đồng và Excel dùng cùng quy tắc đối chiếu. Chỉ lưu một hồ sơ hiện hành. |
+| Phòng, ngày ở, vai trò, liên hệ | Khách hàng → chọn lần ở | Dữ liệu từng lần giữ ID riêng. Phòng mở cùng chi tiết. Không nhập lại người. |
+| Giá, cọc, bên ký, phụ lục, bàn giao và thanh lý | Hợp đồng | Giữ cả danh sách ở Hợp đồng và khối cọc, thuê trong hồ sơ khách. Dùng cùng chứng từ và trình tạo. |
+| Chỉ số, phí, hoá đơn và tiền | Chỉ số, Hoá đơn và Tài chính | Khách hàng giữ số dư và lịch sử ví theo quyền. Giữ tiền dư ngắn hạn riêng, không tự bù trừ. |
+| Lịch dọn | Vận hành → Dọn phòng | Phòng và chi tiết lần ở trong Khách hàng mở cùng buổi, hiển thị lịch sử và xử lý đúng tác động khi đổi phòng hoặc trả sớm. |
 
-**Dùng chung ở đâu.** Ô tìm Khách hàng trả một dòng cho mỗi mã khách được phép xem. Mở dòng đó để chọn đúng hợp đồng hoặc lượt ở theo phòng, cơ sở và ngày. Chọn phòng mang theo mã phòng và ngày. Hồ sơ phòng nên có dòng thời gian với nguồn cho từng khoảng ở. Khi thiếu ngày, dữ liệu xung đột hoặc người dùng chỉ thấy một phần dữ liệu, hiển thị “Cần kiểm tra tình trạng phòng” và chuyển việc đến người có quyền. Chỉ công bố “còn trống” khi đã có quy tắc thống nhất cho cọc, hợp đồng, lượt ở, ngày trả và phòng ngừng hoạt động. Đối chiếu trên dữ liệu mẫu trước khi dùng tín hiệu này để nhận khách.
+Quy tắc nhận diện, xử lý trùng, liên kết dữ liệu cũ, đối soát và quay lui nằm trong [file 10 · Mở rộng hồ sơ dài hạn cho ngắn hạn](../plans/10-khach-hang-va-luu-tru.md). Mã khách dùng chung không thay thế mã phòng, mã hợp đồng hay mã bản ghi ở.
 
-**Khi khách ngắn hạn ký hợp đồng.** Từ hồ sơ khách chọn Lập hợp đồng, bổ sung các trường còn thiếu để ký, rồi gắn hợp đồng với mã khách đang mở. Lượt ở trước đó giữ ngày trả, người cùng ở và lịch sử. Khi khách dài hạn quay lại ở vài ngày, lễ tân chọn cùng mã để tạo lượt mới.
-
-### Hồ sơ khách dùng chung
-
-| Dữ liệu | Nơi ghi và cách dùng |
-|---|---|
-| Mã khách, họ tên hoặc tên pháp nhân, liên hệ, giấy tờ, quốc tịch và visa | Một hồ sơ Khách hàng do module tenants sở hữu. Cá nhân và doanh nghiệp là hai dạng thông tin nhận diện. “Dài hạn”, “Ngắn hạn”, “Cả hai” là bộ lọc suy từ giao dịch người xem được đọc. |
-| Người ký, người ở cùng hợp đồng, người chính và người đi cùng lượt ở | Mỗi quan hệ trỏ về cùng mã khách. Một người có thể là người đi cùng hôm nay và người ký hợp đồng lần sau. Doanh nghiệp có thể đứng tên hợp đồng, từng người thực ở có hồ sơ cá nhân. |
-| Phòng, ngày, vai trò, kênh đặt và ghi chú của lần ở | Ghi theo hợp đồng hoặc lượt ở. Bỏ một người khỏi lượt chỉ kết thúc/gỡ quan hệ theo luật của lượt. Trả hoặc huỷ lượt vẫn giữ hồ sơ khách và những lần ở khác. |
-| Chứng từ, giấy tờ và tiền | Giá trị nhận diện hiện tại sửa một lần. Bản ký, tệp và thông tin đã lưu tại thời điểm giao dịch giữ nguồn, phiên bản và quyền đọc. Ví dài hạn, cọc và tiền dư ngắn hạn trình bày theo từng sổ; chuyển tiền giữa nghiệp vụ cần chứng từ riêng. |
-| Khách mới thiếu điện thoại, quốc tịch hoặc giấy tờ | Cho tạo hồ sơ tối thiểu từ lượt ở theo các trường thực biết. Khi lập hợp đồng, hiện danh sách trường còn thiếu theo cá nhân trong nước, nước ngoài hoặc doanh nghiệp. Bổ sung ngay trên cùng mã, tránh điền giá trị giả. |
-
-**Tìm, chọn và xử lý trùng.** Từ cọc, hợp đồng, người cùng ở và lượt ở đều mở một bộ chọn. Tìm theo tên, điện thoại hoặc giấy tờ trong phạm vi quyền; khi tạo mới giữ phòng và giao dịch đang nhập. Tên hoặc số điện thoại chung của gia đình chỉ là gợi ý. Chỉ liên kết tự động với một hồ sơ có định danh mạnh đã xác minh, cùng loại và thông tin nhất quán. Nhiều kết quả, số hộ chiếu thiếu thông tin phân biệt hoặc dữ liệu mâu thuẫn đưa vào danh sách đối chiếu có người chịu trách nhiệm. Khi sửa ghép nhầm, lưu người duyệt, lý do, nguồn trước/sau và kiểm tác động lên chứng từ.
-
-**Quyền trên khách dùng chung.** Bộ chọn của nghiệp vụ chỉ cho xem trường tối thiểu và liên kết khách theo cơ sở/ngữ cảnh được cấp. Quyền sửa lượt cho phép thêm người vào lượt; sửa nhận diện dùng chung hoặc mở ảnh giấy tờ cần kiểm riêng. Tài khoản cũ chỉ làm ngắn hạn vẫn có thể ghi nhận khách mới và bổ sung thông tin được phép trong luồng đó. Lịch sử, số đếm, gợi ý tìm kiếm, tệp và tiền đều lọc theo quyền nguồn. Khi có khả năng trùng với hồ sơ ngoài phạm vi, chuyển đối chiếu nội bộ mà không tiết lộ khách ở toà nào. Chặn xoá hồ sơ đang được tham chiếu bởi bất kỳ hợp đồng, lượt ở, tài liệu hoặc chứng từ tiền nào; dùng lưu trữ khi ngừng sử dụng.
-
-**Chuyển đổi.** Mở rộng hồ sơ tenants hiện hữu và giữ UUID dài hạn để hợp đồng, phụ lục và ví tiếp tục đúng chủ. Mỗi dòng khách ngắn hạn cũ giữ ID của lần tham gia và thêm liên kết mã khách chung; truy được cặp ID nguồn–đích và dữ liệu nhận diện lịch sử. Kiểm tệp theo cả hai loại chủ sở hữu cũ. Các khoản tiền dư chỉ có tên/liên hệ hoặc thiếu lượt ở tiếp tục tra theo chứng từ gốc đến khi xác minh. Quy trình chuyển dữ liệu, chạy lại và quay lui nằm ở [kế hoạch, đầu việc 10A](../plans/2026-12-22-thuc-hien-de-an-siris.md#khach-chung).
-
-### Cơ sở, phòng và hồ sơ thuê dài hạn
+### Cơ sở, phòng, khách hàng và hợp đồng
 
 | Chức năng hiện có | Luồng đề xuất | Quyết định thiết kế và lý do |
 |---|---|---|
 | Tạo/sửa/ngừng dùng/xoá cơ sở. Tạo phòng đơn lẻ hoặc hàng loạt, sửa, bật/tắt, xoá nhiều phòng. Xem sơ đồ phòng, lọc toà/tầng và chi tiết từng phòng | Chọn toà → tạo/sửa phòng → xác nhận phạm vi → xem sơ đồ | Giữ một màn danh sách và một màn sơ đồ dùng cùng bộ lọc. Trong thao tác hàng loạt hiện số phòng chịu tác động và danh sách ngoại lệ. Trước khi xoá phân biệt rõ dữ liệu lịch sử bị ảnh hưởng với việc ngừng khai thác phòng. |
 | Tiện ích phòng, loại phí, đơn vị tính, giá, phí mặc định, cơ sở áp dụng. Sửa, lưu trữ, khôi phục hoặc xoá hàng loạt loại phí | Chọn loại → đặt đơn vị/giá/phạm vi → chọn cho hợp đồng → xem mức áp dụng | Từ cấu hình và từ trình lập hợp đồng dùng chung bộ chọn. Tại từng phí hợp đồng hiển thị mức áp dụng, nguồn giá và đơn vị. Giữ hành động sửa giá danh mục tách khỏi chỉnh riêng một hợp đồng. |
-| Hồ sơ khách cá nhân/doanh nghiệp, người đại diện, liên hệ, giấy tờ và hạn visa, tìm và xoá một/nhiều hồ sơ | Tìm khách → kiểm trùng → tạo hoặc cập nhật → chọn hồ sơ cho cọc, hợp đồng hoặc lượt ở | Biểu mẫu đổi trường theo loại khách. Hợp đồng và cọc chọn hồ sơ có sẵn. Trước khi xoá nhiều hồ sơ cho xem các liên kết chịu ảnh hưởng và phạm vi được xoá. |
-| Lập/sửa/huỷ cọc giữ phòng, chuyển cọc thành hợp đồng. Ghi, xác nhận, sửa, xoá dòng sổ cọc | Chọn phòng → lập cọc → ghi nhận biến động → chuyển hợp đồng hoặc huỷ | Tách tên “Cọc giữ phòng” (thoả thuận) và “Biến động tiền cọc” (giao dịch). Từ cọc chuyển tiếp qua hợp đồng, giữ mã tham chiếu. Nhắc cọc chờ xử lý dẫn đến đúng dòng sổ. |
-| Tạo/sửa hợp đồng, người ở cùng, tài sản kèm, phí và đồng hồ, trạng thái ký, cập nhật giấy tờ, chọn mẫu, xuất hợp đồng | Chọn phòng và khách → lập điều khoản → ký → bàn giao → theo dõi | Đặt thông tin chung ở đầu hồ sơ, các phần tài sản, người ở, phí, giấy tờ thành mục con có đường dẫn thẳng. Xem trước tài liệu theo phiên bản dữ liệu và mẫu đang chọn. |
-| Phụ lục đổi người ở, gia hạn, sang nhượng, chuyển phòng, thanh lý. Xem trước, ký, xuất phụ lục. Tra điều kiện chuyển phòng, chọn công tơ mới, huỷ chuyển phòng | Chọn thay đổi → nhập hiệu lực → xem tác động → xác nhận → mở hồ sơ kết quả | Dùng cùng trình xem trước tác động. Với thay người ở hiển thị danh sách trước/sau. Với chuyển phòng thể hiện hai hợp đồng, nợ cũ, phòng mới, chỉ số và ngày hiệu lực. Hồ sơ chuyển kiểu cũ mở được từ lịch sử. |
+| Hồ sơ cá nhân, doanh nghiệp, người đại diện, liên hệ, giấy tờ và hạn visa | Tìm → kiểm trùng → tạo hoặc cập nhật → tra cứu và mở nghiệp vụ được phép | Giữ lọc, cảnh báo, xoá đơn và hàng loạt, lưu trữ, khôi phục cùng đầy đủ các khối tại [3.1](#menu-3-1). |
+| Lập/sửa/huỷ cọc giữ phòng, chuyển cọc thành hợp đồng. Ghi, xác nhận, sửa, xoá dòng sổ cọc | Hợp đồng → chọn phòng và khách → lập cọc → ghi tiền qua Tài chính → chuyển hợp đồng hoặc huỷ | Tách tên “Cọc giữ phòng” (thoả thuận) và “Biến động tiền cọc” (giao dịch). Từ cọc chuyển tiếp qua hợp đồng, giữ mã tham chiếu. Nhắc cọc chờ xử lý dẫn đến đúng dòng sổ. |
+| Tạo/sửa hợp đồng, người liên quan trên chứng từ, tài sản kèm, phí và đồng hồ, trạng thái ký, cập nhật giấy tờ, chọn mẫu, xuất hợp đồng | Chọn phòng và khách → lập điều khoản → ký → bàn giao → theo dõi | Đặt điều khoản ở đầu hợp đồng, các phần tài sản, người ở, phí, giấy tờ thành mục con có đường dẫn thẳng. Xem trước tài liệu theo phiên bản dữ liệu và mẫu đang chọn. |
+| Phụ lục đổi người ở, gia hạn, sang nhượng, chuyển phòng, thanh lý. Xem trước, ký, xuất phụ lục. Tra điều kiện chuyển phòng, chọn công tơ mới, huỷ chuyển phòng | Từ Phòng chuyển sang phụ lục khi cần, hoặc từ Hợp đồng chọn thay đổi điều khoản → nhập hiệu lực → xem tác động → xác nhận → mở hồ sơ kết quả | Dùng cùng trình xem trước tác động. Đối chiếu danh sách trước/sau với Phòng, không nhập lại người thực ở. Với chuyển phòng thể hiện hai hợp đồng, nợ cũ, phòng mới, chỉ số và ngày hiệu lực. Hồ sơ chuyển kiểu cũ mở được từ lịch sử. |
 | Bàn giao vào/ra, khởi tạo, lưu dở, hoàn tất, xuất biên bản, xoá. Ghi tình trạng tài sản khi vào và đối chiếu khi trả | Khởi tạo → kiểm từng món → lưu dở/hoàn tất → xuất biên bản | Từ hợp đồng mở hiện trạng cùng ảnh và tài sản. Nhận phòng lấy danh sách đã thoả thuận. Trả phòng xem tình trạng đầu kỳ cạnh kết quả kiểm kê. Ghi rõ bản nháp và bản hoàn tất. |
 | Xoá hợp đồng, xem trước khôi phục, khôi phục phiên bản, thử lại dọn tệp sau xoá hoặc sau khôi phục | Chọn phiên bản → xem tác động tới tiền và tệp → khôi phục → tra kết quả | Một màn lịch sử hiển thị thay đổi hồ sơ, tác động tới tiền và kết quả xử lý tệp riêng. Lỗi tệp có nút thử lại tệp đúng phiên bản. Không buộc người dùng khôi phục lại hợp đồng lần nữa. |
 
@@ -175,15 +165,15 @@ Thanh dưới điện thoại có tối đa bốn mục ghim và nút Thêm. L�
 | Lập hoá đơn lẻ, lập cho hợp đồng, xem trước và sinh nháp hàng loạt. Sửa dòng, số lượng phí, thời điểm dòng, kỳ, hạn, ghi chú, chỉ số đầu và chỉ số kỳ | Chọn hợp đồng/kỳ → tính thử → sửa nháp → duyệt | Một trình tính/xem trước cho cả ba lối vào. Bảng hàng loạt báo riêng hợp đồng thiếu dữ liệu. Tại trường chỉ số ghi rõ số dùng riêng cho hoá đơn đầu hay chỉ số kỳ của phòng. |
 | Phí phát sinh một lần, thêm/gỡ, áp dụng khi lập hoá đơn. Chọn mẫu riêng cho hợp đồng hoặc cho một hoá đơn | Chọn phí/mẫu → gắn vào hợp đồng hoặc hoá đơn → xem trước → tra nguồn | Hiện khoản chờ tính phí và hoá đơn đã nhận khoản đó. Hiển thị thứ tự mẫu thực tế đang dùng để xử lý phản ánh “đã đổi mẫu mà xuất vẫn cũ”. |
 | Duyệt, bỏ duyệt, xoá hoá đơn. Hoá đơn đầu, tháng và thanh lý có tác động khác nhau | Mở nháp hoặc bản duyệt → xem tác động → duyệt/hoàn tác → xem trạng thái | Trước xác nhận liệt kê dòng nợ/cọc/ví chịu tác động và điều kiện còn cho phép hoàn tác. Với thanh lý chuyển phòng, dẫn tới đúng thao tác huỷ chuyển khi áp dụng. |
-| Thu từ hoá đơn hoặc thu cho hợp đồng, xem nợ và số dư ví, xuất phiếu thu, sửa ngày/phương thức hoặc gỡ phiếu | Chọn nợ → phân bổ tiền/ ví → xác nhận thu → xuất phiếu; gỡ qua xem trước | Cả hai lối thu dùng cùng màn phân bổ. Khi gỡ phải cho xem trước kết quả theo trường hợp nhập nhầm, chuyển vào ví hoặc thực trả lại khách. Lịch sử nối phiếu gốc với biến động bù. |
+| Thu từ hoá đơn hoặc thu cho hợp đồng, xem nợ và số dư ví, xuất phiếu thu, sửa ngày/phương thức hoặc gỡ phiếu | Chọn nợ → phân bổ tiền/ ví → xác nhận thu → xuất phiếu; gỡ qua xem trước | Cả hai lối thu mở cùng màn phân bổ của Tài chính. Khi gỡ phải cho xem trước kết quả theo trường hợp nhập nhầm, chuyển vào ví hoặc thực trả lại khách. Lịch sử nối phiếu gốc với biến động bù. |
 | Ví khách dùng qua nhiều cơ sở, gồm thu dư, chuyển phiếu vào ví, hoàn ra, dư chuyển phòng, dùng trả hoá đơn hoặc thanh lý | Mở ví → chọn biến động → xem chứng từ và cơ sở → đối soát số dư | Hiện cơ sở phát sinh ở từng dòng và phân biệt tiền mặt thực nhận/trả với bù trừ. Chẩn đoán số dư bằng chuỗi biến động theo khách và chứng từ. Chỉ mở dữ liệu chi tiết theo quyền. |
-| Sổ giao dịch khách dài hạn và các hàm chi tay cũ | Chọn kỳ/cơ sở → lọc giao dịch → mở chứng từ → chỉnh tại nguồn | Giữ góc tra theo phòng, khách, kỳ và hợp đồng. Trước khi bỏ thao tác chi tay, kiểm nơi gọi và nhu cầu đọc chứng từ cũ. Bảng chi còn được đề nghị chi và báo cáo sử dụng. |
+| Sổ giao dịch theo hợp đồng và các hàm chi tay cũ | Chọn kỳ/cơ sở → lọc giao dịch → mở chứng từ → chỉnh tại nguồn | Giữ góc tra theo phòng, khách, kỳ và hợp đồng. Trước khi bỏ thao tác chi tay, kiểm nơi gọi và nhu cầu đọc chứng từ cũ. Bảng chi còn được đề nghị chi và báo cáo sử dụng. |
 
-### Lượt ở, dọn phòng và tiền vận hành
+### Thao tác tại Phòng, lịch dọn và tiền vận hành
 
 | Chức năng hiện có | Luồng đề xuất | Quyết định thiết kế và lý do |
 |---|---|---|
-| Tạo lượt ở, người chính/người cùng ở, liên hệ, visa, thêm/sửa/gỡ người, sửa ngày, đổi phòng, trả, huỷ hoặc xoá lượt | Chọn phòng hoặc tạo lượt chờ → thêm người → cập nhật ngày/phòng → trả hoặc huỷ | Một hồ sơ lượt ở có các phần Người ở, Phòng & ngày, Dọn phòng và Tiền liên quan. Phân biệt kết thúc thực tế, huỷ lượt và xoá dữ liệu nhập sai. Với lượt chưa có cơ sở, hiển thị phạm vi xử lý riêng. |
+| Thêm người, đổi ngày, chuyển, trả, huỷ hoặc sửa sai | Khách hàng → chọn lần ở hoặc từ Phòng mở cùng chi tiết → xem tác động → xác nhận | Giữ người đi cùng, liên hệ, ghi chú và ảnh riêng theo lượt. Chỉ dùng trình sửa hồ sơ chung khi có chủ ý thay đổi nhận diện. |
 | Tạo buổi dọn tay, sinh buổi theo lượt ở, lịch theo thứ hoặc theo ngày chọn, thêm ngày, bỏ lịch. Dời, cập nhật, xoá buổi. Xem lịch tháng và ngày mai | Chọn ngày hoặc quy tắc → tạo buổi → giao/dời → ghi kết quả | Thể hiện nguồn của từng buổi. Nút sửa hỏi rõ “Buổi này” hay “Lịch định kỳ” khi có hai đối tượng. Cùng danh sách buổi cấp dữ liệu cho lịch tháng, ngày mai và chi tiết lượt ở. |
 | Danh mục thu/chi vận hành, ghi/sửa/xoá giao dịch, nạp/rút, thu tiền trong hộp về quỹ, trả tiền thối và hoàn tác, báo cáo ca | Chọn giao dịch → ghi tiền tại hộp/quỹ → xử lý tiền thối → đối soát ca | Tách thời điểm thu khách, thời điểm thu hộp và thời điểm trả tiền thối. Báo cáo ca truy ngược được từng dòng hình thành tồn. Với khoản có nguồn mua hàng, dẫn về lô để chỉnh. |
 | Nhân viên ứng tiền túi, hoàn một khoản hoặc nhiều khoản, huỷ hoàn. Tạo/sửa/xoá tiền dư khách, sử dụng tiền dư, huỷ lần sử dụng | Chọn khoản chi hộ hoặc dư khách → hoàn/sử dụng → ghi chứng từ → xem số còn lại | Đặt hai hàng chờ “Cần hoàn nhân viên” và “Tiền dư khách”. Hiện khoản gốc, người nhận, nguồn hoàn và số còn lại. Kiểm từng dòng khi hoàn nhiều khoản. Tiền dư ngắn hạn và ví thuê dài hạn có hai sổ chủ sở hữu. |
@@ -237,7 +227,7 @@ Thanh dưới điện thoại có tối đa bốn mục ghim và nút Thêm. L�
 
 ## 4A. Đặc tả từng mục menu
 
-Các mục dưới đây mô tả màn hình đích để duyệt thiết kế. Mỗi mục có đường vào hiện hành để đối chiếu, các thao tác ghi, quyền, tình huống ngoại lệ và một ca nghiệm thu đề nghị. Các số tiền và phòng trong ví dụ là dữ liệu minh hoạ. Bảng ở mục 3 dẫn thẳng đến từng đặc tả.
+Mã 3.5 giữ để đối chiếu chức năng cũ trong 3.1. Hai mã cùng dẫn tới một mục Khách hàng. Bảng nghiệm thu vẫn kiểm đủ 40 đường dẫn gốc.
 
 ### Hôm nay
 
@@ -265,10 +255,10 @@ Các mục dưới đây mô tả màn hình đích để duyệt thiết kế. 
 
 #### 1.3 · Duyệt
 
-- **Màn hình.** Người duyệt, người chi và người gửi có ba góc xem. Mỗi dòng cần loại đơn, mã, người gửi, cơ sở nếu có, bước hiện tại, thời điểm và hành động của người đang xem.
-- **Thao tác và kết quả.** Đề nghị chi mở chứng từ và phiên bản đang duyệt. Đơn sửa công hiện ngày, giờ cũ/mới và lý do. Đơn ứng đã duyệt chuyển tới người chi; người này chọn nguồn tiền, ngày chi và thêm biên nhận ngay trên đơn.
-- **Quyền và xử lý ngoại lệ.** Từ chối phải có lý do. Nếu người khác đã quyết định hoặc phiếu đã đổi, yêu cầu mở trạng thái mới. Người chỉ duyệt xem lịch sử sau khi duyệt; người chỉ chi đọc dữ liệu tối thiểu của đơn chờ chi.
-- **Ca nghiệm thu.** Thử hai người mở cùng đơn ứng. Người thứ nhất duyệt, người thứ hai tải lại thấy Chờ chi. Chỉ sau xác nhận chi tiền mặt từ quỹ mới xuất hiện dòng chi quỹ.
+- **Màn hình.** Trang `/approvals` **thuần duyệt** (không thực hiện chi tiền tại đây), tách góc xem `Cần tôi duyệt`, `Bị từ chối`, `Tôi đã gửi`, `Đang chờ người khác` và `Lịch sử`. Bấm vào bất kỳ dòng nào đều mở popup xem chi tiết ngay trên trang, tự ẩn cột trống và không dùng nút `"Mở"` lặp lại.
+- **Thao tác và kết quả.** Đề nghị chi mở chứng từ và phiên bản đang duyệt; đơn sửa công hiện ngày, giờ cũ/mới và lý do; đơn ứng lương hiện số tiền, tháng trừ và lý do. Hỗ trợ `Duyệt`, `Từ chối` (có lý do), `Rút đơn` và `Sửa, gửi lại`. Sau khi duyệt xong, việc chi tiền thực hiện tại màn sở hữu (`/payments` với Đề nghị chi, `/hr/advances` với Ứng lương).
+- **Quyền và xử lý ngoại lệ.** Từ chối phải có lý do. Nếu người khác đã quyết định hoặc phiếu đã đổi, yêu cầu mở trạng thái mới. Người gửi không tự duyệt đơn của mình (trừ quản trị viên).
+- **Ca nghiệm thu.** Người duyệt mở popup xem chứng từ và bấm Duyệt ngay tại `/approvals`; đơn chuyển sang `Lịch sử` (`Đã duyệt`), người gửi không còn thấy trong `Tôi đã gửi`, còn bước chi tiền hiển thị ở `/payments` hoặc `/hr/advances`.
 - [Trang hiện hành · /approvals](<../../../src/app/(app)/approvals/page.tsx>)
 
 ### Phòng và cơ sở
@@ -287,30 +277,39 @@ Các mục dưới đây mô tả màn hình đích để duyệt thiết kế. 
 
 #### 2.2 · Phòng
 
-- **Màn hình.** Lễ tân chọn toà, tầng và ngày cần tra. Ô phòng hiển thị mã, tình trạng khai thác, loại lưu trú và căn cứ trạng thái. Chi tiết phòng có sức chứa, diện tích, giá niêm yết, tiện ích, tài sản, sự cố và hồ sơ ở liên quan.
-- **Thao tác và kết quả.** Tạo đơn lẻ hoặc tạo dãy theo tầng, tiền tố và số đầu/cuối. Từ phòng đang mở chọn lập cọc, mở hợp đồng, tạo lượt ở hoặc báo sự cố; tự điền toà và mã phòng. Sửa hàng loạt hiện các phòng và thuộc tính sắp thay đổi.
-- **Quyền và xử lý ngoại lệ.** Trạng thái hiện hành suy từ hợp đồng/cọc. Thiết kế bổ sung đối chiếu lượt ở và khoảng ngày. Khi dữ liệu thiếu hoặc có xung đột, báo “Cần kiểm tra” và chuyển cho người có quyền; tên khách và thông tin thuê theo quyền riêng.
-- **Ca nghiệm thu.** Phòng đang có hợp đồng và cọc cho người đến sau phải thể hiện cả hai. Thử thêm lượt ở có ngày giao nhau: phải nhận diện xung đột trước khi dùng kết quả để khẳng định còn phòng.
+- **Màn hình.** Lễ tân chọn toà, tầng và ngày cần tra. Ô phòng hiển thị mã, tình trạng khai thác, thời gian ở và căn cứ trạng thái. Chi tiết phòng có sức chứa, diện tích, giá niêm yết, tiện ích, tài sản, sự cố và hồ sơ ở liên quan.
+- **Thao tác và kết quả.** Tạo, sửa và ngừng phòng riêng lẻ hoặc theo dãy. Xem trước tác động hàng loạt. Từ Phòng chọn hợp đồng thuê, hợp đồng cọc hoặc sự cố theo quyền, truyền sẵn cơ sở và phòng.
+- **Quyền và xử lý ngoại lệ.** Trạng thái phòng suy từ hợp đồng thuê đang hiệu lực và hợp đồng cọc đang chờ (Siris không quản lý đặt phòng ngắn hạn trên màn Phòng); tên khách và thông tin thuê hiển thị theo quyền tương ứng.
+- **Ca nghiệm thu.** Phòng đang có hợp đồng và cọc cho người đến sau thể hiện cả hai; xoá hoặc ngừng phòng bị chặn khi còn hợp đồng hiệu lực.
 - [Trang hiện hành · /rooms](<../../../src/app/(app)/rooms/page.tsx>)
 
-### Khách và lưu trú
+### Khách & hợp đồng
 
 <a id="menu-3-1"></a>
 
 #### 3.1 · Khách hàng dùng chung
 
-- **Màn hình.** Một danh sách theo mã khách. Lọc theo cơ sở và lịch sử ở được xem. Mở hồ sơ thấy nhận diện, giấy tờ theo quyền và dòng thời gian có nhãn Cọc, Hợp đồng, Lượt ở, kèm ngày, phòng và vai trò.
-- **Thao tác và kết quả.** Tìm hoặc tạo một lần → chọn Lập cọc, Lập hợp đồng hoặc Tạo lượt ở → kiểm trường bắt buộc cho thao tác → trở về đúng phòng và khách. Hồ sơ có thể chỉ có lượt ở, chỉ có hợp đồng hoặc có cả hai.
-- **Quyền và xử lý ngoại lệ.** Phân biệt chọn một khách cho giao dịch với quyền thay nhận diện của khách. Kiểm mọi liên kết trước khi xoá hoặc lưu trữ. Trường hợp nghi trùng chuyển đối chiếu, giữ nguồn cũ đến khi xác minh.
-- **Ca nghiệm thu.** Một người đi cùng trong lượt ở tại A quay lại ký hợp đồng tại B. Người đủ quyền thấy một mã khách với hai lần tham gia; người chỉ làm ngắn hạn ở A không thấy hợp đồng, ví, giấy tờ ngoài quyền hoặc số đếm của B. Hai khách trùng tên khác giấy tờ vẫn tách biệt.
+- **Màn hình.** Một danh bạ khách duy nhất (`/tenants`), một nút `Thêm khách`, một quyền `tenants`. Lưu được ngay khi chỉ mới có Họ tên (`Cần bổ sung`), gộp sẵn kênh nhắn tin Zalo/WhatsApp/OTA, miễn thị thực, hạn visa và ảnh giấy tờ (Passport/CCCD, Visa, Dấu nhập cảnh).
+- **Thao tác và kết quả.** Thêm, sửa, xoá đơn hoặc hàng loạt, lưu trữ, khôi phục, đối chiếu trùng. Trong hồ sơ hiện `Ví hợp đồng` cạnh `Tiền dư quỹ tiền mặt` (`guest_credits`), bảng hợp đồng (`Tạo hợp đồng cọc`, `Tạo hợp đồng thuê` không khoá cứng vào `homeFacilityId`) và các buổi dọn phòng đã gắn khách (nếu có). Dọn phòng và Quỹ tiền mặt chọn khách trực tiếp từ danh bạ này.
+- **Quyền và xử lý ngoại lệ.** Một nhóm quyền `Khách hàng` (`tenants` / `tenants_view` / `tenants_delete`) duy nhất theo cơ sở. Kiểm toàn bộ tham chiếu ở mọi cơ sở trước khi xoá hoặc lưu trữ.
+- **Ca nghiệm thu.** Tạo nhanh khách chỉ có tên + Zalo + ảnh dấu nhập cảnh, chọn khách đó khi xếp lịch dọn phòng 4 ngày và khi ghi tiền dư, sau đó bổ sung giấy tờ để ký hợp đồng dài hạn trên chính mã khách đó theo [file 10](../plans/10-khach-hang-va-luu-tru.md#pham-vi).
 - [Trang hiện hành · /tenants](<../../../src/app/(app)/tenants/page.tsx>)
+
+<a id="menu-3-5"></a>
+
+#### 3.5 · Danh bạ khách ngắn hạn cũ (đã gộp hoàn toàn vào 3.1)
+
+- **Quyết định.** `/short-term-guests` trước đây chỉ là danh bạ khách thứ hai (không phải phân hệ đặt phòng/xếp phòng). Nay gộp hoàn toàn trường dữ liệu và ảnh về [3.1 · Khách hàng](#menu-3-1); không có nút hay luồng *"Đăng ký ở ngắn hạn / Tạo lượt ở"*.
+- **Tương thích đường dẫn cũ.** `/short-term-guests` chuyển về `/tenants`; `/short-term-guests/new` chuyển về `/tenants/new`; `/short-term-guests/[id]` chuyển về `/tenants/[tenantId]` của hồ sơ khách đã nối.
+- **Ca nghiệm thu.** Ví dụ trả sớm ngày 10, có buổi tự động chờ ngày 12 và buổi thêm tay. Hiển thị rõ buổi nào bị huỷ do trả sớm và buổi nào cần điều phối kiểm lại.
+- [Trang hiện hành · /short-term-guests](<../../../src/app/(app)/short-term-guests/page.tsx>)
 
 <a id="menu-3-2"></a>
 
 #### 3.2 · Hợp đồng
 
 - **Màn hình.** Nhân viên thấy cọc chờ và hợp đồng theo cơ sở, phòng, khách, ngày, trạng thái ký. Chi tiết gồm người ở, phí, đồng hồ, tài sản, phụ lục, bàn giao, hoá đơn và biến động cọc.
-- **Thao tác và kết quả.** Lập cọc → ghi tiền nếu thực nhận → chuyển thành hợp đồng → ký → bàn giao vào → hoá đơn đầu. Gia hạn hoặc đổi người lập phụ lục có ngày hiệu lực. Trả phòng mở bàn giao ra, thanh lý, kiểm nợ/cọc/ví. Chuyển phòng nối hợp đồng cũ và mới, kèm đồng hồ phòng mới.
+- **Thao tác và kết quả.** Lập cọc nếu có, chuyển cọc thành hợp đồng, ký và bàn giao. Mở Hoá đơn để lập khoản phải thu. Khi Phòng yêu cầu đổi người, chuyển phòng hoặc trả phòng, xử lý phụ lục, bàn giao hoặc thanh lý liên quan rồi trả kết quả về Phòng. Không xác nhận lại việc chuyển hay trả tại Hợp đồng.
 - **Quyền và xử lý ngoại lệ.** Quyền hợp đồng, hoá đơn và thu tiền xét theo thao tác. Với chuyển phòng, hiển thị nợ và nháp tháng đang chặn. Với khôi phục, xem trước phiên bản, tiền thật, tác động ví và tệp cần xử lý lại.
 - **Ca nghiệm thu.** Chuyển ngày 15: chi phí phòng cũ tới hết ngày 14, phòng mới từ ngày 15. Từ hoá đơn thanh lý mở được hợp đồng mới, kiểm điều chỉnh và truy lại hợp đồng cũ.
 - [Trang hiện hành · /contracts](<../../../src/app/(app)/contracts/page.tsx>)
@@ -330,20 +329,10 @@ Các mục dưới đây mô tả màn hình đích để duyệt thiết kế. 
 #### 3.4 · Hoá đơn
 
 - **Màn hình.** Kế toán chọn tháng, cơ sở, loại kỳ đầu/hàng tháng/thanh lý/lập tay. Danh sách cần số phải thu, đã thu, còn lại, hạn và trạng thái. Chi tiết có dòng phí, số lượng, thời gian tính, chỉ số nguồn và mẫu in.
-- **Thao tác và kết quả.** Lập lẻ từ hợp đồng hoặc chọn nhiều hợp đồng để sinh nháp → xem trước → sửa nháp → duyệt → thu từng phần/đủ → xuất phiếu thu. Gỡ khoản thu chọn lý do và xem trước tiền hoàn/vào ví. Thanh lý có nợ cũ cần xem liên kết tới hoá đơn đã được kết chuyển.
+- **Thao tác và kết quả.** Lập lẻ từ hợp đồng hoặc chọn nhiều hợp đồng để sinh nháp → xem trước → sửa nháp → duyệt → mở nghiệp vụ thu của Tài chính với đúng hoá đơn → xem phiếu thu. Gỡ khoản thu chọn lý do và xem trước tiền hoàn/vào ví. Thanh lý có nợ cũ cần xem liên kết tới hoá đơn đã được kết chuyển.
 - **Quyền và xử lý ngoại lệ.** Chỉ cho thao tác phù hợp với quyền và trạng thái từng hoá đơn. Với thanh lý có ví/chuyển phòng, giải thích điều kiện chặn bỏ duyệt và đưa tới thao tác hoàn tác phù hợp.
 - **Ca nghiệm thu.** Hoá đơn 1 triệu, thu 600 nghìn rồi 500 nghìn. Theo dõi hai phiếu, 1 triệu trả nợ và 100 nghìn vào ví. Gỡ phiếu thứ hai phải cho thấy tác động tới nợ lẫn ví trước xác nhận.
 - [Trang hiện hành · /invoices](<../../../src/app/(app)/invoices/page.tsx>)
-
-<a id="menu-3-5"></a>
-
-#### 3.5 · Lượt ở ngắn hạn
-
-- **Màn hình.** Lễ tân xem theo lượt ở gồm người chính, người đi cùng, kênh liên hệ, toà/phòng, ngày đến/đi, Đang ở/Đã trả phòng/Đã huỷ. Tìm theo một người đi cùng cũng cần ra đúng lượt.
-- **Thao tác và kết quả.** Tạo lượt → chọn mã khách chung cho người chính và từng người đi cùng, tạo nhanh nếu cần → gắn ngày/phòng khi có → cập nhật liên hệ hoặc đổi ngày. Đổi phòng chọn xử lý các buổi dọn chờ; trả phòng chọn ngày hiệu lực để xử lý buổi tự động tương lai. Huỷ lượt giữ ý nghĩa riêng với khách đã trả.
-- **Quyền và xử lý ngoại lệ.** Hồ sơ chưa gắn cơ sở cần chính sách phạm vi riêng. Người chỉ xem không tạo hoặc xoá lượt. Thẻ tiền dư mở giao dịch theo quyền quỹ. Thiết kế giữ dấu vết phòng trước/sau khi đổi.
-- **Ca nghiệm thu.** Ví dụ trả sớm ngày 10, có buổi tự động chờ ngày 12 và buổi thêm tay. Hiển thị rõ buổi nào bị huỷ do trả sớm và buổi nào cần điều phối kiểm lại.
-- [Trang hiện hành · /short-term-guests](<../../../src/app/(app)/short-term-guests/page.tsx>)
 
 ### Vận hành
 
@@ -431,7 +420,7 @@ Các mục dưới đây mô tả màn hình đích để duyệt thiết kế. 
 
 <a id="menu-5-2"></a>
 
-#### 5.2 · Giao dịch khách dài hạn
+#### 5.2 · Giao dịch theo hợp đồng
 
 - **Màn hình.** Kế toán tra tháng, cơ sở, phòng, khách hoặc hợp đồng. Mỗi dòng cần ngày tiền thực phát sinh, loại thu/cọc/hoàn, phương thức, số tiền, mã chứng từ và lối về nguồn.
 - **Thao tác và kết quả.** Chọn dòng thu → mở phiếu và hoá đơn → sửa thông tin cho phép hoặc xem trước gỡ. Chọn dòng cọc → mở đúng sổ cọc. Tiền dùng từ ví hoặc kết chuyển thanh lý cần thể hiện trong đối chiếu hợp đồng mà không cộng lần nữa vào tổng tiền thực.
@@ -650,7 +639,7 @@ Các mục dưới đây mô tả màn hình đích để duyệt thiết kế. 
 #### 8.5 · Nhật ký
 
 - **Màn hình.** Người có quyền nhật ký lọc cơ sở, người thao tác, đối tượng, thời gian và mã truy vết đề xuất. Từng dòng cần thời điểm Việt Nam, người, hành động, bản ghi và nguồn mở.
-- **Thao tác và kết quả.** Từ hồ sơ mở lịch sử đối tượng → chọn sự kiện → xem chuỗi cùng lần thao tác và mở chứng từ có quyền. Từ Quản trị tìm theo mã lỗi hoặc người/thời gian. Tách phần “đã ghi dữ liệu” với nhật ký gửi Telegram/tải tệp/thử lại.
+- **Thao tác và kết quả.** Từ bản ghi nghiệp vụ có quyền nhật ký mở lịch sử đối tượng → chọn sự kiện → xem chuỗi cùng lần thao tác và mở chứng từ có quyền. Từ Quản trị tìm theo mã lỗi hoặc người/thời gian. Tách phần “đã ghi dữ liệu” với nhật ký gửi Telegram/tải tệp/thử lại.
 - **Quyền và xử lý ngoại lệ.** Quyền Nhật ký và quyền dữ liệu nguồn xét riêng; che số tài khoản, giấy tờ và nội dung tệp. Lần bị rollback cần dấu vết kỹ thuật riêng để không bị hiểu là chứng từ đã phát sinh.
 - **Ca nghiệm thu.** Kế toán thấy tiền đã trừ nhưng người nhận chưa có tin. Từ một mã thao tác chỉ ra phiếu đã ghi, quỹ đã cập nhật, lần gửi lỗi; thử gửi lại không sinh thêm dòng tiền.
 - [Trang hiện hành · /audit](<../../../src/app/(app)/audit/page.tsx>)
@@ -662,22 +651,21 @@ Các mục dưới đây mô tả màn hình đích để duyệt thiết kế. 
 | Khối | Thiết kế |
 |---|---|
 | Phạm vi | Chọn từng cơ sở hoặc Tất cả cơ sở. Ghi rõ tác động tới khoản Chung, cơ sở đã đóng và cơ sở mở sau. Phân biệt hồ sơ khách mất cơ sở với giao dịch chung hợp lệ. |
-| Dữ liệu | Đề xuất 23 nhóm quyền sau khi gom mẫu. Bốn mức Không có, Chỉ xem, Sửa, Sửa & xoá. Chỉ hiện mức mà nghiệp vụ hỗ trợ. Người dùng tối đa Chỉ xem qua ma trận; quyền quản trị là công tắc riêng. Mỗi mức có mô tả, trường bị che và nguồn cấp. |
+| Dữ liệu | **22 nhóm quyền** sau khi gom mẫu Danh mục vào Tài sản và gộp `short_term_guests*` vào `tenants*` (`Khách hàng`). Bốn mức Không có, Chỉ xem, Sửa, Sửa & xoá. Chỉ hiện mức mà nghiệp vụ hỗ trợ. Người dùng tối đa Chỉ xem qua ma trận; quyền quản trị là công tắc riêng. Mỗi mức có mô tả, trường bị che và nguồn cấp. |
 | Hành động | Tám quyền riêng: duyệt đề nghị chi, chi tiền, tài chính nội bộ, duyệt ứng lương, duyệt sửa công, giao việc, nhập Excel và xem nhật ký. Thành viên vẫn thấy việc liên quan hoặc dữ liệu cá nhân theo quan hệ bản ghi. |
 
-**Điểm chỉnh khi hợp nhất.** Bản phân quyền dự kiến 21 trang. Danh sách hiện hành có 24 quyền xem theo trang; bỏ Danh mục còn 23. Đề án chọn bảo toàn cả 23 phạm vi bên dưới, gồm 20 nhóm nghiệp vụ và 3 nhóm quản trị. Số nhóm quyền độc lập với tám nhóm điều hướng. Nếu gộp tiếp quyền, cần chỉ ra hai tập quyền tương đương và so kết quả trên tài khoản thực. [Danh mục quyền hiện hành](../../../src/domain/access.ts)
+**Điểm chỉnh khi hợp nhất (cập nhật 23/12/2026).** Danh sách cũ có 24 quyền xem theo trang; bỏ Danh mục còn 23, và gộp `Lượt ở ngắn hạn` (`short_term_guests*`) vào `Khách hàng` (`tenants*`) còn **22 nhóm dữ liệu** (19 nhóm nghiệp vụ và 3 nhóm quản trị), vì nhân viên quản lý khách dài hạn và ngắn hạn tại cơ sở không phân biệt. [Danh mục quyền hiện hành](../../../src/domain/access.ts)
 
 | Phân hệ | Nhóm có quyền dữ liệu riêng |
 |---|---|
 | Phòng | Cơ sở, Phòng |
-| Khách & lưu trú | Khách hàng dùng chung (quyền hồ sơ), Hợp đồng, Chỉ số, Hoá đơn, Giao dịch khách dài hạn |
-| Vận hành | Tài sản, Mua hàng, Sự cố, Liên hệ, Bảo trì |
-| Ngắn hạn và quỹ | Lượt ở ngắn hạn, Dọn phòng, Quỹ tiền mặt vận hành |
+| Khách & hợp đồng | Khách hàng (bao gồm cả hồ sơ khách và đăng ký/xử lý các lần ở ngắn hạn), Hợp đồng, Chỉ số, Hoá đơn |
+| Vận hành | Dọn phòng, Tài sản (gồm Mẫu sản phẩm), Mua hàng, Sự cố, Liên hệ, Bảo trì |
 | Nhân sự | Hồ sơ nhân viên, Lịch làm việc, Chấm công, Bảng lương |
-| Tài chính | Đề nghị chi. Quyền Chi tiền điều khiển Quỹ kế toán. |
-| Quản trị | Người dùng, Mẫu giấy tờ, Cài đặt |
+| Tài chính | Đề nghị chi, Giao dịch theo hợp đồng, Quỹ tiền mặt vận hành. Quyền Chi tiền điều khiển Quỹ kế toán. |
+| Quản trị | Người dùng (tối đa Chỉ xem), Mẫu giấy tờ, Cài đặt |
 
-Quyền `tenants` là điểm tương thích cho quản lý hồ sơ chung. Quyền `short_term_guests` tiếp tục quản lý lượt ở và cấp bộ chọn khách giới hạn trong nghiệp vụ. Chuyển quyền bằng đối chiếu thao tác thực tế ở từng cơ sở; bao phủ cả nhân viên chỉ làm ngắn hạn.
+Mục **Khách hàng** mở theo một quyền `tenants` duy nhất (riêng trang Dọn phòng mở cho người có `housekeeping` hoặc `tenants` để nhân viên quản lý khách vẫn xem được lịch dọn phòng, còn nhân viên Buồng phòng chỉ có `housekeeping` không thấy hồ sơ và giấy tờ khách).
 
 ### Thứ tự chuyển quyền
 
@@ -688,7 +676,7 @@ Quyền `tenants` là điểm tương thích cho quản lý hồ sơ chung. Quy�
 5. Chỉ gắn vai trò sống khi tập quyền đang có bao phủ vai trò. Quyền bổ sung được lưu riêng. Người từng bị rút bớt quyền giữ nguyên quyền lẻ. Hồ sơ quản trị hiển thị quyền từ từng vai trò và quyền cấp riêng.
 6. So sánh quyền, kiểm đăng nhập và Xem thử ở cả web, Telegram và các link cũ. Chỉ thu hồi cấu trúc cũ sau khi có phương án phục hồi đã kiểm tra. Migration 0109 là số dự kiến trong kế hoạch nguồn; khi triển khai cần đối chiếu thứ tự thật.
 
-**Quy tắc cho bản ghi thiếu cơ sở.** Khoản chung ở quỹ vận hành và mua hàng yêu cầu đúng quyền hành động cùng phạm vi tất cả cơ sở. Hồ sơ khách mất cơ sở chỉ quản trị được xét xoá sau khi kiểm hết các tham chiếu ở cả hai luồng. Tất cả cơ sở không đồng nghĩa với quyền sửa cấu hình toàn hệ thống. Trong chế độ chỉ xem, ẩn tác vụ ngoài quyền. Khi một tác vụ hợp quyền bị chặn bởi trạng thái, hiển thị lý do có thể bấm đọc trên điện thoại.
+**Quy tắc cho bản ghi thiếu cơ sở.** Khoản chung ở quỹ vận hành và mua hàng yêu cầu đúng quyền hành động cùng phạm vi tất cả cơ sở. Hồ sơ khách mất cơ sở chỉ quản trị được xét xoá sau khi kiểm hết các tham chiếu trong mọi lần ở và chứng từ liên quan. Tất cả cơ sở không đồng nghĩa với quyền sửa cấu hình toàn hệ thống. Trong chế độ chỉ xem, ẩn tác vụ ngoài quyền. Khi một tác vụ hợp quyền bị chặn bởi trạng thái, hiển thị lý do có thể bấm đọc trên điện thoại.
 
 ## 6. Từ phản ánh của nhân viên tới nguyên nhân lỗi
 
@@ -716,7 +704,7 @@ Các gói dưới đây hợp nhất đủ 12 đầu việc phân quyền với 
 | 4 · Người dùng và vai trò | Tạo/sửa đa vai trò, quyền riêng, số thành viên và tác động khi thay đổi. | Chỉ quản trị chỉnh được. Dữ liệu và đường vào cũ đọc được trong chuyển tiếp. |
 | 5 · Duyệt và thông báo | Tách quyền duyệt sửa công, duyệt ứng khỏi danh sách nhận Telegram. | Web và bot cho cùng quyết định trên người gửi, người duyệt, quản trị và phiên bản đơn. |
 | 6 · Phạm vi bản ghi | Áp chính sách Chung hoặc chỉ quản trị theo loại dữ liệu; ẩn Thêm/Sửa/Xoá ngoài quyền. | Người chỉ có một toà không sửa khoản Chung. Hai danh sách khách và các quỹ xử lý đúng bản ghi thiếu cơ sở. |
-| 7 · Chi ứng và sổ khách | Hộp chi ngay tại Duyệt. Người có quyền chi hoặc bảng lương được xử lý đúng đơn chờ chi. Tầng Duyệt điều phối lương và quỹ trong cùng giao dịch. | Chọn chuyển khoản, tiền mặt quỹ kế toán hoặc tiền mặt ngoài quỹ kế toán. Lưu nguồn, ngày và biên nhận; thiếu quỹ thì cả trạng thái đơn và số dư giữ giá trị cũ. Người chỉ duyệt thấy đơn ở Lịch sử. |
+| 7 · Chi ứng và sổ khách | Trang Duyệt chỉ duyệt, không chi (chốt lại 23/12/2026). Khoản đã duyệt chi ở mục "Ứng lương chờ chi" của Đề nghị chi hoặc ở Bảng ứng lương, cùng một bản ghi. | Chọn chuyển khoản, tiền mặt quỹ kế toán hoặc tiền mặt ngoài quỹ kế toán. Lưu nguồn, ngày và biên nhận; thiếu quỹ thì cả trạng thái đơn và số dư giữ giá trị cũ. |
 | 8 · Đề nghị chi và mua hàng | Một phương thức mặc định, đọc được hai trường cũ, tổng Đã chi và lọc phương thức, phiếu chỉ có tổng, hướng dẫn nguồn chi và hoàn phân bổ. | Kiểm phiếu nhiều loại dòng, phiếu tổng cũ, tiền mặt, chuyển khoản và khoản đã đảo. Tổng khớp tập dòng đang lọc theo quyền. |
 | 9 · Danh mục sản phẩm | Link cũ mở tab mẫu trong Tài sản & kho. | Thử người chỉ có quyền mẫu, chỉ mua hàng, quản lý tài sản. Mẫu đang dùng được bảo vệ khi xoá. |
 | 10 · Hướng dẫn tại chỗ | Dải chỉ xem và lý do nghiệp vụ trên nút khoá. | Kiểm thao tác thật trên điện thoại, mở thẳng trang, danh sách và popup. |
@@ -728,12 +716,13 @@ Các gói dưới đây hợp nhất đủ 12 đầu việc phân quyền với 
 | Đợt | Bàn giao | Điều kiện qua đợt |
 |---|---|---|
 | A · Chốt hiện trạng | Chụp ma trận quyền hiệu lực, liên kết cũ, mục ghim, giao dịch điển hình. Cho lễ tân, buồng phòng, kế toán và quản lý làm cùng các kịch bản dưới đây. | Có số nền về lượt chuyển màn, lần nhập lại phòng/kỳ, lỗi chọn quỹ, thời gian tìm nguyên nhân. Đánh dấu trường hợp cần xác minh thực tế. |
-| B · Dọn chỗ lặp tại nguồn | Sửa nút Thêm, nối luồng chi ứng, chuẩn hoá nhãn tiền, phương thức chi, vị trí mẫu, lọc Đã chi. Kiểm tra nơi gọi và báo cáo trước khi bỏ chức năng chi tay cũ. | Mỗi hành động mở đúng hồ sơ, một lần xác nhận sinh đúng chứng từ. Giữ khả năng đọc phiếu chỉ có tổng, phiếu cũ và phương thức hỗn hợp. |
-| C · Quyền và điều hướng | Đưa ma trận, Soi quyền và nhật ký thao tác vào dùng thử. Bật menu mới theo nhóm thí điểm. Chuyển Của tôi và Nhân sự trước, tiếp theo là hành trình phòng và khách. | Đường dẫn cũ, liên kết bot, F5, mở thẳng, đóng popup, ghim và ẩn vẫn đến đúng đích. So quyền trước/sau trên cả màn, thao tác và bản ghi. Gặp sai lệch thì quay về menu cũ, giữ dữ liệu và quyền hiệu lực đã đối chiếu. |
-| D · Đối soát quỹ | Chỉ xem xét sổ quỹ thống nhất sau khi tách rõ tài khoản quỹ, phương thức, chủ chứng từ, tiền giữ hộ và chuyển nội bộ. Chạy báo cáo đọc song song. | Tổng đầu kỳ + biến động = cuối kỳ theo từng quỹ. Đối soát từng chứng từ, tiền trong hộp, hoàn tiền, chi hộ, giao dịch đảo và chuyển nội bộ trước khi đổi nơi ghi. |
+| B · Quyền và tiền | Kiểm quyền hiệu lực, nối luồng chi ứng, chuẩn hoá nhãn tiền và xử lý mẫu, rà nơi nhập chi lặp. | Đối chiếu quyền và giao dịch cũ, kiểm báo cáo trước khi bỏ nơi ghi cũ. |
+| C · Điều hướng và nghiệp vụ | Kiểm một Khách hàng, ghim, popup, liên kết cũ và quyền riêng. | Không còn danh sách lượt riêng. Đủ chức năng cả hai bên theo file 10 và phần 11. |
+| D · Truy lỗi và nghiệm thu | Tra từ mã thao tác đến bản ghi, quyền và lần gửi. Đối chiếu 40 đường cũ với các chức năng đích. | Có bằng chứng trên máy tính, điện thoại và phương án quay lui. Phân biệt lỗi điều hướng, lỗi quyền, lỗi giao dịch và lỗi gửi. |
+| E · Đối soát quỹ | Chỉ xem xét sổ quỹ thống nhất sau khi tách rõ tài khoản quỹ, phương thức, chủ chứng từ, tiền giữ hộ và chuyển nội bộ. Chạy báo cáo đọc song song. | Tổng đầu kỳ + biến động = cuối kỳ theo từng quỹ. Đối soát từng chứng từ, tiền trong hộp, hoàn tiền, chi hộ, giao dịch đảo và chuyển nội bộ trước khi đổi nơi ghi. |
 
-**Kịch bản nghiệm thu đề nghị.** (1) Lễ tân lập hợp đồng từ phòng rồi thu hoá đơn đầu, chỉ chọn phòng một lần. (2) Chuyển phòng dài hạn gặp hoá đơn nháp, từ lý do chặn đến đúng hoá đơn trong một lần mở. (3) Đổi phòng rồi trả phòng ngắn hạn có cả buổi dọn tự động và thủ công, giải thích được từng buổi còn lại. (4) Kế toán chỉ có quyền chi hoàn tất đơn ứng từ hàng chờ và lần ra chứng từ quỹ. (5) Nhân viên chi hộ mua hàng gửi yêu cầu hoàn, khoản mua xuất hiện đúng một lần khi đối soát. (6) Người chỉ quản lý mẫu mở được link cũ, vẫn không có quyền sửa tài sản. (7) Người hỗ trợ nhận mã tra cứu và chỉ ra bước lỗi hoặc quyền thiếu mà không cần truy vấn trực tiếp cơ sở dữ liệu.
-**Đề nghị duyệt.** Chọn cấu trúc menu, các quyết định giữ/gộp/bỏ và luồng xử lý ở mục 1–5 làm chuẩn thiết kế. Trước triển khai, lấy dữ liệu vận hành để chốt ba ngoại lệ: phiếu chi hỗn hợp, tiêu chí phòng trống khi hai luồng lưu trú giao nhau và quyền đối với cơ sở tương lai. Tách quyết định hợp nhất sổ quỹ sau đối soát độc lập từng quỹ.
+**Kịch bản nghiệm thu đề nghị.** (1) Lễ tân chọn khách ở Phòng, mở Hợp đồng với mã khách và phòng đã chọn, lập hoá đơn đầu và thu qua Tài chính. (2) Chuyển phòng gặp hoá đơn nháp, từ lý do chặn đến đúng hoá đơn trong một lần mở. (3) Đổi phòng rồi trả phòng có cả buổi dọn tự động và thủ công, giải thích được từng buổi còn lại. (4) Kế toán chỉ có quyền chi hoàn tất đơn ứng từ hàng chờ và lần ra chứng từ quỹ. (5) Nhân viên chi hộ mua hàng gửi yêu cầu hoàn, khoản mua xuất hiện đúng một lần khi đối soát. (6) Người chỉ quản lý mẫu mở được link cũ, vẫn không có quyền sửa tài sản. (7) Người hỗ trợ nhận mã tra cứu và chỉ ra bước lỗi hoặc quyền thiếu mà không cần truy vấn trực tiếp cơ sở dữ liệu.
+**Trạng thái phê duyệt (chốt 23/12/2026).** Toàn bộ quyết định nghiệp vụ của Đợt A–D đã chốt xong: (1) một danh bạ Khách hàng duy nhất không có luồng đăng ký lượt ở ngắn hạn; (2) cờ `Tất cả cơ sở` tự động bao gồm toà mở mới và khoản Chung, không bị kẹt bởi toà đã đóng; (3) cả Kế toán (`payments_pay`) và Nhân sự (`hr_payroll`) đều bấm Chi ứng lương được trên `/approvals`, có trừ `Quỹ kế toán` khi chọn Tiền mặt Quỹ kế toán; (4) hộp thoại Chi phiếu mặc định 1 hình thức chi nhưng có công tắc **Chi khác hình thức theo từng dòng** (chi hỗn hợp); (5) Mua hàng giữ chi lẻ từ Quỹ tiền mặt tại toà và Nhân viên chi hộ, bỏ cửa tự ghi "thanh toán ngoài quỹ" không qua Đề nghị chi. Chỉ còn quyết định hợp nhất nơi ghi sổ quỹ ở cuối **Đợt E (mục 15)** tách riêng sau khi chạy báo cáo đối soát song song.
 
 ## Phụ lục · Đầu mối tra mã và nguồn đối chiếu
 
@@ -809,7 +798,7 @@ Mục 5 và mục 7 quy định thiết kế đích. Các ghi chú trong từng 
 
 | Nội dung trong phương án ban đầu | Quyết định dùng khi triển khai |
 |---|---|
-| Hai nơi thêm khách trong bản cũ | Một nơi tạo hồ sơ Khách hàng; từ màn ngắn hạn nút chính là Tạo lượt ở. |
+| Nhập lại nhận diện tại nhiều điểm | Một trình sửa chung, giữ đủ điểm vào. Giữ ví, danh sách hợp đồng, nút tạo cọc, thuê và lượt ở, cùng màn quản lý từng lượt. |
 | Kiểm đếm 21 nhóm quyền trang | Đối chiếu đủ 23 nhóm dữ liệu sau khi gộp Danh mục, cùng 8 quyền hành động theo mục 5. |
 | Suy quyền mọi cơ sở từ số toà đang hoạt động và đồng nhất quyền cấu hình chung | So quyền hiệu lực trước/sau. Cấp rõ phạm vi cơ sở tương lai. Quyền thay đổi cấu hình toàn hệ thống xét riêng. |
 | Ánh xạ thẳng quyền mẫu sang quyền tài sản | Bảo toàn quyền mẫu ở cấp thao tác. Giữ ngoại lệ tương thích cho người chỉ quản lý mẫu. |
@@ -839,7 +828,7 @@ Mục 5 và mục 7 quy định thiết kế đích. Các ghi chú trong từng 
   - `export const PERMISSION_CATALOG: readonly (CatalogPageItem | CatalogActionItem)[]`
   - Thay đổi danh mục quyền:
     - Thêm `'hr_attendance_approve'` (*Duyệt sửa chấm công*) và `'hr_advance_approve'` (*Duyệt ứng lương*) thuộc `kind: 'action'`, `section: 'hr'`.
-    - Bỏ `'catalog'`, `'catalog_view'`, `'catalog_delete'` và `'cashbook_delete'` khỏi `PERMISSIONS` (cập nhật mô tả `'assets'` nói rõ bao gồm quản lý tab *Danh mục mẫu*, mô tả `'cashbook'` nói rõ trang *Giao dịch khách dài hạn* chỉ ghi thu/cọc và gỡ khoản thu/cọc dùng quyền Hoá đơn).
+    - Bỏ `'catalog'`, `'catalog_view'`, `'catalog_delete'` và `'cashbook_delete'` khỏi `PERMISSIONS` (cập nhật mô tả `'assets'` nói rõ bao gồm quản lý tab *Danh mục mẫu*, mô tả `'cashbook'` nói rõ trang *Giao dịch theo hợp đồng* chỉ ghi thu/cọc và gỡ khoản thu/cọc dùng quyền Hoá đơn).
     - Mục `'users'` đặt `maxLevel: 'view'` (người thường chỉ được cấp `'users_view'`; thêm/sửa người dùng và vai trò chỉ dành cho `isAdmin`).
   - Cập nhật `AccessContext`: thêm `allFacilities?: boolean`, `permissionSources?: ReadonlyMap<Permission, string[]>`, `trace?: (entry: AccessTraceEntry) => void`.
   - `seesAllFacilities(ctx)` → `Boolean(ctx.isAdmin || ctx.allFacilities)`; `facilityScope(ctx)` → `ctx.isAdmin || ctx.allFacilities ? 'all' : [...ctx.facilityIds]` (đồng nhất luôn `assertGlobalSettings(ctx)`!).
@@ -965,7 +954,7 @@ Mục 5 và mục 7 quy định thiết kế đích. Các ghi chú trong từng 
 **Interfaces:**
 - Thay toàn bộ `row.facilityId ?? undefined` ở `short-term` và `purchasing` bằng `assertCanOnRecord` / `assertCanDeleteOnRecord` / `canDeleteOnRecord` với `nullPolicy: 'all_facilities'`.
 - `tenants/page.tsx`: chỉ hiện nút *Thêm khách* khi `can(ctx, 'tenants')`; `canDeleteGlobal={ctx.isAdmin}`.
-- `short-term-guests/page.tsx`: chỉ hiện nút *Thêm khách ngắn hạn* khi `can(ctx, 'short_term_guests')`; lọc `deletableIds` qua `canDeleteOnRecord`.
+- `short-term-guests/page.tsx` là đường tương thích về Khách hàng. Link chi tiết và sửa tra bằng ID lượt, kiểm quyền nguồn và `canDeleteOnRecord`. Không dựng lại menu hay danh sách riêng.
 - `short-term-cash/page.tsx`: `canDeleteGlobal={seesAllFacilities(ctx) && canDelete(ctx, 'short_term_cash')}`.
 - `finance-cash/page.tsx`: dùng `assertCan(ctx, 'payments_pay')`.
 

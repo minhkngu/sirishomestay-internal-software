@@ -33,7 +33,7 @@ export function fileAccessPermission(ownerType: OwnerType, meta?: { docType?: st
     case 'signed_addendum':
       return 'contracts'
     case 'short_term_guest_document':
-      return 'short_term_guests'
+      return 'tenants'
     case 'incident_photo':
       return 'incidents'
     case 'maintenance_log_photo':

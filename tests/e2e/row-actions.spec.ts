@@ -22,7 +22,6 @@ const PAGES = [
   '/maintenance',
   '/contacts',
   '/meters',
-  '/short-term-guests',
   '/short-term-cash',
   '/templates',
 ]

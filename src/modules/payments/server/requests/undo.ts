@@ -23,7 +23,8 @@ export async function undoPaidRequest(
     lump?: { facilityId: string | null; amount: number } | null
   },
   refund: boolean,
-  options?: { skipExpensePermission?: boolean },
+  /** Người gọi đã kiểm quyền cho cả việc hoàn tác thì bỏ qua quyền của từng mục gốc. */
+  options?: { skipExpensePermission?: boolean; skipAdvancePermission?: boolean },
 ) {
   if (refund) {
     await removeRequestExpenses(tx, ctx, {
@@ -42,7 +43,7 @@ export async function undoPaidRequest(
         })
       if (line.type === 'advance' && line.sourceId) {
         try {
-          await undoReimburseStaffAdvance(tx, ctx, line.sourceId)
+          await undoReimburseStaffAdvance(tx, ctx, line.sourceId, { skipPermission: options?.skipAdvancePermission })
         } catch (error) {
           // Khoản ứng đã được huỷ hoàn từ trước thì không cần làm lại.
           if (!(error instanceof ValidationError && error.message.includes('chưa được hoàn')))

@@ -15,6 +15,9 @@ export {
   updateBonus,
   recordSalaryAdvance,
   setSalaryAdvanceStatus,
+  disburseApprovedAdvance,
+  canPayAdvance,
+  listPayableAdvances,
 } from './server/adjustments/service'
 export {
   getPayrollMonth,
@@ -42,8 +45,10 @@ export {
   type AdvanceApproverRow,
   type AdvanceRow,
 } from './server/adjustments/requests'
-export { listDisbursements, listRetainedTotals } from './server/payroll/disbursement'
+export { getMyDisbursement, listDisbursements, listRetainedTotals } from './server/payroll/disbursement'
 export type { PayrollDraft } from './domain/payroll'
 
 export { toPayrollDisplay } from './domain/payroll-display'
 export { toEditableAdjustment, type EditableAdjustment } from './domain/adjustment-edit'
+export { registerAdvanceFund, type AdvanceFund } from './server/adjustments/fund'
+export { notifyAdvancePaid } from './server/payroll/advance-notify'

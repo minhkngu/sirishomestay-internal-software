@@ -776,7 +776,7 @@ export function TelegramNotificationsSettings({
               <h2 className="text-base font-semibold text-foreground">Thông báo tự động &amp; hẹn giờ</h2>
               <p className="text-xs text-muted-foreground">
                 Chọn loại thông báo báo ngay (Sự cố, Tài chính) hoặc gửi định kỳ theo giờ (Lịch dọn phòng, Tổng kết cuối
-                ngày). Tin hẹn giờ được kiểm tra mỗi 5 phút nên có thể đến muộn tối đa khoảng 5 phút so với giờ hẹn.
+                ngày). Tin hẹn giờ được kiểm tra mỗi 30 phút nên có thể đến muộn tối đa khoảng 30 phút so với giờ hẹn.
               </p>
             </div>
             <div className="flex shrink-0 flex-wrap gap-2">

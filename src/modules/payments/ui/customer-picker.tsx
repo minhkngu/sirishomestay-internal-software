@@ -10,9 +10,13 @@ import { cn } from '@/lib/utils'
 
 export type CustomerOption = { id: string; name: string; phone: string; facilityId: string | null }
 
-const LABEL = 'Chọn khách thuê'
+const LABEL = 'Chọn khách hàng'
 
-/** Ô chọn khách thuê để điền sẵn tên và số điện thoại người nhận; không chọn thì nhập tay ở các ô bên dưới. */
+/**
+ * Ô chọn khách hàng để điền sẵn tên và số điện thoại người nhận; không chọn thì nhập tay ở các ô bên dưới.
+ * "Đã chọn" chỉ ghi nhận khi bấm chọn đúng một người trong danh sách: gõ tay một cái tên trùng (kể cả khi có hai khách
+ * cùng tên) không xác nhận liên kết với khách nào, và sửa tên sau khi chọn thì bỏ đánh dấu.
+ */
 export function CustomerPicker({
   options,
   facilities,
@@ -27,6 +31,7 @@ export function CustomerPicker({
 }) {
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
+  const [pickedId, setPickedId] = useState<string | null>(null)
   const facilityName = (id: string | null) => facilities.find((f) => f.id === id)?.name ?? ''
   const query = removeDiacritics(search).trim().toLowerCase()
   const shown = useMemo(
@@ -34,7 +39,7 @@ export function CustomerPicker({
       query ? options.filter((o) => removeDiacritics(`${o.name} ${o.phone}`).toLowerCase().includes(query)) : options,
     [options, query],
   )
-  const chosen = options.find((o) => o.name === selectedName.trim())
+  const chosen = options.find((o) => o.id === pickedId && o.name === selectedName.trim())
 
   return (
     <Popover
@@ -57,7 +62,7 @@ export function CustomerPicker({
           <Input
             autoFocus
             type="search"
-            aria-label="Tìm khách thuê"
+            aria-label="Tìm khách hàng"
             placeholder="Tìm tên, số điện thoại…"
             className="h-8 pl-8 text-[13px]"
             autoComplete="off"
@@ -75,6 +80,7 @@ export function CustomerPicker({
                 role="option"
                 aria-selected={on}
                 onClick={() => {
+                  setPickedId(o.id)
                   onPick(o)
                   setOpen(false)
                 }}

@@ -1,5 +1,5 @@
 import { and, desc, eq, ilike, inArray, ne, or, sql, type SQL } from 'drizzle-orm'
-import { customerReviewItems, facilities, tenants } from '@/db'
+import { customerReviewItems, tenants } from '@/db'
 import type { DB } from '@/db/client'
 import {
   assertCan,
@@ -9,7 +9,6 @@ import {
   canViewOnRecord,
   can,
   facilityKey,
-  facilityScope,
   ForbiddenError,
   maskId,
   NotFoundError,
@@ -17,7 +16,7 @@ import {
 } from '@/domain/access'
 import { ValidationError } from '@/domain/errors'
 import { normalizePhone } from '@/domain/phone'
-import { buildSearchText, removeDiacritics } from '@/domain/text'
+import { removeDiacritics } from '@/domain/text'
 import { recordAudit } from '@/modules/platform'
 import { fieldErrorsOf } from '@/lib/zod-errors'
 import { z } from 'zod'
@@ -29,6 +28,8 @@ import {
   nationalitiesConsistent,
   normalizeName,
 } from '../../domain/customer-identity'
+import { tenantSearchText } from '../../domain/search-text'
+import { visibleCondition } from './visibility'
 import { displayName } from '../../domain/tenant-name'
 
 type Tx = Parameters<Parameters<DB['transaction']>[0]>[0]
@@ -42,7 +43,7 @@ export type CustomerPick = {
   displayName: string
   kind: Tenant['kind']
   nationality: string | null
-  /** Số hộ chiếu/CCCD/mã số thuế; che 4 số cuối nếu người xem không có quyền Khách thuê tại cơ sở nhà. */
+  /** Số hộ chiếu/CCCD/mã số thuế; che 4 số cuối nếu người xem không có quyền Khách hàng tại cơ sở nhà. */
   document: string | null
   status: Tenant['profileStatus']
 }
@@ -87,70 +88,27 @@ const draftSchema = z.object({
 })
 export type CustomerDraft = z.output<typeof draftSchema>
 
-/** Quyền theo mục đích: chọn khách cần quyền xem, tạo hồ sơ cần quyền ghi của đúng nghiệp vụ. Lượt chưa có toà: chỉ người xem tất cả cơ sở. */
+/**
+ * Quyền theo mục đích: một nhóm quyền Khách hàng (`tenants`) cho cả hồ sơ lẫn lượt ở ngắn hạn.
+ * Chọn khách cần quyền xem, tạo hồ sơ cần quyền Sửa; riêng chọn khách cho hợp đồng còn nhận quyền xem Hợp đồng.
+ * Chưa có toà: chỉ người xem tất cả cơ sở.
+ */
 function assertPurposeAccess(ctx: AccessContext, purpose: CustomerPurpose, facilityId: string | null, write: boolean) {
   if (facilityId === null) {
-    const ok =
-      purpose === 'stay'
-        ? write
-          ? canOnRecord(ctx, 'short_term_guests', null, 'all_facilities')
-          : canViewOnRecord(ctx, 'short_term_guests', null, 'all_facilities')
-        : write
-          ? canOnRecord(ctx, 'tenants', null, 'all_facilities')
-          : canViewOnRecord(ctx, 'tenants', null, 'all_facilities') ||
-            canViewOnRecord(ctx, 'contracts', null, 'all_facilities')
+    const ok = write
+      ? canOnRecord(ctx, 'tenants', null, 'all_facilities')
+      : canViewOnRecord(ctx, 'tenants', null, 'all_facilities') ||
+        (purpose === 'contract' && canViewOnRecord(ctx, 'contracts', null, 'all_facilities'))
     if (!ok) throw new ForbiddenError()
     return
   }
-  const f = facilityId
-  if (purpose === 'stay') {
-    if (write) assertCan(ctx, 'short_term_guests', f)
-    else assertCanView(ctx, 'short_term_guests', f)
-    return
-  }
   if (write) {
-    assertCan(ctx, 'tenants', f)
+    assertCan(ctx, 'tenants', facilityId)
     return
   }
-  if (canView(ctx, 'tenants', f)) return
-  assertCanView(ctx, 'contracts', f)
-}
-
-/**
- * Hồ sơ hiện với người xem nếu cơ sở nhà hoặc một lần tham gia (cọc, hợp đồng, lượt ở) nằm trong phạm vi của họ.
- * Toà đã đóng không tính vào phạm vi của người chỉ xem một số cơ sở (D6). `scopeOverride` dùng cho chuyển dữ liệu:
- * xét theo cơ sở của dòng nguồn, kể cả khi tài khoản chạy xem được tất cả.
- * Trả `undefined` khi xem được tất cả, `false` khi không có cơ sở nào.
- */
-async function visibleCondition(
-  db: Pick<DB, 'select'>,
-  ctx: AccessContext,
-  scopeOverride?: string[],
-): Promise<SQL | undefined | false> {
-  const base = scopeOverride ?? facilityScope(ctx)
-  if (base === 'all') return undefined
-  // Chuyển dữ liệu xét đúng cơ sở của dòng nguồn (kể cả toà đã đóng); người dùng thường chỉ tính toà đang hoạt động.
-  const active =
-    scopeOverride || base.length === 0
-      ? base
-      : (
-          await db
-            .select({ id: facilities.id })
-            .from(facilities)
-            .where(and(inArray(facilities.id, base), eq(facilities.isActive, true)))
-        ).map((f) => f.id)
-  if (active.length === 0) return false
-  const ids = sql.join(
-    active.map((id) => sql`${id}`),
-    sql`, `,
-  )
-  return or(
-    inArray(tenants.homeFacilityId, active),
-    sql`exists (select 1 from short_term_guests g join short_term_stays s on s.id = g.stay_id where g.tenant_id = ${tenants.id} and s.facility_id in (${ids}))`,
-    sql`exists (select 1 from leases l join rooms r on r.id = l.room_id where l.tenant_id = ${tenants.id} and r.facility_id in (${ids}))`,
-    sql`exists (select 1 from deposit_contracts d join rooms r on r.id = d.room_id where d.tenant_id = ${tenants.id} and r.facility_id in (${ids}))`,
-    sql`exists (select 1 from lease_occupants o join leases l on l.id = o.lease_id join rooms r on r.id = l.room_id where o.tenant_id = ${tenants.id} and r.facility_id in (${ids}))`,
-  )!
+  if (canView(ctx, 'tenants', facilityId)) return
+  if (purpose === 'contract') assertCanView(ctx, 'contracts', facilityId)
+  else assertCanView(ctx, 'tenants', facilityId)
 }
 
 function toPick(t: Tenant, ctx: AccessContext): CustomerPick {
@@ -232,7 +190,7 @@ function profileValues(
     isVisaFree: draft.isVisaFree,
     createdVia: purpose === 'stay' ? 'stay' : 'contract',
   }
-  row.searchText = buildSearchText([row.fullName, row.phone, row.email, row.passportNumber, row.idNumber])
+  row.searchText = tenantSearchText(row)
   return row
 }
 
@@ -496,7 +454,7 @@ const fillSchema = z.object({
 })
 
 /**
- * Bổ sung vào các ô còn trống của hồ sơ; không bao giờ ghi đè ô đã có (sửa nhận diện cần quyền Khách thuê).
+ * Bổ sung vào các ô còn trống của hồ sơ; không bao giờ ghi đè ô đã có (sửa nhận diện cần quyền Khách hàng).
  * Trả về danh sách trường đã điền. Khi đủ để ký thì hồ sơ chuyển sang "đủ".
  */
 export async function fillBlankCustomerFields(
@@ -548,17 +506,10 @@ export async function fillBlankCustomerFields(
   if (next.profileStatus === 'needs_info' && next.kind !== 'unclassified' && missingForContract(next).length === 0) {
     set.profileStatus = 'complete'
   }
-  set.searchText = buildSearchText([
-    next.fullName,
-    next.companyName,
-    next.phone,
-    next.email,
-    next.passportNumber,
-    next.idNumber,
-    next.taxCode,
-  ])
+  set.searchText = tenantSearchText(next)
   set.updatedAt = new Date()
   await tx.update(tenants).set(set).where(eq(tenants.id, tenantId))
+  if (set.profileStatus === 'complete') await closeMissingInfoReviews(tx, tenantId)
   await recordAudit(tx, ctx, {
     action: 'update',
     entity: 'tenant',
@@ -608,7 +559,7 @@ export async function findDuplicateSuggestions(
     .filter((r) => r.reasons.length > 0)
 }
 
-const READINESS_MESSAGES: Record<string, string> = {
+export const READINESS_MESSAGES: Record<string, string> = {
   kind: 'Chọn loại khách (trong nước, nước ngoài hay doanh nghiệp)',
   fullName: 'Nhập họ tên',
   phone: 'Nhập số điện thoại',
@@ -616,6 +567,73 @@ const READINESS_MESSAGES: Record<string, string> = {
   idNumber: 'Nhập số CCCD gồm 12 chữ số',
   companyName: 'Nhập tên pháp nhân',
   taxCode: 'Nhập mã số thuế',
+}
+
+/** Bên đứng tên thiếu thông tin để ký: mang mã khách và danh sách trường thiếu để lưu yêu cầu bổ sung ngoài giao dịch đã huỷ. */
+export class ContractReadinessError extends ValidationError {
+  constructor(
+    fieldErrors: Record<string, string>,
+    public tenantId: string,
+    public missing: string[],
+  ) {
+    super('Hồ sơ khách chưa đủ để ký hợp đồng', fieldErrors)
+    this.name = 'ContractReadinessError'
+  }
+}
+
+/**
+ * Lưu một mục "Thiếu thông tin" cho hồ sơ vừa làm hợp đồng bị chặn. Chạy NGOÀI giao dịch nghiệp vụ đã bị huỷ (gọi sau khi lỗi nổi lên),
+ * chống tạo lặp bằng chỉ mục duy nhất của mục đang mở; chỉ ghi tên trường thiếu, không ghi giá trị nhập.
+ */
+export async function recordContractBlock(db: DB, ctx: AccessContext, err: ContractReadinessError): Promise<void> {
+  await db.transaction(async (tx) => {
+    const [row] = await tx
+      .insert(customerReviewItems)
+      .values({
+        kind: 'missing_info',
+        tenantAId: err.tenantId,
+        evidence: { source: 'contract_block', missing: err.missing },
+      })
+      .onConflictDoNothing()
+      .returning()
+    if (!row) return
+    await recordAudit(tx, ctx, {
+      action: 'create',
+      entity: 'customer_review',
+      summary: 'Hợp đồng bị chặn vì hồ sơ khách thiếu thông tin',
+      entityId: row.id,
+      after: { kind: row.kind, tenantId: err.tenantId, missing: err.missing },
+    })
+  })
+}
+
+/**
+ * Chạy một thao tác ký/tạo hợp đồng; nếu bị chặn vì hồ sơ thiếu thì lưu yêu cầu bổ sung độc lập rồi ném lại đúng lỗi gốc.
+ * Lỗi khi lưu yêu cầu không được che lỗi gốc.
+ */
+export async function recordingContractBlocks<T>(db: DB, ctx: AccessContext, fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn()
+  } catch (e) {
+    if (e instanceof ContractReadinessError) await recordContractBlock(db, ctx, e).catch(() => undefined)
+    throw e
+  }
+}
+
+/** Hồ sơ đã đủ thông tin: đóng các mục "Thiếu thông tin" đang mở của hồ sơ đó (đóng tự động, không có người quyết định). */
+export async function closeMissingInfoReviews(tx: Tx, tenantId: string): Promise<number> {
+  const rows = await tx
+    .update(customerReviewItems)
+    .set({ status: 'resolved', decision: 'completed', decidedAt: new Date(), note: 'Hồ sơ đã được bổ sung đủ' })
+    .where(
+      and(
+        eq(customerReviewItems.tenantAId, tenantId),
+        eq(customerReviewItems.kind, 'missing_info'),
+        eq(customerReviewItems.status, 'open'),
+      ),
+    )
+    .returning()
+  return rows.length
 }
 
 /**
@@ -627,10 +645,14 @@ export async function assertTenantReadyForContract(db: Pick<DB, 'select'>, tenan
   if (!t) throw new NotFoundError()
   const missing = missingForContract(t)
   if (missing.length > 0) {
-    throw new ValidationError('Hồ sơ khách chưa đủ để ký hợp đồng', {
-      tenantId: 'Hồ sơ khách chưa đủ để ký hợp đồng',
-      ...Object.fromEntries(missing.map((f) => [f, READINESS_MESSAGES[f] ?? 'Còn thiếu thông tin'])),
-    })
+    throw new ContractReadinessError(
+      {
+        tenantId: 'Hồ sơ khách chưa đủ để ký hợp đồng',
+        ...Object.fromEntries(missing.map((f) => [f, READINESS_MESSAGES[f] ?? 'Còn thiếu thông tin'])),
+      },
+      tenantId,
+      missing,
+    )
   }
   const [conflict] = await db
     .select({ id: customerReviewItems.id })

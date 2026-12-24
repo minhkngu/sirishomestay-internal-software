@@ -3,8 +3,10 @@ import { eq } from 'drizzle-orm'
 import { facilities, roles, userPermissions, userProfiles, userRoles } from '@/db'
 import type { DB } from '@/db/client'
 import type { AccessContext } from '@/domain/access'
+import { can } from '@/domain/access'
 import { resolveSandbox } from '@/modules/platform'
 import { encodeSandboxCookie } from '@/modules/platform/server/sandbox/state'
+import { createXrayStore, withXray } from '@/modules/platform/server/sandbox/xray'
 import { createTestDb } from '../helpers/db'
 
 describe('resolveSandbox', () => {
@@ -101,5 +103,27 @@ describe('resolveSandbox', () => {
     const narrowed = await resolveSandbox(db, admin, cookieOf(lanId, { facilityIds: [a.id] }))
     expect(narrowed?.allFacilities).toBe(false)
     expect([...(narrowed?.facilityIds ?? [])]).toEqual([a.id])
+  })
+
+  it('hai vai trò cùng cấp một quyền: gỡ vai trò A vẫn thấy nguồn B, và Soi quyền ghi đúng nguồn', async () => {
+    const [a, b] = await db
+      .insert(roles)
+      .values([
+        { name: 'Soi A', permissions: ['invoices'] },
+        { name: 'Soi B', permissions: ['invoices'] },
+      ])
+      .returning()
+    await db.insert(userRoles).values([
+      { userId: lanId, roleId: a!.id },
+      { userId: lanId, roleId: b!.id },
+    ])
+    await db.delete(userRoles).where(eq(userRoles.roleId, a!.id))
+    const target = await resolveSandbox(db, admin, cookieOf(lanId))
+    const store = createXrayStore()
+    can(withXray(target!, store, 'lan-1'), 'invoices')
+    can(withXray(target!, store, 'lan-2'), 'invoices')
+    expect(store.list(`${adminId}:${lanId}`)).toMatchObject([
+      { permission: 'invoices', allowed: true, sources: ['Vai trò Soi B'], count: 2, runId: 'lan-2' },
+    ])
   })
 })

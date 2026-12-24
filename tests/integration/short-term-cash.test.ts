@@ -62,7 +62,7 @@ const outsiderCtx = (facilityIds: string[]): AccessContext => ({
   userId: OUTSIDER_ID,
   email: 'outsider@siris.vn',
   fullName: 'Khác',
-  permissions: new Set(['short_term_guests']),
+  permissions: new Set(['tenants']),
   facilityIds: new Set(facilityIds),
   isAdmin: false,
 })

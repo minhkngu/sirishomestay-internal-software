@@ -5,7 +5,6 @@ export {
   setPurchaseContactsAction,
   spendOnPurchaseAction,
   listPurchaseAdvancersAction,
-  recordPurchasePaymentAction,
   updatePurchaseSpendAction,
   deletePurchaseSpendAction,
   receivePurchaseAction,

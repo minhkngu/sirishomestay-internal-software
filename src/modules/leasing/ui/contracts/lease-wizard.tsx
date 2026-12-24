@@ -63,7 +63,14 @@ type Props = {
   embedded?: boolean
   /** Mở form tạo khách mới; trả người vừa tạo về để chọn luôn. */
   onCreatePerson?: (facilityId: string, onCreated: (person: TenantOption) => void) => void
+  /** Khách có sẵn tìm được ở ô chọn: báo cho nơi giữ danh sách để thêm vào lựa chọn. */
+  onExistingPerson?: (person: TenantOption) => void
+  /** Mở hộp thoại bổ sung hồ sơ khách đang đứng tên (khi bị chặn vì thiếu thông tin). */
+  onFixPerson?: (tenantId: string) => void
 }
+
+/** Các trường hồ sơ khách mà máy chủ báo thiếu khi bên đứng tên chưa đủ điều kiện ký. */
+const TENANT_READINESS_FIELDS = ['kind', 'fullName', 'phone', 'passportNumber', 'idNumber', 'companyName', 'taxCode']
 
 const TOO_BIG = `Số tiền quá lớn, tối đa ${MAX_MONEY.toLocaleString('vi-VN')} VND`
 
@@ -83,6 +90,8 @@ export function LeaseWizard({
   defaults,
   embedded = false,
   onCreatePerson,
+  onExistingPerson,
+  onFixPerson,
 }: Props) {
   const goToContract = useGoToContract()
   // Loại phí tạo ngay trong form được thêm vào danh sách chọn cùng loại phí từ Cài đặt
@@ -489,6 +498,18 @@ export function LeaseWizard({
                 excludeIds={occupantIds}
                 includeCompanies={!tenantId}
                 onPick={addOccupant}
+                existing={
+                  onExistingPerson && facilityId
+                    ? {
+                        purpose: tenantId ? 'occupant' : 'contract',
+                        facilityId,
+                        onFound: (person) => {
+                          onExistingPerson(person)
+                          addOccupant(person.id)
+                        },
+                      }
+                    : undefined
+                }
                 onCreateNew={
                   onCreatePerson ? () => onCreatePerson(facilityId, (person) => addOccupant(person.id)) : undefined
                 }
@@ -505,6 +526,22 @@ export function LeaseWizard({
               />
             </div>
             {fieldError('tenantId')}
+            {fieldErrors.tenantId && tenantId && (
+              <div className="space-y-1">
+                <ul className="list-disc pl-5 text-xs text-destructive">
+                  {Object.entries(fieldErrors)
+                    .filter(([key]) => TENANT_READINESS_FIELDS.includes(key))
+                    .map(([key, message]) => (
+                      <li key={key}>{message}</li>
+                    ))}
+                </ul>
+                {onFixPerson && (
+                  <Button type="button" size="sm" variant="outline" onClick={() => onFixPerson(tenantId)}>
+                    Bổ sung hồ sơ khách
+                  </Button>
+                )}
+              </div>
+            )}
             {fieldError('occupantIds')}
           </div>
         </FormSection>

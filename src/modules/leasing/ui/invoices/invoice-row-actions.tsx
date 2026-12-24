@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
+import { ActionHint } from '@/components/action-hint'
 import { RowActions, RowDeleteButton, RowEditLink, RowPrimaryButton, RowUndoButton } from '@/components/row-actions'
 import { CollectPaymentDialog } from './collect-payment-dialog'
 import { ConfirmDialog } from '@/components/confirm-dialog'
@@ -16,6 +17,7 @@ export function InvoiceRowActions({
   canDelete,
   unapproveBlock,
   collect,
+  canEdit = true,
 }: {
   id: string
   code: string
@@ -24,6 +26,8 @@ export function InvoiceRowActions({
   canDelete: boolean
   /** Lý do không bỏ duyệt được (null = bỏ duyệt được). */ unapproveBlock: string | null
   collect: { leaseId: string; roomCode: string; tenantName: string; debt: number; refundInvoiceId?: string } | null
+  /** Không có quyền Sửa hoá đơn thì không hiện thao tác nào. */
+  canEdit?: boolean
 }) {
   const router = useRouter()
   const [pending, start] = useTransition()
@@ -52,6 +56,7 @@ export function InvoiceRowActions({
       onConfirm={() => run(() => deleteInvoiceAction(id), 'Đã xoá hoá đơn')}
     />
   )
+  if (!canEdit) return null
   if (!draft) {
     return (
       <RowActions className="justify-start">
@@ -72,6 +77,7 @@ export function InvoiceRowActions({
           disabled={pending || unapproveBlock !== null}
           onClick={() => run(() => unapproveInvoiceAction(id), 'Đã bỏ duyệt, hoá đơn về nháp')}
         />
+        <ActionHint reason={unapproveBlock} link={{ href: '/cashbook', label: 'Mở Thu chi' }} />
         {dialog}
       </RowActions>
     )
@@ -81,7 +87,7 @@ export function InvoiceRowActions({
       <RowPrimaryButton disabled={pending} onClick={() => run(() => approveInvoiceAction(id, {}), 'Đã duyệt hoá đơn')}>
         Duyệt
       </RowPrimaryButton>
-      <RowEditLink label={`Sửa ${code}`} href={`/invoices/${id}`} />
+      <RowEditLink label={`Sửa ${code}`} href={`/invoices/${id}`} prefetch={false} />
       {canDelete && <RowDeleteButton label={`Xoá ${code}`} disabled={pending} onClick={() => setConfirm('delete')} />}
       {dialog}
     </RowActions>

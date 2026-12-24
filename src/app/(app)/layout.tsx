@@ -2,7 +2,9 @@ import '@/modules/registrations'
 import { db } from '@/db/client'
 import { getMyEmployeeId } from '@/modules/hr'
 import { AppShell } from '@/components/app-shell/app-shell'
-import { navHrefsFor } from '@/components/app-shell/nav'
+import { navHrefsFor, spaceTabHrefs } from '@/components/app-shell/nav'
+import { readOnlyNotices } from '@/components/app-shell/read-only'
+import { ReadOnlyBanner } from '@/components/read-only-banner'
 import { listFacilities } from '@/modules/facilities'
 import { getAccessContext, getRealAccessContext, getTelegramShareSettings } from '@/modules/platform'
 import { RecordAuditHistory, TelegramRecordShare } from '@/modules/platform/ui'
@@ -19,7 +21,12 @@ async function loadSandboxBar(ctx: Awaited<ReturnType<typeof getAccessContext>>)
     listFacilities(db, real, { includeInactive: false, orderBy: 'name' }),
   ])
   return {
-    current: { userId: ctx.userId, permissions: [...ctx.permissions], facilityIds: [...ctx.facilityIds] },
+    current: {
+      userId: ctx.userId,
+      permissions: [...ctx.permissions],
+      facilityIds: [...ctx.facilityIds],
+      allFacilities: ctx.allFacilities ?? false,
+    },
     users: users.filter((u) => u.isActive && u.id !== real.userId),
     roles: roles.map((r) => ({ id: r.id, name: r.name, permissions: r.permissions })),
     facilities: facs.map((f) => ({ id: f.id, name: f.name })),
@@ -33,10 +40,17 @@ export default async function AppLayout({ children, modal }: { children: React.R
     getTelegramShareSettings(db),
     ctx.sandbox ? loadSandboxBar(ctx) : null,
   ])
-  const hrefs = navHrefsFor(ctx, Boolean(employeeId))
+  // Kiểm quyền để dựng menu không đưa vào Soi quyền: chỉ giữ những lần kiểm của trang đang xem.
+  const hrefs = navHrefsFor({ ...ctx, trace: undefined }, Boolean(employeeId))
   return (
-    <AppShell hrefs={hrefs} userName={ctx.fullName} logoutAction={logout}>
+    <AppShell
+      hrefs={hrefs}
+      spaceHrefs={spaceTabHrefs({ ...ctx, trace: undefined }, hrefs)}
+      userName={ctx.fullName}
+      logoutAction={logout}
+    >
       {sandboxBar && <SandboxBanner key={sandboxBar.current.userId} {...sandboxBar} />}
+      <ReadOnlyBanner notices={readOnlyNotices({ ...ctx, trace: undefined })} />
       {children}
       {modal}
       <TelegramRecordShare enabled={shareSettings.enabled} />

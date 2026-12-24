@@ -24,14 +24,14 @@ const makeCtx = (perms: AccessContext['permissions']): AccessContext => ({
 })
 
 describe('nhắc việc lịch dọn ngày mai', () => {
-  it('hiện thẻ nhắc việc khi có quyền housekeeping hoặc short_term_guests và còn phòng chưa báo', () => {
+  it('hiện thẻ nhắc việc khi có quyền housekeeping hoặc tenants và còn phòng chưa báo', () => {
     const hkReminders = buildReminders(emptySnapshot, makeCtx(new Set(['housekeeping'])), '2026-11-28', {
       visaWarningDays: 30,
       contractWarningDays: 30,
     })
     expect(hkReminders.some((r) => r.kind === 'housekeeping_tomorrow' && r.count === 3)).toBe(true)
 
-    const stReminders = buildReminders(emptySnapshot, makeCtx(new Set(['short_term_guests'])), '2026-11-28', {
+    const stReminders = buildReminders(emptySnapshot, makeCtx(new Set(['tenants'])), '2026-11-28', {
       visaWarningDays: 30,
       contractWarningDays: 30,
     })
@@ -108,24 +108,6 @@ describe('nhắc việc khách ngắn hạn và quỹ tiền mặt', () => {
       { id: 'c1', label: 'Khách A', boxAmount: 1000000, changeDue: 0 },
       { id: 'c2', label: 'Khách B', boxAmount: 0, changeDue: 300000 },
     ],
-    shortTermCheckouts: [
-      {
-        stayId: 's1',
-        guestName: 'Khách C',
-        roomCode: '101',
-        roomId: 'r1',
-        facilityId: 'f1',
-        checkOutDate: '2026-11-28',
-      },
-      {
-        stayId: 's2',
-        guestName: 'Khách D',
-        roomCode: '102',
-        roomId: 'r2',
-        facilityId: 'f1',
-        checkOutDate: '2026-11-25',
-      },
-    ],
   }
 
   it('khoản ứng chờ hoàn: quá 14 ngày là khẩn, còn lại là sắp tới', () => {
@@ -146,20 +128,15 @@ describe('nhắc việc khách ngắn hạn và quỹ tiền mặt', () => {
     expect(r?.items.find((i) => i.label === 'Khách A')?.severity).toBe('warning')
   })
 
-  it('khách tới ngày trả phòng: quá hạn là khẩn, hôm nay là sắp tới', () => {
-    const r = buildReminders(snap, makeCtx(new Set(['short_term_guests'])), '2026-11-28', settings).find(
-      (x) => x.kind === 'short_term_checkout',
+  it('không còn thẻ nhắc trả phòng ngắn hạn: Siris không quản lý lượt ở', () => {
+    const r = buildReminders(snap, makeCtx(new Set(['tenants'])), '2026-11-28', settings)
+    expect(r.some((x) => x.kind === ('short_term_checkout' as never) || x.href.startsWith('/short-term-guests'))).toBe(
+      false,
     )
-    expect(r?.count).toBe(2)
-    expect(r?.items[0].severity).toBe('danger')
-    expect(r?.items[1].severity).toBe('warning')
-    expect(r?.items[1].href).toBe('/short-term-guests/s1')
   })
 
   it('không có quyền thì không hiện các thẻ này', () => {
-    const r = buildReminders(snap, makeCtx(new Set(['tenants'])), '2026-11-28', settings)
-    expect(r.some((x) => ['cash_advances_pending', 'cash_box_pending', 'short_term_checkout'].includes(x.kind))).toBe(
-      false,
-    )
+    const r = buildReminders(snap, makeCtx(new Set(['invoices'])), '2026-11-28', settings)
+    expect(r.some((x) => ['cash_advances_pending', 'cash_box_pending'].includes(x.kind))).toBe(false)
   })
 })

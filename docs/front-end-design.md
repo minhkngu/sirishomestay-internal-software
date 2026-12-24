@@ -3,6 +3,7 @@
 ### Bố cục trang danh sách
 - Thứ tự: tiêu đề + dòng mô tả ngắn → dải tổng quan → tab → một thanh lọc → bảng → phân trang. Không thêm panel/cây lọc bên cạnh.
 - Mỗi tab chỉ một nút chính; nút phụ dùng outline/ghost.
+- Tab là liên kết tới trang khác thì dùng `LinkTabs` (`src/components/link-tabs.tsx`); các trang gộp chung một mục menu khai ở `SPACES` và hiện tab qua `SpaceTabs`, giữ `?month=` khi đổi tab.
 - Dải tổng quan là một khung chia ô (2 cột trên điện thoại, 4 cột trên desktop): nhãn 13px, số 24px `tabular-nums`, đơn vị nhỏ màu muted. Không icon trong ô, không lặp lại số đếm ở toolbar hay tab.
 - Số trong dải tổng quan và bảng luôn tính từ dữ liệu đang lọc, không viết cứng.
 
@@ -15,12 +16,14 @@
 - Tìm kiếm/lọc xử lý tại trình duyệt, không gọi server; giữ trạng thái lọc trong state của trang hoặc URL như hiện có.
 
 ### Bảng
+- Tab "Hôm nay" và "Lịch dọn ngày mai" ở Dọn phòng không dùng bảng: danh sách gom theo toà, số phòng to như biển cửa (trắng cần dọn, xanh đã dọn, xám gạch không dọn), hai nút bấm đổi trạng thái; màu vàng chỉ dành cho lời khách dặn.
+- Điện thoại không biến bảng thành "nhãn: giá trị" ở Duyệt: mỗi đơn đọc từ trên xuống (loại và số tiền, nội dung, nơi và người nhận, người gửi, hai nút to). Nhắc việc gom theo loại, mở từng nhóm.
 - Bảng nằm trong một card `rounded-2xl border`, không shadow; header chữ thường 13px màu muted, không in hoa.
 - Cột định danh 2 dòng: mã đậm + tên nhỏ. Vị trí một dòng dạng "Phòng 101 · Bình Thạnh" hoặc "Kho · ...". Trạng thái là chip nhạt (Tốt / Trầy xước / Hỏng / Đã thanh lý). Tiền căn phải, `tabular-nums`, dùng `formatVND`.
 - Không lặp cột "Toà" nếu đã nằm trong cột vị trí; không hiện cột rỗng ở mọi dòng.
 - Có checkbox chọn dòng; header có checkbox "chọn tất cả" (indeterminate khi chọn một phần). Thanh thao tác hàng loạt là overlay cố định, không đẩy layout bảng.
 - Dưới `lg`, bảng chuyển thành dòng 2 dòng, không tràn ngang; vẫn đủ trường, không cắt số.
-- Từ `lg` trở lên, bảng có `data-cards` không cho tiêu đề cột và ô số (`tabular-nums`) xuống dòng (`globals.css`). Ô nhãn ngắn (vai trò, trạng thái, email, Telegram) thêm `whitespace-nowrap`; chỉ tên, ghi chú dài mới được xuống dòng. Khung nội dung chính lề `md:px-6`, `2xl:px-8`; thanh menu `w-56`, từ `xl` là `w-60`.
+- Từ `lg` trở lên, bảng có `data-cards` không cho tiêu đề cột và ô số (`tabular-nums`) xuống dòng (`globals.css`). Ô nhãn ngắn (vai trò, trạng thái, email, Telegram) thêm `whitespace-nowrap`; chỉ tên, ghi chú dài mới được xuống dòng. Riêng trang Duyệt từ `lg` không ô nào xuống dòng: bảng cuộn ngang, chữ rất dài cắt ở 28rem. Khung nội dung chính lề `md:px-6`, `2xl:px-8`; thanh menu `w-56`, từ `xl` là `w-60`.
 - Phân trang dùng `Pager` chung; ô "Số dòng" dùng `Select` của app.
 
 ### Hộp thoại và biểu mẫu
@@ -48,7 +51,7 @@
 - Khung kiểu app (dưới `md`): thanh trên không có tên thương hiệu, có nút quay lại ở trang con, tiêu đề trang hiện lên khi tiêu đề lớn đã cuộn khuất, ảnh đại diện mở menu (đổi sáng, tối nằm trong menu); menu phủ toàn màn hình, đăng xuất nằm trong đó; thanh tab đáy dạng nổi.
 - Menu điện thoại cho tuỳ chỉnh: ghim tối đa 4 mục xuống thanh tab, ẩn mục không dùng; lưu trên máy (`menu-prefs.ts`), không đổi quyền và không đổi sidebar máy tính.
 - `DialogContent` tự thành tấm trượt từ đáy; không tự canh giữa popup riêng.
-- Dải số liệu thêm `data-stats` (một hàng thẻ nhỏ vuốt ngang); nhóm bộ lọc bọc bằng `data-filters` (một hàng vuốt ngang; dùng `className="contents"` để bản máy tính không đổi), ô tìm kiếm đặt ngoài nhóm và chiếm cả hàng.
+- Dải số liệu thêm `data-stats` (điện thoại: ô đầu tiên là số chính, chiếm cả hàng và chữ to; các ô sau chia 2 cột, ô lẻ cuối chiếm cả hàng, không vuốt ngang). Đặt số người dùng cần xử lý lên đầu; nhóm bộ lọc bọc bằng `data-filters` (một hàng vuốt ngang; dùng `className="contents"` để bản máy tính không đổi), ô tìm kiếm đặt ngoài nhóm và chiếm cả hàng.
 - Thao tác "thêm" chính thêm `data-fab` hoặc `data-add` (vòng tròn + nổi ở góc dưới phải, trên thanh tab). Cụm nút đầu trang bọc bằng `data-actions` (`PageHeader` đã có sẵn): một nút lên thanh trên, nhiều nút chia đều một hàng. Mỗi trang chỉ một nút trên thanh. Trang có nhiều việc thêm mới, ghi mới thì dùng `AddMenu` (`PageHeader addMenu`): điện thoại gom vào một dấu +, bấm mới hiện menu chọn. `data-add` chỉ dùng cho nút thêm mới; thao tác đơn khác giữ nguyên chữ trên thanh trên.
 - Nút Sửa, Xoá của dòng ẩn đi và hiện thành mục trong menu `⋯` (dùng `RowEditButton`, `RowDeleteButton`; nút biểu tượng riêng thì thêm `data-row-icon`, `data-row-label`). Menu trượt từ đáy lên.
 - Mỗi dòng danh sách có link riêng (menu `⋯` → "Sao chép link", "Chia sẻ qua Telegram"). Dòng có trang chi tiết thì gắn `data-record-href="/<mục>/<id>"` lên `<tr>`/`<li>` (hoặc có thẻ `<a>` chứa mã bản ghi). Dòng không có trang chi tiết thì không phải làm gì: link tự thành `<trang>#dong=<mã dòng>`, mở ra sẽ cuộn tới và nháy sáng đúng dòng (mã lấy từ `data-record-id`, không có thì băm nội dung dòng; xử lý ở `telegram-record-share.tsx`). Dòng đổi nội dung hoặc nằm ở trang khác của danh sách thì link chỉ mở được trang và báo không thấy dòng.
@@ -270,14 +273,14 @@ Danh sách nằm ở `src/domain/access.ts`, mỗi khái niệm một nguồn. T
 
 | Khối | Trang | Quyền Dùng | Quyền Xoá | Thao tác xoá được kiểm |
 |---|---|---|---|---|
-| Khách dài hạn | Khách thuê | `tenants` | `tenants_delete` | `deleteTenants` |
+| Khách dài hạn | Khách hàng | `tenants` | `tenants_delete` | `deleteTenants` |
 | | Hợp đồng | `contracts` | `contracts_delete` | `deleteContract`, huỷ chuyển phòng đã duyệt (đang dùng `delete_contracts`), xoá file giấy tờ (`deleteFile`) |
 | | Chỉ số | `meters` | `meters_delete` | `deleteMeterReading`, `deleteMeterReadings` |
 | | Hoá đơn | `invoices` | `invoices_delete` | `deleteInvoice`, `removePayment` khi chọn "nhập nhầm", `removeOneOff`, `deleteDepositEntry` |
 | | Thu chi | `cashbook` | `cashbook_delete` | `deleteExpense`. Gỡ phiếu thu từ trang Thu chi khi chọn "nhập nhầm" dùng `invoices_delete`, vì đó là phiếu thu của hoá đơn |
 | | Tài sản | `assets` | không có | |
 | | Sự cố | `incidents` | không có | |
-| Khách ngắn hạn | Khách ngắn hạn | `short_term_guests` | `short_term_guests_delete` | `deleteShortTermStay`, `removeShortTermGuest` (nếu là xoá khách khỏi lượt ở) |
+| Khách ngắn hạn | Lượt ở cũ (không còn màn hình, cùng nhóm quyền Khách hàng) | `tenants` | `tenants_delete` | `deleteShortTermStay`, `removeShortTermGuest` (nếu là xoá khách khỏi lượt ở) |
 | | Dọn phòng | `housekeeping` | `housekeeping_delete` | `deleteHousekeepingTask` |
 | | Quỹ tiền mặt | `short_term_cash` | `short_term_cash_delete` | `deleteCashTransaction`, `deleteGuestCredit`, `deleteGuestCreditUsage` |
 | Hệ thống | Người dùng | `users` | | |
@@ -289,7 +292,7 @@ Danh sách nằm ở `src/domain/access.ts`, mỗi khái niệm một nguồn. T
 Quy tắc:
 - Có quyền Xoá thì phải có quyền Dùng của trang đó. Server từ chối lưu nếu thiếu, form tự bỏ tick Xoá khi bỏ tick Dùng.
 - `removePayment` với "chuyển vào ví" hoặc "trả lại khách" chỉ cần `invoices`. Quy tắc hiện có vẫn giữ: "nhập nhầm" chỉ admin hoặc người lập phiếu trong cùng ngày được làm. Nay thêm điều kiện phải có `invoices_delete`, trừ khi là phiếu dùng ví.
-- Mục Dọn phòng trên menu giữ điều kiện hiện có: `housekeeping` hoặc `short_term_guests`.
+- Mục Dọn phòng trên menu mở cho `housekeeping` hoặc `tenants` (Khách hàng gồm cả lượt ở ngắn hạn; không còn quyền `short_term_guests`).
 
 ## Admin
 
@@ -315,7 +318,8 @@ Quy tắc:
 | `tenants_contracts` | `tenants`, `contracts` |
 | `delete_contracts` | `contracts_delete`, và thêm `contracts` nếu chưa có |
 | `billing` | `invoices`, `cashbook` |
-| `meters`, `assets`, `incidents`, `short_term_guests`, `housekeeping`, `short_term_cash` | giữ nguyên |
+| `meters`, `assets`, `incidents`, `housekeeping`, `short_term_cash` | giữ nguyên |
+| `short_term_guests`, `short_term_guests_view`, `short_term_guests_delete` | gộp 1–1 vào `tenants`, `tenants_view`, `tenants_delete` (migration 0116) |
 | `settings` | đặt `is_admin = true`, và giữ cả 5 quyền Hệ thống |
 
 Không cấp quyền `*_delete` nào khác. Thứ tự trong migration: thêm cột và bảng, chèn quyền mới, xoá quyền cũ, rồi mới thay check constraint bằng danh sách mới. Cũng chèn dòng vai trò "Admin".
@@ -357,7 +361,7 @@ Cơ sở            ☐ Bình Thạnh  ☐ Quận 1 …   (Admin: "Tất cả c�
 
 Quyền                    Dùng  Xoá
 Khách dài hạn
-  Khách thuê              ☐    ☐
+  Khách hàng             ☐    ☐
   …
 Hệ thống
   Người dùng              ☐
@@ -419,9 +423,9 @@ Test cần thêm:
 
 Mọi danh sách dùng chung một kiểu (`src/components/row-actions.tsx`), không tự dựng nút Sửa, Xoá riêng:
 
-- **Vị trí:** bảng ngắn: cột cuối của dòng, canh sát phải. Bảng rộng cuộn ngang (Hoá đơn, Hợp đồng, Khách thuê, Thu chi, Mua hàng, Ứng lương, Vi phạm): cột thao tác ở **đầu dòng** (sau ô chọn nếu có), canh trái, để không bị đẩy ra ngoài màn hình. Vẫn giữ thứ tự bên dưới, chỉ đổi chỗ cột.
+- **Vị trí:** bảng ngắn: cột cuối của dòng, canh sát phải. Bảng rộng cuộn ngang (Hoá đơn, Hợp đồng, Khách thuê, Thu chi, Mua hàng, Ứng lương, Vi phạm, Duyệt): cột thao tác ở **đầu dòng** (sau ô chọn nếu có), canh trái, để không bị đẩy ra ngoài màn hình. Vẫn giữ thứ tự bên dưới, chỉ đổi chỗ cột.
 - **Thứ tự:** việc chính bằng chữ (`RowPrimaryButton`: Thối tiền, Ghi đã làm, Giao xử lý, Duyệt, Thu tiền…) trước, rồi menu ⋯ (`RowMoreMenu`) gom các việc phụ (nhân bản, lưu trữ, thanh lý…), rồi biểu tượng **Sửa**, rồi biểu tượng **Xoá** ở ngoài cùng. Không dùng biểu tượng riêng cho việc chính.
-- **Ngoại lệ, Quỹ tiền mặt ngắn hạn:** mỗi dòng chỉ một việc chính; Sửa, Xoá nằm trong ⋯.
+- **Ngoại lệ, Quỹ tiền mặt ngắn hạn và Đề nghị chi:** mỗi dòng chỉ một việc chính; Sửa, Xoá (và Từ chối) nằm trong ⋯. Đề nghị chi đặt cụm này ở cuối dòng.
 - **Hình thức:** Sửa và Xoá luôn là biểu tượng ghost cỡ `icon-sm` (`RowEditButton`, `RowDeleteButton`, hoặc `RowEditLink` khi sửa ở route riêng), có `aria-label` và tooltip. Xoá chỉ đỏ khi rê chuột. Nút chữ chỉ dành cho việc chính của dòng.
 - **Trong popup hoặc trang chi tiết:** nút chữ không biểu tượng, dùng `DetailEditButton` rồi `DetailDeleteButton` (viền và chữ đỏ nhạt), việc chính (nếu có) sau cùng.
 - **Gỡ một mục khỏi danh sách đang chọn** (tài sản đã chọn, ảnh, người ở, sự cố tham khảo): `RowRemoveButton` (dấu X). Không dùng cho xoá dữ liệu thật.
@@ -432,8 +436,11 @@ Mọi danh sách dùng chung một kiểu (`src/components/row-actions.tsx`), kh
 
 - **Màu trạng thái:** dùng `StatusChip tone="ok|warn|danger|muted"` (`src/components/status-chip.tsx`), màu lấy từ biến `--status-*` trong `globals.css`. ok = tốt, đã thu đủ, còn xa; warn = sắp hạn, nợ một phần; danger = quá hạn, khẩn cấp, hỏng; muted = nháp, đã tắt, đã thanh lý. Chỗ mới không viết cứng `rose/amber/emerald`; chỗ cũ chuyển dần.
 - **Cỡ chữ:** tối thiểu 12px (`text-xs`), kể cả chip và dòng phụ.
-- **Thẻ (tag) trong bảng:** mọi thẻ cùng một cỡ `TAG_SIZE` (`status-chip.tsx`): bo tròn, cao 22px, `h-5.5 px-2 text-xs leading-none font-medium`, luôn có viền (không viền thì `border-transparent`), không xuống dòng. Trạng thái dùng `StatusChip tone="ok|warn|danger|muted|info"`; nhãn phân loại không có nghĩa trạng thái (loại đơn, vị trí, liên hệ) dùng `tone="plain"`. Thẻ là nút bấm (đổi trạng thái) lấy `TAG_SIZE` và `TAG_TONE`. Mỗi cột một ý: không ghép cơ sở vào vị trí, không ghép mã vào nội dung; thẻ chỉ chứa một giá trị. Chỗ mới không tự viết `rounded-* px-* py-0.5`.
+- **Thẻ (tag) trong bảng:** mọi thẻ cùng một cỡ `TAG_SIZE` (`status-chip.tsx`): bo tròn, cao 22px, `h-5.5 px-2 text-xs leading-none font-medium`, luôn có viền (không viền thì `border-transparent`), không xuống dòng. Trạng thái dùng `StatusChip tone="ok|warn|danger|muted|info"`; nhãn phân loại không có nghĩa trạng thái (loại đơn, vị trí, liên hệ) dùng `tone="plain"`; riêng cột Loại ở trang Duyệt tô mỗi loại một màu (`blue`, `violet`, `pink`, không trùng màu trạng thái) để nhìn là tách được. Thẻ là nút bấm (đổi trạng thái) lấy `TAG_SIZE` và `TAG_TONE`. Mỗi cột một ý: không ghép cơ sở vào vị trí, không ghép mã vào nội dung; thẻ chỉ chứa một giá trị. Trang Duyệt gộp ba loại đơn khác trường cũng mỗi cột một ý (loại, mã, nội dung, số tiền, cơ sở, chi tiết, người gửi, ngày — số tiền đứng sớm để thấy được mà không phải cuộn; tab Lịch sử thêm trạng thái, người xử lý, ngày xử lý, lý do từ chối), cột không dòng nào có dữ liệu thì ẩn. Chữ dài (cơ sở, chi tiết, nội dung) cắt gọn, rê chuột hiện đủ. Chỗ mới không tự viết `rounded-* px-* py-0.5`.
 - **Đầu trang:** `PageHeader` (`src/components/page-header.tsx`): tiêu đề, một dòng mô tả, một nút chính đặc. Thứ tự cả trang: đầu trang, dải tổng quan, tab, bộ lọc, bảng.
 - **Bảng thành thẻ dưới `lg`:** thêm thuộc tính `data-cards` vào `<table>`; `TableCards` gắn nhãn từ tiêu đề cột và CSS trong `globals.css` đổi mỗi dòng thành thẻ 2 cột. Ô không có tiêu đề (thao tác, ô chọn) chiếm cả hàng.
+- **Biển phòng (`RoomPlate`, `src/components/room-plate.tsx`):** dòng nào gắn với một phòng thì trên điện thoại mở đầu bằng biển phòng (số phòng to, toà nhỏ), dùng chung ở Nhắc việc, Khách hàng, Hợp đồng, Chỉ số, Hoá đơn, Tài sản và hai sổ thu chi. Màu chỉ dùng cho trạng thái cần để ý (`danger`, `ending`, `deposit`); bình thường là `plain`, không có phòng là `none`.
+- **Việc chính trên thẻ** là nút đủ to để bấm bằng ngón cái (Thu tiền, Gọi, Ghi đã làm, Chi tiền); trạng thái bình thường không nhắc lại.
+- **Vai trò ô trong thẻ (`data-m` trên `<td>`):** bảng có nhiều cột thì gán vai trò để thẻ đọc được thay vì liệt kê "nhãn: giá trị". Hàng đầu: `check`, `title`, rồi `value` (số tiền) hoặc `aside` (chữ nhỏ) ở góc phải. Giữa: `line` (mỗi ô một hàng), `meta` (nối nhau). Cuối: `foot` (nối nhau), `tools` (nút, đẩy sang phải), `full` (cả hàng). `hide` ẩn trên điện thoại. Thẻ không hiện nhãn cột, nên ô nào số đứng một mình không hiểu được thì thêm chữ dẫn `<span className="lg:hidden">`. Bảng gán `data-m` vẫn cần `data-cards` và `<CardLabels />`.
 - **Ô lọc Phòng:** chỉ hiện sau khi đã chọn toà.
 - **Xác nhận xoá:** dùng `ConfirmDialog` hoặc `useConfirm` (`src/components/use-confirm.tsx`), không dùng `window.confirm`.

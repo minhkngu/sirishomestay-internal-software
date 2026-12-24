@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm'
 import {
   appSettings,
   customerLinkMap,
@@ -19,6 +19,7 @@ import type { AccessContext } from '@/domain/access'
 import { ValidationError } from '@/domain/errors'
 import { normalizePhone } from '@/domain/phone'
 import { recordAudit } from '@/modules/platform'
+import { tenantSearchText } from '../../domain/search-text'
 import { findOrCreateByIdentity, type CustomerDraft } from './service'
 
 type Tx = Parameters<Parameters<DB['transaction']>[0]>[0]
@@ -42,6 +43,8 @@ export type BackfillReport = {
   mapMismatches: number
   /** Hồ sơ phụ do cách làm cũ được đưa vào đối chiếu. */
   secondaryProfilesFlagged: number
+  /** Hồ sơ được chép kênh liên hệ từ lượt cũ của người chính. */
+  contactsCopied: number
   errors: { guestId: string; message: string }[]
 }
 
@@ -58,6 +61,7 @@ const emptyReport = (batchId: string): BackfillReport => ({
   duplicatesInStay: 0,
   mapMismatches: 0,
   secondaryProfilesFlagged: 0,
+  contactsCopied: 0,
   errors: [],
 })
 
@@ -256,6 +260,52 @@ async function flagSecondaryProfiles(tx: Tx, report: BackfillReport) {
 }
 
 /**
+ * Kênh nhắn tin trước đây ghi theo lượt ở, là kênh của người chính. Chép sang hồ sơ đã nối khi hồ sơ còn trống;
+ * hồ sơ có nhiều lượt thì lấy lượt mới nhất.
+ */
+async function copyContactChannels(tx: Tx, ctx: AccessContext, report: BackfillReport, facilityIds?: string[]) {
+  const rows = await tx
+    .select({
+      tenant: tenants,
+      channel: shortTermStays.contactChannel,
+      handle: shortTermStays.contactHandle,
+    })
+    .from(shortTermGuests)
+    .innerJoin(shortTermStays, eq(shortTermStays.id, shortTermGuests.stayId))
+    .innerJoin(tenants, eq(tenants.id, shortTermGuests.tenantId))
+    .where(
+      and(
+        eq(shortTermGuests.isPrimary, true),
+        ne(shortTermStays.contactHandle, ''),
+        eq(tenants.contactHandle, ''),
+        facilityIds ? inArray(shortTermStays.facilityId, facilityIds) : undefined,
+      ),
+    )
+    .orderBy(desc(shortTermStays.createdAt))
+  const latest = new Map<string, (typeof rows)[number]>()
+  for (const r of rows) if (!latest.has(r.tenant.id)) latest.set(r.tenant.id, r)
+  for (const r of latest.values()) {
+    await tx
+      .update(tenants)
+      .set({
+        contactChannel: r.channel,
+        contactHandle: r.handle,
+        searchText: tenantSearchText({ ...r.tenant, contactHandle: r.handle }),
+        updatedAt: new Date(),
+      })
+      .where(eq(tenants.id, r.tenant.id))
+  }
+  report.contactsCopied = latest.size
+  if (latest.size > 0) {
+    await recordAudit(tx, ctx, {
+      action: 'update',
+      entity: 'customer_backfill',
+      summary: `Chép kênh liên hệ từ khách ngắn hạn cũ sang ${latest.size} hồ sơ khách`,
+    })
+  }
+}
+
+/**
  * Nối từng dòng người ở ngắn hạn cũ về một hồ sơ khách chung. Chạy lại an toàn: dòng đã nối khớp bản đồ, đang chờ hoặc là trùng đã xác nhận không bị xét lại.
  * Mỗi lô là một giao dịch, vị trí xử lý lưu theo mã đợt để tiếp tục sau khi ngắt. `dryRun` chạy trọn vẹn trong một giao dịch rồi huỷ,
  * nên báo cáo đúng như chạy thật nhưng không ghi gì (kể cả audit, hàng chờ).
@@ -299,7 +349,9 @@ export async function backfillShortTermGuests(
             summary: `Chuyển lô khách ngắn hạn về hồ sơ chung (${rows.length} dòng, đợt ${batchId.slice(0, 8)})`,
           })
         }
-        return rows.length < size
+        const last = rows.length < size
+        if (last) await copyContactChannels(tx, ctx, report, opts.facilityIds)
+        return last
       })
       batches++
       if (done) {

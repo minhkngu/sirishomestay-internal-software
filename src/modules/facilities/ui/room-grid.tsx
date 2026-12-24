@@ -11,6 +11,7 @@ import { FacilityFilter } from '@/components/list/facility-filter'
 import { RoomFilter } from '@/components/list/room-filter'
 import { matchesPlace, useFacilitySelection, useRoomSelection } from '@/components/list/use-list-params'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import type { RoomStatus } from '@/domain/room-status'
 import { cn } from '@/lib/utils'
 import { withFloorOptions } from '../domain/room-floors'
 import { hasTenant, vacancySummary } from '../domain/room-occupancy'
@@ -34,6 +35,12 @@ const LEGEND = [
   { value: 'deposited', label: 'Đã cọc', swatch: 'border-sky-300 bg-sky-50' },
   { value: 'vacant', label: 'Không có khách', swatch: 'border-input bg-muted' },
   { value: 'inactive', label: 'Ngừng sử dụng', swatch: 'border-dashed border-input bg-muted/70' },
+]
+
+const OCCUPANCY: { match: (s: RoomStatus) => boolean; bar: string }[] = [
+  { match: (s) => hasTenant(s) && s !== 'ending_soon', bar: 'bg-emerald-400' },
+  { match: (s) => s === 'ending_soon', bar: 'bg-amber-400' },
+  { match: (s) => s === 'deposited', bar: 'bg-sky-400' },
 ]
 
 export function RoomGrid({ rooms, facilities }: { rooms: GridRoom[]; facilities: { id: string; name: string }[] }) {
@@ -160,13 +167,13 @@ export function RoomGrid({ rooms, facilities }: { rooms: GridRoom[]; facilities:
         </div>
       </div>
 
-      {/* Điện thoại: chú thích màu nằm một hàng vuốt ngang. */}
-      <div className="flex flex-wrap items-center gap-3 max-md:flex-nowrap max-md:gap-2 max-md:overflow-x-auto max-md:[scrollbar-width:none]">
-        <span className="shrink-0 rounded-full border bg-card px-3 py-1 text-xs font-medium">
-          <strong className="tabular-nums">{vacant}</strong> phòng trống / <span className="tabular-nums">{total}</span>{' '}
-          phòng
-        </span>
-        <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground max-md:shrink-0 max-md:flex-nowrap">
+      {/* Số phòng trống đứng đầu; bốn ô bên dưới vừa là chú thích màu vừa là bộ lọc. */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <p className="text-sm text-muted-foreground">
+          <strong className="mr-1 text-2xl font-bold text-foreground tabular-nums md:text-base">{vacant}</strong>
+          phòng trống / <span className="tabular-nums">{total}</span> phòng
+        </p>
+        <div className="grid w-full grid-cols-4 gap-1.5 md:flex md:w-auto" role="group" aria-label="Chú thích màu">
           {LEGEND.map((l) => {
             const on = statusFilter === l.value
             return (
@@ -176,17 +183,22 @@ export function RoomGrid({ rooms, facilities }: { rooms: GridRoom[]; facilities:
                 aria-pressed={on}
                 onClick={() => setStatusFilter(on ? 'all' : l.value)}
                 className={cn(
-                  'flex items-center gap-1.5 rounded-full border px-2.5 py-1 whitespace-nowrap transition-colors',
-                  on ? 'border-primary bg-primary/10 text-primary' : 'border-transparent hover:bg-muted/60',
+                  'flex flex-col gap-1 rounded-xl border bg-card p-2 text-left text-[11px] leading-tight text-muted-foreground transition-colors md:flex-row md:items-center md:gap-1.5 md:rounded-full md:px-2.5 md:py-1 md:text-xs md:whitespace-nowrap',
+                  on ? 'border-primary bg-primary/10 text-primary' : 'hover:bg-muted/60',
                 )}
               >
-                <span className={cn('size-3 rounded border', l.swatch)} />
+                <span className="flex items-center gap-1.5">
+                  <span className={cn('size-3 rounded border', l.swatch)} />
+                  <span className="text-base font-bold text-foreground tabular-nums md:hidden">
+                    {counts[l.value] ?? 0}
+                  </span>
+                </span>
                 {l.label}
-                <span className="tabular-nums">{counts[l.value] ?? 0}</span>
+                <span className="tabular-nums max-md:hidden">{counts[l.value] ?? 0}</span>
               </button>
             )
           })}
-        </span>
+        </div>
       </div>
 
       {viewMode === 'table' ? (
@@ -196,20 +208,37 @@ export function RoomGrid({ rooms, facilities }: { rooms: GridRoom[]; facilities:
       ) : (
         groups.map(({ facility, rooms: list }) => {
           const floors = [...new Set(list.map((r) => r.floor ?? '—'))].sort(byFloor)
+          const active = list.filter((r) => r.isActive !== false)
+          const free = active.filter((r) => r.status === 'vacant').length
           return (
-            <section key={facility.id} className="space-y-2">
-              <h2 className="flex items-baseline gap-2 text-sm font-semibold">
-                {facility.name}
-                <span className="text-xs font-normal text-muted-foreground">
-                  {list.filter((r) => r.status === 'vacant' && r.isActive !== false).length} trống / {list.length} phòng
-                </span>
-              </h2>
+            <section key={facility.id} className="space-y-2.5">
+              <div className="space-y-1.5">
+                <h2 className="flex items-baseline justify-between gap-2 text-base font-semibold md:justify-start">
+                  {facility.name}
+                  <span className="text-xs font-normal text-muted-foreground">
+                    {free} trống / {list.length} phòng
+                  </span>
+                </h2>
+                {/* Thanh lấp đầy: mỗi đoạn là một trạng thái, cùng màu với ô phòng bên dưới. */}
+                <div aria-hidden className="flex h-1.5 gap-px overflow-hidden rounded-full bg-muted">
+                  {OCCUPANCY.map(({ match, bar }) => {
+                    const n = active.filter((r) => match(r.status)).length
+                    return n > 0 ? <span key={bar} className={bar} style={{ flexGrow: n }} /> : null
+                  })}
+                </div>
+              </div>
               {floors.map((fl) => (
-                <div key={fl} className="gap-3 space-y-1 md:flex md:space-y-0">
-                  <div className="text-xs font-medium text-muted-foreground md:w-14 md:shrink-0 md:pt-2.5">
-                    Tầng {fl}
+                <div key={fl} className="flex gap-2 md:gap-3">
+                  <div className="w-7 shrink-0 border-r pt-1.5 pr-1 text-center md:w-14 md:border-r-0 md:pr-0 md:text-left">
+                    <span aria-hidden className="block text-base leading-none font-bold md:hidden">
+                      {fl}
+                    </span>
+                    <span aria-hidden className="block text-[10px] text-muted-foreground md:hidden">
+                      tầng
+                    </span>
+                    <span className="text-xs font-medium text-muted-foreground max-md:sr-only">Tầng {fl}</span>
                   </div>
-                  <div className="grid min-w-0 flex-1 grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8">
+                  <div className="grid min-w-0 flex-1 grid-cols-4 content-start gap-1.5 md:grid-cols-6 md:gap-2 lg:grid-cols-8">
                     {list
                       .filter((r) => (r.floor ?? '—') === fl)
                       .sort((a, b) => byFloor(a.code, b.code))

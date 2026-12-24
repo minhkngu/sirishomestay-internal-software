@@ -1,14 +1,6 @@
-import { notFound } from 'next/navigation'
-import { assertCan } from '@/domain/access'
-import { getAccessContext } from '@/modules/platform'
-import { NewStay } from '../new-stay'
+import { redirect } from 'next/navigation'
 
-export default async function NewShortTermGuestPage() {
-  const ctx = await getAccessContext()
-  try {
-    assertCan(ctx, 'short_term_guests')
-  } catch {
-    notFound()
-  }
-  return <NewStay />
+/** Không còn màn đăng ký riêng: thêm khách ngắn hạn là thêm khách ở Khách hàng. */
+export default function NewShortTermGuestRedirect() {
+  redirect('/tenants/new')
 }

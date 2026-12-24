@@ -50,6 +50,8 @@ export function RoomCell({ room }: { room: CellRoom }) {
     if (room.depositBalance != null) details.push(['Đã cọc', formatVND(room.depositBalance)])
     if (room.leaseEndDate) details.push(['Hết hạn', formatDateVN(room.leaseEndDate)])
   }
+  const quiet = room.isActive !== false && room.status === 'occupied'
+  const short = room.isActive !== false && room.status === 'occupied_with_next' ? 'Có cọc chờ' : status
   return (
     <div className="group relative">
       <HoverTip
@@ -75,17 +77,22 @@ export function RoomCell({ room }: { room: CellRoom }) {
         <Link
           href={`/rooms/${room.id}`}
           className={cn(
-            'flex h-full min-h-[4.5rem] flex-col rounded-lg border p-2 text-sm transition-[border-color,box-shadow] hover:border-primary hover:ring-2 hover:ring-primary/20',
+            'flex h-full min-h-[4.25rem] flex-col rounded-lg border p-1.5 text-sm transition-[border-color,box-shadow] hover:border-primary hover:ring-2 hover:ring-primary/20 md:p-2',
             tone(room.status, room.isActive ?? true),
           )}
         >
-          <div className="font-semibold leading-5 break-words">
+          <div className="text-base leading-5 font-bold break-words tabular-nums">
             {/* Chừa chỗ cho nút ⋯ ở dòng đầu; tên dài xuống dòng thay vì bị cắt. */}
-            {room.manage && <span aria-hidden className="float-right h-5 w-5" />}
+            {room.manage && <span aria-hidden className="float-right h-5 w-4" />}
             {room.code}
           </div>
-          <div className="truncate text-xs">{status}</div>
-          {room.tenantName && <div className="truncate text-xs opacity-80">{room.tenantName}</div>}
+          {/* Đang ở là chuyện thường: màu đã nói đủ, chỉ ghi chữ cho phòng cần để ý. */}
+          <div className={cn('truncate text-[11px] font-semibold', quiet && 'sr-only')}>{short}</div>
+          {room.tenantName && (
+            <div className="mt-0.5 line-clamp-2 text-[11px] leading-tight break-words opacity-80">
+              {room.tenantName}
+            </div>
+          )}
         </Link>
       </HoverTip>
       {room.manage && (

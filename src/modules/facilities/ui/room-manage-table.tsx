@@ -96,6 +96,11 @@ export function RoomManageTable({
     if (headerCheckboxRef.current) headerCheckboxRef.current.indeterminate = someSelected
   }, [someSelected])
 
+  // Phòng đang có người ở thì máy chủ từ chối ngừng cả lô: nêu mã trước khi xác nhận.
+  const busyCodes = filtered
+    .filter((r) => selectedIds.includes(r.id) && ['occupied', 'ending_soon', 'occupied_with_next'].includes(r.status))
+    .map((r) => r.code)
+
   const toggle = (id: string) =>
     setChecked((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
 
@@ -283,7 +288,11 @@ export function RoomManageTable({
         open={bulkAsk === 'stop'}
         onOpenChange={(o) => !o && setBulkAsk(null)}
         title={`Ngừng sử dụng ${selectedIds.length} phòng đã chọn?`}
-        description="Các phòng đang có hợp đồng thuê hiệu lực sẽ không thể ngừng sử dụng."
+        description={
+          busyCodes.length > 0
+            ? `Phòng ${busyCodes.join(', ')} đang có hợp đồng thuê hiệu lực nên cả lô sẽ không ngừng được. Hãy bỏ chọn các phòng này.`
+            : 'Phòng sẽ ẩn khỏi danh sách và không tạo hợp đồng mới được.'
+        }
         confirmLabel="Ngừng sử dụng"
         onConfirm={() =>
           runBulk(

@@ -17,7 +17,6 @@ export type ReminderKind =
   | 'maintenance_due'
   | 'cash_advances_pending'
   | 'cash_box_pending'
-  | 'short_term_checkout'
   | 'purchase_waiting'
   | 'payroll_not_finalized'
   | 'attendance_missing'
@@ -101,15 +100,6 @@ export type Snapshot = {
     changeDue: number
     facilityId?: string | null
     roomId?: string | null
-  }[]
-  /** Khách ngắn hạn đang ở mà ngày trả phòng đã tới hoặc đã qua. */
-  shortTermCheckouts?: {
-    stayId: string
-    guestName: string
-    roomCode: string | null
-    roomId: string | null
-    facilityId: string | null
-    checkOutDate: string
   }[]
 }
 export type ReminderSettings = { visaWarningDays: number; contractWarningDays: number }
@@ -342,28 +332,7 @@ export function buildReminders(s: Snapshot, ctx: AccessContext, today: string, s
       })),
     )
   }
-  if (can(ctx, 'short_term_guests')) {
-    add(
-      'short_term_checkout',
-      'Khách ngắn hạn tới ngày trả phòng',
-      '/short-term-guests',
-      (s.shortTermCheckouts ?? [])
-        .filter((c) => !c.facilityId || ok('short_term_guests', c.facilityId))
-        .sort((a, b) => a.checkOutDate.localeCompare(b.checkOutDate))
-        .map((c) => ({
-          label: `${c.guestName}${c.roomCode ? ` · phòng ${c.roomCode}` : ''}`,
-          sub:
-            c.checkOutDate < today
-              ? `quá hạn ${-daysBetween(today, c.checkOutDate)} ngày (trả ${formatDateVN(c.checkOutDate)})`
-              : `trả phòng hôm nay ${formatDateVN(c.checkOutDate)}`,
-          href: `/short-term-guests/${c.stayId}`,
-          severity: c.checkOutDate < today ? ('danger' as const) : ('warning' as const),
-          facilityId: c.facilityId ?? undefined,
-          roomId: c.roomId,
-        })),
-    )
-  }
-  if ((s.housekeepingTomorrowUnnotified ?? 0) > 0 && (can(ctx, 'housekeeping') || can(ctx, 'short_term_guests'))) {
+  if ((s.housekeepingTomorrowUnnotified ?? 0) > 0 && (can(ctx, 'housekeeping') || can(ctx, 'tenants'))) {
     const cnt = s.housekeepingTomorrowUnnotified!
     out.push({
       kind: 'housekeeping_tomorrow',

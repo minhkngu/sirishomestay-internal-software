@@ -1,8 +1,7 @@
 import type { DB } from '@/db/client'
-import { assertCan, can, seesAllFacilities, type AccessContext } from '@/domain/access'
+import { seesAllFacilities, type AccessContext } from '@/domain/access'
 import { formatDateVN, todayVN } from '@/domain/dates'
 import { ForbiddenError, ValidationError } from '@/domain/errors'
-import { getMyEmployee } from '@/modules/hr'
 import { getIncident } from '@/modules/leasing'
 import { listPayableLogs } from '@/modules/maintenance'
 import { listPurchases } from '@/modules/purchasing'
@@ -24,7 +23,7 @@ import {
   type RequestLine,
 } from '../../domain/payment-request'
 import type { LineInput, requestInput } from './schemas'
-import { advancerPayee, bankInfoFor, INCIDENT_PAID, myPayeeOf } from './sources'
+import { advancerPayee, bankInfoFor, INCIDENT_PAID } from './sources'
 
 type Parsed = ReturnType<typeof requestInput.parse>
 
@@ -70,8 +69,6 @@ function lookupsFor(db: DB, ctx: AccessContext) {
     advancerBanks: once(async () => bankInfoFor(db, await advances())),
     logs: once(() => listPayableLogs(db, ctx)),
     purchases: once(() => listPurchases(db, ctx)),
-    employee: once(() => getMyEmployee(db, ctx)),
-    myPayee: once(() => myPayeeOf(db, ctx)),
   }
 }
 
@@ -110,7 +107,6 @@ async function buildLine(
 
   if (input.type === 'incident') {
     const incident = await getIncident(db, ctx, sourceId())
-    assertCan(ctx, 'payments', incident.facilityId)
     if ((await listPaidIncidentIds(db, [incident.id])).size) throw fail(`${incident.title}: ${INCIDENT_PAID}`)
     return {
       ...base,
@@ -127,7 +123,6 @@ async function buildLine(
   if (input.type === 'maintenance') {
     const log = (await lookups.logs()).find((l) => l.id === sourceId())
     if (!log) throw fail('Không tìm thấy lần bảo trì')
-    assertCan(ctx, 'payments', log.facilityId)
     return {
       ...base,
       ...keyed('maintenance'),
@@ -142,7 +137,6 @@ async function buildLine(
   if (input.type === 'purchase') {
     const item = (await lookups.purchases()).find((p) => p.id === sourceId())
     if (!item) throw fail('Không tìm thấy lô mua hàng')
-    assertCan(ctx, 'payments', item.facilityId ?? undefined)
     const part = input.purchaseKind === 'deposit' ? 'đặt cọc' : 'thanh toán'
     return {
       ...base,
@@ -159,8 +153,6 @@ async function buildLine(
   if (input.type === 'advance') {
     const advance = (await lookups.advances()).find((a) => a.id === sourceId())
     if (!advance) throw fail('Có khoản ứng đã được hoàn hoặc không còn')
-    // Nhân viên lập phiếu hoàn cho chính mình không cần quyền Yêu cầu thanh toán.
-    if (!(advance.mine && (await lookups.employee()))) assertCan(ctx, 'payments', advance.facilityId ?? undefined)
     const known = advancerPayee(advance, await lookups.advancerBanks())
     return {
       ...base,
@@ -178,25 +170,20 @@ async function buildLine(
   if (!input.facilityId && input.type !== 'manual_other') throw fail('Khoản nhập tay cần chọn cơ sở')
   if (!input.title) throw fail('Khoản nhập tay cần có nội dung')
   const inScope = input.facilityId ? ctx.isAdmin || ctx.facilityIds.has(input.facilityId) : seesAllFacilities(ctx)
-  const manages = can(ctx, 'payments') && inScope
+  if (!inScope)
+    throw new ForbiddenError(
+      input.facilityId ? undefined : 'Khoản chung chỉ quản trị viên và người xem được tất cả toà lập được',
+    )
   const refund = input.type === 'manual_refund'
   if (refund && !input.refundKind) throw fail('Chọn lý do hoàn tiền')
   if (refund && !input.note) throw fail(`${input.title}: nhập ghi chú cho khoản hoàn tiền`)
-  const line = {
+  return {
     ...base,
     facilityId: input.facilityId,
     title: refund ? refundTitle(input.refundKind!, input.title) : input.title,
     refundKind: refund ? input.refundKind : null,
     amount: amount(),
   }
-  if (manages) return line
-  // Nhân viên không có quyền lập phiếu chỉ được đề nghị hoàn cho chính mình, tại cơ sở được phân công.
-  const me = input.type === 'manual_advance' && inScope ? await lookups.myPayee() : null
-  if (!me)
-    throw new ForbiddenError(
-      input.facilityId ? undefined : 'Khoản chung chỉ quản trị viên và người xem được tất cả toà lập được',
-    )
-  return { ...line, payee: { ...me, phone: input.payee.phone } }
 }
 
 /** Khoản tương ứng trong phiếu đang sửa: theo khoản gốc, khoản nhập tay theo vị trí form gửi lên. */

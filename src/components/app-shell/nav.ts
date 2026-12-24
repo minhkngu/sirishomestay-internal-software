@@ -1,12 +1,11 @@
+import { SPACES } from './nav-routes'
 import {
-  ClockCountdownIcon as AlarmClockPlus,
   WarningIcon as AlertTriangle,
   MoneyIcon as Banknote,
   BellRingingIcon as BellRing,
   StackIcon as Boxes,
   BuildingsIcon as Building2,
   CalendarCheckIcon as CalendarCheck,
-  CalendarSlashIcon as CalendarOff,
   CalendarDotsIcon as CalendarDays,
   AddressBookIcon as Contact,
   ClipboardTextIcon as ClipboardList,
@@ -20,13 +19,10 @@ import {
   ClockCounterClockwiseIcon as History,
   IdentificationCardIcon as IdCard,
   ListChecksIcon as ListChecks,
-  PackageIcon as Package,
   ReceiptIcon as Receipt,
   GearIcon as Settings,
   SealCheckIcon as BadgeCheck,
-  ShieldWarningIcon as ShieldAlert,
   ShoppingCartIcon as ShoppingCart,
-  UserCheckIcon as UserCheck,
   UsersIcon as Users,
   UserGearIcon as UserCog,
   WalletIcon as Wallet,
@@ -52,7 +48,7 @@ export const NAV_SECTION_ORDER: NavSection[] = [
 export const NAV_SECTION_LABELS: Record<NavSection, string> = {
   today: 'Hôm nay',
   rooms: 'Phòng & cơ sở',
-  guests: 'Khách & lưu trú',
+  guests: 'Khách & hợp đồng',
   operations: 'Vận hành',
   finance: 'Tài chính',
   hr: 'Nhân sự',
@@ -85,25 +81,17 @@ export const NAV_ITEMS: NavItem[] = [
   },
   { id: 'rooms', href: '/rooms', label: 'Phòng', icon: DoorOpen, section: 'rooms', requires: 'rooms' },
   { id: 'facilities', href: '/facilities', label: 'Cơ sở', icon: Building2, section: 'rooms', requires: 'facilities' },
-  { id: 'customers', href: '/tenants', label: 'Khách thuê', icon: Users, section: 'guests', requires: 'tenants' },
+  { id: 'customers', href: '/tenants', label: 'Khách hàng', icon: Users, section: 'guests', requires: 'tenants' },
   { id: 'contracts', href: '/contracts', label: 'Hợp đồng', icon: FileText, section: 'guests', requires: 'contracts' },
   { id: 'meters', href: '/meters', label: 'Chỉ số', icon: Gauge, section: 'guests', requires: 'meters' },
   { id: 'invoices', href: '/invoices', label: 'Hoá đơn', icon: Receipt, section: 'guests', requires: 'invoices' },
-  {
-    id: 'stays',
-    href: '/short-term-guests',
-    label: 'Khách ngắn hạn',
-    icon: UserCheck,
-    section: 'guests',
-    requires: 'short_term_guests',
-  },
   {
     id: 'housekeeping',
     href: '/housekeeping',
     label: 'Dọn phòng',
     icon: CalendarCheck,
     section: 'operations',
-    requires: ['housekeeping', 'short_term_guests'],
+    requires: ['housekeeping', 'tenants'],
   },
   {
     id: 'incidents',
@@ -121,8 +109,14 @@ export const NAV_ITEMS: NavItem[] = [
     section: 'operations',
     requires: 'maintenance',
   },
-  { id: 'assets', href: '/assets', label: 'Tài sản', icon: Boxes, section: 'operations', requires: 'assets' },
-  { id: 'catalog', href: '/catalog', label: 'Danh mục', icon: Package, section: 'operations', requires: 'catalog' },
+  {
+    id: 'assets',
+    href: '/assets',
+    label: 'Tài sản',
+    icon: Boxes,
+    section: 'operations',
+    requires: ['assets', 'catalog'],
+  },
   {
     id: 'purchasing',
     href: '/purchasing',
@@ -162,65 +156,29 @@ export const NAV_ITEMS: NavItem[] = [
   {
     id: 'hr_timesheet',
     href: '/hr/timesheet',
-    label: 'Lịch & chấm công',
+    label: 'Lịch & công',
     icon: CalendarDays,
     section: 'hr',
     requires: ['hr_schedule', 'hr_attendance'],
   },
   {
-    id: 'hr_leaves',
-    href: '/hr/leaves',
-    label: 'Ngày nghỉ',
-    icon: CalendarOff,
-    section: 'hr',
-    requires: 'hr_attendance',
-  },
-  {
-    id: 'hr_overtime',
-    href: '/hr/overtime',
-    label: 'Tăng ca',
-    icon: AlarmClockPlus,
-    section: 'hr',
-    requires: 'hr_attendance',
-  },
-  {
     id: 'hr_payroll',
     href: '/hr/payroll',
-    label: 'Bảng lương',
+    label: 'Lương',
     icon: HandCoins,
-    section: 'hr',
-    requires: 'hr_payroll',
-  },
-  {
-    id: 'hr_payments',
-    href: '/hr/payments',
-    label: 'Thực chi lương',
-    icon: HandCoins,
-    section: 'hr',
-    requires: 'hr_payroll',
-  },
-  { id: 'hr_advances', href: '/hr/advances', label: 'Ứng lương', icon: Coins, section: 'hr', requires: 'hr_payroll' },
-  {
-    id: 'hr_violations',
-    href: '/hr/violations',
-    label: 'Vi phạm',
-    icon: ShieldAlert,
     section: 'hr',
     requires: 'hr_payroll',
   },
   {
     id: 'my_schedule',
     href: '/my-schedule',
-    label: 'Lịch & chấm công của tôi',
+    label: 'Lịch & công của tôi',
     tabLabel: 'Lịch của tôi',
     icon: CalendarCheck,
     section: 'self',
   },
   { id: 'my_payroll', href: '/my-payroll', label: 'Lương của tôi', icon: Banknote, section: 'self' },
-  { id: 'my_leaves', href: '/my-leaves', label: 'Ngày nghỉ của tôi', icon: CalendarOff, section: 'self' },
-  { id: 'my_overtime', href: '/my-overtime', label: 'Tăng ca của tôi', icon: AlarmClockPlus, section: 'self' },
   { id: 'my_advances', href: '/my-advances', label: 'Ứng lương của tôi', icon: Coins, section: 'self' },
-  { id: 'my_violations', href: '/my-violations', label: 'Vi phạm của tôi', icon: ShieldAlert, section: 'self' },
   { id: 'users', href: '/users', label: 'Người dùng', icon: UserCog, section: 'admin', requires: 'users' },
   { id: 'settings', href: '/settings', label: 'Cài đặt', icon: Settings, section: 'admin', requires: 'settings' },
   {
@@ -235,15 +193,8 @@ export const NAV_ITEMS: NavItem[] = [
   { id: 'audit', href: '/audit', label: 'Nhật ký', icon: History, section: 'admin', requires: 'audit' },
 ]
 
-/** Sáu trang "của tôi": chỉ hiện khi tài khoản đã liên kết hồ sơ nhân viên. */
-export const MY_HR_PAGES = [
-  '/my-schedule',
-  '/my-payroll',
-  '/my-leaves',
-  '/my-overtime',
-  '/my-advances',
-  '/my-violations',
-]
+/** Các mục "của tôi": chỉ hiện khi tài khoản đã liên kết hồ sơ nhân viên. */
+export const MY_HR_PAGES = ['/my-schedule', '/my-payroll', '/my-advances']
 
 /** Các đường dẫn menu mà tài khoản này thấy: dùng chung cho thanh bên, thanh dưới và bộ kiểm mốc quyền. */
 export function navHrefsFor(ctx: AccessContext, hasEmployee: boolean): string[] {
@@ -253,4 +204,11 @@ export function navHrefsFor(ctx: AccessContext, hasEmployee: boolean): string[] 
     const reqs = Array.isArray(i.requires) ? i.requires : [i.requires]
     return reqs.some((r) => canView(ctx, r))
   }).map((i) => i.href)
+}
+
+/** Các tab người này mở được trong những không gian đang có trên menu. */
+export function spaceTabHrefs(ctx: AccessContext, menuHrefs: readonly string[]): string[] {
+  return SPACES.filter((space) => menuHrefs.includes(space.tabs[0].href)).flatMap((space) =>
+    space.tabs.filter((tab) => !tab.requires || canView(ctx, tab.requires)).map((tab) => tab.href),
+  )
 }

@@ -17,7 +17,7 @@ export async function decideReviewAction(itemId: string, input: unknown) {
     await decideReview(db, ctx, itemId, input)
     revalidatePath('/tenants')
     revalidatePath('/tenants/review')
-    revalidatePath('/short-term-guests')
+    revalidatePath('/tenants')
     return { id: itemId }
   })
 }

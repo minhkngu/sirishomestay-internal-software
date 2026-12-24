@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll } from 'vitest'
 import { auditLogs, userProfiles } from '@/db'
-import { recordAudit, listAuditLogs, listAuditUsers } from '@/modules/platform'
+import { recordAudit, listAuditLogs, listAuditUsers, listEntityAuditLogs } from '@/modules/platform'
+import { runOperation } from '@/lib/operation'
 import { ForbiddenError } from '@/domain/errors'
 import type { AccessContext } from '@/domain/access'
 import { createTestDb } from '../helpers/db'
@@ -90,6 +91,35 @@ describe('recordAudit', () => {
       ForbiddenError,
     )
   })
+  it('các dòng của một thao tác mang cùng mã, thao tác sau mã khác, tra được theo mã', async () => {
+    const entry = { action: 'update' as const, entity: 'operation_probe', summary: 's' }
+    await runOperation(async () => {
+      await recordAudit(db, ctx, entry)
+      await recordAudit(db, ctx, entry)
+    })
+    await runOperation(() => recordAudit(db, ctx, entry))
+    const ids = (await listAuditLogs(db, ctx, { entity: 'operation_probe' })).map((row) => row.operationId!)
+    expect(new Set(ids).size).toBe(2)
+    const shared = ids.find((id) => ids.filter((other) => other === id).length === 2)!
+    expect(await listAuditLogs(db, ctx, { code: shared.slice(0, 8) })).toHaveLength(2)
+    await expect(listAuditLogs(db, ctx, { code: '%' })).resolves.toHaveLength(0)
+  })
+
+  it('lịch sử bản ghi che số giấy tờ và tài khoản ngân hàng', async () => {
+    const entityId = crypto.randomUUID()
+    await recordAudit(db, ctx, {
+      action: 'update',
+      entity: 'tenant',
+      entityId,
+      summary: 'Sửa khách',
+      before: { idNumber: '079123456789', bankAccount: '0123456789' },
+      after: { idNumber: '079123456000', bankAccount: '9876543210', contacts: [{ passportNumber: 'X1234567' }] },
+    })
+    const text = JSON.stringify(await listEntityAuditLogs(db, ctx, entityId))
+    expect(text).not.toMatch(/079123456789|079123456000|0123456789|9876543210|X1234567/)
+    expect(text).toContain('6789')
+  })
+
   it('xem toàn bộ hơn 200 dòng vẫn chỉ trong phạm vi được cấp', async () => {
     const allowed = crypto.randomUUID(),
       other = crypto.randomUUID()

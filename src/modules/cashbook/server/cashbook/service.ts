@@ -1,7 +1,7 @@
 import { and, asc, eq, inArray, isNull, notInArray, or, sql, type SQL } from 'drizzle-orm'
 import { depositEntries, expenses, invoiceLines, invoices, leases, payments, rooms, tenants } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, assertCanDelete, can, seesAllFacilities, type AccessContext } from '@/domain/access'
+import { assertCan, can, seesAllFacilities, type AccessContext, assertCanOnRecord } from '@/domain/access'
 import { depositHeld, depositMovement, expenseLabel, type LedgerRow } from '@/domain/cashbook'
 import { splitPaymentsDepositFirst, transferCredit } from '@/domain/deposit'
 import { VN_TIME_ZONE } from '@/domain/dates'
@@ -335,8 +335,7 @@ export async function deleteExpense(db: DB, ctx: AccessContext, id: string): Pro
   await db.transaction(async (tx) => {
     const [before] = await tx.select().from(expenses).where(eq(expenses.id, id))
     if (!before) throw new NotFoundError()
-    assertCashFacility(ctx, before.facilityId)
-    assertCanDelete(ctx, 'cashbook', before.facilityId ?? undefined)
+    assertCanOnRecord(ctx, 'payments_pay', before.facilityId, 'all_facilities')
     await tx.delete(expenses).where(eq(expenses.id, id))
     await recordAudit(tx, ctx, {
       action: 'delete',
@@ -374,10 +373,8 @@ export async function removeRequestExpenses(
     const row = rows.find((r) => !taken.has(r.id) && r.amount === line.amount && r.facilityId === line.facilityId)
     if (!row) continue
     taken.add(row.id)
-    if (!input.skipPermission) {
-      assertCashFacility(ctx, row.facilityId)
-      assertCanDelete(ctx, 'cashbook', row.facilityId ?? undefined)
-    }
+    // Khoản do phiếu chi sinh ra: ai được chi ở cơ sở đó thì được đảo (khoản Chung cần phạm vi tất cả cơ sở).
+    if (!input.skipPermission) assertCanOnRecord(ctx, 'payments_pay', row.facilityId, 'all_facilities')
     await tx.delete(expenses).where(eq(expenses.id, row.id))
     await recordAudit(tx, ctx, {
       action: 'delete',

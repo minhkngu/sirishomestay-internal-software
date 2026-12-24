@@ -1,6 +1,8 @@
 'use client'
 
+import { CheckIcon } from '@phosphor-icons/react/ssr'
 import { RowDeleteButton, RowDoneButton, RowEditButton } from '@/components/row-actions'
+import { Button } from '@/components/ui/button'
 import { TAG_SIZE } from '@/components/status-chip'
 import { HoverTip } from '@/components/ui/tooltip'
 import { formatDateVN } from '@/domain/dates'
@@ -72,7 +74,7 @@ export function JobRow({
   job: JobItem
   facilityName: string
   onOpen: () => void
-  onLog: () => void
+  onLog?: () => void
   /** Có thì hiện nút sửa / xoá nhanh ngay trên dòng. */
   onEdit?: () => void
   onDelete?: () => void
@@ -80,7 +82,7 @@ export function JobRow({
   return (
     <li className={cn('@container px-4 py-3 hover:bg-muted/30', !job.isActive && 'opacity-60')}>
       {/* Rộng: các cột thẳng hàng giữa các dòng (vừa thì cột hẹp hơn). Hẹp (điện thoại, trang phòng): tên một dòng, thẻ và thông tin xếp ngang bên dưới cho đỡ cao. */}
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 @[50rem]:grid @[50rem]:grid-cols-[minmax(0,1fr)_9rem_7rem_4.5rem_9rem_5.5rem] @[50rem]:gap-x-3 @5xl:grid-cols-[minmax(0,1fr)_11rem_8rem_6rem_12rem_7rem] @5xl:gap-4">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 @[50rem]:grid @[50rem]:grid-cols-[minmax(0,1fr)_9rem_7rem_4.5rem_9rem_8.5rem] @[50rem]:gap-x-3 @5xl:grid-cols-[minmax(0,1fr)_11rem_8rem_6rem_12rem_8.5rem] @5xl:gap-4">
         <div className="min-w-0 basis-full space-y-0.5 @[50rem]:basis-auto">
           <button
             type="button"
@@ -119,7 +121,7 @@ export function JobRow({
         <div className={cn(job.doneRoomIds.length === 0 && 'hidden @[50rem]:block')}>
           {job.doneRoomIds.length > 0 && <RoomProgress job={job} />}
         </div>
-        <div className="text-xs">
+        <div className="text-xs @max-[50rem]:flex @max-[50rem]:flex-wrap @max-[50rem]:gap-1">
           {job.lastDoneOn ? (
             <>
               <p className="text-muted-foreground">Cập nhật gần nhất</p>
@@ -132,8 +134,22 @@ export function JobRow({
             <p className="text-muted-foreground">Chưa làm lần nào</p>
           )}
         </div>
-        <div className="ml-auto flex items-center justify-end gap-1 @[50rem]:ml-0">
-          {job.isActive && <RowDoneButton label="Ghi đã làm" onClick={onLog} />}
+        <div className="ml-auto flex items-center justify-end gap-1 @max-[50rem]:basis-full @max-[50rem]:pt-1 @[50rem]:ml-0">
+          {job.isActive && onLog && (
+            <>
+              {/* Hẹp: ghi đã làm là việc chính nên là nút chữ rộng; rộng: biểu tượng như các dòng khác. */}
+              <Button
+                variant="outline"
+                className="h-10 flex-1 border-primary/40 text-primary @[50rem]:hidden"
+                onClick={onLog}
+              >
+                <CheckIcon className="mr-1.5 size-4" /> Ghi đã làm
+              </Button>
+              <span className="hidden @[50rem]:contents">
+                <RowDoneButton label="Ghi đã làm" onClick={onLog} />
+              </span>
+            </>
+          )}
           {onEdit && <RowEditButton label={`Sửa ${job.name}`} onClick={onEdit} />}
           {onDelete && <RowDeleteButton label={`Xoá ${job.name}`} onClick={onDelete} />}
         </div>

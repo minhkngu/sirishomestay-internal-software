@@ -365,7 +365,10 @@ export async function spendOnPurchase(db: DB, ctx: AccessContext, input: unknown
   })
 }
 
-/** Ghi nhận thanh toán / đặt cọc ngoài Quỹ tiền mặt (chuyển khoản, tự chi…), không tạo giao dịch Quỹ tiền mặt. */
+/**
+ * Ghi nhận thanh toán / đặt cọc không qua Quỹ tiền mặt tại toà. Chỉ Đề nghị chi gọi, khi chi phiếu đã duyệt
+ * (không có action riêng ở Mua hàng).
+ */
 export async function recordPurchasePayment(db: DB, ctx: AccessContext, input: unknown) {
   const data = parseInput(spendSchema, input)
   return db.transaction(async (tx) => {

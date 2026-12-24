@@ -69,6 +69,9 @@ export function parseFlexibleDate(input: string | number | Date | null | undefin
   return null
 }
 
+/** Tên thứ theo `getUTCDay()`: 0 là Chủ Nhật. */
+export const WEEKDAY_NAMES = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'] as const
+
 /** yyyy-mm-dd → dd/mm/yyyy ("" nếu rỗng). */
 export function formatDateVN(iso: string | null): string {
   if (!iso) return ''

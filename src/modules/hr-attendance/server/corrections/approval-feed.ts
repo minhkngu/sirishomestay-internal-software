@@ -2,7 +2,7 @@ import { and, desc, eq, inArray, ne } from 'drizzle-orm'
 import { hrAttendanceRequests, hrEmployees, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
 import { can, type AccessContext } from '@/domain/access'
-import type { ApprovalItem } from '@/domain/approvals'
+import { ownRequestReason, type ApprovalItem } from '@/domain/approvals'
 import { formatDateVN } from '@/domain/dates'
 import { canDecideCorrection } from '../../domain/correction'
 
@@ -50,13 +50,15 @@ export async function listCorrectionApprovalFeed(db: DB, ctx: AccessContext): Pr
       id: r.id,
       href: `/hr/corrections/${r.id}`,
       code: '',
-      title: `${employeeName(r.employeeId)} · sửa chấm công ngày ${formatDateVN(r.day)}`,
+      title: `${employeeName(r.employeeId)}, ngày ${formatDateVN(r.day)}`,
       places: '',
       detail: [KIND_TEXT[r.kind], r.reason].filter(Boolean).join(' · '),
       amount: null,
       requesterName: personName(r.createdBy),
       createdAt: r.createdAt.toISOString(),
       revision: null,
+      mine: r.createdBy === ctx.userId,
+      canWithdraw: r.status === 'pending' && r.createdBy === ctx.userId,
     }
     if (r.status === 'pending')
       return {
@@ -64,6 +66,7 @@ export async function listCorrectionApprovalFeed(db: DB, ctx: AccessContext): Pr
         state: 'waiting',
         stateLabel: 'Chờ duyệt',
         action: canDecideCorrection(ctx, r) ? 'approve' : null,
+        blockedReason: ownRequestReason(ctx, r.createdBy, can(ctx, 'hr_attendance_approve')),
         decidedByName: '',
         decidedAt: null,
         reason: '',

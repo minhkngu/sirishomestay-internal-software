@@ -8,8 +8,10 @@ import {
 } from '@phosphor-icons/react/ssr'
 import { PopupLink } from '@/components/popup-link'
 import { db } from '@/db/client'
-import { canDelete, facilityKey, ForbiddenError } from '@/domain/access'
+import { can, canDelete, facilityKey, ForbiddenError, NotFoundError } from '@/domain/access'
+import { formatContact } from '@/domain/contact-channel'
 import { formatDateVN } from '@/domain/dates'
+import { formatVND } from '@/domain/money'
 import { formatPhoneDisplay } from '@/domain/phone'
 import { TENANT_KIND_LABELS } from '@/domain/tenant-kind'
 import { orNotFound } from '@/lib/or-not-found'
@@ -17,8 +19,16 @@ import { cn } from '@/lib/utils'
 import { listLeases, listWalletView } from '@/modules/leasing'
 import { WalletPanel } from '@/modules/leasing/ui'
 import { getAccessContext, listFiles } from '@/modules/platform'
-import { getTenant } from '@/modules/tenants'
-import { TenantDeleteButton, TenantDocuments, TenantEditButton } from '@/modules/tenants/ui'
+import { AttachmentPhotos } from '@/modules/platform/ui'
+import { HOUSEKEEPING_STATUS_LABELS, listCustomerCleaningVisits, listGuestCredits } from '@/modules/short-term'
+import { getTenant, listLinkedGuestRecords } from '@/modules/tenants'
+import {
+  TENANT_DOC_KIND_LABELS,
+  TenantArchiveButton,
+  TenantDeleteButton,
+  TenantDocuments,
+  TenantEditButton,
+} from '@/modules/tenants/ui'
 
 function InfoItem({ label, value }: { label: string; value: string | null | undefined }) {
   return (
@@ -37,7 +47,7 @@ export default async function TenantDetail({ id, embedded = false }: { id: strin
       throw e
     }),
   )
-  const [docs, contracts, wallet] = await Promise.all([
+  const [docs, contracts, wallet, linked, cleanings] = await Promise.all([
     listFiles(db, ctx, 'tenant_document', id),
     listLeases(db, ctx, { tenantId: id }),
     // Không có quyền thu tiền thì không hiện khối ví
@@ -45,10 +55,36 @@ export default async function TenantDetail({ id, embedded = false }: { id: strin
       if (e instanceof ForbiddenError) return null
       throw e
     }),
+    listLinkedGuestRecords(db, ctx, id),
+    listCustomerCleaningVisits(db, ctx, id),
   ])
+  // Tiền dư quỹ tiền mặt của khách: chỉ hiện khi người xem có quyền xem Quỹ tiền mặt
+  const stayIdSet = new Set(linked.map((s) => s.stayId))
+  const shortCredits = await listGuestCredits(db, ctx)
+    // Khoản mới ghi theo mã khách; khoản cũ chưa có mã thì suy từ dòng danh bạ đã nối.
+    .then((all) =>
+      all.filter((c) => c.tenantId === id || (c.tenantId === null && c.stayId !== null && stayIdSet.has(c.stayId))),
+    )
+    .catch((e) => {
+      if (e instanceof ForbiddenError) return null
+      throw e
+    })
+  // Ảnh giấy tờ lưu từ danh bạ khách ngắn hạn cũ (kể cả dấu nhập cảnh): chỉ xem, theo quyền Khách hàng của người xem
+  const legacyDocs = (
+    await Promise.all(
+      linked.map(async (record) => {
+        try {
+          const f = await listFiles(db, ctx, 'short_term_guest_document', record.guestId)
+          return f.length > 0 ? { record, files: f } : null
+        } catch (e) {
+          if (e instanceof ForbiddenError || e instanceof NotFoundError) return null
+          throw e
+        }
+      }),
+    )
+  ).filter((x) => x !== null)
 
-  const displayName = tenant.fullName || tenant.companyName || 'Khách thuê'
-
+  const displayName = tenant.fullName || tenant.companyName || 'Khách hàng'
   return (
     <div className={cn('space-y-5', !embedded && 'max-w-5xl')}>
       <div className="space-y-3">
@@ -74,6 +110,16 @@ export default async function TenantDetail({ id, embedded = false }: { id: strin
                 <span className="inline-flex items-center whitespace-nowrap rounded-full border border-border/80 bg-muted/60 h-5.5 px-2 text-xs leading-none font-medium text-muted-foreground">
                   {TENANT_KIND_LABELS[tenant.kind]}
                 </span>
+                {tenant.profileStatus === 'needs_info' && (
+                  <span className="inline-flex items-center whitespace-nowrap rounded-full border border-amber-200/80 bg-amber-50 h-5.5 px-2 text-xs leading-none font-medium text-amber-700">
+                    Cần bổ sung
+                  </span>
+                )}
+                {tenant.archivedAt && (
+                  <span className="inline-flex items-center whitespace-nowrap rounded-full border border-border/80 bg-muted h-5.5 px-2 text-xs leading-none font-medium text-muted-foreground">
+                    Đã lưu trữ
+                  </span>
+                )}
                 {tenant.nationality && (
                   <span className="inline-flex items-center whitespace-nowrap rounded-full border border-border/80 bg-muted/40 h-5.5 px-2 text-xs leading-none font-medium text-muted-foreground">
                     {tenant.nationality}
@@ -86,6 +132,9 @@ export default async function TenantDetail({ id, embedded = false }: { id: strin
                     SĐT: <strong className="font-medium text-foreground">{formatPhoneDisplay(tenant.phone)}</strong>
                   </span>
                 )}
+                {formatContact(tenant.contactChannel, tenant.contactHandle) && (
+                  <span>{formatContact(tenant.contactChannel, tenant.contactHandle)}</span>
+                )}
                 {tenant.email && <span>Email: {tenant.email}</span>}
               </div>
             </div>
@@ -93,6 +142,9 @@ export default async function TenantDetail({ id, embedded = false }: { id: strin
 
           <div className="flex flex-wrap items-center gap-2">
             <TenantEditButton tenant={tenant as never} />
+            {can(ctx, 'tenants', facilityKey(tenant.homeFacilityId)) && (
+              <TenantArchiveButton id={id} name={displayName} archived={!!tenant.archivedAt} />
+            )}
             <TenantDeleteButton id={id} name={displayName} />
           </div>
         </div>
@@ -112,7 +164,10 @@ export default async function TenantDetail({ id, embedded = false }: { id: strin
               value={tenant.passportExpiry ? formatDateVN(tenant.passportExpiry) : null}
             />
             <InfoItem label="Loại visa" value={tenant.visaType} />
-            <InfoItem label="Hết hạn visa" value={tenant.visaExpiry ? formatDateVN(tenant.visaExpiry) : null} />
+            <InfoItem
+              label="Hết hạn visa"
+              value={tenant.isVisaFree ? 'Miễn thị thực' : tenant.visaExpiry ? formatDateVN(tenant.visaExpiry) : null}
+            />
             <InfoItem label="Số điện thoại" value={formatPhoneDisplay(tenant.phone)} />
             <InfoItem label="Email" value={tenant.email} />
           </dl>
@@ -144,6 +199,9 @@ export default async function TenantDetail({ id, embedded = false }: { id: strin
             </div>
           </dl>
         )}
+        {formatContact(tenant.contactChannel, tenant.contactHandle) && (
+          <InfoItem label="Liên hệ khác" value={formatContact(tenant.contactChannel, tenant.contactHandle)} />
+        )}
         {tenant.note && (
           <div className="border-t border-border/60 pt-3">
             <InfoItem label="Ghi chú" value={tenant.note} />
@@ -151,7 +209,80 @@ export default async function TenantDetail({ id, embedded = false }: { id: strin
         )}
       </section>
 
-      {wallet && <WalletPanel balance={wallet.balance} entries={wallet.entries} />}
+      {/* Hai khoản tiền dư tách bạch: ví hợp đồng và tiền dư quỹ tiền mặt */}
+      {(wallet || shortCredits) && (
+        <div className="grid gap-5 lg:grid-cols-2">
+          {wallet && <WalletPanel balance={wallet.balance} entries={wallet.entries} />}
+          {shortCredits && (
+            <section className="space-y-3 rounded-2xl border border-border/80 bg-card p-5">
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-semibold tracking-tight text-foreground">Tiền dư quỹ tiền mặt</h2>
+                  <p className="text-xs text-muted-foreground">
+                    Tiền khách chuyển khoản dư hoặc tiền thối còn giữ cho khách này.
+                  </p>
+                </div>
+                <p className="text-right">
+                  <span className="block text-xs font-medium text-muted-foreground">Còn lại</span>
+                  <span className="text-lg font-bold tabular-nums text-foreground">
+                    {formatVND(shortCredits.reduce((sum, c) => sum + c.remainingAmount, 0))} đ
+                  </span>
+                </p>
+              </div>
+              {shortCredits.length === 0 ? (
+                <p className="rounded-xl border border-dashed border-border/80 p-4 text-center text-sm text-muted-foreground">
+                  Chưa có khoản tiền dư nào
+                </p>
+              ) : (
+                <ul className="divide-y divide-border/60 overflow-hidden rounded-xl border border-border/70 text-sm">
+                  {shortCredits.map((c) => (
+                    <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+                      <span>
+                        {formatDateVN(c.occurredOn)}
+                        <span className="ml-2 text-xs text-muted-foreground">
+                          {c.source === 'cash_change' ? 'Tiền thối' : 'Chuyển khoản dư'}
+                          {c.facilityName ? ` · ${c.facilityName}` : ''}
+                        </span>
+                      </span>
+                      <span className="tabular-nums">
+                        <span className="font-semibold">{formatVND(c.remainingAmount)} đ</span>
+                        <span className="ml-1 text-xs text-muted-foreground">/ {formatVND(c.originalAmount)} đ</span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
+        </div>
+      )}
+
+      {cleanings.length > 0 && (
+        <section className="space-y-3 rounded-2xl border border-border/80 bg-card p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-base font-semibold tracking-tight text-foreground">Lịch dọn phòng liên quan</h2>
+            <Link
+              href={`/housekeeping?month=${cleanings[0].scheduledDate.slice(0, 7)}`}
+              className="text-xs font-medium text-primary hover:underline underline-offset-2"
+            >
+              Mở lịch dọn phòng
+            </Link>
+          </div>
+          <ul className="divide-y divide-border/60 overflow-hidden rounded-xl border border-border/70 text-sm">
+            {cleanings.map((v) => (
+              <li key={v.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+                <span>
+                  {formatDateVN(v.scheduledDate)}
+                  <span className="ml-2 text-xs text-muted-foreground">
+                    Phòng {v.roomCode} · {v.facilityName}
+                  </span>
+                </span>
+                <span className="text-xs font-medium">{HOUSEKEEPING_STATUS_LABELS[v.status]}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {/* Contracts Section */}
       <section className="space-y-3 rounded-2xl border border-border/80 bg-card p-5">
@@ -251,6 +382,26 @@ export default async function TenantDetail({ id, embedded = false }: { id: strin
           tenantId={id}
           docs={docs.map((d) => ({ id: d.id, name: d.name }))}
         />
+        {legacyDocs.length > 0 && (
+          <div className="mt-5 space-y-3 border-t border-border/60 pt-4">
+            <h2 className="text-lg font-medium">Giấy tờ lưu từ danh bạ khách ngắn hạn cũ</h2>
+            {legacyDocs.map(({ record, files }) => (
+              <div key={record.guestId} className="space-y-1.5">
+                <p className="text-xs font-medium text-muted-foreground">
+                  {record.facilityName ?? 'Chưa gắn cơ sở'}
+                  {record.checkInDate ? ` · ${formatDateVN(record.checkInDate)}` : ''}
+                </p>
+                <AttachmentPhotos
+                  readOnly
+                  photos={files.map((f) => ({
+                    id: f.id,
+                    name: TENANT_DOC_KIND_LABELS[(f.meta as { docKind?: string } | null)?.docKind ?? ''] ?? f.name,
+                  }))}
+                />
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   )

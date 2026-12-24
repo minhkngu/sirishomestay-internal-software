@@ -30,9 +30,13 @@ export function JobDetailDialog({
   contactOptions,
   userId,
   canDelete,
+  canEdit = true,
   open,
   onOpenChange,
+  highlightLogId,
 }: {
+  /** Lần làm được mở từ phiếu chi: làm nổi và cuộn tới. */
+  highlightLogId?: string
   jobId: string
   facilities: { id: string; name: string }[]
   rooms: { id: string; code: string; facilityId: string }[]
@@ -41,6 +45,7 @@ export function JobDetailDialog({
   contactOptions: ContactOption[] | null
   userId: string
   canDelete: boolean
+  canEdit?: boolean
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
@@ -94,7 +99,7 @@ export function JobDetailDialog({
               <span className="text-xs">Đã tắt</span>
             )}
             <span className="text-sm text-muted-foreground">{ruleText(job)}</span>
-            {job.isActive && (
+            {canEdit && job.isActive && (
               <Button className="ml-auto" onClick={() => setLogging(true)}>
                 Ghi đã làm
               </Button>
@@ -119,7 +124,11 @@ export function JobDetailDialog({
             ) : (
               <ul className="divide-y divide-border/60 rounded-xl border border-border/70">
                 {logs.map((l) => (
-                  <li key={l.id} className="space-y-1 px-3 py-2 text-sm">
+                  <li
+                    key={l.id}
+                    ref={l.id === highlightLogId ? (el) => el?.scrollIntoView({ block: 'center' }) : undefined}
+                    className={`space-y-1 px-3 py-2 text-sm ${l.id === highlightLogId ? 'bg-primary/10' : ''}`}
+                  >
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                       <span className="tabular-nums">{formatDateVN(l.doneOn)}</span>
                       {l.doneByName && <span>{l.doneByName}</span>}
@@ -127,15 +136,17 @@ export function JobDetailDialog({
                         <ContactChip key={c.id} contact={c} />
                       ))}
                       {l.cost != null && <span className="ml-auto tabular-nums">{formatVND(l.cost)}</span>}
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="xs"
-                        className={l.cost == null ? 'ml-auto' : ''}
-                        onClick={() => setDeletingLog(l.id)}
-                      >
-                        Xoá
-                      </Button>
+                      {(canEdit || canDelete) && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="xs"
+                          className={l.cost == null ? 'ml-auto' : ''}
+                          onClick={() => setDeletingLog(l.id)}
+                        >
+                          Xoá
+                        </Button>
+                      )}
                     </div>
                     {l.roomCodes.length > 0 && (
                       <p className="text-[13px] tabular-nums">Phòng đã làm: {l.roomCodes.join(', ')}</p>
@@ -167,23 +178,25 @@ export function JobDetailDialog({
             )}
           </div>
           <div className="flex flex-wrap justify-end gap-2 border-t border-border/70 pt-3">
-            <DetailEditButton onClick={() => setEditing(true)} />
+            {canEdit && <DetailEditButton onClick={() => setEditing(true)} />}
             {canDelete && <DetailDeleteButton onClick={() => setDeletingJob(true)} />}
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() =>
-                start(async () => {
-                  const r = await setJobActiveAction(job.id, !job.isActive)
-                  if (!r.ok) return void toast.error(r.error)
-                  toast.success(job.isActive ? 'Đã tắt việc' : 'Đã bật lại')
-                  load()
-                  router.refresh()
-                })
-              }
-            >
-              {job.isActive ? 'Tắt việc' : 'Bật lại'}
-            </Button>
+            {canEdit && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  start(async () => {
+                    const r = await setJobActiveAction(job.id, !job.isActive)
+                    if (!r.ok) return void toast.error(r.error)
+                    toast.success(job.isActive ? 'Đã tắt việc' : 'Đã bật lại')
+                    load()
+                    router.refresh()
+                  })
+                }
+              >
+                {job.isActive ? 'Tắt việc' : 'Bật lại'}
+              </Button>
+            )}
           </div>
         </div>
       </FormDialog>

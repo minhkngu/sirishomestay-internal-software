@@ -7,8 +7,10 @@ import {
   customerReviewItems,
   depositContracts,
   files,
+  housekeepingTasks,
   leaseOccupants,
   leases,
+  shortTermGuestCredits,
   shortTermGuests,
   shortTermStays,
   tenants,
@@ -19,7 +21,7 @@ import { canOnRecord, maskId, NotFoundError, type AccessContext } from '@/domain
 import { ValidationError } from '@/domain/errors'
 import { recordAudit } from '@/modules/platform'
 import { displayName } from '../../domain/tenant-name'
-import { findOrCreateByIdentity, type CustomerDraft } from './service'
+import { findOrCreateByIdentity, READINESS_MESSAGES, type CustomerDraft } from './service'
 
 type Tx = Parameters<Parameters<DB['transaction']>[0]>[0]
 type Tenant = typeof tenants.$inferSelect
@@ -117,6 +119,8 @@ export type ReviewItemView = {
   note: string
   subjects: ReviewSubject[]
   actions: ReviewAction[]
+  /** Mục "Thiếu thông tin": hồ sơ cần bổ sung và các việc còn thiếu (câu thông báo, không có giá trị nhập). */
+  fix?: { tenantId: string; missing: string[] }
 }
 
 const tenantSubject = (role: 'a' | 'b', t: Tenant): ReviewSubject => ({
@@ -135,6 +139,8 @@ const guestSubject = (role: 'row' | 'other_row', g: Guest): ReviewSubject => ({
 /** Các quyết định hợp lệ của một mục, tính từ dữ liệu máy chủ; máy chủ vẫn kiểm lại khi xác nhận. */
 function actionsOf(item: Item, c: Context): ReviewAction[] {
   if (item.status !== 'open') return []
+  // "Thiếu thông tin" không có quyết định tay: tự đóng khi hồ sơ được bổ sung đủ.
+  if (item.kind === 'missing_info') return []
   const out: ReviewAction[] = []
   if (item.kind === 'duplicate_in_stay') {
     if ((item.evidence as { reason?: string }).reason === 'secondary_profile')
@@ -204,6 +210,15 @@ export async function listReviewItems(
       note: item.note,
       subjects,
       actions: actionsOf(item, c),
+      fix:
+        item.kind === 'missing_info' && item.status === 'open' && item.tenantAId
+          ? {
+              tenantId: item.tenantAId,
+              missing: ((item.evidence as { missing?: string[] }).missing ?? []).map(
+                (f) => READINESS_MESSAGES[f] ?? 'Còn thiếu thông tin',
+              ),
+            }
+          : undefined,
     })
   }
   return out
@@ -467,6 +482,16 @@ async function mergeInTransaction(tx: Tx, ctx: AccessContext, input: z.output<ty
     .where(eq(shortTermGuests.tenantId, from.id))
     .returning()
   const movedIds = moved.map((m) => m.id)
+  const movedTasks = await tx
+    .update(housekeepingTasks)
+    .set({ tenantId: to.id })
+    .where(eq(housekeepingTasks.tenantId, from.id))
+    .returning()
+  const movedCredits = await tx
+    .update(shortTermGuestCredits)
+    .set({ tenantId: to.id })
+    .where(eq(shortTermGuestCredits.tenantId, from.id))
+    .returning()
   if (movedIds.length)
     await tx
       .update(customerLinkMap)
@@ -505,7 +530,12 @@ async function mergeInTransaction(tx: Tx, ctx: AccessContext, input: z.output<ty
     .values({
       fromTenantId: from.id,
       toTenantId: to.id,
-      moved: { shortTermGuestIds: movedIds, filled: fill },
+      moved: {
+        shortTermGuestIds: movedIds,
+        housekeepingTaskIds: movedTasks.map((t) => t.id),
+        guestCreditIds: movedCredits.map((c) => c.id),
+        filled: fill,
+      },
       mergedBy: ctx.userId,
     })
     .returning()
@@ -558,6 +588,18 @@ export async function revertMerge(db: DB, ctx: AccessContext, mergeId: string): 
         .set({ tenantId: from.id })
         .where(and(eq(customerLinkMap.sourceTable, 'short_term_guests'), inArray(customerLinkMap.sourceId, ret)))
     }
+    const taskIds = merge.moved.housekeepingTaskIds ?? []
+    if (taskIds.length)
+      await tx
+        .update(housekeepingTasks)
+        .set({ tenantId: from.id })
+        .where(and(inArray(housekeepingTasks.id, taskIds), eq(housekeepingTasks.tenantId, to.id)))
+    const creditIds = merge.moved.guestCreditIds ?? []
+    if (creditIds.length)
+      await tx
+        .update(shortTermGuestCredits)
+        .set({ tenantId: from.id })
+        .where(and(inArray(shortTermGuestCredits.id, creditIds), eq(shortTermGuestCredits.tenantId, to.id)))
     // Phần dòng đã đổi sau lần gộp (đổi người, bị gỡ, thành trùng) không tự trả: ghi vào hàng chờ cho người có thẩm quyền.
     for (const id of stuck) {
       const row = rows.find((r) => r.id === id)

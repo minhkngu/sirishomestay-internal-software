@@ -10,6 +10,7 @@ import { FacilityFilter } from '@/components/list/facility-filter'
 import { RoomFilter, roomIdLookup } from '@/components/list/room-filter'
 import { PageHeader } from '@/components/list/page-header'
 import { useTableFilter } from '@/components/list/table-filter'
+import { RoomPlate } from '@/components/room-plate'
 import { Pager } from '@/components/list/pager'
 import { ParamChips } from '@/components/list/param-chips'
 import {
@@ -30,8 +31,9 @@ import { cn } from '@/lib/utils'
 import { deleteDepositEntryAction } from '@/modules/leasing/actions'
 import { RemovePaymentDialog } from './remove-payment-dialog'
 import { DepositDialog, CollectRentDialog, type LeaseTarget } from './lease-dialogs'
-import { type RoomOption } from './expense-dialog'
 import { EditEntryDialog } from './edit-entry-dialog'
+
+type RoomOption = { id: string; code: string; facilityId: string }
 
 type Facility = { id: string; name: string }
 
@@ -65,6 +67,7 @@ export function CashbookList({
   leases,
   month,
   deleteDepositFacilityIds,
+  canEdit = true,
 }: {
   rows: FacilityLedgerRow[]
   depositHeld: number
@@ -74,6 +77,7 @@ export function CashbookList({
   month: string
   /** Cơ sở có quyền Xoá Hoá đơn (xoá dòng sổ cọc). */
   deleteDepositFacilityIds: string[]
+  canEdit?: boolean
 }) {
   const router = useRouter()
   const kind = useListParam('loai') ?? 'all'
@@ -142,12 +146,14 @@ export function CashbookList({
       </div>
     ) : (
       <div className="flex justify-start gap-1">
-        <RowEditButton
-          label={r.source === 'payment' ? 'Sửa khoản thu' : 'Sửa khoản cọc'}
-          onClick={() => setEditingEntry(r)}
-        />
+        {canEdit && (
+          <RowEditButton
+            label={r.source === 'payment' ? 'Sửa khoản thu' : 'Sửa khoản cọc'}
+            onClick={() => setEditingEntry(r)}
+          />
+        )}
         {/* Gỡ khoản thu luôn được (chuyển vào ví, trả lại khách); riêng "nhập nhầm" popup tự kiểm quyền Xoá. */}
-        {(r.source === 'payment' || deleteDepositFacilityIds.includes(r.facilityId)) && (
+        {canEdit && (r.source === 'payment' || deleteDepositFacilityIds.includes(r.facilityId)) && (
           <RowDeleteButton
             label={r.source === 'payment' ? 'Xoá khoản thu' : 'Xoá khoản cọc'}
             onClick={() => setRemoving(r)}
@@ -168,10 +174,6 @@ export function CashbookList({
     </span>
   )
   const showFacility = facilities.length > 1
-  const where = (r: FacilityLedgerRow) =>
-    [r.roomCode ? `Phòng ${r.roomCode}` : null, showFacility ? names[r.facilityId] : null]
-      .filter(Boolean)
-      .join(' · ') || '—'
 
   return (
     <>
@@ -180,18 +182,21 @@ export function CashbookList({
           addMenu
           title="Giao dịch khách dài hạn"
           action={
-            <>
-              <Button type="button" variant="outline" onClick={() => setDialog('deposit')}>
-                Thu/hoàn cọc
-              </Button>
-              <Button type="button" onClick={() => setDialog('rent')}>
-                Thu tiền thuê
-              </Button>
-            </>
+            canEdit && (
+              <>
+                <Button type="button" variant="outline" onClick={() => setDialog('deposit')}>
+                  Thu/hoàn cọc
+                </Button>
+                <Button type="button" onClick={() => setDialog('rent')}>
+                  Thu tiền thuê
+                </Button>
+              </>
+            )
           }
         />
         <p className="text-sm text-muted-foreground max-md:hidden">
-          Giao dịch khách dài hạn: thu tiền thuê, thu/hoàn cọc và ví khách thuê.
+          Giao dịch khách dài hạn: thu tiền thuê, thu/hoàn cọc và ví khách thuê. Khoản chi lập và tra cứu tại Đề nghị
+          chi.
         </p>
       </div>
       <div
@@ -309,13 +314,14 @@ export function CashbookList({
 
       <ul className="divide-y divide-border/50 rounded-2xl border border-border/70 bg-card lg:hidden">
         {pageRows.map((r) => (
-          <li key={r.key} className="flex items-start justify-between gap-3 p-3">
-            <div className="min-w-0">
-              <p className="font-medium">{r.label}</p>
-              <p className="truncate text-xs text-muted-foreground">
+          <li key={r.key} className="flex items-center gap-3 p-3">
+            <RoomPlate code={r.roomCode} place={names[r.facilityId]} tone={r.roomCode ? 'plain' : 'none'} />
+            <div className="min-w-0 flex-1">
+              <p className="line-clamp-2 text-sm font-medium break-words">{r.party || r.label}</p>
+              {r.party && <p className="text-xs text-muted-foreground">{r.label}</p>}
+              <p className="text-xs text-muted-foreground tabular-nums">
                 {formatDateVN(r.date)}
-                {r.time ? ` ${r.time}` : ''} · {where(r)}
-                {r.party ? ` · ${r.party}` : ''}
+                {r.time ? ` ${r.time}` : ''}
               </p>
             </div>
             <div className="flex shrink-0 flex-col items-end gap-1">

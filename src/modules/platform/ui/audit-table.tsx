@@ -5,7 +5,15 @@ import { Pager } from '@/components/list/pager'
 import { usePager } from '@/components/list/use-list-params'
 import { useTableFilter } from '@/components/list/table-filter'
 
-type AuditRow = { id: string; time: string; day: string; actor: string; action: string; entity: string }
+type AuditRow = {
+  id: string
+  time: string
+  day: string
+  actor: string
+  action: string
+  entity: string
+  operation: string
+}
 
 export function AuditTable({ rows }: { rows: AuditRow[] }) {
   const { filtered, controls, filterKey } = useTableFilter(rows, [
@@ -25,7 +33,7 @@ export function AuditTable({ rows }: { rows: AuditRow[] }) {
         <table data-cards className="w-full text-[13px]">
           <thead className="border-b border-border/70 text-left">
             <tr>
-              {['Thời gian', 'Người thực hiện', 'Thao tác', 'Đối tượng'].map((label) => (
+              {['Thời gian', 'Người thực hiện', 'Thao tác', 'Đối tượng', 'Mã thao tác'].map((label) => (
                 <th key={label} className="px-3.5 py-2.5 font-medium text-muted-foreground">
                   {label}
                 </th>
@@ -35,15 +43,26 @@ export function AuditTable({ rows }: { rows: AuditRow[] }) {
           <tbody className="divide-y divide-border/50">
             {pageRows.map((row) => (
               <tr key={row.id} className="hover:bg-muted/30">
-                <td className="px-3.5 py-2.5 whitespace-nowrap tabular-nums">{row.time}</td>
-                <td className="px-3.5 py-2.5">{row.actor}</td>
-                <td className="px-3.5 py-2.5">{row.action}</td>
-                <td className="px-3.5 py-2.5 text-muted-foreground">{row.entity}</td>
+                <td data-m="aside" className="px-3.5 py-2.5 whitespace-nowrap tabular-nums">
+                  {row.time}
+                </td>
+                <td data-m="title" className="px-3.5 py-2.5">
+                  {row.actor}
+                </td>
+                <td data-m="line" className="px-3.5 py-2.5">
+                  {row.action}
+                </td>
+                <td data-m="meta" className="px-3.5 py-2.5 text-muted-foreground">
+                  {row.entity}
+                </td>
+                <td data-m="meta" className="px-3.5 py-2.5 font-mono text-muted-foreground">
+                  {row.operation}
+                </td>
               </tr>
             ))}
             {!filtered.length && (
               <tr>
-                <td colSpan={4} className="p-4 text-center text-muted-foreground">
+                <td colSpan={5} className="p-4 text-center text-muted-foreground">
                   Không có thao tác phù hợp.
                 </td>
               </tr>

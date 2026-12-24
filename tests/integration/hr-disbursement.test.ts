@@ -14,6 +14,7 @@ import {
   recordSalaryAdvance,
 } from '@/modules/hr-payroll'
 import {
+  getMyDisbursement,
   saveDisbursement,
   listDisbursements,
   listRetainedTotals,
@@ -71,10 +72,51 @@ describe('thực chi và thu hồi ứng', () => {
     let [row] = await db.select().from(shortTermCashTransactions).where(eq(shortTermCashTransactions.id, expense.id))
     expect(row.payrollDisbursementId).toBeNull()
     expect(row.reimbursedAt).toBeNull()
-    const cashCtx: AccessContext = { ...ctx, permissions: new Set(['short_term_cash']) }
+    // Khoản chi hộ không cơ sở là khoản Chung: người hoàn cần phạm vi tất cả cơ sở.
+    const cashCtx: AccessContext = { ...ctx, permissions: new Set(['short_term_cash']), allFacilities: true }
     await reimburseStaffAdvance(db, cashCtx, expense.id, { reimbursementMethod: 'external' })
     ;[row] = await db.select().from(shortTermCashTransactions).where(eq(shortTermCashTransactions.id, expense.id))
     expect(row.reimbursedAt).not.toBeNull()
+  })
+  it('nhân viên chỉ thấy các lần thực trả của chính mình, không kèm ghi chú nội bộ', async () => {
+    const linked = await saveEmployee(db, ctx, {
+      fullName: 'Bình',
+      group: 'customer_service',
+      startDate: '2026-01-01',
+      userProfileId: ctx.userId,
+    })
+    await recordBonus(db, ctx, { employeeId: linked.id, day: '2026-11-01', amount: '1000000', description: 'Thưởng' })
+    await recordBonus(db, ctx, { employeeId, day: '2026-11-01', amount: '500000', description: 'Thưởng' })
+    const base = { month: '2026-11', expectedUpdatedAt: null }
+    await saveDisbursement(db, ctx, {
+      ...base,
+      employeeId,
+      expectedPayrollAmount: 500000,
+      paidAmount: 500000,
+      retainedAmount: 0,
+    })
+    const first = await saveDisbursement(db, ctx, {
+      ...base,
+      employeeId: linked.id,
+      expectedPayrollAmount: 1000000,
+      paidAmount: 400000,
+      retainedAmount: 200000,
+      note: 'ghi chú nội bộ',
+    })
+    await saveDisbursement(db, ctx, {
+      month: '2026-11',
+      employeeId: linked.id,
+      expectedPayrollAmount: 1000000,
+      expectedUpdatedAt: first.updatedAt.toISOString(),
+      paidAmount: 700000,
+      retainedAmount: 200000,
+    })
+    const self: AccessContext = { ...ctx, permissions: new Set() }
+    const mine = await getMyDisbursement(db, self, '2026-11')
+    expect(mine).toMatchObject({ payrollAmount: 1000000, paidAmount: 700000, retainedAmount: 200000 })
+    expect(mine?.payments.map((payment) => payment.amount)).toEqual([400000, 300000])
+    expect(JSON.stringify(mine)).not.toContain('ghi chú nội bộ')
+    expect(await getMyDisbursement(db, self, '2026-12')).toBeNull()
   })
   it('chỉ thu hồi ứng một lần, giữ lịch sử chi và số lương tại thời điểm chi', async () => {
     await recordBonus(db, ctx, { employeeId, day: '2026-11-01', amount: '1000000', description: 'Thưởng' })

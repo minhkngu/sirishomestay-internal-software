@@ -12,7 +12,7 @@ import { getAccessContext } from '@/modules/platform'
 export default async function MySchedulePage({
   searchParams,
 }: {
-  searchParams: Promise<{ month?: string; week?: string }>
+  searchParams: Promise<{ month?: string; week?: string; day?: string }>
 }) {
   const ctx = await getAccessContext()
   const params = await searchParams
@@ -30,6 +30,7 @@ export default async function MySchedulePage({
           {clock && <ClockCard clock={toClockView(clock.state, clock.choices)} />}
           <CorrectionRequests />
           <MonthCalendar
+            initialDay={params.day}
             month={month}
             shifts={employee.group === 'housekeeping' ? [] : shifts}
             personal

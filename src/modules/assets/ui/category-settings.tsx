@@ -84,7 +84,7 @@ export function CategorySettings({ categories }: { categories: AssetCategoryRow[
                 const editing = editingId === c.id
                 return (
                   <tr key={c.id} className="border-t border-border/50">
-                    <td className="p-2">
+                    <td data-m="title" className="p-2">
                       {editing ? (
                         <Input
                           aria-label={`Tên loại ${c.name}`}
@@ -96,7 +96,7 @@ export function CategorySettings({ categories }: { categories: AssetCategoryRow[
                         <span className={c.isActive ? 'font-medium' : 'text-muted-foreground'}>{c.name}</span>
                       )}
                     </td>
-                    <td className="p-2">
+                    <td data-m="foot" className="p-2">
                       {editing ? (
                         <Input
                           aria-label={`Tiền tố ${c.name}`}
@@ -108,8 +108,10 @@ export function CategorySettings({ categories }: { categories: AssetCategoryRow[
                         <span className="text-muted-foreground">{c.codePrefix || '—'}</span>
                       )}
                     </td>
-                    <td className="p-2 text-muted-foreground">{c.isActive ? 'Đang dùng' : 'Đã ẩn'}</td>
-                    <td className="flex items-center justify-end gap-1.5 whitespace-nowrap p-2">
+                    <td data-m="foot" className="p-2 text-muted-foreground">
+                      {c.isActive ? 'Đang dùng' : 'Đã ẩn'}
+                    </td>
+                    <td data-m="tools" className="flex items-center justify-end gap-1.5 whitespace-nowrap p-2">
                       {editing ? (
                         <>
                           <Button

@@ -2,10 +2,10 @@ import { eq } from 'drizzle-orm'
 import { MAX_MONEY } from '@/domain/money'
 import { depositContracts, depositEntries, leases, rooms, tenants } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, facilityKey, type AccessContext } from '@/domain/access'
+import { assertCan, type AccessContext, ForbiddenError } from '@/domain/access'
 import { NotFoundError, ValidationError } from '@/domain/errors'
 import type { DepositEntry } from '@/domain/types'
-import { assertTenantReadyForContract } from '@/modules/tenants'
+import { assertTenantReadyForContract, isTenantVisible } from '@/modules/tenants'
 
 export type Lease = typeof leases.$inferSelect
 export type DepositContract = typeof depositContracts.$inferSelect
@@ -23,7 +23,10 @@ export async function loadRoom(db: Pick<DB, 'select'>, ctx: AccessContext, roomI
 export async function loadTenant(db: Pick<DB, 'select'>, ctx: AccessContext, tenantId: string) {
   const [t] = await db.select().from(tenants).where(eq(tenants.id, tenantId))
   if (!t) throw new NotFoundError()
-  assertCan(ctx, 'contracts', facilityKey(t.homeFacilityId))
+  // Quyền làm hợp đồng xét theo phòng (loadRoom); khách chỉ cần nằm trong phạm vi người dùng xem được,
+  // không khoá theo cơ sở nhà của hồ sơ.
+  assertCan(ctx, 'contracts')
+  if (!(await isTenantVisible(db, ctx, tenantId))) throw new ForbiddenError()
   return t
 }
 

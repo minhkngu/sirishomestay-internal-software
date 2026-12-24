@@ -347,7 +347,7 @@ test('công ty ký và tạo đồng hồ cho phí riêng', async ({ page }) => 
   await invoiceRow.getByRole('link').click()
   await page.getByLabel(`Số lượng ${periodFee}`).fill('3')
   await page.getByRole('button', { name: 'Lưu số lượng' }).click()
-  await expect(page.getByText('21.000', { exact: false }).first()).toBeVisible()
+  await expect(page.getByText('21.000', { exact: false }).filter({ visible: true }).first()).toBeVisible()
 })
 
 test('phí mặc định theo cơ sở tự thêm và có thể xóa hoặc thêm lại', async ({ page }) => {

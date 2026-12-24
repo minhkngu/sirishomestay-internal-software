@@ -2,6 +2,7 @@
 export { getAccessContext, getRealAccessContext, getSandboxContext, loadAccessContext } from './server/session'
 export { resolveSandbox } from './server/sandbox/resolve'
 export { assertNotSandbox } from './server/sandbox/guards'
+export { xrayKey, xrayStore, type XrayEntry } from './server/sandbox/xray'
 export {
   SANDBOX_COOKIE,
   SANDBOX_MAX_AGE_SEC,
@@ -15,6 +16,7 @@ export {
   listAuditLogs,
   listAuditUsers,
   listEntityAuditLogs,
+  listTelegramDeliveries,
   type RecordAuditHistoryItem,
 } from './server/audit'
 export { fileAccessPermission, registerOwnerResolver, registerExportOwnerResolver } from './server/files/owners'

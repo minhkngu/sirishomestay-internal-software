@@ -19,11 +19,11 @@ const PAGES: { url: string; tab?: string }[] = [
   { url: '/purchasing' },
   { url: '/maintenance' },
   { url: '/meters' },
-  { url: '/short-term-guests' },
   { url: '/short-term-cash' },
   { url: '/short-term-cash', tab: 'Tiền dư khách' },
   { url: '/housekeeping', tab: 'Lịch dọn ngày mai' },
   { url: '/housekeeping' },
+  { url: '/housekeeping', tab: 'Lịch dọn (Theo tháng)' },
 ]
 
 async function hasFilters(page: Page) {
@@ -40,7 +40,7 @@ test('mọi trang gắn với toà, phòng đều có bộ lọc toà và phòng
   for (const { url, tab } of PAGES) {
     await page.goto(url)
     await page.waitForLoadState('networkidle')
-    if (tab) await page.getByRole('tab', { name: new RegExp(tab) }).click()
+    if (tab) await page.getByRole('tab', { name: tab }).click()
     // RoomFilter chỉ hiện sau khi chọn toà.
     let f = await hasFilters(page)
     if (f.toa && !f.phong && (await page.locator('summary', { hasText: /Tất cả toà|Toà \(\d+\)/ }).count()) > 0) {
@@ -85,14 +85,14 @@ const CASES: Case[] = [
   {
     url: '/incidents?view=list',
     rows: 'ul[class*="divide-y"] > li',
-    mustContain: 'Phòng 101',
+    // Cột Phòng chỉ ghi số phòng.
+    mustContain: /Phòng 101|(^|\n|\t)101(\n|\t|$)/,
     room: 'Phòng 101 · Thảo Điền',
   },
   { url: '/purchasing', rows: 'ul[class*="divide-y"] > li', select: true, noRoom: true },
-  { url: '/short-term-guests', rows: 'tbody tr' },
   { url: '/short-term-cash', rows: 'tbody tr' },
   { url: '/short-term-cash', tab: 'Tiền dư khách', rows: 'tbody tr' },
-  { url: '/housekeeping', rows: '[data-slot=tabs-content] .group.relative' },
+  { url: '/housekeeping', tab: 'Lịch dọn (Theo tháng)', rows: '[data-slot=tabs-content] .group.relative' },
   {
     url: '/housekeeping',
     tab: 'Lịch dọn ngày mai',
@@ -112,7 +112,7 @@ for (const c of CASES) {
     await expect(page.getByRole('heading', { name: 'Nhắc việc' })).toBeVisible()
     await page.goto(c.url)
     await page.waitForLoadState('networkidle')
-    if (c.tab) await page.getByRole('tab', { name: new RegExp(c.tab) }).click()
+    if (c.tab) await page.getByRole('tab', { name: c.tab }).click()
     const before = (await rowTexts(page, c.rows)).length
     const toaName = (c.room ?? 'Phòng 101 · Bình Thạnh').split(' · ')[1]
     if (c.noRoom) {
@@ -171,7 +171,6 @@ test('điện thoại: thanh lọc toà, phòng không tràn ngang', async ({ pa
     '/invoices',
     '/cashbook',
     '/incidents',
-    '/short-term-guests',
     '/short-term-cash',
     '/housekeeping',
   ]) {

@@ -284,10 +284,11 @@ export function RowEditButton({
 }
 
 /** Như RowEditButton nhưng là liên kết (sửa ở một route riêng, mở thành popup nhờ route chặn). */
-export function RowEditLink({ label, href }: { label: string; href: string }) {
+export function RowEditLink({ label, href, prefetch }: { label: string; href: string; prefetch?: boolean }) {
   return (
     <Link
       href={href}
+      prefetch={prefetch}
       data-row-icon="edit"
       data-row-label="Sửa"
       aria-label={label}
@@ -522,7 +523,16 @@ export function RowStartButton({
   )
 }
 
-export type RowMenuItem = { key: string; label: string; icon?: ReactNode; onSelect: () => void; disabled?: boolean }
+export type RowMenuItem = {
+  key: string
+  label: string
+  icon?: ReactNode
+  disabled?: boolean
+} & (
+  | { onSelect: () => void; href?: never }
+  /** Mục là link `<a>`: cố ý tải cả trang (tránh route chặn popup bắt nhầm đường dẫn). */
+  | { href: string; onSelect?: never }
+)
 
 /** Các việc phụ của dòng gom vào một menu "⋯" (đứng sau việc chính, trước Sửa và Xoá). */
 export function RowMoreMenu({ label = 'Thao tác khác', items }: { label?: string; items: RowMenuItem[] }) {
@@ -553,7 +563,12 @@ export function RowMoreMenu({ label = 'Thao tác khác', items }: { label?: stri
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-max min-w-52 [&_[role=menuitem]]:whitespace-nowrap">
         {items.map((it) => (
-          <DropdownMenuItem key={it.key} disabled={it.disabled} onClick={it.onSelect}>
+          <DropdownMenuItem
+            key={it.key}
+            disabled={it.disabled}
+            onClick={it.onSelect}
+            render={it.href ? <a href={it.href} /> : undefined}
+          >
             {it.icon}
             {it.label}
           </DropdownMenuItem>

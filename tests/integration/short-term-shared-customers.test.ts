@@ -19,7 +19,7 @@ const staff = (facilityId: string): AccessContext => ({
   userId: '00000000-0000-0000-0000-000000000002',
   email: 'st@siris.vn',
   fullName: 'Lễ tân',
-  permissions: new Set(['short_term_guests', 'short_term_guests_delete']),
+  permissions: new Set(['tenants', 'tenants_delete']),
   facilityIds: new Set([facilityId]),
   isAdmin: false,
 })
@@ -55,14 +55,7 @@ describe('lượt ở ngắn hạn ghi kép về hồ sơ khách chung', () => {
     r1 = (await db.insert(rooms).values({ facilityId: f1, code: '101' }).returning())[0].id
   })
 
-  it('khi cờ tắt: giữ cách cũ, dòng người ở không nối hồ sơ nào', async () => {
-    const stay = await createShortTermStay(db, staff(f1), { facilityId: f1, roomId: r1, guests: [guest()] })
-    expect(stay.guests[0].tenantId).toBeNull()
-    expect(await db.select().from(tenants)).toHaveLength(0)
-  })
-
-  it('khi cờ bật cho cơ sở: mỗi người nối một hồ sơ, người quay lại dùng lại hồ sơ cũ, cột cũ vẫn được ghi', async () => {
-    await enable([f1])
+  it('luôn nối mã khách, không cần bật cờ: mỗi người nối một hồ sơ, người quay lại dùng lại hồ sơ cũ, cột cũ vẫn được ghi', async () => {
     const first = await createShortTermStay(db, staff(f1), {
       facilityId: f1,
       roomId: r1,
@@ -78,16 +71,17 @@ describe('lượt ở ngắn hạn ghi kép về hồ sơ khách chung', () => {
     expect(await db.select().from(tenants)).toHaveLength(2)
   })
 
-  it('cờ chỉ bật cho cơ sở khác thì cơ sở này vẫn theo cách cũ; cờ "all" bật mọi cơ sở', async () => {
-    await enable([f2])
-    const off = await createShortTermStay(db, staff(f1), { facilityId: f1, guests: [guest()] })
-    expect(off.guests[0].tenantId).toBeNull()
-    await db.update(appSettings).set({ value: 'all' }).where(eq(appSettings.key, SHARED_CUSTOMERS_KEY))
-    const on = await createShortTermStay(db, staff(f1), {
+  it('đăng ký nhanh chỉ biết tên và liên hệ, chưa xếp phòng: tạo hồ sơ tối thiểu cần bổ sung, gắn mã ngay', async () => {
+    const stay = await createShortTermStay(db, staff(f1), {
       facilityId: f1,
-      guests: [guest({ idNumber: 'ZZ9', fullName: 'B' })],
+      contactChannel: 'zalo',
+      contactHandle: '0909000111',
+      guests: [{ fullName: 'Khách Zalo' }],
     })
-    expect(on.guests[0].tenantId).not.toBeNull()
+    expect(stay.roomId).toBeNull()
+    expect(stay.guests[0].tenantId).not.toBeNull()
+    const [profile] = await db.select().from(tenants)
+    expect(profile).toMatchObject({ profileStatus: 'needs_info', kind: 'unclassified' })
   })
 
   it('chọn khách có sẵn bằng mã khách và điền vào ô còn trống', async () => {
@@ -287,7 +281,7 @@ describe('lượt ở ngắn hạn ghi kép về hồ sơ khách chung', () => {
       expect(after).toEqual(before)
     })
 
-    it('sau khi nối, người xem không có quyền khách thuê chỉ thấy tên, quốc tịch; không thấy điện thoại, email của hồ sơ', async () => {
+    it('sau khi nối, người có quyền Khách hàng thấy đủ điện thoại, email của hồ sơ trong chi tiết lượt ở (một quyền cho cả hai)', async () => {
       await enable('all')
       const stay = await createShortTermStay(db, staff(f1), { facilityId: f1, guests: [guest()] })
       await db
@@ -295,7 +289,7 @@ describe('lượt ở ngắn hạn ghi kép về hồ sơ khách chung', () => {
         .set({ phone: '+14155550100', email: 'a@x.com', nationality: 'South Korea' })
         .where(eq(tenants.id, stay.guests[0].tenantId!))
       const detail = await getShortTermStayDetail(db, staff(f1), stay.id)
-      expect(detail.guests[0]).toMatchObject({ nationality: 'South Korea', phone: '', email: '' })
+      expect(detail.guests[0]).toMatchObject({ nationality: 'South Korea', phone: '+14155550100', email: 'a@x.com' })
       const full = await getShortTermStayDetail(db, admin, stay.id)
       expect(full.guests[0]).toMatchObject({ phone: '+14155550100', email: 'a@x.com' })
     })

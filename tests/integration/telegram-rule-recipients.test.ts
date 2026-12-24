@@ -9,12 +9,14 @@ import {
   listActiveScheduledRules,
   listEnabledEventTypes,
   listNotificationRules,
+  listTelegramDeliveries,
   listTelegramRecipients,
   saveNotificationRule,
   sendToRuleTargets,
   toggleNotificationRule,
   upsertTelegramGroupFromWebhook,
 } from '@/modules/platform'
+import { runOperation } from '@/lib/operation'
 import { createTestDb } from '../helpers/db'
 
 vi.mock('@/lib/env', () => ({
@@ -188,6 +190,30 @@ describe('quy tắc Telegram gửi cho người', () => {
     const [after] = await listNotificationRules(db, admin)
     expect(after.id).toBe(rule.id)
     expect(after.lastError).toBeNull()
+  })
+
+  it('mỗi lần gửi có mã riêng kèm mã thao tác; gửi lại chỉ thêm lần gửi, không lưu nội dung hay mã chat', async () => {
+    await saveNotificationRule(db, admin, {
+      name: 'Sự cố',
+      eventType: 'incident_created',
+      userIds: [ctx.an.id, ctx.boss.id],
+    })
+    const send = () =>
+      runOperation(() => dispatchTelegramEvent(db, { eventType: 'incident_created', text: 'nội dung riêng' }))
+    stubTelegram(['1001', '1005'])
+    await send()
+    stubTelegram()
+    await send()
+    const auditor: AccessContext = { ...admin, permissions: new Set(['audit']) }
+    const rows = await listTelegramDeliveries(db, auditor, {})
+    expect(new Set(rows.map((row) => row.id)).size).toBe(2)
+    expect(new Set(rows.map((row) => row.operationId)).size).toBe(2)
+    expect(rows.map((row) => row.sent).sort()).toEqual([0, 2])
+    expect(JSON.stringify(rows)).not.toMatch(/nội dung riêng|1001|1005/)
+    const failed = await listTelegramDeliveries(db, auditor, { failedOnly: true })
+    expect(failed).toHaveLength(1)
+    expect(failed[0].error).toContain('chat not found')
+    await expect(listTelegramDeliveries(db, admin, {})).resolves.toHaveLength(2)
   })
 
   it('ảnh đi trước tin tới từng người; lọc theo cơ sở của sự kiện vẫn áp dụng', async () => {

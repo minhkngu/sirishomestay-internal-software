@@ -94,8 +94,8 @@ const ROUTE_VIEW_PERMISSIONS: [string, UsePermission[]][] = [
   ['/catalog', ['catalog']],
   ['/purchasing', ['purchasing']],
   ['/contacts', ['contacts']],
-  ['/short-term-guests', ['short_term_guests']],
-  ['/housekeeping', ['housekeeping', 'short_term_guests']],
+  ['/short-term-guests', ['tenants']],
+  ['/housekeeping', ['housekeeping', 'tenants']],
   ['/users', ['users']],
   ['/settings', ['settings']],
   ['/templates', ['templates']],
@@ -106,6 +106,8 @@ const ROUTE_VIEW_PERMISSIONS: [string, UsePermission[]][] = [
 export function requiredViewPermissionsForPath(path?: string): UsePermission[] {
   if (!path) return []
   const clean = path.split(/[?#]/)[0]?.trim() ?? ''
+  // Tab Mẫu trong trang Tài sản giữ quyền của Danh mục.
+  if (clean === '/assets' && /[?&]tab=models\b/.test(path)) return ['catalog']
   for (const [prefix, perms] of ROUTE_VIEW_PERMISSIONS) {
     if (clean === prefix || clean.startsWith(`${prefix}/`)) return perms
   }

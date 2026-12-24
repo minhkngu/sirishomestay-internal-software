@@ -30,7 +30,7 @@ const guestOnlyCtx = (facilityId: string): AccessContext => ({
   userId: '00000000-0000-0000-0000-000000000010',
   email: 'guest@siris.vn',
   fullName: 'Lễ tân',
-  permissions: new Set(['short_term_guests']),
+  permissions: new Set(['tenants']),
   facilityIds: new Set([facilityId]),
   isAdmin: false,
 })

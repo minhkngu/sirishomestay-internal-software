@@ -104,6 +104,7 @@ export function PurchaseList({
   const waiting = shown.filter((i) => i.state === 'ordered').length
   const totalCost = shown.reduce((n, i) => n + i.expectedPrice, 0)
   const receivedCount = shown.filter((i) => i.state === 'received').length
+  const totalOwed = shown.reduce((n, i) => n + i.summary.remaining, 0)
   const facilityName = (id: string | null) => (id ? (facilities.find((f) => f.id === id)?.name ?? '') : 'Mua chung')
   const roomMap = useMemo(() => new Map(rooms.map((r) => [r.id, `Phòng ${r.code}`])), [rooms])
   // Vị trí chỉ nói chỗ đặt; cơ sở có cột riêng.
@@ -116,24 +117,31 @@ export function PurchaseList({
 
   return (
     <div className="space-y-4">
-      <div
-        data-stats
-        className="grid grid-cols-1 divide-y divide-border/70 overflow-hidden rounded-2xl border border-border/70 bg-card sm:grid-cols-3 sm:divide-x sm:divide-y-0"
-      >
-        {(
-          [
-            ['Đang chờ hàng', String(waiting), 'lô'],
-            ['Tổng chi phí', formatVND(totalCost), 'đ'],
-            ['Đã nhận', String(receivedCount), 'lô'],
-          ] as const
-        ).map(([label, n, unit]) => (
-          <div key={label} className="px-4 py-3">
-            <div className="text-[13px] text-muted-foreground">{label}</div>
-            <div className="text-2xl font-semibold tabular-nums">
-              {n} <span className="text-sm font-normal text-muted-foreground">{unit}</span>
+      {/* Điện thoại: một con số cần xử lý là tiền còn phải trả. */}
+      <div className="rounded-2xl border border-border/70 bg-card px-4 py-3 md:hidden">
+        <p className="text-[13px] text-muted-foreground">Còn phải trả</p>
+        <p className="text-2xl font-semibold tabular-nums">{formatVND(totalOwed)} đ</p>
+        <p className="text-[13px] text-muted-foreground">
+          {waiting > 0 ? `${waiting} lô đang chờ hàng` : 'Không có lô nào chờ hàng'}
+        </p>
+      </div>
+      <div className="max-md:hidden">
+        <div className="grid grid-cols-1 divide-y divide-border/70 overflow-hidden rounded-2xl border border-border/70 bg-card sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+          {(
+            [
+              ['Đang chờ hàng', String(waiting), 'lô'],
+              ['Tổng chi phí', formatVND(totalCost), 'đ'],
+              ['Đã nhận', String(receivedCount), 'lô'],
+            ] as const
+          ).map(([label, n, unit]) => (
+            <div key={label} className="px-4 py-3">
+              <div className="text-[13px] text-muted-foreground">{label}</div>
+              <div className="text-2xl font-semibold tabular-nums">
+                {n} <span className="text-sm font-normal text-muted-foreground">{unit}</span>
+              </div>
             </div>
-          </div>
-        ))}
+          ))}
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -325,13 +333,32 @@ export function PurchaseList({
                       <div className="hidden whitespace-nowrap text-right text-sm tabular-nums text-muted-foreground lg:block">
                         {formatVND(unitPrice)} đ
                       </div>
-                      <div className="col-span-2 min-w-0 text-right lg:col-span-1 lg:whitespace-nowrap">
-                        <p className="text-sm font-medium tabular-nums text-foreground">
+                      <div className="col-span-2 min-w-0 lg:col-span-1 lg:text-right lg:whitespace-nowrap">
+                        <p className="font-medium tabular-nums text-foreground max-lg:text-lg lg:text-sm">
                           {formatVND(i.expectedPrice)} đ
                         </p>
-                        <p className="text-xs tabular-nums text-muted-foreground lg:hidden">
-                          {i.quantity} {i.unit} × {formatVND(unitPrice)} đ
+                        {/* Tiến độ trả tiền độc lập với tiến độ nhận hàng, phân bổ. */}
+                        <p className="text-xs tabular-nums text-muted-foreground">
+                          {i.summary.spent === 0
+                            ? 'Chưa trả'
+                            : i.summary.remaining > 0
+                              ? `Còn trả ${formatVND(i.summary.remaining)} đ`
+                              : 'Đã trả đủ'}
                         </p>
+                        <p className="text-xs tabular-nums text-muted-foreground lg:hidden">
+                          {i.quantity} {i.unit} × {formatVND(unitPrice)} đ, {facilityName(i.facilityId)}
+                        </p>
+                        {i.summary.spent > 0 && i.expectedPrice > 0 && (
+                          <span
+                            aria-hidden
+                            className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-muted lg:hidden"
+                          >
+                            <span
+                              className="block h-full rounded-full bg-primary"
+                              style={{ width: `${Math.min(100, (i.summary.spent / i.expectedPrice) * 100)}%` }}
+                            />
+                          </span>
+                        )}
                       </div>
                       <div className="flex items-center justify-start gap-2 lg:order-[-1]">
                         {canEdit ? (
@@ -376,18 +403,23 @@ export function PurchaseList({
                           <span className={cn(TAG_SIZE, STATE_CHIP[i.state])}>{STATE_LABELS[i.state]}</span>
                         )}
                       </div>
-                      <span className="flex shrink-0 items-center justify-end gap-1 lg:order-first lg:justify-start">
+                      <span className="flex shrink-0 items-center justify-end gap-1 max-lg:gap-2 lg:order-first lg:justify-start">
                         {canEdit && (
                           <Button
                             type="button"
                             size="icon-sm"
                             variant="ghost"
-                            aria-label={`Ghi thanh toán ${i.name}`}
-                            title="Ghi thanh toán"
-                            className="text-muted-foreground hover:text-foreground"
+                            aria-label={`Chi tiền ${i.name}`}
+                            title="Chi tiền"
+                            className={cn(
+                              'text-muted-foreground hover:text-foreground',
+                              i.summary.remaining > 0 &&
+                                'max-lg:h-10 max-lg:w-auto max-md:w-auto max-lg:gap-1.5 max-lg:border max-lg:border-primary/40 max-lg:px-4 max-lg:text-primary',
+                            )}
                             onClick={() => setPaying(i)}
                           >
                             <Wallet className="size-4" />
+                            {i.summary.remaining > 0 && <span className="lg:hidden">Chi tiền</span>}
                           </Button>
                         )}
                         {canEdit && <RowEditButton label={`Sửa ${i.name}`} onClick={() => setEditing(i)} />}
@@ -495,7 +527,6 @@ export function PurchaseList({
           facilityName={facilityName(paying.facilityId)}
           remaining={paying.summary.remaining}
           received={paying.state === 'received'}
-          defaultSource="direct"
           open
           onOpenChange={(o) => !o && setPaying(null)}
           onDone={() => router.refresh()}

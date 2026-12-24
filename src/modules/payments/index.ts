@@ -13,12 +13,7 @@ export {
 export { listApprovalFeed } from './server/requests/approval-feed'
 export { payRequest } from './server/requests/pay'
 export { resendRequest } from './server/requests/resend'
-export {
-  canCreateRequest,
-  getRequestFormData,
-  type RequestFormData,
-  type SourceOption,
-} from './server/requests/sources'
+export { getRequestFormData, type RequestFormData, type SourceOption } from './server/requests/sources'
 export { handlePaymentCallback, handlePaymentReply, PAYMENT_CALLBACK_PREFIX } from './server/requests/telegram-actions'
 export { getRequestLineDetails } from './server/requests/line-details'
 export {

@@ -9,15 +9,16 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea'
 import { Msg, useRun } from '@/components/use-run'
 import { todayVN } from '@/domain/dates'
+import type { CustomerPick } from '@/modules/tenants'
+import { CustomerPicker } from '@/modules/tenants/ui'
 import { createManualHousekeepingTaskAction } from '../../actions'
-import type { ActiveStayForHousekeeping } from '../../index'
 
 export function ManualTaskDialog({
   open,
   onOpenChange,
   facilities,
   rooms,
-  activeStays,
+  canPickCustomer,
   defaultDate,
   defaultFacilityId,
 }: {
@@ -25,20 +26,18 @@ export function ManualTaskDialog({
   onOpenChange: (open: boolean) => void
   facilities: { id: string; name: string }[]
   rooms: { id: string; facilityId: string; code: string }[]
-  activeStays: ActiveStayForHousekeeping[]
+  canPickCustomer: boolean
   defaultDate?: string
   defaultFacilityId?: string
 }) {
   const { pending, error, run } = useRun()
   const initialFacilityId = defaultFacilityId ?? facilities[0]?.id ?? ''
-  const [stayId, setStayId] = useState('none')
+  const [customer, setCustomer] = useState<CustomerPick | null>(null)
   const [facilityId, setFacilityId] = useState(initialFacilityId)
   const facRooms = useMemo(() => rooms.filter((r) => r.facilityId === facilityId), [rooms, facilityId])
   const [roomId, setRoomId] = useState(() => rooms.find((r) => r.facilityId === initialFacilityId)?.id ?? '')
   const [scheduledDate, setScheduledDate] = useState(defaultDate ?? todayVN())
   const [note, setNote] = useState('')
-
-  const stayLabel = (s: ActiveStayForHousekeeping) => `${s.guestName}${s.guestContact ? ` · ${s.guestContact}` : ''}`
 
   function handleFacility(fid: string) {
     setFacilityId(fid)
@@ -52,12 +51,13 @@ export function ManualTaskDialog({
       const res = await createManualHousekeepingTaskAction({
         facilityId,
         roomId,
-        stayId: stayId === 'none' ? null : stayId,
+        tenantId: customer?.id ?? null,
         scheduledDate,
         note,
       })
       if (res.ok) {
         setNote('')
+        setCustomer(null)
         onOpenChange(false)
       }
       return res
@@ -109,29 +109,17 @@ export function ManualTaskDialog({
 
         <DateField id="manual-hk-date" label="Ngày dọn" value={scheduledDate} onValueChange={setScheduledDate} />
 
-        <div className="space-y-1.5">
-          <Label>Gắn khách ngắn hạn (tuỳ chọn)</Label>
-          <Select
-            value={stayId}
-            items={[
-              { value: 'none', label: 'Không gắn khách' },
-              ...activeStays.map((s) => ({ value: s.id, label: stayLabel(s) })),
-            ]}
-            onValueChange={(v) => setStayId(v ?? 'none')}
-          >
-            <SelectTrigger className="h-9 w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="none">Không gắn khách</SelectItem>
-              {activeStays.map((s) => (
-                <SelectItem key={s.id} value={s.id}>
-                  {stayLabel(s)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+        {canPickCustomer && (
+          <div className="space-y-1.5">
+            <Label>Khách (tuỳ chọn)</Label>
+            <CustomerPicker
+              purpose="stay"
+              facilityId={facilityId || undefined}
+              value={customer}
+              onChange={setCustomer}
+            />
+          </div>
+        )}
 
         <div className="space-y-1.5">
           <Label>Ghi chú</Label>

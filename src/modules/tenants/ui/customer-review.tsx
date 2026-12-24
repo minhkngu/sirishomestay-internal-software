@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
@@ -32,6 +33,7 @@ const DECISION_LABEL: Record<string, string> = {
   two_people: 'Hai người khác nhau',
   linked: 'Đã nối',
   rejected: 'Từ chối',
+  completed: 'Đã bổ sung đủ',
 }
 
 /** Hàng chờ đối chiếu. Mỗi quyết định cần lý do; máy chủ kiểm lại quyền và trạng thái khi xác nhận. */
@@ -84,6 +86,19 @@ export function CustomerReview({ items }: { items: ReviewItemView[] }) {
                 </li>
               ))}
             </ul>
+            {it.fix && (
+              <div className="mt-2 space-y-1 text-sm">
+                <ul className="list-disc pl-5 text-muted-foreground">
+                  {it.fix.missing.map((m) => (
+                    <li key={m}>{m}</li>
+                  ))}
+                </ul>
+                <Link href={`/tenants/${it.fix.tenantId}`} className="font-medium text-primary hover:underline">
+                  Mở hồ sơ để bổ sung
+                </Link>
+                <p className="text-xs text-muted-foreground">Mục tự đóng khi hồ sơ được bổ sung đủ.</p>
+              </div>
+            )}
             {it.status === 'open' && (
               <div className="mt-3 flex flex-wrap gap-2">
                 {it.actions.map((a) => (

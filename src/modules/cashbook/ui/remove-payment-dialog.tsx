@@ -11,7 +11,15 @@ import { todayVN } from '@/domain/dates'
 import { previewPaymentRemovalAction } from '@/modules/leasing/actions'
 import { deletePaymentAction } from '../server/cashbook/actions'
 
-type Preview = { amount: number; method: string; walletBalance: number; hasDeposit: boolean; canMistake: boolean }
+type Preview = {
+  amount: number
+  method: string
+  owed: number
+  overpay: number
+  walletBalance: number
+  hasDeposit: boolean
+  canMistake: boolean
+}
 type Choice = 'to_wallet' | 'refund' | 'mistake'
 
 /** Gỡ một khoản thu: chuyển tiền vào ví khách, trả lại khách, hoặc xoá do nhập nhầm. */
@@ -44,14 +52,20 @@ export function RemovePaymentDialog({
 
   // Phiếu trả bằng ví thì chỉ có một cách: trả lại ví
   const walletPayment = preview?.method === 'wallet'
-  const after =
-    preview && !walletPayment
-      ? choice === 'to_wallet'
-        ? preview.walletBalance + preview.amount
+  const after = !preview
+    ? 0
+    : walletPayment || choice === 'to_wallet'
+      ? preview.walletBalance + preview.amount
+      : choice === 'mistake'
+        ? preview.walletBalance - preview.overpay
         : preview.walletBalance
-      : preview
-        ? preview.walletBalance + preview.amount
-        : 0
+  const money = !preview
+    ? ''
+    : walletPayment || choice === 'to_wallet'
+      ? 'không đổi'
+      : choice === 'refund'
+        ? `chi trả khách ${formatVND(preview.amount)} đ`
+        : `bỏ ${formatVND(preview.amount + preview.overpay)} đ khỏi sổ quỹ`
   const options: { value: Choice; label: string; hint: string }[] = [
     {
       value: 'to_wallet',
@@ -120,7 +134,15 @@ export function RemovePaymentDialog({
         {preview && (
           <div className="space-y-1 text-sm">
             <p>
-              Số dư ví sau khi gỡ: <span className="font-semibold tabular-nums">{formatVND(after)} đ</span>
+              Hoá đơn còn nợ: <span className="tabular-nums">{formatVND(preview.owed)} đ</span> →{' '}
+              <span className="font-semibold tabular-nums">{formatVND(preview.owed + preview.amount)} đ</span>
+            </p>
+            <p>
+              Số dư ví: <span className="tabular-nums">{formatVND(preview.walletBalance)} đ</span> →{' '}
+              <span className="font-semibold tabular-nums">{formatVND(after)} đ</span>
+            </p>
+            <p>
+              Tiền thật trong sổ quỹ: <span className="font-semibold">{money}</span>
             </p>
             {preview.hasDeposit && <p className="text-xs text-muted-foreground">Phần cọc của phiếu này về chờ thu.</p>}
           </div>

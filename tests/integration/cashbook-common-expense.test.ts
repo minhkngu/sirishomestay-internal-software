@@ -27,8 +27,8 @@ const context = (permissions: Permission[], facilityIds: string[], over: Partial
 describe('khoản chi chung (không thuộc cơ sở)', () => {
   let db: DB, a: string, b: string, roomA: string
   const admin = () => context([], [], { isAdmin: true })
-  const one = () => context(['cashbook', 'cashbook_delete'], [a])
-  const all = () => context(['cashbook', 'cashbook_delete'], [a, b])
+  const one = () => context(['cashbook', 'payments_pay'], [a])
+  const all = () => context(['cashbook', 'payments_pay'], [a, b])
   const expense = (over: Record<string, unknown> = {}) => ({
     facilityId: null,
     category: 'other',

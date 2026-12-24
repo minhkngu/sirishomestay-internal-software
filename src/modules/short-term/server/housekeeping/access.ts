@@ -10,7 +10,7 @@ export function assertCanAccessHousekeeping(ctx: AccessContext, facilityId?: str
     throw new NotFoundError()
   }
   const has = view ? canView : can
-  if (!has(ctx, 'housekeeping') && !has(ctx, 'short_term_guests')) {
+  if (!has(ctx, 'housekeeping') && !has(ctx, 'tenants')) {
     throw new ForbiddenError()
   }
 }

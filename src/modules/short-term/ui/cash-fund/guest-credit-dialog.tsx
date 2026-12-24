@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import Link from 'next/link'
 import { DateField } from '@/components/date-field'
 import { Button } from '@/components/ui/button'
 import {
@@ -13,46 +12,47 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
+import { Input } from '@/components/ui/input'
 import { MoneyInput } from '@/components/ui/money-input'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { Msg, useRun } from '@/components/use-run'
 import { todayVN } from '@/domain/dates'
+import type { CustomerPick } from '@/modules/tenants'
+import { CustomerPicker } from '@/modules/tenants/ui'
 import type { GuestCreditSource } from '../../domain/constants'
 import { createGuestCreditAction } from '../../server/cash-fund/actions'
-import type { ActiveStayForHousekeeping } from '../../server/housekeeping/service'
 
 export function GuestCreditDialog({
   open,
   onOpenChange,
-  stays,
+  facilities,
+  canPickCustomer,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
-  facilities?: { id: string; code: string; name: string }[]
-  stays: ActiveStayForHousekeeping[]
+  facilities: { id: string; code: string; name: string }[]
+  canPickCustomer: boolean
 }) {
   const { pending, error, ok, run } = useRun()
-  const [stayId, setStayId] = useState<string>(() => stays[0]?.id ?? '')
+  const [customer, setCustomer] = useState<CustomerPick | null>(null)
+  const [guestName, setGuestName] = useState('')
+  const [guestContact, setGuestContact] = useState('')
   const [source, setSource] = useState<GuestCreditSource>('bank_transfer')
   const [amount, setAmount] = useState('')
   const [occurredOn, setOccurredOn] = useState(() => todayVN())
   const [note, setNote] = useState('')
 
-  const effectiveStay = stays.find((s) => s.id === stayId) ?? stays[0] ?? null
-  const stayItems = stays.map((s) => ({
-    value: s.id,
-    label: `${s.guestName}${s.guestContact ? ` · ${s.guestContact}` : ''}`,
-  }))
+  const name = customer?.displayName ?? guestName.trim()
 
   function handleSubmit() {
-    if (!effectiveStay) return
+    if (!name) return
     const parsed = Number(amount)
     run(async () => {
       const res = await createGuestCreditAction({
-        stayId: effectiveStay.id,
-        guestName: effectiveStay.guestName,
-        guestContact: effectiveStay.guestContact,
+        tenantId: customer?.id ?? null,
+        guestName: name,
+        // Để trống thì máy chủ lấy cách liên hệ từ hồ sơ khách đã chọn.
+        guestContact,
         source,
         originalAmount: Number.isFinite(parsed) ? parsed : 0,
         occurredOn,
@@ -69,7 +69,7 @@ export function GuestCreditDialog({
         <DialogHeader>
           <DialogTitle>Ghi nhận tiền dư của khách</DialogTitle>
           <DialogDescription>
-            Chọn khách từ danh sách Khách ngắn hạn. Không cộng vào tồn quỹ tiền mặt.
+            Chọn khách trong danh bạ hoặc nhập tên. Không cộng vào tồn quỹ tiền mặt.
           </DialogDescription>
         </DialogHeader>
 
@@ -96,31 +96,24 @@ export function GuestCreditDialog({
             </div>
           </div>
 
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <Label htmlFor="credit-stay">Khách ngắn hạn</Label>
-              <Link href="/short-term-guests/new" className="text-xs text-primary hover:underline">
-                + Thêm ở Khách ngắn hạn
-              </Link>
+          {canPickCustomer && (
+            <div className="space-y-1.5">
+              <Label>Khách trong danh bạ (tuỳ chọn)</Label>
+              <CustomerPicker purpose="stay" facilityId={facilities[0]?.id} value={customer} onChange={setCustomer} />
             </div>
-            {stayItems.length === 0 ? (
-              <p className="rounded-lg border border-dashed p-3 text-xs text-muted-foreground">
-                Chưa có khách nào trong danh sách Khách ngắn hạn. Vui lòng thêm khách ở mục Khách ngắn hạn trước.
-              </p>
-            ) : (
-              <Select value={effectiveStay?.id ?? ''} onValueChange={(v) => v && setStayId(v)} items={stayItems}>
-                <SelectTrigger id="credit-stay" className="w-full">
-                  <SelectValue placeholder="Chọn khách ngắn hạn" />
-                </SelectTrigger>
-                <SelectContent>
-                  {stayItems.map((it) => (
-                    <SelectItem key={it.value} value={it.value}>
-                      {it.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+          )}
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {!customer && (
+              <div className="space-y-1.5">
+                <Label htmlFor="credit-name">Tên khách</Label>
+                <Input id="credit-name" value={guestName} onChange={(e) => setGuestName(e.target.value)} />
+              </div>
             )}
+            <div className="space-y-1.5">
+              <Label htmlFor="credit-contact">Liên hệ (tuỳ chọn)</Label>
+              <Input id="credit-contact" value={guestContact} onChange={(e) => setGuestContact(e.target.value)} />
+            </div>
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -152,7 +145,7 @@ export function GuestCreditDialog({
           <Button type="button" variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>
             Huỷ
           </Button>
-          <Button type="button" disabled={pending || !effectiveStay} onClick={handleSubmit}>
+          <Button type="button" disabled={pending || !name} onClick={handleSubmit}>
             Lưu tiền dư
           </Button>
         </DialogFooter>

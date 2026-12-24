@@ -7,7 +7,9 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { roleSourceLabel, type Permission } from '@/domain/access'
 import { generatePassword } from '../domain/password'
+import { startSandbox } from '../server/sandbox/actions'
 import { createUser, unlinkUserTelegram, updateUser } from '../server/users/actions'
+import { EffectiveAccessCard } from './effective-access-card'
 import { PasswordDialog } from './password-dialog'
 import { PermissionGrid } from './permission-grid'
 
@@ -18,6 +20,10 @@ type Props = {
   roles: RoleOption[]
   /** Có thì gọi sau khi lưu xong (dùng trong popup) thay cho chuyển về /users. */
   onSaved?: () => void
+  /** Cho phép bật thử như tài khoản này (quản trị viên, không phải chính mình). */
+  canSandbox?: boolean
+  /** Tên hồ sơ nhân viên gắn với tài khoản, nếu có. */
+  employeeName?: string | null
   user?: {
     id: string
     email: string
@@ -34,7 +40,7 @@ type Props = {
   }
 }
 
-export function UserForm({ facilities, roles, user, onSaved }: Props) {
+export function UserForm({ facilities, roles, user, onSaved, canSandbox, employeeName }: Props) {
   const router = useRouter()
   const [pending, start] = useTransition()
   const [email, setEmail] = useState(user?.email ?? '')
@@ -56,6 +62,24 @@ export function UserForm({ facilities, roles, user, onSaved }: Props) {
   const fromRoles: Record<string, string[]> = {}
   for (const r of chosenRoles) for (const p of r.permissions) (fromRoles[p] ??= []).push(roleSourceLabel(r.name))
   const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v])
+  const effective = [...new Set([...permissions, ...(Object.keys(fromRoles) as Permission[])])]
+
+  /** Xem thử như người này với đúng quyền và cơ sở đang chọn trên form (chưa cần lưu). */
+  function preview() {
+    if (!user) return
+    setError(null)
+    start(async () => {
+      const r = await startSandbox({
+        targetUserId: user.id,
+        permissions: effective,
+        facilityIds: allFacilities ? facilities.map((f) => f.id) : facilityIds,
+        allFacilities,
+      })
+      if (!r.ok) return setError(r.error)
+      onSaved?.()
+      router.refresh()
+    })
+  }
 
   function submit() {
     setError(null)
@@ -154,37 +178,57 @@ export function UserForm({ facilities, roles, user, onSaved }: Props) {
           {fieldErrors.password && <p className="text-sm text-destructive">{fieldErrors.password}</p>}
         </div>
       )}
+      <EffectiveAccessCard
+        isAdmin={isAdmin}
+        allFacilities={allFacilities}
+        facilityNames={facilities.filter((f) => facilityIds.includes(f.id)).map((f) => f.name)}
+        permissions={effective}
+        telegramLinked={!!user?.telegramUserId}
+        employeeName={employeeName ?? null}
+      />
       <fieldset className="space-y-1.5">
-        <legend className="text-sm font-medium">Cơ sở được truy cập</legend>
+        <legend className="text-sm font-medium">Phạm vi cơ sở</legend>
         {isAdmin ? (
-          <p className="text-sm text-muted-foreground">Tất cả cơ sở</p>
+          <p className="text-sm text-muted-foreground">Quản trị viên: tất cả cơ sở</p>
         ) : (
-          <div className="flex flex-wrap gap-x-5 gap-y-1.5">
-            {facilities.length > 0 && (
-              <label className="flex items-center gap-2 text-sm font-medium">
-                <input type="checkbox" checked={allFacilities} onChange={() => setAllFacilities(!allFacilities)} />
-                Tất cả cơ sở (gồm cả cơ sở mở sau này)
+          <>
+            <div className="flex flex-wrap gap-x-5 gap-y-1.5">
+              <label className="flex items-center gap-2 text-sm">
+                <input type="radio" name="scope" checked={allFacilities} onChange={() => setAllFacilities(true)} />
+                Tất cả cơ sở
               </label>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="radio" name="scope" checked={!allFacilities} onChange={() => setAllFacilities(false)} />
+                Chọn từng cơ sở
+              </label>
+            </div>
+            {!allFacilities && (
+              <div className="flex flex-wrap gap-x-5 gap-y-1.5">
+                {facilities.map((f) => (
+                  <label key={f.id} className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={facilityIds.includes(f.id)}
+                      onChange={() => setFacilityIds(toggle(facilityIds, f.id))}
+                    />
+                    {f.name}
+                  </label>
+                ))}
+              </div>
             )}
-            {facilities.map((f) => (
-              <label key={f.id} className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={allFacilities || facilityIds.includes(f.id)}
-                  disabled={allFacilities}
-                  onChange={() => setFacilityIds(toggle(facilityIds, f.id))}
-                />
-                {f.name}
-              </label>
-            ))}
-          </div>
+            <p className="text-xs text-muted-foreground">
+              {allFacilities
+                ? 'Gồm cả cơ sở mở sau này và cơ sở đã ngừng, thấy khoản Chung (không thuộc cơ sở nào).'
+                : 'Cơ sở mở sau này không tự thêm; khoản Chung chỉ thấy khi được chọn đủ mọi cơ sở đang có.'}{' '}
+              Hồ sơ khách không còn thuộc cơ sở nào chỉ quản trị viên thấy.
+            </p>
+          </>
         )}
       </fieldset>
-      <fieldset className="space-y-2">
-        <legend className="text-sm font-medium">Quyền</legend>
+      <div className="space-y-2">
         <PermissionGrid value={permissions} inherited={fromRoles} disabled={isAdmin} onChange={setPermissions} />
         {fieldErrors.permissions && <p className="text-sm text-destructive">{fieldErrors.permissions}</p>}
-      </fieldset>
+      </div>
       {user && (
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={isActive} onChange={() => setIsActive(!isActive)} /> Tài khoản đang hoạt động
@@ -212,13 +256,18 @@ export function UserForm({ facilities, roles, user, onSaved }: Props) {
         </div>
       )}
       {error && <p className="text-sm text-destructive">{error}</p>}
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Button onClick={submit} disabled={pending}>
           {user ? 'Lưu' : 'Tạo người dùng'}
         </Button>
         {user && (
           <Button variant="outline" onClick={() => setSettingPassword(true)} disabled={pending}>
             Đặt lại mật khẩu
+          </Button>
+        )}
+        {user && canSandbox && user.isActive && !isAdmin && (
+          <Button variant="outline" onClick={preview} disabled={pending}>
+            Bật thử như người này
           </Button>
         )}
       </div>

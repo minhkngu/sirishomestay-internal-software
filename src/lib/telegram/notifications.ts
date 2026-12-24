@@ -1,4 +1,4 @@
-import { formatDateVN } from '@/domain/dates'
+import { formatDateVN, WEEKDAY_NAMES } from '@/domain/dates'
 import { INCIDENT_PRIORITY_LABELS, INCIDENT_STATUS_LABELS, type IncidentPriority } from '@/domain/incident-labels'
 import { formatVND } from '@/domain/money'
 import { PAYMENT_METHOD_LABELS } from '@/domain/payment-labels'
@@ -139,7 +139,7 @@ export const TELEGRAM_NOTIFICATION_EVENTS: TelegramEventMeta[] = [
   {
     code: 'cashbook_expense',
     label: 'Phiếu chi dài hạn',
-    description: 'Báo ngay khi tạo khoản chi trong sổ thu chi',
+    description: 'Không còn gửi: khoản chi nay lập qua Đề nghị chi (tin "Đã chi" của phiếu)',
     mode: 'realtime',
     category: 'finance',
     defaultTemplate:
@@ -314,9 +314,8 @@ export const TELEGRAM_NOTIFICATION_EVENTS: TelegramEventMeta[] = [
   },
   {
     code: 'salary_advance_paid',
-    label: 'Nút Báo ứng lương và Đã chi (trang Ứng lương)',
-    description:
-      'Nút Báo ứng lương và nút Đã chi từng khoản ở trang Ứng lương gửi danh sách khoản ứng đang xem vào nhóm đã chọn ở đây',
+    label: 'Nút Đã chi ứng lương (trang Ứng lương và Duyệt)',
+    description: 'Nút Đã chi từng khoản ở trang Ứng lương và trang Duyệt báo khoản đã chi vào nhóm đã chọn ở đây',
     mode: 'manual',
     category: 'finance',
     defaultTemplate:
@@ -475,7 +474,6 @@ export function isScheduledEventType(eventType: string): eventType is TelegramSc
 }
 
 const SCHEDULE_TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/
-const WEEKDAY_NAMES = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'] as const
 const WEEKDAY_SHORT = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'] as const
 const WEEKDAY_DISPLAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const
 

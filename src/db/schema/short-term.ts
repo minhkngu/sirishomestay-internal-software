@@ -138,6 +138,8 @@ export const housekeepingTasks = pgTable(
       .notNull()
       .references(() => rooms.id),
     stayId: uuid('stay_id').references(() => shortTermStays.id, { onDelete: 'set null' }),
+    /** Khách được dọn cho: nối thẳng hồ sơ khách; `stayId` chỉ còn ở dữ liệu danh bạ cũ. */
+    tenantId: uuid('tenant_id').references(() => tenants.id, { onDelete: 'set null' }),
     scheduledDate: date('scheduled_date', { mode: 'string' }).notNull(),
     sortOrder: integer('sort_order').notNull().default(0),
     source: text('source').$type<'auto' | 'manual' | 'recurring'>().notNull().default('auto'),
@@ -158,6 +160,7 @@ export const housekeepingTasks = pgTable(
   (t) => [
     index('housekeeping_tasks_facility_date_idx').on(t.facilityId, t.scheduledDate),
     index('housekeeping_tasks_stay_date_idx').on(t.stayId, t.scheduledDate),
+    index('housekeeping_tasks_tenant_idx').on(t.tenantId),
     uniqueIndex('housekeeping_tasks_schedule_planned_idx').on(t.scheduleId, t.plannedDate),
   ],
 ).enableRLS()
@@ -269,6 +272,7 @@ export const shortTermGuestCredits = pgTable(
     id: uuid('id').primaryKey().defaultRandom(),
     facilityId: uuid('facility_id').references(() => facilities.id, { onDelete: 'restrict' }),
     stayId: uuid('stay_id').references(() => shortTermStays.id, { onDelete: 'set null' }),
+    tenantId: uuid('tenant_id').references(() => tenants.id, { onDelete: 'set null' }),
     guestName: text('guest_name').notNull(),
     guestContact: text('guest_contact').notNull().default(''),
     source: text('source').$type<'bank_transfer' | 'cash_change'>().notNull().default('bank_transfer'),
@@ -289,6 +293,7 @@ export const shortTermGuestCredits = pgTable(
     check('short_term_guest_credits_amount_check', sql`${t.originalAmount} > 0`),
     check('short_term_guest_credits_source_check', sql`${t.source} in ('bank_transfer','cash_change')`),
     index('short_term_guest_credits_facility_occurred_idx').on(t.facilityId, t.occurredOn),
+    index('short_term_guest_credits_tenant_idx').on(t.tenantId),
   ],
 ).enableRLS()
 

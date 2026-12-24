@@ -8,6 +8,7 @@ export const USE_PERMISSIONS = [
   'payments',
   'payments_approve',
   'payments_pay',
+  'payments_direct',
   'finance_internal',
   'hr_attendance_approve',
   'hr_advance_approve',
@@ -23,7 +24,6 @@ export const USE_PERMISSIONS = [
   'contacts',
   'maintenance',
   'tasks',
-  'short_term_guests',
   'housekeeping',
   'short_term_cash',
   'users',
@@ -45,7 +45,6 @@ export const DELETE_PERMISSIONS = [
   'purchasing_delete',
   'contacts_delete',
   'maintenance_delete',
-  'short_term_guests_delete',
   'housekeeping_delete',
   'short_term_cash_delete',
 ] as const
@@ -70,7 +69,6 @@ export const VIEW_PERMISSIONS = [
   'incidents_view',
   'contacts_view',
   'maintenance_view',
-  'short_term_guests_view',
   'housekeeping_view',
   'short_term_cash_view',
   'users_view',
@@ -92,7 +90,6 @@ export const DELETE_PERMISSION_OF: Partial<Record<UsePermission, DeletePermissio
   purchasing: 'purchasing_delete',
   contacts: 'contacts_delete',
   maintenance: 'maintenance_delete',
-  short_term_guests: 'short_term_guests_delete',
   housekeeping: 'housekeeping_delete',
   short_term_cash: 'short_term_cash_delete',
 }
@@ -115,7 +112,6 @@ export const VIEW_PERMISSION_OF: Partial<Record<UsePermission, ViewPermission>> 
   incidents: 'incidents_view',
   contacts: 'contacts_view',
   maintenance: 'maintenance_view',
-  short_term_guests: 'short_term_guests_view',
   housekeeping: 'housekeeping_view',
   short_term_cash: 'short_term_cash_view',
   users: 'users_view',
@@ -138,7 +134,7 @@ export const PERMISSION_GROUPS: {
     label: 'Tài sản, sự cố & vận hành',
     items: ['assets', 'catalog', 'purchasing', 'incidents', 'contacts', 'maintenance', 'tasks'],
   },
-  { section: 'short_term', label: 'Khách ngắn hạn', items: ['short_term_guests', 'housekeeping', 'short_term_cash'] },
+  { section: 'short_term', label: 'Khách ngắn hạn', items: ['housekeeping', 'short_term_cash'] },
   {
     section: 'hr',
     label: 'Nhân sự',
@@ -147,7 +143,7 @@ export const PERMISSION_GROUPS: {
   {
     section: 'finance',
     label: 'Tài chính, kế toán',
-    items: ['payments', 'payments_approve', 'payments_pay', 'finance_internal'],
+    items: ['payments', 'payments_approve', 'payments_pay', 'payments_direct', 'finance_internal'],
   },
   { section: 'system', label: 'Hệ thống', items: ['users', 'templates', 'import', 'settings', 'audit'] },
 ]
@@ -165,6 +161,7 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   payments_view: 'Xem yêu cầu thanh toán',
   payments_approve: 'Duyệt chi',
   payments_pay: 'Chi tiền',
+  payments_direct: 'Lập phiếu không cần duyệt',
   finance_internal: 'Tài chính nội bộ',
   hr_attendance_approve: 'Duyệt sửa chấm công',
   hr_advance_approve: 'Duyệt ứng lương',
@@ -172,7 +169,7 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   hr_attendance_view: 'Xem chấm công',
   hr_payroll_view: 'Xem bảng lương',
   hr_view: 'Xem hồ sơ nhân viên',
-  tenants: 'Khách thuê',
+  tenants: 'Khách hàng',
   contracts: 'Hợp đồng',
   meters: 'Chỉ số',
   invoices: 'Hoá đơn',
@@ -184,7 +181,6 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   contacts: 'Liên hệ',
   maintenance: 'Bảo trì định kỳ',
   tasks: 'Giao việc',
-  short_term_guests: 'Khách ngắn hạn',
   housekeeping: 'Dọn phòng',
   short_term_cash: 'Quỹ tiền mặt',
   users: 'Người dùng',
@@ -192,7 +188,7 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   import: 'Nhập dữ liệu',
   settings: 'Cài đặt',
   audit: 'Nhật ký',
-  tenants_view: 'Xem khách thuê',
+  tenants_view: 'Xem khách hàng',
   contracts_view: 'Xem hợp đồng',
   meters_view: 'Xem chỉ số',
   invoices_view: 'Xem hoá đơn',
@@ -203,13 +199,12 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   incidents_view: 'Xem sự cố',
   contacts_view: 'Xem liên hệ',
   maintenance_view: 'Xem bảo trì định kỳ',
-  short_term_guests_view: 'Xem khách ngắn hạn',
   housekeeping_view: 'Xem dọn phòng',
   short_term_cash_view: 'Xem quỹ tiền mặt',
   users_view: 'Xem người dùng',
   templates_view: 'Xem mẫu giấy tờ',
   settings_view: 'Xem cài đặt',
-  tenants_delete: 'Xoá khách thuê',
+  tenants_delete: 'Xoá khách hàng',
   contracts_delete: 'Xoá hợp đồng',
   meters_delete: 'Xoá chỉ số',
   invoices_delete: 'Xoá hoá đơn',
@@ -219,7 +214,6 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   purchasing_delete: 'Xoá lô mua hàng',
   contacts_delete: 'Xoá liên hệ',
   maintenance_delete: 'Xoá việc định kỳ',
-  short_term_guests_delete: 'Xoá khách ngắn hạn',
   housekeeping_delete: 'Xoá lịch dọn phòng',
   short_term_cash_delete: 'Xoá quỹ tiền mặt',
 }
@@ -234,19 +228,21 @@ const USE_DESCRIPTIONS: Record<UsePermission, string> = {
   hr_payroll:
     'Tính và chốt bảng lương, ghi thực chi lương, ứng lương (kèm biên nhận), vi phạm, thưởng và điều chỉnh lương. Thấy số tài khoản ngân hàng đầy đủ của nhân viên.',
   payments:
-    'Lập, sửa phiếu Đề nghị chi và đính kèm chứng từ ở các cơ sở được cấp, kể cả phiếu của người khác. Không có quyền này vẫn xem được phiếu mình lập và đề nghị hoàn ứng cho chính mình.',
+    'Quyền cũ, nay chỉ còn để xem phiếu như mức Chỉ xem. Ai cũng lập được phiếu ở các cơ sở được cấp, không cần quyền này.',
   payments_approve:
     'Duyệt hoặc từ chối phiếu Đề nghị chi đang chờ duyệt ở các cơ sở được cấp; thấy số tài khoản đầy đủ trên phiếu. Không tự duyệt phiếu mình lập, trừ quản trị viên.',
   payments_pay:
-    'Chi tiền các phiếu đã duyệt và dùng Quỹ kế toán: nạp, rút, sửa phương thức hoặc chứng từ khoản đã chi, hoàn phiếu đã chi. Thấy số tài khoản đầy đủ trên phiếu.',
+    'Bấm Đã chi phiếu đã duyệt, kèm chứng từ, và dùng Quỹ kế toán: nạp, rút, sửa phương thức hoặc chứng từ khoản đã chi, hoàn phiếu đã chi. Không chỉnh được giá phiếu đã duyệt. Thấy số tài khoản đầy đủ trên phiếu.',
+  payments_direct:
+    'Phiếu mình lập vào thẳng Chờ chi, không qua bước duyệt; khi chưa chi thì sửa được ngay ở Đề nghị chi.',
   finance_internal:
-    'Thấy, duyệt và chi các phiếu Đề nghị chi đánh dấu "nội bộ" (vd. chi lương, thanh toán bên ngoài), và được đánh dấu phiếu mình lập là nội bộ. Người không có quyền này (kể cả có Duyệt chi, Chi tiền) không thấy phiếu nội bộ của người khác. Quản trị viên luôn thấy.',
+    'Xem các phiếu "nội bộ" (vd. chi lương, thanh toán bên ngoài), được đánh dấu phiếu mình lập là nội bộ, và xoá được phiếu đã chi mà mình xem được. Người không có quyền này không thấy phiếu nội bộ, kể cả khi có Duyệt chi hay Chi tiền; duyệt và chi phiếu nội bộ vẫn cần thêm hai quyền đó. Quản trị viên luôn thấy.',
   hr_attendance_approve:
     'Duyệt hoặc từ chối yêu cầu sửa chấm công của nhân viên, trên web và trên Telegram. Không tự duyệt yêu cầu của mình, trừ quản trị viên. Cài đặt nhận tin Telegram chỉ chọn người nhận trong những người có quyền này.',
   hr_advance_approve:
     'Duyệt hoặc từ chối yêu cầu ứng lương của nhân viên, trên web và trên Telegram. Không tự duyệt yêu cầu của mình, trừ quản trị viên. Chi tiền ứng vẫn cần quyền Chi tiền.',
   tenants:
-    'Thêm, sửa hồ sơ khách thuê và giấy tờ của khách ở các cơ sở được cấp. Chỉ quyền Sửa mới thấy đầy đủ số passport, CCCD và ảnh giấy tờ.',
+    'Thêm, sửa hồ sơ khách hàng (ngắn hạn và dài hạn) và giấy tờ của khách ở các cơ sở được cấp. Chỉ quyền Sửa mới thấy đầy đủ số passport, CCCD và ảnh giấy tờ. Cũng mở được trang Dọn phòng.',
   contracts:
     'Lập, sửa hợp đồng thuê và hợp đồng cọc, phụ lục, biên bản bàn giao (kèm ảnh bàn giao và bản hợp đồng đã ký); xuất ra Word hoặc PDF.',
   meters: 'Ghi chỉ số điện, nước, quản lý đồng hồ của phòng và sửa chỉ số đã ghi ở các cơ sở được cấp.',
@@ -264,9 +260,7 @@ const USE_DESCRIPTIONS: Record<UsePermission, string> = {
   maintenance: 'Lập, sửa các việc bảo trì định kỳ và nhật ký đã làm (kèm ảnh) ở các cơ sở được cấp.',
   tasks:
     'Tạo và giao việc cho người khác ở trang Công việc. Quyền trên từng việc theo vai trò, không cần quyền này: người thực hiện và người giao xem, sửa, đổi trạng thái và xoá việc; người theo dõi chỉ xem và trao đổi, không sửa hay xoá. Quản trị viên làm được mọi việc.',
-  short_term_guests:
-    'Quản lý khách ngắn hạn: nhận phòng, trả phòng, sửa lượt ở và giấy tờ của khách. Cũng mở được trang Dọn phòng.',
-  housekeeping: 'Xếp, sửa lịch dọn phòng ở các cơ sở được cấp. Người có quyền Khách ngắn hạn cũng mở được trang này.',
+  housekeeping: 'Xếp, sửa lịch dọn phòng ở các cơ sở được cấp. Người có quyền Khách hàng cũng mở được trang này.',
   short_term_cash: 'Xem số dư và ghi thu, chi trong Quỹ tiền mặt của khách ngắn hạn.',
   users:
     'Xem danh sách người dùng, tạo và sửa vai trò (mẫu quyền); chỉ cấp được quyền chính mình đang có. Thêm, sửa, khoá người dùng và đặt mật khẩu cho người khác là việc của quản trị viên.',
@@ -285,15 +279,15 @@ const VIEW_DESCRIPTIONS: Partial<Record<ViewPermission, string>> = {
   hr_schedule_view: 'Xem lịch làm việc và ngày nghỉ, không sửa được. Không thấy loại công và giờ chấm công thực tế.',
   hr_attendance_view: 'Xem bảng chấm công, ngày nghỉ, tăng ca; không sửa, không duyệt yêu cầu sửa chấm công.',
   hr_payroll_view: 'Xem bảng lương, thực chi, ứng lương, vi phạm; không sửa được.',
-  payments_view: 'Xem mọi phiếu Đề nghị chi ở các cơ sở được cấp, không lập, sửa hay duyệt được.',
+  payments_view: 'Xem mọi phiếu Đề nghị chi ở các cơ sở được cấp, trừ phiếu nội bộ.',
   tenants_view:
-    'Xem hồ sơ khách thuê ở các cơ sở được cấp, không sửa được. Số passport, CCCD hiện đã che và không xem được ảnh giấy tờ.',
+    'Xem hồ sơ khách hàng ở các cơ sở được cấp, không sửa được. Số passport, CCCD hiện đã che và không xem được ảnh giấy tờ.',
   users_view: 'Xem danh sách người dùng và vai trò, không sửa được.',
   settings_view: 'Xem trang Cài đặt, không sửa được.',
 }
 const DELETE_DESCRIPTIONS: Record<DeletePermission, string> = {
   rooms_delete: 'Xoá phòng, kể cả xoá nhiều phòng cùng lúc; xoá kèm dữ liệu gắn với phòng. Cần có quyền Sửa phòng.',
-  tenants_delete: 'Xoá hồ sơ khách thuê. Cần có quyền Sửa khách thuê.',
+  tenants_delete: 'Xoá hồ sơ khách hàng tạo nhầm (chưa gắn chứng từ nào). Cần có quyền Sửa khách hàng.',
   contracts_delete:
     'Xoá hợp đồng; mỗi lần sửa hay xoá đều được chụp lại để xem lịch sử và khôi phục. Cần có quyền Sửa hợp đồng.',
   meters_delete: 'Xoá chỉ số đã ghi. Cần có quyền Sửa chỉ số.',
@@ -304,7 +298,6 @@ const DELETE_DESCRIPTIONS: Record<DeletePermission, string> = {
   purchasing_delete: 'Xoá lô mua hàng và khoản chi của lô. Cần có quyền Sửa mua hàng.',
   contacts_delete: 'Xoá liên hệ. Cần có quyền Sửa liên hệ.',
   maintenance_delete: 'Xoá việc bảo trì định kỳ. Cần có quyền Sửa bảo trì định kỳ.',
-  short_term_guests_delete: 'Xoá khách ngắn hạn. Cần có quyền Sửa khách ngắn hạn.',
   housekeeping_delete: 'Xoá lịch dọn phòng. Cần có quyền Sửa dọn phòng.',
   short_term_cash_delete: 'Xoá khoản ghi trong Quỹ tiền mặt. Cần có quyền Sửa quỹ tiền mặt.',
 }
@@ -342,6 +335,21 @@ export type AccessContext = {
   isAdmin: boolean
   /** Có giá trị khi quản trị viên đang xem thử như tài khoản khác (mọi thay đổi bị huỷ, không lưu). */
   sandbox?: { realUserId: string; realName: string }
+  /** Soi quyền: chỉ gắn khi đang xem thử, nhận từng lần kiểm quyền. */
+  trace?: (entry: AccessTraceEntry) => void
+}
+
+export type AccessCheckKind = 'view' | 'do' | 'delete'
+export type AccessTraceReason = 'admin' | 'granted' | 'missing_permission' | 'out_of_scope'
+export type AccessTraceEntry = {
+  permission: Permission
+  kind: AccessCheckKind
+  /** Không có: hỏi không kèm cơ sở; null: bản ghi Chung hoặc mất cơ sở. */
+  facilityId?: string | null
+  allowed: boolean
+  reason: AccessTraceReason
+  /** Nơi cấp quyền đang dùng (cấp riêng, vai trò nào). */
+  sources: string[]
 }
 
 function inScope(ctx: AccessContext, facilityId: string): boolean {
@@ -358,17 +366,54 @@ export function seesAllFacilities(ctx: AccessContext): boolean {
   return ctx.facilityCount !== undefined && ctx.facilityCount > 0 && ctx.facilityIds.size >= ctx.facilityCount
 }
 
+function holds(ctx: AccessContext, perm: Permission): boolean {
+  return ctx.isAdmin || ctx.permissions.has(perm)
+}
+
+function holdsView(ctx: AccessContext, perm: UsePermission): boolean {
+  const view = VIEW_PERMISSION_OF[perm]
+  return holds(ctx, perm) || (view !== undefined && holds(ctx, view))
+}
+
+function holdsDelete(ctx: AccessContext, perm: UsePermission): boolean {
+  const del = DELETE_PERMISSION_OF[perm]
+  return del !== undefined && (ctx.isAdmin || (holds(ctx, perm) && holds(ctx, del)))
+}
+
+/** Quyết định một lần kiểm quyền và ghi lại cho Soi quyền. Mọi hàm kiểm công khai đi qua đây đúng một lần. */
+function decide(
+  ctx: AccessContext,
+  permission: Permission,
+  kind: AccessCheckKind,
+  facilityId: string | null | undefined,
+  scoped: boolean,
+  granted: boolean,
+): boolean {
+  const allowed = ctx.isAdmin ? granted : scoped && granted
+  if (ctx.trace) {
+    const related =
+      kind === 'view'
+        ? [permission, VIEW_PERMISSION_OF[permission as UsePermission]]
+        : kind === 'delete'
+          ? [permission, DELETE_PERMISSION_OF[permission as UsePermission]]
+          : [permission]
+    const sources = [...new Set(related.flatMap((p) => (p ? (ctx.permissionSources?.get(p) ?? []) : [])))]
+    const reason = ctx.isAdmin ? 'admin' : !scoped ? 'out_of_scope' : granted ? 'granted' : 'missing_permission'
+    ctx.trace({ permission, kind, facilityId, allowed, reason, sources })
+  }
+  return allowed
+}
+
+const assigned = (ctx: AccessContext, facilityId?: string) =>
+  facilityId === undefined || ctx.facilityIds.has(facilityId)
+
 export function can(ctx: AccessContext, perm: Permission, facilityId?: string): boolean {
-  if (ctx.isAdmin) return true
-  if (!ctx.permissions.has(perm)) return false
-  return facilityId === undefined || ctx.facilityIds.has(facilityId)
+  return decide(ctx, perm, 'do', facilityId, assigned(ctx, facilityId), holds(ctx, perm))
 }
 
 /** Xem được: có quyền Xem hoặc quyền Sửa của mục đó (quyền Sửa đã gồm Xem). Ghi dữ liệu vẫn dùng `can` / `assertCan`. */
 export function canView(ctx: AccessContext, perm: UsePermission, facilityId?: string): boolean {
-  if (can(ctx, perm, facilityId)) return true
-  const view = VIEW_PERMISSION_OF[perm]
-  return view !== undefined && can(ctx, view, facilityId)
+  return decide(ctx, perm, 'view', facilityId, assigned(ctx, facilityId), holdsView(ctx, perm))
 }
 
 /** Danh mục dùng chung mọi cơ sở (loại phí, đơn vị, loại đồng hồ, tiện ích): cần quyền Cài đặt và phạm vi tất cả cơ sở. */
@@ -378,8 +423,9 @@ export function assertGlobalSettings(ctx: AccessContext): void {
 }
 
 export function assertCanView(ctx: AccessContext, perm: UsePermission, facilityId?: string): void {
+  const allowed = canView(ctx, perm, facilityId)
   if (facilityId !== undefined && !inScope(ctx, facilityId)) throw new NotFoundError()
-  if (!canView(ctx, perm, facilityId)) throw new ForbiddenError()
+  if (!allowed) throw new ForbiddenError()
 }
 
 /** Quyền người dùng có trong nhóm, tính cả quyền Xem được suy ra từ quyền Sửa. Dùng khi kiểm tra có được cấp quyền đó cho người khác không. */
@@ -391,15 +437,16 @@ export function holdsPermission(ctx: AccessContext, perm: Permission): boolean {
 
 /** Ném NotFoundError khi cơ sở ngoài phạm vi (không lộ sự tồn tại), ForbiddenError khi thiếu nhóm quyền. */
 export function assertCan(ctx: AccessContext, perm: Permission, facilityId?: string): void {
+  const allowed = can(ctx, perm, facilityId)
   if (facilityId !== undefined && !inScope(ctx, facilityId)) throw new NotFoundError()
-  if (!can(ctx, perm)) throw new ForbiddenError()
+  if (!allowed) throw new ForbiddenError()
 }
 
 export function facilityScope(ctx: AccessContext): string[] | 'all' {
   return ctx.isAdmin ? 'all' : [...ctx.facilityIds]
 }
 
-/** Số passport/CCCD và ảnh giấy tờ chỉ người có quyền Khách thuê tại cơ sở đó xem được. */
+/** Số passport/CCCD và ảnh giấy tờ chỉ người có quyền Khách hàng tại cơ sở đó xem được. */
 export function canViewTenantIdentity(ctx: AccessContext, facilityId: string): boolean {
   return can(ctx, 'tenants', facilityId)
 }
@@ -411,13 +458,13 @@ export function maskId(s: string | null | undefined): string {
 }
 
 export function canDelete(ctx: AccessContext, perm: UsePermission, facilityId?: string): boolean {
-  const deletePermission = DELETE_PERMISSION_OF[perm]
-  return deletePermission !== undefined && can(ctx, perm, facilityId) && can(ctx, deletePermission, facilityId)
+  return decide(ctx, perm, 'delete', facilityId, assigned(ctx, facilityId), holdsDelete(ctx, perm))
 }
 
 export function assertCanDelete(ctx: AccessContext, perm: UsePermission, facilityId?: string): void {
+  const allowed = canDelete(ctx, perm, facilityId)
   if (facilityId !== undefined && !inScope(ctx, facilityId)) throw new NotFoundError()
-  if (!canDelete(ctx, perm, facilityId)) throw new ForbiddenError()
+  if (!allowed) throw new ForbiddenError()
 }
 
 export function missingUsePermissions(perms: Permission[]): UsePermission[] {
@@ -449,10 +496,11 @@ export type CatalogItem = {
   deletePermission?: DeletePermission
 }
 
-/** Mười một mục không có trong danh sách quyền Xem: hành động thuần và nhóm tương thích. */
+/** Các mục không có trong danh sách quyền Xem: hành động thuần và nhóm tương thích. */
 const ACTION_IDS: readonly UsePermission[] = [
   'payments_approve',
   'payments_pay',
+  'payments_direct',
   'finance_internal',
   'hr_advance_approve',
   'hr_attendance_approve',
@@ -464,7 +512,7 @@ const ACTION_IDS: readonly UsePermission[] = [
 const COMPAT_IDS: readonly UsePermission[] = ['catalog']
 
 /** Người dùng thường tối đa Chỉ xem; thêm, sửa tài khoản và vai trò là việc của quản trị viên (chuyển dần, xem kế hoạch). */
-const MAX_LEVEL_OVERRIDE: Partial<Record<UsePermission, PageAccessLevel>> = { users: 'view' }
+const MAX_LEVEL_OVERRIDE: Partial<Record<UsePermission, PageAccessLevel>> = { users: 'view', payments: 'view' }
 
 export const PERMISSION_CATALOG: readonly CatalogItem[] = PERMISSION_GROUPS.flatMap((g) =>
   g.items.map((id): CatalogItem => {
@@ -551,7 +599,7 @@ export function canOnRecord(
   facilityId: string | null,
   nullPolicy: NullFacilityPolicy,
 ): boolean {
-  return recordInScope(ctx, facilityId, nullPolicy) && can(ctx, perm)
+  return decide(ctx, perm, 'do', facilityId, recordInScope(ctx, facilityId, nullPolicy), holds(ctx, perm))
 }
 
 export function canViewOnRecord(
@@ -560,7 +608,7 @@ export function canViewOnRecord(
   facilityId: string | null,
   nullPolicy: NullFacilityPolicy,
 ): boolean {
-  return recordInScope(ctx, facilityId, nullPolicy) && canView(ctx, perm)
+  return decide(ctx, perm, 'view', facilityId, recordInScope(ctx, facilityId, nullPolicy), holdsView(ctx, perm))
 }
 
 export function canDeleteOnRecord(
@@ -569,7 +617,7 @@ export function canDeleteOnRecord(
   facilityId: string | null,
   nullPolicy: NullFacilityPolicy,
 ): boolean {
-  return recordInScope(ctx, facilityId, nullPolicy) && canDelete(ctx, perm)
+  return decide(ctx, perm, 'delete', facilityId, recordInScope(ctx, facilityId, nullPolicy), holdsDelete(ctx, perm))
 }
 
 /** Ngoài phạm vi thì ném NotFoundError (không lộ sự tồn tại), thiếu quyền thì ForbiddenError. */
@@ -579,8 +627,9 @@ export function assertCanOnRecord(
   facilityId: string | null,
   nullPolicy: NullFacilityPolicy,
 ): void {
+  const allowed = canOnRecord(ctx, perm, facilityId, nullPolicy)
   if (!recordInScope(ctx, facilityId, nullPolicy)) throw new NotFoundError()
-  if (!can(ctx, perm)) throw new ForbiddenError()
+  if (!allowed) throw new ForbiddenError()
 }
 
 export function assertCanDeleteOnRecord(
@@ -589,8 +638,9 @@ export function assertCanDeleteOnRecord(
   facilityId: string | null,
   nullPolicy: NullFacilityPolicy,
 ): void {
+  const allowed = canDeleteOnRecord(ctx, perm, facilityId, nullPolicy)
   if (!recordInScope(ctx, facilityId, nullPolicy)) throw new NotFoundError()
-  if (!canDelete(ctx, perm)) throw new ForbiddenError()
+  if (!allowed) throw new ForbiddenError()
 }
 
 /** Nhãn nguồn của quyền cấp riêng trên thẻ quyền hiệu lực. */

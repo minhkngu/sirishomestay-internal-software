@@ -5,13 +5,13 @@ import { facilities } from './facilities'
 // Danh sách SQL dùng chung cho hai ràng buộc quyền.
 const allowedPermissions = sql`array[
   'facilities','facilities_view','rooms','rooms_view','rooms_delete',
-  'hr','hr_view','hr_schedule','hr_schedule_view','hr_attendance','hr_attendance_view','hr_payroll','hr_payroll_view','payments','payments_view','payments_approve','payments_pay','finance_internal','hr_attendance_approve','hr_advance_approve','tenants','contracts','meters','invoices','cashbook','assets','catalog','purchasing','incidents','contacts','maintenance','tasks',
-  'short_term_guests','housekeeping','short_term_cash','users','templates','import','settings',
+  'hr','hr_view','hr_schedule','hr_schedule_view','hr_attendance','hr_attendance_view','hr_payroll','hr_payroll_view','payments','payments_view','payments_approve','payments_pay','payments_direct','finance_internal','hr_attendance_approve','hr_advance_approve','tenants','contracts','meters','invoices','cashbook','assets','catalog','purchasing','incidents','contacts','maintenance','tasks',
+  'housekeeping','short_term_cash','users','templates','import','settings',
   'audit','tenants_delete','contracts_delete','meters_delete','invoices_delete','cashbook_delete',
   'assets_delete','catalog_delete','purchasing_delete','contacts_delete','maintenance_delete',
-  'short_term_guests_delete','housekeeping_delete','short_term_cash_delete',
+  'housekeeping_delete','short_term_cash_delete',
   'tenants_view','contracts_view','meters_view','invoices_view','cashbook_view','assets_view','catalog_view','purchasing_view',
-  'incidents_view','contacts_view','maintenance_view','short_term_guests_view','housekeeping_view',
+  'incidents_view','contacts_view','maintenance_view','housekeeping_view',
   'short_term_cash_view','users_view','templates_view','settings_view'
 ]::text[]`
 

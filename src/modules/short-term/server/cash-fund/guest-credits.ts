@@ -11,18 +11,21 @@ import {
 import type { DB } from '@/db/client'
 import {
   assertCan,
-  assertCanDelete,
   assertCanView,
   facilityScope,
   NotFoundError,
   type AccessContext,
+  assertCanOnRecord,
+  assertCanDeleteOnRecord,
 } from '@/domain/access'
 import { ValidationError } from '@/domain/errors'
 import { recordAudit } from '@/modules/platform'
 import { computeGuestCreditRemaining } from '../../domain/cash-fund'
 import type { GuestCreditSource, GuestCreditUsageKind } from '../../domain/constants'
 import { parseWithValidation } from '../stays/schemas'
+import { cashFacilityOf } from './cash-facility'
 import { applyGuestCreditSchema, createGuestCreditSchema, updateGuestCreditSchema } from './schemas'
+import { creditCustomer, tenantOfStay } from './credit-customer'
 import { lockGuestCredit } from './guest-credit-lock'
 import { assertUuid } from './identifiers'
 
@@ -46,6 +49,7 @@ export type GuestCreditItem = {
   facilityCode: string | null
   facilityName: string | null
   stayId: string | null
+  tenantId: string | null
   guestName: string
   guestContact: string
   source: GuestCreditSource
@@ -78,6 +82,7 @@ export async function listGuestCredits(db: DB, ctx: AccessContext): Promise<Gues
       facilityCode: facilities.code,
       facilityName: facilities.name,
       stayId: shortTermGuestCredits.stayId,
+      tenantId: shortTermGuestCredits.tenantId,
       guestName: shortTermGuestCredits.guestName,
       guestContact: shortTermGuestCredits.guestContact,
       source: shortTermGuestCredits.source,
@@ -145,6 +150,7 @@ export async function listGuestCredits(db: DB, ctx: AccessContext): Promise<Gues
         facilityCode: c.facilityCode ?? null,
         facilityName: c.facilityName ?? null,
         stayId: c.stayId,
+        tenantId: c.tenantId,
         guestName: c.guestName,
         guestContact: c.guestContact,
         source: c.source,
@@ -174,10 +180,11 @@ export async function createGuestCredit(
   input: unknown,
 ): Promise<typeof shortTermGuestCredits.$inferSelect> {
   const data = parseWithValidation(createGuestCreditSchema, input)
-  assertCan(ctx, 'short_term_cash', data.facilityId ?? undefined)
+  const facilityId = cashFacilityOf(ctx, data.facilityId ?? null)
+  assertCanOnRecord(ctx, 'short_term_cash', facilityId, 'all_facilities')
   return db.transaction(async (tx) => {
-    if (data.facilityId) {
-      const [fac] = await tx.select({ id: facilities.id }).from(facilities).where(eq(facilities.id, data.facilityId))
+    if (facilityId) {
+      const [fac] = await tx.select({ id: facilities.id }).from(facilities).where(eq(facilities.id, facilityId))
       if (!fac) throw new NotFoundError()
     }
 
@@ -186,20 +193,24 @@ export async function createGuestCredit(
         .select({ id: shortTermStays.id, facilityId: shortTermStays.facilityId })
         .from(shortTermStays)
         .where(eq(shortTermStays.id, data.stayId))
-      if (!st || (data.facilityId && st.facilityId && st.facilityId !== data.facilityId)) {
-        throw new ValidationError('Khách ngắn hạn không thuộc cơ sở đã chọn', {
-          stayId: 'Khách ngắn hạn không thuộc cơ sở đã chọn',
+      if (!st || (facilityId && st.facilityId && st.facilityId !== facilityId)) {
+        throw new ValidationError('Lượt ở ngắn hạn không thuộc cơ sở đã chọn', {
+          stayId: 'Lượt ở ngắn hạn không thuộc cơ sở đã chọn',
         })
       }
     }
 
+    const picked = data.tenantId ? await creditCustomer(tx, ctx, data.tenantId) : null
+    const tenantId = data.tenantId ?? (data.stayId ? await tenantOfStay(tx, data.stayId) : null)
+
     const [row] = await tx
       .insert(shortTermGuestCredits)
       .values({
-        facilityId: data.facilityId ?? null,
+        facilityId: facilityId,
         stayId: data.stayId ?? null,
+        tenantId,
         guestName: data.guestName,
-        guestContact: data.guestContact,
+        guestContact: data.guestContact || (picked?.contact ?? ''),
         source: data.source,
         originalAmount: data.originalAmount,
         occurredOn: data.occurredOn,
@@ -236,7 +247,7 @@ export async function updateGuestCredit(
     await lockGuestCredit(tx, creditId)
     const [before] = await tx.select().from(shortTermGuestCredits).where(eq(shortTermGuestCredits.id, creditId))
     if (!before) throw new NotFoundError()
-    assertCan(ctx, 'short_term_cash', before.facilityId ?? undefined)
+    assertCanOnRecord(ctx, 'short_term_cash', before.facilityId ?? null, 'all_facilities')
     const usages = await tx
       .select({ amount: shortTermGuestCreditUsages.amount })
       .from(shortTermGuestCreditUsages)
@@ -286,7 +297,7 @@ export async function applyGuestCredit(
     await lockGuestCredit(tx, creditId)
     const [credit] = await tx.select().from(shortTermGuestCredits).where(eq(shortTermGuestCredits.id, creditId))
     if (!credit) throw new NotFoundError()
-    assertCan(ctx, 'short_term_cash', credit.facilityId ?? undefined)
+    assertCanOnRecord(ctx, 'short_term_cash', credit.facilityId ?? null, 'all_facilities')
 
     const existingUsages = await tx
       .select({ amount: shortTermGuestCreditUsages.amount })
@@ -306,8 +317,8 @@ export async function applyGuestCredit(
         .from(shortTermStays)
         .where(eq(shortTermStays.id, data.stayId))
       if (!st || (credit.facilityId && st.facilityId && st.facilityId !== credit.facilityId)) {
-        throw new ValidationError('Khách ngắn hạn không thuộc cơ sở đã chọn', {
-          stayId: 'Khách ngắn hạn không thuộc cơ sở đã chọn',
+        throw new ValidationError('Lượt ở ngắn hạn không thuộc cơ sở đã chọn', {
+          stayId: 'Lượt ở ngắn hạn không thuộc cơ sở đã chọn',
         })
       }
     }
@@ -382,8 +393,8 @@ export async function deleteGuestCreditUsage(db: DB, ctx: AccessContext, usageId
 
     const [credit] = await tx.select().from(shortTermGuestCredits).where(eq(shortTermGuestCredits.id, usage.creditId))
     if (!credit) throw new NotFoundError()
-    assertCan(ctx, 'short_term_cash', credit.facilityId ?? undefined)
-    assertCanDelete(ctx, 'short_term_cash', credit.facilityId ?? undefined)
+    assertCanOnRecord(ctx, 'short_term_cash', credit.facilityId ?? null, 'all_facilities')
+    assertCanDeleteOnRecord(ctx, 'short_term_cash', credit.facilityId ?? null, 'all_facilities')
 
     await tx.delete(shortTermGuestCreditUsages).where(eq(shortTermGuestCreditUsages.id, usageId))
     if (usage.cashTransactionId) {
@@ -407,8 +418,8 @@ export async function deleteGuestCredit(db: DB, ctx: AccessContext, creditId: st
     await lockGuestCredit(tx, creditId)
     const [before] = await tx.select().from(shortTermGuestCredits).where(eq(shortTermGuestCredits.id, creditId))
     if (!before) throw new NotFoundError()
-    assertCan(ctx, 'short_term_cash', before.facilityId ?? undefined)
-    assertCanDelete(ctx, 'short_term_cash', before.facilityId ?? undefined)
+    assertCanOnRecord(ctx, 'short_term_cash', before.facilityId ?? null, 'all_facilities')
+    assertCanDeleteOnRecord(ctx, 'short_term_cash', before.facilityId ?? null, 'all_facilities')
 
     const [usage] = await tx
       .select({ id: shortTermGuestCreditUsages.id })

@@ -111,7 +111,7 @@ export function ViolationList({
                 {filtered.map((row) => (
                   <TableRow key={row.id}>
                     {canEdit && (
-                      <TableCell>
+                      <TableCell data-m="tools">
                         <RowActions className="justify-start">
                           <RowEditButton label="Sửa vi phạm" onClick={() => setEditing(row)} />
                           <DeleteButton
@@ -123,16 +123,22 @@ export function ViolationList({
                         </RowActions>
                       </TableCell>
                     )}
-                    <TableCell>{formatDateVN(row.day)}</TableCell>
-                    <TableCell className="font-medium">{name(row.employeeId)}</TableCell>
-                    <TableCell className="whitespace-normal">{row.description}</TableCell>
-                    <TableCell>
+                    <TableCell data-m="foot">{formatDateVN(row.day)}</TableCell>
+                    <TableCell data-m="title" className="font-medium">
+                      {name(row.employeeId)}
+                    </TableCell>
+                    <TableCell data-m="line" className="whitespace-normal">
+                      {row.description}
+                    </TableCell>
+                    <TableCell data-m="meta">
                       {VIOLATION_PENALTY_LABELS[row.byRule ? 'level' : 'actual']}
                       {row.unit !== null && (
                         <span className="block text-xs text-muted-foreground">Đơn giá {formatVND(row.unit)}</span>
                       )}
                     </TableCell>
-                    <TableCell className="text-right font-semibold">{formatVND(row.amount)}</TableCell>
+                    <TableCell data-m="value" className="text-right font-semibold">
+                      {formatVND(row.amount)}
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>

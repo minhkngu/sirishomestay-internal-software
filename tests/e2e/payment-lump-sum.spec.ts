@@ -15,11 +15,16 @@ test('quản trị viên lập phiếu khoản Khác bằng một tổng, không
   await expect(page.getByText('Cơ sở (tuỳ chọn)')).toBeVisible()
   await page.getByLabel('Người nhận tiền').fill('Văn phòng Luật A')
 
+  // Đợt một khoản chưa có công tắc; thêm khoản thứ hai mới nhập tổng chung được
+  await expect(page.getByRole('checkbox', { name: 'Chỉ nhập tổng' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Thêm khoản chi' }).click()
+  await page.getByLabel('Nội dung chi').last().fill('Phí công chứng')
+
   // Chỉ nhập tổng: ô tiền từng khoản biến mất, chân form có ô Tổng
   await page.getByRole('checkbox', { name: 'Chỉ nhập tổng' }).click()
   await expect(page.getByLabel(/^Số tiền /)).toHaveCount(0)
   await page.getByLabel('Tổng số tiền').fill('3500000')
-  await page.getByRole('button', { name: 'Gửi duyệt', exact: true }).click()
+  await page.getByRole('button', { name: 'Lập phiếu', exact: true }).click()
 
   // Chi tiết phiếu hiện dòng Tổng, không có số tiền từng khoản
   await page.waitForURL(/\/payments\/[0-9a-f-]+$/)

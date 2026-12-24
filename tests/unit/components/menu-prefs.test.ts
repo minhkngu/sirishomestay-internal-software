@@ -26,4 +26,26 @@ describe('tuỳ chỉnh menu điện thoại', () => {
     expect(parsePrefs('{hỏng')).toEqual(empty)
     expect(parsePrefs('{"tabs":"x","hidden":[1,"/tasks"]}')).toEqual({ tabs: null, hidden: ['/tasks'] })
   })
+
+  it('08: ghim hoặc ẩn đường cũ /short-term-guests được đổi sang Khách hàng, không trùng, không mất ghim khác', () => {
+    const ok = ['/', '/tenants', '/rooms']
+    const prefs = parsePrefs(
+      JSON.stringify({ tabs: ['/short-term-guests', '/tenants', '/rooms'], hidden: ['/short-term-guests'] }),
+    )
+    // ẩn mục lượt ở cũ không được hiểu là ẩn Khách hàng
+    expect(prefs).toEqual({ tabs: ['/tenants', '/rooms'], hidden: [] })
+    expect(tabHrefs(parsePrefs(JSON.stringify({ tabs: ['/short-term-guests'], hidden: [] })), ok)).toEqual(['/tenants'])
+    // chỉ ghim đường cũ vẫn giữ một ghim Khách hàng
+    expect(parsePrefs(JSON.stringify({ tabs: ['/rooms', '/short-term-guests'], hidden: [] })).tabs).toEqual([
+      '/rooms',
+      '/tenants',
+    ])
+  })
+
+  it('P09B: ghim theo đường dẫn nên đổi nhãn không làm mất mục đã ghim; mất quyền thì mục ghim ẩn đi, không lỗi', () => {
+    const ok = ['/', '/tenants', '/contracts', '/rooms']
+    const pinned = toggleTab(parsePrefs(JSON.stringify({ tabs: ['/tenants', '/contracts'], hidden: [] })), '/rooms', ok)
+    expect(tabHrefs(pinned, ok)).toEqual(['/tenants', '/contracts', '/rooms'])
+    expect(tabHrefs(pinned, ['/', '/tenants', '/rooms'])).toEqual(['/tenants', '/rooms'])
+  })
 })

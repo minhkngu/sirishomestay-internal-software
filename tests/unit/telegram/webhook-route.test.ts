@@ -188,7 +188,7 @@ describe('POST /api/telegram/webhook', () => {
     ])
   })
 
-  it('/menu gửi bảng nút chọn Hợp đồng, Khách thuê, Sự cố', async () => {
+  it('/menu gửi bảng nút chọn Hợp đồng, Khách hàng, Sự cố', async () => {
     const { POST } = await import('@/app/api/telegram/webhook/route')
     const req = new Request('https://siris.example.com/api/telegram/webhook', {
       method: 'POST',

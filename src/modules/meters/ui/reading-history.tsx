@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { DateField } from '@/components/date-field'
 import { FormDialog } from '@/components/form-dialog'
+import { RoomPlate } from '@/components/room-plate'
 import { RowActions, RowDeleteButton, RowEditButton } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -27,6 +28,7 @@ export function ReadingHistory({
   paged,
   total,
   canDelete,
+  canEdit = true,
 }: {
   rows: ReadingHistoryRow[]
   facilityName: string
@@ -34,6 +36,7 @@ export function ReadingHistory({
   total: number
   /** Có quyền Xoá Chỉ số ở cơ sở này không (ẩn nút xoá và ô chọn khi false). */
   canDelete: boolean
+  canEdit?: boolean
 }) {
   const router = useRouter()
   const { filtered, controls, active, filterKey } = useTableFilter(allRows, [
@@ -51,6 +54,10 @@ export function ReadingHistory({
   )
   const rows = paged ? pageRows : filtered.slice(0, 15)
   const displayTotal = active ? filtered.length : total
+  // Không dùng Map.groupBy: điện thoại iOS cũ chưa có.
+  const grouped = new Map<string, ReadingHistoryRow[]>()
+  for (const row of rows) grouped.set(row.roomId, [...(grouped.get(row.roomId) ?? []), row])
+  const byRoom = [...grouped.values()]
   const [pending, start] = useTransition()
   const [editing, setEditing] = useState<ReadingHistoryRow | null>(null)
   const [value, setValue] = useState('')
@@ -168,14 +175,15 @@ export function ReadingHistory({
       {r.meterCode && <div className="text-xs text-muted-foreground">{r.meterCode}</div>}
     </>
   )
-  const roomCell = (r: ReadingHistoryRow) => `Phòng ${r.roomCode} · ${facilityName}`
   const actions = (r: ReadingHistoryRow) => (
     <RowActions>
-      <RowEditButton
-        label={`Sửa chỉ số ${r.meterName} phòng ${r.roomCode}`}
-        disabled={pending}
-        onClick={() => openEdit(r)}
-      />
+      {canEdit && (
+        <RowEditButton
+          label={`Sửa chỉ số ${r.meterName} phòng ${r.roomCode}`}
+          disabled={pending}
+          onClick={() => openEdit(r)}
+        />
+      )}
       {canDelete && (
         <RowDeleteButton
           label={`Xoá chỉ số ${r.meterName} phòng ${r.roomCode}`}
@@ -261,37 +269,36 @@ export function ReadingHistory({
             </tbody>
           </table>
         </div>
+        {/* Điện thoại, máy tính bảng: gom theo phòng, mỗi đồng hồ một dòng dưới biển phòng. */}
         <ul className="divide-y divide-border/60 lg:hidden">
-          {rows.map((r) => (
-            <li key={r.id} className="space-y-2 px-4 py-3">
-              <div className="flex items-start gap-2">
-                {canDelete && (
-                  <input
-                    type="checkbox"
-                    aria-label={`Chọn ${r.meterName} phòng ${r.roomCode} tháng ${monthLabel(r.period)}`}
-                    className="mt-1"
-                    checked={selected.has(r.id)}
-                    onChange={() => toggle(r.id)}
-                  />
-                )}
-                <div className="min-w-0 flex-1">
-                  <div className="text-sm font-medium text-foreground">{r.meterName}</div>
-                  <div className="mt-0.5 text-xs text-muted-foreground">
-                    {roomCell(r)} · chốt {formatDateVN(r.readOn)}
-                  </div>
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-2 text-xs tabular-nums">
-                <div>
-                  <div className="text-muted-foreground">Số đầu</div>
-                  <div className="mt-0.5 text-foreground">{fmt(r.opening)}</div>
-                </div>
-                <div>
-                  <div className="text-muted-foreground">Số cuối</div>
-                  <div className="mt-0.5 font-medium text-foreground">{fmt(r.closing)}</div>
-                </div>
-              </div>
-              {actions(r)}
+          {byRoom.map((group) => (
+            <li key={group[0].roomId} className="flex gap-3 p-3">
+              <RoomPlate className="self-start" code={group[0].roomCode} tone="plain" />
+              <ul className="min-w-0 flex-1 divide-y divide-border/50">
+                {group.map((r) => (
+                  <li key={r.id} className="flex items-start gap-2 py-2 first:pt-0 last:pb-0">
+                    {canDelete && (
+                      <input
+                        type="checkbox"
+                        aria-label={`Chọn ${r.meterName} phòng ${r.roomCode} tháng ${monthLabel(r.period)}`}
+                        className="mt-1"
+                        checked={selected.has(r.id)}
+                        onChange={() => toggle(r.id)}
+                      />
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <p className="flex items-baseline justify-between gap-2">
+                        <span className="min-w-0 truncate text-sm font-semibold">{r.meterName}</span>
+                        <span className="text-base font-bold whitespace-nowrap tabular-nums">+{fmt(r.usage)}</span>
+                      </p>
+                      <p className="text-xs text-muted-foreground tabular-nums">
+                        {fmt(r.opening)} → {fmt(r.closing)}, chốt {formatDateVN(r.readOn)}
+                      </p>
+                    </div>
+                    {actions(r)}
+                  </li>
+                ))}
+              </ul>
             </li>
           ))}
         </ul>

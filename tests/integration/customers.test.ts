@@ -30,6 +30,8 @@ describe('hồ sơ khách dùng chung: cổng tenants', () => {
   let admin: AccessContext
   let stayStaffA: AccessContext
   let stayStaffB: AccessContext
+  let contractOnlyA: AccessContext
+  let viewerA: AccessContext
 
   const resolve = (
     ctx: AccessContext,
@@ -49,8 +51,10 @@ describe('hồ sơ khách dùng chung: cổng tenants', () => {
     fa = (await db.insert(facilities).values({ code: 'A', name: 'Cơ sở A' }).returning())[0].id
     fb = (await db.insert(facilities).values({ code: 'B', name: 'Cơ sở B' }).returning())[0].id
     admin = ctxOf([], [], true)
-    stayStaffA = ctxOf(['short_term_guests'], [fa])
-    stayStaffB = ctxOf(['short_term_guests'], [fb])
+    stayStaffA = ctxOf(['tenants'], [fa])
+    stayStaffB = ctxOf(['tenants'], [fb])
+    contractOnlyA = ctxOf(['contracts'], [fa])
+    viewerA = ctxOf(['tenants_view'], [fa])
   })
 
   it('tạo hồ sơ tối thiểu từ lượt ở: cần bổ sung, phân loại theo dữ liệu thực biết', async () => {
@@ -137,8 +141,9 @@ describe('hồ sơ khách dùng chung: cổng tenants', () => {
     expect(suggestions).toEqual([expect.objectContaining({ id: b.tenantId, reasons: ['phone'] })])
   })
 
-  it('nhân viên chỉ làm ngắn hạn không tạo hồ sơ cho hợp đồng và không chọn khách ngoài phạm vi', async () => {
-    await expect(resolve(stayStaffA, { fullName: 'X' }, fa, 'contract')).rejects.toBeInstanceOf(ForbiddenError)
+  it('người chỉ có quyền Hợp đồng hoặc chỉ xem không tạo hồ sơ; không chọn khách ngoài phạm vi', async () => {
+    await expect(resolve(contractOnlyA, { fullName: 'X' }, fa, 'contract')).rejects.toBeInstanceOf(ForbiddenError)
+    await expect(resolve(viewerA, { fullName: 'X' }, fa, 'stay')).rejects.toBeInstanceOf(ForbiddenError)
     const created = await createTenant(db, admin, {
       kind: 'foreign',
       homeFacilityId: fa,
@@ -155,7 +160,7 @@ describe('hồ sơ khách dùng chung: cổng tenants', () => {
     expect(picked).toMatchObject({ status: 'linked', tenantId: created.id, created: false, matchedBy: 'pick' })
   })
 
-  it('bộ chọn chỉ trả trường tối thiểu, che số giấy tờ với người không có quyền khách thuê', async () => {
+  it('bộ chọn chỉ trả trường tối thiểu, che số giấy tờ với người chỉ có quyền xem', async () => {
     const created = await createTenant(db, admin, {
       kind: 'foreign',
       homeFacilityId: fa,
@@ -163,7 +168,7 @@ describe('hồ sơ khách dùng chung: cổng tenants', () => {
       phone: '+14155550100',
       passportNumber: 'US1234567',
     })
-    const found = await searchCustomers(db, stayStaffA, { q: 'khach a', purpose: 'stay', facilityId: fa })
+    const found = await searchCustomers(db, viewerA, { q: 'khach a', purpose: 'stay', facilityId: fa })
     expect(found).toEqual([expect.objectContaining({ id: created.id, document: '•••••4567', status: 'complete' })])
     expect(Object.keys(found[0]).sort()).toEqual(['displayName', 'document', 'id', 'kind', 'nationality', 'status'])
     expect(await searchCustomers(db, stayStaffB, { q: 'khach a', purpose: 'stay', facilityId: fb })).toEqual([])

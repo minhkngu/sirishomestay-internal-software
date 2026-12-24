@@ -1,9 +1,10 @@
 'use client'
 
+import { UploadSimpleIcon } from '@phosphor-icons/react/ssr'
+import Link from 'next/link'
 import { useState, useTransition } from 'react'
 import { useTableFilter } from '@/components/list/table-filter'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { Button, buttonVariants } from '@/components/ui/button'
 import {
   parseWorkbookAction,
   previewImportAction,
@@ -36,6 +37,17 @@ function errorsCsv(errors: ImportError[]) {
       ...errors.map((e) => `${esc(e.sheet ?? '')},${e.row},${esc(e.field)},${esc(e.message)}`),
     ].join('\n')
   )
+}
+
+/** Trang danh sách để mở dữ liệu của lần nhập. */
+const RESULT_PAGES: Record<ImportTarget, string> = {
+  rooms: '/rooms',
+  tenants: '/tenants',
+  leases: '/contracts',
+  deposits: '/contracts?view=deposits',
+  debts: '/invoices',
+  meter_readings: '/meters',
+  assets: '/assets',
 }
 
 export function ImportWizard() {
@@ -136,16 +148,21 @@ export function ImportWizard() {
         <p className="text-green-700">
           Đã nhập xong: tạo mới {result.created}, cập nhật {result.updated}.
         </p>
-        <Button
-          onClick={() => {
-            setResult(null)
-            setPreview(null)
-            setSheets([])
-            setStep(1)
-          }}
-        >
-          Nhập file khác
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Link href={RESULT_PAGES[target]} className={buttonVariants({ variant: 'outline' })}>
+            Xem dữ liệu vừa nhập
+          </Link>
+          <Button
+            onClick={() => {
+              setResult(null)
+              setPreview(null)
+              setSheets([])
+              setStep(1)
+            }}
+          >
+            Nhập file khác
+          </Button>
+        </div>
       </div>
     )
   }
@@ -181,15 +198,22 @@ export function ImportWizard() {
           <Button variant="outline" onClick={downloadSample}>
             Tải file mẫu
           </Button>
-          <Input
-            type="file"
-            accept=".xlsx"
-            aria-label="Chọn file Excel"
-            className="w-full sm:w-72"
-            disabled={pending}
-            onChange={(e) => upload(e.target.files?.[0])}
-          />
-          <p className="text-xs text-muted-foreground">Tối đa 10MB, 5.000 dòng. Dòng đầu tiên là tiêu đề cột.</p>
+          {/* Ô chọn file của trình duyệt hiện chữ tiếng Anh nên ẩn đi, cả khung là nút chọn. */}
+          <label className="flex w-full cursor-pointer flex-col items-center gap-1 rounded-2xl border border-dashed border-primary/40 bg-card px-4 py-6 text-center focus-within:ring-2 focus-within:ring-ring/50 hover:bg-muted/40 sm:w-96">
+            <UploadSimpleIcon className="size-6 text-primary" />
+            <span className="text-sm font-semibold">{pending ? 'Đang đọc file…' : 'Chọn file Excel'}</span>
+            <span className="text-xs text-muted-foreground">
+              Đuôi .xlsx, tối đa 10MB và 5.000 dòng. Dòng đầu là tiêu đề cột.
+            </span>
+            <input
+              type="file"
+              accept=".xlsx"
+              aria-label="Chọn file Excel"
+              className="sr-only"
+              disabled={pending}
+              onChange={(e) => upload(e.target.files?.[0])}
+            />
+          </label>
         </div>
       )}
 

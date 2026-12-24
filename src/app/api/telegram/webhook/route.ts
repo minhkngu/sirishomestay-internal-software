@@ -6,6 +6,7 @@ import { can, canView, type AccessContext } from '@/domain/access'
 import { diffDays, todayVN } from '@/domain/dates'
 import { destinationLabel, topicTitle } from '@/lib/telegram/destination'
 import { getServerEnv } from '@/lib/env'
+import { runOperation } from '@/lib/operation'
 import {
   buildTelegramDeepLink,
   formatIncidentDetailCard,
@@ -164,7 +165,7 @@ function chunkButtons<T>(items: T[], size: number): T[][] {
 
 const KIND_TITLES: Record<KindCode, string> = {
   c: '📄 Hợp đồng',
-  t: '👤 Khách thuê',
+  t: '👤 Khách hàng',
   i: '⚠️ Sự cố',
   b: '🧾 Hoá đơn',
   p: '🚪 Trạng thái phòng',
@@ -182,7 +183,7 @@ function mainMenuPayload(origin: string, isHttps: boolean) {
   const keyboard: Array<Array<Record<string, unknown>>> = [
     [
       { text: '📄 Hợp đồng', callback_data: 'f:c' },
-      { text: '👤 Khách thuê', callback_data: 'f:t' },
+      { text: '👤 Khách hàng', callback_data: 'f:t' },
     ],
     [
       { text: '⚠️ Sự cố', callback_data: 'f:i' },
@@ -720,7 +721,12 @@ async function handleCallbackQuery(
   }
 }
 
-export async function POST(req: Request) {
+export function POST(req: Request) {
+  // Duyệt, chi từ nút Telegram cũng là một thao tác có mã riêng.
+  return runOperation(() => handleUpdate(req))
+}
+
+async function handleUpdate(req: Request) {
   const env = getServerEnv()
   if (!env.telegramWebhookSecret) {
     return NextResponse.json({ ok: false, error: 'Webhook chưa cấu hình secret' }, { status: 503 })

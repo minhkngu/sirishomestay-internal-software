@@ -45,7 +45,7 @@ Công nghệ: Next.js 16 (App Router), React 19, TypeScript, Tailwind v4 + shadc
 **Hợp đồng:** sửa người ở ngay trong popup sửa hợp đồng, không tạo phụ lục; sổ cọc trong popup sửa chỉ xem; phụ lục có nút Xem trước (popup PDF); ngày thanh lý không bị ràng buộc với ngày bắt đầu; form tạo và popup sửa dùng chung khối phí; phí theo đồng hồ chọn đồng hồ của phòng và điền chỉ số ban đầu, sửa được; biên bản bàn giao không còn chỉ số đồng hồ. Loại phí: bỏ "Nhập tay"; xoá được trừ khi đang dùng trong hợp đồng còn hiệu lực (hoặc gắn đồng hồ), đơn vị tính sửa tên, xoá được ở Cài đặt, phí đã lưu trữ xoá được.
 
 **Tài chính (`Đề nghị chi`, `Giao dịch khách dài hạn`, `Quỹ kế toán`, `Quỹ tiền mặt`):**
-- **Đề nghị chi** (`/payments`): luồng duyệt và chi mọi khoản chi (tạm ứng, hoàn ứng, mua hàng, sửa chữa, chi khác); sửa/huỷ chi tại [Quỹ kế toán](/finance-cash).
+- **Đề nghị chi** (`/payments`): lập và chi mọi khoản chi (tạm ứng, hoàn ứng, mua hàng, sửa chữa, chi khác), duyệt ở trang Duyệt (trừ phiếu của người có quyền Lập phiếu không cần duyệt); sửa/huỷ chi tại [Quỹ kế toán](/finance-cash).
 - **Giao dịch khách dài hạn** (`/cashbook`): sổ các khoản thực thu, hoàn cọc từ khách thuê dài hạn (thu tiền thuê, thu và hoàn cọc) với dải tổng quan Thu, Chi, Chênh lệch, Cọc đang giữ; lọc theo tháng, cơ sở. Mọi khoản đều sửa, xoá được và có nhật ký; sửa thu tiền thuê không vượt phần còn nợ. Khoản thu hoá đơn có dòng cọc hiện thành hai dòng riêng: Thu cọc và Thu tiền thuê. Khoản chờ thu không hiện; trừ cọc, mất cọc, dùng ví và gộp vào thanh lý không tính vào đây.
 - **Quỹ kế toán** (`/finance-cash`): quản lý quỹ tiền mặt kế toán dùng để chi đề nghị chi (nạp/rút quỹ, đổi phương thức thanh toán hoặc xoá khoản chi để hoàn quỹ và đưa phiếu về Chờ chi).
 - **Quỹ tiền mặt** (`/short-term-cash`): quỹ tiền mặt vận hành (hộp tiền, nhân viên ứng tiền, tiền dư của khách ngắn hạn).
@@ -194,6 +194,7 @@ E2E_BASE_URL=https://siris-test.vercel.app npm run test:e2e   # hoặc http://lo
 
 - Chỉ có hai nhánh dài hạn: `main` (bản thử) và `production` (bản thật). Không commit thẳng lên `main`; mỗi thay đổi một nhánh làm việc, một PR, và xoá nhánh sau khi gộp. Không ai đẩy thẳng lên `production`, chỉ nút "Phát hành lên bản thật" (xem Triển khai Vercel).
 - CI (`.github/workflows/ci.yml`) chạy định dạng, lint, typecheck, test, kiểm migration, build trên mỗi PR; PR chỉ merge khi xanh.
+- Lịch sử chạy workflow quá 7 ngày tự bị xoá mỗi ngày (`.github/workflows/don-lan-chay-cu.yml`), trừ lần chạy của commit mới nhất trên `main` và của các PR đang mở.
 - Commit theo Conventional Commits, viết tiếng Việt: `feat:` `fix:` `docs:` `perf:` `refactor:` `test:` `chore:` `ci:`.
 - Giao diện theo [Quy tắc giao diện](#quy-tắc-giao-diện) bên dưới; trước khi nhờ người khác duyệt, đi qua [checklist duyệt chức năng](#duyệt-chức-năng).
 - Kiến trúc chi tiết, quy tắc nghiệp vụ, bẫy đã biết: [docs/architecture.md](docs/architecture.md). Đổi cấu trúc thì cập nhật file đó trong cùng PR.
@@ -244,7 +245,7 @@ Một project Vercel, hai môi trường theo nhánh:
 
 - Chỉ `main` và `production` được Vercel build (`git.deploymentEnabled` trong `vercel.json`); nhánh làm việc và PR không build. Production Branch trên Vercel là `production`.
 - Biến môi trường khai báo riêng cho Production và Preview trên Vercel (`DATABASE_URL`, khoá Supabase, `NEXT_PUBLIC_APP_URL`, `TELEGRAM_*`, `CRON_SECRET`), không dùng chung. `STORAGE_DRIVER=supabase` cho cả hai: tệp của bản thử nằm trong Storage của `siris-test`. Máy local (`npm run dev`) dùng database thử và bot dev riêng.
-- Tin Telegram hẹn giờ: Vercel Hobby chỉ chạy lịch mỗi 15 phút có độ lệch, nên mỗi cơ sở dữ liệu cài thêm pg_cron của Supabase gọi `POST /api/telegram/scheduled-run` mỗi 5 phút (kèm `Authorization: Bearer <CRON_SECRET>`). `CRON_SECRET` phải trùng giữa app đích và DB. Cài một lần cho mỗi môi trường: `DATABASE_URL=<db-đích> CRON_SECRET=<mã> npm run db:setup-telegram-cron -- --url https://siris-test.vercel.app` (bản thật dùng `https://app.siris.vn`); gỡ bằng `-- --remove`. Lịch Vercel `telegram-notifications` vẫn giữ làm dự phòng, gửi trùng được chặn bởi `claimScheduledRule`.
+- Tin Telegram hẹn giờ: mỗi cơ sở dữ liệu cài pg_cron của Supabase gọi `POST /api/telegram/scheduled-run` mỗi 30 phút (kèm `Authorization: Bearer <CRON_SECRET>`). `CRON_SECRET` phải trùng giữa app đích và DB. Cài một lần cho mỗi môi trường: `DATABASE_URL=<db-đích> CRON_SECRET=<mã> npm run db:setup-telegram-cron -- --url https://siris-test.vercel.app` (bản thật dùng `https://app.siris.vn`); gỡ bằng `-- --remove`. Đây là nguồn gọi duy nhất (không dùng lịch Vercel); gửi trùng được chặn bởi `claimScheduledRule`.
 - Vercel Authentication tắt cho cả project (gói Hobby không tắt riêng Preview); app tự bắt đăng nhập.
 
 Quy trình đưa thay đổi lên:

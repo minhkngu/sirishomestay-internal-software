@@ -24,7 +24,7 @@ export const IMPORT_TARGETS: Record<ImportTarget, { label: string; fields: Impor
     ],
   },
   tenants: {
-    label: 'Khách thuê',
+    label: 'Khách hàng',
     fields: [
       {
         key: 'customerCode',

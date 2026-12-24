@@ -1,4 +1,6 @@
 'use client'
+import Link from 'next/link'
+import { dayHref } from '../domain/day-href'
 import { CardLabels } from '@/components/table-cards'
 import { useState, useTransition } from 'react'
 import { TimeField } from '@/components/time-field'
@@ -119,19 +121,29 @@ export function OvertimeList({
               <TableBody className="tabular-nums">
                 {filtered.map((record) => (
                   <TableRow key={record.id}>
-                    <TableCell>{formatDateVN(record.day)}</TableCell>
-                    <TableCell className="font-medium">{name(record.employeeId)}</TableCell>
-                    <TableCell>
+                    <TableCell data-m="foot">
+                      <Link href={dayHref(basePath.startsWith('/my-'), record)} className="hover:underline">
+                        {formatDateVN(record.day)}
+                      </Link>
+                    </TableCell>
+                    <TableCell data-m="title" className="font-medium">
+                      {name(record.employeeId)}
+                    </TableCell>
+                    <TableCell data-m="meta">
                       {record.actualStart && record.actualEnd
                         ? `${timeVN(record.actualStart)}–${timeVN(record.actualEnd)}${
                             dayVN(record.actualEnd) > dayVN(record.actualStart) ? ' (hôm sau)' : ''
                           }`
                         : 'Thiếu giờ'}
                     </TableCell>
-                    <TableCell className="text-right font-semibold">{hoursText(overtimeHours(record))}</TableCell>
-                    <TableCell className="whitespace-normal">{record.note || '—'}</TableCell>
+                    <TableCell data-m="value" className="text-right font-semibold max-lg:after:content-['_giờ']">
+                      {hoursText(overtimeHours(record))}
+                    </TableCell>
+                    <TableCell data-m="line" className="whitespace-normal">
+                      {record.note || '—'}
+                    </TableCell>
                     {canEdit && (
-                      <TableCell>
+                      <TableCell data-m="tools">
                         <RowActions>
                           <RowEditButton label="Sửa tăng ca" onClick={() => setEditing(record)} />
                           <DeleteButton

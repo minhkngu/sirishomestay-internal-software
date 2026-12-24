@@ -15,7 +15,6 @@ import {
   getPurchaseDetail,
   getPurchaseForAsset,
   receivePurchase,
-  recordPurchasePayment,
   revertPurchaseReceive,
   setPurchaseContacts,
   spendOnPurchase,
@@ -60,15 +59,6 @@ export async function spendOnPurchaseAction(input: unknown) {
 export async function listPurchaseAdvancersAction() {
   const ctx = await getAccessContext()
   return toActionResult(() => listPurchaseAdvancers(db, ctx))
-}
-
-export async function recordPurchasePaymentAction(input: unknown) {
-  const ctx = await getAccessContext()
-  return toActionResult(async () => {
-    const r = await recordPurchasePayment(db, ctx, input)
-    refresh()
-    return { id: r.id }
-  })
 }
 
 export async function updatePurchaseSpendAction(txId: string, input: unknown) {

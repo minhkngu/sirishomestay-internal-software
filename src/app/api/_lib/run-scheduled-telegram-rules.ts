@@ -29,7 +29,7 @@ export function bearerMatches(header: string | null, expected: string): boolean 
 
 /**
  * Gửi các tin hẹn giờ đã đến giờ mà hôm nay chưa gửi. Mỗi lượt gọi chỉ gửi quy tắc đã quá giờ hẹn,
- * và `claimScheduledRule` chặn gửi trùng khi hai nguồn (Vercel Schedules, pg_cron) cùng gọi.
+ * và `claimScheduledRule` chặn gửi trùng khi nhiều lượt gọi trùng nhau.
  */
 export async function runScheduledTelegramRules(now: Date = new Date()): Promise<void> {
   const today = todayVN(now)

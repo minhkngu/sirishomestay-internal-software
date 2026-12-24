@@ -41,6 +41,7 @@ export function DepositForm({
   initialTenantId,
   embedded = false,
   onCreatePerson,
+  onExistingPerson,
 }: {
   rooms: RoomOption[]
   tenants: TenantOption[]
@@ -51,6 +52,8 @@ export function DepositForm({
   initialTenantId?: string
   embedded?: boolean
   onCreatePerson?: (facilityId: string, onCreated: (person: TenantOption) => void) => void
+  /** Khách có sẵn tìm được ở ô chọn: báo cho nơi giữ danh sách để thêm vào lựa chọn. */
+  onExistingPerson?: (person: TenantOption) => void
 }) {
   const goToContract = useGoToContract()
   const [pending, start] = useTransition()
@@ -188,6 +191,18 @@ export function DepositForm({
               <PersonPicker
                 people={tenants}
                 onPick={setTenantId}
+                existing={
+                  onExistingPerson && facilityId
+                    ? {
+                        purpose: 'deposit',
+                        facilityId,
+                        onFound: (person) => {
+                          onExistingPerson(person)
+                          setTenantId(person.id)
+                        },
+                      }
+                    : undefined
+                }
                 onCreateNew={
                   onCreatePerson ? () => onCreatePerson(facilityId, (person) => setTenantId(person.id)) : undefined
                 }

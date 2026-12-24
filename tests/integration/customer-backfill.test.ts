@@ -153,6 +153,49 @@ describe('chuyển khách ngắn hạn cũ về hồ sơ chung (P05)', () => {
     expect(g2).toMatchObject({ kind: 'unclassified', profileStatus: 'needs_info', createdVia: 'backfill' })
   })
 
+  it('chép kênh liên hệ của lượt cũ sang hồ sơ người chính, không đè kênh đã có', async () => {
+    const s1 = await stay(fa, [
+      { key: 'k1', fullName: 'Khách Zalo', isPrimary: true },
+      { key: 'k2', fullName: 'Đi cùng' },
+    ])
+    const s2 = await stay(fa, [{ key: 'k3', fullName: 'Khách đã có kênh', isPrimary: true }])
+    await db
+      .update(shortTermStays)
+      .set({ contactChannel: 'zalo', contactHandle: '@khachA' })
+      .where(eq(shortTermStays.id, s1.id))
+    await db
+      .update(shortTermStays)
+      .set({ contactChannel: 'ota', contactHandle: 'BK-9' })
+      .where(eq(shortTermStays.id, s2.id))
+    const [kept] = await db
+      .insert(tenants)
+      .values({
+        kind: 'unclassified',
+        profileStatus: 'needs_info',
+        fullName: 'Khách đã có kênh',
+        contactChannel: 'line',
+        contactHandle: 'cu',
+      })
+      .returning()
+    await db.update(shortTermGuests).set({ tenantId: kept.id }).where(eq(shortTermGuests.id, ids.k3))
+
+    const report = await backfillShortTermGuests(db, admin, {})
+
+    expect(report.contactsCopied).toBe(1)
+    const profile = async (key: string) =>
+      (
+        await db
+          .select()
+          .from(tenants)
+          .where(eq(tenants.id, (await tenantOf(key))!))
+      )[0]
+    expect(await profile('k1')).toMatchObject({ contactChannel: 'zalo', contactHandle: '@khachA' })
+    expect((await profile('k1')).searchText.toLowerCase()).toContain('@khacha')
+    expect(await profile('k2')).toMatchObject({ contactHandle: '' })
+    expect(await profile('k3')).toMatchObject({ contactChannel: 'line', contactHandle: 'cu' })
+    expect((await backfillShortTermGuests(db, admin, {})).contactsCopied).toBe(0)
+  })
+
   it('chạy lại không đổi gì: không hồ sơ mới, không đổi mã, không mục chờ lặp', async () => {
     await seedExisting()
     await backfillShortTermGuests(db, admin, {})

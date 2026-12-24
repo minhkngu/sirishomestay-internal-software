@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation'
 import { db } from '@/db/client'
 import { parseMonthView } from '@/components/list/month-view'
 import { can, canView } from '@/domain/access'
+import { payApprovedAdvanceAction } from '@/modules/approvals/actions'
 import { listEmployeeOptions } from '@/modules/hr'
 import { listAdjustments } from '@/modules/hr-payroll'
 import { AdvanceList } from '@/modules/hr-payroll/ui'
@@ -46,6 +47,7 @@ export default async function AdvancesPage({
       employees={employees}
       canEdit={can(ctx, 'hr_payroll')}
       focusId={params.focus}
+      payAction={payApprovedAdvanceAction}
     />
   )
 }
