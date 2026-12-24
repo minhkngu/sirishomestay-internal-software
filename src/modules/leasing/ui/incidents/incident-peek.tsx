@@ -13,7 +13,7 @@ import { getIncidentPeekAction } from '../../server/incidents/actions'
 import type { IncidentPayment } from '../../server/incidents/service'
 import { paymentsText } from './incident-payments'
 
-const STATUS_TONE: Record<string, StatusTone> = { new: 'warn', in_progress: 'warn', done: 'ok', cancelled: 'muted' }
+const STATUS_TONE: Record<string, StatusTone> = { in_progress: 'warn', done: 'ok' }
 
 type Peek = {
   id: string
@@ -149,6 +149,7 @@ export function IncidentPeek({
               </p>
             )}
             <Link
+              prefetch={false}
               href={`/incidents/${data.id}`}
               target={newTab ? '_blank' : undefined}
               className="text-[13px] font-medium text-primary underline"

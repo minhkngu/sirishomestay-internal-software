@@ -110,6 +110,8 @@ export function CashFundPage({
   linkHistory = {},
   onSpendPurchase,
   PurchaseLink,
+  PurchaseSpendEditor,
+  onDeletePurchaseSpend,
   IncidentLink,
   canEditPurchases = false,
   canDeletePurchases = false,
@@ -152,6 +154,16 @@ export function CashFundPage({
     canEdit: boolean
     canDelete: boolean
   }>
+  /** Hộp thoại sửa khoản chi mua hàng và hàm xoá, ghép ở trang như `PurchaseLink`. */
+  PurchaseSpendEditor?: ComponentType<{
+    purchaseId: string
+    txId: string
+    label: string
+    facilityName: string
+    onClose: () => void
+    onDone: () => void
+  }>
+  onDeletePurchaseSpend?: (txId: string) => Promise<{ ok: true } | { ok: false; error: string }>
   /** Nút mở popup xem nhanh sự cố. */
   IncidentLink?: ComponentType<{ id: string; title: string; className?: string }>
   canEditPurchases?: boolean
@@ -210,6 +222,8 @@ export function CashFundPage({
   function openCreate(mode: CashDialogMode) {
     setTxDialog((prev) => ({ open: true, mode, editing: null, key: prev.key + 1 }))
   }
+
+  const [editingSpend, setEditingSpend] = useState<CashTransactionItem | null>(null)
 
   function openEdit(tx: CashTransactionItem) {
     setTxDialog((prev) => ({ open: true, mode: modeForKind(tx.kind), editing: tx, key: prev.key + 1 }))
@@ -323,6 +337,18 @@ export function CashFundPage({
           })
         })
     }
+    // Khoản chi mua hàng sửa, xoá qua service của Mua hàng (theo quyền Mua hàng) để số đã thanh toán khớp.
+    if (manage && t.purchaseId) {
+      if (canEditPurchases && PurchaseSpendEditor) add('edit', 'Sửa', () => setEditingSpend(t))
+      if (canDeletePurchases && onDeletePurchaseSpend)
+        add('delete', 'Xoá', () => {
+          ask({
+            title: 'Xoá khoản chi mua hàng này?',
+            description: 'Số còn phải trả của món hàng tăng lại, khoản này cũng mất ở Mua hàng.',
+            onConfirm: () => run(() => onDeletePurchaseSpend(t.id), 'Đã xoá khoản chi'),
+          })
+        })
+    }
     return (
       <div className="inline-flex items-center justify-end gap-1.5">
         {manage ? null : owesChange ? (
@@ -334,7 +360,8 @@ export function CashFundPage({
             Nộp quỹ
           </RowPrimaryButton>
         ) : null}
-        {items.length > 0 ? (
+        {/* Sổ giao dịch luôn có "⋯": dòng thiếu nút sẽ bị chèn thêm một cột "⋯" riêng, làm lệch cả bảng. */}
+        {manage || items.length > 0 ? (
           <RowMoreMenu label={`Thao tác khác cho khoản ${formatVND(t.amount)}đ`} items={items} />
         ) : (
           // Giữ chỗ để nút chính các dòng thẳng hàng.
@@ -783,6 +810,17 @@ export function CashFundPage({
           />
         </TabsContent>
       </Tabs>
+
+      {editingSpend?.purchaseId && PurchaseSpendEditor && (
+        <PurchaseSpendEditor
+          purchaseId={editingSpend.purchaseId}
+          txId={editingSpend.id}
+          label={purchases.find((p) => p.purchaseId === editingSpend.purchaseId)?.label ?? ''}
+          facilityName={facilities.find((f) => f.id === editingSpend.facilityId)?.name ?? ''}
+          onClose={() => setEditingSpend(null)}
+          onDone={() => router.refresh()}
+        />
+      )}
 
       <TransactionDialog
         key={`tx-${txDialog.key}`}

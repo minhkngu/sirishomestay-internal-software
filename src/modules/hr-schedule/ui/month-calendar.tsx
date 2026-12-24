@@ -121,7 +121,7 @@ export function MonthCalendar({
       {!personal && employees.length === 0 && (
         <p className="rounded-xl border border-border/70 bg-card px-4 py-3 text-sm text-muted-foreground">
           Chưa có nhân viên CSKH để phân ca.{' '}
-          <Link href="/hr" className="font-medium text-primary underline">
+          <Link prefetch={false} href="/hr" className="font-medium text-primary underline">
             Thêm hồ sơ nhân viên
           </Link>
           .

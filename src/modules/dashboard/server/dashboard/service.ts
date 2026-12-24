@@ -303,7 +303,6 @@ export async function getDashboard(
           .where(
             and(
               ne(incidents.status, 'done'),
-              ne(incidents.status, 'cancelled'),
               inScope(incidents.facilityId),
               // Chỉ đếm sự cố người xem có tên: chỉ những cái đó mới mở được.
               incidentMemberCondition(ctx.userId),

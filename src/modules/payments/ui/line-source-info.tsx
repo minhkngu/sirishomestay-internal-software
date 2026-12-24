@@ -59,7 +59,7 @@ export function LineSourceInfo({ type, source, icon }: { type: LineType; source:
         </dl>
         {href && (
           // Mở tab mới để không mất phiếu đang lập.
-          <Link href={href} target="_blank" className="font-medium text-primary underline">
+          <Link prefetch={false} href={href} target="_blank" className="font-medium text-primary underline">
             {OPEN_LABELS[type]}
           </Link>
         )}

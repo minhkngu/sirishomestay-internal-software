@@ -1,12 +1,14 @@
-import { and, desc, eq, exists, inArray, isNull, ne, or } from 'drizzle-orm'
+import { and, desc, eq, exists, inArray, isNull, ne, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import {
   assets,
+  expenses,
   facilities,
   incidentLinks,
   incidentMembers,
   incidentPlaces,
   incidents,
+  paymentRequests,
   rooms,
   userProfiles,
   hrEmployees,
@@ -34,6 +36,7 @@ import {
   writePlaces,
   type IncidentPlace,
 } from './places'
+import { hasIncidentViewGrant } from './view-grants'
 export type { IncidentPlace } from './places'
 import {
   addedMembers,
@@ -132,6 +135,7 @@ function parse<T>(schema: z.ZodType<T>, input: unknown): T {
 async function load(db: Pick<DB, 'select'>, ctx: AccessContext, id: string, view = false): Promise<Incident> {
   const [row] = await db.select().from(incidents).where(eq(incidents.id, id))
   if (!row) throw new NotFoundError()
+  if (view && (await hasIncidentViewGrant(db, ctx, id))) return row
   ;(view ? assertCanView : assertCan)(ctx, 'incidents', row.facilityId)
   const members = await membersOf(db, id)
   if (!roleIn(members, ctx.userId)) throw new NotFoundError()
@@ -274,7 +278,7 @@ export async function listIncidentLinks(db: DB, ctx: AccessContext, id: string) 
 /** Thông tin đủ để xem nhanh một sự cố trong ô nhỏ bên cạnh (không cần mở trang chi tiết). */
 export type IncidentPayment = { id: string; occurredOn: string; amount: number; paidBy: string }
 
-/** Khoản đã trả cho sự cố, ghi ở Quỹ tiền mặt: chi thẳng từ quỹ hoặc nhân viên ứng trước. */
+/** Khoản đã trả cho sự cố: chi ở Quỹ tiền mặt, nhân viên ứng trước, và mọi lần chi qua đề nghị chi. */
 export async function listIncidentPayments(db: DB, ctx: AccessContext, id: string): Promise<IncidentPayment[]> {
   await load(db, ctx, id, true)
   const rows = await db
@@ -298,7 +302,7 @@ export async function listIncidentPayments(db: DB, ctx: AccessContext, id: strin
       ),
     )
     .orderBy(shortTermCashTransactions.occurredOn, shortTermCashTransactions.createdAt)
-  return rows.map((r) => ({
+  const fromCash = rows.map((r) => ({
     id: r.id,
     occurredOn: r.occurredOn,
     amount: r.amount,
@@ -307,6 +311,55 @@ export async function listIncidentPayments(db: DB, ctx: AccessContext, id: strin
         ? 'Từ Quỹ tiền mặt'
         : `${r.userName ?? r.employeeName ?? 'Nhân viên'} ứng, ${r.reimbursedAt || r.payrollId ? 'đã hoàn' : 'chưa hoàn'}`,
   }))
+  return [...fromCash, ...(await requestPayments(db, id))].sort((a, b) => a.occurredOn.localeCompare(b.occurredOn))
+}
+
+/**
+ * Các phiếu đề nghị chi đã chi có sự cố này. Đọc thẳng bảng vì `payments` ở tầng trên.
+ * Tiền đã qua tài chính thì ai mở được sự cố đều xem được, kể cả phiếu nội bộ.
+ * Phiếu chỉ có tổng không chia tiền cho từng khoản nên ghi tổng của phiếu kèm số khoản chung.
+ */
+async function requestPayments(db: DB, id: string): Promise<IncidentPayment[]> {
+  const paid = await db
+    .select({
+      id: paymentRequests.id,
+      code: paymentRequests.code,
+      paidAt: paymentRequests.paidAt,
+      data: paymentRequests.data,
+    })
+    .from(paymentRequests)
+    .where(
+      and(
+        eq(paymentRequests.status, 'paid'),
+        sql`${paymentRequests.data} -> 'lines' @> ${JSON.stringify([{ type: 'incident', sourceId: id }])}::jsonb`,
+      ),
+    )
+  if (!paid.length) return []
+  // Ngày chi do người chi chọn nằm ở Thu chi, không nằm trên phiếu.
+  const spent = await db
+    .select({ requestId: expenses.paymentRequestId, date: expenses.date })
+    .from(expenses)
+    .where(
+      inArray(
+        expenses.paymentRequestId,
+        paid.map((r) => r.id),
+      ),
+    )
+  return paid.flatMap((r) => {
+    const data = r.data as {
+      lumpSum?: number
+      lines: { type: string; sourceId: string | null; amount: number }[]
+    }
+    const lump = data.lumpSum !== undefined && data.lines.length > 1
+    return [
+      {
+        id: r.id,
+        occurredOn: spent.find((e) => e.requestId === r.id)?.date ?? dayVN(r.paidAt!),
+        amount: data.lumpSum ?? data.lines.find((l) => l.type === 'incident' && l.sourceId === id)!.amount,
+        paidBy: `Đề nghị chi ${r.code}${lump ? ` (tổng chung ${data.lines.length} khoản)` : ''}`,
+      },
+    ]
+  })
 }
 
 export async function getIncidentPeek(db: DB, ctx: AccessContext, id: string) {
@@ -340,10 +393,11 @@ export async function getIncidentPeek(db: DB, ctx: AccessContext, id: string) {
     people,
     myRole: roleIn(members, ctx.userId),
     currentUserId: ctx.userId,
-    canDelete: can(ctx, 'incidents', inc.facilityId) && canDeleteIncident(ctx, inc, members),
-    canEdit: can(ctx, 'incidents', inc.facilityId) && canManageAsMember(ctx, members),
+    canDelete:
+      !!roleIn(members, ctx.userId) && can(ctx, 'incidents', inc.facilityId) && canDeleteIncident(ctx, inc, members),
+    canEdit: !!roleIn(members, ctx.userId) && can(ctx, 'incidents', inc.facilityId) && canManageAsMember(ctx, members),
     /** Trao đổi và thêm ảnh: cả người theo dõi. */
-    canComment: can(ctx, 'incidents', inc.facilityId),
+    canComment: !!roleIn(members, ctx.userId) && can(ctx, 'incidents', inc.facilityId),
     dueOn: inc.dueOn,
     title: inc.title,
     description: inc.description,
@@ -734,7 +788,7 @@ export async function setIncidentStatus(
   id: string,
   status: IncidentStatus,
 ): Promise<Incident & { from: IncidentStatus }> {
-  z.enum(['new', 'in_progress', 'done', 'cancelled']).parse(status)
+  z.enum(['in_progress', 'done']).parse(status)
   return db.transaction(async (tx) => {
     const before = await load(tx as unknown as DB, ctx, id)
     const [row] = await tx
@@ -827,7 +881,8 @@ export function registerIncidentFileOwner() {
     return {
       facilityId: row.f,
       // Chỉ người có tên mới xem ảnh; người theo dõi thêm được ảnh vì trao đổi có đính ảnh.
-      allows: (ctx, write) => {
+      allows: async (ctx, write) => {
+        if (!write && (await hasIncidentViewGrant(db, ctx, id))) return true
         if (roleIn(members, ctx.userId)) return write ? can(ctx, 'incidents', row.f) : canView(ctx, 'incidents', row.f)
         return (
           write &&

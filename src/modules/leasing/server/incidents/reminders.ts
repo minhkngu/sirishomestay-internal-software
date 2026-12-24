@@ -1,4 +1,4 @@
-import { and, desc, eq, ne, notInArray, sql } from 'drizzle-orm'
+import { and, desc, eq, ne, sql } from 'drizzle-orm'
 import { incidentComments, incidents, incidentThreadReads, userProfiles } from '@/db'
 import { can } from '@/domain/access'
 import { registerReminderProvider } from '@/modules/platform'
@@ -35,7 +35,7 @@ registerReminderProvider('incident-threads', async (db, ctx) => {
       and(
         eq(incidentComments.kind, 'message'),
         ne(incidentComments.authorId, ctx.userId),
-        notInArray(incidents.status, ['done', 'cancelled']),
+        ne(incidents.status, 'done'),
         sql`(${incidentThreadReads.readAt} is null or ${incidentComments.createdAt} > ${incidentThreadReads.readAt})`,
         incidentMemberCondition(ctx.userId),
       ),

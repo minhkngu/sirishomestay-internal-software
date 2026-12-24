@@ -111,10 +111,10 @@ describe('sự cố và sửa chữa', () => {
     await db.update(incidents).set({ chargedOneOffId: crypto.randomUUID() }).where(eq(incidents.id, inc.id))
     await expect(updateIncident(db, ctx, inc.id, { cost: 1 })).rejects.toThrow('đã tính phí cho khách')
   })
-  it('sự cố mới hoàn tất thẳng, không cần qua đang xử lý', async () => {
+  it('sự cố mới ở ngay đang xử lý, hoàn tất được luôn', async () => {
     const ctx = context(['incidents'], facilityId)
     const inc = await createIncident(db, ctx, { ...mine(), roomId, title: 'Sửa ngay' })
-    expect(inc.status).toBe('new')
+    expect(inc.status).toBe('in_progress')
     const done = await setIncidentStatus(db, ctx, inc.id, 'done')
     expect(done.status).toBe('done')
   })

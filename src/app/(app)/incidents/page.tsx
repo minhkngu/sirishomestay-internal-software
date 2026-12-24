@@ -41,7 +41,7 @@ export default async function IncidentsPage() {
           title="Sự cố & sửa chữa"
           action={
             can(ctx, 'incidents') ? (
-              <Link data-add href="/incidents/new" className={buttonVariants()}>
+              <Link prefetch={false} data-add href="/incidents/new" className={buttonVariants()}>
                 Báo sự cố
               </Link>
             ) : undefined
@@ -57,31 +57,29 @@ export default async function IncidentsPage() {
         deletableIds={manageable.filter((i) => canDeleteIncident(ctx, i, membersOf(i.id))).map((i) => i.id)}
         facilities={facilities.map((f) => ({ id: f.id, name: f.name }))}
         rooms={allRooms.map((r) => ({ id: r.id, code: r.code, facilityId: r.facilityId }))}
-        items={list
-          .filter((i) => i.status !== 'cancelled')
-          .map((i) => ({
-            id: i.id,
-            title: i.title,
-            priority: i.priority,
-            status: i.status,
-            assigneeName:
-              membersOf(i.id)
-                .assignee.map((id) => extras.memberNames.get(id) ?? 'Người dùng đã xoá')
-                .join(', ') || null,
-            place: `${facilities.find((f) => f.id === i.facilityId)?.name ?? ''}${i.roomId ? ` · Phòng ${roomCodes.get(i.roomId) ?? ''}` : i.locationArea ? ` · ${i.locationArea}` : ''}`,
-            facilityName: facilities.find((f) => f.id === i.facilityId)?.name ?? '',
-            roomCode: i.roomId ? (roomCodes.get(i.roomId) ?? null) : null,
-            roomId: i.roomId,
-            locationArea: i.locationArea,
-            places: (placesOf.get(i.id) ?? []).map((p) => ({ label: p.label, done: p.done })),
-            facilityId: i.facilityId,
-            assigneeIds: membersOf(i.id).assignee,
-            assetLabel: (i.assetId ? extras.assetLabels.get(i.assetId) : undefined) ?? null,
-            reportedOn: formatDateVN(dayVN(i.createdAt)),
-            related: extras.related.get(i.id) ?? [],
-            contacts: extras.contacts.get(i.id) ?? [],
-            relatedCount: extras.related.get(i.id)?.length ?? 0,
-          }))}
+        items={list.map((i) => ({
+          id: i.id,
+          title: i.title,
+          priority: i.priority,
+          status: i.status,
+          assigneeName:
+            membersOf(i.id)
+              .assignee.map((id) => extras.memberNames.get(id) ?? 'Người dùng đã xoá')
+              .join(', ') || null,
+          place: `${facilities.find((f) => f.id === i.facilityId)?.name ?? ''}${i.roomId ? ` · Phòng ${roomCodes.get(i.roomId) ?? ''}` : i.locationArea ? ` · ${i.locationArea}` : ''}`,
+          facilityName: facilities.find((f) => f.id === i.facilityId)?.name ?? '',
+          roomCode: i.roomId ? (roomCodes.get(i.roomId) ?? null) : null,
+          roomId: i.roomId,
+          locationArea: i.locationArea,
+          places: (placesOf.get(i.id) ?? []).map((p) => ({ label: p.label, done: p.done })),
+          facilityId: i.facilityId,
+          assigneeIds: membersOf(i.id).assignee,
+          assetLabel: (i.assetId ? extras.assetLabels.get(i.assetId) : undefined) ?? null,
+          reportedOn: formatDateVN(dayVN(i.createdAt)),
+          related: extras.related.get(i.id) ?? [],
+          contacts: extras.contacts.get(i.id) ?? [],
+          relatedCount: extras.related.get(i.id)?.length ?? 0,
+        }))}
       />
     </div>
   )

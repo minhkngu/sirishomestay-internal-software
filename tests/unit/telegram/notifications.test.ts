@@ -100,6 +100,12 @@ describe('telegram notifications helpers', () => {
     expect(renderSamplePreview('short_term_cash')).toContain('P.302')
     expect(renderSamplePreview('short_term_cash')).toContain('18.650.000')
 
+    const spent = formatShortTermCashAlertMessage({ direction: 'cash_out', amount: 500000 })
+    expect(spent.variables.loai_giao_dich).toBe('🔴 Chi quỹ ngắn hạn')
+    expect(spent.variables.so_tien).toMatch(/^−500\.000/)
+    const advanced = formatShortTermCashAlertMessage({ direction: 'staff_advance', amount: 500000 })
+    expect(advanced.variables.so_tien).toMatch(/^500\.000/)
+
     const hk = formatHousekeepingDigestMessage({
       dayLabel: 'hôm nay',
       date: '2026-12-07',
@@ -296,10 +302,10 @@ describe('telegram notifications helpers', () => {
       actorName: 'Kế toán Lan',
       note: 'Nạp quỹ đầu tháng',
     })
-    expect(added.text).toContain('QUỸ KẾ TOÁN · NẠP TIỀN VÀO')
-    expect(added.text).toContain('10.000.000')
+    expect(added.text).toContain('QUỸ KẾ TOÁN · 🟢 THU · NẠP TIỀN VÀO')
+    expect(added.text).toContain('+10.000.000')
     expect(added.text).toContain('28.500.000')
-    expect(added.variables.loai_giao_dich).toBe('Nạp tiền vào')
+    expect(added.variables.loai_giao_dich).toBe('🟢 Thu · Nạp tiền vào')
 
     const removed = formatFinanceCashMessage({
       action: 'deleted',
@@ -308,7 +314,8 @@ describe('telegram notifications helpers', () => {
       occurredOn: '2026-12-07',
       balance: 25_500_000,
     })
-    expect(removed.variables.loai_giao_dich).toBe('Xoá dòng rút tiền')
+    expect(removed.variables.loai_giao_dich).toBe('🗑️ Xoá dòng chi (rút tiền)')
+    expect(removed.variables.so_tien).toMatch(/^\+3\.000\.000/)
     expect(removed.variables.nguoi_thuc_hien).toBe('—')
   })
 })

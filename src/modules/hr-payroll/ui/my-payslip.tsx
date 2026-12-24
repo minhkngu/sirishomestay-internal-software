@@ -75,7 +75,12 @@ export function MyPayslip({
       </div>
       <nav aria-label="Dữ liệu gốc của phiếu lương" className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
         {SOURCES.map(([href, label]) => (
-          <Link key={href} href={`${href}?month=${month}`} className="text-primary underline underline-offset-4">
+          <Link
+            prefetch={false}
+            key={href}
+            href={`${href}?month=${month}`}
+            className="text-primary underline underline-offset-4"
+          >
             {label}
           </Link>
         ))}

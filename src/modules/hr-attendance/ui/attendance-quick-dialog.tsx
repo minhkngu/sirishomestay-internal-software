@@ -153,7 +153,7 @@ export function AttendanceQuickDialog({
         {canEditShift && shiftTemplates.length === 0 && (
           <p className="text-xs text-muted-foreground">
             Tạo mẫu ca tại{' '}
-            <Link className="text-primary underline" href="/settings">
+            <Link prefetch={false} className="text-primary underline" href="/settings">
               Cài đặt
             </Link>
             , tab Nhân sự.

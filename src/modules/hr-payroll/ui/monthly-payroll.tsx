@@ -98,7 +98,7 @@ function Row({
         )
       })}
       <div role="cell" className={cn(AMOUNT, 'order-2 font-semibold @[44rem]:order-none')}>
-        <Link href={payableHref} title="Xem các lần thực trả" className="hover:underline">
+        <Link prefetch={false} href={payableHref} title="Xem các lần thực trả" className="hover:underline">
           {signedMoney(payable)}
         </Link>
       </div>

@@ -39,7 +39,7 @@ export type UploadRequest = {
 export async function requestUpload(db: DB, ctx: AccessContext, storage: StorageAdapter, req: UploadRequest) {
   const { facilityId, permission, locked, allows } = await resolveOwner(db, req.ownerType, req.ownerId)
   if (allows) {
-    if (!allows(ctx, true)) throw new ForbiddenError()
+    if (!(await allows(ctx, true))) throw new ForbiddenError()
   } else
     assertCan(
       ctx,
@@ -110,7 +110,8 @@ async function loadFile(
   const permission = resolved?.permission ?? fileAccessPermission(ownerType, meta)
   if (resolved?.allows) {
     // Xem được tệp mà không được sửa thì báo thiếu quyền; không xem được thì coi như không có.
-    if (!resolved.allows(ctx, !view)) throw resolved.allows(ctx, false) ? new ForbiddenError() : new NotFoundError()
+    if (!(await resolved.allows(ctx, !view)))
+      throw (await resolved.allows(ctx, false)) ? new ForbiddenError() : new NotFoundError()
   } else
     (view && ownerType !== 'tenant_document' ? assertCanView : assertCan)(
       ctx,
@@ -240,7 +241,7 @@ export async function confirmUpload(
 export async function listFiles(db: DB, ctx: AccessContext, ownerType: OwnerType, ownerId: string): Promise<FileRow[]> {
   const { facilityId, permission, allows } = await resolveOwner(db, ownerType, ownerId)
   if (allows) {
-    if (!allows(ctx, false)) throw new NotFoundError()
+    if (!(await allows(ctx, false))) throw new NotFoundError()
   } else
     (ownerType === 'tenant_document' ? assertCan : assertCanView)(
       ctx,

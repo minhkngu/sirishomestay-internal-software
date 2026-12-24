@@ -126,8 +126,8 @@ export const TELEGRAM_NOTIFICATION_EVENTS: TelegramEventMeta[] = [
     defaultTemplate:
       '🏦 <b>QUỸ KẾ TOÁN · {{loai_giao_dich}}</b>\n💵 Số tiền: <b>{{so_tien}}</b>\n💰 Số dư hiện tại: <b>{{so_du}}</b>\n📅 Ngày: {{ngay}}\n🧑‍💼 Thực hiện: {{nguoi_thuc_hien}}\n📝 {{ghi_chu}}',
     variables: [
-      { key: 'loai_giao_dich', label: 'Loại giao dịch', sample: 'Nạp tiền vào' },
-      { key: 'so_tien', label: 'Số tiền', sample: '10.000.000 ₫' },
+      { key: 'loai_giao_dich', label: 'Loại giao dịch', sample: '🟢 Thu · Nạp tiền vào' },
+      { key: 'so_tien', label: 'Số tiền', sample: '+10.000.000 ₫' },
       { key: 'so_du', label: 'Số dư quỹ sau giao dịch', sample: '28.500.000 ₫' },
       { key: 'ngay', label: 'Ngày giao dịch', sample: '07/12/2026' },
       { key: 'nguoi_thuc_hien', label: 'Người thực hiện', sample: 'Kế toán Lan' },
@@ -143,11 +143,11 @@ export const TELEGRAM_NOTIFICATION_EVENTS: TelegramEventMeta[] = [
     defaultTemplate:
       '💵 <b>QUỸ TIỀN MẶT NGẮN HẠN · {{loai_giao_dich}}</b>\n🏢 Cơ sở: {{co_so}} · Phòng: {{phong}}\n🏷 Danh mục: {{danh_muc}}\n💰 Số tiền: <b>{{so_tien}}</b>\n🏦 Tổng quỹ hiện tại: <b>{{tong_quy_hien_tai}}</b>\n📅 Ngày: {{ngay}}\n🧑‍💼 Thực hiện: {{nguoi_thuc_hien}}\n📝 {{ghi_chu}}',
     variables: [
-      { key: 'loai_giao_dich', label: 'Loại giao dịch', sample: 'Thu hộp tiền mặt' },
+      { key: 'loai_giao_dich', label: 'Loại giao dịch', sample: '🟢 Thu hộp tiền mặt' },
       { key: 'co_so', label: 'Cơ sở', sample: 'Thảo Điền' },
       { key: 'phong', label: 'Phòng', sample: 'P.302' },
       { key: 'danh_muc', label: 'Danh mục', sample: 'Tiền phòng ngắn hạn' },
-      { key: 'so_tien', label: 'Số tiền', sample: '2.400.000 ₫' },
+      { key: 'so_tien', label: 'Số tiền', sample: '+2.400.000 ₫' },
       { key: 'tong_quy_hien_tai', label: 'Tổng quỹ hiện tại', sample: '18.650.000 ₫' },
       { key: 'ngay', label: 'Ngày giao dịch', sample: '07/12/2026' },
       { key: 'nguoi_thuc_hien', label: 'Người thực hiện', sample: 'Hân' },
@@ -612,18 +612,20 @@ export function formatFinanceCashMessage(input: {
   note?: string | null
 }): { text: string; variables: Record<string, string> } {
   const topup = input.kind === 'topup'
-  const label =
-    input.action === 'added'
-      ? topup
-        ? 'Nạp tiền vào'
-        : 'Rút tiền ra'
-      : topup
-        ? 'Xoá dòng nạp tiền'
-        : 'Xoá dòng rút tiền'
+  // Telegram không tô được màu chữ: phân biệt thu, chi bằng chấm màu và dấu của số tiền.
+  const added = input.action === 'added'
+  const direction = topup ? 'thu' : 'chi'
+  const label = added
+    ? topup
+      ? '🟢 Thu · Nạp tiền vào'
+      : '🔴 Chi · Rút tiền ra'
+    : `🗑️ Xoá dòng ${direction} (${topup ? 'nạp' : 'rút'} tiền)`
+  // Dấu theo tác động lên số dư: xoá dòng thu làm quỹ giảm, xoá dòng chi làm quỹ tăng.
+  const amount = `${topup === added ? '+' : '−'}${formatVND(input.amount)}`
   const noteText = input.note?.trim() ? truncate(input.note, 180) : ''
   const lines = [
     `🏦 <b>QUỸ KẾ TOÁN · ${escapeHtml(label.toUpperCase())}</b>`,
-    `💵 Số tiền: <b>${escapeHtml(formatVND(input.amount))}</b>`,
+    `💵 Số tiền: <b>${escapeHtml(amount)}</b>`,
     `💰 Số dư hiện tại: <b>${escapeHtml(formatVND(input.balance))}</b>`,
     `📅 Ngày: ${escapeHtml(formatDateVN(input.occurredOn))}`,
     input.actorName ? `🧑‍💼 Thực hiện: ${escapeHtml(input.actorName)}` : null,
@@ -633,7 +635,7 @@ export function formatFinanceCashMessage(input: {
     text: lines.join('\n'),
     variables: {
       loai_giao_dich: label,
-      so_tien: formatVND(input.amount),
+      so_tien: amount,
       so_du: formatVND(input.balance),
       ngay: formatDateVN(input.occurredOn),
       nguoi_thuc_hien: input.actorName || '—',
@@ -655,6 +657,15 @@ const CASH_TX_LABEL: Record<string, string> = {
   return_change: 'Hoàn tiền thừa',
 }
 
+/** Chấm màu và dấu số tiền theo loại giao dịch. Khoản nhân viên ứng chưa trừ quỹ nên không mang dấu. */
+const CASH_TX_FLOW: Record<string, { dot: string; sign: string }> = {
+  ...Object.fromEntries(['cash_in', 'fund_topup', 'in', 'collect_box'].map((k) => [k, { dot: '🟢', sign: '+' }])),
+  ...Object.fromEntries(
+    ['cash_out', 'fund_withdraw', 'out', 'reimburse', 'return_change'].map((k) => [k, { dot: '🔴', sign: '−' }]),
+  ),
+  staff_advance: { dot: '🟡', sign: '' },
+}
+
 export function formatShortTermCashAlertMessage(input: {
   kindLabel?: string
   direction?: string | null
@@ -667,7 +678,10 @@ export function formatShortTermCashAlertMessage(input: {
   actorName?: string | null
   note?: string | null
 }): { text: string; variables: Record<string, string> } {
-  const title = input.kindLabel ?? (input.direction ? CASH_TX_LABEL[input.direction] : null) ?? 'Giao dịch quỹ ngắn hạn'
+  const name = input.kindLabel ?? (input.direction ? CASH_TX_LABEL[input.direction] : null) ?? 'Giao dịch quỹ ngắn hạn'
+  const flow = input.direction ? CASH_TX_FLOW[input.direction] : undefined
+  const title = flow ? `${flow.dot} ${name}` : name
+  const amount = `${flow?.sign ?? ''}${formatVND(input.amount)}`
   const noteText = input.note?.trim() ? truncate(input.note, 180) : ''
   const dateText = input.occurredOn ? formatDateVN(input.occurredOn) : '—'
   const roomLabel = input.roomCode ? (input.roomCode.startsWith('P.') ? input.roomCode : `P.${input.roomCode}`) : null
@@ -684,7 +698,7 @@ export function formatShortTermCashAlertMessage(input: {
     `💵 <b>QUỸ TIỀN MẶT NGẮN HẠN · ${escapeHtml(title)}</b>`,
     locationLine,
     input.categoryName ? `🏷 Danh mục: ${escapeHtml(input.categoryName)}` : null,
-    `💰 Số tiền: <b>${escapeHtml(formatVND(input.amount))}</b>`,
+    `💰 Số tiền: <b>${escapeHtml(amount)}</b>`,
     balanceText ? `🏦 Tổng quỹ hiện tại: <b>${escapeHtml(balanceText)}</b>` : null,
     input.occurredOn ? `📅 Ngày: ${escapeHtml(dateText)}` : null,
     input.actorName ? `🧑‍💼 Thực hiện: ${escapeHtml(input.actorName)}` : null,
@@ -697,7 +711,7 @@ export function formatShortTermCashAlertMessage(input: {
       co_so: input.facilityName || '—',
       phong: roomLabel || '—',
       danh_muc: input.categoryName || '—',
-      so_tien: formatVND(input.amount),
+      so_tien: amount,
       tong_quy_hien_tai: balanceText || '—',
       ngay: dateText,
       nguoi_thuc_hien: input.actorName || '—',

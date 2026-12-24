@@ -87,17 +87,14 @@ export function IncidentList({
     { id: 'asset', label: 'Tài sản', value: (item) => item.assetLabel },
   ])
   const stats = useMemo(() => {
-    let newCount = 0
     let inProgressCount = 0
     let doneCount = 0
     for (const i of shown) {
-      if (i.status === 'new') newCount++
-      else if (i.status === 'in_progress') inProgressCount++
+      if (i.status === 'in_progress') inProgressCount++
       else if (i.status === 'done') doneCount++
     }
     return [
       { label: 'Tổng sự cố', value: shown.length, tone: 'text-foreground' },
-      { label: 'Mới tiếp nhận', value: newCount, tone: newCount > 0 ? 'text-amber-700' : 'text-foreground' },
       { label: 'Đang xử lý', value: inProgressCount, tone: 'text-foreground' },
       { label: 'Hoàn tất', value: doneCount, tone: 'text-primary' },
     ]
@@ -108,7 +105,7 @@ export function IncidentList({
       <div
         data-stats
         className={cn(
-          'grid grid-cols-2 divide-y divide-border/70 overflow-hidden rounded-2xl border border-border/80 bg-card md:grid-cols-4 md:divide-x md:divide-y-0',
+          'grid grid-cols-3 divide-x divide-border/70 overflow-hidden rounded-2xl border border-border/80 bg-card',
           // Điện thoại, dạng bảng: số việc đã nằm trên ba nút trạng thái.
           !asRows && 'max-md:hidden!',
         )}
@@ -159,7 +156,6 @@ export function IncidentList({
             onValueChange={(v) => setListParams({ status: v || null })}
             options={[
               { value: '', label: 'Mọi trạng thái' },
-              { value: 'new', label: 'Mới' },
               { value: 'in_progress', label: 'Đang xử lý' },
               { value: 'done', label: 'Xong' },
             ]}

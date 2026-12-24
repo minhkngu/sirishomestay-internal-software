@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm'
 import { paymentRequests } from '@/db'
 import type { DB } from '@/db/client'
-import { canView, type AccessContext } from '@/domain/access'
+import type { AccessContext } from '@/domain/access'
 import { ForbiddenError, NotFoundError } from '@/domain/errors'
 import { listContactLinks } from '@/modules/contacts'
 import { listFacilities, roomCodesByIds } from '@/modules/facilities'
@@ -26,7 +26,7 @@ async function incidentOrNone(db: DB, ctx: AccessContext, id: string): Promise<S
 
 /**
  * Chi tiết khoản gốc của từng dòng trong phiếu, cùng thứ tự với `data.lines`.
- * Chỉ lấy được phần người xem có quyền; còn lại (và khoản nhập tay) chỉ có toà, phòng của dòng.
+ * Ai xem được phiếu thì xem được khoản gốc của phiếu; khoản nhập tay chỉ có toà, phòng của dòng.
  */
 export async function getRequestLineDetails(db: DB, ctx: AccessContext, id: string): Promise<SourceDetail[][]> {
   const [found] = await db.select().from(paymentRequests).where(eq(paymentRequests.id, id))
@@ -37,9 +37,9 @@ export async function getRequestLineDetails(db: DB, ctx: AccessContext, id: stri
 
   const [facilities, logs, purchases, advances] = await Promise.all([
     listFacilities(db, ctx),
-    idsOf('maintenance').length && canView(ctx, 'maintenance') ? listPayableLogs(db, ctx) : [],
-    idsOf('purchase').length && canView(ctx, 'purchasing') ? listPurchases(db, ctx, {}) : [],
-    listAdvancesByIds(db, ctx, idsOf('advance')),
+    idsOf('maintenance').length ? listPayableLogs(db, ctx, idsOf('maintenance')) : [],
+    idsOf('purchase').length ? listPurchases(db, ctx, {}, idsOf('purchase')) : [],
+    listAdvancesByIds(db, ctx, idsOf('advance'), true),
   ])
   const usedLogs = logs.filter((l) => idsOf('maintenance').includes(l.id))
   const [jobContacts, logContacts, roomCodes] = await Promise.all([

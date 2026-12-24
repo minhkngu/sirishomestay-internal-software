@@ -43,17 +43,17 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
             <SandboxEnterButton targetUserId={sandboxTarget.id} className={buttonVariants({ variant: 'outline' })} />
           )}
           {!isRoles && ctx.isAdmin && (
-            <Link data-fab href="/users/new" className={buttonVariants()}>
+            <Link prefetch={false} data-fab href="/users/new" className={buttonVariants()}>
               Thêm người dùng
             </Link>
           )}
         </div>
       </div>
       <nav className="flex gap-1 border-b border-border/70" aria-label="Mục">
-        <Link href="/users" className={tabClass(!isRoles)}>
+        <Link prefetch={false} href="/users" className={tabClass(!isRoles)}>
           Người dùng
         </Link>
-        <Link href="/users?tab=roles" className={tabClass(isRoles)}>
+        <Link prefetch={false} href="/users?tab=roles" className={tabClass(isRoles)}>
           Vai trò
         </Link>
       </nav>

@@ -8,12 +8,12 @@ try {
 
 /**
  * Cài (hoặc gỡ) lịch pg_cron của Supabase gọi `POST <url>/api/telegram/scheduled-run` để gửi tin Telegram hẹn giờ.
- * Đây là nguồn gọi duy nhất: gọi thưa (mỗi 30 phút) để đỡ tốn hạn mức Vercel.
+ * Đây là nguồn gọi duy nhất: gọi thưa (mỗi 1 giờ) để đỡ tốn hạn mức Vercel.
  *
  * Chạy riêng cho từng cơ sở dữ liệu (thử, thật), chạy lại nhiều lần an toàn:
  *   DATABASE_URL=... CRON_SECRET=... npm run db:setup-telegram-cron -- --url https://siris-test.vercel.app
  *   npm run db:setup-telegram-cron -- --remove
- * Tuỳ chọn: --every "<biểu thức cron>" (mặc định mỗi 30 phút). CRON_SECRET phải trùng biến CRON_SECRET của app đích.
+ * Tuỳ chọn: --every "<biểu thức cron>" (mặc định mỗi 1 giờ). CRON_SECRET phải trùng biến CRON_SECRET của app đích.
  */
 const JOB_NAME = 'telegram-scheduled-run'
 const SECRET_NAME = 'telegram_cron_secret'
@@ -36,7 +36,7 @@ async function main() {
 
     const rawUrl = argValue('--url')
     const secret = process.env.CRON_SECRET
-    const every = argValue('--every') ?? '*/30 * * * *'
+    const every = argValue('--every') ?? '0 * * * *'
     if (!rawUrl) throw new Error('Thiếu --url (địa chỉ gốc của app, ví dụ https://siris-test.vercel.app)')
     if (!secret || secret.length < 16) throw new Error('Thiếu CRON_SECRET (ít nhất 16 ký tự)')
     const base = new URL(rawUrl)

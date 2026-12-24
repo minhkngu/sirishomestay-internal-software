@@ -16,7 +16,8 @@ import {
 } from '@/modules/short-term'
 import { listIncidents, listIncidentMembers } from '@/modules/leasing'
 import { IncidentPeek } from '@/modules/leasing/ui'
-import { spendOnPurchaseAction } from '@/modules/purchasing/actions'
+import { deletePurchaseSpendAction, spendOnPurchaseAction } from '@/modules/purchasing/actions'
+import { PurchaseSpendPopup } from './purchase-spend-popup'
 import { listPurchases } from '@/modules/purchasing'
 import { CashFundPage } from '@/modules/short-term/ui'
 import { PurchasePopup } from './purchase-popup'
@@ -109,6 +110,8 @@ export default async function ShortTermCashPage({
       linkHistory={linkHistory}
       onSpendPurchase={spendOnPurchaseAction}
       PurchaseLink={PurchasePopup}
+      PurchaseSpendEditor={PurchaseSpendPopup}
+      onDeletePurchaseSpend={deletePurchaseSpendAction}
       IncidentLink={IncidentPeek}
     />
   )

@@ -103,7 +103,7 @@ export function PayrollSourceCell({
         {links.size > 0 && (
           <div className="flex flex-wrap gap-x-4 gap-y-1 border-t bg-muted/30 px-3 py-2">
             {[...links].map(([href, link]) => (
-              <Link key={href} className="text-primary underline" href={href}>
+              <Link prefetch={false} key={href} className="text-primary underline" href={href}>
                 {SOURCE_LABELS[link.source]}
                 {sources.filter((source) => source === link.source).length > 1 &&
                   ` ${link.month.slice(5)}/${link.month.slice(0, 4)}`}

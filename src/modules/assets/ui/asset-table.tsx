@@ -386,6 +386,7 @@ export function AssetTable({
                     <div className="flex flex-wrap items-center gap-1.5 max-lg:text-xs max-lg:text-muted-foreground">
                       {row.href ? (
                         <Link
+                          prefetch={false}
                           href={row.href}
                           className="font-medium text-foreground hover:text-primary max-lg:font-normal max-lg:text-muted-foreground"
                         >
@@ -400,7 +401,13 @@ export function AssetTable({
                       {row.locationNote && <span className="lg:hidden">{row.locationNote}</span>}
                     </div>
                     <div className="line-clamp-2 text-sm font-medium break-words lg:hidden">
-                      {row.href ? <Link href={row.href}>{row.subtitle}</Link> : row.subtitle}
+                      {row.href ? (
+                        <Link prefetch={false} href={row.href}>
+                          {row.subtitle}
+                        </Link>
+                      ) : (
+                        row.subtitle
+                      )}
                     </div>
                   </td>
                   <td className="hidden max-w-64 truncate text-muted-foreground lg:table-cell lg:px-3 lg:py-3">

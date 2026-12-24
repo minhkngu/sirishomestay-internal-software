@@ -141,6 +141,7 @@ export function EmployeeList({
                   <tr key={employee.id} className="border-b last:border-0 hover:bg-muted/40">
                     <td data-m="title" className="px-2 py-3 pl-7.5">
                       <Link
+                        prefetch={false}
                         className="font-medium underline-offset-2 hover:text-primary hover:underline"
                         href={`/hr?employee=${employee.id}`}
                         scroll={false}

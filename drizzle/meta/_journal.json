@@ -890,6 +890,20 @@
       "when": 1798089974323,
       "tag": "0126_chuyen_vi_tri_cong_viec",
       "breakpoints": true
+    },
+    {
+      "idx": 127,
+      "version": "7",
+      "when": 1798096666612,
+      "tag": "0127_su_co_hai_trang_thai",
+      "breakpoints": true
+    },
+    {
+      "idx": 128,
+      "version": "7",
+      "when": 1798096668404,
+      "tag": "0128_chuyen_trang_thai_su_co",
+      "breakpoints": true
     }
   ]
 }

@@ -137,7 +137,11 @@ export function LeaveList({
                 {filtered.map((record) => (
                   <TableRow key={record.id}>
                     <TableCell data-m="aside">
-                      <Link href={dayHref(basePath.startsWith('/my-'), record)} className="hover:underline">
+                      <Link
+                        prefetch={false}
+                        href={dayHref(basePath.startsWith('/my-'), record)}
+                        className="hover:underline"
+                      >
                         {formatDateVN(record.day)}
                       </Link>
                       <span className="block text-xs text-muted-foreground">{weekdayOf(record.day)}</span>

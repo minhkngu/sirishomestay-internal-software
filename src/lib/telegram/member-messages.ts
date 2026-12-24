@@ -65,8 +65,8 @@ function variablesOf(subject: MemberSubject, kind: MemberNotice['kind']): Telegr
       actor,
     ],
     status: [
-      { key: 'trang_thai_cu', label: 'Trạng thái cũ', sample: incident ? 'Mới' : 'Cần làm' },
-      { key: 'trang_thai_moi', label: 'Trạng thái mới', sample: incident ? 'Đang xử lý' : 'Đang làm' },
+      { key: 'trang_thai_cu', label: 'Trạng thái cũ', sample: incident ? 'Đang xử lý' : 'Cần làm' },
+      { key: 'trang_thai_moi', label: 'Trạng thái mới', sample: incident ? 'Xong' : 'Đang làm' },
       actor,
     ],
     comment: [

@@ -50,7 +50,7 @@ export function CorrectionApprovers({ approvers }: { approvers: CorrectionApprov
       <p className="mt-1 text-sm text-muted-foreground">
         Bấm tên để chọn người nhận tin Telegram riêng khi có yêu cầu. Chưa chọn ai thì mọi người có quyền Duyệt sửa chấm
         công đều nhận tin. Người đủ quyền nhưng không được chọn vẫn duyệt được trong ứng dụng. Đổi quyền ở{' '}
-        <Link href="/users" className="underline">
+        <Link prefetch={false} href="/users" className="underline">
           Người dùng
         </Link>
         .

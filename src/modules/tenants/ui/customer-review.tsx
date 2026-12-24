@@ -93,7 +93,11 @@ export function CustomerReview({ items }: { items: ReviewItemView[] }) {
                     <li key={m}>{m}</li>
                   ))}
                 </ul>
-                <Link href={`/tenants/${it.fix.tenantId}`} className="font-medium text-primary hover:underline">
+                <Link
+                  prefetch={false}
+                  href={`/tenants/${it.fix.tenantId}`}
+                  className="font-medium text-primary hover:underline"
+                >
                   Mở hồ sơ để bổ sung
                 </Link>
                 <p className="text-xs text-muted-foreground">Mục tự đóng khi hồ sơ được bổ sung đủ.</p>

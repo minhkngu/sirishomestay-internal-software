@@ -111,10 +111,10 @@ describe('thread trao đổi trong sự cố', () => {
 
   it('đổi trạng thái sự cố tự ghi dòng hệ thống, không sửa không xoá được', async () => {
     const ctxA = ctxOf(a, ['incidents'], [facilityId])
-    await setIncidentStatus(db, ctxA, incidentId, 'in_progress')
+    await setIncidentStatus(db, ctxA, incidentId, 'done')
     const [row] = await listIncidentComments(db, ctxA, incidentId)
     expect(row.kind).toBe('status')
-    expect(row.body).toBe('Mới → Đang xử lý')
+    expect(row.body).toBe('Đang xử lý → Xong')
     expect(row.canEdit).toBe(false)
     expect(row.canDelete).toBe(false)
     await expect(deleteIncidentComment(db, ctxOf(a, [], [], true), row.id)).rejects.toBeInstanceOf(ForbiddenError)

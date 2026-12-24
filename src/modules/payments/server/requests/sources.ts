@@ -11,7 +11,7 @@ import { getMyEmployee, listEmployeeBankInfo, type EmployeeBankInfo } from '@/mo
 import { listIncidentPlaces, listIncidents } from '@/modules/leasing'
 import { listPayableLogs } from '@/modules/maintenance'
 import { getPurchaseOwed, listPurchases, PURCHASE_STATUS_LABELS } from '@/modules/purchasing'
-import { listPaidIncidentIds, listUnreimbursedAdvances, type UnreimbursedAdvance } from '@/modules/short-term'
+import { listUnreimbursedAdvances, type UnreimbursedAdvance } from '@/modules/short-term'
 import { displayName, searchTenants } from '@/modules/tenants'
 import { canHandleInternal, type Payee, type RequestLine } from '../../domain/payment-request'
 import { advanceDetails, logDetails, purchaseDetails, type SourceDetail } from './source-details'
@@ -96,32 +96,27 @@ export async function getRequestFormData(db: DB, ctx: AccessContext, exceptReque
     canView(ctx, 'tenants') ? searchTenants(db, ctx, { limit: null }) : [],
   ])
   const advances = allAdvances.filter((a) => !taken.has(`cash:${a.id}`))
-  const [incidentContacts, jobContacts, logContacts, roomCodes, employees, paidIncidents, incidentPlaces] =
-    await Promise.all([
-      listContactLinks(
-        db,
-        'incident',
-        incidents.map((i) => i.id),
-      ),
-      listContactLinks(db, 'maintenance_job', [...new Set(logs.map((l) => l.jobId))]),
-      listContactLinks(
-        db,
-        'maintenance_log',
-        logs.map((l) => l.id),
-      ),
-      roomCodesByIds(db, ctx, [
-        ...new Set([...logs.flatMap((l) => l.roomIds), ...advances.flatMap((a) => (a.roomId ? [a.roomId] : []))]),
-      ]),
-      bankInfoFor(db, advances),
-      listPaidIncidentIds(
-        db,
-        incidents.map((i) => i.id),
-      ),
-      listIncidentPlaces(
-        db,
-        incidents.map((i) => i.id),
-      ),
-    ])
+  const [incidentContacts, jobContacts, logContacts, roomCodes, employees, incidentPlaces] = await Promise.all([
+    listContactLinks(
+      db,
+      'incident',
+      incidents.map((i) => i.id),
+    ),
+    listContactLinks(db, 'maintenance_job', [...new Set(logs.map((l) => l.jobId))]),
+    listContactLinks(
+      db,
+      'maintenance_log',
+      logs.map((l) => l.id),
+    ),
+    roomCodesByIds(db, ctx, [
+      ...new Set([...logs.flatMap((l) => l.roomIds), ...advances.flatMap((a) => (a.roomId ? [a.roomId] : []))]),
+    ]),
+    bankInfoFor(db, advances),
+    listIncidentPlaces(
+      db,
+      incidents.map((i) => i.id),
+    ),
+  ])
 
   const contactPayee = (linked: ContactChipData[] | undefined): Payee => {
     const first = linked?.[0]
@@ -175,19 +170,17 @@ export async function getRequestFormData(db: DB, ctx: AccessContext, exceptReque
       bankAccount: c.bankAccount,
       bankAccountName: c.bankAccountName,
     })),
-    incidents: incidents
-      .filter((i) => i.status !== 'cancelled' && !paidIncidents.has(i.id) && !taken.has(`incident:${i.id}`))
-      .map((i): SourceOption => ({
-        id: i.id,
-        facilityId: i.facilityId,
-        title: `Sự cố: ${i.title}`,
-        amount: i.cost ?? 0,
-        payee: contactPayee(incidentContacts.get(i.id)),
-        date: todayVN(i.createdAt),
-        state: INCIDENT_STATUS_LABELS[i.status],
-        where: (incidentPlaces.get(i.id) ?? []).map((p) => p.label).join(', '),
-        details: [],
-      })),
+    incidents: incidents.map((i): SourceOption => ({
+      id: i.id,
+      facilityId: i.facilityId,
+      title: `Sự cố: ${i.title}`,
+      amount: i.cost ?? 0,
+      payee: contactPayee(incidentContacts.get(i.id)),
+      date: todayVN(i.createdAt),
+      state: INCIDENT_STATUS_LABELS[i.status],
+      where: (incidentPlaces.get(i.id) ?? []).map((p) => p.label).join(', '),
+      details: [],
+    })),
     logs: logs
       .filter((l) => !taken.has(`maintenance_log:${l.id}`))
       .map((l): SourceOption => ({
@@ -234,8 +227,6 @@ export async function getRequestFormData(db: DB, ctx: AccessContext, exceptReque
 }
 export type RequestFormData = Awaited<ReturnType<typeof getRequestFormData>>
 
-export const INCIDENT_PAID = 'Sự cố đã được trả ở Quỹ tiền mặt hoặc có nhân viên ứng'
-
 /** Khoản ứng trong phiếu phải còn nguyên (chưa hoàn, đúng số). */
 async function assertAdvancesUnchanged(db: DB, cashIds: string[], amount: number) {
   const rows = await db.select().from(shortTermCashTransactions).where(inArray(shortTermCashTransactions.id, cashIds))
@@ -247,8 +238,6 @@ async function assertAdvancesUnchanged(db: DB, cashIds: string[], amount: number
 /** Khi duyệt và khi chi: khoản trong phiếu chưa được trả bằng đường khác. Không lọc theo người xem. */
 export async function assertStillOwed(db: DB, line: RequestLine) {
   if (line.type === 'advance') return assertAdvancesUnchanged(db, [line.sourceId!], line.amount)
-  if (line.type === 'incident' && (await listPaidIncidentIds(db, [line.sourceId!])).size)
-    throw new ValidationError(`${INCIDENT_PAID}. Hãy từ chối phiếu`)
   if (line.type !== 'purchase') return
   const owed = await getPurchaseOwed(db, line.sourceId!)
   if (!owed || owed.expectedPrice === 0) return

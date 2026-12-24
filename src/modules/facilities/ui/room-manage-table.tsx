@@ -184,6 +184,7 @@ export function RoomManageTable({
                   )}
                   <td className="px-3.5 py-2.5 whitespace-nowrap">
                     <Link
+                      prefetch={false}
                       className="font-semibold text-primary underline-offset-2 hover:underline"
                       href={`/rooms/${r.id}`}
                     >

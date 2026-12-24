@@ -120,6 +120,6 @@ describe('gắn sự cố cũ để tham khảo', () => {
     const extras = await incidentBoardExtras(db, ctx, [fresh])
     const list = extras.related.get(fresh.id) ?? []
     expect(list.map((x) => x.title).sort()).toEqual(['Cũ 1', 'Cũ 2'])
-    expect(list.every((x) => x.status === 'new')).toBe(true)
+    expect(list.every((x) => x.status === 'in_progress')).toBe(true)
   })
 })

@@ -184,6 +184,7 @@ function Row({ item, columns }: { item: ApprovalItem; columns: Columns }) {
       )}
       <TableCell className="max-lg:order-4 max-lg:basis-full">
         <Link
+          prefetch={false}
           href={item.href}
           scroll={false}
           title={item.title}

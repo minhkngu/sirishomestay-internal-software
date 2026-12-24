@@ -65,6 +65,7 @@ export default async function RoomPage({ params }: { params: Promise<{ id: strin
     <div className="max-w-6xl space-y-5">
       <div className="space-y-2">
         <Link
+          prefetch={false}
           href="/rooms"
           className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
         >
@@ -83,7 +84,11 @@ export default async function RoomPage({ params }: { params: Promise<{ id: strin
             )}
           </div>
           {canView(ctx, 'incidents', r.facilityId) && (
-            <Link href={`/incidents/new?room=${id}`} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+            <Link
+              prefetch={false}
+              href={`/incidents/new?room=${id}`}
+              className={buttonVariants({ variant: 'outline', size: 'sm' })}
+            >
               Báo sự cố phòng
             </Link>
           )}
@@ -101,6 +106,7 @@ export default async function RoomPage({ params }: { params: Promise<{ id: strin
                 <div className="flex flex-wrap items-center gap-2">
                   {!deposit && (
                     <Link
+                      prefetch={false}
                       href={`/contracts/new?kind=deposit&room=${id}`}
                       className={buttonVariants({ variant: 'outline', size: 'sm' })}
                     >
@@ -109,6 +115,7 @@ export default async function RoomPage({ params }: { params: Promise<{ id: strin
                   )}
                   {!active && (
                     <Link
+                      prefetch={false}
                       href={deposit ? `/contracts/new?deposit=${deposit.id}` : `/contracts/new?room=${id}`}
                       className={buttonVariants({ variant: 'default', size: 'sm' })}
                     >
@@ -255,20 +262,18 @@ export default async function RoomPage({ params }: { params: Promise<{ id: strin
           {roomIncidents && (
             <section className="space-y-3">
               <h2 className="text-sm font-semibold tracking-tight text-foreground">
-                Sự cố của phòng ({roomIncidents.filter((i) => i.status !== 'cancelled').length})
+                Sự cố của phòng ({roomIncidents.length})
               </h2>
               <RoomIncidentList
-                items={roomIncidents
-                  .filter((i) => i.status !== 'cancelled')
-                  .map((i) => ({
-                    id: i.id,
-                    title: i.title,
-                    status: i.status,
-                    priority: i.priority,
-                    cost: i.cost,
-                    createdAt: i.createdAt.toISOString(),
-                    assigneeName: assigneeNames.get(i.id) ?? null,
-                  }))}
+                items={roomIncidents.map((i) => ({
+                  id: i.id,
+                  title: i.title,
+                  status: i.status,
+                  priority: i.priority,
+                  cost: i.cost,
+                  createdAt: i.createdAt.toISOString(),
+                  assigneeName: assigneeNames.get(i.id) ?? null,
+                }))}
               />
             </section>
           )}
@@ -344,7 +349,11 @@ export default async function RoomPage({ params }: { params: Promise<{ id: strin
                   {roomAssets.map((a) => (
                     <li key={a.id} className="flex items-start justify-between gap-3 py-2 first:pt-0 last:pb-0">
                       <span className="min-w-0">
-                        <Link className="font-semibold text-primary hover:underline" href={`/assets/${a.id}`}>
+                        <Link
+                          prefetch={false}
+                          className="font-semibold text-primary hover:underline"
+                          href={`/assets/${a.id}`}
+                        >
                           {a.code}
                         </Link>
                         <span className="block truncate text-xs text-muted-foreground">{a.name}</span>

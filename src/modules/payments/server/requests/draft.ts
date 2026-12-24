@@ -5,7 +5,7 @@ import { NotFoundError, ForbiddenError, ValidationError } from '@/domain/errors'
 import { getIncident } from '@/modules/leasing'
 import { listPayableLogs } from '@/modules/maintenance'
 import { listPurchases } from '@/modules/purchasing'
-import { listPaidIncidentIds, listUnreimbursedAdvances } from '@/modules/short-term'
+import { listUnreimbursedAdvances } from '@/modules/short-term'
 import {
   canBeLump,
   canHandleInternal,
@@ -23,7 +23,7 @@ import {
   type RequestLine,
 } from '../../domain/payment-request'
 import type { LineInput, requestInput } from './schemas'
-import { advancerPayee, bankInfoFor, INCIDENT_PAID } from './sources'
+import { advancerPayee, bankInfoFor } from './sources'
 
 type Parsed = ReturnType<typeof requestInput.parse>
 
@@ -110,7 +110,6 @@ async function buildLine(
       if (error instanceof NotFoundError) throw fail('Không mở được sự cố trong phiếu: bạn chưa có tên trong sự cố đó')
       throw error
     })
-    if ((await listPaidIncidentIds(db, [incident.id])).size) throw fail(`${incident.title}: ${INCIDENT_PAID}`)
     return {
       ...base,
       ...keyed('incident'),
@@ -272,7 +271,8 @@ export async function buildDraft(
     amount: input.lumpSum ?? lines.reduce((sum, l) => sum + l.amount, 0),
     payee: payee.name,
     data,
-    sourceKeys,
+    // Sự cố chi được nhiều lần nên không giữ khoá.
+    sourceKeys: sourceKeys.filter((key) => !key.startsWith(`${SOURCE_KEYS.incident}:`)),
     adjusted,
   }
 }

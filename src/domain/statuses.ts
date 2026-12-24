@@ -6,7 +6,7 @@ export type SignStatus = 'draft' | 'exported' | 'signed'
 export type DepositEntryType = 'collect' | 'topup' | 'deduct' | 'refund' | 'forfeit'
 export type DepositEntryStatus = 'pending' | 'done'
 export type AssetStatus = 'in_use' | 'broken' | 'disposed'
-export type IncidentStatus = 'new' | 'in_progress' | 'done' | 'cancelled'
+export type IncidentStatus = 'in_progress' | 'done'
 export type HandoverKind = 'check_in' | 'check_out'
 export type HandoverStatus = 'draft' | 'done'
 // Cột `invoices.status` chỉ ghi draft/approved; unpaid/partial/overdue/paid là trạng thái suy ra khi đọc.

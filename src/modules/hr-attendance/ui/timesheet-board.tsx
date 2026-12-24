@@ -163,7 +163,7 @@ export function TimesheetBoard({
           title="Chưa có nhân viên"
           action={
             canAddEmployees ? (
-              <Link href="/hr" className={buttonVariants()}>
+              <Link prefetch={false} href="/hr" className={buttonVariants()}>
                 Thêm nhân viên đầu tiên
               </Link>
             ) : undefined

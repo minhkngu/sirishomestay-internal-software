@@ -224,7 +224,7 @@ export function PurchaseDetailDialog({
                   <div className="flex justify-between gap-3">
                     <dt className="text-muted-foreground">Kho vật tư</dt>
                     <dd>
-                      <Link href="/assets" className="text-primary hover:underline">
+                      <Link prefetch={false} href="/assets" className="text-primary hover:underline">
                         Đã cộng +{item.quantity} {item.unit}
                       </Link>
                     </dd>
@@ -264,7 +264,7 @@ export function PurchaseDetailDialog({
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-[13px] font-medium">Tài sản trong lô ({batchAssets.length})</p>
-                    <Link href="/assets" className="text-xs text-primary hover:underline">
+                    <Link prefetch={false} href="/assets" className="text-xs text-primary hover:underline">
                       Mở trang Tài sản
                     </Link>
                   </div>
@@ -273,7 +273,11 @@ export function PurchaseDetailDialog({
                       <ul className="divide-y divide-border/60 text-sm">
                         {batchAssets.map((a) => (
                           <li key={a.id} className="flex items-center justify-between gap-2 px-3 py-2">
-                            <Link href={`/assets/${a.id}`} className="font-medium text-primary hover:underline">
+                            <Link
+                              prefetch={false}
+                              href={`/assets/${a.id}`}
+                              className="font-medium text-primary hover:underline"
+                            >
                               {a.code}
                             </Link>
                             <span className="min-w-0 flex-1 truncate text-muted-foreground">{a.name}</span>

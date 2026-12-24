@@ -179,6 +179,7 @@ export async function collectBoxCashAction(id: string, input: unknown) {
       const alertCtx = await loadShortTermCashAlertContext(res)
       const msg = formatShortTermCashAlertMessage({
         kindLabel: 'Thu hộp tiền mặt',
+        direction: 'collect_box',
         facilityName: alertCtx.facilityName,
         roomCode: alertCtx.roomCode,
         categoryName: alertCtx.categoryName,

@@ -7,10 +7,8 @@ import type { IncidentStatus } from '@/domain/statuses'
 import { TENANT_KIND_SHORT_LABELS, type TenantKind } from '@/domain/tenant-kind'
 
 const INCIDENT_STATUS_LABEL: Record<IncidentStatus, string> = {
-  new: 'Mới',
   in_progress: 'Đang xử lý',
   done: 'Hoàn tất',
-  cancelled: 'Đã huỷ',
 }
 
 const INCIDENT_PRIORITY_LABEL: Record<string, string> = {

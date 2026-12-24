@@ -40,12 +40,9 @@ export type BoardItem = {
 }
 
 const COLS = [
-  ['new', INCIDENT_STATUS_LABELS.new, 'bg-amber-500'],
   ['in_progress', INCIDENT_STATUS_LABELS.in_progress, 'bg-sky-500'],
   ['done', INCIDENT_STATUS_LABELS.done, 'bg-primary'],
 ] as const
-
-const NEXT: Record<string, 'in_progress' | 'done'> = { new: 'in_progress', in_progress: 'done' }
 
 /** Cột Xong chỉ để tra cứu: hiện các việc gần nhất, bấm "Xem thêm" để mở dần việc cũ. */
 const DONE_FIRST = 10
@@ -75,7 +72,7 @@ export function IncidentBoard({
   const [doneLimit, setDoneLimit] = useState(DONE_FIRST)
   // Điện thoại chỉ xem một trạng thái mỗi lúc; chưa chọn thì mở trạng thái đầu tiên còn việc phải làm.
   const [picked, setPicked] = useState<(typeof COLS)[number][0] | null>(null)
-  const current = picked ?? (['new', 'in_progress'] as const).find((s) => items.some((i) => i.status === s)) ?? 'done'
+  const current = picked ?? (items.some((i) => i.status === 'in_progress') ? 'in_progress' : 'done')
 
   return (
     <IconTipGroup>
@@ -93,7 +90,7 @@ export function IncidentBoard({
           </button>
         ))}
       </div>
-      <div className="grid gap-4 md:grid-cols-3 md:items-start">
+      <div className="grid gap-4 md:grid-cols-2 md:items-start">
         {COLS.map(([status, label, dotClass]) => {
           const colItems = items.filter((i) => i.status === status)
           const compact = status === 'done'
@@ -124,7 +121,7 @@ export function IncidentBoard({
                   const prio = PRIORITY_CONFIG[i.priority]
                   const meta = [i.assetLabel, i.assigneeName].filter(Boolean).join(' · ')
                   const canEdit = editableIds.includes(i.id)
-                  const next = canEdit ? NEXT[i.status] : undefined
+                  const canFinish = canEdit && i.status === 'in_progress'
                   const canDelete = !!onDelete && deletableIds.includes(i.id)
                   return (
                     <div
@@ -211,15 +208,9 @@ export function IncidentBoard({
                               {i.related.length > 0 && <RelatedBadge items={i.related} onOpen={onOpen} />}
                             </div>
                             <div className="ml-auto flex items-center gap-1.5 max-md:[&_button]:h-9 max-md:[&_button]:min-h-9">
-                              {/* Sự cố mới đã xử lý xong ngay thì hoàn tất luôn, không qua "Đang xử lý". */}
-                              {next && i.status === 'new' && (
-                                <RowPrimaryButton disabled={pending} onClick={() => advance(i.id, 'done')}>
-                                  {busyId === i.id ? 'Đang lưu…' : 'Hoàn tất'}
-                                </RowPrimaryButton>
-                              )}
-                              {next && (
-                                <RowPrimaryButton disabled={pending} onClick={() => advance(i.id, next)}>
-                                  {advanceLabel(i.status, busyId === i.id)}
+                              {canFinish && (
+                                <RowPrimaryButton disabled={pending} onClick={() => advance(i.id)}>
+                                  {advanceLabel(busyId === i.id)}
                                 </RowPrimaryButton>
                               )}
                             </div>

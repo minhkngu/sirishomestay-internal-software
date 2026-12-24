@@ -54,7 +54,7 @@ export const paymentRequestEvents = pgTable(
   (t) => [index('payment_request_events_request_idx').on(t.requestId)],
 ).enableRLS()
 
-/** Khoản gốc đang nằm trong một phiếu (sự cố, bảo trì giữ cả sau khi chi): khoá chính chặn chi trùng. */
+/** Khoản gốc đang nằm trong một phiếu (bảo trì giữ cả sau khi chi): khoá chính chặn chi trùng. Sự cố không giữ. */
 export const paymentRequestSources = pgTable(
   'payment_request_sources',
   {

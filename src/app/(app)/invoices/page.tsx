@@ -30,10 +30,10 @@ export default async function InvoicesPage() {
         action={
           can(ctx, 'invoices') && (
             <>
-              <Link href="/invoices/new" className={buttonVariants({ variant: 'outline' })}>
+              <Link prefetch={false} href="/invoices/new" className={buttonVariants({ variant: 'outline' })}>
                 Tạo hoá đơn lẻ
               </Link>
-              <Link href="/invoices/generate" className={buttonVariants({ variant: 'default' })}>
+              <Link prefetch={false} href="/invoices/generate" className={buttonVariants({ variant: 'default' })}>
                 Tạo hoá đơn hàng loạt
               </Link>
             </>

@@ -228,11 +228,11 @@ export function buildReminders(s: Snapshot, ctx: AccessContext, today: string, s
     'Sự cố đang mở',
     '/incidents',
     s.incidents
-      .filter((i) => ok('incidents', i.facilityId) && (i.status === 'new' || i.status === 'in_progress'))
+      .filter((i) => ok('incidents', i.facilityId) && i.status === 'in_progress')
       .sort((a, b) => Number(b.priority === 'high') - Number(a.priority === 'high'))
       .map((i) => ({
         label: i.title,
-        sub: `${facilityName(i.facilityId)} · ${i.status === 'new' ? INCIDENT_STATUS_LABELS.new : INCIDENT_STATUS_LABELS.in_progress}`,
+        sub: `${facilityName(i.facilityId)} · ${INCIDENT_STATUS_LABELS.in_progress}`,
         href: `/incidents/${i.id}`,
         severity: i.priority === 'high' ? ('danger' as const) : ('info' as const),
         facilityId: i.facilityId,

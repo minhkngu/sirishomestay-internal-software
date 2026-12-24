@@ -233,6 +233,7 @@ export async function LeaseContractDetail({
   return (
     <div className="space-y-5">
       <Link
+        prefetch={false}
         href="/contracts"
         className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
       >
@@ -256,7 +257,11 @@ export async function LeaseContractDetail({
               {walletBalance !== null && (
                 <>
                   <span className="text-muted-foreground"> · </span>
-                  <Link href={`/tenants/${lease.tenantId}`} className="text-primary hover:underline underline-offset-2">
+                  <Link
+                    prefetch={false}
+                    href={`/tenants/${lease.tenantId}`}
+                    className="text-primary hover:underline underline-offset-2"
+                  >
                     Ví khách: {formatVND(walletBalance)} đ
                   </Link>
                 </>

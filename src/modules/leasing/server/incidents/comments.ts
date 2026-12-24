@@ -8,6 +8,7 @@ import { INCIDENT_STATUS_LABELS } from '@/domain/incident-labels'
 import { roleIn, type Members } from '@/domain/members'
 import type { IncidentStatus } from '@/domain/statuses'
 import { incidentMemberCondition, membersOf } from './members'
+import { hasIncidentViewGrant } from './view-grants'
 
 export const COMMENT_MAX_LENGTH = 2000
 const MAX_MENTIONS = 10
@@ -66,6 +67,7 @@ async function loadIncident(db: Reader, ctx: AccessContext, id: string) {
 /** Kiểm quyền cơ sở trước, rồi tới việc có tên trong sự cố. */
 async function loadForMember(db: Reader, ctx: AccessContext, id: string, view = false) {
   const inc = await loadIncident(db, ctx, id)
+  if (view && (await hasIncidentViewGrant(db, ctx, id))) return inc
   ;(view ? assertCanView : assertCan)(ctx, 'incidents', inc.facilityId)
   if (!inc.role) throw new NotFoundError()
   return inc

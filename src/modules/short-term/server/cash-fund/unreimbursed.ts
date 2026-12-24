@@ -27,11 +27,22 @@ export function listUnreimbursedAdvances(db: DB, ctx: AccessContext): Promise<Un
 }
 
 /** Khoản ứng theo id, kể cả đã hoàn: để xem lại khoản đã nằm trong phiếu. Cùng quyền xem như trên. */
-export async function listAdvancesByIds(db: DB, ctx: AccessContext, ids: string[]): Promise<UnreimbursedAdvance[]> {
-  return ids.length ? selectAdvances(db, ctx, inArray(shortTermCashTransactions.id, ids)) : []
+export async function listAdvancesByIds(
+  db: DB,
+  ctx: AccessContext,
+  ids: string[],
+  /** Các khoản đã nằm trong phiếu chi người gọi được xem, không xét quyền Quỹ tiền mặt. */
+  inRequest = false,
+): Promise<UnreimbursedAdvance[]> {
+  return ids.length ? selectAdvances(db, ctx, inArray(shortTermCashTransactions.id, ids), inRequest) : []
 }
 
-async function selectAdvances(db: DB, ctx: AccessContext, filter: SQL | undefined): Promise<UnreimbursedAdvance[]> {
+async function selectAdvances(
+  db: DB,
+  ctx: AccessContext,
+  filter: SQL | undefined,
+  inRequest = false,
+): Promise<UnreimbursedAdvance[]> {
   const [me] = await db
     .select({ id: hrEmployees.id })
     .from(hrEmployees)
@@ -39,11 +50,13 @@ async function selectAdvances(db: DB, ctx: AccessContext, filter: SQL | undefine
   const t = shortTermCashTransactions
   const own = or(eq(t.advancedByUserId, ctx.userId), me ? eq(t.advancedByEmployeeId, me.id) : undefined)
   const scope = facilityScope(ctx)
-  const visible = canView(ctx, 'short_term_cash')
-    ? scope === 'all'
-      ? undefined
-      : or(own, isNull(t.facilityId), scope.length ? inArray(t.facilityId, scope) : undefined)
-    : own
+  const visible = inRequest
+    ? undefined
+    : canView(ctx, 'short_term_cash')
+      ? scope === 'all'
+        ? undefined
+        : or(own, isNull(t.facilityId), scope.length ? inArray(t.facilityId, scope) : undefined)
+      : own
   const recorder = alias(userProfiles, 'recorder')
   const rows = await db
     .select({
@@ -75,19 +88,4 @@ async function selectAdvances(db: DB, ctx: AccessContext, filter: SQL | undefine
     advancedByUserId: row.advancedByUserId,
     mine: row.advancedByUserId === ctx.userId || (!!me && row.advancedByEmployeeId === me.id),
   }))
-}
-
-/** Sự cố đã có khoản trả ở Quỹ tiền mặt (chi từ quỹ hoặc nhân viên ứng). Không lọc theo người xem: dùng để chặn chi lặp. */
-export async function listPaidIncidentIds(db: DB, incidentIds: string[]): Promise<Set<string>> {
-  if (!incidentIds.length) return new Set()
-  const rows = await db
-    .select({ incidentId: shortTermCashTransactions.incidentId })
-    .from(shortTermCashTransactions)
-    .where(
-      and(
-        inArray(shortTermCashTransactions.incidentId, incidentIds),
-        inArray(shortTermCashTransactions.kind, ['cash_out', 'staff_advance']),
-      ),
-    )
-  return new Set(rows.map((r) => r.incidentId!))
 }

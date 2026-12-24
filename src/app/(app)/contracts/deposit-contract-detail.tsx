@@ -32,6 +32,7 @@ export async function DepositContractDetail({
   return (
     <div className="space-y-5">
       <Link
+        prefetch={false}
         href="/contracts"
         className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
       >

@@ -17,14 +17,12 @@ export type RoomIncidentRow = {
 }
 
 const STATUS: Record<string, { label: string; badge: string }> = {
-  new: { label: INCIDENT_STATUS_LABELS.new, badge: 'border-amber-200/80 bg-amber-50 text-amber-800' },
   in_progress: { label: INCIDENT_STATUS_LABELS.in_progress, badge: 'border-sky-200/80 bg-sky-50 text-sky-800' },
   done: { label: INCIDENT_STATUS_LABELS.done, badge: 'border-emerald-200/80 bg-emerald-50 text-emerald-800' },
 }
 
 const STATUS_FILTERS = [
   ['', 'Tất cả'],
-  ['new', INCIDENT_STATUS_LABELS.new],
   ['in_progress', INCIDENT_STATUS_LABELS.in_progress],
   ['done', INCIDENT_STATUS_LABELS.done],
 ] as const
@@ -88,7 +86,7 @@ export function RoomIncidentList({ items }: { items: RoomIncidentRow[] }) {
       {sorted.length === 0 && <p className="text-xs text-muted-foreground">Không có sự cố khớp bộ lọc.</p>}
       <ul className="divide-y divide-border/60 rounded-2xl border border-border/80 bg-card">
         {sorted.map((i) => {
-          const st = STATUS[i.status] ?? STATUS.new
+          const st = STATUS[i.status] ?? STATUS.in_progress
           return (
             <li key={i.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5 text-xs">
               <span
@@ -97,6 +95,7 @@ export function RoomIncidentList({ items }: { items: RoomIncidentRow[] }) {
                 {st.label}
               </span>
               <Link
+                prefetch={false}
                 href={`/incidents/${i.id}`}
                 className="min-w-40 flex-1 text-sm font-semibold text-foreground hover:text-primary hover:underline underline-offset-4"
               >

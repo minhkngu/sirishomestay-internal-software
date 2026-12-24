@@ -21,7 +21,7 @@ import { createContact } from '@/modules/contacts'
 import '@/modules/registrations'
 import { sourceHref } from '@/modules/payments/domain/payment-request'
 import { saveEmployee } from '@/modules/hr'
-import { createIncident } from '@/modules/leasing/server/incidents/service'
+import { createIncident, getIncidentPeek, listIncidentPayments } from '@/modules/leasing/server/incidents/service'
 import { adjustRequestLine } from '@/modules/payments/server/requests/adjust'
 import { getRequestLineDetails } from '@/modules/payments/server/requests/line-details'
 import { payRequest } from '@/modules/payments/server/requests/pay'
@@ -250,8 +250,8 @@ describe('yêu cầu thanh toán', () => {
     expect((await db.select().from(purchaseEvents)).filter((e) => e.type === 'deposit')).toHaveLength(1)
     const [advance] = await db.select().from(shortTermCashTransactions).where(eq(shortTermCashTransactions.id, cash.id))
     expect(advance.reimbursedAt).not.toBeNull()
-    // Sự cố đã chi và giữ nguyên không thể lập phiếu chi trùng lần thứ hai.
-    await expect(createRequest(db, boss, { lines: [incidentLine] })).rejects.toThrow(ValidationError)
+    // Sự cố chi được nhiều lần.
+    await createRequest(db, boss, { lines: [incidentLine] })
   })
 
   it('mỗi khoản phải có người nhận; đợt phải có ít nhất một khoản', async () => {
@@ -429,25 +429,26 @@ describe('yêu cầu thanh toán', () => {
     const [row] = await db.select().from(shortTermCashTransactions).where(eq(shortTermCashTransactions.id, cash.id))
     expect(row.reimbursedAt).not.toBeNull()
 
-    // Sự cố đã chi thì không lập lại được; lô mua hàng còn trả tiếp được.
-    await expect(createRequest(db, boss, { lines: [incidentLine] })).rejects.toThrow('đã nằm trong một phiếu khác')
+    // Sự cố và lô mua hàng còn chi tiếp được; mỗi lần chi vào lịch sử sự cố.
+    await payRequest(db, boss, paying(await approved(incidentLine)))
+    const history = await listIncidentPayments(db, boss, String(incidentLine.sourceId))
+    expect(history.map((p) => p.amount)).toEqual([300000, 300000])
+    expect(history[0].paidBy).toMatch(/^Đề nghị chi YC-/)
     await createRequest(db, boss, { lines: [{ type: 'purchase', sourceId: purchaseId, amount: 100000, payee }] })
   })
 
-  it('sự cố đã có nhân viên ứng thì không chi lần nữa; phiếu lập trước đó không duyệt được', async () => {
+  it('sự cố đã có nhân viên ứng vẫn lập phiếu và duyệt được', async () => {
     const boss = await admin()
     const { incidentLine } = await threeSources(boss)
-    const { id } = await createRequest(db, boss, { lines: [incidentLine] })
     const cash = await advanceOf(sender.userId)
     await db
       .update(shortTermCashTransactions)
       .set({ incidentId: incidentLine.sourceId })
       .where(eq(shortTermCashTransactions.id, cash.id))
 
-    await expect(approveRequest(db, boss, { id, revision: 1 })).rejects.toThrow('đã được trả')
-    await deleteRequest(db, boss, storage, id)
-    expect((await getRequestFormData(db, boss)).incidents).toHaveLength(0)
-    await expect(createRequest(db, boss, { lines: [incidentLine] })).rejects.toThrow('đã được trả')
+    expect((await getRequestFormData(db, boss)).incidents).toHaveLength(1)
+    const { id } = await createRequest(db, boss, { lines: [incidentLine] })
+    await approveRequest(db, boss, { id, revision: 1 })
   })
 
   it('lô hàng được nhân viên trả sau khi lập phiếu thì không chi vượt', async () => {
@@ -736,8 +737,16 @@ describe('yêu cầu thanh toán', () => {
     const [incident] = await getRequestLineDetails(db, boss, id)
     expect(incident).toContainEqual(['Toà', 'Thảo Điền'])
     expect(incident).toContainEqual(['Chi phí', '300.000 ₫'])
-    // Người duyệt không có quyền Sự cố chỉ thấy toà của dòng.
-    expect(await getRequestLineDetails(db, approver, id)).toEqual([[['Toà', 'Thảo Điền']]])
+    // Phiếu chờ duyệt: người chỉ xem phiếu, không có tên trong sự cố, chưa xem được sự cố.
+    const onlooker = await user('Xem phiếu', ['payments_view'])
+    expect(await getRequestLineDetails(db, onlooker, id)).toEqual([[['Toà', 'Thảo Điền']]])
+    // Người duyệt xem được dù không có quyền Sự cố, không có tên trong đó.
+    const [seen] = await getRequestLineDetails(db, approver, id)
+    expect(seen).toContainEqual(['Chi phí', '300.000 ₫'])
+    await expect(getIncidentPeek(db, approver, incidentLine.sourceId!)).resolves.toMatchObject({
+      canEdit: false,
+      canComment: false,
+    })
 
     const advance = await createRequest(db, boss, { lines: [advanceLine] })
     await approveRequest(db, boss, { id: advance.id, revision: 1 })

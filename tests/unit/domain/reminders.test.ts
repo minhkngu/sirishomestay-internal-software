@@ -48,8 +48,8 @@ describe('buildReminders', () => {
         { roomId: 'r2', roomCode: '201', facilityId: 'TD' },
       ],
       incidents: [
-        { id: 'i1', title: 'x', facilityId: 'BT', priority: 'normal', status: 'new' },
-        { id: 'i2', title: 'y', facilityId: 'TD', priority: 'normal', status: 'new' },
+        { id: 'i1', title: 'x', facilityId: 'BT', priority: 'normal', status: 'in_progress' },
+        { id: 'i2', title: 'y', facilityId: 'TD', priority: 'normal', status: 'in_progress' },
       ],
       invoices: [{ id: '1', code: 'A', facilityId: 'BT', dueDate: '2026-01-01', total: 1, paid: 0, tenantName: 'K' }],
     }

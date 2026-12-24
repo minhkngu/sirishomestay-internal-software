@@ -75,6 +75,7 @@ export function RoomCell({ room }: { room: CellRoom }) {
         }
       >
         <Link
+          prefetch={false}
           href={`/rooms/${room.id}`}
           className={cn(
             'flex h-full min-h-[4.25rem] flex-col rounded-lg border p-1.5 text-sm transition-[border-color,box-shadow] hover:border-primary hover:ring-2 hover:ring-primary/20 md:p-2',

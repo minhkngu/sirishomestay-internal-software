@@ -84,7 +84,7 @@ export function PaymentList({
       <PageHeader
         title="Đề nghị chi"
         action={
-          <Button data-add nativeButton={false} render={<Link href="/payments/new" />}>
+          <Button data-add nativeButton={false} render={<Link prefetch={false} href="/payments/new" />}>
             Lập phiếu
           </Button>
         }
@@ -118,6 +118,7 @@ export function PaymentList({
               <span className="text-muted-foreground">Đang ở trang Duyệt:</span>
               {unapproved.map((u) => (
                 <Link
+                  prefetch={false}
                   key={u.href}
                   href={u.href}
                   className="font-medium text-primary underline-offset-2 hover:underline"
@@ -182,6 +183,7 @@ export function PaymentList({
                 <TableRow key={r.id}>
                   <TableCell data-m="title">
                     <Link
+                      prefetch={false}
                       href={`/payments/${r.id}`}
                       className="font-medium text-primary underline-offset-2 hover:underline"
                     >

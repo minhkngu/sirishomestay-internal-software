@@ -25,7 +25,7 @@ type Comment = {
 }
 type Person = { id: string; name: string }
 
-const REFRESH_MS = 20_000
+const REFRESH_MS = 60_000
 
 /** Trao đổi trong công việc, giữa người thực hiện và người theo dõi: chữ, ảnh, nhắc tên và dòng đổi trạng thái tự ghi. */
 export function TaskThread({ taskId, onPhotosChanged }: { taskId: string; onPhotosChanged: () => void }) {
@@ -59,10 +59,16 @@ export function TaskThread({ taskId, onPhotosChanged }: { taskId: string; onPhot
         } else setError(r.error)
       })
     fetchNow()
-    const timer = setInterval(fetchNow, REFRESH_MS)
+    // Tab ẩn thì không gọi server; quay lại tab là làm mới ngay.
+    const refreshIfVisible = () => {
+      if (document.visibilityState === 'visible') fetchNow()
+    }
+    const timer = setInterval(refreshIfVisible, REFRESH_MS)
+    document.addEventListener('visibilitychange', refreshIfVisible)
     return () => {
       alive = false
       clearInterval(timer)
+      document.removeEventListener('visibilitychange', refreshIfVisible)
     }
   }, [taskId])
 

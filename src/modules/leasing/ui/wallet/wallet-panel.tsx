@@ -77,7 +77,11 @@ export function WalletPanel({ balance, entries }: { balance: number; entries: Wa
                         </Link>
                       )}
                       {e.lease && (
-                        <Link href={`/contracts/${e.lease.id}`} className="text-primary hover:underline">
+                        <Link
+                          prefetch={false}
+                          href={`/contracts/${e.lease.id}`}
+                          className="text-primary hover:underline"
+                        >
                           {e.lease.code}
                         </Link>
                       )}

@@ -32,7 +32,11 @@ export function PayableAdvances({
           Ứng lương chờ chi ({rows.length}) · <span className="tabular-nums">{formatVND(total)} ₫</span>
         </h2>
         {sheetHref && (
-          <Link href={sheetHref} className="text-[13px] font-medium text-primary underline-offset-2 hover:underline">
+          <Link
+            prefetch={false}
+            href={sheetHref}
+            className="text-[13px] font-medium text-primary underline-offset-2 hover:underline"
+          >
             Xem bảng ứng lương
           </Link>
         )}
