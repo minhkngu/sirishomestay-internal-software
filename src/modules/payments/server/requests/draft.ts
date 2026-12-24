@@ -8,6 +8,9 @@ import { listPurchases } from '@/modules/purchasing'
 import { listUnreimbursedAdvances } from '@/modules/short-term'
 import {
   canBeLump,
+  canReduceTotal,
+  payableAmounts,
+  requestTotal,
   canHandleInternal,
   groupOf,
   adjustmentText,
@@ -257,18 +260,27 @@ export async function buildDraft(
   const { payee } = lines.find((l) => l.type === 'advance') ?? lines[0]
   // Giữ lần điều chỉnh tổng khi người sửa phiếu không đổi tổng.
   const lumpAdjustment = before && before.lumpSum === input.lumpSum ? (before.lumpAdjustment ?? null) : null
+  const surcharge = input.surcharge ?? 0
+  if (surcharge) {
+    if (surcharge < 0 && !lines.every((l) => canReduceTotal(l.type)))
+      throw fail('Phiếu mua hàng, hoàn ứng chỉ cộng thêm được; muốn giảm thì sửa số từng khoản')
+    if (!input.surchargeNote) throw fail('Nhập nội dung của phần cộng, giảm tổng')
+  }
   const data: RequestData = {
     lines: lines.map((l) => ({ ...l, payee })),
+    ...(surcharge ? { surcharge, surchargeNote: input.surchargeNote } : {}),
     ...(lump ? { lumpSum: input.lumpSum, lumpAdjustment } : {}),
     ...(internal ? { internal: true } : {}),
   }
+  if (surcharge && (requestTotal(data) <= 0 || (!lump && payableAmounts(data).some((amount) => amount <= 0))))
+    throw fail('Số tiền giảm quá lớn so với các khoản')
   const facilityIds = facilityIdsOf(data)
   return {
     // Chỉ ghi cơ sở ở cấp phiếu khi cả đợt cùng một cơ sở.
     facilityId: facilityIds.length === 1 && lines.every((l) => l.facilityId) ? facilityIds[0] : null,
     title: lines.length === 1 ? lines[0].title : `Đợt ${lines.length} khoản: ${groupLabels(lines)}`,
     note: input.note,
-    amount: input.lumpSum ?? lines.reduce((sum, l) => sum + l.amount, 0),
+    amount: requestTotal(data),
     payee: payee.name,
     data,
     // Sự cố chi được nhiều lần nên không giữ khoá.

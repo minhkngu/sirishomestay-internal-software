@@ -7,7 +7,10 @@ export const ADVANCE_REQUEST_STATUSES = ['requested', 'rejected', 'cancelled'] a
 export type AdvanceRequestStatus = (typeof ADVANCE_REQUEST_STATUSES)[number]
 export type AllAdvanceStatus = AdvanceStatus | AdvanceRequestStatus
 
-/** Chỉ các trạng thái này được tính vào bảng lương. */
+/** Lương chỉ trừ khoản đã chi; khoản chờ chi chưa đụng tới lương. */
+export const DEDUCTED_ADVANCE_STATUS = 'paid'
+
+/** Khoản ứng thật (không phải yêu cầu): được sửa, xoá, đổi trạng thái chi. */
 export const COUNTED_ADVANCE_STATUSES = ADVANCE_STATUSES
 
 export const ADVANCE_STATUS_LABELS: Record<AdvanceStatus, string> = {

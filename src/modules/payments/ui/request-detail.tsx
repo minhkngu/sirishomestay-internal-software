@@ -19,6 +19,7 @@ import {
   canAdjustAmount,
   groupLabels,
   isLump,
+  surchargeText,
   requestTotalBeforeAdjustment,
   groupOf,
   LINE_GROUP_LABELS,
@@ -311,6 +312,12 @@ export function RequestDetail({
             )
           })}
         </ul>
+        {!!request.data.surcharge && (
+          <div className="flex items-center justify-between gap-4 rounded-2xl border border-border/80 bg-card px-4 py-3 text-[13px]">
+            <p className="font-medium">{surchargeText(request.data.surcharge, request.data.surchargeNote)}</p>
+            <p className="font-semibold tabular-nums">Tổng {formatVND(request.amount)} ₫</p>
+          </div>
+        )}
         {lump && (
           <div className="space-y-1 rounded-2xl border border-border/80 bg-card px-4 py-3 text-[13px]">
             <div className="flex items-center justify-between gap-4">

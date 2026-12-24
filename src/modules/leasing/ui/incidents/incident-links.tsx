@@ -1,11 +1,10 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { PickerDialog, type PickerItem } from '@/components/picker-dialog'
 import { Button } from '@/components/ui/button'
-import { setIncidentLinksAction } from '../../server/incidents/actions'
+import { listIncidentLinkCandidatesAction, setIncidentLinksAction } from '../../server/incidents/actions'
 import { IncidentPeek } from './incident-peek'
 
 export type LinkCandidate = { id: string; title: string; place: string; status: string }
@@ -13,20 +12,32 @@ export type LinkCandidate = { id: string; title: string; place: string; status: 
 /** Sự cố cũ gắn vào để tham khảo, kèm nút sửa danh sách bằng hộp tìm lọc. */
 export function IncidentLinks({
   incidentId,
-  linkedIds,
-  candidates,
+  linked,
   readOnly = false,
 }: {
   incidentId: string
-  linkedIds: string[]
-  candidates: LinkCandidate[]
+  linked: LinkCandidate[]
   readOnly?: boolean
 }) {
-  const router = useRouter()
   const [open, setOpen] = useState(false)
   const [pending, start] = useTransition()
-  const items: PickerItem[] = candidates.map((c) => ({ id: c.id, title: c.title, sub: c.place, tag: c.status }))
-  const linked = linkedIds.map((id) => candidates.find((c) => c.id === id)).filter((c): c is LinkCandidate => !!c)
+  const [candidates, setCandidates] = useState<LinkCandidate[] | null>(null)
+  const linkedIds = linked.map((c) => c.id)
+  // Sự cố đã gắn nhưng nằm ngoài danh sách gần đây vẫn phải hiện trong hộp chọn.
+  const items: PickerItem[] = [
+    ...(candidates ?? []),
+    ...linked.filter((c) => !candidates?.some((x) => x.id === c.id)),
+  ].map((c) => ({ id: c.id, title: c.title, sub: c.place, tag: c.status }))
+
+  function openPicker() {
+    if (candidates) return setOpen(true)
+    start(async () => {
+      const r = await listIncidentLinkCandidatesAction(incidentId)
+      if (!r.ok) return void toast.error(r.error)
+      setCandidates(r.data)
+      setOpen(true)
+    })
+  }
 
   return (
     <section aria-label="Sự cố cũ để tham khảo" className="space-y-2 rounded-lg border bg-card p-4">
@@ -39,7 +50,7 @@ export function IncidentLinks({
             size="sm"
             disabled={pending}
             aria-haspopup="dialog"
-            onClick={() => setOpen(true)}
+            onClick={openPicker}
           >
             {linked.length ? 'Sửa danh sách' : 'Gắn sự cố cũ'}
           </Button>
@@ -77,7 +88,6 @@ export function IncidentLinks({
               if (!r.ok) toast.error(r.error)
               else {
                 toast.success('Đã lưu sự cố cũ gắn kèm')
-                router.refresh()
               }
             })
           }

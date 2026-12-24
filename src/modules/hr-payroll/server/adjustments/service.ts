@@ -1,4 +1,4 @@
-import { and, asc, eq, gte } from 'drizzle-orm'
+import { and, asc, eq, gte, desc } from 'drizzle-orm'
 import {
   hrAdjustments,
   hrAdvanceRecoveries,
@@ -225,7 +225,9 @@ export async function assertAdvanceAllocationUnrecorded(tx: Pick<DB, 'select'>, 
 
 export async function recordSalaryAdvance(db: DB, ctx: AccessContext, input: unknown) {
   assertCan(ctx, 'hr_payroll')
-  const data = withStartMonth(parseInput(advanceSchema, input))
+  const { notify, ...parsed } = parseInput(advanceSchema, input)
+  void notify
+  const data = withStartMonth(parsed)
   return db.transaction(async (tx) => {
     await lockPayroll(tx, data.startMonth)
     await assertAdvanceAllocationUnrecorded(tx, data.employeeId, data.startMonth)
@@ -248,7 +250,8 @@ export async function recordSalaryAdvance(db: DB, ctx: AccessContext, input: unk
 /** Chỉ sửa được khi chưa có kỳ nào đã chốt từ tháng bắt đầu thu hồi (cũ hoặc mới) trở đi. */
 export async function updateSalaryAdvance(db: DB, ctx: AccessContext, input: unknown) {
   assertCan(ctx, 'hr_payroll')
-  const { id, ...parsed } = parseInput(advanceUpdateSchema, input)
+  const { id, notify, reason, ...parsed } = parseInput(advanceUpdateSchema, input)
+  void notify
   const data = withStartMonth(parsed)
   return db.transaction(async (tx) => {
     // Khóa điều phối trước, để không kỳ nào được chốt xen giữa lúc đọc và ghi.
@@ -256,6 +259,8 @@ export async function updateSalaryAdvance(db: DB, ctx: AccessContext, input: unk
     const [before] = await tx.select().from(hrSalaryAdvances).where(eq(hrSalaryAdvances.id, id))
     if (!before) throw new NotFoundError()
     assertCounted(before)
+    // Form không gửi hình thức, lý do thì giữ nguyên.
+    data.method ||= before.method as typeof data.method
     await lockPayroll(tx, before.startMonth < data.startMonth ? before.startMonth : data.startMonth)
     await assertAdvanceAllocationUnrecorded(tx, before.employeeId, before.startMonth)
     await assertAdvanceAllocationUnrecorded(tx, data.employeeId, data.startMonth)
@@ -264,7 +269,11 @@ export async function updateSalaryAdvance(db: DB, ctx: AccessContext, input: unk
       throw new ValidationError(
         'Khoản đã trừ Quỹ kế toán: chuyển về chờ chi trước khi đổi số tiền, ngày hoặc hình thức chi',
       )
-    const [row] = await tx.update(hrSalaryAdvances).set(data).where(eq(hrSalaryAdvances.id, id)).returning()
+    const [row] = await tx
+      .update(hrSalaryAdvances)
+      .set({ ...data, ...(reason ? { reason } : {}) })
+      .where(eq(hrSalaryAdvances.id, id))
+      .returning()
     await recordAudit(tx, ctx, {
       action: 'update',
       entity: 'hr_advance',
@@ -280,12 +289,16 @@ export async function updateSalaryAdvance(db: DB, ctx: AccessContext, input: unk
 /** Ai được chi khoản ứng đã duyệt: Nhân sự (Bảng lương) hoặc Kế toán (Chi tiền). */
 export const canPayAdvance = (ctx: AccessContext) => can(ctx, 'hr_payroll') || can(ctx, 'payments_pay')
 
-/** Khoản ứng đang chờ chi, cho mục ở trang Đề nghị chi. Người không được chi nhận danh sách rỗng. */
-export async function listPayableAdvances(db: DB, ctx: AccessContext) {
+/** Số khoản đã chi gần nhất hiện ở Đề nghị chi. */
+export const PAID_ADVANCE_LIMIT = 50
+
+/** Khoản ứng chờ chi hoặc đã chi, cho mục ở trang Đề nghị chi. Người không được chi nhận danh sách rỗng. */
+export async function listPayableAdvances(db: DB, ctx: AccessContext, status: 'pending' | 'paid' = 'pending') {
   if (!canPayAdvance(ctx)) return []
-  const rows = await db
+  const query = db
     .select({
       id: hrSalaryAdvances.id,
+      employeeId: hrSalaryAdvances.employeeId,
       name: hrEmployees.fullName,
       paidOn: hrSalaryAdvances.paidOn,
       amount: hrSalaryAdvances.amount,
@@ -293,14 +306,16 @@ export async function listPayableAdvances(db: DB, ctx: AccessContext) {
     })
     .from(hrSalaryAdvances)
     .innerJoin(hrEmployees, eq(hrEmployees.id, hrSalaryAdvances.employeeId))
-    .where(eq(hrSalaryAdvances.status, 'pending'))
-    .orderBy(asc(hrSalaryAdvances.paidOn))
+    .where(eq(hrSalaryAdvances.status, status))
+  const rows =
+    status === 'paid'
+      ? await query.orderBy(desc(hrSalaryAdvances.paidOn)).limit(PAID_ADVANCE_LIMIT)
+      : await query.orderBy(asc(hrSalaryAdvances.paidOn))
   return Promise.all(
-    rows.map(async (row) => ({
-      ...row,
-      amount: Number(row.amount),
-      receiptCount: (await listFiles(db, ctx, 'advance_receipt', row.id)).length,
-    })),
+    rows.map(async (row) => {
+      const receipts = (await listFiles(db, ctx, 'advance_receipt', row.id)).map((f) => ({ id: f.id, name: f.name }))
+      return { ...row, amount: Number(row.amount), receipts, receiptCount: receipts.length }
+    }),
   )
 }
 
@@ -338,18 +353,39 @@ export async function disburseApprovedAdvance(
   return { advance: row!, employeeName: employee?.name ?? '' }
 }
 
-/** Đổi trạng thái chi của khoản ứng. Không ảnh hưởng phân bổ lương nên không bị khoá theo kỳ đã ghi thực chi. */
+/** Khoản đã trừ vào một kỳ lương đã ghi thì không được đưa về chờ chi. */
+async function assertAdvanceNotDeducted(tx: Pick<DB, 'select'>, advance: { id: string; employeeId: string }) {
+  const [finalized] = await tx
+    .select({ id: hrAdvanceRecoveries.advanceId })
+    .from(hrAdvanceRecoveries)
+    .innerJoin(hrPayrollVersions, eq(hrAdvanceRecoveries.versionId, hrPayrollVersions.id))
+    .where(and(eq(hrAdvanceRecoveries.advanceId, advance.id), eq(hrPayrollVersions.status, 'finalized')))
+    .limit(1)
+  const disbursed = await tx
+    .select({ recoveries: hrPayrollDisbursements.recoveries })
+    .from(hrPayrollDisbursements)
+    .where(eq(hrPayrollDisbursements.employeeId, advance.employeeId))
+  if (finalized || disbursed.some((d) => d.recoveries.some((r) => r.advanceId === advance.id)))
+    throw new ValidationError('Khoản ứng đã trừ vào kỳ lương đã ghi, không chuyển về chờ chi được')
+}
+
+/** Đổi trạng thái chi của khoản ứng. Lương chỉ trừ khoản đã chi nên đưa về chờ chi phải chưa trừ kỳ nào. */
 export async function setSalaryAdvanceStatus(db: DB, ctx: AccessContext, input: unknown) {
   assertCan(ctx, 'hr_payroll')
   const { id, status } = parseInput(advanceStatusSchema, input)
   return db.transaction(async (tx) => {
+    // Không cho ghi kỳ lương chen vào giữa lúc kiểm và lúc đổi.
+    await lockPayroll(tx)
     // Khoá dòng: hai lần bấm đồng thời chỉ đổi trạng thái và ghi nhật ký một lần.
     const [before] = await tx.select().from(hrSalaryAdvances).where(eq(hrSalaryAdvances.id, id)).for('update')
     if (!before) throw new NotFoundError()
     assertCounted(before)
     if (before.status === status) return before
     // Về chờ chi: tiền đã lấy từ Quỹ kế toán (nếu có) được hoàn lại sổ trong cùng transaction.
-    if (status === 'pending') await advanceFund().release(tx as unknown as DB, ctx, id)
+    if (status === 'pending') {
+      await assertAdvanceNotDeducted(tx, before)
+      await advanceFund().release(tx as unknown as DB, ctx, id)
+    }
     const [row] = await tx
       .update(hrSalaryAdvances)
       .set({ status, disbursedAt: status === 'paid' ? new Date() : null })

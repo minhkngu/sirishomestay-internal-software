@@ -121,7 +121,7 @@ function AddStockItemBody({
             }
           />
           {stockModels.length === 0 && (
-            <Link href="/catalog" className="text-xs text-primary hover:underline">
+            <Link prefetch={false} href="/catalog" className="text-xs text-primary hover:underline">
               Mở Danh mục để tạo vật tư trước
             </Link>
           )}

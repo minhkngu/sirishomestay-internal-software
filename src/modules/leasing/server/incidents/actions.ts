@@ -15,6 +15,7 @@ import {
   listIncidentRefOptions,
   updateIncidentComment,
 } from './comments'
+import { listLinkCandidates } from './link-candidates'
 import { notifyIncidentAdded, notifyIncidentComment, notifyIncidentStatus } from './notify'
 import {
   createIncident,
@@ -28,6 +29,16 @@ import {
   updateIncident,
   type IncidentStatus,
 } from './service'
+
+/** Chi tiết cho cửa sổ sự cố kèm luôn thread trao đổi, để mở và cập nhật chỉ tốn một lần gọi. */
+async function incidentDetail(ctx: Awaited<ReturnType<typeof getAccessContext>>, id: string) {
+  const [detail, comments] = await Promise.all([
+    getIncidentPeek(db, ctx, id),
+    // Không đọc được thread thì để khung trao đổi tự tải và báo lỗi.
+    listIncidentComments(db, ctx, id).catch(() => undefined),
+  ])
+  return { ...detail, comments }
+}
 
 const refresh = () => {
   revalidatePath('/incidents', 'layout')
@@ -44,22 +55,23 @@ export async function createIncidentAction(input: unknown) {
     return { id: r.id }
   })
 }
-export async function updateIncidentAction(id: string, input: unknown) {
+export async function updateIncidentAction(id: string, input: unknown, withDetail = false) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
     const r = await updateIncident(db, ctx, id, input)
     refresh()
     runAfterSafe(async () => void (await notifyIncidentAdded(db, ctx, id, r.added)))
-    return {}
+    // Người vừa bỏ tên mình không đọc lại được: trả null.
+    return { detail: withDetail ? await incidentDetail(ctx, id).catch(() => null) : null }
   })
 }
-export async function setIncidentStatusAction(id: string, status: IncidentStatus) {
+export async function setIncidentStatusAction(id: string, status: IncidentStatus, withDetail = false) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
     const r = await setIncidentStatus(db, ctx, id, status)
     refresh()
     runAfterSafe(async () => void (await notifyIncidentStatus(db, ctx, id, { from: r.from, to: status })))
-    return {}
+    return { detail: withDetail ? await incidentDetail(ctx, id).catch(() => null) : null }
   })
 }
 /** Tick xong hoặc bỏ tick một vị trí của sự cố. */
@@ -85,6 +97,18 @@ export async function setIncidentLinksAction(id: string, ids: unknown) {
 export async function getIncidentPeekAction(id: string) {
   const ctx = await getAccessContext()
   return toActionResult(() => getIncidentPeek(db, ctx, id))
+}
+
+/** Dữ liệu cửa sổ sự cố; mở thread là tính đã đọc nên tách khỏi ô xem nhanh. */
+export async function getIncidentDialogAction(id: string) {
+  const ctx = await getAccessContext()
+  return toActionResult(() => incidentDetail(ctx, id))
+}
+
+/** Sự cố chọn được trong hộp "Gắn sự cố cũ", chỉ tải khi mở hộp. */
+export async function listIncidentLinkCandidatesAction(id: string) {
+  const ctx = await getAccessContext()
+  return toActionResult(() => listLinkCandidates(db, ctx, id))
 }
 
 /** Thread trao đổi của sự cố; chỉ đọc. */

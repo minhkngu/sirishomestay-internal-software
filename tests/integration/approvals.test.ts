@@ -128,9 +128,8 @@ describe('trang Duyệt', () => {
     // Mỗi đơn mở thẳng tới bản ghi của nó, không về trang danh sách chung.
     expect(waiting.find((i) => i.kind === 'attendance')?.href).toMatch(/^\/hr\/corrections\/[0-9a-f-]{36}$/)
     expect(waiting.find((i) => i.kind === 'advance')?.href).toMatch(/^\/approvals\/advances\/[0-9a-f-]{36}$/)
-    expect(waiting.find((i) => i.kind === 'advance')?.recordHref).toMatch(
-      /^\/hr\/advances\?month=\d{4}-\d{2}&focus=[0-9a-f-]{36}$/,
-    )
+    // Bảng ứng lương chỉ có khoản đã chi nên yêu cầu đang chờ chưa có liên kết sang bảng.
+    expect(waiting.find((i) => i.kind === 'advance')?.recordHref).toBeUndefined()
     expect((await waitingFor(db, approver)).waiting[0].href).toMatch(/^\/approvals\/payments\/[0-9a-f-]{36}$/)
 
     // Người duyệt có cả quyền Duyệt ứng lương nên thấy yêu cầu ứng đang chờ.

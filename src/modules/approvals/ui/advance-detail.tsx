@@ -31,6 +31,18 @@ export function AdvanceDetail({ item }: { item: ApprovalItem }) {
         <Row label="Số tiền">
           <span className="text-base tabular-nums">{formatVND(item.amount ?? 0)} ₫</span>
         </Row>
+        <Row label="Ứng tối đa đến hôm nay">
+          {item.advanceLimit ? (
+            <>
+              <span className="tabular-nums">{formatVND(item.advanceLimit.max)} ₫</span>
+              <span className="block text-xs font-normal text-muted-foreground">
+                Lương đã làm {formatVND(item.advanceLimit.earned)} − đã ứng và chờ chi {formatVND(item.advanceLimit.owed)}
+              </span>
+            </>
+          ) : (
+            <span className="font-normal text-muted-foreground">Chưa đủ dữ liệu lương</span>
+          )}
+        </Row>
         <Row label="Trạng thái">
           <StatusChip tone={STATE_TONES[item.state]}>{item.stateLabel}</StatusChip>
         </Row>
@@ -52,6 +64,7 @@ export function AdvanceDetail({ item }: { item: ApprovalItem }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         {item.recordHref ? (
           <Link
+            prefetch={false}
             href={item.recordHref}
             className="text-[13px] font-medium text-primary underline-offset-2 hover:underline"
           >

@@ -1,7 +1,7 @@
 'use client'
 
 import { DateField } from '@/components/date-field'
-import { useRef, useState, useTransition } from 'react'
+import { useState, useTransition } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import {
   ArrowsLeftRightIcon as ArrowLeftRight,
@@ -88,18 +88,12 @@ export function ContractRowActions({
   const [cancelOutcome, setCancelOutcome] = useState<'forfeit' | 'refund'>('refund')
   const [date, setDate] = useState('')
   const [pending, start] = useTransition()
-  // Nạp dữ liệu từ lúc rê chuột/focus vào biểu tượng để popup có nội dung ngay khi bấm
-  const prefetched = useRef<ReturnType<typeof quickContractDataAction> | null>(null)
-  const prefetch = () => {
-    prefetched.current ??= quickContractDataAction(kind, id)
-  }
+  // Không router.refresh(): thao tác lưu đã revalidatePath hoặc tự làm mới, đóng suông thì không cần.
   const close = () => {
-    prefetched.current = null
     setAction(null)
     setData(null)
     setPreview(null)
     setError('')
-    router.refresh()
   }
   /** Lưu xong: đóng popup sửa và mở lại hợp đồng vừa sửa (đang ở chính hợp đồng đó thì chỉ làm mới). */
   const saved = () => {
@@ -120,8 +114,7 @@ export function ContractRowActions({
         if (result.ok) setPreview(result.data)
         else setError(result.error)
       } else {
-        const result = await (prefetched.current ?? quickContractDataAction(kind, id))
-        prefetched.current = null
+        const result = await quickContractDataAction(kind, id)
         if (result.ok) {
           setData(result.data)
           setDate(result.data.form?.today ?? '')
@@ -156,19 +149,12 @@ export function ContractRowActions({
               onSelect: () => open(item.key),
             }))}
           />
-          {canEdit && (
-            <RowEditButton
-              label="Sửa hợp đồng"
-              onPointerEnter={prefetch}
-              onFocus={prefetch}
-              onClick={() => open('edit')}
-            />
-          )}
+          {canEdit && <RowEditButton label="Sửa hợp đồng" onClick={() => open('edit')} />}
           {canDelete && <RowDeleteButton label="Xoá hợp đồng" onClick={() => open('delete')} />}
         </RowActions>
       ) : (
         <div className="flex items-center gap-2">
-          {canEdit && <DetailEditButton onPointerEnter={prefetch} onFocus={prefetch} onClick={() => open('edit')} />}
+          {canEdit && <DetailEditButton onClick={() => open('edit')} />}
           {canDelete && <DetailDeleteButton onClick={() => open('delete')} />}
           <DropdownMenu>
             <DropdownMenuTrigger

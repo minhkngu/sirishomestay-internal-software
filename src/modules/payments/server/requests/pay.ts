@@ -14,6 +14,9 @@ import {
   isLump,
   lumpFacilityIdOf,
   lumpRoomIdOf,
+  payableAmounts,
+  requestTotal,
+  splitsSurcharge,
   writesExpense,
   type RequestData,
   type RequestLine,
@@ -118,7 +121,7 @@ async function writeLump(
   note: string,
   payment: Payment,
 ) {
-  const lumpSum = data.lumpSum!
+  const lumpSum = requestTotal(data)
   for (const line of data.lines) {
     try {
       await assertStillOwed(tx, line)
@@ -144,6 +147,32 @@ async function writeLump(
     await spendCash(tx, ctx, request, { amount: lumpSum, title: titles, payee: { name: payee } }, payment)
 }
 
+async function writeSurcharge(
+  tx: DB,
+  ctx: AccessContext,
+  request: { id: string; code: string; data: { internal?: boolean } },
+  data: RequestData,
+  note: string,
+  payment: Payment,
+) {
+  const amount = data.surcharge!
+  const title = data.surchargeNote ?? 'Cộng thêm'
+  const payee = data.lines[0].payee.name
+  const method = payment.expenseMethod ?? (payment.sourceMethod === 'cash' ? 'cash' : 'transfer')
+  await addExpense(tx, ctx, {
+    facilityId: lumpFacilityIdOf(data.lines),
+    roomId: lumpRoomIdOf(data.lines),
+    category: expenseCategoryOf(data.lines[0].type),
+    date: payment.paidOn,
+    amount,
+    method,
+    payee,
+    note: `${note} · ${title}`.slice(0, 500),
+    paymentRequestId: request.id,
+  })
+  if (method === 'cash') await spendCash(tx, ctx, request, { amount, title, payee: { name: payee } }, payment)
+}
+
 /** Đánh dấu đã chi: ghi từng khoản vào màn gốc và đổi trạng thái trong cùng một transaction. */
 export async function payRequest(db: DB, ctx: AccessContext, input: unknown): Promise<void> {
   const data = parseInput(payInput, input)
@@ -166,9 +195,11 @@ export async function payRequest(db: DB, ctx: AccessContext, input: unknown): Pr
 
     const note = [row.code, data.note].filter(Boolean).join(' · ')
     const request = { id: row.id, code: row.code, data: row.data }
+    const amounts = payableAmounts(row.data)
     if (isLump(row.data)) await writeLump(tx, ctx, request, row.data, note, paymentOf(data))
     else
-      for (const [index, line] of lines.entries()) {
+      for (const [index, source] of lines.entries()) {
+        const line = { ...source, amount: amounts[index]! }
         try {
           await writeLine(tx, ctx, request, line, note, payments[index]!)
         } catch (error) {
@@ -177,6 +208,9 @@ export async function payRequest(db: DB, ctx: AccessContext, input: unknown): Pr
           throw error
         }
       }
+    // Mua hàng, hoàn ứng không chia được phần cộng thêm vào khoản gốc: ghi một dòng Thu chi riêng.
+    if (!isLump(row.data) && row.data.surcharge && !splitsSurcharge(row.data))
+      await writeSurcharge(tx, ctx, request, row.data, note, payments[0]!)
 
     await tx
       .update(paymentRequests)

@@ -1,14 +1,12 @@
 'use client'
 import { CardLabels } from '@/components/table-cards'
-import { useState, useTransition, useEffect } from 'react'
+import { useTransition, useEffect } from 'react'
 import { toast } from 'sonner'
 import { useTableFilter } from '@/components/list/table-filter'
 import { EmptyState } from '@/components/list/empty-state'
 import { YearMonthAccordion } from '@/components/list/year-month-accordion'
 import { PageHeader } from '@/components/list/page-header'
 import { SummaryStrip } from '@/components/list/summary-strip'
-import { DeleteButton } from '@/components/delete-button'
-import { RowActions, RowEditButton, RowMoreMenu, RowPrimaryButton } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatDateVN } from '@/domain/dates'
@@ -18,10 +16,8 @@ import type { EmployeeOption } from '@/modules/hr'
 import { AttachmentPhotos } from '@/modules/platform/ui'
 import { StatusChip, type StatusTone } from '@/components/status-chip'
 import { advanceStatusLabel } from '../domain/advance-status'
-import { cancelSalaryAdvanceRequestAction, deleteSalaryAdvanceAction, setSalaryAdvanceStatusAction } from '../actions'
+import { cancelSalaryAdvanceRequestAction } from '../actions'
 import { AdvanceRequestDialog } from './advance-request-dialog'
-import { AdjustmentDialog } from './adjustment-dialog'
-import { PayAdvanceDialog, type PayAdvanceAction } from './pay-advance-dialog'
 
 type AdvanceRow = {
   id: string
@@ -37,8 +33,6 @@ type AdvanceRow = {
   rejectReason?: string
 }
 
-/** Khoản ứng thật (nhân sự ghi hoặc đã duyệt); yêu cầu chưa duyệt, bị từ chối, đã rút chỉ người duyệt xử lý được. */
-const isReal = (status: string) => status === 'pending' || status === 'paid'
 const STATUS_TONE: Record<string, StatusTone> = {
   paid: 'ok',
   pending: 'warn',
@@ -53,11 +47,9 @@ export function AdvanceList({
   collapsed,
   rows,
   employees,
-  canEdit,
   basePath = '/hr/advances',
   focusId,
   canRequest = false,
-  payAction,
 }: {
   month: string
   /** Năm đang lọc khi thu gọn hết các tháng. */
@@ -66,55 +58,32 @@ export function AdvanceList({
   collapsed?: boolean
   rows: AdvanceRow[]
   employees: EmployeeOption[]
-  canEdit: boolean
   /** Đường dẫn trang để chuyển tháng; trang cá nhân của nhân viên dùng đường dẫn riêng. */
   basePath?: string
   /** Khoản được mở từ trang Duyệt: cuộn tới và làm nổi dòng. */
   focusId?: string
   /** Trang cá nhân: nhân viên được gửi yêu cầu ứng và rút yêu cầu còn chờ duyệt. */
   canRequest?: boolean
-  /** Chi khoản ứng (có thể trừ Quỹ kế toán); trang quản lý truyền vào từ module approvals. */
-  payAction?: PayAdvanceAction
 }) {
-  const [adding, setAdding] = useState(false)
   useEffect(() => {
     if (focusId) document.getElementById(`advance-${focusId}`)?.scrollIntoView({ block: 'center' })
   }, [focusId])
-  const [editingId, setEditingId] = useState<string | null>(null)
-  // Khoản đang chi qua hộp thoại Chi.
-  const [payingId, setPayingId] = useState<string | null>(null)
   const [changing, startChange] = useTransition()
-  // Lấy theo id để ảnh vừa thêm, xoá hiện ngay trong form sửa.
-  const editing = rows.find((row) => row.id === editingId)
   const name = (id: string) => employees.find((employee) => employee.id === id)?.fullName ?? ''
   const { filtered, controls, active } = useTableFilter(rows, [
     { id: 'employee', label: 'Nhân viên', value: (row) => name(row.employeeId) },
     { id: 'date', label: 'Ngày ứng', type: 'date', value: (row) => row.paidOn },
     { id: 'amount', label: 'Số tiền', type: 'number', value: (row) => row.amount },
-    { id: 'method', label: 'Hình thức chi', value: (row) => PAYMENT_METHOD_DISPLAY_LABELS[row.method] },
+    { id: 'method', label: 'Hình thức chi', value: (row) => PAYMENT_METHOD_DISPLAY_LABELS[row.method] ?? null },
     { id: 'status', label: 'Trạng thái', value: (row) => advanceStatusLabel(row.status) },
   ])
   // Chỉ có một nhân viên (trang "của tôi"): không cần lọc theo người.
   const single = employees.length <= 1
   const total = filtered.reduce((sum, r) => sum + r.amount, 0)
   const pendingRows = filtered.filter((row) => row.status === 'pending')
-  const paying = rows.find((row) => row.id === payingId)
   return (
     <div className="space-y-4">
-      <PageHeader
-        title="Ứng lương"
-        action={
-          canRequest ? (
-            <AdvanceRequestDialog />
-          ) : canEdit ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <Button data-add disabled={employees.length === 0} onClick={() => setAdding(true)}>
-                Ghi ứng lương
-              </Button>
-            </div>
-          ) : undefined
-        }
-      />
+      <PageHeader title="Ứng lương" action={canRequest ? <AdvanceRequestDialog /> : undefined} />
       <YearMonthAccordion basePath={basePath} month={collapsed ? null : month} year={year}>
         <SummaryStrip
           items={[
@@ -125,7 +94,7 @@ export function AdvanceList({
                   { label: 'Nhân viên', value: String(new Set(filtered.map((r) => r.employeeId)).size), unit: 'người' },
                 ]),
             { label: 'Số khoản', value: String(filtered.length), unit: 'khoản' },
-            { label: 'Chờ chi', value: String(pendingRows.length), unit: 'khoản' },
+            ...(canRequest ? [{ label: 'Chờ chi', value: String(pendingRows.length), unit: 'khoản' }] : []),
           ]}
         />
         {!single && (
@@ -140,7 +109,7 @@ export function AdvanceList({
             <Table data-cards>
               <TableHeader>
                 <TableRow>
-                  {(canEdit || canRequest) && (
+                  {canRequest && (
                     <TableHead>
                       <span className="sr-only">Thao tác</span>
                     </TableHead>
@@ -181,48 +150,6 @@ export function AdvanceList({
                         )}
                       </TableCell>
                     )}
-                    {canEdit && (
-                      <TableCell data-m="tools">
-                        {isReal(row.status) && (
-                          <RowActions className="justify-start" share={false}>
-                            {/* Cùng một khung cho mọi dòng (chỗ nút Đã chi, ⋯, Sửa, Xoá) để biểu tượng không lệch cột. */}
-                            {row.status === 'pending' ? (
-                              <RowPrimaryButton onClick={() => setPayingId(row.id)}>Đã chi</RowPrimaryButton>
-                            ) : (
-                              <span aria-hidden className="hidden w-15 shrink-0 md:block" />
-                            )}
-                            <RowMoreMenu
-                              items={
-                                row.status === 'pending'
-                                  ? []
-                                  : [
-                                      {
-                                        key: 'pending',
-                                        label: 'Chuyển về chờ chi',
-                                        onSelect: () =>
-                                          startChange(async () => {
-                                            const res = await setSalaryAdvanceStatusAction({
-                                              id: row.id,
-                                              status: 'pending',
-                                            })
-                                            if (!res.ok) toast.error(res.error)
-                                          }),
-                                        disabled: changing,
-                                      },
-                                    ]
-                              }
-                            />
-                            <RowEditButton label="Sửa khoản ứng" onClick={() => setEditingId(row.id)} />
-                            <DeleteButton
-                              label="Xoá khoản ứng"
-                              title="Xoá khoản ứng này?"
-                              description={`${name(row.employeeId)}, ngày ${formatDateVN(row.paidOn)}, ${formatVND(row.amount)} ₫. Ảnh biên nhận cũng bị xoá.`}
-                              action={() => deleteSalaryAdvanceAction(row.id)}
-                            />
-                          </RowActions>
-                        )}
-                      </TableCell>
-                    )}
                     <TableCell data-m="meta">{formatDateVN(row.paidOn)}</TableCell>
                     <TableCell data-m="title" className="font-medium">
                       {name(row.employeeId)}
@@ -230,7 +157,7 @@ export function AdvanceList({
                     <TableCell data-m="value" className="text-right font-semibold">
                       {formatVND(row.amount)}
                     </TableCell>
-                    <TableCell data-m="meta">{PAYMENT_METHOD_DISPLAY_LABELS[row.method]}</TableCell>
+                    <TableCell data-m="meta">{PAYMENT_METHOD_DISPLAY_LABELS[row.method] ?? '—'}</TableCell>
                     <TableCell data-m="foot">
                       <StatusChip tone={STATUS_TONE[row.status] ?? 'warn'}>{advanceStatusLabel(row.status)}</StatusChip>
                       {row.reason && row.status === 'requested' && (
@@ -251,46 +178,6 @@ export function AdvanceList({
           </div>
         )}
       </YearMonthAccordion>
-      {paying && payAction && (
-        <PayAdvanceDialog
-          advance={{
-            id: paying.id,
-            name: name(paying.employeeId),
-            amount: paying.amount,
-            method: paying.method,
-            receiptCount: paying.receipts.length,
-          }}
-          payAction={payAction}
-          onClose={() => setPayingId(null)}
-        />
-      )}
-      {editing && (
-        <AdjustmentDialog
-          month={month}
-          kind="advance"
-          editing={{
-            id: editing.id,
-            employeeId: editing.employeeId,
-            day: editing.paidOn,
-            amount: editing.amount,
-            note: '',
-            method: editing.method,
-          }}
-          receipts={editing.receipts}
-          employees={employees}
-          rules={[]}
-          onClose={() => setEditingId(null)}
-        />
-      )}
-      {adding && (
-        <AdjustmentDialog
-          month={month}
-          kind="advance"
-          employees={employees}
-          rules={[]}
-          onClose={() => setAdding(false)}
-        />
-      )}
     </div>
   )
 }

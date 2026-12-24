@@ -6,6 +6,7 @@ export function FilterChips({ items }: { items: { label: string; count?: number;
     <nav aria-label="Bộ lọc trạng thái" data-tabrow className="flex flex-wrap items-center gap-1.5">
       {items.map((item) => (
         <Link
+          prefetch={false}
           key={item.href}
           href={item.href}
           aria-current={item.active ? 'page' : undefined}

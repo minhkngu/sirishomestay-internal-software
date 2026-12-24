@@ -75,8 +75,17 @@ export function AdjustmentDialog({
   rules,
   editing,
   receipts = [],
+  payNotice = false,
+  day: initialDay,
+  onSaved,
   onClose,
 }: {
+  /** Lập từ Đề nghị chi: thêm ô lý do và báo Telegram cho người chi. */
+  payNotice?: boolean
+  /** Gọi sau khi lưu được (đóng popup vẫn gọi `onClose`). */
+  onSaved?: () => void
+  /** Ngày điền sẵn khi ghi mới. */
+  day?: string
   month: string
   kind?: AdjustmentKind
   employeeId?: string
@@ -93,14 +102,14 @@ export function AdjustmentDialog({
   const [employeeId, setEmployeeId] = useState(editing?.employeeId ?? fixedEmployeeId ?? employees[0]?.id ?? '')
   const [department, setDepartment] = useState(employees.find((e) => e.id === employeeId)?.group ?? '')
   const departmentEmployees = department ? employees.filter((e) => e.group === department) : employees
-  const [day, setDay] = useState(editing?.day ?? `${month}-01`)
+  const [day, setDay] = useState(editing?.day ?? initialDay ?? `${month}-01`)
   const [amount, setAmount] = useState(editing ? String(Math.abs(editing.amount)) : '')
   const [direction, setDirection] = useState(editing && editing.amount < 0 ? 'subtract' : 'add')
   const [quantity, setQuantity] = useState(String(editing?.quantity ?? 1))
   const [description, setDescription] = useState(editing?.note ?? '')
   const [ruleId, setRuleId] = useState(editing?.ruleId ?? activeRules[0]?.id ?? '')
   const [pickingRule, setPickingRule] = useState(false)
-  const [method, setMethod] = useState(editing?.method ?? 'cash')
+  const [method, setMethod] = useState(editing?.method ?? '')
   const [receipt, setReceipt] = useState<File | null>(null)
   const [error, setError] = useState('')
   const [pending, transition] = useTransition()
@@ -121,7 +130,13 @@ export function AdjustmentDialog({
   const fixedPenalty = unitPenalty === null ? null : String(unitPenalty * Number(quantity || 0))
   const submit = () =>
     transition(async () => {
-      const advance = { employeeId, paidOn: day, amount, method }
+      const advance = {
+        employeeId,
+        paidOn: day,
+        amount,
+        method,
+        ...(payNotice ? { reason: description, notify: true } : {}),
+      }
       const violation = {
         employeeId,
         day,
@@ -155,6 +170,7 @@ export function AdjustmentDialog({
         }
       }
       onClose()
+      onSaved?.()
       router.refresh()
     })
   return (
@@ -296,16 +312,19 @@ export function AdjustmentDialog({
         )}
         {kind === 'advance' && (
           <>
-            <div className="space-y-1.5">
-              <Label htmlFor="advance-method">Hình thức chi</Label>
-              <OptionSelect
-                id="advance-method"
-                ariaLabel="Hình thức chi"
-                value={method}
-                onValueChange={setMethod}
-                options={ADVANCE_METHOD_OPTIONS}
-              />
-            </div>
+            {/* Chỉ khoản đã chi mới có hình thức; chưa chi thì chọn lúc bấm chi. */}
+            {!!editing?.method && (
+              <div className="space-y-1.5">
+                <Label htmlFor="advance-method">Hình thức chi</Label>
+                <OptionSelect
+                  id="advance-method"
+                  ariaLabel="Hình thức chi"
+                  value={method}
+                  onValueChange={setMethod}
+                  options={ADVANCE_METHOD_OPTIONS}
+                />
+              </div>
+            )}
             {/* Khi sửa, ảnh thêm, xoá có hiệu lực ngay, không cần bấm Lưu (kể cả kỳ đã chốt). */}
             {editing ? (
               <div className="space-y-2">
@@ -313,7 +332,7 @@ export function AdjustmentDialog({
                 <AttachmentPhotos photos={receipts} />
                 <FileUpload ownerType="advance_receipt" ownerId={editing.id} variant="outline" label="Thêm ảnh" />
               </div>
-            ) : (
+            ) : payNotice ? null : (
               <div className="space-y-1.5">
                 <Label htmlFor="advance-receipt">Ảnh biên nhận</Label>
                 <Input
@@ -326,9 +345,9 @@ export function AdjustmentDialog({
             )}
           </>
         )}
-        {kind !== 'advance' && (
+        {(kind !== 'advance' || payNotice) && (
           <div className="space-y-1.5">
-            <Label htmlFor="adjustment-description">{kind === 'violation' ? 'Ghi chú' : 'Lý do'}</Label>
+            <Label htmlFor="adjustment-description">{kind === 'violation' || payNotice ? 'Ghi chú' : 'Lý do'}</Label>
             <Input id="adjustment-description" value={description} onChange={(e) => setDescription(e.target.value)} />
           </div>
         )}

@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { MoneyInput } from '@/components/ui/money-input'
 import { Textarea } from '@/components/ui/textarea'
+import { formatDateVN } from '@/domain/dates'
 import { formatVND } from '@/domain/money'
 import { cn } from '@/lib/utils'
 import {
@@ -99,6 +100,11 @@ export function LineCard({
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
         <p className="min-w-0 flex-1 basis-48 text-[13px] font-semibold">
           {source ? <LineSourceInfo type={line.type} source={source} /> : line.title || 'Khoản nhập tay'}
+          {line.date && (
+            <span className="block text-xs font-normal text-muted-foreground">
+              Ngày phát sinh: {formatDateVN(line.date)}
+            </span>
+          )}
           {folded && (summary.length > 0 || missing.length > 0) && (
             <span className="block truncate text-xs font-normal text-muted-foreground">
               {summary.join(' · ')}

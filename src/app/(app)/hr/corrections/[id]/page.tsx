@@ -6,7 +6,11 @@ export default async function CorrectionPage({ params }: { params: Promise<{ id:
   const { id } = await params
   return (
     <div className="max-w-2xl space-y-4">
-      <Link href="/approvals" className="text-sm text-muted-foreground underline-offset-2 hover:underline">
+      <Link
+        prefetch={false}
+        href="/approvals"
+        className="text-sm text-muted-foreground underline-offset-2 hover:underline"
+      >
         ← Trang Duyệt
       </Link>
       <CorrectionContent id={id} heading="Yêu cầu sửa chấm công" />

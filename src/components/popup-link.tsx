@@ -23,5 +23,5 @@ export function PopupLink(props: ComponentProps<typeof Link>) {
       </a>
     )
   }
-  return <Link {...props} />
+  return <Link prefetch={false} {...props} />
 }

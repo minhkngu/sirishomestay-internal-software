@@ -22,6 +22,8 @@ export type DraftLine = {
   /** Giá ghi ở khoản gốc; null khi không có. */
   sourcePrice: number | null
   reason: string
+  /** Ngày phát sinh của khoản gốc (yyyy-mm-dd); khoản nhập tay không có. */
+  date?: string | null
   /** Khoản đã có trong phiếu đang sửa. */
   saved?: { index: number; amount: number; adjustment: Adjustment | null }
 }
@@ -67,6 +69,7 @@ const lineOf = ({ key, type, option }: SourceRow): DraftLine => ({
   savedPhotos: 0,
   sourcePrice: option.amount || null,
   reason: '',
+  date: option.date || null,
 })
 
 /**

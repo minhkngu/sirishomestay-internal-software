@@ -177,6 +177,7 @@ export async function NewContract({ sp, showHeading = true }: { sp: NewContractS
       {showHeading && (
         <div className="space-y-3">
           <Link
+            prefetch={false}
             href="/contracts"
             className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
           >

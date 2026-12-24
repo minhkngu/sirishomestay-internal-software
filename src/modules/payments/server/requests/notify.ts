@@ -27,6 +27,7 @@ import {
   isLump,
   noticeLines,
   PAID_RECEIPT_KIND,
+  surchargeText,
 } from '../../domain/payment-request'
 import { getApprovalSettings } from '../settings/service'
 import type { PaymentRequestRow } from './service'
@@ -67,7 +68,8 @@ async function variablesOf(db: DB, row: PaymentRequestRow, heading: string) {
     co_so: places.map((p) => p.name).join(', ') || 'Không theo cơ sở',
     cac_khoan: [
       noticeLines(row.data.lines, LISTED, isLump(row.data)),
-      isLump(row.data) ? `💰 Tổng: ${formatVND(row.amount)} ₫` : '',
+      row.data.surcharge ? `➕ ${surchargeText(row.data.surcharge, row.data.surchargeNote)}` : '',
+      isLump(row.data) || row.data.surcharge ? `💰 Tổng: ${formatVND(row.amount)} ₫` : '',
     ]
       .filter(Boolean)
       .join('\n'),

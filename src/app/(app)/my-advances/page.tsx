@@ -44,7 +44,6 @@ export default async function MyAdvancesPage({
       collapsed={collapsed}
       rows={rows}
       employees={[employee]}
-      canEdit={false}
       canRequest
       basePath="/my-advances"
     />

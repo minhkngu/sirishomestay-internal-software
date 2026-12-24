@@ -1,7 +1,6 @@
 'use client'
 
 import { IncidentContacts } from './incident-contacts'
-import { useRouter } from 'next/navigation'
 import type { CSSProperties } from 'react'
 import { RowActions, RowDeleteButton, RowDoneButton, RowEditButton } from '@/components/row-actions'
 import { HoverTip, IconTipGroup } from '@/components/ui/tooltip'
@@ -85,8 +84,7 @@ export function IncidentRows({
   editableIds?: string[]
   onDelete?: (id: string, title: string) => void
 }) {
-  const router = useRouter()
-  const { advance, pending, busyId } = useAdvanceIncident(() => router.refresh())
+  const { advance, pending, busyId } = useAdvanceIncident()
   const showAssignee = items.some((i) => i.assigneeName)
   const showAsset = items.some((i) => i.assetLabel)
   const hasExtraContacts = items.some((i) => i.contacts.length > 1)

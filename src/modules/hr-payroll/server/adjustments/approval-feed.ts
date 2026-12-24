@@ -1,4 +1,4 @@
-import { desc, inArray, ne } from 'drizzle-orm'
+import { desc, eq, inArray, ne } from 'drizzle-orm'
 import { hrEmployees, hrSalaryAdvances, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
 import { can, canView, type AccessContext } from '@/domain/access'
@@ -70,7 +70,8 @@ export async function listAdvanceApprovalFeed(db: DB, ctx: AccessContext): Promi
       mine,
       canWithdraw: requested && mine,
       note: r.reason,
-      recordHref: seesAll ? `/hr/advances?month=${r.paidOn.slice(0, 7)}&focus=${r.id}` : undefined,
+      recordHref:
+        seesAll && r.status === 'paid' ? `/hr/advances?month=${r.paidOn.slice(0, 7)}&focus=${r.id}` : undefined,
       code: '',
       title: employees.find((e) => e.id === r.employeeId)?.name ?? '',
       places: '',
@@ -94,4 +95,13 @@ export async function listAdvanceApprovalFeed(db: DB, ctx: AccessContext): Promi
       revision: null,
     }
   })
+}
+
+/** Nhân viên của một khoản ứng; người gọi đã lọc quyền xem khoản đó. */
+export async function advanceEmployeeId(db: DB, id: string): Promise<string | null> {
+  const [row] = await db
+    .select({ employeeId: hrSalaryAdvances.employeeId })
+    .from(hrSalaryAdvances)
+    .where(eq(hrSalaryAdvances.id, id))
+  return row?.employeeId ?? null
 }

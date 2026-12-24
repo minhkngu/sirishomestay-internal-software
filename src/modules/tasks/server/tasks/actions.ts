@@ -20,6 +20,11 @@ import {
 } from './service'
 import { notifyTaskAdded, notifyTaskComment, notifyTaskStatus } from './notify'
 
+/** Ảnh và trao đổi của cửa sổ chi tiết, tải một lần. */
+async function taskPanel(ctx: Awaited<ReturnType<typeof getAccessContext>>, id: string) {
+  const [photos, comments] = await Promise.all([listTaskPhotos(db, ctx, id), listTaskComments(db, ctx, id)])
+  return { photos, comments }
+}
 const refresh = () => {
   revalidatePath('/tasks', 'layout')
   revalidatePath('/')
@@ -42,13 +47,14 @@ export async function updateTaskAction(id: string, input: unknown) {
     return {}
   })
 }
-export async function setTaskStatusAction(id: string, status: unknown) {
+export async function setTaskStatusAction(id: string, status: unknown, withPanel = false) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
     const change = await setTaskStatus(db, ctx, id, status)
     refresh()
     if (change) runAfterSafe(async () => void (await notifyTaskStatus(db, ctx, id, change)))
-    return {}
+    // Kèm trao đổi để hiện ngay dòng đổi trạng thái.
+    return { panel: withPanel ? await taskPanel(ctx, id).catch(() => null) : null }
   })
 }
 export async function deleteTaskAction(id: string) {
@@ -71,6 +77,10 @@ export async function setTaskPlaceDoneAction(placeId: string, done: boolean) {
 export async function listTaskPhotosAction(taskId: string) {
   const ctx = await getAccessContext()
   return toActionResult(() => listTaskPhotos(db, ctx, taskId))
+}
+export async function getTaskPanelAction(taskId: string) {
+  const ctx = await getAccessContext()
+  return toActionResult(() => taskPanel(ctx, taskId))
 }
 export async function listTaskCommentsAction(taskId: string) {
   const ctx = await getAccessContext()

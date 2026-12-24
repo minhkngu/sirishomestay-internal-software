@@ -98,7 +98,7 @@ export function ApprovalActions({
           variant="outline"
           title={`Bị từ chối: ${item.reason}`}
           nativeButton={false}
-          render={<Link href={item.href} scroll={false} />}
+          render={<Link prefetch={false} href={item.href} scroll={false} />}
         >
           Sửa, gửi lại
         </Button>

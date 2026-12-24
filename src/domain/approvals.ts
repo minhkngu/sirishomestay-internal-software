@@ -11,6 +11,8 @@ export const APPROVAL_KIND_LABELS: Record<ApprovalKind, string> = {
 export type ApprovalState = 'waiting' | 'done' | 'rejected'
 
 export type ApprovalItem = {
+  /** Khoản ứng lương mở chi tiết: mức ứng tối đa tính đến hôm nay; null khi chưa tính được. */
+  advanceLimit?: { max: number; earned: number; owed: number } | null
   /** `loại:id`, duy nhất trong trang. */
   key: string
   kind: ApprovalKind

@@ -1,6 +1,6 @@
 import { can, canView, seesAllFacilities, type AccessContext, type Permission } from '@/domain/access'
 import { formatDateVN } from '@/domain/dates'
-import { formatVND } from '@/domain/money'
+import { apportion, formatVND } from '@/domain/money'
 
 export const LINE_GROUPS = ['repair', 'purchase', 'reimbursement', 'refund', 'other'] as const
 export type LineGroup = (typeof LINE_GROUPS)[number]
@@ -139,17 +139,52 @@ export const canBeLump = (type: LineType) => groupOf(type) === 'repair' || group
 /** Phiếu chỉ có tổng: các khoản chỉ liệt kê (`amount` 0), số tiền nằm ở `lumpSum`. */
 export const isLump = (data: RequestData): boolean => data.lumpSum !== undefined
 
-/** Tổng của phiếu: số đã nhập nếu chỉ có tổng, ngược lại cộng các khoản. */
+/** Tổng của phiếu: số đã nhập (phiếu chỉ tổng) hoặc cộng các khoản, rồi cộng, giảm thêm nếu có. */
 export const requestTotal = (data: RequestData): number =>
-  data.lumpSum !== undefined ? data.lumpSum : data.lines.reduce((sum, l) => sum + l.amount, 0)
+  (data.lumpSum ?? data.lines.reduce((sum, l) => sum + l.amount, 0)) + (data.surcharge ?? 0)
 
 /** Tổng trước các lần điều chỉnh giá. */
 export const requestTotalBeforeAdjustment = (data: RequestData): number =>
-  data.lumpSum !== undefined ? (data.lumpAdjustment?.from ?? data.lumpSum) : totalBeforeAdjustment(data.lines)
+  (data.lumpSum !== undefined ? (data.lumpAdjustment?.from ?? data.lumpSum) : totalBeforeAdjustment(data.lines)) +
+  (data.surcharge ?? 0)
+
+/**
+ * Giảm tổng chỉ làm được khi mọi khoản ghi thẳng vào Thu chi (sửa chữa, hoàn tiền khách, khác);
+ * mua hàng và hoàn ứng trả đúng số của khoản gốc nên chỉ cộng thêm được.
+ */
+export const canReduceTotal = (type: LineType) => writesExpense(type)
+
+/** Phần cộng, giảm chia vào từng khoản; không thì (mua hàng, hoàn ứng) ghi thành một dòng Thu chi riêng. */
+export const splitsSurcharge = (data: RequestData): boolean =>
+  data.lumpSum === undefined && data.lines.every((l) => writesExpense(l.type))
+
+/** Số tiền thực chi của từng khoản. */
+export const payableAmounts = (data: RequestData): number[] => {
+  const amounts = data.lines.map((l) => l.amount)
+  return splitsSurcharge(data) ? apportion(amounts, data.surcharge ?? 0) : amounts
+}
+
+/** Các dòng Thu chi phiếu đã ghi lúc chi, để hoàn tác đúng từng dòng. */
+export function paidExpenseRows(data: RequestData): { facilityId: string | null; amount: number }[] {
+  const lump = lumpExpenseOf(data)
+  if (lump) return [lump]
+  const amounts = payableAmounts(data)
+  const rows = data.lines.flatMap((l, i) =>
+    writesExpense(l.type) ? [{ facilityId: l.facilityId, amount: amounts[i]! }] : [],
+  )
+  if (data.surcharge && !splitsSurcharge(data))
+    rows.push({ facilityId: lumpFacilityIdOf(data.lines), amount: data.surcharge })
+  return rows
+}
+
+export const surchargeText = (surcharge: number, note = '') =>
+  `${surcharge > 0 ? 'Cộng thêm' : 'Giảm'}: ${surcharge > 0 ? '+' : '−'}${formatVND(Math.abs(surcharge))} ₫${note ? ` (${note})` : ''}`
 
 /** Dòng Thu chi duy nhất của phiếu chỉ có tổng đã chi; null khi phiếu nhập từng khoản. */
 export function lumpExpenseOf(data: RequestData): { facilityId: string | null; amount: number } | null {
-  return data.lumpSum === undefined ? null : { facilityId: lumpFacilityIdOf(data.lines), amount: data.lumpSum }
+  return data.lumpSum === undefined
+    ? null
+    : { facilityId: lumpFacilityIdOf(data.lines), amount: data.lumpSum + (data.surcharge ?? 0) }
 }
 
 /** Cơ sở ghi dòng Thu chi của phiếu chỉ tổng: cơ sở chung của mọi khoản; không có hoặc khác nhau thì chung (null). */
@@ -190,6 +225,9 @@ export type RequestData = {
   lines: RequestLine[]
   /** Có giá trị là phiếu chỉ có tổng: khoản không mang tiền, `amount` của phiếu bằng số này. */
   lumpSum?: number
+  /** Cộng thêm (dương) hoặc giảm (âm) trên tổng phiếu, kèm nội dung. */
+  surcharge?: number
+  surchargeNote?: string
   /** Lần điều chỉnh gần nhất của tổng (phiếu chỉ có tổng). */
   lumpAdjustment?: Adjustment | null
   /** Phiếu nội bộ (vd. chi lương, thanh toán bên ngoài): chỉ người lập, quản trị và người có quyền Tài chính nội bộ thấy, duyệt, chi. */

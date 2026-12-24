@@ -1,6 +1,5 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
 import { useEffect, useState, useTransition, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
@@ -27,7 +26,7 @@ import { AttachmentPhotos, FileUpload } from '@/modules/platform/ui'
 import {
   deleteIncidentAction,
   getIncidentEditOptionsAction,
-  getIncidentPeekAction,
+  getIncidentDialogAction,
   setIncidentPlaceDoneAction,
   setIncidentStatusAction,
   updateIncidentAction,
@@ -37,7 +36,7 @@ import { ContactChip, ContactField, type ContactOption } from '@/modules/contact
 import { advanceLabel, useAdvanceIncident } from './use-advance-incident'
 import { HandlerSuggestions } from './handler-suggestions'
 import { IncidentPeek } from './incident-peek'
-import { IncidentThread } from './incident-thread'
+import { IncidentThread, type IncidentThreadComment } from './incident-thread'
 
 type Data = {
   id: string
@@ -70,6 +69,7 @@ type Data = {
   assigneeName: string | null
   photos: { id: string; name: string }[]
   links: { id: string; title: string; status: string }[]
+  comments?: IncidentThreadComment[]
   contacts: { id: string; name: string; phone: string; group: string }[]
 }
 
@@ -119,17 +119,15 @@ export function IncidentDialog({
   titleHint?: string
   onClose: () => void
 }) {
-  const router = useRouter()
   const [data, setData] = useState<Data | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [editing, setEditing] = useState(startEditing)
   const [asking, setAsking] = useState(false)
   const [pending, start] = useTransition()
-  const advancing = useAdvanceIncident(() => {
+  const advancing = useAdvanceIncident((detail) => {
     toast.success('Đã cập nhật trạng thái')
-    void load()
-    router.refresh()
-  })
+    if (detail) apply(detail as Data)
+  }, true)
   // Ô sửa
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
@@ -163,18 +161,20 @@ export function IncidentDialog({
     setAssetId(d.assetId ?? '')
   }
 
+  function apply(d: Data) {
+    setData(d)
+    fill(d)
+  }
+
   async function load() {
-    const r = await getIncidentPeekAction(id)
-    if (r.ok) {
-      const d = r.data as Data
-      setData(d)
-      fill(d)
-    } else setError(r.error)
+    const r = await getIncidentDialogAction(id)
+    if (r.ok) apply(r.data as Data)
+    else setError(r.error)
   }
 
   useEffect(() => {
     let alive = true
-    void getIncidentPeekAction(id).then((r) => {
+    void getIncidentDialogAction(id).then((r) => {
       if (!alive) return
       if (r.ok) {
         const d = r.data as Data
@@ -222,11 +222,10 @@ export function IncidentDialog({
   function changeStatus(to: string) {
     if (!data || to === data.status) return
     start(async () => {
-      const r = await setIncidentStatusAction(data.id, to as IncidentStatus)
+      const r = await setIncidentStatusAction(data.id, to as IncidentStatus, true)
       if (!r.ok) return void toast.error(r.error)
       toast.success('Đã cập nhật trạng thái')
-      void load()
-      router.refresh()
+      if (r.data.detail) apply(r.data.detail as Data)
     })
   }
   const statusControl = data ? (
@@ -341,31 +340,34 @@ export function IncidentDialog({
     if (!data) return
     setFieldError(null)
     start(async () => {
-      const r = await updateIncidentAction(data.id, {
-        title,
-        description,
-        priority,
-        reportedOn: reportedOn || undefined,
-        assigneeIds,
-        followerIds,
-        dueOn: dueOn || null,
-        facilityId,
-        places: places.map((p) => ({ roomId: p.roomId || null, area: p.area })),
-        assetId: assetId || null,
-        relatedIds,
-        ...(opts && opts.contactOptions.length + contactIds.length > 0 ? { contactIds } : {}),
-        ...(data.costLocked ? {} : { cost: cost.trim() === '' ? null : Number(cost) }),
-      })
+      const r = await updateIncidentAction(
+        data.id,
+        {
+          title,
+          description,
+          priority,
+          reportedOn: reportedOn || undefined,
+          assigneeIds,
+          followerIds,
+          dueOn: dueOn || null,
+          facilityId,
+          places: places.map((p) => ({ roomId: p.roomId || null, area: p.area })),
+          assetId: assetId || null,
+          relatedIds,
+          ...(opts && opts.contactOptions.length + contactIds.length > 0 ? { contactIds } : {}),
+          ...(data.costLocked ? {} : { cost: cost.trim() === '' ? null : Number(cost) }),
+        },
+        true,
+      )
       if (!r.ok) {
         setFieldError(r.error)
         return
       }
       toast.success('Đã lưu sự cố')
       setEditing(false)
-      router.refresh()
       // Vừa bỏ tên mình thì không mở lại được nữa: đóng cửa sổ.
       if (![...assigneeIds, ...followerIds].includes(data.currentUserId)) return onClose()
-      await load()
+      if (r.data.detail) apply(r.data.detail as Data)
     })
   }
 
@@ -618,7 +620,11 @@ export function IncidentDialog({
               places={data.places}
               canEdit={data.canEdit}
               save={setIncidentPlaceDoneAction}
-              onChanged={load}
+              onChanged={(placeId, done) =>
+                setData(
+                  (cur) => cur && { ...cur, places: cur.places.map((p) => (p.id === placeId ? { ...p, done } : p)) },
+                )
+              }
             />
             {data.description && (
               <div className="space-y-1">
@@ -651,7 +657,7 @@ export function IncidentDialog({
                 </ul>
               </div>
             )}
-            <IncidentThread incidentId={data.id} canPost={data.canComment} />
+            <IncidentThread incidentId={data.id} canPost={data.canComment} initial={data.comments} />
             <div className="sticky bottom-0 -mx-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-border/60 bg-popover px-1 pt-3 pb-1">
               <div className="flex items-center gap-2">
                 <Label htmlFor="incident-status" className="text-xs text-muted-foreground">
@@ -724,7 +730,6 @@ export function IncidentDialog({
             }
             toast.success('Đã xoá sự cố')
             onClose()
-            router.refresh()
           })
         }
       />

@@ -1,7 +1,12 @@
 'use client'
 
 import { Fragment, useCallback, useEffect, useRef, useState, useTransition, type ReactNode } from 'react'
-import { AtIcon as AtSign, LinkSimpleIcon as Link2, PaperPlaneTiltIcon as Send } from '@phosphor-icons/react/ssr'
+import {
+  ArrowsClockwiseIcon as Refresh,
+  AtIcon as AtSign,
+  LinkSimpleIcon as Link2,
+  PaperPlaneTiltIcon as Send,
+} from '@phosphor-icons/react/ssr'
 import { toast } from 'sonner'
 import { RowDeleteButton, RowEditButton, RowRemoveButton } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
@@ -23,6 +28,7 @@ import {
   updateIncidentCommentAction,
 } from '../../server/incidents/actions'
 
+export type IncidentThreadComment = Comment
 type Comment = {
   id: string
   kind: 'message' | 'status'
@@ -42,8 +48,6 @@ type RefOption = { id: string; title: string; status: string; createdAt: string 
 
 const MAX_LENGTH = 2000
 const MAX_REFS = 5
-/** Làm mới thread khi đang mở để thấy tin của người khác. */
-const REFRESH_MS = 60_000
 
 /** Tô đậm các `@Tên` đã nhắc trong tin. */
 function withMentions(body: string, mentions: Person[], mine: boolean): ReactNode {
@@ -63,8 +67,24 @@ function withMentions(body: string, mentions: Person[], mine: boolean): ReactNod
 }
 
 /** Thread trao đổi trong sự cố: người thực hiện và người theo dõi đọc, gửi, nhắc tên và đính ảnh được. */
-export function IncidentThread({ incidentId, canPost }: { incidentId: string; canPost: boolean }) {
-  const [items, setItems] = useState<Comment[] | null>(null)
+export function IncidentThread({
+  incidentId,
+  canPost,
+  initial,
+}: {
+  incidentId: string
+  canPost: boolean
+  /** Thread đã tải kèm chi tiết sự cố; không có thì khung tự tải. */
+  initial?: Comment[]
+}) {
+  const [items, setItems] = useState<Comment[] | null>(initial ?? null)
+  const [seen, setSeen] = useState(initial)
+  if (initial !== seen) {
+    setSeen(initial)
+    if (initial) setItems(initial)
+  }
+  const [refreshing, startRefresh] = useTransition()
+  const hasInitial = useRef(!!initial)
   const [error, setError] = useState<string | null>(null)
   const [text, setText] = useState('')
   const [mentions, setMentions] = useState<Person[]>([])
@@ -89,27 +109,19 @@ export function IncidentThread({ incidentId, canPost }: { incidentId: string; ca
     } else setError(r.error)
   }, [incidentId])
 
+  // Không tự làm mới định kỳ: tải khi mở (nếu chưa có sẵn), sau khi gửi, hoặc bấm "Làm mới".
   useEffect(() => {
+    if (hasInitial.current) return
     let alive = true
-    const fetchNow = () =>
-      void listIncidentCommentsAction(incidentId).then((r) => {
-        if (!alive) return
-        if (r.ok) {
-          setItems(r.data as Comment[])
-          setError(null)
-        } else setError(r.error)
-      })
-    fetchNow()
-    // Tab ẩn thì không gọi server; quay lại tab là làm mới ngay.
-    const refreshIfVisible = () => {
-      if (document.visibilityState === 'visible') fetchNow()
-    }
-    const timer = setInterval(refreshIfVisible, REFRESH_MS)
-    document.addEventListener('visibilitychange', refreshIfVisible)
+    void listIncidentCommentsAction(incidentId).then((r) => {
+      if (!alive) return
+      if (r.ok) {
+        setItems(r.data as Comment[])
+        setError(null)
+      } else setError(r.error)
+    })
     return () => {
       alive = false
-      clearInterval(timer)
-      document.removeEventListener('visibilitychange', refreshIfVisible)
     }
   }, [incidentId])
 
@@ -228,12 +240,17 @@ export function IncidentThread({ incidentId, canPost }: { incidentId: string; ca
 
   return (
     <section className="space-y-2" aria-label="Trao đổi về sự cố">
-      <p className="text-[13px] font-medium">
-        Trao đổi
-        {items && items.some((c) => c.kind === 'message') ? (
-          <span className="text-muted-foreground"> ({items.filter((c) => c.kind === 'message').length})</span>
-        ) : null}
-      </p>
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[13px] font-medium">
+          Trao đổi
+          {items && items.some((c) => c.kind === 'message') ? (
+            <span className="text-muted-foreground"> ({items.filter((c) => c.kind === 'message').length})</span>
+          ) : null}
+        </p>
+        <Button type="button" size="sm" variant="ghost" disabled={refreshing} onClick={() => startRefresh(load)}>
+          <Refresh className={cn('mr-1 size-3.5', refreshing && 'animate-spin')} /> Làm mới
+        </Button>
+      </div>
       <div ref={listRef} className="max-h-80 space-y-2 overflow-y-auto rounded-xl bg-muted/40 p-2.5">
         {!items && !error && <p className="text-sm text-muted-foreground">Đang tải…</p>}
         {error && <p className="text-sm text-destructive">{error}</p>}

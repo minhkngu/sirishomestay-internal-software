@@ -45,6 +45,15 @@ export const requestInput = z.object({
   lines: z.array(line).min(1, 'Chọn ít nhất một khoản').max(50, 'Tối đa 50 khoản một đợt'),
   /** Có giá trị là phiếu chỉ có tổng (chỉ khoản sửa chữa, khác): các khoản không mang số tiền. */
   lumpSum: money.optional(),
+  /** Cộng thêm (dương) hoặc giảm (âm) trên tổng các khoản. */
+  surcharge: z
+    .number()
+    .int('Số tiền phải là số đồng nguyên')
+    .min(-MAX_MONEY, 'Số tiền quá lớn')
+    .max(MAX_MONEY, 'Số tiền quá lớn')
+    .optional(),
+  /** Nội dung của phần cộng, giảm. */
+  surchargeNote: text(200),
   /** Phiếu nội bộ: cần quyền Tài chính nội bộ để đặt hoặc đổi. */
   internal: z.boolean().optional(),
   note,

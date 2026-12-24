@@ -6,7 +6,6 @@ import { getMyEmployeeId } from '@/modules/hr'
 import { getMyDisbursement, getMyPayroll } from '@/modules/hr-payroll'
 import { MyPayslip } from '@/modules/hr-payroll/ui'
 import { getAccessContext } from '@/modules/platform'
-import { PayrollRefresh } from './payroll-refresh'
 
 export default async function MyPayrollPage({
   searchParams,
@@ -26,7 +25,6 @@ export default async function MyPayrollPage({
       : [null, null]
   return (
     <div className="space-y-4">
-      <PayrollRefresh />
       <PageHeader title="Lương của tôi" />
       {!employeeId ? (
         <p>Tài khoản chưa liên kết hồ sơ nhân sự. Vui lòng liên hệ quản lý.</p>

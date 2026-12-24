@@ -28,7 +28,7 @@ export {
   listPayrollVersions,
 } from './server/payroll/service'
 export type { FinalizedPayroll } from './server/payroll/service'
-export { listAdvanceApprovalFeed } from './server/adjustments/approval-feed'
+export { advanceEmployeeId, listAdvanceApprovalFeed } from './server/adjustments/approval-feed'
 export {
   ADVANCE_CALLBACK_PREFIX,
   handleAdvanceCallback,
@@ -52,3 +52,4 @@ export { toPayrollDisplay } from './domain/payroll-display'
 export { toEditableAdjustment, type EditableAdjustment } from './domain/adjustment-edit'
 export { registerAdvanceFund, type AdvanceFund } from './server/adjustments/fund'
 export { notifyAdvancePaid } from './server/payroll/advance-notify'
+export { advanceLimit, type AdvanceLimit } from './server/payroll/service'

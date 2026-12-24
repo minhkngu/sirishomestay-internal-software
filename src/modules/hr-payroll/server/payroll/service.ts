@@ -1,3 +1,4 @@
+import { dayBounds } from '@/domain/hr-schedule'
 import { and, desc, eq, inArray, lt, sql } from 'drizzle-orm'
 import {
   hrAdjustments,
@@ -17,7 +18,7 @@ import { assertCan, assertCanView, NotFoundError, type AccessContext } from '@/d
 import { addMonths } from '@/domain/dates'
 import { ValidationError } from '@/domain/errors'
 import { recordAudit } from '@/modules/platform'
-import { COUNTED_ADVANCE_STATUSES } from '../../domain/advance-status'
+import { COUNTED_ADVANCE_STATUSES, DEDUCTED_ADVANCE_STATUS } from '../../domain/advance-status'
 import { calculateMonthlyPayroll, type PayrollDraft } from '../../domain/payroll'
 import { lockPayroll } from '@/modules/hr-core'
 import { getMyEmployeeId } from '@/modules/hr'
@@ -41,7 +42,13 @@ function fromCents(value: bigint): string {
   const safe = value < BigInt(0) ? BigInt(0) : value
   return `${safe / BigInt(100)}.${String(safe % BigInt(100)).padStart(2, '0')}`
 }
-export async function calculate(db: DB, month: string, employeeId?: string): Promise<PayrollDraft> {
+export async function calculate(
+  db: DB,
+  month: string,
+  employeeId?: string,
+  /** Chỉ tính công, lịch, khoản cộng trừ đến hết ngày này (mức ứng tối đa). */
+  asOf?: string,
+): Promise<PayrollDraft> {
   const shiftTemplates = await db
     .select({ id: hrShiftTemplates.id, startTime: hrShiftTemplates.startTime, endTime: hrShiftTemplates.endTime })
     .from(hrShiftTemplates)
@@ -73,8 +80,7 @@ export async function calculate(db: DB, month: string, employeeId?: string): Pro
         .from(hrSalaryAdvances)
         .where(
           and(
-            // Yêu cầu chờ duyệt, bị từ chối hoặc đã rút chưa phải khoản ứng thật, không được trừ lương.
-            inArray(hrSalaryAdvances.status, COUNTED_ADVANCE_STATUSES),
+            eq(hrSalaryAdvances.status, DEDUCTED_ADVANCE_STATUS),
             employeeId ? eq(hrSalaryAdvances.employeeId, employeeId) : undefined,
           ),
         ),
@@ -125,13 +131,15 @@ export async function calculate(db: DB, month: string, employeeId?: string): Pro
     .flatMap((row) => row.recoveries)
   const draft = calculateMonthlyPayroll({
     month,
-    employees,
+    employees: asOf
+      ? employees.map((e) => ({ ...e, endDate: e.endDate && e.endDate < asOf ? e.endDate : asOf }))
+      : employees,
     terms,
-    shifts,
+    shifts: asOf ? shifts.filter((s) => s.startsAt < dayBounds(asOf)[1]) : shifts,
     shiftTemplates,
-    attendance,
+    attendance: asOf ? attendance.filter((a) => a.day <= asOf) : attendance,
     holidays,
-    adjustments: adjustments.filter(
+    adjustments: (asOf ? adjustments.filter((a) => a.day <= asOf) : adjustments).filter(
       (a): a is typeof a & { kind: 'allowance' | 'violation' | 'bonus' } =>
         a.kind === 'allowance' || a.kind === 'violation' || a.kind === 'bonus',
     ),
@@ -168,6 +176,32 @@ export async function calculate(db: DB, month: string, employeeId?: string): Pro
   draft.total = draft.employees.reduce((sum, item) => sum + item.payable, 0)
   return draft
 }
+export type AdvanceLimit = { max: number; earned: number; owed: number }
+
+/**
+ * Mức ứng tối đa tính đến hôm nay: lương đã làm được trong tháng trừ khoản đã chi chưa trừ lương và khoản đang chờ chi.
+ * Ngày nghỉ chưa dùng chưa tính vì chỉ chắc chắn khi hết tháng. Null khi hồ sơ chưa đủ để tính lương.
+ */
+export async function advanceLimit(db: DB, employeeId: string, today: string): Promise<AdvanceLimit | null> {
+  const draft = await calculate(db, today.slice(0, 7), employeeId, today)
+  const employee = draft.employees.find((item) => item.employeeId === employeeId)
+  if (!employee) return null
+  const earned = employee.lines
+    .filter((line) => line.kind !== 'advance' && line.kind !== 'unused_leave')
+    .reduce((sum, line) => sum + line.amount, 0)
+  if (!earned && employee.missing.length) return null
+  // Khoản đã duyệt đang chờ chi chưa trừ lương nhưng đã hẹn chi, nên vẫn giảm mức còn ứng được.
+  const waiting = await db
+    .select({ amount: hrSalaryAdvances.amount })
+    .from(hrSalaryAdvances)
+    .where(and(eq(hrSalaryAdvances.employeeId, employeeId), eq(hrSalaryAdvances.status, 'pending')))
+  const owed =
+    (draft.evidence?.advances ?? [])
+      .filter((a) => a.employeeId === employeeId)
+      .reduce((sum, a) => sum + Number(a.remaining), 0) + waiting.reduce((sum, a) => sum + Number(a.amount), 0)
+  return { max: Math.max(0, Math.floor(earned - owed)), earned, owed }
+}
+
 export async function getPayrollMonth(
   db: DB,
   ctx: AccessContext,

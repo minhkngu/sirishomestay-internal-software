@@ -312,7 +312,11 @@ function AssetDialogForm({
           {pendingPurchases.length === 0 ? (
             <div className="rounded-lg border border-dashed border-border/80 px-4 py-6 text-center text-sm text-muted-foreground">
               <p>Không có lô mua hàng nào đang chờ sinh tài sản.</p>
-              <Link href="/purchasing" className="mt-1.5 inline-block text-xs text-primary hover:underline">
+              <Link
+                prefetch={false}
+                href="/purchasing"
+                className="mt-1.5 inline-block text-xs text-primary hover:underline"
+              >
                 Mở trang Mua hàng
               </Link>
             </div>

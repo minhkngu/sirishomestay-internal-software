@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import {
   ArrowUUpLeftIcon as ArrowUUpLeft,
   HandCoinsIcon as HandCoins,
+  MoneyIcon as Money,
   NotePencilIcon as NotePencil,
   PlusIcon as Plus,
   ShoppingCartIcon as ShoppingCart,
@@ -15,16 +16,20 @@ import {
 import { useInRouteModal } from '@/components/route-modal-context'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { MoneyInput } from '@/components/ui/money-input'
 import { Textarea } from '@/components/ui/textarea'
 import { VN_BANKS } from '@/domain/banks'
 import { formatVND } from '@/domain/money'
 import { cn } from '@/lib/utils'
+import type { EmployeeOption } from '@/modules/hr'
+import { SalaryAdvanceDialog } from '@/modules/hr-payroll/ui'
 import { uploadOne } from '@/modules/platform/ui'
 import { announcePaymentRequestAction, createPaymentRequestAction, updatePaymentRequestAction } from '../actions'
 import {
   canBeLump,
+  canReduceTotal,
   groupOf,
   LINE_GROUP_LABELS,
   LINE_GROUPS,
@@ -90,6 +95,7 @@ const toDraft = (editing: EditingRequest, linePhotos: Record<string, number>): D
     savedPhotos: l.id ? (linePhotos[l.id] ?? 0) : 0,
     sourcePrice: null,
     reason: l.adjustment?.reason ?? '',
+    date: l.date ?? null,
     saved: { index, amount: l.amount, adjustment: l.adjustment ?? null },
   }))
 
@@ -98,8 +104,11 @@ export function RequestForm({
   options,
   editing,
   linePhotos = {},
+  advanceEmployees,
   onDone,
 }: {
+  /** Nhân viên để lập khoản ứng lương; chỉ truyền cho người có quyền Lương. */
+  advanceEmployees?: EmployeeOption[]
   options: RequestFormData
   editing?: EditingRequest
   /** Số ảnh đã có theo mã khoản của phiếu đang sửa. */
@@ -132,6 +141,11 @@ export function RequestForm({
   const [lump, setLump] = useState(editing?.data.lumpSum !== undefined)
   const [internal, setInternal] = useState(editing?.data.internal === true)
   const [lumpTotal, setLumpTotal] = useState(editing?.data.lumpSum !== undefined ? String(editing.data.lumpSum) : '')
+  /** Cộng thêm hoặc giảm trên tổng các khoản. */
+  const [extraSign, setExtraSign] = useState((editing?.data.surcharge ?? 0) < 0 ? -1 : 1)
+  const [extraText, setExtraText] = useState(String(Math.abs(editing?.data.surcharge ?? 0) || ''))
+  const [extraNote, setExtraNote] = useState(editing?.data.surchargeNote ?? '')
+  const [advancing, setAdvancing] = useState(false)
   const [error, setError] = useState('')
   const [pending, start] = useTransition()
   const [payee, setPayee] = useState<Payee>(() => ({ ...(editing?.data.lines[0]?.payee ?? noPayee) }))
@@ -230,6 +244,9 @@ export function RequestForm({
     if (on) setLumpTotal(total > 0 ? String(total) : lumpTotal)
     else setLines((current) => current.map((l) => ({ ...l, amount: '' })))
   }
+  /** Mua hàng, hoàn ứng chỉ cộng thêm được. */
+  const canReduce = lines.every((l) => canReduceTotal(l.type))
+  const surcharge = (canReduce ? extraSign : 1) * Number(extraText || 0)
   /** Mỗi phiếu một loại: đã có khoản thì khoá hai loại còn lại. */
   const locked = lines.length > 0 ? groupOf(lines[0].type) : null
 
@@ -249,6 +266,7 @@ export function RequestForm({
       const payload = {
         note,
         ...(lumpOn ? { lumpSum: Number(lumpTotal) } : {}),
+        ...(surcharge ? { surcharge, surchargeNote: extraNote } : {}),
         ...(options.canInternal || internal ? { internal } : {}),
         lines: lines.map((l) => ({
           reason: l.reason,
@@ -302,7 +320,11 @@ export function RequestForm({
       {groups.length > 1 && (
         <div className="space-y-1.5">
           <p className="text-sm font-medium">Loại khoản chi</p>
-          <div role="group" aria-label="Loại khoản chi" className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+          <div
+            role="group"
+            aria-label="Loại khoản chi"
+            className={cn('grid grid-cols-3 gap-2', advanceEmployees ? 'sm:grid-cols-6' : 'sm:grid-cols-5')}
+          >
             {groups.map((item) => {
               const count = lines.filter((l) => groupOf(l.type) === item).length
               const on = item === group
@@ -333,6 +355,21 @@ export function RequestForm({
                 </button>
               )
             })}
+            {advanceEmployees && (
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                disabled={!!locked}
+                onClick={() => setAdvancing(true)}
+                className={cn(
+                  'flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl border border-border/80 bg-card px-2 py-2.5 text-[13px] font-medium text-foreground/80 transition-colors duration-150 enabled:hover:bg-muted/60 enabled:hover:text-foreground',
+                  locked && 'cursor-not-allowed opacity-40',
+                )}
+              >
+                <Money className="size-5" />
+                Ứng lương
+              </button>
+            )}
           </div>
           {locked && (
             <p className="text-xs text-muted-foreground">Mỗi phiếu một loại. Bỏ hết khoản nếu muốn đổi loại.</p>
@@ -342,7 +379,7 @@ export function RequestForm({
       {group === 'reimbursement' && (
         <p className="text-xs text-muted-foreground">
           Phiếu này để hoàn tiền bạn đã chi hộ. Muốn xin ứng lương thì gửi ở{' '}
-          <Link href="/my-advances" className="font-medium text-primary underline underline-offset-2">
+          <Link prefetch={false} href="/my-advances" className="font-medium text-primary underline underline-offset-2">
             Ứng lương của tôi
           </Link>
           .
@@ -445,18 +482,74 @@ export function RequestForm({
           onPickContact={fillContact}
         />
       )}
+      {advancing && advanceEmployees && (
+        <SalaryAdvanceDialog
+          employees={advanceEmployees}
+          onClose={() => setAdvancing(false)}
+          onSaved={() => {
+            toast.success('Đã lập khoản ứng lương, chờ chi')
+            if (onDone) onDone()
+            else if (inModal) router.back()
+            else router.push('/payments')
+          }}
+        />
+      )}
       <datalist id={BANK_LIST_ID}>
         {VN_BANKS.map((bank) => (
           <option key={bank.bin} value={bank.shortName} />
         ))}
       </datalist>
 
-      {/* Ghi chú và chứng từ nay nằm ở từng khoản; chỉ giữ ô ghi chú chung khi phiếu cũ đã có. */}
-      {!!editing?.note && (
-        <div className="space-y-1.5">
-          <Label htmlFor="request-note">Ghi chú</Label>
-          <Textarea id="request-note" value={note} onChange={(e) => setNote(e.target.value)} />
-        </div>
+      {lines.length > 0 && (
+        <>
+          <div className="space-y-1.5">
+            <Label htmlFor="request-surcharge">Cộng thêm hoặc giảm tổng</Label>
+            <div className="flex flex-wrap items-center gap-2">
+              <div role="group" aria-label="Cộng hay giảm" className="flex gap-1">
+                {(
+                  [
+                    [1, '+ Cộng'],
+                    [-1, '− Giảm'],
+                  ] as const
+                ).map(([sign, label]) => {
+                  const on = (canReduce ? extraSign : 1) === sign
+                  return (
+                    <Button
+                      key={sign}
+                      type="button"
+                      size="sm"
+                      variant={on ? 'default' : 'outline'}
+                      aria-pressed={on}
+                      disabled={sign < 0 && !canReduce}
+                      onClick={() => setExtraSign(sign)}
+                    >
+                      {label}
+                    </Button>
+                  )
+                })}
+              </div>
+              <MoneyInput
+                id="request-surcharge"
+                placeholder="Số tiền"
+                className="h-8 w-36 text-right tabular-nums"
+                value={extraText}
+                onValueChange={setExtraText}
+              />
+              <Input
+                aria-label="Nội dung cộng, giảm"
+                placeholder="Nội dung, vd. phí vận chuyển"
+                className="h-8 min-w-48 flex-1"
+                maxLength={200}
+                value={extraNote}
+                onChange={(e) => setExtraNote(e.target.value)}
+              />
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="request-note">Ghi chú</Label>
+            <Textarea id="request-note" rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
+          </div>
+        </>
       )}
       {error && (
         <p role="alert" className="text-sm text-destructive">
@@ -485,6 +578,11 @@ export function RequestForm({
               />
               <span className="text-base font-semibold text-muted-foreground">₫</span>
             </div>
+            {!!surcharge && !!lumpTotal && (
+              <span className="text-[13px] font-semibold tabular-nums">
+                Phải chi {formatVND(Number(lumpTotal) + surcharge)} ₫
+              </span>
+            )}
           </div>
         ) : (
           <p className="min-w-0 text-[13px] text-muted-foreground" aria-live="polite">
@@ -493,7 +591,9 @@ export function RequestForm({
             ) : (
               <>
                 {lines.length} khoản
-                <span className="block text-base font-semibold text-foreground tabular-nums">{formatVND(total)} ₫</span>
+                <span className="block text-base font-semibold text-foreground tabular-nums">
+                  {formatVND(total + surcharge)} ₫
+                </span>
               </>
             )}
           </p>

@@ -23,7 +23,11 @@ export function ActionHint({
       <PopoverContent className="w-64 text-[13px]">
         <p>{reason}</p>
         {link && (
-          <Link href={link.href} className="font-medium text-primary underline-offset-2 hover:underline">
+          <Link
+            prefetch={false}
+            href={link.href}
+            className="font-medium text-primary underline-offset-2 hover:underline"
+          >
             {link.label}
           </Link>
         )}

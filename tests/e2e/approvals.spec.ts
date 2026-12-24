@@ -17,7 +17,7 @@ async function sendRequest(page: import('@playwright/test').Page, reason: string
   await expect(page.getByText('Chờ duyệt').first()).toBeVisible()
 }
 
-test('quản trị viên duyệt yêu cầu ứng lương ở trang Duyệt rồi chi ở Bảng ứng lương', async ({ browser }) => {
+test('quản trị viên duyệt yêu cầu ứng lương ở trang Duyệt rồi chi ở Đề nghị chi', async ({ browser }) => {
   const staff = await (await browser.newContext()).newPage()
   await sendRequest(staff, 'Việc gia đình (e2e duyệt)')
 
@@ -32,10 +32,17 @@ test('quản trị viên duyệt yêu cầu ứng lương ở trang Duyệt rồ
   await expect(row.getByText('Đã duyệt')).toBeVisible()
   await expect(row.getByRole('button', { name: 'Chi', exact: true })).toHaveCount(0)
 
-  // Chi ở Bảng ứng lương: chuyển khoản, không báo Telegram
+  // Bảng ứng lương chỉ để xem; chi ở Đề nghị chi: chuyển khoản, không báo Telegram
   await admin.goto('/hr/advances')
-  const sheet = admin.getByRole('row').filter({ hasText: 'Việc gia đình (e2e duyệt)' })
-  await sheet.getByRole('button', { name: 'Đã chi', exact: true }).click()
+  await expect(admin.getByRole('button', { name: 'Đã chi', exact: true })).toHaveCount(0)
+  await admin.goto('/payments')
+  await admin
+    .getByRole('region', { name: /Ứng lương chờ chi/ })
+    .getByRole('row')
+    .filter({ hasText: '1.500.000' })
+    .first()
+    .getByRole('button', { name: 'Đã chi', exact: true })
+    .click()
   const dialog = admin.getByRole('dialog')
   await dialog.getByLabel('Nguồn chi').click()
   await admin.getByRole('option', { name: 'Chuyển khoản' }).click()

@@ -24,16 +24,17 @@ export function MonthSwitcher({
     : buttonVariants({ variant: 'outline', size: 'icon' })
   return (
     <div className="flex items-center gap-1.5">
-      <Link href={href(shift(-1))} className={arrow} aria-label="Tháng trước">
+      <Link prefetch={false} href={href(shift(-1))} className={arrow} aria-label="Tháng trước">
         <ChevronLeft />
       </Link>
       <strong className="min-w-28 text-center text-sm font-semibold tabular-nums">
         Tháng {number}/{year}
       </strong>
-      <Link href={href(shift(1))} className={arrow} aria-label="Tháng sau">
+      <Link prefetch={false} href={href(shift(1))} className={arrow} aria-label="Tháng sau">
         <ChevronRight />
       </Link>
       <Link
+        prefetch={false}
         href={href(todayVN().slice(0, 7))}
         className={buttonVariants({ variant: 'outline', size: compact ? 'sm' : 'default' })}
       >

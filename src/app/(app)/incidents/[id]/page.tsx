@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { canManageAsMember, noMembers, roleIn } from '@/domain/members'
 import { ArrowLeftIcon as ArrowLeft } from '@phosphor-icons/react/ssr'
 import { roomOrAreaLabel } from '@/domain/location-areas'
-import { can, canView } from '@/domain/access'
+import { can } from '@/domain/access'
 import { db } from '@/db/client'
 import { INCIDENT_PRIORITY_LABELS, INCIDENT_STATUS_LABELS } from '@/domain/incident-labels'
 import type { IncidentStatus } from '@/domain/statuses'
@@ -13,9 +13,9 @@ import { listFiles, getAccessContext } from '@/modules/platform'
 import {
   getIncident,
   listIncidentPayments,
-  listIncidents,
   listIncidentLinks,
   listIncidentMembers,
+  toLinkCandidates,
 } from '@/modules/leasing'
 import { IncidentLinks, IncidentThread, paymentsText } from '@/modules/leasing/ui'
 import { formatDateVN, dayVN } from '@/domain/dates'
@@ -37,49 +37,15 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
   const { id } = await params
   const ctx = await getAccessContext()
   const inc = await orNotFound(getIncident(db, ctx, id))
-  const photos = await listFiles(db, ctx, 'incident_photo', id)
-  const roomCode = inc.roomId ? (await roomCodesByIds(db, ctx, [inc.roomId])).get(inc.roomId) : undefined
-  const [facilities, all, links, payments] = await Promise.all([
+  const [photos, roomCodes, facilities, links, payments] = await Promise.all([
+    listFiles(db, ctx, 'incident_photo', id),
+    roomCodesByIds(db, ctx, inc.roomId ? [inc.roomId] : []),
     listFacilities(db, ctx),
-    canView(ctx, 'incidents') ? listIncidents(db, ctx, {}) : [],
     listIncidentLinks(db, ctx, id),
     listIncidentPayments(db, ctx, id),
   ])
-  const roomCodes = await roomCodesByIds(
-    db,
-    ctx,
-    all.map((i) => i.roomId).filter((x): x is string => !!x),
-  )
-  const candidates = all
-    .filter((i) => i.id !== id)
-    .slice(0, 300)
-    .map((i) => ({
-      id: i.id,
-      title: i.title,
-      status: INCIDENT_STATUS_LABELS[i.status as IncidentStatus] ?? i.status,
-      place: [
-        facilities.find((f) => f.id === i.facilityId)?.name,
-        i.roomId ? `Phòng ${roomCodes.get(i.roomId) ?? ''}` : i.locationArea,
-        formatDateVN(dayVN(i.createdAt)),
-      ]
-        .filter(Boolean)
-        .join(' · '),
-    }))
-  // Sự cố đã gắn nhưng nằm ngoài 300 sự cố gần nhất vẫn phải hiện đúng trong danh sách
-  for (const l of links)
-    if (!candidates.some((c) => c.id === l.id))
-      candidates.push({
-        id: l.id,
-        title: l.title,
-        status: INCIDENT_STATUS_LABELS[l.status as IncidentStatus] ?? l.status,
-        place: [
-          facilities.find((f) => f.id === l.facilityId)?.name,
-          l.roomId ? `Phòng ${roomCodes.get(l.roomId) ?? ''}` : l.locationArea,
-          formatDateVN(dayVN(l.createdAt)),
-        ]
-          .filter(Boolean)
-          .join(' · '),
-      })
+  const roomCode = inc.roomId ? roomCodes.get(inc.roomId) : undefined
+  const linked = await toLinkCandidates(db, ctx, links)
   const members = (await listIncidentMembers(db, [id])).get(id) ?? noMembers()
   const names = await userNamesByIds(db, ctx, [...members.assignee, ...members.follower])
   const nameList = (ids: string[]) => ids.map((x) => names.get(x) ?? 'Người dùng đã xoá').join(', ')
@@ -166,12 +132,7 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
       </dl>
 
       <div className="rounded-2xl border border-border/80 bg-card p-5">
-        <IncidentLinks
-          incidentId={id}
-          linkedIds={links.map((l) => l.id)}
-          candidates={candidates}
-          readOnly={!canManage}
-        />
+        <IncidentLinks incidentId={id} linked={linked} readOnly={!canManage} />
       </div>
 
       <div className="rounded-2xl border border-border/80 bg-card p-5">

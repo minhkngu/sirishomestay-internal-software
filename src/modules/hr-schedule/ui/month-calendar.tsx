@@ -2,8 +2,7 @@
 
 import { MonthSwitcher } from '@/components/list/month-switcher'
 import Link from 'next/link'
-import { useEffect, useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { useState } from 'react'
 import { CalendarDotsIcon as CalendarDays, PlusIcon as Plus } from '@phosphor-icons/react/ssr'
 import { Button } from '@/components/ui/button'
 import { addDays, daysInMonth, formatDateVN, todayVN, VN_TIME_ZONE } from '@/domain/dates'
@@ -78,15 +77,6 @@ export function MonthCalendar({
   const today = todayVN()
   const [selected, setSelected] = useState(initialDay ?? (month === today.slice(0, 7) ? today : `${month}-01`))
   const [dialog, setDialog] = useState<{ day: string; shift?: ShiftView } | null>(null)
-  const router = useRouter()
-  useEffect(() => {
-    if (!personal) return
-    const refresh = () => {
-      if (document.visibilityState === 'visible') router.refresh()
-    }
-    document.addEventListener('visibilitychange', refresh)
-    return () => document.removeEventListener('visibilitychange', refresh)
-  }, [personal, router])
   const activeDay = selected.startsWith(month) ? selected : month === today.slice(0, 7) ? today : `${month}-01`
   const first = `${month}-01`,
     count = daysInMonth(month)

@@ -149,7 +149,7 @@ export function ImportWizard() {
           Đã nhập xong: tạo mới {result.created}, cập nhật {result.updated}.
         </p>
         <div className="flex flex-wrap gap-2">
-          <Link href={RESULT_PAGES[target]} className={buttonVariants({ variant: 'outline' })}>
+          <Link prefetch={false} href={RESULT_PAGES[target]} className={buttonVariants({ variant: 'outline' })}>
             Xem dữ liệu vừa nhập
           </Link>
           <Button

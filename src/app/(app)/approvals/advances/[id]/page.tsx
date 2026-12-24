@@ -6,7 +6,11 @@ export default async function AdvanceApprovalPage({ params }: { params: Promise<
   const { id } = await params
   return (
     <div className="max-w-2xl space-y-4">
-      <Link href="/approvals" className="text-sm text-muted-foreground underline-offset-2 hover:underline">
+      <Link
+        prefetch={false}
+        href="/approvals"
+        className="text-sm text-muted-foreground underline-offset-2 hover:underline"
+      >
         ← Trang Duyệt
       </Link>
       <PageHeader title="Ứng lương" />
