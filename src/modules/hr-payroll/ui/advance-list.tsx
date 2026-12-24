@@ -41,6 +41,10 @@ const STATUS_TONE: Record<string, StatusTone> = {
   cancelled: 'muted',
 }
 
+/** Khoản chờ chi chưa có hình thức: chọn lúc bấm chi. */
+const methodLabel = (row: { status: string; method: string }) =>
+  row.status === 'pending' ? undefined : PAYMENT_METHOD_DISPLAY_LABELS[row.method]
+
 export function AdvanceList({
   month,
   year,
@@ -74,7 +78,7 @@ export function AdvanceList({
     { id: 'employee', label: 'Nhân viên', value: (row) => name(row.employeeId) },
     { id: 'date', label: 'Ngày ứng', type: 'date', value: (row) => row.paidOn },
     { id: 'amount', label: 'Số tiền', type: 'number', value: (row) => row.amount },
-    { id: 'method', label: 'Hình thức chi', value: (row) => PAYMENT_METHOD_DISPLAY_LABELS[row.method] ?? null },
+    { id: 'method', label: 'Hình thức chi', value: (row) => methodLabel(row) ?? null },
     { id: 'status', label: 'Trạng thái', value: (row) => advanceStatusLabel(row.status) },
   ])
   // Chỉ có một nhân viên (trang "của tôi"): không cần lọc theo người.
@@ -157,7 +161,7 @@ export function AdvanceList({
                     <TableCell data-m="value" className="text-right font-semibold">
                       {formatVND(row.amount)}
                     </TableCell>
-                    <TableCell data-m="meta">{PAYMENT_METHOD_DISPLAY_LABELS[row.method] ?? '—'}</TableCell>
+                    <TableCell data-m="meta">{methodLabel(row) ?? '—'}</TableCell>
                     <TableCell data-m="foot">
                       <StatusChip tone={STATUS_TONE[row.status] ?? 'warn'}>{advanceStatusLabel(row.status)}</StatusChip>
                       {row.reason && row.status === 'requested' && (

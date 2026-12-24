@@ -36,7 +36,8 @@ export function AdvanceDetail({ item }: { item: ApprovalItem }) {
             <>
               <span className="tabular-nums">{formatVND(item.advanceLimit.max)} ₫</span>
               <span className="block text-xs font-normal text-muted-foreground">
-                Lương đã làm {formatVND(item.advanceLimit.earned)} − đã ứng và chờ chi {formatVND(item.advanceLimit.owed)}
+                Lương đã làm {formatVND(item.advanceLimit.earned)} − đã ứng và chờ chi{' '}
+                {formatVND(item.advanceLimit.owed)}
               </span>
             </>
           ) : (

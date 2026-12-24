@@ -16,7 +16,15 @@ export async function payApprovedAdvanceAction(input: unknown) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
     const { advance, employeeName } = await payApprovedAdvance(db, ctx, input)
-    for (const path of ['/approvals', '/payments', '/hr/advances', '/my-advances', '/finance-cash', '/hr/payroll', '/my-payroll'])
+    for (const path of [
+      '/approvals',
+      '/payments',
+      '/hr/advances',
+      '/my-advances',
+      '/finance-cash',
+      '/hr/payroll',
+      '/my-payroll',
+    ])
       revalidatePath(path)
     const options = notifyOptions.parse(input)
     if (!options.alsoNotify) return { sent: 0, notifyError: null }

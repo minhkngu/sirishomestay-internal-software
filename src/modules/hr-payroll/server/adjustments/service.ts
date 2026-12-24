@@ -260,7 +260,7 @@ export async function updateSalaryAdvance(db: DB, ctx: AccessContext, input: unk
     if (!before) throw new NotFoundError()
     assertCounted(before)
     // Form không gửi hình thức, lý do thì giữ nguyên.
-    data.method ||= before.method as typeof data.method
+    data.method ||= before.method as 'cash' | 'transfer'
     await lockPayroll(tx, before.startMonth < data.startMonth ? before.startMonth : data.startMonth)
     await assertAdvanceAllocationUnrecorded(tx, before.employeeId, before.startMonth)
     await assertAdvanceAllocationUnrecorded(tx, data.employeeId, data.startMonth)

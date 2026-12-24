@@ -30,7 +30,7 @@ async function variablesOf(db: DB, row: AdvanceRow) {
   return {
     nhan_vien: employee?.name ?? '',
     so_tien: formatVND(Number(row.amount)),
-    hinh_thuc: PAYMENT_METHOD_DISPLAY_LABELS[row.method] ?? 'Chọn khi chi',
+    hinh_thuc: row.status === 'pending' ? 'Chọn khi chi' : (PAYMENT_METHOD_DISPLAY_LABELS[row.method] ?? row.method),
     ngay_can: formatDateVN(row.paidOn),
     ly_do: row.reason,
   }
