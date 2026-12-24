@@ -198,8 +198,8 @@ describe('yêu cầu thanh toán', () => {
     await approveRequest(db, approver, { id: second.id, revision: 1 })
     await payRequest(db, payer, paying(second.id))
     await expect(deleteRequest(db, sender, storage, second.id)).rejects.toThrow(ForbiddenError)
-    await expect(deleteRequest(db, payer, storage, second.id)).rejects.toThrow('Tài chính nội bộ')
-    await deleteRequest(db, await admin(), storage, second.id)
+    // Người chi mặc định có Tài chính nội bộ nên xoá được phiếu đã chi.
+    await deleteRequest(db, payer, storage, second.id)
     expect(await statusOf(second.id)).toBeUndefined()
     expect(await db.select().from(expenses)).toHaveLength(0)
   })
